@@ -103,9 +103,12 @@ the parent's minimum 700 ms start spacing without overlap. Reduced motion keeps 
 **Settled owner contract:** each practice action that changes the board or hands produces a
 moment, subject to the owner's **queue cap of six** and overflow summary (“Mira made 3 more
 moves”). Bot pacing and canonical state are unchanged. Count confirmed overflow actions once;
-do not use a guessed sequence delta or silently lose them. The existing #721 proposal counts
-active plus waiting entries within six and gives a summary a slot; those counting details still
-need design acceptance and must preserve the owner's overflow behaviour.
+do not use a guessed sequence delta or silently lose them.
+
+Counting is accepted by the
+[owner answer 7244952998](https://github.com/jarrodjohnson-gif/emberisle/issues/721#issuecomment-7244952998), option A, "Six plus overflow lines".
+Up to six lines wait or show at once, counting the one on screen. Later moves add to one overflow line per bot. That line shows after the bot's six
+and does not count toward them.
 
 **Accepted preservation policy — owner answer, 2026-10-30:** Jarrod chose option A at **21:23 UTC**.
 The desk recorded his Desk Decisions card `q608-bot-moments` answer in
@@ -116,25 +119,25 @@ Desk’s recorded wording of the answer:
 
 > Show every bot move, six at a time; moves beyond six collapse into one line ("Mira made 3 more moves").
 
-Only the quoted sentence is recorded as accepted here.
-Option A’s drain clause still needs acceptance.
+The quoted sentence and the counting answer above and the interruption answer below are accepted here.
 
 Preserve waiting lines and overflow summaries without silent age-based expiry.
 Children must not implement #721's proposed **2500 ms waiting/summary expiry** or any **2500 ms drop**.
 Keep the original non-overlapping line timing above.
 Client-only option A remains settled.
 
-**Still unaccepted:** human-turn interruption or drain policy, including option C's proposed **2500 ms human-turn drain deadline**.
-The owner did not choose option C.
-Treatment of waiting summaries and interrupted lines still needs explicit acceptance.
-The answer does not settle active-versus-waiting counting or summary-slot counting within the cap of six.
-It also does not approve the contrast figures below.
+**Accepted interruption policy** ([owner answer 7244952998](https://github.com/jarrodjohnson-gif/emberisle/issues/721#issuecomment-7244952998), option A, "Stay queued, play later"):
+a roll moment, gains or a person's setup prompt takes the centre at once. The line on screen ends
+early and counts as shown. Waiting and overflow lines stay queued and play in order when the
+centre is free. At a person's turn start, nothing is dropped. Input is never blocked and focus
+never moves. Option A drops nothing, so there is no **2500 ms human-turn drain deadline**.
+The answers do not approve the contrast figures below.
 
 Use monotonic timing for the accepted line animation. Any accepted queue/summary policy must
 bound storage without retaining full overflow payloads; an age deadline cannot be assumed as
-that bound. Roll/setup priority and human input must never block gameplay or move focus. Whether
-an interrupted bot line resumes, becomes a summary or is discarded is part of the unresolved
-policy above, not permission to clear waiting actions silently.
+that bound. Roll/setup priority and human input must never block gameplay or move focus. An
+interrupted bot line ends early and counts as shown, per the accepted interruption policy above;
+waiting actions are never cleared silently.
 
 Gains remain on hand cards. Coordinate against their existing presentation busy state if needed
 to preserve the original gain-preemption intent; do not bring back `GainFloats` or invent a new
@@ -152,7 +155,7 @@ brightened wayfarer hex rim, for exactly the line lifetime. Reduced motion uses 
 Keep this in a dedicated decorative layer, separate from legal placement highlights, hover and
 pickables. It must not change raycasts, camera fit/matrices, board state or production squash.
 End of a displayed line, epoch reset and renderer disposal remove cues and release resources.
-Waiting lines and summaries cannot expire by age. Interruption behaviour still needs explicit acceptance.
+Waiting lines and summaries cannot expire by age. Interruption follows the accepted policy above.
 
 The line reuses the existing stage/hole placement and chrome, with safe-area checks at desktop,
 portrait and landscape sizes. **Unaccepted recommendation for desk/owner approval:** text contrast
@@ -178,7 +181,7 @@ mix levels and reduced-motion behaviour without changing audio assets or gains.
 
 Visibility hide, leave/title, win, reconnect, rematch and baseline replacement clear the epoch's
 text, targets, counters, timers and deferred audio. Human input never changes game state merely
-to dismiss presentation; its effect on waiting lines/summaries still needs explicit acceptance. A lazy
+to dismiss presentation; waiting and overflow lines stay queued, per the accepted interruption policy above. A lazy
 module/audio promise carries the epoch and accepted cancellation state; recheck them when it
 resolves so previous-game work cannot burst on return. Do not attach the rejected 2500 ms
 age expiry to these promises. Capture starts from
@@ -189,7 +192,7 @@ the live baseline even if the visual chunk arrives late; failed lazy loading nev
 | Existing child | Deliverable and completion evidence |
 |---|---|
 | [#720](https://github.com/jarrodjohnson-gif/emberisle/issues/720) | Pure event model and commit/offer observer. Prove actual automation vs human actions, rejects/no-ops, multi-target Path, private projection, duplicate/truncated logs and reconnect/rematch deduplication. Keep the production ordering counterexample passing. |
-| [#721](https://github.com/jarrodjohnson-gif/emberisle/issues/721) | Scheduler and presenter. Virtual-clock checks for 150/900/200 timing and the owner's six-entry overflow contract. Prove waiting lines and summaries survive age without silent drops, per owner answer 6533773479. Active/waiting and summary-slot counting, interruption and human-turn drain tests still need acceptance. Do not encode the child's 2500 ms expiry. Browser checks for exclusive centre ownership, input pass-through, no focus movement and no duplicate announcement. |
+| [#721](https://github.com/jarrodjohnson-gif/emberisle/issues/721) | Scheduler and presenter. Virtual-clock checks for 150/900/200 timing and the owner's six-entry overflow contract. Prove waiting lines and summaries survive age without silent drops, per owner answer 6533773479. Prove the accepted counting (six lines including the one on screen, plus one overflow line outside them) and interruption (stay queued, play later, nothing dropped at a person's turn start), per [owner answer 7244952998](https://github.com/jarrodjohnson-gif/emberisle/issues/721#issuecomment-7244952998). Do not encode the child's 2500 ms expiry. Browser checks for exclusive centre ownership, input pass-through, no focus movement and no duplicate announcement. |
 | [#722](https://github.com/jarrodjohnson-gif/emberisle/issues/722) | Dedicated target adapter. Prove stable IDs through rebuilds, both Path edges, missing targets, unchanged legal/pick IDs and camera matrices, reduced motion and cleanup without leaks. Contrast checks await accepted criteria; the numeric recommendations remain unaccepted. |
 | [#723](https://github.com/jarrodjohnson-gif/emberisle/issues/723) | Integration and `bot-moments-prove`: full practice round at 1280×720 and 390×844, landscape regression, ordered non-overlapping text (±80 ms), synchronized cues, exact approved sound counts, bounded summaries and lifecycle cases. Re-run `hud-safe-area-prove`, server turn proof, `sounds-prove`, affected placement proofs, typecheck, build and unchanged size budgets. |
 
