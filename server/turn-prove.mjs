@@ -74,8 +74,20 @@ async function client(name) {
   return c;
 }
 
+// It only waits: a seat's state at `seq` stays in its inbox. Consuming it here lost the setupSettle copy that a seat
+// still behind on a busy runner needs for its own `mine` read, so that seat waited its 10 s out for a state it had had.
 async function stateBarrier(peers, seq) {
-  await Promise.all(peers.map((peer) => peer.state?.game.seq >= seq ? Promise.resolve() : peer.next("state", (m) => m.game.seq >= seq)));
+  await Promise.all(peers.map(async (peer) => {
+    const until = Date.now() + 3000;
+    while (!(peer.state?.game.seq >= seq)) {
+      const left = until - Date.now();
+      if (left <= 0) fail(`${peer.name} waited for state at seq ${seq}`);
+      await new Promise((res) => {
+        peer.waiters.push(res);
+        setTimeout(res, left);
+      });
+    }
+  }));
 }
 
 // A seat that plays at once (or, in "rollOff" mode, only its roll-off rolls): setup placements, roll, wayfarer, pass. It never discards, so a 7 that costs cards leaves
