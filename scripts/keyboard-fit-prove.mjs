@@ -421,6 +421,27 @@ try {
   check(closeOrder?.layoutH === 768 && closeOrder.savedH === 420 && closeOrder.focused === "test-keyboard-input", "tablet close exercises layout growth then focusout before renderer resize", closeOrder);
   check(!orderedClose.shrunk && Math.abs(orderedClose.aspect - 1024 / 768) < 0.01 && samePan(orderedClose, orderingPan), "tablet focusout before resize restores full projection and pan after 30 frames", { closeOrder, orderingPan, orderedClose });
 
+  // F3 (#1944): a focus transfer to another field must not resize inside the 600ms settle window.
+  // Grow the canvas layout, then move focus input -> textarea; the relatedTarget guard in onFocusOut must skip the resize.
+  await tab.locator("#test-keyboard-input").focus();
+  await tab.setViewportSize({ width: 1024, height: 420 });
+  await frames(tab, 6);
+  const guardBefore = await camera(tab);
+  await tab.evaluate(() => {
+    const i = window.__isle, c = document.querySelector("canvas");
+    c.style.height = "768px";
+    const log = window.__keyboardGuardLog = { sizes: [], aspects: [], shrunk: [] };
+    const sample = (t0) => {
+      log.sizes.push(i.sizeH); log.aspects.push(i.frustumAspect()); log.shrunk.push(i.isKeyboardShrunk);
+      if (performance.now() - t0 < 100) requestAnimationFrame(() => sample(t0));
+    };
+    document.getElementById("test-keyboard-input").addEventListener("focusout", () => { const t0 = performance.now(); setTimeout(() => sample(t0)); }, { once: true });
+  });
+  await tab.locator("#test-keyboard-next").focus();
+  await tab.waitForTimeout(150);
+  const guardLog = await tab.evaluate(() => { document.querySelector("canvas").style.height = ""; return window.__keyboardGuardLog; });
+  check(guardLog.sizes.length > 2 && guardLog.sizes.every((h) => h === guardLog.sizes[0]) && guardLog.aspects.every((a) => Math.abs(a - guardBefore.aspect) < 1e-6) && guardLog.shrunk.every(Boolean), "focus transfer inside the settle window does not resize or clear the crop", { guardBefore, guardLog });
+
   await tabCtx.close();
 
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
