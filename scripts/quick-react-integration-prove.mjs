@@ -314,6 +314,14 @@ for (const size of [{ label: "440x956", width: 440, height: 956, pct: "150" }, {
 
 await openPanel(a);
 await tabsFit(a, 'section[aria-label="Table chat"]', "game Ember");
+// At 100% the row never wraps, even at 320 px where the second label is cut to an ellipsis, as on main.
+await a.page.setViewportSize({ width: 320, height: 640 });
+await get(a, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const row100 = await get(a, () => {
+  const list = document.querySelector('section[aria-label="Table chat"] [role=tablist]');
+  return { list: Math.round(list.parentElement.getBoundingClientRect().height * 100) / 100, tab: Math.round(list.querySelector("[role=tab]").getBoundingClientRect().height * 100) / 100, size: getComputedStyle(document.documentElement).fontSize };
+});
+check(row100.size === "16px" && row100.list < 1.5 * row100.tab, `game Ember 320x640 at 100%: the tab row (tabs and Mute, Close) stays one row high ${JSON.stringify(row100)}`);
 await closePanel(a);
 
 // A long sound label wraps inside its chip: no sideways scroll and the chip stays whole.
