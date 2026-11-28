@@ -85,9 +85,20 @@ const TABS: [ChatTab, string, typeof MessageSquare][] = [
 // The panel's two tabs (at most two, README), then the dock's own actions (Mute, Minimize) at the right.
 // #736 (P4A): the tabs pattern. Only the selected tab is in the Tab order, and Left and Right pick and focus the other tab.
 // Each tab is at least 44 px wide (P2A), so "Chat" is too in the 300 px desktop panel.
-// #1940: the tabs wrap onto a second line before a label is cut, so enlarged text never leaves "So…".
+// #1940: with enlarged text (root font size above 16 px, from a setting or a zoom) the tabs wrap onto a second line and a label is never cut; at 100% they stay as they were.
 function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string; dense?: boolean; narrow?: boolean }) {
   const tab = useTalk((s) => s.tab);
+  const list = useRef<HTMLDivElement>(null);
+  const enlarged = () => parseFloat(getComputedStyle(document.documentElement).fontSize) > 16;
+  const [big, setBig] = useState(enlarged);
+  // The tabs are rem-sized, so a text-size change resizes the list.
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBig(enlarged()));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const onKey = (e: KeyEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
@@ -98,7 +109,7 @@ function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?
   };
   return (
     <div data-testid={testid} className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-      <div role="tablist" aria-label="Chat panel" className="flex min-w-[calc(4.5rem+44px)] flex-1 flex-wrap gap-1" onKeyDown={onKey}>
+      <div ref={list} role="tablist" aria-label="Chat panel" className={cn("flex min-w-[calc(4.5rem+44px)] gap-1", big ? "flex-auto flex-wrap" : "flex-1")} onKeyDown={onKey}>
         {TABS.map(([id, label, Icon]) => (
           <button
             key={id}
@@ -111,13 +122,14 @@ function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?
             onClick={() => setTab(id)}
             className={cn(
               dense ? "h-8" : "h-11",
-              "flex min-w-[44px] max-w-full cursor-pointer items-center gap-1 rounded-control bg-glass px-1.5 text-sm text-zinc-700 hover:text-zinc-900",
-              id === "chat" && "shrink-0",
+              "flex min-w-[44px] cursor-pointer items-center gap-1 rounded-control bg-glass px-1.5 text-sm text-zinc-700 hover:text-zinc-900",
+              (id === "chat" || big) && "shrink-0",
+              big && "max-w-full",
               tab === id && "font-semibold text-zinc-900 underline underline-offset-4",
             )}
           >
             {narrow ? null : <Icon aria-hidden="true" className="size-4 shrink-0" />}
-            <span>{label}</span>
+            <span className={big ? "whitespace-nowrap" : "truncate"}>{label}</span>
           </button>
         ))}
       </div>
