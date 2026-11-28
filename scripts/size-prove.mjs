@@ -41,7 +41,10 @@ const CEILINGS = [
   // start from the Play page; index measured 127,203 B.
   // #1044, 2026-11-27: raised from 128,000 B to 128,250 B by the owner (q1892-size-limit A): one long clip at a time.
   // index 128,500 B: Jarrod, project card 2026-11-28 07:39 UTC, for #760 (#1913) and #1045 (#1910)
-  { name: "index", gzipBytes: 128500 },
+  // #1893, 2026-11-28: raised from 128,500 B to 128,750 B under the owner's standing delegation (DECISIONS 2026-11-28, Opus
+  // sets size numbers): roadWitness replaces roadLength's search in rules.ts so the board and the award agree on one trail.
+  // Measured with #1893 on main at 8557274: 128,516 B, 16 B over the old ceiling.
+  { name: "index", gzipBytes: 128750 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
