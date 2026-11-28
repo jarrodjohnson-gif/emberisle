@@ -326,6 +326,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run bot-moments-event-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run robbery-capture-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-view-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run trade-counter-prove
