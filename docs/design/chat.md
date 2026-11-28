@@ -277,6 +277,17 @@ Under #117:
 Under #70:
 - #163 **Implement the ask-the-table trade panel in the browser**: `tradeAsk`, `tradeAnswer`, `tradeOffer`, `tradeClosed` in `table.ts`, and BUILD_BIBLE §4.4's panel and Yes/No toast. Size S.
 
+## Mute players
+
+This section describes what main does today. It changes no rule.
+
+- **Where it sits.** `MuteMenu` (`src/components/game/Chat.tsx:302`) is a 44 px icon button named "Mute players". It sits in the chat panel's header, beside the minimize button (`Chat.tsx:569`, `Chat.tsx:598`).
+- **When it shows.** Online play only. It lists every seat except yours that has a name (`Chat.tsx:309`). With no such seat, it renders nothing (`Chat.tsx:311`).
+- **The panel.** One toggle row per listed seat, "Mute <name>" or "Unmute <name>" (`Chat.tsx:339-352`). The last row is "Sound". It closes the panel and opens the Sound sheet (`Chat.tsx:355-365`).
+- **What muting hides.** That seat's chat lines (`Chat.tsx:178`) and its reactions (`Chat.tsx:209`). The unread count skips those lines too (`Chat.tsx:387`).
+- **Where the choice is kept.** `useMutedSeats` (`src/lib/use-muted-seats.ts:6`) keeps one list per table code in the browser's `localStorage` (`src/lib/use-muted-seats.ts:37`, key prefix at `src/lib/muted-seats.ts:3`). No message reaches the host (`src/lib/use-muted-seats.ts:5`).
+- **Escape and sizes.** See [quick-react-tray.md](quick-react-tray.md).
+
 ## Out of scope
 
 Private messages, a profanity filter, edits or deletes, chat after the table closes, aimed trades (above), a
