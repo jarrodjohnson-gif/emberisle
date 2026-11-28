@@ -6,7 +6,7 @@
 - base: main at `837b61f5`
 
 `index` is 128,234 B gzip in my base build of main (`node scripts/size-prove.mjs` prints `index: 128.23 kB`, ceiling 128,250 B).
-Each build differs by about 10 B (the build time and commit sha are strings in the bundle). The reviewer saw cut 4 at -82 to -88 B, so read every `index` figure as plus or minus 10 B. Cut 5 (-25 B) is within that noise. All numbers below come from one session, so all numbers below come from one session: one base build at `837b61f5`, each cut built in a tree at that same commit.
+Each build differs by about 10 B (the build time and commit sha are strings in the bundle). The reviewer saw cut 4 at -82 to -88 B, so read every `index` figure as plus or minus 10 B. Cut 5 (-25 B) is within that noise. All numbers below come from one session: one base build at `837b61f5`, each cut built in a tree at that same commit.
 This note lists what is in `index` and five cuts, each measured on a scratch tree. No code changes in this PR.
 
 ## Read this first
