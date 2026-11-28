@@ -54,12 +54,12 @@ The table is the record of `5b83aa1e` on 2026-11-07. Since PR #1853, Mute player
 
 ### Gaps found
 
-1. Three desktop controls were under 44 px: Mute players and Minimize chat (`Chat.tsx:298`, `Chat.tsx:498`) and the Chat tab (43 px). **Closed by PR #1853:** `Chat.tsx:336`, `Chat.tsx:554`, `Chat.tsx:125`.
+1. Three desktop controls were under 44 px: Mute players and Minimize chat, now named Close chat (`Chat.tsx:298`, `Chat.tsx:498`) and the Chat tab (43 px). **Closed by PR #1853:** `Chat.tsx:336`, `Chat.tsx:554`, `Chat.tsx:125`.
 2. Only the input closes the panel on Escape (`Chat.tsx:255-258`). Escape on a sticker button left the panel open and disarmed the armed Path instead (measured). `escape-disarm.ts:19` steps aside only for a text field. **Closed by PR #1853:** Escape anywhere in the panel closes only the panel (`Chat.tsx:235-240`), and `escape-disarm.ts:22` steps aside for `[data-chat-panel]`.
-3. Closing the panel from the keyboard leaves focus on the page body. The Open chat button is not drawn while the panel is open, so focus has nowhere to return. **Closed by PR #1853:** Escape, Minimize and Close put focus back on Open chat (`Chat.tsx:414-415`, `Chat.tsx:546`).
+3. Closing the panel from the keyboard leaves focus on the page body. The Open chat button is not drawn while the panel is open, so focus has nowhere to return. **Closed by PR #1853:** Escape and Close chat put focus back on Open chat (`Chat.tsx:414-416`, `Chat.tsx:546`).
 4. Both tabs are in the Tab order. The arrow keys do not switch tabs. **Closed by PR #1853:** only the selected tab is in the Tab order (`Chat.tsx:121`), and Left and Right switch tabs (`Chat.tsx:102-108`).
-5. **Still open (#738).** The win screen's GG! keeps its own 3 s rest (`WinScreen.tsx:195-199`). The soundboard keeps another (`talk.tsx:158-164`). The host allows one sound per seat every 3 s (`server/host.mjs:1570`). So GG! followed by a chip within 3 s gets "Slow down."
-6. The two send waits belong to the whole page, not to a table. After leaving one table and joining another, a wait can carry over for up to 3 s. **Closed before PR #1853:** #1801 clears both waits on a table change (`talk.tsx:92-96`), and PR #1853 added a proof for it.
+5. **Still open (#738).** The win screen's GG! keeps its own 3 s rest (`WinScreen.tsx:240-244`). The soundboard keeps another (`talk.tsx:130-133`). The host allows one sound per seat every 3 s (`server/host.mjs:2104`). So GG! followed by a chip within 3 s gets "Slow down."
+6. The two send waits belong to the whole page, not to a table. After leaving one table and joining another, a wait can carry over for up to 3 s. **Closed before PR #1853:** PR #1801 clears both waits on a table change (`talk.tsx:92-96`), and PR #1853 added a proof for it.
 
 What already works and must stay:
 
