@@ -6,7 +6,7 @@
 - base: main at `837b61f5`
 
 `index` is 128,234 B gzip in my base build of main (`node scripts/size-prove.mjs` prints `index: 128.23 kB`, ceiling 128,250 B).
-Each build differs by a few bytes (the build time and commit sha are strings in the bundle), so all numbers below come from one session: one base build at `837b61f5`, each cut built in a tree at that same commit.
+Each build differs by about 10 B (the build time and commit sha are strings in the bundle). The reviewer saw cut 4 at -82 to -88 B, so read every `index` figure as plus or minus 10 B. Cut 5 (-25 B) is within that noise. All numbers below come from one session, so all numbers below come from one session: one base build at `837b61f5`, each cut built in a tree at that same commit.
 This note lists what is in `index` and five cuts, each measured on a scratch tree. No code changes in this PR.
 
 ## Read this first
@@ -180,7 +180,7 @@ Net download across `index`, `online`, `sheets`, `moments` and `sound-extra` for
 - Player sees: nothing, except that the first soundboard clip of a page can start a moment late.
 
 **5. `end_music`, `board_plop`, `board_pluck` to `EXTRA_FILES`.** `index` -25 B; `sound-extra` +35 B (net +10 B). A small trim, and the only reason it is here is that it keeps the rule. The edit is the same as cut 4 with these three lines: `src/lib/sound.ts:52`, `:55`, `:56` out, three lines in at the top of `EXTRA_FILES` (`src/lib/sound-extra.ts:1`).
-- Why the first frame does not need it: `end_music` starts after a win (`src/lib/sound.ts:87` files it under music). The two `board_*` names appear only in `FILES`.
+- Why the first frame does not need it: `end_music` starts after a win (`src/lib/sound.ts:87` files it under music). `board_plop` and `board_pluck` play only for a chat line whose `sound` is `plop` or `pluck` (`src/lib/game/store.ts:1441`), and `server/chat.mjs:11` relays neither. No first frame plays them.
 - Risk: low. `end_music` starts after a delay anyway, and `scripts/foreground-clip-prove.mjs` passed with cut 4's tree; I did not run it with this one.
 - Player sees: nothing, except that the first end music of a page can start a moment late.
 
