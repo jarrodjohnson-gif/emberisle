@@ -33,7 +33,7 @@ try {
         if (g && stack && !s.offer && !g.phase.startsWith('setup') && !['discard', 'robber'].includes(g.phase) && !s.pendingSteal && !s.pendingPlace && s.buildMode === 'none') {
           const key = `${g.phase}-${g.current === s.localId ? 'me' : 'bot'}`;
           const box = r(stack), hand = r(stack.querySelector(':scope > [data-testid="hand-dock"]')), chips = r(stack.querySelector(':scope > .tray-numbers'));
-          const v = `top ${Math.round(box.top)} h ${Math.round(box.height)} w ${Math.round(box.width)}${hand ? ` hand ${Math.round(hand.top)}` : ''} chips ${chips ? Math.round(chips.top) : '-'}`;
+          const v = `top ${Math.round(box.top)} h ${Math.round(box.height)} w ${Math.round(box.width)}${hand ? ` hand ${Math.round(hand.top)}` : ''} chips ${chips ? Math.round(chips.top) : s.tradeOutcome ? 'trade' : '-'}`;
           (seen[key] ??= {})[v] = (seen[key][v] ?? 0) + 1;
         }
         requestAnimationFrame(tick);
@@ -74,7 +74,9 @@ try {
         boxes.add(v.replace(/ hand \d+| chips \S+/g, ''));
         const h = / hand (\d+)/.exec(v); if (h) hands.add(h[1]);
         // My build turn pins End turn under the port chips (#491), so the chips sit one row higher there.
-        if (k !== 'main-me') chips.add(/ chips (\S+)/.exec(v)[1]);
+        // A trade's outcome takes the chips' row away while it shows (Hud.tsx, tradeVisible); the box still holds.
+        const c = / chips (\S+)/.exec(v)[1];
+        if (k !== 'main-me' && c !== 'trade') chips.add(c);
       }
     }
     assert.equal(boxes.size, 1, `${width}x${height}: the panel's box changed between states: ${[...boxes].join(' / ')}`);
