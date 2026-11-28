@@ -24,11 +24,14 @@ export function diggerBell(play: Play, before: Seat[], after: Seat[], me: string
 
 // The winner's chosen song plays for everyone present, and end music waits for it to end. With no pick, Isaac's name still
 // plays his own song (DECISIONS-archive 2026-10-19) and, as before, no end music; anyone else hears win or game_lose.
-// `song` is the clip store.ts resolved from the host's playback projection (#1045), or undefined for no pick.
+// `song` is the clip store.ts resolved from the host's playback projection (#1045), or undefined for no pick. A song that
+// fails to start gives way to that same default, once (#1942).
 export function gameEnd(before: GameState, after: GameState, me: string, mode: string, song?: SoundName) {
-  const isaac = !song && isDiggler(after.players.find((p) => p.id === after.winner)?.name);
+  const named = isDiggler(after.players.find((p) => p.id === after.winner)?.name);
+  const isaac = !song && named;
   const lost = mode !== "hotseat" && me !== "" && !!after.winner && after.winner !== me;
-  playForeground(song ?? (isaac ? "isaac_win" : lost ? "game_lose" : "win"), "outcome");
+  const plain = named ? "isaac_win" : lost ? "game_lose" : "win";
+  playForeground(song ?? plain, "outcome", 1, undefined, song ? () => playForeground(plain, "outcome") : undefined);
   if (mode !== "hotseat" && me && before.phase !== "over" && after.phase === "over" && after.winner && !isaac) endMusic(1500);
 }
 
