@@ -81,7 +81,23 @@ the file it plays is in `public/audio/`.
   - Win and lose are personal: the winner hears the win, and everyone else hears the loss.
 - These overlap rules are shipped and stay: the 150 ms burst drop and the 150 ms pacing between clips, a queue capped at 8
   that drops rather than plays late, and mute checked when a clip is asked for and again when it starts (`sound.ts:80`, `:102`).
-- **Long clips never stack** (decided earlier). A long clip is any clip of a second or more, which today means every mp3.
+- **Long clips never stack.** One long clip plays at a time (`src/lib/sound.ts:224`). The order, from low to high, is end,
+  board, match, start, outcome (`src/lib/sound.ts:230`). End is end music (`src/lib/trade-sound.ts:39`). Outcome is the winner's
+  chosen song, Isaac's song, the loss sting, or the win sting (`src/lib/trade-sound.ts:31`). Start is the game-start sting
+  (`src/lib/game/store.ts:152`, `src/lib/game/store.ts:787`). Match is match point (`src/lib/game/store.ts:158`). Board is a
+  soundboard clip (`src/lib/game/store.ts:1461`). A playing clip drops any request below its rank (`src/lib/sound.ts:260`). A
+  request at its rank or above cuts the playing clip off (`src/lib/sound.ts:225`, `src/lib/sound.ts:290`). It cuts only after
+  the burst and queue gate admits it (`src/lib/sound.ts:256`, `src/lib/sound.ts:287`).
+- End music waits for the outcome clip (`src/lib/sound.ts:266`). `gameEnd` requests the outcome clip first
+  (`src/lib/trade-sound.ts:31`). It passes 1500 ms to `endMusic` (`src/lib/trade-sound.ts:32`). The timer calls `afterOutcome`
+  when the saved scope still matches (`src/lib/trade-sound.ts:39`). While an outcome clip plays, `afterOutcome` stores its
+  callback on that clip (`src/lib/sound.ts:268`). The outcome clip calls `finish` when it ends (`src/lib/sound.ts:215`).
+  `finish` runs the stored callback (`src/lib/sound.ts:243`). With no outcome clip playing, `afterOutcome` runs the callback
+  at once (`src/lib/sound.ts:269`). That callback asks for end music (`src/lib/trade-sound.ts:39`).
+- The end-music timer reads `foregroundScope` before it waits (`src/lib/trade-sound.ts:38`). The game-end chunk reads it
+  before it starts (`src/lib/game/store.ts:132`). Each starts nothing if that value has changed (`src/lib/trade-sound.ts:39`,
+  `src/lib/game/store.ts:133`). `cancelForeground` advances the scope (`src/lib/sound.ts:273`). Music that is not audible
+  advances it too (`src/lib/sound.ts:453`).
 - **Mute and per-seat mute apply everywhere** (decided earlier). The master mute (`setMuted`, `sound.ts:58`) silences
   everything, queued and delayed clips included. Per-seat mute silences whatever that seat sends.
 - Sources are **CC0 or owner-approved** (Decision 6). The README's "CC0 only" line becomes "CC0 or owner-approved". Each file
@@ -91,8 +107,6 @@ the file it plays is in `public/audio/`.
 
 - The UI clicks drop to 0.5, the bible's "−6 dB under pieces". Today they play at 1.0.
 - Ambience plays at 0.12 (the bible's −18 dB) and never ducks the dice.
-- When a second long clip is asked for, the higher one wins and the other is dropped or cut. The order, from lowest to
-  highest, would be game start < end music < soundboard < match point < win/lose sting. Today two different mp3s overlap.
 - At most 3 short clips sound at once. The pacing already comes close to this.
 - Per-seat mute would cover soundboard taps (done on #635), chat ticks (the "wrong" row above) and any future clip a seat
   sends. It would not cover board sounds that seat causes, such as their dice or builds.
