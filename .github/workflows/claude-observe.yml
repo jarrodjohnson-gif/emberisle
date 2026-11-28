@@ -5,6 +5,7 @@
 # scripts/claude-observe.mjs, which escapes every HTML comment and slash command in that text.
 # pull_request, never pull_request_target: a fork PR gets no secrets. Forks, drafts and bot actors are skipped too.
 # github_token is this job's own token, so Claude's GitHub access is exactly the permissions below: no OIDC, no app token.
+# The Claude step never fails the job: a token or quota problem shows as a warning with the API's error text, not a red X.
 # Proof: scripts/claude-observe-prove.mjs.
 
 name: claude-observe
@@ -34,6 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - id: claude
+        continue-on-error: true
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -58,8 +60,13 @@ jobs:
             --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
             --max-turns 40
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}'
+      - name: Say why Claude did not finish
+        if: steps.claude.outcome == 'failure'
+        env:
+          EXECUTION_FILE: ${{ runner.temp }}/claude-execution-output.json
+        run: node scripts/claude-observe.mjs why
       - name: Post the observe comment
-        if: steps.claude.outputs.structured_output != ''
+        if: steps.claude.outcome == 'success' && steps.claude.outputs.structured_output != ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
           STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}

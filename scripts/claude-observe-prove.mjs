@@ -3,7 +3,7 @@
 // comment scripts/claude-observe.mjs posts. No network.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MARKER, FIRST_LINE, observeComment, post } from './claude-observe.mjs';
+import { MARKER, FIRST_LINE, failureText, observeComment, post } from './claude-observe.mjs';
 import { deskGate } from './desk-gate.mjs';
 import { decide, ownerAsked, reviewFooter } from './auto-merge-eligible.mjs';
 
@@ -135,11 +135,28 @@ assert.deepEqual(schema.required, ['summary']);
 
 // The post step: the job token and Claude's output reach the script only through env, never through ${{ }} in run.
 const postStep = job.steps.at(-1);
-assert.equal(job.steps.length, 3);
+assert.equal(job.steps.length, 4);
 assert.equal(postStep.run, 'node scripts/claude-observe.mjs');
 assert.equal(postStep.env.STRUCTURED_OUTPUT, '${{ steps.claude.outputs.structured_output }}');
 assert.equal(postStep.env.GITHUB_TOKEN, '${{ github.token }}');
-assert.equal(postStep.if, "steps.claude.outputs.structured_output != ''");
+assert.equal(postStep.if, "steps.claude.outcome == 'success' && steps.claude.outputs.structured_output != ''");
+
+// A token or quota failure is a warning, not a red job: only the Claude step may fail, and the next step says why.
+assert.equal(claude['continue-on-error'], true);
+assert.ok(job.steps.every((s) => s === claude || !('continue-on-error' in s)), 'no other step hides a failure');
+assert.equal(job['continue-on-error'], undefined);
+const whyStep = job.steps[2];
+assert.equal(whyStep.if, "steps.claude.outcome == 'failure'");
+assert.equal(whyStep.run, 'node scripts/claude-observe.mjs why');
+assert.deepEqual(whyStep.env, { EXECUTION_FILE: '${{ runner.temp }}/claude-execution-output.json' });
+const key = 'sk-ant-oat01-' + 'Z'.repeat(60);
+const why = failureText([{ type: 'system', subtype: 'init' }, { type: 'result', subtype: 'success', is_error: true, result: `Invalid bearer token ${key} ::error::x ${'Q'.repeat(45)}` }]);
+assert.equal(why, 'Invalid bearer token [redacted] : :error: :x [redacted]');
+assert.doesNotMatch(why, /sk-ant|ZZZZ|QQQQ|::/);
+assert.equal(failureText([{ type: 'result', subtype: 'error_max_turns', is_error: true }]), 'no error text (subtype error_max_turns, is_error true)');
+assert.equal(failureText([{ type: 'result', is_error: true, errors: ['a', 'b'] }]), 'a | b');
+assert.equal(failureText([]), 'no result message in the execution file');
+assert.ok(failureText([{ type: 'result', result: 'x '.repeat(1000) }]).length <= 500);
 assert.ok(job.steps.every((s) => !s.run || !s.run.includes('${{')), 'no expression inside a run script');
 
 // 5. The prompt and the comment template carry no review-desk text and name nobody the flow reads as a hold.
