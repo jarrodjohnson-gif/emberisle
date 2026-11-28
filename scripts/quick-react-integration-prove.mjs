@@ -116,12 +116,18 @@ async function tabsFit(t, scope, where) {
   for (const size of TAB_SIZES) {
     await t.page.setViewportSize({ width: size.width, height: size.height });
     await get(t, (pct) => { document.documentElement.style.fontSize = pct + "%"; }, size.pct);
-    await get(t, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const got = await get(t, (sel) => [...document.querySelector(sel).querySelectorAll("[role=tab]")].map((tab) => {
+    const measure = () => get(t, (sel) => [...document.querySelector(sel).querySelectorAll("[role=tab]")].map((tab) => {
       const label = tab.querySelector("span");
       const r = tab.getBoundingClientRect();
-      return { text: label.textContent, one: label.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(label).lineHeight), whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
+      const h = label.getBoundingClientRect().height;
+      return { text: label.textContent, h, one: h < 1.5 * parseFloat(getComputedStyle(label).lineHeight), whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
     }), scope);
+    // The tabs read the text size after a layout pass, so give them a moment to settle.
+    let got = await measure();
+    for (let i = 0; i < 40 && !got.every((x) => x.one && x.whole && x.big); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      got = await measure();
+    }
     check(got.length === 2 && got.every((x) => x.one), `${where} ${size.width}x${size.height} at ${size.pct}%: each tab label is one line high ${JSON.stringify(got)}`);
     check(got.length === 2 && got.every((x) => x.whole && x.big), `${where} ${size.width}x${size.height} at ${size.pct}%: both tab labels show whole, each tab at least 44x44 ${JSON.stringify(got)}`);
   }
