@@ -183,7 +183,7 @@ await prove('expired: for the active agent releases it only after 48 quiet hours
 });
 await prove('a merged PR that says Fixes, Closes or Resolves releases the claim', async () => {
   const xref = number => ({ id: 30 + number, event: 'cross-referenced', created_at: hours(1),
-    source: { issue: { number, pull_request: {} } } });
+    source: { issue: { number, pull_request: {}, repository: { full_name: `${owner}/emberisle` } } } });
   for (const word of ['Fixes', 'closes', 'Resolves']) {
     const s = fixture([claim(1, 'A', owner, hours(0)), claim(3, 'B', owner, hours(5))], {
       timeline: [xref(700)],
@@ -193,6 +193,18 @@ await prove('a merged PR that says Fixes, Closes or Resolves releases the claim'
     await s.run(3);
     winner(s, 3);
   }
+  const stranger = fixture([claim(1, 'A', owner, hours(0)), claim(3, 'B', owner, hours(5))], {
+    timeline: [xref(700)],
+    prs: { 700: { number: 700, body: 'Fixes #694', user: { login: 'random-stranger' }, created_at: hours(1), closed_at: hours(3) } },
+  });
+  await stranger.run(3);
+  winner(stranger, 1, [3]);
+  const foreign = fixture([claim(1, 'A', owner, hours(0)), claim(3, 'B', owner, hours(5))], {
+    timeline: [{ ...xref(700), source: { issue: { number: 700, pull_request: {}, repository: { full_name: 'someone/emberisle' } } } }],
+    prs: { 700: { number: 700, body: 'Fixes #694', user: { login: owner }, created_at: hours(1), closed_at: hours(3) } },
+  });
+  await foreign.run(3);
+  winner(foreign, 1, [3]);
   for (const pr of [
     { body: 'Refs #694', closed_at: hours(3) },
     { body: 'Fixes #6940', closed_at: hours(3) },

@@ -206,13 +206,14 @@ jobs:
             // A PR that says Fixes/Closes/Resolves for this issue releases the claim it was opened after,
             // when it merges or closes, even with no pr: line. Found through the issue's cross-references.
             const closesIssue = new RegExp(`(^|[^A-Za-z0-9_])(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)\\s*:?\\s+#${issue_number}(?![0-9])`, 'i');
-            const closers = new Set(timeline.filter(e => e.event === 'cross-referenced' && e.source?.issue?.pull_request)
+            const closers = new Set(timeline.filter(e => e.event === 'cross-referenced' && e.source?.issue?.pull_request &&
+                e.source.issue.repository?.full_name === `${owner}/${repo}`)
               .map(e => e.source.issue.number));
             for (const number of closers) {
               let pr;
               try { pr = (await github.rest.pulls.get({ owner, repo, pull_number: number })).data; }
               catch (error) { if (error.status !== 404) throw error; continue; }
-              if (!closesIssue.test(visibleBody(pr.body || ''))) continue;
+              if (!ALLOWED_USERS.includes(pr.user?.login) || !closesIssue.test(visibleBody(pr.body || ''))) continue;
               const history = await github.paginate(github.rest.issues.listEventsForTimeline,
                 { owner, repo, issue_number: number, per_page: 100 });
               const closedAt = new Set([
