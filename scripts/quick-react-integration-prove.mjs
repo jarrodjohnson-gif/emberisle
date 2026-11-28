@@ -110,6 +110,24 @@ const SIZES = [
   { label: "956x440", width: 956, height: 440 },
 ];
 
+// #1940: at every size, each tab label shows whole (no ellipsis) and each tab keeps its 44 px target.
+const TAB_SIZES = [{ width: 320, height: 640, pct: "150" }, { width: 440, height: 956, pct: "150" }, { width: 440, height: 956, pct: "200" }, { width: 956, height: 440, pct: "150" }, { width: 1280, height: 720, pct: "100" }];
+async function tabsFit(t, scope, where) {
+  for (const size of TAB_SIZES) {
+    await t.page.setViewportSize({ width: size.width, height: size.height });
+    await get(t, (pct) => { document.documentElement.style.fontSize = pct + "%"; }, size.pct);
+    const got = await get(t, (sel) => [...document.querySelector(sel).querySelectorAll("[role=tab]")].map((tab) => {
+      const label = tab.querySelector("span");
+      const r = tab.getBoundingClientRect();
+      return { text: label.textContent, whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
+    }), scope);
+    check(got.length === 2 && got.every((x) => x.whole && x.big), `${where} ${size.width}x${size.height} at ${size.pct}%: both tab labels show whole, each tab at least 44x44 ${JSON.stringify(got)}`);
+  }
+  await get(t, () => { document.documentElement.style.fontSize = ""; });
+  await t.page.setViewportSize({ width: SIZES[0].width, height: SIZES[0].height });
+}
+
+
 const a = await tab("Ember", SIZES[0], 24);
 const b = await tab("Moss", SIZES[1]);
 await a.page.getByRole("button", { name: "Host a table" }).click();
@@ -166,6 +184,7 @@ for (const t of [a, b]) {
   check(m.scrolled && !m.small.length && !m.outside.length && !m.sideways && !m.page, `lobby ${t.name}: scrolled to the bottom, every panel control is at least 44x44, reachable inside the card and the screen, no sideways scroll ${JSON.stringify(m)}`);
   await get(t, () => { document.querySelector('[data-testid="lobby-card"] > div').scrollTop = 0; });
 }
+for (const t of [a, b]) await tabsFit(t, '[data-testid="lobby-chat"]', `lobby ${t.name}`);
 for (const t of [a, b]) await t.page.getByRole("button", { name: "Ready", exact: true }).click();
 await a.page.getByRole("button", { name: "Start", exact: true }).and(a.page.locator(":enabled")).waitFor();
 await a.page.getByRole("button", { name: "Start", exact: true }).click();
@@ -283,6 +302,10 @@ for (const size of [{ label: "440x956", width: 440, height: 956, pct: "150" }, {
   await whole(a, `${size.label}, text at ${size.pct}%, 24 stickers`);
   await get(a, () => { document.documentElement.style.fontSize = ""; });
 }
+
+await openPanel(a);
+await tabsFit(a, 'section[aria-label="Table chat"]', "game Ember");
+await closePanel(a);
 
 // A long sound label wraps inside its chip: no sideways scroll and the chip stays whole.
 await a.page.setViewportSize({ width: 320, height: 640 });
