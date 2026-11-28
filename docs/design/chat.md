@@ -281,7 +281,7 @@ Under #70:
 
 This section describes what main does today. It changes no rule.
 
-- **Where it sits.** `MuteMenu` (`src/components/game/Chat.tsx:302`) is a 44 px icon button named "Mute players". It sits in the chat panel's header, beside the minimize button (`Chat.tsx:569`, `Chat.tsx:598`).
+- **Where it sits.** `MuteMenu` (`src/components/game/Chat.tsx:302`) is a 44 px icon button (`Chat.tsx:323`) named "Mute players" (`Chat.tsx:318`). It sits in the chat panel's header, beside the minimize button (`Chat.tsx:569`, `Chat.tsx:598`).
 - **When it shows.** Online play only. It lists every seat except yours that has a name (`Chat.tsx:309`). With no such seat, it renders nothing (`Chat.tsx:311`).
 - **The panel.** One toggle row per listed seat, "Mute <name>" or "Unmute <name>" (`Chat.tsx:339-352`). The last row is "Sound". It closes the panel and opens the Sound sheet (`Chat.tsx:355-365`).
 - **What muting hides.** That seat's chat lines (`Chat.tsx:178`) and its reactions (`Chat.tsx:209`). The unread count skips those lines too (`Chat.tsx:387`).
