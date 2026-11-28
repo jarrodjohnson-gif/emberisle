@@ -160,6 +160,7 @@
     "proof-retirement-prove": "node scripts/proof-retirement-prove.mjs",
     "desk-gate-prove": "node scripts/desk-gate-prove.mjs",
     "label-commands-prove": "node scripts/label-commands-prove.mjs",
+    "claude-observe-prove": "node scripts/claude-observe-prove.mjs",
     "dice-prove": "node --import ./server/register.mjs scripts/dice-prove.mjs",
     "dpr-prove": "node scripts/dpr-prove.mjs",
     "ssao-prove": "node scripts/ssao-prove.mjs",

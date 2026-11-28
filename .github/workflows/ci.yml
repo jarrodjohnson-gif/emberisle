@@ -426,6 +426,8 @@ jobs:
         run: npm run pr-signal-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run label-commands-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run claude-observe-prove
       - name: Desk gate proof
         run: npm run desk-gate-prove
 
