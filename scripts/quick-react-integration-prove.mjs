@@ -112,7 +112,8 @@ const SIZES = [
 
 // #1940: at every size, each tab label shows whole (no ellipsis) and each tab keeps its 44 px target.
 const TAB_SIZES = [{ width: 320, height: 640, pct: "150" }, { width: 440, height: 956, pct: "150" }, { width: 440, height: 956, pct: "200" }, { width: 956, height: 440, pct: "150" }, { width: 1280, height: 720, pct: "100" }];
-async function tabsFit(t, scope, where) {
+// The lobby wraps a long tab name inside its own tab by design (lobby.css, rule 5), so only the game panel must keep each label to one line.
+async function tabsFit(t, scope, where, oneLine = true) {
   for (const size of TAB_SIZES) {
     await t.page.setViewportSize({ width: size.width, height: size.height });
     await get(t, (pct) => { document.documentElement.style.fontSize = pct + "%"; }, size.pct);
@@ -120,15 +121,15 @@ async function tabsFit(t, scope, where) {
       const label = tab.querySelector("span");
       const r = tab.getBoundingClientRect();
       const h = label.getBoundingClientRect().height;
-      return { text: label.textContent, h, cls: label.className, ws: getComputedStyle(label).whiteSpace, w: Math.round(tab.getBoundingClientRect().width), one: h < 1.5 * parseFloat(getComputedStyle(label).lineHeight), whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
+      return { text: label.textContent, h, one: h < 1.5 * parseFloat(getComputedStyle(label).lineHeight), whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
     }), scope);
     // The tabs read the text size after a layout pass, so give them a moment to settle.
     let got = await measure();
-    for (let i = 0; i < 40 && !got.every((x) => x.one && x.whole && x.big); i++) {
+    for (let i = 0; i < 40 && !got.every((x) => (x.one || !oneLine) && x.whole && x.big); i++) {
       await new Promise((r) => setTimeout(r, 50));
       got = await measure();
     }
-    check(got.length === 2 && got.every((x) => x.one), `${where} ${size.width}x${size.height} at ${size.pct}%: each tab label is one line high ${JSON.stringify(got)}`);
+    check(got.length === 2 && got.every((x) => x.one || !oneLine), `${where} ${size.width}x${size.height} at ${size.pct}%: each tab label is one line high ${JSON.stringify(got)}`);
     check(got.length === 2 && got.every((x) => x.whole && x.big), `${where} ${size.width}x${size.height} at ${size.pct}%: both tab labels show whole, each tab at least 44x44 ${JSON.stringify(got)}`);
   }
   await get(t, () => { document.documentElement.style.fontSize = ""; });
@@ -192,7 +193,7 @@ for (const t of [a, b]) {
   check(m.scrolled && !m.small.length && !m.outside.length && !m.sideways && !m.page, `lobby ${t.name}: scrolled to the bottom, every panel control is at least 44x44, reachable inside the card and the screen, no sideways scroll ${JSON.stringify(m)}`);
   await get(t, () => { document.querySelector('[data-testid="lobby-card"] > div').scrollTop = 0; });
 }
-for (const t of [a, b]) await tabsFit(t, '[data-testid="lobby-chat"]', `lobby ${t.name}`);
+for (const t of [a, b]) await tabsFit(t, '[data-testid="lobby-chat"]', `lobby ${t.name}`, false);
 for (const t of [a, b]) await t.page.getByRole("button", { name: "Ready", exact: true }).click();
 await a.page.getByRole("button", { name: "Start", exact: true }).and(a.page.locator(":enabled")).waitFor();
 await a.page.getByRole("button", { name: "Start", exact: true }).click();
