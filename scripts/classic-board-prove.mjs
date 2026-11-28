@@ -8,6 +8,8 @@
 // - Quality: forced full and lite, crystal and simple water, both cameras and reduced motion, each with an explicit Classic
 //   request that must be displayed, ready and error-free (a failed chunk fails the proof, never skips it).
 // - Failure: an injected import failure shows "Classic could not load" with Retry; Jelly stays; Retry recovers.
+//   Unmount during that failed load, remount, and the new failure still shows (#1949).
+//   CLASSIC_BOARD_CASE=1949 runs just that case.
 // - Two clients in one room: different looks, equal canonical state, no message sent or received because of a look.
 // - Cost: three interleaved Classic-lite/Jelly-lite runs, median and p95 frame intervals within ten percent.
 import assert from "node:assert/strict";
@@ -25,6 +27,7 @@ const check = (ok, label, detail) => {
 };
 
 // ---- Build graph -------------------------------------------------------------------------------------------------------------
+if (process.env.CLASSIC_BOARD_CASE !== "1949") {
 const outDir = mkdtempSync(path.join(tmpdir(), "emberisle-760-dist-"));
 await build({ logLevel: "silent", build: { outDir, emptyOutDir: true } });
 {
@@ -48,6 +51,7 @@ await build({ logLevel: "silent", build: { outDir, emptyOutDir: true } });
   const startup = closure([entry, ...find(/^IslandCanvas-/), ...find(/^jelly-board-/), ...find(/^appearance-controller-/)]);
   check(classic.every((f) => !startup.has(f)), "Classic stays outside the entry, IslandCanvas, Jelly and controller dependency paths", [...startup].filter((f) => classic.includes(f)));
   check(!find(/^jelly-board-/).some((f) => closure([f]).has(classic[0])), "Jelly does not depend on Classic");
+}
 }
 
 // ---- Browser -----------------------------------------------------------------------------------------------------------------
@@ -94,8 +98,59 @@ const openMenu = async (page) => {
   return menu;
 };
 const camera = (page) => page.evaluate(() => JSON.stringify([window.__isle.cam().matrixWorld.elements, window.__isle.cam().projectionMatrix.elements]));
+const focus = process.env.CLASSIC_BOARD_CASE ?? "";
+
+// #1949: the effect cleanup's clear is a microtask. A remount starts the next load before that clear runs.
+const proveFailedRemount = async () => {
+  const page = await open({ width: 390, height: 844 });
+  await page.evaluate(() => window.__emberisle.getState().startHotseat(3));
+  await settled(page, "jelly");
+  await page.route("**/src/lib/scene/classic-board.ts*", (route) => route.abort());
+  const menu = await openMenu(page);
+  await menu.getByRole("group", { name: "Board" }).getByRole("button", { name: "Classic" }).click();
+  await menu.getByRole("alert").waitFor({ timeout: 60_000 });
+  check((await menu.getByRole("alert").textContent()) === "Classic could not load", "a failed Classic load is on screen before the canvas unmounts");
+  const result = await page.evaluate(async () => {
+    const canvas = document.querySelector("canvas");
+    const fk = Object.keys(canvas).find((k) => k.startsWith("__reactFiber$"));
+    let fiber = canvas[fk];
+    while (fiber && fiber.type?.name !== "ClientCanvas") fiber = fiber.return;
+    if (!fiber || fiber.type?.name !== "ClientCanvas") return { error: "no ClientCanvas" };
+    const dispatch = fiber.memoizedState.queue.dispatch;
+    const Island = fiber.memoizedState.memoizedState;
+    const reactDomUrl = performance.getEntriesByType("resource").map((e) => e.name).find((n) => /\/react-dom\.js(?:\?|$)/.test(n));
+    const reactDom = await import(reactDomUrl);
+    const flushSync = reactDom.flushSync || reactDom.default?.flushSync;
+    if (typeof flushSync !== "function") return { error: "no flushSync", reactDomUrl, keys: Object.keys(reactDom) };
+    flushSync(() => dispatch(null));
+    await new Promise((r) => setTimeout(r, 0));
+    const afterUnmount = window.__emberisle.getState().boardFail?.text ?? null;
+    const alertWhileDown = document.querySelector("[role=dialog] [role=alert]")?.textContent ?? null;
+    flushSync(() => dispatch(() => Island));
+    const started = performance.now();
+    let alert = null;
+    let called = 0;
+    while (performance.now() - started < 8000) {
+      alert = document.querySelector("[role=dialog] [role=alert]")?.textContent ?? null;
+      const fail = window.__emberisle.getState().boardFail;
+      const isle = window.__isle;
+      if (alert === "Classic could not load" && fail && isle && !isle.stopped) {
+        const orig = isle.retryLandLook.bind(isle);
+        isle.retryLandLook = () => { called++; return orig(); };
+        fail.retry();
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return { afterUnmount, alertWhileDown, alert, called };
+  });
+  check(result.afterUnmount === null && result.alertWhileDown === null && result.alert === "Classic could not load" && result.called === 1, "unmount during a failed load, remount, and the new failure still shows", result);
+  await page.context().close();
+};
 
 try {
+  await proveFailedRemount();
+  if (focus !== "1949") {
   // Storage: missing, invalid, valid, blocked read, blocked write.
   {
     let page = await open();
@@ -283,6 +338,7 @@ try {
       check(c <= j * 1.1, `Classic lite ${stat} frame interval ${c.toFixed(1)} ms within 10% of Jelly lite ${j.toFixed(1)} ms`);
     }
     await page.context().close();
+  }
   }
   check(errors.length === 0, "no page or console errors", errors);
   console.log("classic-board-prove: ok");
