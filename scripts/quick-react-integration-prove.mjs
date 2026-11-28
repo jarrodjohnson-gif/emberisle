@@ -396,11 +396,11 @@ for (const size of SIZES) {
 for (const t of [a, b]) await get(t, () => { window.__nameOf = (el) => (el ? el.getAttribute("aria-label") || el.id || el.textContent.trim().slice(0, 20) || el.tagName : ""); });
 const here = (t) => get(t, () => ({ inPanel: Boolean(document.activeElement?.closest('section[aria-label="Table chat"]')), name: window.__nameOf(document.activeElement) }));
 const tabOrder = (t) => get(t, () => [...document.querySelector('section[aria-label="Table chat"]').querySelectorAll("button, input, [tabindex]")].filter((el) => !el.disabled && el.tabIndex === 0 && el.getBoundingClientRect().width).map(window.__nameOf));
-async function walk(t, key) {
+async function walk(t, key, keep = false) {
   const forward = [];
   const backward = [];
   for (const [list, press] of [[forward, "Tab"], [backward, "Shift+Tab"]]) {
-    await t.page.locator(`${PANEL} ${key}`).first().focus();
+    if (!(keep && press === "Tab")) await t.page.locator(`${PANEL} ${key}`).first().focus();
     for (let i = 0; i < 60; i++) {
       await t.page.keyboard.press(press);
       const at = await here(t);
@@ -416,11 +416,12 @@ await b.page.getByRole("button", { name: /^Open chat/ }).click();
 await b.page.locator(PANEL).waitFor();
 await until(() => get(b, () => document.activeElement?.id === "chat-input"), "a pointer open puts the focus in the input", 3000);
 for (const [label, tabName, key] of [["Chat", "Chat", "#chat-input"], ["Sounds & stickers", "Sounds & stickers", '[role=tab][aria-selected="true"]']]) {
-  await b.page.getByRole("tab", { name: tabName, exact: true }).click();
+  const fromPointer = label === "Chat";
+  if (!fromPointer) await b.page.getByRole("tab", { name: tabName, exact: true }).click();
   const order = await tabOrder(b);
-  const w2 = await walk(b, key);
+  const w2 = await walk(b, key, fromPointer);
   const seen = [...w2.backward.reverse(), w2.start, ...w2.forward];
-  check(JSON.stringify(seen) === JSON.stringify(order) && w2.forward.length < 60 && w2.backward.length < 60 && (await b.page.getByRole("tab", { selected: false }).evaluate((el) => el.tabIndex)) === -1, `focus: on the ${label} tab Tab and Shift+Tab visit exactly the panel's controls in page order and leave it both ways, with only the selected tab in the order ${JSON.stringify(order.length)} stops`);
+  check(JSON.stringify(seen) === JSON.stringify(order) && w2.forward.length < 60 && w2.backward.length < 60 && (await b.page.getByRole("tab", { selected: false }).evaluate((el) => el.tabIndex)) === -1, `focus: ${label === "Chat" ? "from the focus a pointer open left, " : ""}on the ${label} tab Tab and Shift+Tab visit exactly the panel's controls in page order and leave it both ways, with only the selected tab in the order ${JSON.stringify(order.length)} stops`);
 }
 // A tap on the backdrop closes the sheet without taking the focus to Open chat.
 await b.page.getByTestId("chat-backdrop").click({ position: { x: 5, y: 5 } });
@@ -449,27 +450,44 @@ await get(b, () => { window.__heard = []; HTMLMediaElement.prototype.play = func
 const heard = (t, re) => get(t, (s) => window.__heard.filter((f) => new RegExp(s).test(f)).length, re);
 const allDisabled = (t, selector) => get(t, (s) => { const els = [...document.querySelectorAll(s)]; return els.length > 0 && els.every((el) => el.disabled); }, selector);
 const allEnabled = (t, selector) => get(t, (s) => { const els = [...document.querySelectorAll(s)]; return els.length > 0 && els.every((el) => !el.disabled); }, selector);
+// The clocks run in the page: a subscription to the talk store stamps performance.now() when each wait starts and ends, so a
+// slow runner cannot push a measured wait under its floor. The buttons are read in the same turn as the store they mirror.
 await openPanel(a);
 await a.page.getByRole("tab", { name: "Chat", exact: true }).click();
+await get(a, async () => {
+  const talk = await import("/src/components/game/talk.tsx");
+  const T = (window.__T = {});
+  talk.useTalk.subscribe((s, p) => {
+    const now = performance.now();
+    if (s.cooling !== p.cooling) { T[s.cooling ? "eStart" : "eEnd"] = now; if (s.cooling) T.restingThen = s.resting; else T.restingAtEnd = s.resting; }
+    if (s.resting !== p.resting) T[s.resting ? "sStart" : "sEnd"] = now;
+  });
+  window.__mirror = () => {
+    const s = talk.useTalk.getState();
+    const all = (sel, off) => { const els = [...document.querySelectorAll(sel)]; return els.length > 0 && els.every((el) => el.disabled === off); };
+    return { cooling: s.cooling, resting: s.resting, stOff: all('[data-testid="stickers"] button', true), stOn: all('[data-testid="stickers"] button', false), chOff: all('[data-testid="soundboard"] button', true), chOn: all('[data-testid="soundboard"] button', false) };
+  };
+});
 await a.page.getByRole("button", { name: "React fire" }).click();
-const tEmoji = Date.now();
 await a.page.getByRole("tab", { name: "Sounds & stickers", exact: true }).click();
-await a.page.getByTestId("stickers").waitFor();
-check((await allDisabled(a, '[data-testid="stickers"] button')) && (await allEnabled(a, '[data-testid="soundboard"] button')), "waits: just after an emoji the stickers rest and the sound chips do not");
+await until(async () => (await a.page.getByTestId("stickers").getByRole("button").count()) === 24, "Ember's stickers are drawn");
+const m1 = await get(a, () => window.__mirror());
+check(m1.cooling && !m1.resting && m1.stOff && m1.chOn, `waits: while an emoji rests the stickers, the sound chips do not ${JSON.stringify(m1)}`);
 await a.page.getByRole("button", { name: "Play sound Gong" }).click();
-const tSound = Date.now();
-check(await allDisabled(a, '[data-testid="soundboard"] button'), "waits: a sound rests all the sound chips");
-await until(() => allEnabled(a, '[data-testid="stickers"] button'), "the sticker wait ends", 3000);
-const emojiWait = Date.now() - tEmoji;
-check(emojiWait >= 900 && emojiWait <= 1900 && (await allDisabled(a, '[data-testid="soundboard"] button')), `waits: the emoji and sticker wait ends after about 1 s (${emojiWait} ms) while the sound chips still rest`);
+const m2 = await get(a, () => window.__mirror());
+check(m2.resting && m2.chOff, `waits: a sound rests all the sound chips ${JSON.stringify(m2)}`);
+await until(() => get(a, () => Boolean(window.__T.eEnd)), "the sticker wait ends", 4000);
+const T1 = await get(a, () => window.__T);
+check(T1.eEnd - T1.eStart >= 900 && T1.eEnd - T1.eStart <= 1900 && T1.sStart < T1.eEnd && T1.restingAtEnd && !T1.restingThen, `waits: the emoji and sticker wait ends after about 1 s (${Math.round(T1.eEnd - T1.eStart)} ms) while the sound still rests`);
 await closePanel(a);
 await openPanel(a);
 await a.page.getByRole("tab", { name: "Sounds & stickers", exact: true }).click();
-check(await allDisabled(a, '[data-testid="soundboard"] button'), "reopen: the sound wait survives closing and reopening the panel");
-check(await allEnabled(a, '[data-testid="stickers"] button'), "waits: a sticker can be sent while the sound still rests");
-await until(() => allEnabled(a, '[data-testid="soundboard"] button'), "the sound wait ends", 4500);
-const soundWait = Date.now() - tSound;
-check(soundWait >= 2800 && soundWait <= 4300, `waits: the sound wait ends after about 3 s (${soundWait} ms)`);
+await a.page.getByTestId("soundboard").waitFor();
+const m3 = await get(a, () => ({ ...window.__mirror(), ...window.__T }));
+check(m3.chOff === m3.resting && m3.stOn && (m3.resting || (m3.sEnd - m3.sStart >= 2800)), `reopen: the sound wait survives closing and reopening the panel, and a sticker can be sent while it rests ${JSON.stringify({ resting: m3.resting, chOff: m3.chOff, stOn: m3.stOn })}`);
+await until(() => get(a, () => Boolean(window.__T.sEnd)), "the sound wait ends", 4500);
+const T3 = await get(a, () => window.__T);
+check(T3.sEnd - T3.sStart >= 2800 && T3.sEnd - T3.sStart <= 4300, `waits: the sound wait ends after about 3 s (${Math.round(T3.sEnd - T3.sStart)} ms)`);
 
 // Echo-only: the tap itself plays nothing; the host's echo plays the clip once on the sender and once on the other seat.
 await get(a, () => (window.__heard = []));
