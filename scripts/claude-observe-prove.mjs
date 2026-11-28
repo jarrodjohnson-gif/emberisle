@@ -3,7 +3,7 @@
 // comment scripts/claude-observe.mjs posts. No network.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MARKER, FIRST_LINE, failureText, observeComment, post } from './claude-observe.mjs';
+import { MARKER, FIRST_LINE, failureText, observeComment, post, redact } from './claude-observe.mjs';
 import { deskGate } from './desk-gate.mjs';
 import { decide, ownerAsked, reviewFooter } from './auto-merge-eligible.mjs';
 
@@ -185,6 +185,16 @@ assert.doesNotMatch(body, /review-desk/i);
 assert.ok(body.split('\n').every((l) => !l.trim().startsWith('/')), 'no line starts a slash command');
 assert.ok(body.length < 65536);
 assert.ok(observeComment('x'.repeat(100000), SHA).length < 65536, 'long text is cut to fit one comment');
+
+// A summary that carries a token, for example after a PR's text talked Claude into reading the environment: it is
+// blanked before it is posted, with the same redaction as a failure's error text.
+const oauth = 'sk-ant-oat01-' + 'Kx9_-'.repeat(20);
+const shaped = 'ghs_' + 'aB3'.repeat(14);
+const leaked = observeComment(`CLAUDE_CODE_OAUTH_TOKEN=${oauth}\ngithub token: ${shaped} and short-ok`, SHA);
+assert.doesNotMatch(leaked, /sk-ant|Kx9_|ghs_|aB3aB3/);
+assert.match(leaked, /CLAUDE_CODE_OAUTH_TOKEN=\[redacted\]\ngithub token: \[redacted\] and short-ok/);
+assert.equal(redact(`x ${oauth} y`), 'x [redacted] y');
+assert.equal(redact('a'.repeat(39)), 'a'.repeat(39), 'a string under 40 characters stays');
 
 // 6. desk-gate and auto-merge ignore it, even from a trusted account and with forged marker text inside.
 const pr = { number: 7, state: 'open', draft: false, mergeable: true, merged: false, base: { ref: 'main' }, head: { sha: SHA }, changed_files: 1 };

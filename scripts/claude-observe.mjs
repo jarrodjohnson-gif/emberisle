@@ -1,6 +1,8 @@
 // #1960: builds and posts the one comment of .github/workflows/claude-observe.yml. Claude's text arrives as structured
 // output; this step, not Claude, posts it. Every HTML comment opener in the text is escaped, so no marker the flow reads
 // (review-desk, owner-ok, owner-merge, merge-by-chat, owner-replaced) can appear, and no line can start a slash command.
+// Anything shaped like a key or a long token is blanked too, in case a PR's text talks Claude into reading the
+// environment into its answer.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -8,8 +10,10 @@ export const MARKER = '<!-- claude-observe -->';
 export const FIRST_LINE = '**Observe only.** An automated read by Claude Code. It is not a review, and no gate or merge counts it.';
 const MAX = 60000;
 
+export const redact = (s) => s.replace(/sk-ant-[\w-]+/g, '[redacted]').replace(/[A-Za-z0-9_\-+/=.]{40,}/g, '[redacted]');
+
 export function observeComment(text, sha) {
-  const body = String(text ?? '').trim().slice(0, MAX)
+  const body = redact(String(text ?? '').trim().slice(0, MAX))
     .replace(/<!--/g, '&lt;!--')
     .replace(/review-desk/gi, 'review desk')
     .split(/\r?\n/).map((line) => line.replace(/^(\s*)\//, '$1\\/')).join('\n');
@@ -28,13 +32,12 @@ export async function post({ output, sha, number, repository, token, apiUrl = 'h
 }
 
 // The error text of a failed run, from the action's execution file: only the result message's own words, cut short,
-// with anything shaped like a key or a long token blanked and no workflow command left in it.
+// redacted, and with no workflow command left in it.
 export function failureText(messages) {
   const result = [...(Array.isArray(messages) ? messages : [])].reverse().find((m) => m?.type === 'result');
   if (!result) return 'no result message in the execution file';
   const words = [result.result, ...(Array.isArray(result.errors) ? result.errors : [])].filter((w) => typeof w === 'string' && w.trim()).join(' | ');
-  return (words || `no error text (subtype ${result.subtype}, is_error ${result.is_error})`)
-    .replace(/sk-ant-[\w-]+/g, '[redacted]').replace(/[A-Za-z0-9_\-+/=.]{40,}/g, '[redacted]')
+  return redact(words || `no error text (subtype ${result.subtype}, is_error ${result.is_error})`)
     .replace(/\s+/g, ' ').replace(/::/g, ': :').slice(0, 500);
 }
 
