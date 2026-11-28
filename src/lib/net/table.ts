@@ -259,7 +259,7 @@ export function toIntent(action: Action): Record<string, unknown> | null {
     case "discard":
       return { type: "discard", cards: action.resources };
     case "bankTrade":
-      return { type: "tradeBank", give: action.give, take: action.want, count: action.count };
+      return { ...action, type: "tradeBank", take: action.want };
     default:
       return null;
   }
