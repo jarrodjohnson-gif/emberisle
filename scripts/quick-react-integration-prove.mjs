@@ -120,7 +120,7 @@ async function tabsFit(t, scope, where) {
       const label = tab.querySelector("span");
       const r = tab.getBoundingClientRect();
       const h = label.getBoundingClientRect().height;
-      return { text: label.textContent, h, one: h < 1.5 * parseFloat(getComputedStyle(label).lineHeight), whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
+      return { text: label.textContent, h, cls: label.className, ws: getComputedStyle(label).whiteSpace, w: Math.round(tab.getBoundingClientRect().width), one: h < 1.5 * parseFloat(getComputedStyle(label).lineHeight), whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
     }), scope);
     // The tabs read the text size after a layout pass, so give them a moment to settle.
     let got = await measure();
