@@ -161,6 +161,64 @@ await prove('linked claimant PR closure releases chronologically; previous loser
   winner(s, 5);
   assert.equal(s.calls.filter(c => c[0] === 'pr').length, 1, 'PR lookup cached per run');
 });
+const hours = n => new Date(Date.parse(minute(0)) + n * 3600000).toISOString();
+const expire = (id, name, h) => comment(id, `expired: ${name}, 2026-10-18`, owner, hours(h));
+await prove('expired: for the active agent releases it only after 48 quiet hours', async () => {
+  const at49 = fixture([claim(1, 'A', owner, hours(0)), expire(2, 'A', 49), claim(3, 'B', owner, hours(50))]);
+  await at49.run(3);
+  winner(at49, 3);
+  assert.equal(at49.replies(3).length, 0);
+  const at48 = fixture([claim(1, 'A', owner, hours(0)), expire(2, 'A', 48), claim(3, 'B', owner, hours(50))]);
+  await at48.run(3);
+  winner(at48, 3);
+  for (const [name, h] of [['A', 47], ['C', 49]]) {
+    const s = fixture([claim(1, 'A', owner, hours(0)), expire(2, name, h), claim(3, 'B', owner, hours(50))]);
+    await s.run(3);
+    winner(s, 1, [3]);
+  }
+  const edited = fixture([claim(1, 'A', owner, hours(0)),
+    comment(2, 'expired: A, 2026-10-18', owner, hours(49), hours(50)), claim(3, 'B', owner, hours(51))]);
+  await edited.run(3);
+  winner(edited, 1, [3]);
+});
+await prove('a merged PR that says Fixes, Closes or Resolves releases the claim', async () => {
+  const xref = number => ({ id: 30 + number, event: 'cross-referenced', created_at: hours(1),
+    source: { issue: { number, pull_request: {}, repository: { full_name: `${owner}/emberisle` } } } });
+  for (const word of ['Fixes', 'closes', 'Resolves']) {
+    const s = fixture([claim(1, 'A', owner, hours(0)), claim(3, 'B', owner, hours(5))], {
+      timeline: [xref(700)],
+      prs: { 700: { number: 700, body: `${word} #694`, user: { login: owner }, created_at: hours(1), closed_at: hours(3),
+        timeline: [{ id: 44, event: 'merged', created_at: hours(3) }] } },
+    });
+    await s.run(3);
+    winner(s, 3);
+  }
+  const stranger = fixture([claim(1, 'A', owner, hours(0)), claim(3, 'B', owner, hours(5))], {
+    timeline: [xref(700)],
+    prs: { 700: { number: 700, body: 'Fixes #694', user: { login: 'random-stranger' }, created_at: hours(1), closed_at: hours(3) } },
+  });
+  await stranger.run(3);
+  winner(stranger, 1, [3]);
+  const foreign = fixture([claim(1, 'A', owner, hours(0)), claim(3, 'B', owner, hours(5))], {
+    timeline: [{ ...xref(700), source: { issue: { number: 700, pull_request: {}, repository: { full_name: 'someone/emberisle' } } } }],
+    prs: { 700: { number: 700, body: 'Fixes #694', user: { login: owner }, created_at: hours(1), closed_at: hours(3) } },
+  });
+  await foreign.run(3);
+  winner(foreign, 1, [3]);
+  for (const pr of [
+    { body: 'Refs #694', closed_at: hours(3) },
+    { body: 'Fixes #6940', closed_at: hours(3) },
+    { body: 'Fixes #694', closed_at: null },
+    { body: 'Fixes #694', closed_at: hours(3), created_at: hours(-1) },
+  ]) {
+    const s = fixture([claim(1, 'A', owner, hours(0)), claim(3, 'B', owner, hours(5))], {
+      timeline: [xref(700)],
+      prs: { 700: { number: 700, user: { login: owner }, created_at: hours(1), ...pr } },
+    });
+    await s.run(3);
+    winner(s, 1, [3]);
+  }
+});
 await prove('unrelated PRs and forged PR ownership cannot release the claimant', async () => {
   for (const pr of [
     { body: 'Refs #6940', user: { login: owner } },
