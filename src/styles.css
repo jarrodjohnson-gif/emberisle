@@ -286,7 +286,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col .end-footer { gap: 8px; padding: 0; background: #fbfdfc !important; }
 .hud-stack.hud-col > .end-footer > button { height: 48px; border: 0; border-radius: 12px; background: #1f3d3b; color: #fff; }
 /* an empty row (the turn clock with no clock running) takes no gap */
-.hud-tray > div:empty:not(.tray-numbers) { display: none; }
+.hud-tray > div:empty:not(.tray-numbers, .hud-gap) { display: none; }
 .hud-tray .turn-instruction { padding-top: 0; padding-bottom: 0; }
 @media (min-width: 768px) and (pointer: fine) {
   /* a desktop has the width for one row: the hand on the left, the action row beside it */
@@ -301,6 +301,22 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-tray .goods-count { font-size: 26px; line-height: 26px; }
 }
 .hud-tray .turn-instruction:not(.turn-instruction-move) { background: transparent; padding-left: 0; padding-right: 0; text-align: left; }
+/* #1962: the tray's line has no padding, so a seat-coloured left border sat on its first letter. Another seat's colour is
+   the dot the upright table uses (#1509), the same size and place as the own-turn dot. */
+.hud-tray .turn-instruction.border-l-4 { border-left-width: 0; }
+.hud-tray .turn-instruction.border-l-4::before { content: ''; display: inline-block; width: 8px; height: 8px; background: var(--seat); box-shadow: 0 0 0 1px var(--ink); border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+/* #1962: the sideways column is one size every turn. The title keeps two lines, the hand keeps room above it for the +N tab
+   and the gain's lift (.goods-tab hangs 20 px over the card), and the .hud-gap row takes the slack, so the title and hand stay
+   at the top and the action rows stay at the foot. --hud-col-min is the tallest common turn: two-line title, the hand, the
+   Build row and the pinned End turn row, and the port chips. */
+.hud-col { --hud-col-min: 326px; min-height: min(100%, var(--hud-col-min)); }
+@media (max-height: 480px) { .hud-col { --hud-col-min: 302px; } }
+.hud-col:has(.trade-answers) { min-height: 0; }
+.hud-col .turn-instruction { min-height: 40px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hud-col > [data-testid="hand-dock"] > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
+.hud-col:has(.hand-offer-delta) [data-testid="hand-dock"] { padding-top: 0; }
+.hud-tray > .hud-gap { flex: 1 0 0px; min-height: 0; }
+.hud-tray:not(.hud-col) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap { display: none; }
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }
