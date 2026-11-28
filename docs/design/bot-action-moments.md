@@ -103,9 +103,11 @@ the parent's minimum 700 ms start spacing without overlap. Reduced motion keeps 
 **Settled owner contract:** each practice action that changes the board or hands produces a
 moment, subject to the owner's **queue cap of six** and overflow summary (“Mira made 3 more
 moves”). Bot pacing and canonical state are unchanged. Count confirmed overflow actions once;
-do not use a guessed sequence delta or silently lose them. Counting is accepted
-([owner answer 7244952998](https://github.com/jarrodjohnson-gif/emberisle/issues/721#issuecomment-7244952998), option A, "Six plus overflow lines"): up to six lines wait or show at once, counting the
-one on screen. Later moves add to one overflow line per bot. That line shows after the bot's six
+do not use a guessed sequence delta or silently lose them.
+
+Counting is accepted by the
+[owner answer 7244952998](https://github.com/jarrodjohnson-gif/emberisle/issues/721#issuecomment-7244952998), option A, "Six plus overflow lines".
+Up to six lines wait or show at once, counting the one on screen. Later moves add to one overflow line per bot. That line shows after the bot's six
 and does not count toward them.
 
 **Accepted preservation policy — owner answer, 2026-10-30:** Jarrod chose option A at **21:23 UTC**.
@@ -117,7 +119,7 @@ Desk’s recorded wording of the answer:
 
 > Show every bot move, six at a time; moves beyond six collapse into one line ("Mira made 3 more moves").
 
-The quoted sentence and the counting and interruption answers below are accepted here.
+The quoted sentence and the counting answer above and the interruption answer below are accepted here.
 
 Preserve waiting lines and overflow summaries without silent age-based expiry.
 Children must not implement #721's proposed **2500 ms waiting/summary expiry** or any **2500 ms drop**.
@@ -128,7 +130,7 @@ Client-only option A remains settled.
 a roll moment, gains or a person's setup prompt takes the centre at once. The line on screen ends
 early and counts as shown. Waiting and overflow lines stay queued and play in order when the
 centre is free. At a person's turn start, nothing is dropped. Input is never blocked and focus
-never moves. The owner did not choose option C, so there is no **2500 ms human-turn drain deadline**.
+never moves. Option A drops nothing, so there is no **2500 ms human-turn drain deadline**.
 The answers do not approve the contrast figures below.
 
 Use monotonic timing for the accepted line animation. Any accepted queue/summary policy must
