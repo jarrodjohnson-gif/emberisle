@@ -169,7 +169,7 @@ function timing(tag, rec) {
 
 // Where the line on screen sits, held mid-hold so the box is its steady box. Plays on until a bot line is up.
 async function place(page) {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 5; i++) {
     await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
     const p = await measure(page);
     if (p) return p;
@@ -267,15 +267,23 @@ async function full(view) {
     check(gain.back === null || gain.back >= 3000 - 50, `${tag}: no line shows again until the 3000 ms gain cue is over`, gain);
 
     // The hide reset.
-    const hidden = await page.evaluate(async () => {
-      let el;
-      while (!(el = document.querySelector('[data-testid="bot-moment"]'))) await new Promise(requestAnimationFrame);
-      const before = el.dataset.line;
-      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-      document.dispatchEvent(new Event("visibilitychange"));
-      const v = window.__botQueue.view();
-      return { before, shown: v.shown, waiting: v.waiting.length };
-    });
+    let hidden = null;
+    for (let i = 0; i < 5 && !hidden; i++) {
+      await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
+      hidden = await page.evaluate(async () => {
+        let el;
+        const until = performance.now() + 3000;
+        while (!(el = document.querySelector('[data-testid="bot-moment"]'))) {
+          if (performance.now() > until) return null;
+          await new Promise(requestAnimationFrame);
+        }
+        const before = el.dataset.line;
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        const v = window.__botQueue.view();
+        return { before, shown: v.shown, waiting: v.waiting.length };
+      });
+    }
     const before = hidden.before;
     await page.evaluate(() => new Promise(requestAnimationFrame));
     check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
