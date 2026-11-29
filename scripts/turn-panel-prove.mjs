@@ -1,6 +1,6 @@
 // #1962: the sideways turn panel (the HUD column on a touch screen held sideways) is one size every turn. Real practice
 // against bots, from the roll for first place through a few turns and a bot's offer to this seat. Every animation frame the page records the panel's box,
-// the hand's top and the action row's foot for the current phase and seat; each must be the same in every state. Then a
+// the top of the hand's cards and the port chips for the current phase and seat; each must be the same in every state. Then a
 // gain's +N tab must clear the roll line above the hand, and another seat's turn line must have no left border on its text.
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
@@ -32,7 +32,9 @@ try {
         const s = window.__emberisle.getState(), g = s.state, stack = document.querySelector('[data-hud-stack]');
         if (g && stack && !g.phase.startsWith('setup') && !['discard', 'robber'].includes(g.phase) && !s.pendingSteal && !s.pendingPlace && s.buildMode === 'none') {
           const key = `${g.phase}-${g.current === s.localId ? 'me' : 'bot'}${stack.querySelector('.trade-answers') ? '-offer' : ''}`;
-          const box = r(stack), hand = r(stack.querySelector(':scope > [data-testid="hand-dock"]')), chips = r(stack.querySelector(':scope > .tray-numbers'));
+          const box = r(stack), tray = stack.querySelector(':scope > [data-testid="hand-dock"] > .goods-tray'), chips = r(stack.querySelector(':scope > .tray-numbers'));
+          // Where the cards' row starts: the tray's content edge, so a padding change counts and a card's lift (a transform) does not.
+          const hand = tray && { top: tray.getBoundingClientRect().top + parseFloat(getComputedStyle(tray).paddingTop) };
           const v = `top ${Math.round(box.top)} h ${Math.round(box.height)} w ${Math.round(box.width)}${hand ? ` hand ${Math.round(hand.top)}` : ''} chips ${chips ? Math.round(chips.top) : s.offer || s.tradeOutcome ? 'trade' : '-'}`;
           (seen[key] ??= {})[v] = (seen[key][v] ?? 0) + 1;
         }
@@ -88,7 +90,7 @@ try {
       }
     }
     assert.equal(boxes.size, 1, `${width}x${height}: the panel's box changed between states: ${[...boxes].join(' / ')}`);
-    assert.equal(hands.size, 1, `${width}x${height}: the hand's top moved: ${[...hands].join(', ')}`);
+    assert.equal(hands.size, 1, `${width}x${height}: the cards' row moved: ${[...hands].join(', ')}`);
     assert.equal(chips.size, 1, `${width}x${height}: the port chips moved outside the build turn: ${[...chips].join(', ')}`);
 
     // A gain on another seat's turn, with its roll line showing: the +N tab and the lifted card stay below that line.

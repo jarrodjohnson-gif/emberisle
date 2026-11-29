@@ -313,7 +313,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @media (max-height: 480px) { .hud-col { --hud-col-min: 302px; } }
 .hud-col .turn-instruction { min-height: 40px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .hud-col > [data-testid="hand-dock"] > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
-.hud-col:has(.hand-offer-delta) [data-testid="hand-dock"] { padding-top: 0; }
+.hud-tray.hud-col:has(.hand-offer-delta) [data-testid="hand-dock"] { padding-top: 0; }
 .hud-tray > .hud-gap { flex: 1 0 0px; min-height: 0; }
 .hud-tray:not(.hud-col) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap { display: none; }
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
@@ -347,6 +347,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col .trade-dock:has(.trade-answers) { grid-row: 1 / span 4; }
 .hud-col .trade-dock:has(.trade-answers) > .trade-summary { min-height: 62px; align-items: flex-start; align-content: flex-start; }
 .hud-col .trade-answers { grid-row: 4; }
+/* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
+   this seat only watches, or its result, takes the same room. */
+.hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: 62px; }
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }
 .trade-above-chat { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
