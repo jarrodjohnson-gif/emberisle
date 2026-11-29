@@ -8,7 +8,9 @@
 //   4. No double stamp, no second announcement: each line mounts once, it is aria-hidden, and it has no live region.
 //   5. Focus and input: a line never moves focus; it takes no pointer events, and a real click at its centre lands under it.
 //   6. Placement: inside the island's hole and the viewport, over no header, seat strip or bottom stack, at 1280x720, 390x844
-//      and 844x390. The spec's longest line wraps to two lines at the title size and stays 16 px inside the hole.
+//      and 844x390. The spec's longest line wraps to two lines at the title size on a desktop, and to at most three at phone
+//      width (Jarrod, project card, 2026-11-29 19:54 UTC: "Yes, up to 3 lines"). It stays 16 px inside the hole, and on a phone
+//      on its side, where the island is fitted to the hole's height, it is no wider than the hole is tall.
 //   7. Resets: a hide clears the line and the queue, and the next line starts a new epoch. A chunk that arrives late starts from
 //      the live game: its first line is for a move made after it mounted, never a replay.
 //   8. Reduced motion: the line is steady (no animation) for its time.
@@ -322,10 +324,22 @@ async function shot(view, name) {
       await page.evaluate(() => {
         const original = window.setTimeout;
         window.__held = [];
-        window.__release = () => { window.setTimeout = original; window.__held.forEach((fn) => fn()); };
+        window.__release = () => {
+          window.setTimeout = original;
+          if (window.__runBots) window.__emberisle.setState({ runBots: window.__runBots });
+          window.__runBots = null;
+          window.__held.forEach((fn) => fn());
+        };
         window.setTimeout = (fn, ms, ...args) => (ms === 1250 ? (window.__held.push(() => fn(...args)), 0) : original(fn, ms, ...args));
       });
       p = await place(page);
+      // The bots wait while it is taken too: a bot's roll that pays the person is a gain, which ends the line (EmberisleApp
+      // drives the bots through the store's runBots, and re-arms them when it comes back).
+      await page.evaluate(() => {
+        const g = window.__emberisle;
+        window.__runBots = g.getState().runBots;
+        g.setState({ runBots: () => {} });
+      });
       const id = await up();
       await page.screenshot({ path: `${SHOT_DIR}/bot-moment-${name}.png` });
       kept = !!id && (await up()) === id;
@@ -338,7 +352,8 @@ async function shot(view, name) {
     check(b.top >= hole.top - 0.5 && b.bottom <= hole.bottom + 0.5, `${tag}: inside the island's hole`, { b, hole, stage: p.stage });
     check(p.over.length === 0, `${tag}: over no header, seat strip or bottom stack`, p.over);
     check(LINE.test(p.text), `${tag}: reads as a bot's move`, p.text);
-    // The spec's longest line, put into the real element: two lines at most, inside the hole with a 16 px gutter (law 4).
+    // The spec's longest line, put into the real element: two lines on a desktop, at most three at phone width (Jarrod,
+    // project card, 2026-11-29 19:54 UTC), inside the hole with a 16 px gutter (law 4).
     let long = null;
     for (let i = 0; i < 5 && !long; i++) {
       await place(page);
@@ -356,9 +371,14 @@ async function shot(view, name) {
       }, LONGEST);
       await resume(page);
     }
-    check(!!long && long.lines === 2, `${tag}: the longest line wraps to two lines`, long);
+    if (view.touch) check(!!long && long.lines >= 2 && long.lines <= 3, `${tag}: the longest line wraps to at most three lines at phone width`, long);
+    else check(!!long && long.lines === 2, `${tag}: the longest line wraps to two lines`, long);
     check(!!long && long.b.left >= long.hole.left + 16 - 0.5 && long.b.right <= long.hole.right - 16 + 0.5 && long.b.top >= long.hole.top + 16 - 0.5 && long.b.bottom <= long.hole.bottom - 16 + 0.5,
-      `${tag}: the two-line line is inside the hole with a 16 px gutter`, long);
+      `${tag}: the wrapped line is inside the hole with a 16 px gutter`, long);
+    // On its side the island is fitted to the hole's height (playOrtho), so a line as wide as the hole would span it.
+    const holeH = long ? long.hole.bottom - long.hole.top : 0;
+    if (view.width > view.height && view.touch) check(!!long && long.b.right - long.b.left <= holeH + 0.5,
+      `${tag}: the longest line is no wider than the hole is tall (the island's fitted size), not the hole's width`, long && { width: long.b.right - long.b.left, holeH });
     check(!!long && long.font === "20px/26px 600" && long.pad === "12px 16px", `${tag}: title type (20/26 px, 600) and 12/16 px padding, on the scales`, long && { font: long.font, pad: long.pad });
   } catch (e) {
     console.error(`${tag}:`, e);

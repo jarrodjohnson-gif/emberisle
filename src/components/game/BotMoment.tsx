@@ -80,7 +80,7 @@ export function BotMoment() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute z-30 flex items-center justify-center"
+      className="bot-hole pointer-events-none absolute z-30 flex items-center justify-center"
       style={{ top: "var(--hole-top, 0px)", right: "var(--hole-right, 0px)", bottom: "var(--hole-bottom, 0px)", left: "var(--hole-left, 0px)" }}
     >
       <p key={line.id} ref={stage} data-testid="bot-moment" data-line={line.id} className="bot-stamp flex items-center gap-2">
