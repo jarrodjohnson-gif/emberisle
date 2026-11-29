@@ -67,12 +67,7 @@ function recorder() {
     const st = g?.state;
     if (bot && st && st.phase.startsWith("setup") && st.current === g.localId) r.setup.push({ where, line: bot.dataset.line, phase: st.phase });
     const id = bot?.dataset.line ?? null;
-    if (bot && !seen.has(bot)) {
-      seen.add(bot);
-      const wrap = bot.parentElement;
-      r.lines.push({ id, text: bot.textContent, start: performance.now(), at: window.__botQueue?.view().shown?.at, end: null, seq: st?.seq, focus: document.activeElement,
-        hidden: wrap.getAttribute("aria-hidden"), live: !!bot.closest("[aria-live]"), dot: !!bot.querySelector("span") });
-    }
+    // A line that went is closed before the next is opened: React swaps them in one commit.
     if (cur && id !== cur) {
       const l = r.lines.findLast((x) => x.id === cur);
       if (l && l.end === null) {
@@ -80,6 +75,12 @@ function recorder() {
         if (l.focus !== document.activeElement) r.focus.push(cur);
         l.focus = null;
       }
+    }
+    if (bot && !seen.has(bot)) {
+      seen.add(bot);
+      const wrap = bot.parentElement;
+      r.lines.push({ id, text: bot.textContent, start: performance.now(), at: window.__botQueue?.view().shown?.at, end: null, seq: st?.seq, focus: document.activeElement,
+        hidden: wrap.getAttribute("aria-hidden"), live: !!bot.closest("[aria-live]"), dot: !!bot.querySelector("span") });
     }
     cur = id;
   };
