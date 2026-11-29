@@ -213,6 +213,7 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
     if (token !== undefined) {
       owner!.clip = clip;
       clip.addEventListener("ended", () => finish(token), { once: true });
+      clip.addEventListener("error", () => finish(token), { once: true });
     }
     clip.play()?.catch(() => finish(token));
   } catch {
@@ -228,7 +229,7 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
 // nothing. The background loop stays separate (it ducks under these, as before).
 type Foreground = "outcome" | "start" | "match" | "board" | "end";
 const RANK: Record<Foreground, number> = { outcome: 4, start: 3, match: 2, board: 1, end: 0 };
-type Owner = { role: Foreground; category: SoundCategory; token?: number; clip?: HTMLAudioElement; then?: () => void };
+type Owner = { role: Foreground; category: SoundCategory; token?: number; clip?: HTMLAudioElement; then?: () => void; fail?: () => void };
 let owner: Owner | null = null;
 let tokens = 0;
 
@@ -236,11 +237,14 @@ const audible = (category: SoundCategory) => unlocked && !muted && categoryGain(
 // A clip still loading its file counts as playing; a paused or finished one does not.
 const playing = () => !!owner && (!owner.clip || (!owner.clip.paused && !owner.clip.ended));
 
+// A clip that stops without having ended never started: the play() refusal, a file error. Its `fail` fallback (the default outcome clip, #1942) plays once instead, and whatever
+// waited behind the clip waits for that. A request cancelled or replaced meanwhile no longer owns the channel and does nothing.
 function finish(token?: number) {
   if (token === undefined || owner?.token !== token) return;
-  const then = owner.then;
+  const { then, fail, clip } = owner;
   owner = null;
-  then?.();
+  if (clip?.ended === false) fail?.();
+  if (then) afterOutcome(then);
 }
 
 function cutOff() {
@@ -256,9 +260,9 @@ function cutOff() {
 // that gate admits it, so a request the gate drops never cuts the playing clip off.
 let handoff: Owner | undefined;
 
-export function playForeground(name: SoundName, role: Foreground, volume = 1, category = soundCategory(name)) {
+export function playForeground(name: SoundName, role: Foreground, volume = 1, category = soundCategory(name), fail?: () => void) {
   if (!audible(category) || (playing() && RANK[owner!.role] > RANK[role])) return;
-  handoff = { role, category };
+  handoff = { role, category, fail };
   play(name, volume, category);
   handoff = undefined;
 }

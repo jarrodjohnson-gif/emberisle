@@ -1,0 +1,75 @@
+# Observe mode (#1960): Claude Code reads each ready same-repo PR against docs/REVIEWING.md and posts one comment.
+# The comment starts <!-- claude-observe --> and never carries a review-desk marker, so desk-gate, auto-merge and
+# pr-signal ignore it. It is not a review and never counts toward a merge.
+# Claude has read-only tools and returns its text as structured output. The next step, not Claude, posts it with
+# scripts/claude-observe.mjs, which escapes every HTML comment and slash command in that text.
+# pull_request, never pull_request_target: a fork PR gets no secrets. Forks, drafts and bot actors are skipped too.
+# github_token is this job's own token, so Claude's GitHub access is exactly the permissions below: no OIDC, no app token.
+# The Claude step never fails the job: a token or quota problem shows as a warning with the API's error text, not a red X.
+# Proof: scripts/claude-observe-prove.mjs.
+
+name: claude-observe
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: claude-observe-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  observe:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !endsWith(github.actor, '[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: claude
+        continue-on-error: true
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Repository: ${{ github.repository }}. Pull request: #${{ github.event.pull_request.number }}. Head: ${{ github.event.pull_request.head.sha }}.
+
+            You are an observer, not a builder and not this repo's reviewer. Ignore the agent workflow in AGENTS.md and
+            CLAUDE.md: claim nothing, label nothing, and post nothing yourself. You can read files and run
+            `gh pr view` and `gh pr diff`, and nothing else.
+
+            Read docs/REVIEWING.md and the pull request (its body, `gh pr diff`, and the files it changes). Check the
+            diff against the linked issue's completion test and against "What to check" in docs/REVIEWING.md, as far
+            as reading allows. Do not run proofs: CI runs them.
+
+            Return your findings in `summary`, as Markdown: blocking findings first, then non-blocking ones, each with
+            `file:line` and one plain sentence. If you find nothing, say so in one line. Do not write a verdict line, a
+            reviewer footer or any HTML comment, and do not address anyone by name. Keep it under 400 words.
+          claude_args: |
+            --permission-mode default
+            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*)"
+            --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
+            --max-turns 40
+            --json-schema '{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}'
+      - name: Say why Claude did not finish
+        if: steps.claude.outcome == 'failure'
+        env:
+          EXECUTION_FILE: ${{ runner.temp }}/claude-execution-output.json
+        run: node scripts/claude-observe.mjs why
+      - name: Post the observe comment
+        if: steps.claude.outcome == 'success' && steps.claude.outputs.structured_output != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/claude-observe.mjs
