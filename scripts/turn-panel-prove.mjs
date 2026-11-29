@@ -7,6 +7,7 @@ import { preview } from 'vite';
 import { chromium } from './proof-browser.mjs';
 
 const SIZES = [[1180, 820], [956, 440]];
+const FRAMES = 3;
 const CORE = ['rollOff-me', 'rollOff-bot', 'roll-me', 'roll-bot', 'main-me', 'main-bot'];
 const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -24,14 +25,22 @@ try {
     if (await play.count()) await play.click();
     await page.getByRole('button', { name: 'Play with bots', exact: true }).click();
     await page.waitForFunction(() => window.__emberisle.getState().state && document.querySelector('[data-hud-stack].hud-col'));
+    await page.evaluate(() => { const g = window.__emberisle; window.__runBots = g.getState().runBots; g.setState({ runBots: () => {} }); });
     // Sample every frame: key -> the set of distinct boxes seen.
     await page.evaluate(() => {
       const seen = (window.__panel = {});
       const r = (el) => (el ? el.getBoundingClientRect() : null);
-      const tick = () => {
+      const keyOf = () => {
         const s = window.__emberisle.getState(), g = s.state, stack = document.querySelector('[data-hud-stack]');
         if (g && stack && !g.phase.startsWith('setup') && !['discard', 'robber'].includes(g.phase) && !s.pendingSteal && !s.pendingPlace && s.buildMode === 'none') {
-          const key = `${g.phase}-${g.current === s.localId ? 'me' : 'bot'}${stack.querySelector('.trade-answers') ? '-offer' : ''}`;
+          return `${g.phase}-${g.current === s.localId ? 'me' : 'bot'}${stack.querySelector('.trade-answers') ? '-offer' : ''}`;
+        }
+        return null;
+      };
+      window.__key = keyOf;
+      const tick = () => {
+        const s = window.__emberisle.getState(), stack = document.querySelector('[data-hud-stack]'), key = keyOf();
+        if (key) {
           const box = r(stack), tray = stack.querySelector(':scope > [data-testid="hand-dock"] > .goods-tray'), chips = r(stack.querySelector(':scope > .tray-numbers'));
           // Where the cards' row starts: the tray's content edge, so a padding change counts and a card's lift (a transform) does not.
           const hand = tray && { top: tray.getBoundingClientRect().top + parseFloat(getComputedStyle(tray).paddingTop) };
@@ -42,37 +51,48 @@ try {
       };
       requestAnimationFrame(tick);
     });
-    let paused = false, turns = 0;
-    let st0 = { offered: false };
-    for (let i = 0; i < 4000 && (turns < 3 || !st0.offered); i++) {
-      const st = await page.evaluate(() => {
-        const s = window.__emberisle.getState(), g = s.state, me = s.localId;
-        const offer = !!(s.offer && s.offer.from !== me && !s.declined.includes(me));
-        return { phase: g.phase, mine: g.current === me, offer, disc: (g.discardNeeded?.[me] ?? 0) > 0, keys: Object.keys(window.__panel), offered: Object.keys(window.__panel).some((k) => k.endsWith('-offer')) };
-      });
-      st0 = st;
-      if (st.offer) {
-        // Let a bot's offer to this seat stand until its frames are sampled, then turn it down.
-        if (!st.offered) await page.waitForFunction(() => Object.keys(window.__panel).some((k) => k.endsWith('-offer')));
-        await page.evaluate(() => window.__emberisle.getState().answerTrade(false));
+    // The app's own bot timer is off: this proof moves every seat itself, one step at a time, and holds each state until the
+    // sampler has seen FRAMES frames of it. A slow runner makes the run longer, never a state missed.
+    const sampled = (key) => page.waitForFunction(([k, n]) => Object.values(window.__panel[k] ?? {}).reduce((a, b) => a + b, 0) >= n, [key, FRAMES]);
+    const now = () => page.evaluate(() => {
+      const s = window.__emberisle.getState(), g = s.state, me = s.localId;
+      return { phase: g.phase, mine: g.current === me, key: window.__key(), keys: Object.keys(window.__panel) };
+    });
+    let turns = 0, st = await now();
+    // It ends on a bot's build turn with no offer open, for the gain check below.
+    for (let i = 0; i < 600 && !(turns >= 3 && st.keys.some((k) => k.endsWith('-offer')) && st.phase === 'main' && !st.mine); i++) {
+      if (st.key) await sampled(st.key);
+      if (st.phase === 'main' && !st.mine && !st.keys.some((k) => k.endsWith('-offer'))) {
+        // A bot's offer to this seat, as the store opens it (store.ts openOffer): held until its frames are sampled, then turned down.
+        await page.evaluate(() => {
+          const g = window.__emberisle, s = g.getState(), from = s.state.current;
+          g.setState({ offer: { tradeId: 'proof-offer', from, fromName: s.state.players.find((p) => p.id === from).name, give: { wool: 1 }, want: { ore: 1 }, until: null }, declined: [], tradeOutcome: null, tradeTaker: null });
+        });
+        await page.waitForFunction(() => window.__key()?.endsWith('-offer'));
+        await sampled(await page.evaluate(() => window.__key()));
+        await page.evaluate(() => { const g = window.__emberisle; g.getState().answerTrade(false); g.setState({ offer: null, declined: [], tradeOutcome: null, tradeTaker: null }); });
+        st = await now();
         continue;
       }
-      if (st.mine || st.disc) {
-        // Stay on my build turn for a few frames, so it is sampled, then end it.
-        if (st.phase === 'main' && !paused) { paused = true; await page.waitForFunction(() => window.__panel['main-me']); }
-        const acted = await page.evaluate(() => {
-          const s = window.__emberisle.getState(), g = s.state, me = s.localId;
-          if (g.phase === 'roll' || g.phase === 'rollOff') s.dispatch({ type: 'roll' });
-          else if (g.phase === 'main') { s.dispatch({ type: 'endTurn' }); return 'end'; }
-          else if (g.phase === 'setupSettle') s.pickVertex(s.highlights().vertices[0]);
-          else if (g.phase === 'setupRoad') s.pickEdge(s.highlights().edges[0]);
-          else if (g.phase === 'discard') { let left = g.discardNeeded[me]; const resources = {}; for (const [k, n] of Object.entries(g.players.find((p) => p.id === me).resources)) { const take = Math.min(left, n); resources[k] = take; left -= take; } s.dispatch({ type: 'discard', resources }); }
-          else if (g.phase === 'robber') { s.pickHex(s.highlights().hexes[0]); const p = window.__emberisle.getState().pendingSteal; if (p) s.dispatch({ type: p.kind, hexId: p.hexId, stealFrom: p.targets[0] }); }
+      const acted = await page.evaluate(() => {
+        const g = window.__emberisle, s = g.getState(), st = s.state, me = s.localId;
+        if (st.phase === 'discard' && st.discardNeeded[me] > 0) { let left = st.discardNeeded[me]; const resources = {}; for (const [k, n] of Object.entries(st.players.find((p) => p.id === me).resources)) { const take = Math.min(left, n); resources[k] = take; left -= take; } s.dispatch({ type: 'discard', resources }); return null; }
+        if (st.phase === 'discard') { window.__runBots(); return null; }
+        if (st.current !== me) {
+          if (st.phase === 'roll' || st.phase === 'rollOff') s.dispatch({ type: 'roll' }, st.current, true);
+          else if (st.phase === 'main') s.dispatch({ type: 'endTurn' }, st.current, true);
+          else window.__runBots();
           return null;
-        });
-        if (acted === 'end') { paused = false; if (CORE.every((k) => st.keys.includes(k))) turns++; }
-      }
-      await page.waitForTimeout(50);
+        }
+        if (st.phase === 'roll' || st.phase === 'rollOff') s.dispatch({ type: 'roll' });
+        else if (st.phase === 'main') { s.dispatch({ type: 'endTurn' }); return 'end'; }
+        else if (st.phase === 'setupSettle') s.pickVertex(s.highlights().vertices[0]);
+        else if (st.phase === 'setupRoad') s.pickEdge(s.highlights().edges[0]);
+        else if (st.phase === 'robber') { s.pickHex(s.highlights().hexes[0]); const p = g.getState().pendingSteal; if (p) s.dispatch({ type: p.kind, hexId: p.hexId, stealFrom: p.targets[0] }); }
+        return null;
+      });
+      if (acted === 'end' && CORE.every((k) => st.keys.includes(k))) turns++;
+      st = await now();
     }
     const seen = await page.evaluate(() => window.__panel);
     assert.ok(Object.keys(seen).some((k) => k.endsWith('-offer')), `${width}x${height}: no bot offered this seat a trade in the run (${Object.keys(seen).join(', ')})`);
