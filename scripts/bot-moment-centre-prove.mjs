@@ -1,0 +1,388 @@
+// #721 (#608): a bot's centre line (BotMoment.tsx) in a real practice game against three bots. docs/design/bot-action-moments.md,
+// "Centre ownership and timing". The person's seat is played through the store; the bots play themselves.
+//   1. Lines show: bots' setup and main moves each put up "<name> <does something>" with the bot's seat dot.
+//   2. One owner: in no painted frame and no DOM change is a bot line up beside the roll moment or the turn stamp, and none is
+//      up while the person has a setup prompt. Only one bot line is ever on the page. A gain on the person's hand (the
+//      count rise that lights a card's +N) ends the line at once, and no line shows for the cue's 3000 ms.
+//   3. Timing: a line lasts at most its 1250 ms, at least one runs its full 1250 ms, and none comes back once gone.
+//   4. No double stamp, no second announcement: each line mounts once, it is aria-hidden, and it has no live region.
+//   5. Focus and input: a line never moves focus; it takes no pointer events, and a real click at its centre lands under it.
+//   6. Placement: inside the island's hole and the viewport, over no header, seat strip or bottom stack, at 1280x720, 390x844
+//      and 844x390.
+//   7. Resets: a hide clears the line and the queue, and the next line starts a new epoch. A chunk that arrives late starts from
+//      the live game: its first line is for a move made after it mounted, never a replay.
+//   8. Reduced motion: the line is steady (no animation) for its time.
+// Zero console errors. Run: npm run bot-moment-centre-prove (SHOTS=1 writes 2x screenshots to docs/proofs/721).
+import { mkdirSync } from "node:fs";
+import { chromium } from "./proof-browser.mjs";
+import { createServer } from "vite";
+
+const STEP_MS = 30_000;
+const PORT = Number(process.env.VITE_PORT) || 8497;
+const SHOTS = !!process.env.SHOTS;
+const SHOT_DIR = SHOTS ? "docs/proofs/721" : "test-results";
+mkdirSync(SHOT_DIR, { recursive: true });
+
+// Vite-only hooks, never in a build: the queue and the store's seq when the presenter mounts.
+const hook = {
+  name: "bot-moment-proof-hook",
+  enforce: "pre",
+  transform(source, id) {
+    if (!id.split("?")[0].endsWith("/src/components/game/BotMoment.tsx")) return;
+    const anchor = "const queue = useMemo(() => createBotMomentQueue(setView), []);";
+    if (source.split(anchor).length !== 2) throw new Error("BotMoment proof anchor changed");
+    return {
+      code: source.replace(anchor, anchor + `
+        window.__botQueue = queue;
+        useEffect(() => { window.__botMountSeq ??= useGame.getState().state?.seq ?? -1; }, []);`),
+      map: null,
+    };
+  },
+};
+const vite = await createServer({ plugins: [hook], server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+await vite.listen();
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+
+const errors = [];
+let failures = 0;
+function check(ok, label, data) {
+  console.log(`${ok ? "ok  " : "FAIL"} ${label}${data === undefined ? "" : " " + JSON.stringify(data)}`);
+  if (!ok) failures++;
+}
+
+// Installed before the app: every frame and every DOM change is checked for two centre moments at once.
+function recorder() {
+  const r = (window.__bm = { frames: 0, both: [], many: 0, setup: [], lines: [], focus: [], longest: 0 });
+  // The longest main-thread task: a timer cannot run while one holds the thread.
+  new PerformanceObserver((list) => { for (const e of list.getEntries()) r.longest = Math.max(r.longest, e.duration); }).observe({ type: "longtask", buffered: true });
+  let cur = null;
+  const seen = new WeakSet();
+  const sample = (where) => {
+    const all = document.querySelectorAll('[data-testid="bot-moment"]');
+    if (all.length > 1) r.many++;
+    const bot = all[0];
+    const other = document.querySelector('[data-testid="turn-moment"], [data-testid="roll-moment"]');
+    if (bot && other) r.both.push({ where, line: bot.dataset.line, other: other.dataset.testid });
+    const g = window.__emberisle?.getState();
+    const st = g?.state;
+    if (bot && st && st.phase.startsWith("setup") && st.current === g.localId) r.setup.push({ where, line: bot.dataset.line, phase: st.phase });
+    const id = bot?.dataset.line ?? null;
+    if (bot && !seen.has(bot)) {
+      seen.add(bot);
+      const wrap = bot.parentElement;
+      r.lines.push({ id, text: bot.textContent, start: performance.now(), at: window.__botQueue?.view().shown?.at, end: null, seq: st?.seq, focus: document.activeElement,
+        hidden: wrap.getAttribute("aria-hidden"), live: !!bot.closest("[aria-live]"), dot: !!bot.querySelector("span") });
+    }
+    if (cur && id !== cur) {
+      const l = r.lines.findLast((x) => x.id === cur);
+      if (l && l.end === null) {
+        l.end = performance.now();
+        if (l.focus !== document.activeElement) r.focus.push(cur);
+        l.focus = null;
+      }
+    }
+    cur = id;
+  };
+  const frame = () => {
+    r.frames++;
+    sample("frame");
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  new MutationObserver(() => sample("mutation")).observe(document, { childList: true, subtree: true });
+}
+
+async function open(view, { reduced = false, scale = 1, slowChunk = 0 } = {}) {
+  const ctx = await browser.newContext({
+    viewport: { width: view.width, height: view.height },
+    hasTouch: !!view.touch,
+    isMobile: !!view.touch,
+    deviceScaleFactor: scale,
+    reducedMotion: reduced ? "reduce" : "no-preference",
+  });
+  const page = await ctx.newPage();
+  const tag = `${view.width}x${view.height}${reduced ? " reduced" : ""}${slowChunk ? " late chunk" : ""}`;
+  page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
+  page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+  page.on("framenavigated", (f) => f === page.mainFrame() && process.env.DEBUG && console.log("nav", f.url()));
+  if (slowChunk) await page.route(/\/src\/components\/game\/BotMoment\.tsx/, async (route) => {
+    await new Promise((r) => setTimeout(r, slowChunk));
+    await route.continue();
+  });
+  await page.addInitScript(recorder);
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.getByRole("button", { name: "Play with bots", exact: true }).click();
+  await page.waitForFunction(() => window.__emberisle?.getState().state, null, { timeout: STEP_MS });
+  return { ctx, page, tag };
+}
+
+// Plays the person's seat through the store until `until` holds: roll-off, the first legal setup marks, a roll, End turn,
+// the AI's own pick for a wayfarer or a discard, No to any ask. Waits `pause` ms before each own setup move, so bot lines
+// that wait behind the setup prompt are seen to wait.
+async function playUntil(page, until, pause = 0) {
+  const ok = await page.evaluate(async ({ until, pause }) => {
+    const { chooseBotAction } = await import("/src/lib/game/ai.ts");
+    const done = new Function("s", `return (${until})(s)`);
+    const g = window.__emberisle;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 1500; i++) {
+      const s = g.getState();
+      if (s.state && done(s)) return true;
+      const st = s.state;
+      if (s.offer && s.offer.from !== s.localId) s.answerTrade(false);
+      if (st && (st.current === s.localId || (st.discardNeeded?.[s.localId] ?? 0) > 0)) {
+        if (st.phase === "rollOff" || st.phase === "roll") s.dispatch({ type: "roll" });
+        else if (st.phase.startsWith("setup")) {
+          await sleep(pause);
+          const h = g.getState().highlights();
+          if (h.vertices.length) g.getState().pickVertex(h.vertices[0]);
+          else if (h.edges.length) g.getState().pickEdge(h.edges[0]);
+        } else if (st.phase === "main") s.dispatch({ type: "endTurn" });
+        else {
+          const a = chooseBotAction(st, s.localId);
+          if (a) s.dispatch(a, s.localId);
+        }
+      }
+      await sleep(120);
+    }
+    return false;
+  }, { until: until.toString(), pause });
+  if (!ok) throw new Error(`stuck before ${until}`);
+}
+
+const BOT = '[data-testid="bot-moment"]';
+const LINE = /^(\S+) (lays a path|builds an outpost|raises a stronghold|buys a fortune|places \d+ paths?|moves the wayfarer|plays |discards |trades |offers |made \d+ more moves?)/;
+
+// A line ends when its queue timer runs, 1250 ms after the queue started it, or earlier when the centre is taken. It is never
+// up before that start, and a late end is only the page's busy main thread: at most its longest task plus a frame.
+function timing(tag, rec) {
+  const ended = rec.lines.filter((l) => l.end !== null && typeof l.at === "number");
+  const lives = ended.map((l) => Math.round(l.end - l.at));
+  const late = Math.max(...lives) - 1250;
+  check(ended.length > 0 && ended.every((l) => l.start >= l.at - 1), `${tag}: no line is on screen before the queue starts it`);
+  check(late <= rec.longest + 34, `${tag}: no line outlasts 1250 ms beyond the page's longest task (${Math.round(rec.longest)} ms) and two frames`, lives);
+  check(lives.some((ms) => ms >= 1250), `${tag}: lines run their full 1250 ms when nothing takes the centre`, lives);
+  const starts = rec.lines.filter((l) => typeof l.at === "number").map((l) => l.at);
+  check(starts.every((t, i) => i === 0 || t - starts[i - 1] >= 0) && ended.every((l, i) => !rec.lines[rec.lines.indexOf(l) + 1] || rec.lines[rec.lines.indexOf(l) + 1].start >= l.end - 1), `${tag}: each line starts only after the last one is gone`);
+}
+
+// Where the line on screen sits, held mid-hold so the box is its steady box. Plays on until a bot line is up.
+async function place(page) {
+  for (let i = 0; i < 20; i++) {
+    await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
+    const p = await measure(page);
+    if (p) return p;
+  }
+  throw new Error("no bot line to measure");
+}
+function measure(page) {
+  return page.evaluate(async () => {
+    let el;
+    const until = performance.now() + 3000;
+    while (!(el = document.querySelector('[data-testid="bot-moment"]'))) {
+      if (performance.now() > until) return null;
+      await new Promise(requestAnimationFrame);
+    }
+    el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
+    const box = (n) => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+    const b = box(el);
+    const hole = box(el.parentElement);
+    const over = [...document.querySelectorAll('header, [data-testid="seat-strip"], [data-hud-stack]')]
+      .map((n) => ({ n: n.tagName + (n.dataset.testid ? "#" + n.dataset.testid : ""), r: box(n) }))
+      .filter(({ r }) => r.bottom - r.top > 1 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top)
+      .map(({ n }) => n);
+    const cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+    const under = document.elementFromPoint(cx, cy);
+    return { b, hole, over, vw: innerWidth, vh: innerHeight, cx, cy, stage: el.dataset.stage, text: el.textContent,
+      pe: [getComputedStyle(el).pointerEvents, getComputedStyle(el.parentElement).pointerEvents], hit: !!under && !!under.closest('[data-testid="bot-moment"]') };
+  });
+}
+const resume = (page) => page.evaluate(() => document.querySelector('[data-testid="bot-moment"]')?.getAnimations().forEach((a) => a.play()));
+
+async function full(view) {
+  const { ctx, page, tag } = await open(view);
+  try {
+    // Hold each own setup move for 2 s, so lines from the bots' placements are seen waiting behind the prompt.
+    await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 2, 2000);
+    await page.waitForTimeout(1500);
+    const rec = await page.evaluate(() => ({ ...window.__bm, lines: window.__bm.lines.map(({ focus, ...l }) => l) }));
+    const texts = rec.lines.map((l) => l.text);
+    check(rec.lines.length >= 6, `${tag}: bot lines show through setup and a round`, rec.lines.length);
+    check(texts.every((t) => LINE.test(t)), `${tag}: every line is a bot's public move`, [...new Set(texts.map((t) => t.replace(/^\S+ /, "")))]);
+    check(rec.lines.every((l) => l.dot), `${tag}: every line has the bot's seat dot`);
+    check(rec.frames > 100 && rec.both.length === 0, `${tag}: no frame or DOM change has a bot line beside the roll moment or turn stamp`, { frames: rec.frames, both: rec.both.slice(0, 4) });
+    check(rec.many === 0, `${tag}: one bot line on the page at a time`, rec.many);
+    check(rec.setup.length === 0, `${tag}: no bot line while the person has a setup prompt`, rec.setup.slice(0, 4));
+    timing(tag, rec);
+    check(new Set(rec.lines.map((l) => l.id)).size === rec.lines.length, `${tag}: each line mounts once: no double stamp`);
+    check(rec.lines.every((l) => l.hidden === "true" && !l.live), `${tag}: lines are aria-hidden with no live region (the log is the record)`);
+    check(rec.focus.length === 0, `${tag}: no line moved focus`, rec.focus);
+    // A bot round, with the person's move held, for input and placement.
+    await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
+    await playUntil(page, (s) => s.state.phase === "main" && s.state.current === s.localId);
+    await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "endTurn" }));
+    let p = await place(page);
+    check(p.pe.every((v) => v === "none") && !p.hit, `${tag}: the line takes no pointer events; what is under it is hit`, p.pe);
+    // A click counts only if the line was still up at its point when the press landed.
+    let hit = null;
+    const focusBefore = await page.evaluate(() => document.activeElement?.tagName);
+    for (let i = 0; i < 10 && !hit?.covered; i++) {
+      if (i) p = await place(page);
+      await page.evaluate(() => {
+        window.__down = null;
+        addEventListener("pointerdown", (e) => {
+          const r = document.querySelector('[data-testid="bot-moment"]')?.getBoundingClientRect();
+          window.__down = { tag: e.target.tagName, bot: !!e.target.closest('[data-testid="bot-moment"]'),
+            covered: !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom };
+        }, { capture: true, once: true });
+      });
+      await page.mouse.click(p.cx, p.cy);
+      hit = await (await page.waitForFunction(() => window.__down, null, { timeout: 5000 })).jsonValue();
+    }
+    check(hit.covered, `${tag}: the press landed while the line covered its point`, hit);
+    check(!hit.bot, `${tag}: a real click at the line's centre lands under it`, hit);
+    check((await page.evaluate(() => !document.activeElement?.closest('[data-testid="bot-moment"]'))), `${tag}: the click did not focus the line`, focusBefore);
+    await resume(page);
+    // The gain signal: this seat's hand count rising (what lights a card's +N in Hand.tsx) takes the centre for the cue's
+    // 3000 ms. One Wood is put in the person's hand while a line is up; the line ends at once and waiting lines hold.
+    await place(page);
+    const gain = await page.evaluate(async () => {
+      const g = window.__emberisle;
+      const st = structuredClone(g.getState().state);
+      st.players.find((p) => p.id === g.getState().localId).resources.timber += 1;
+      const was = window.__botQueue.view().shown?.line.id;
+      const at = performance.now();
+      g.setState({ state: st });
+      await new Promise(requestAnimationFrame);
+      const gone = !document.querySelector('[data-testid="bot-moment"]') && window.__botQueue.view().shown === null;
+      let back = null;
+      while (performance.now() - at < 6000 && back === null) {
+        await new Promise((r) => setTimeout(r, 50));
+        if (window.__botQueue.view().shown) back = Math.round(performance.now() - at);
+      }
+      return { was, gone, back, waiting: window.__botQueue.view().waiting.length };
+    });
+    check(gain.was && gain.gone, `${tag}: a gain on the person's hand ends the line on screen at once`, gain);
+    check(gain.back === null || gain.back >= 3000 - 50, `${tag}: no line shows again until the 3000 ms gain cue is over`, gain);
+
+    // The hide reset.
+    const hidden = await page.evaluate(async () => {
+      let el;
+      while (!(el = document.querySelector('[data-testid="bot-moment"]'))) await new Promise(requestAnimationFrame);
+      const before = el.dataset.line;
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const v = window.__botQueue.view();
+      return { before, shown: v.shown, waiting: v.waiting.length };
+    });
+    const before = hidden.before;
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    // Play on (the person's turn may be next) until the next bot line is up.
+    await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
+    const after = await (await page.waitForFunction(() => document.querySelector('[data-testid="bot-moment"]')?.dataset.line, null, { timeout: STEP_MS })).jsonValue();
+    check(Number(after.split("-")[0]) > Number(before.split("-")[0]), `${tag}: after the hide the next line is a new epoch`, [before, after]);
+  } catch (e) {
+    console.error(`${tag}:`, e);
+    failures++;
+  } finally {
+    await ctx.close();
+  }
+}
+
+// Placement and the screenshot at one size, at 2x.
+async function shot(view, name) {
+  const { ctx, page, tag } = await open(view, { scale: 2 });
+  try {
+    await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 1);
+    await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
+    await playUntil(page, (s) => s.state.phase === "main" && s.state.current === s.localId);
+    await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "endTurn" }));
+    // The picture counts only if the same line, and no other centre moment, is up before and after it is taken.
+    const up = () => page.evaluate(() => !document.querySelector('[data-testid="roll-moment"], [data-testid="turn-moment"]') && document.querySelector('[data-testid="bot-moment"]')?.dataset.line);
+    let p, kept = false;
+    for (let i = 0; i < 10 && !kept; i++) {
+      // A 2x picture can take longer than a line: hold only the queue's 1250 ms end timer while it is taken (the
+      // queue's clock calls setTimeout at each start), then release it.
+      await page.evaluate(() => {
+        const original = window.setTimeout;
+        window.__held = [];
+        window.__release = () => { window.setTimeout = original; window.__held.forEach((fn) => fn()); };
+        window.setTimeout = (fn, ms, ...args) => (ms === 1250 ? (window.__held.push(() => fn(...args)), 0) : original(fn, ms, ...args));
+      });
+      p = await place(page);
+      const id = await up();
+      await page.screenshot({ path: `${SHOT_DIR}/bot-moment-${name}.png` });
+      kept = !!id && (await up()) === id;
+      await page.evaluate(() => window.__release());
+      await resume(page);
+    }
+    check(kept, `${tag}: the screenshot holds one bot line and no other centre moment`);
+    const { b, hole } = p;
+    check(b.left >= 0 && b.right <= p.vw && b.top >= 0 && b.bottom <= p.vh, `${tag}: the line is inside the viewport`, b);
+    check(b.top >= hole.top - 0.5 && b.bottom <= hole.bottom + 0.5, `${tag}: inside the island's hole`, { b, hole, stage: p.stage });
+    check(p.over.length === 0, `${tag}: over no header, seat strip or bottom stack`, p.over);
+    check(LINE.test(p.text), `${tag}: reads as a bot's move`, p.text);
+  } catch (e) {
+    console.error(`${tag}:`, e);
+    failures++;
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function late() {
+  const { ctx, page, tag } = await open({ width: 1280, height: 720 }, { slowChunk: 6000 });
+  try {
+    await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId);
+    await page.waitForFunction(() => window.__botMountSeq !== undefined, null, { timeout: STEP_MS });
+    await page.waitForSelector(BOT, { timeout: STEP_MS });
+    const r = await page.evaluate(() => ({ mount: window.__botMountSeq, first: window.__bm.lines[0] && { id: window.__bm.lines[0].id, seq: window.__bm.lines[0].seq } }));
+    check(r.mount > 0 && r.first.seq > r.mount, `${tag}: the first line is for a move after the chunk mounted, not a replay`, r);
+    check(/^\d+-1$/.test(r.first.id), `${tag}: nothing from before the mount was queued ahead of it`, r.first.id);
+  } catch (e) {
+    console.error(`${tag}:`, e);
+    failures++;
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function reduced() {
+  const { ctx, page, tag } = await open({ width: 1280, height: 720 }, { reduced: true });
+  try {
+    await page.waitForSelector(BOT, { timeout: STEP_MS * 2 }).catch(() => playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]')));
+    await page.waitForTimeout(80);
+    const look = await page.$eval(BOT, (e) => ({ anims: e.getAnimations().length, o: getComputedStyle(e).opacity, tf: getComputedStyle(e).transform }));
+    check(look.anims === 0 && look.o === "1" && look.tf === "none", `${tag}: reduced motion shows the line steady, no fade`, look);
+    await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId);
+    timing(tag, await page.evaluate(() => ({ ...window.__bm, lines: window.__bm.lines.map(({ focus, ...l }) => l) })));
+  } catch (e) {
+    console.error(`${tag}:`, e);
+    failures++;
+  } finally {
+    await ctx.close();
+  }
+}
+
+const ONLY = process.env.ONLY;
+try {
+  if (!ONLY || ONLY === "full") await full({ width: 1280, height: 720 });
+  if (!ONLY || ONLY === "shots") {
+    await shot({ width: 1280, height: 720 }, "1280x720");
+    await shot({ width: 390, height: 844, touch: true }, "390x844");
+    await shot({ width: 844, height: 390, touch: true }, "844x390");
+  }
+  if (!ONLY || ONLY === "late") await late();
+  if (!ONLY || ONLY === "reduced") await reduced();
+  check(errors.length === 0, "zero console errors", errors);
+} finally {
+  await browser.close();
+  await vite.close();
+}
+console.log(failures ? `bot-moment-centre-prove: ${failures} failed` : "bot-moment-centre-prove: all passed");
+process.exit(failures ? 1 : 0);
