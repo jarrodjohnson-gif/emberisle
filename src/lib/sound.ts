@@ -40,20 +40,9 @@ const FILES = {
   game_start: "game_start.mp3",
   match_point: "match_point.mp3",
   game_lose: "game_lose.mp3",
-  // The chat soundboard (server/chat.mjs SOUNDBOARD): a tap plays on every seat's page.
-  sb_wololo: "sb_wololo.mp3",
-  sb_win_reaction: "sb_win_reaction.mp3",
-  sb_airhorn: "sb_airhorn.mp3",
-  sb_quit_touchin: "sb_quit_touchin.mp3",
-  sb_only_wood: "sb_only_wood.mp3",
-  sb_plump_sheep: "sb_plump_sheep.mp3",
-  sb_perfect: "sb_perfect.mp3",
   // End-of-game music: starts a moment after the win or loss sting, stops when the end screen is left or a new game starts.
   end_music: "end_music.mp3",
   board_bong: "bong_001.wav",
-  // Keep game sound mappings from store.ts and mixer coverage after removing their soundboard chips (#1131).
-  board_plop: "plop.wav",
-  board_pluck: "pluck_001.wav",
   // #667: a tap on a hex that places nothing. Pasture uses a short baa; the rest are synthesised (make-sounds.mjs).
   tap_forest: "tap_forest.wav",
   tap_hills: "tap_hills.wav",
@@ -72,7 +61,7 @@ export const SOUNDBOARD = [
   { id: "sb_only_wood", label: "Wood please", clip: "sb_only_wood" },
   { id: "sb_perfect", label: "Perfect", clip: "sb_perfect" },
   { id: "bong", label: "Bong", clip: "board_bong" },
-] as const satisfies readonly { id: string; label: string; clip: keyof typeof FILES }[];
+] as const satisfies readonly { id: string; label: string; clip: SoundName }[];
 
 // Levels live in the files, not here (#1073, docs/design/sound.md Decision 3): every table effect, every reaction and soundboard
 // clip and every piece of music was leveled by type (scripts/level-audio.mjs), so each plays at volume 1 unless a caller asks

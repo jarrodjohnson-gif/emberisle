@@ -1,4 +1,15 @@
 export const EXTRA_FILES = {
+  // The chat soundboard (server/chat.mjs SOUNDBOARD): a tap plays on every seat's page. Loaded on first use (#1987).
+  sb_wololo: "sb_wololo.mp3",
+  sb_win_reaction: "sb_win_reaction.mp3",
+  sb_airhorn: "sb_airhorn.mp3",
+  sb_quit_touchin: "sb_quit_touchin.mp3",
+  sb_only_wood: "sb_only_wood.mp3",
+  sb_plump_sheep: "sb_plump_sheep.mp3",
+  sb_perfect: "sb_perfect.mp3",
+  // Keep game sound mappings from store.ts and mixer coverage after removing their soundboard chips (#1131).
+  board_plop: "plop.wav",
+  board_pluck: "pluck_001.wav",
   sheep_for_wood: "sheep_for_wood.mp3",
   stone_for_wood: "stone_for_wood.mp3",
   three_wood: "three_wood.mp3",
