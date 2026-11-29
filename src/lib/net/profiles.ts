@@ -41,7 +41,9 @@ interface ProfileSnapshot {
 // A signed-in session outlives a dropped profile socket (#1929): the host was verified when it began, so a Host or Join still
 // attaches the credential. Only a host that was never verified, or an insecure link, falls back to a guest.
 // Table attachment asks at the moment of sending. No credential is put in Me, game state or saved seats.
-export interface ProfileAttachment { credentialForHost(host: string): string | null }
+// refused: a table host turned down a Host or Join hello. Its signedOut, from the host this session's credential belongs to,
+// signs the device out as after a signedOut resume (#1939).
+export interface ProfileAttachment { credentialForHost(host: string): string | null; refused?(host: string, code: unknown): void }
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Reply = { type?: string; id?: number; [key: string]: unknown };
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -301,6 +303,7 @@ export function createProfileClient(initialHost: string, options: {
       try { if (normalizeProfileHost(host) === snapshot.host && snapshot.confirmed && (snapshot.status === "available" || snapshot.status === "offline") && transportAllowed(snapshot.host) && expiresAt > Date.now() && !snapshot.profile?.pinMustChange) return credential; } catch { /* guest */ }
       return null;
     },
+    refused(host: string, code: unknown) { if (code === "signedOut" && this.credentialForHost(host)) { removeRemembered(); forgetSession(); } },
     close() { reset({ status: "idle" }); },
   };
 }
