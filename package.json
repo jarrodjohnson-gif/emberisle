@@ -210,6 +210,7 @@
     "render-recovery-prove": "node scripts/render-recovery-prove.mjs",
     "webgl-recovery-prove": "node scripts/webgl-recovery-prove.mjs",
     "verify-play": "node scripts/verify-play.mjs",
+    "turn-panel-prove": "node scripts/turn-panel-prove.mjs",
     "health-clock-prove": "node scripts/health-clock-prove.mjs",
     "connection-health-prove": "node scripts/connection-health-prove.mjs",
     "profiles-client-prove": "node scripts/profiles-client-prove.mjs",

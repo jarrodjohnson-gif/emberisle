@@ -90,7 +90,43 @@ async function client(name, viewport, touch) {
   await page.waitForFunction(() => !!window.__emberisle);
   return page;
 }
+// #1917: the 38fr column and the one-line Play games tab come from a style container query, a frame
+// after the first layout. A gap read in that frame can see Numbers wrapped over Play games.
+async function layoutSettled(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const queryApplied = () => {
+      const root = document.querySelector(".lobby-layout");
+      const play = document.querySelector(".lm button:last-child");
+      const rules = document.querySelector(".lobby-rules");
+      if (!root || !play || !rules) return false;
+      const shortWide = innerWidth >= 701 && innerHeight <= 600 && innerWidth > innerHeight;
+      const big = getComputedStyle(root).getPropertyValue("--lobby-big").trim() === "1";
+      if (!shortWide || big) return true;
+      return getComputedStyle(play).whiteSpace === "nowrap" && getComputedStyle(rules).flexWrap === "wrap";
+    };
+    const codeFitted = () => {
+      const code = document.querySelector('[data-testid="table-code"]');
+      return !code || code.scrollWidth <= code.clientWidth + 1;
+    };
+    const stamp = () => {
+      const el = document.querySelector('[data-testid="lobby-numbers"]') || document.querySelector(".lm");
+      const r = el.getBoundingClientRect();
+      return `${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.width.toFixed(2)} ${r.height.toFixed(2)}`;
+    };
+    const deadline = performance.now() + 5000;
+    let prev = "";
+    for (;;) {
+      if (performance.now() > deadline) throw new Error("lobby layout did not settle");
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const next = stamp();
+      if (queryApplied() && codeFitted() && next === prev) return;
+      prev = next;
+    }
+  });
+}
 async function geometry(page, minimum) {
+  await layoutSettled(page);
   const data = await page.evaluate(() => {
     const rect = el => {
       const r = el.getBoundingClientRect();

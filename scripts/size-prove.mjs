@@ -33,7 +33,9 @@ const CEILINGS = [
   // #553: shared on-demand table transport, measured 2.08 kB; existing caps stay fixed.
   // #1611: raised from 2,200 B to 2,300 B by the owner (q1656-online-six A, 2026-11-14): the capability in every hello and
   // the rematch choice; measured 2,222 B.
-  { name: "table", gzipBytes: 2300 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
+  // #1939: raised from 2,300 B to 2,325 B under the 2026-11-28 standing delegation (PR #1976, comment 7246687270): a revoked
+  // credential at Host or Join signs the device out; measured 2,312 B.
+  { name: "table", gzipBytes: 2325 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
   { name: "haptics", gzipBytes: 1200 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
