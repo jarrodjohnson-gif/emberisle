@@ -229,6 +229,7 @@ import { readMutedSeats } from "@/lib/muted-seats";
 import { HAPTIC_MS } from "@/lib/haptic-durations";
 import { cancelForeground, foregroundScope, haptics, play, playForeground, resetTradePlease, yourTurn, type SoundName } from "@/lib/sound";
 import { calmMotion, LAND_MS } from "@/lib/scene/landing";
+import { captureRobbery, type PublicRobbery } from "./robbery";
 import type { WaterPath, WaterStatus } from "@/lib/scene/crystal-water";
 import type { PlayView } from "@/lib/scene/mobile-fit";
 import type { LandLook } from "@/lib/scene/land-appearance";
@@ -642,6 +643,9 @@ export type CommitNote =
   | { deal: number; offer: { tradeId: string; from: string; fromName: string; give: Bag; want: Bag }; automated: boolean | null }
   | { deal: number; before: GameState | null; after: GameState; first: boolean };
 export const commitTap: { on?: (note: CommitNote) => void } = {};
+// #1924: a committed local theft's public record (src/lib/game/robbery.ts), sent after the store holds the state. Practice and
+// hotseat only: online seats and watchers get none. `gameId` is the deal, so every new game and rematch has its own.
+export const robberyTap: { on?: (robbery: PublicRobbery) => void } = {};
 function tap(note: CommitNote) {
   try {
     commitTap.on?.(note);
@@ -874,6 +878,12 @@ export const useGame = create<GameStore>((set, get) => ({
     set({ state: nextState, localTrade: get().localTrade + Number(action.type === "bankTrade" || (action.type === "respondTrade" && action.accept)), gameLog: appendLog(get().gameLog, newLog(state.log, nextState.log)), error: null, announcement: null, toast: null, buildMode: "none", roadPicks: [], pendingSteal: null });
     hear(state, nextState, localId, mode);
     tap({ deal: deals, before: state, after: nextState, action, actor, automated });
+    const robbery = captureRobbery(`${deals}`, state, res.state, actor, action);
+    try {
+      if (robbery) robberyTap.on?.(robbery);
+    } catch {
+      // Presentation only, as `tap`.
+    }
     // An offer lives only while its asker still has the turn in `main` and still holds the offered goods (as host.mjs play).
     const open = get().offer;
     if (open) {

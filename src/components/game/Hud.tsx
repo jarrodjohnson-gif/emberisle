@@ -539,6 +539,9 @@ export function Hud() {
                 <TakeFromBar />
               </LazyBoundary>
             ) : null}
+            {/* #1962: the column is one size every turn (styles.css, .hud-col). The slack sits here, so the title and the hand
+                stay at the top and the action rows and port chips stay at the foot whichever rows the turn has. */}
+            {column ? <div aria-hidden data-testid="hud-gap" className="hud-gap" /> : null}
 
             {/* #1539: one action row. An armed build or fortune leaves one button, Cancel; otherwise Build, Trade, the held
                 fortunes and End turn. The builds themselves, with their costs and reasons, are in the Build list. */}
