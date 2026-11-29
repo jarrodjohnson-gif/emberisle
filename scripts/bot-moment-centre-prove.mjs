@@ -8,7 +8,7 @@
 //   4. No double stamp, no second announcement: each line mounts once, it is aria-hidden, and it has no live region.
 //   5. Focus and input: a line never moves focus; it takes no pointer events, and a real click at its centre lands under it.
 //   6. Placement: inside the island's hole and the viewport, over no header, seat strip or bottom stack, at 1280x720, 390x844
-//      and 844x390.
+//      and 844x390. The spec's longest line wraps to two lines at the title size and stays 16 px inside the hole.
 //   7. Resets: a hide clears the line and the queue, and the next line starts a new epoch. A chunk that arrives late starts from
 //      the live game: its first line is for a move made after it mounted, never a replay.
 //   8. Reduced motion: the line is steady (no animation) for its time.
@@ -152,6 +152,8 @@ async function playUntil(page, until, pause = 0) {
 }
 
 const BOT = '[data-testid="bot-moment"]';
+// The longest move line in docs/design/bot-action-moments.md ("Wayfarer move/play"), with this game's seat names.
+const LONGEST = "Tide moves the wayfarer to the 8 and takes from Ember";
 const LINE = /^(\S+) (lays a path|builds an outpost|raises a stronghold|buys a fortune|places \d+ paths?|moves the wayfarer|plays |discards |trades |offers |made \d+ more moves?)/;
 
 // A line ends when its queue timer runs, 1250 ms after the queue started it, or earlier when the centre is taken. It is never
@@ -336,6 +338,28 @@ async function shot(view, name) {
     check(b.top >= hole.top - 0.5 && b.bottom <= hole.bottom + 0.5, `${tag}: inside the island's hole`, { b, hole, stage: p.stage });
     check(p.over.length === 0, `${tag}: over no header, seat strip or bottom stack`, p.over);
     check(LINE.test(p.text), `${tag}: reads as a bot's move`, p.text);
+    // The spec's longest line, put into the real element: two lines at most, inside the hole with a 16 px gutter (law 4).
+    let long = null;
+    for (let i = 0; i < 5 && !long; i++) {
+      await place(page);
+      long = await page.evaluate((text) => {
+        const el = document.querySelector('[data-testid="bot-moment"]');
+        const node = el && [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+        if (!node) return null;
+        const was = node.data;
+        node.data = text;
+        const r = el.getBoundingClientRect(), h = el.parentElement.getBoundingClientRect(), cs = getComputedStyle(el);
+        const lines = Math.round((el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight));
+        node.data = was;
+        const box = (x) => ({ left: x.left, right: x.right, top: x.top, bottom: x.bottom });
+        return { b: box(r), hole: box(h), lines, font: `${cs.fontSize}/${cs.lineHeight} ${cs.fontWeight}`, pad: cs.padding };
+      }, LONGEST);
+      await resume(page);
+    }
+    check(!!long && long.lines === 2, `${tag}: the longest line wraps to two lines`, long);
+    check(!!long && long.b.left >= long.hole.left + 16 - 0.5 && long.b.right <= long.hole.right - 16 + 0.5 && long.b.top >= long.hole.top + 16 - 0.5 && long.b.bottom <= long.hole.bottom - 16 + 0.5,
+      `${tag}: the two-line line is inside the hole with a 16 px gutter`, long);
+    check(!!long && long.font === "20px/26px 600" && long.pad === "12px 16px", `${tag}: title type (20/26 px, 600) and 12/16 px padding, on the scales`, long && { font: long.font, pad: long.pad });
   } catch (e) {
     console.error(`${tag}:`, e);
     failures++;

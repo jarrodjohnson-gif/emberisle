@@ -378,9 +378,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .turn-stamp[data-leaving] { animation: none !important; transition: opacity 160ms var(--ease-in), transform 160ms var(--ease-in); }
 .turn-stamp-dot { width: 20px; height: 20px; border: 2px solid var(--ink); box-shadow: none; }
 @media (max-width: 359px) { .turn-stamp { padding: 12px 20px; font-size: 20px; } .turn-stamp-dot { width: 16px; height: 16px; } }
-/* #721: a bot's line (BotMoment.tsx) in the turn stamp's chrome, smaller: 150 ms in, a 900 ms hold, 200 ms out. Reduced
-   motion has no animation (the global rule): the line stays steady for the same 1250 ms. */
-.bot-stamp { max-width: min(92vw, 520px); background: #fff; border: 1px solid #cbd3d3; border-radius: 16px; box-shadow: var(--shadow-sheet); padding: 10px 18px; color: var(--ink); font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -0.3px; animation: bot-line 1250ms linear both; }
+/* #721: a bot's line (BotMoment.tsx) in the turn stamp's chrome at the title size, sized from the hole with a 16 px gutter:
+   150 ms in, a 900 ms hold, 200 ms out. Reduced motion has no animation (the global rule): the line stays steady for 1250 ms. */
+.bot-stamp { max-width: min(100% - 32px, 440px); background: #fff; border: 1px solid #cbd3d3; border-radius: 16px; box-shadow: var(--shadow-sheet); padding: 12px 16px; color: var(--ink); font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight); letter-spacing: var(--text-title--letter-spacing); animation: bot-line 1250ms linear both; }
 .bot-stamp-dot { width: 14px; height: 14px; border: 2px solid var(--ink); box-shadow: none; }
 @keyframes bot-line {
   0% { opacity: 0; transform: scale(0.96); animation-timing-function: var(--ease-out); }
