@@ -307,11 +307,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-tray .turn-instruction.border-l-4::before { content: ''; display: inline-block; width: 8px; height: 8px; background: var(--seat); box-shadow: 0 0 0 1px var(--ink); border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
 /* #1962: the sideways column is one size every turn. The title keeps two lines, the hand keeps room above it for the +N tab
    and the gain's lift (.goods-tab hangs 20 px over the card), and the .hud-gap row takes the slack, so the title and hand stay
-   at the top and the action rows stay at the foot. --hud-col-min is the tallest common turn: two-line title, the hand, the
-   Build row and the pinned End turn row, and the port chips. */
+   at the top and the action rows stay at the foot (an open offer does the same in its grid, below). --hud-col-min is the
+   tallest common turn: two-line title, the hand, the Build row and the pinned End turn row, and the port chips. */
 .hud-col { --hud-col-min: 326px; min-height: min(100%, var(--hud-col-min)); }
 @media (max-height: 480px) { .hud-col { --hud-col-min: 302px; } }
-.hud-col:has(.trade-answers) { min-height: 0; }
 .hud-col .turn-instruction { min-height: 40px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .hud-col > [data-testid="hand-dock"] > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
 .hud-col:has(.hand-offer-delta) [data-testid="hand-dock"] { padding-top: 0; }
@@ -342,6 +341,12 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-tray .trade-dock:has(.trade-answers) { display: grid; grid-area: 1 / 1 / span 3 / -1; grid-template: subgrid / subgrid; }
 .hud-tray .trade-dock > * { grid-column: 1 / -1; }
 .hud-tray .trade-answers { grid-row: 3; }
+/* #1962: an offer in the sideways column keeps the same box: the offer line takes the title's room (the two-line title and the
+   event line), so the hand sits where it does on every turn, and a 1fr row above the answers takes the slack. */
+.hud-col:has(.trade-answers) { grid-template-rows: auto auto 1fr auto; }
+.hud-col .trade-dock:has(.trade-answers) { grid-row: 1 / span 4; }
+.hud-col .trade-dock:has(.trade-answers) > .trade-summary { min-height: 62px; align-items: flex-start; align-content: flex-start; }
+.hud-col .trade-answers { grid-row: 4; }
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }
 .trade-above-chat { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }

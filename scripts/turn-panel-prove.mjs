@@ -1,5 +1,5 @@
 // #1962: the sideways turn panel (the HUD column on a touch screen held sideways) is one size every turn. Real practice
-// against bots, from the roll for first place through a few turns. Every animation frame the page records the panel's box,
+// against bots, from the roll for first place through a few turns and a bot's offer to this seat. Every animation frame the page records the panel's box,
 // the hand's top and the action row's foot for the current phase and seat; each must be the same in every state. Then a
 // gain's +N tab must clear the roll line above the hand, and another seat's turn line must have no left border on its text.
 import assert from 'node:assert/strict';
@@ -30,10 +30,10 @@ try {
       const r = (el) => (el ? el.getBoundingClientRect() : null);
       const tick = () => {
         const s = window.__emberisle.getState(), g = s.state, stack = document.querySelector('[data-hud-stack]');
-        if (g && stack && !s.offer && !g.phase.startsWith('setup') && !['discard', 'robber'].includes(g.phase) && !s.pendingSteal && !s.pendingPlace && s.buildMode === 'none') {
-          const key = `${g.phase}-${g.current === s.localId ? 'me' : 'bot'}`;
+        if (g && stack && !g.phase.startsWith('setup') && !['discard', 'robber'].includes(g.phase) && !s.pendingSteal && !s.pendingPlace && s.buildMode === 'none') {
+          const key = `${g.phase}-${g.current === s.localId ? 'me' : 'bot'}${stack.querySelector('.trade-answers') ? '-offer' : ''}`;
           const box = r(stack), hand = r(stack.querySelector(':scope > [data-testid="hand-dock"]')), chips = r(stack.querySelector(':scope > .tray-numbers'));
-          const v = `top ${Math.round(box.top)} h ${Math.round(box.height)} w ${Math.round(box.width)}${hand ? ` hand ${Math.round(hand.top)}` : ''} chips ${chips ? Math.round(chips.top) : s.tradeOutcome ? 'trade' : '-'}`;
+          const v = `top ${Math.round(box.top)} h ${Math.round(box.height)} w ${Math.round(box.width)}${hand ? ` hand ${Math.round(hand.top)}` : ''} chips ${chips ? Math.round(chips.top) : s.offer || s.tradeOutcome ? 'trade' : '-'}`;
           (seen[key] ??= {})[v] = (seen[key][v] ?? 0) + 1;
         }
         requestAnimationFrame(tick);
@@ -41,13 +41,20 @@ try {
       requestAnimationFrame(tick);
     });
     let paused = false, turns = 0;
-    for (let i = 0; i < 2000 && turns < 3; i++) {
+    let st0 = { offered: false };
+    for (let i = 0; i < 4000 && (turns < 3 || !st0.offered); i++) {
       const st = await page.evaluate(() => {
         const s = window.__emberisle.getState(), g = s.state, me = s.localId;
         const offer = !!(s.offer && s.offer.from !== me && !s.declined.includes(me));
-        return { phase: g.phase, mine: g.current === me, offer, disc: (g.discardNeeded?.[me] ?? 0) > 0, keys: Object.keys(window.__panel) };
+        return { phase: g.phase, mine: g.current === me, offer, disc: (g.discardNeeded?.[me] ?? 0) > 0, keys: Object.keys(window.__panel), offered: Object.keys(window.__panel).some((k) => k.endsWith('-offer')) };
       });
-      if (st.offer) { await page.evaluate(() => window.__emberisle.getState().answerTrade(false)); continue; }
+      st0 = st;
+      if (st.offer) {
+        // Let a bot's offer to this seat stand until its frames are sampled, then turn it down.
+        if (!st.offered) await page.waitForFunction(() => Object.keys(window.__panel).some((k) => k.endsWith('-offer')));
+        await page.evaluate(() => window.__emberisle.getState().answerTrade(false));
+        continue;
+      }
       if (st.mine || st.disc) {
         // Stay on my build turn for a few frames, so it is sampled, then end it.
         if (st.phase === 'main' && !paused) { paused = true; await page.waitForFunction(() => window.__panel['main-me']); }
@@ -66,6 +73,7 @@ try {
       await page.waitForTimeout(50);
     }
     const seen = await page.evaluate(() => window.__panel);
+    assert.ok(Object.keys(seen).some((k) => k.endsWith('-offer')), `${width}x${height}: no bot offered this seat a trade in the run (${Object.keys(seen).join(', ')})`);
     for (const k of CORE) assert.ok(seen[k], `${width}x${height}: state ${k} was never sampled (${Object.keys(seen).join(', ')})`);
     const boxes = new Set(), hands = new Set(), chips = new Set();
     for (const [k, vs] of Object.entries(seen)) {
@@ -74,7 +82,7 @@ try {
         boxes.add(v.replace(/ hand \d+| chips \S+/g, ''));
         const h = / hand (\d+)/.exec(v); if (h) hands.add(h[1]);
         // My build turn pins End turn under the port chips (#491), so the chips sit one row higher there.
-        // A trade's outcome takes the chips' row away while it shows (Hud.tsx, tradeVisible); the box still holds.
+        // An offer or a trade's outcome takes the chips' row away while it shows (Hud.tsx, tradeVisible); the box still holds.
         const c = / chips (\S+)/.exec(v)[1];
         if (k !== 'main-me' && c !== 'trade') chips.add(c);
       }
