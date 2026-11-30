@@ -9,6 +9,8 @@
 // - #420: at 390x844 (touch) the four-seat strip stays 44 px and no seat name is cut off: under 100 px a cell
 //   shows a short form, the roll-off die only during the roll-off and the points after it, never both side by side.
 //   Two seats whose three letters match ("Ember", "Emberly") still read differently.
+// - #520: online, four seats, at 844x390 (touch, landscape notch): the strip is inside the header beside Open chat,
+//   and each shown seat name is whole. Hotseat draws no ChatControls, so this case is its own page.
 // - #419: on that touch screen an armed Path's banner ends "tap Path again to cancel", and a second tap restores it.
 // Zero console errors. Run: npm run reflow-prove
 import { chromium } from "./proof-browser.mjs";
@@ -240,6 +242,71 @@ try {
     }
     await page.close();
   }
+
+  // #520: online, not hotseat. ChatControls mounts only when mode is online, in the landscape header beside the strip.
+  {
+    const tag = "844x390 online";
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
+    page.on("pageerror", (e) => errors.push(`${tag}: ${String(e)}`));
+    page.on("response", (r) => r.status() >= 400 && errors.push(`${tag}: ${r.status()} ${r.url()}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => window.__emberisle);
+    await page.evaluate(async () => {
+      const { createGame } = await import("/src/lib/game/board.ts");
+      const st = createGame({ seed: 520, humans: [{ name: "Ember" }, { name: "Tide" }, { name: "Pine" }, { name: "Moss" }], bots: 0 });
+      st.phase = "main";
+      st.current = "p0";
+      st.dice = [3, 4];
+      st.rollOff = null;
+      window.__emberisle.setState({ screen: "play", mode: "online", code: "RFLO", seatId: "s0", localId: "p0", spectator: false, chatOpen: false, state: st });
+    });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 47, bottom: 21, left: 47 } });
+    await page.getByRole("button", { name: "Open chat", exact: true }).waitFor({ timeout: 15_000 });
+    await page.evaluate(() => document.fonts.ready);
+    const lay = await page.evaluate(() => {
+      const shown = (x) => !!x && x.getClientRects().length > 0 && getComputedStyle(x).position !== "absolute";
+      const header = document.querySelector("header");
+      const strip = document.querySelector('[data-testid="seat-strip"]');
+      const chat = document.querySelector('button[aria-label="Open chat"]');
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      };
+      const round = (a) => a && { left: Math.round(a.left), top: Math.round(a.top), right: Math.round(a.right), bottom: Math.round(a.bottom) };
+      const names = strip ? [...strip.querySelectorAll('[data-testid^="seat-p"]')].map((cell) => {
+        const name = [...cell.querySelectorAll('[data-testid="seat-name"]')].find(shown);
+        const row = name?.parentElement;
+        return { name: name?.textContent ?? null, cut: !name || name.scrollWidth > name.clientWidth || row.scrollWidth > row.clientWidth };
+      }) : [];
+      const h = header ? box(header) : null;
+      const s = strip ? box(strip) : null;
+      const c = chat ? box(chat) : null;
+      const inside = (a, b) => !!a && !!b && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5 && a.left >= b.left - 0.5 && a.right <= b.right + 0.5;
+      return {
+        coarse: matchMedia("(pointer: coarse)").matches,
+        vw: innerWidth,
+        vh: innerHeight,
+        mode: window.__emberisle.getState().mode,
+        seats: window.__emberisle.getState().state?.players?.length ?? 0,
+        inHeader: !!(header && strip && header.contains(strip) && chat && header.contains(chat)),
+        stripInside: inside(s, h),
+        chatInside: inside(c, h),
+        beside: !!(s && c && s.right <= c.left + 0.5 && c.left - s.right <= 12 && s.top < c.bottom && s.bottom > c.top),
+        header: round(h),
+        strip: round(s),
+        chat: round(c),
+        names,
+      };
+    });
+    check(lay.mode === "online" && lay.seats === 4 && lay.coarse && lay.vw === 844 && lay.vh === 390, `${tag}: four-seat touch phone`, { mode: lay.mode, seats: lay.seats, coarse: lay.coarse, vw: lay.vw, vh: lay.vh });
+    check(lay.inHeader && lay.stripInside && lay.chatInside && lay.beside, `${tag}: seat strip is inside the header, beside Open chat`, { header: lay.header, strip: lay.strip, chat: lay.chat });
+    check(lay.names.length === 4 && lay.names.every((n) => n.name && !n.cut), `${tag}: four seat names next to ChatControls, none cut off`, lay.names);
+    await page.screenshot({ path: "test-results/reflow-844x390-online.png" });
+    await page.close();
+  }
+
   check(errors.length === 0, "zero console errors", errors);
   if (failures.length) throw new Error(`${failures.length} check(s) failed`);
   console.log("reflow-prove: ok");

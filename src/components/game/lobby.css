@@ -451,8 +451,12 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
     html .lobby-layout .lm button:last-child { width: auto; white-space: nowrap; }
     html .lobby-layout .lm button:last-child span { max-width: none; }
   }
-  /* Play games keeps today's fixed rows except this one, so the caption line has room there too. */
-  html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: 44px max-content minmax(0, 1fr) 44px; }
+  /* Play games keeps today's rows except the caption line, so that line has room.
+     #1917: the header cannot stay a fixed 44px here. A wide code wraps Numbers onto a second line, and that
+     line crosses Play games (DejaVu, the CI font: -7.65625px at 36fr, and MMMM/WWWW still cross after 38fr).
+     Grow the row, as the Table tab does, so the switch stays above the tabs. */
+  html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: max-content max-content minmax(0, 1fr) 44px; }
+  html .lobby-layout .lobby-layout-cover:has(> .ly) > .lobby-header { height: auto; min-height: 44px; row-gap: 8px; clip-path: none; }
 }
 /* At 100% text the three one-line tabs need about 305 px with a wider system font (DejaVu, as on CI), more than 36fr gives at
    844x390, so the left column takes 38fr there and up. 8 px gaps and 8 px text padding stay. 700 px and below keep 44fr / 56fr. */

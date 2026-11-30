@@ -39,5 +39,5 @@ export function gameEnd(before: GameState, after: GameState, me: string, mode: s
 // drops it.
 export function endMusic(ms: number) {
   const scope = foregroundScope;
-  setTimeout(() => scope === foregroundScope && afterOutcome(() => playForeground("end_music", "end")), ms);
+  setTimeout(() => scope === foregroundScope && afterOutcome(() => scope === foregroundScope && playForeground("end_music", "end")), ms);
 }
