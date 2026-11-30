@@ -9,6 +9,8 @@
 // Browser half, the real app with audio stubbed, fed the outcomes the host sent:
 //  - a present loser and a watcher hear the chosen song, never game_lose; the seat's end music waits until it ends;
 //  - with no pick, Isaac's name still plays his song (and no end music, as before), and anyone else hears game_lose;
+//  - a chosen song whose play() rejects gives way to the default clip, once, with end music waiting behind it; if a cancel or
+//    a rematch changed the scope first, or the player muted, nothing plays; a song that plays has no default clip (#1942);
 //  - an unknown song or a malformed outcome is no pick; a resync of a finished game and a fresh load into one play nothing.
 //  - Each guard is then removed from the source, one at a time, and its check must fail.
 // Run: npm run outcome-playback-prove
@@ -229,9 +231,14 @@ const LONG = ["game_lose.mp3", "pluck_001.wav", "isaac_win.mp3", "end_music.mp3"
 function stub(long) {
   window.__audios = [];
   window.__plays = [];
+  window.__fail = {};
   window.Audio = class extends EventTarget {
     constructor(src) { super(); this.src = src.split("/").at(-1); this.volume = 1; this.currentTime = 0; this.paused = true; this.ended = false; this.loop = false; window.__audios.push(this); }
     play() {
+      if (this.src in window.__fail) {
+        this.ended = false;
+        return new Promise((_, no) => setTimeout(() => { this.paused = true; no(new Error("blocked")); }, window.__fail[this.src]));
+      }
       this.paused = false; this.ended = false;
       if (long.includes(this.src)) window.__plays.push(this.src);
       this.dispatchEvent(new Event("play"));
@@ -310,6 +317,53 @@ const checks = {
     assert.deepEqual(got.malformed, ["game_lose.mp3"], "an outcome with no gameId is no pick");
     ok("no pick: Isaac's name plays his song; an unknown song or a malformed outcome falls back to game_lose");
   },
+  // The chosen song's play() rejects: the default clip plays once, end music waits for it. A cancel (a rematch, Leave) or mute
+  // before the refusal, or a song that plays, brings no default clip.
+  async failed(page, clean, outcome) {
+    await clean();
+    const got = await page.evaluate(async (outcome) => {
+      const { store, game, S } = window.__t;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const g = game(["Ana", "Ben"]);
+      const over = { ...g, phase: "over", winner: "p1" };
+      const hear = () => store.hear({ ...g, phase: "main" }, over, "p0", "online", false, outcome);
+      const clean = async () => {
+        S.cancelForeground();
+        await wait(300);
+        window.__plays = [];
+      };
+      const out = {};
+      window.__fail = { "isaac_win.mp3": 100 };
+      hear();
+      await wait(600);
+      out.rejected = [...window.__plays];
+      window.__end("game_lose.mp3");
+      await wait(1800);
+      out.rejectedEnd = [...window.__plays];
+      for (const [key, stop] of [["cancelled", () => S.cancelForeground()], ["muted", () => S.setMuted(true)]]) {
+        await clean();
+        window.__fail = { "isaac_win.mp3": 100 };
+        hear();
+        await wait(30);
+        stop();
+        await wait(1800);
+        out[key] = [...window.__plays];
+        S.setMuted(false);
+      }
+      await clean();
+      window.__fail = {};
+      hear();
+      await wait(600);
+      out.played = [...window.__plays];
+      return out;
+    }, outcome);
+    assert.deepEqual(got.rejected, ["game_lose.mp3"], "the song's play() rejects: the default clip plays exactly once");
+    assert.deepEqual(got.rejectedEnd, ["game_lose.mp3", "end_music.mp3"], "end music waits for the default clip, then plays once");
+    assert.deepEqual(got.cancelled, [], "the song fails after a cancel changed the scope: nothing plays");
+    assert.deepEqual(got.muted, [], "muted: nothing plays");
+    assert.deepEqual(got.played, ["isaac_win.mp3"], "the song plays: no default clip");
+    ok("a rejected song plays the default clip once, then end music; after a cancel or mute nothing plays; a song that plays has no default");
+  },
   // A resync of a finished game and a fresh load into one play nothing, even with the outcome on the frame.
   async replay(page, clean, outcome) {
     await clean();
@@ -330,9 +384,10 @@ const checks = {
 
 const MUTANTS = [
   { check: "chosen", file: "/src/lib/game/store.ts", from: "m?.gameEnd(before, after, me, mode, songOf(outcome))", to: "m?.gameEnd(before, after, me, mode)", why: "the outcome is not passed to the game-end chunk" },
-  { check: "fallback", file: "/src/lib/trade-sound.ts", from: "const isaac = !song && isDiggler(", to: "const isaac = !!song && isDiggler(", why: "no Isaac fallback" },
+  { check: "fallback", file: "/src/lib/trade-sound.ts", from: "const isaac = !song && named", to: "const isaac = !!song && named", why: "no Isaac fallback" },
   { check: "fallback", file: "/src/lib/game/store.ts", from: "Object.hasOwn(SONG_SOUNDS, song!) ? SONG_SOUNDS[song!] : undefined", to: "\"isaac_win\"", why: "the song is not checked against the catalogue" },
   { check: "chosen", file: "/src/lib/trade-sound.ts", from: "&& after.winner && !isaac) endMusic(1500)", to: "&& after.winner && !isaac && !song) endMusic(1500)", why: "no end music after the chosen song" },
+  { check: "failed", file: "/src/lib/trade-sound.ts", from: "song ? () => playForeground(plain, \"outcome\") : undefined", to: "undefined", why: "no default clip when the song fails" },
 ];
 
 const browser = await chromium.launch();
@@ -364,7 +419,7 @@ async function run(names, mutant) {
       await new Promise((r) => setTimeout(r, 300));
       window.__plays = [];
     });
-    const given = { chosen: heard.song, fallback: heard.guest, replay: heard.song };
+    const given = { chosen: heard.song, failed: heard.song, fallback: heard.guest, replay: heard.song };
     for (const name of names) await checks[name](page, clean, given[name]);
     assert.deepEqual(errors, [], "no page errors");
   } finally {

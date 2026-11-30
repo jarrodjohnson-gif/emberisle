@@ -817,7 +817,10 @@ function applyActionInternal(prev: GameState, actor: string, action: Action): { 
       if (state.phase !== "main") return { state: prev, error: "Cannot trade now." };
       if (!validRes(action.give) || !validRes(action.want)) return { state: prev, error: "Choose resources." };
       if (action.give === action.want) return { state: prev, error: "Trade for a different resource." };
-      const n = action.count ?? 1, rate = harborRate(state, actor, action.give) * n;
+      // Practice and hotseat never reach the host's count check (#1967).
+      const count = action.count;
+      if (count !== undefined && !(Number.isInteger(count) && count > 0)) return { state: prev, error: "Bad trade." };
+      const n = count ?? 1, rate = harborRate(state, actor, action.give) * n;
       if (me.resources[action.give] < rate) return { state: prev, error: `Need ${rate} ${RESOURCE_LABEL[action.give].toLowerCase()}.` };
       if (state.bank[action.want] < n) return { state: prev, error: "Bank is empty." };
       me.resources[action.give] -= rate;
