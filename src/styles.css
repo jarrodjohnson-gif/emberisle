@@ -589,8 +589,8 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-tray .hud-roll [data-after-fortune] { flex: 2 1 0; }
 .hud-tray .hud-place > button { width: auto; }
 /* iPhone sideways (Apple HIG, 44 pt targets): the coarse-pointer rule above stacks .hud-actions, which squashed Cancel and
-   Place to 22 px tall. They share one row, Cancel one part and Place two, each 48 px tall. */
-.hud-actions.hud-place { flex-direction: row; }
+   Place to 22 px tall. They share one row, Cancel one part and Place two, each 48 px tall, 8 px apart (design law 6). */
+.hud-actions.hud-place { flex-direction: row; gap: 8px; }
 .hud-tray .hud-place > [data-testid='place-chip'] { background: #1f3d3b; color: #fff; }
 /* the newest event always keeps room in the top line; the numbers strip gives way and scrolls */
 .hud-tray .tray-top > .my-numbers { flex-shrink: 1; }
