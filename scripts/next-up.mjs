@@ -13,21 +13,33 @@ export function dependencies(body) {
   const text = [section(body, 'Depends on'), ...String(body ?? '').split(/\r?\n/).filter(line => /^\s*(?:\*\*)?Depends on\s*:/i.test(line))].join('\n');
   return [...new Set([...text.matchAll(/#(\d+)\b/g)].map(match => Number(match[1])))];
 }
+const LINE = /^\s*(claimed|paused|expired|released):\s*(.+),\s*(\d{4}-\d{2}-\d{2})\s*$/i;
+const QUIET_MS = 48 * 60 * 60 * 1000;
 export function activeClaims(comments, now = Date.now(), hasOpenPr = false) {
   const active = new Map();
   for (const comment of comments) {
+    // An edited comment cannot expire a claim. The claim bot ignores it the same way (#1943).
+    const edited = !!(comment.updated_at && comment.created_at && comment.updated_at !== comment.created_at);
+    const at = Date.parse(comment.created_at);
     for (const line of String(comment.body ?? '').split(/\r?\n/)) {
-      const match = /^\s*(claimed|paused|expired|released):\s*(.+?),\s*\d{4}-\d{2}-\d{2}\b/i.exec(line);
+      const match = LINE.exec(line);
       if (!match) continue;
+      const kind = match[1].toLowerCase();
+      // The date is the delimiter: agent names themselves can contain commas, as in the claim bot.
       const agent = match[2].trim();
-      if (match[1].toLowerCase() !== 'claimed') active.delete(agent);
-      else if (!active.has(agent)) active.set(agent, { agent, at: Date.parse(comment.created_at) });
+      if (kind === 'claimed') {
+        if (!active.has(agent)) active.set(agent, { agent, at });
+      } else if (kind === 'expired') {
+        // An expired: line frees that agent only once this comment is at least 48 hours after the claim.
+        const claim = active.get(agent);
+        if (!edited && claim && Number.isFinite(at) && Number.isFinite(claim.at) && at - claim.at >= QUIET_MS) active.delete(agent);
+      } else active.delete(agent);
     }
   }
   // Branch pushes are absent from the API input; only comment time and open PRs can keep a claim live.
   const time = new Date(now).getTime();
   return [...active.values()].filter(claim => hasOpenPr || !Number.isFinite(claim.at) ||
-    !Number.isFinite(time) || time - claim.at <= 48 * 60 * 60 * 1000).map(claim => claim.agent);
+    !Number.isFinite(time) || time - claim.at <= QUIET_MS).map(claim => claim.agent);
 }
 const priority = (issue) => ['prio:p0', 'prio:p1', 'prio:p2'].findIndex(label => names(issue).includes(label));
 const rank = (issue) => priority(issue) < 0 ? 3 : priority(issue);

@@ -29,11 +29,21 @@ check('table text escapes pipes, newlines, Markdown and HTML', () => {
 });
 
 // #1897: fixed clock and API comment timestamps distinguish quiet claims from live work.
-check('expired and released lines free only the named claimant', () => {
- for (const verb of ['expired', 'released']) {
-  assert.deepEqual(activeClaims([{body:`claimed: A, 2026-11-20\n${verb}: A, 2026-11-22`}]), []);
-  assert.deepEqual(activeClaims([{body:`claimed: A, 2026-11-20\n${verb}: B, 2026-11-22`}]), ['A']);
- }
+// #1943: expired: uses the claim bot's clock. It frees the named agent only after 48 hours, and an edit does not.
+check('expired line frees the named agent only after 48 hours; released frees immediately', () => {
+ const claim={body:'claimed: A, 2026-11-20',created_at:'2026-11-20T00:00:00Z'};
+ const clock='2026-11-22T00:00:00Z';
+ const later=(hours,body,updated)=>({body,created_at:new Date(Date.parse(claim.created_at)+hours*3600000).toISOString(),...(updated?{updated_at:updated}:{})});
+ assert.deepEqual(activeClaims([claim,later(48,'expired: A, 2026-11-22')],clock),[]);
+ assert.deepEqual(activeClaims([claim,later(47,'expired: A, 2026-11-22')],clock),['A']);
+ assert.deepEqual(activeClaims([claim,later(49,'expired: B, 2026-11-22')],clock),['A']);
+ assert.deepEqual(activeClaims([claim,later(49,'expired: A, 2026-11-22',new Date(Date.parse(claim.created_at)+50*3600000).toISOString())],clock),['A']);
+ assert.deepEqual(activeClaims([{body:'claimed: A, 2026-11-20\nreleased: A, 2026-11-21'}],clock),[]);
+ assert.deepEqual(activeClaims([{body:'claimed: A, 2026-11-20\nreleased: B, 2026-11-21'}],clock),['A']);
+ assert.deepEqual(activeClaims([
+  {body:'claimed: A (GPT-6, claims), 2026-11-20',created_at:'2026-11-20T00:00:00Z'},
+  {body:'expired: A (GPT-6, claims), 2026-11-22',created_at:'2026-11-22T00:00:00Z'},
+ ],clock),[]);
 });
 const now = '2026-11-23T00:00:00Z';
 const quietIssue = {number:701,state:'open',title:'Quiet claim',labels:['lane:docs','status:todo']};
