@@ -5,7 +5,15 @@
 - agent: Grok 4.7
 - base: main at `cc3b588f`
 
-`index` is 128,830 B gzip on this build of main (`node scripts/size-prove.mjs` prints `FAIL index: 128.83 kB gzip, ceiling 128.80 kB (0.03 kB over)`). The ceiling in `scripts/size-prove.mjs:51` is 128,800 B. The issue text (128.23 kB, 20 B under a 128,250 B ceiling) is from 2026-11-28 and is stale. The copy of this note that merged in #1957 was measured at `837b61f5` (index 128,234 B). The numbers below replace that copy. No code change is in this PR. No ceiling moves.
+## Note, after #1989
+
+The ceiling on main is now 129,000 B, from #1989 (`f5877807`, on main at `84562cad` or later). `scripts/size-prove.mjs` has `{ name: "index", gzipBytes: 129000 }`. The measured index on the old main (about 128,830 B, this note's build of `cc3b588f`) is under that new ceiling. The "30 B over 128,800" line below is historical. It was the miss against the ceiling this audit was written under.
+
+None of the five scratch cuts were landed. Do not land one. Do not change any ceiling, size fixture, or source file.
+
+The sheets chunk on PR #2001 is a separate 2-byte miss (7,802 vs 7,800). Pointer only. This note does not edit `TradePanel` or that branch.
+
+`index` was 128,830 B gzip on this build of main (`node scripts/size-prove.mjs` printed `FAIL index: 128.83 kB gzip, ceiling 128.80 kB (0.03 kB over)`). The ceiling in `scripts/size-prove.mjs` was then 128,800 B (the constant sat at line 51). The issue text (128.23 kB, 20 B under a 128,250 B ceiling) is from 2026-11-28 and is stale. The copy of this note that merged in #1957 was measured at `837b61f5` (index 128,234 B). The numbers below replace that copy. No code change is in this PR. This PR does not move a ceiling.
 
 Two builds of the same commit differ by a few bytes because `__BUILD_TIME__` is a string in the bundle. PR #1988 measured this same commit at 128,827 B, 3 B under this build. Read every delta against the base build named below, not against 128,827.
 
@@ -22,7 +30,7 @@ ok   sound-extra growth: base 225 B, PR 315 B, +90 B, allowance 200 B
 
 It was closed on 2026-11-30. Jarrod chose to raise the ceiling instead (#1989). The move is also not behaviour-neutral: CI `foreground-clip-prove` failed twice because the first soundboard clip of a page waits for the `sound-extra` import, and on the runner that wait is longer than 200 ms, so the outcome sting (`game_lose`) arrives before `sb_airhorn`. It passed locally only because the import was faster. The same PR tried `board_plop` and `board_pluck` alone (128,810 B, still over) and folding the robbery try/catch into `tap` (128,820 B, worse). Fetching `sound-extra` on the first gesture reached 128,779 B, 21 B under, and the race was not shown to be gone on CI. Do not open that clip move again as if it were new.
 
-**#1989 (open).** "Raise the index size ceiling to 129,000 B." It changes `scripts/size-prove.mjs`, `scripts/size-delta-prove.mjs`, and `scripts/fixtures/size/over-ceiling.json`. The fixture's `index` goes from 128,850 B to 129,050 B so the case stays 50 B over the ceiling. No product code is trimmed. `loosen` fails because that one expected line moved; the case is no looser. It waits on Jarrod. This build's 128,830 B would sit 170 B under 129,000 B if that PR merges. This note does not move the ceiling. The cuts below are how to get back under today's 128,800 B without that raise. Cut 1 alone does it.
+**#1989 (merged, `f5877807`).** "Raise the index size ceiling to 129,000 B." It changes `scripts/size-prove.mjs`, `scripts/size-delta-prove.mjs`, and `scripts/fixtures/size/over-ceiling.json`. The fixture's `index` goes from 128,850 B to 129,050 B so the case stays 50 B over the ceiling. No product code is trimmed. `loosen` fails because that one expected line moved; the case is no looser. It has merged. This build's 128,830 B sits 170 B under 129,000 B. The cuts below were measured against the old 128,800 B ceiling. None of them were landed. See the note at the top.
 
 ## How the modules were measured
 
@@ -166,8 +174,8 @@ Net download of that combined tree, counting the new `ai` chunk at 2,365 B: −1
 ## Handoff
 
 ```
-done: Table 1 on cc3b588f (10 largest, sourcemap attribution, gzipSync), Table 2 (5 cuts, 14168 B alone, 14028 B combined, real size-prove lines). #1988 and #1989 recorded so those cuts are not recommended again.
-left: owner picks a cut. Cut 1 alone puts index under 128800 B. Cut 3 needs a sheets ceiling. Cut 4 changes pixels. Cut 5 needs a new ai ceiling. #1989 is the open ceiling raise, not a trim.
+done: Table 1 on cc3b588f (10 largest, sourcemap attribution, gzipSync), Table 2 (5 cuts, 14168 B alone, 14028 B combined, real size-prove lines). #1988 and #1989 recorded. #1989 merged: index ceiling is 129000 B. The measured index (about 128830 B) is under it. None of the five cuts were landed.
+left: nothing to land from this audit. The 30 B miss against 128800 B is historical.
 broke: nothing in this PR. Scratch branches scratch/1946-turn-countdown, scratch/1946-roll-moment, scratch/1946-menu-rows, scratch/1946-drop-twmerge, scratch/1946-lazy-ai, scratch/1946-all-five are local only.
-next agent: do not land the cuts from this PR. One cut per later PR, with the proofs that cut names, then size-prove --base. Do not repeat the #1988 soundboard move.
+next agent: do not land the cuts from this PR. Do not change any ceiling, size fixture, or source file. #2001's sheets miss (7802 vs 7800) is a separate pointer; do not edit TradePanel or that branch. Do not repeat the #1988 soundboard move.
 ```
