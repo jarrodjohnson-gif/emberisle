@@ -9,6 +9,7 @@
 //   request that must be displayed, ready and error-free (a failed chunk fails the proof, never skips it).
 // - Failure: an injected import failure shows "Classic could not load" with Retry; Jelly stays; Retry recovers.
 //   Unmount during that failed load, remount, and the new failure still shows (#1949).
+//   Retry then, with the chunk unblocked: Classic loads on the live renderer.
 //   CLASSIC_BOARD_CASE=1949 runs just that case.
 // - Two clients in one room: different looks, equal canonical state, no message sent or received because of a look.
 // - Cost: three interleaved Classic-lite/Jelly-lite runs, median and p95 frame intervals within ten percent.
@@ -130,6 +131,7 @@ const proveFailedRemount = async () => {
     const started = performance.now();
     let alert = null;
     let called = 0;
+    let previous = null;
     while (performance.now() - started < 8000) {
       alert = document.querySelector("[role=dialog] [role=alert]")?.textContent ?? null;
       const fail = window.__emberisle.getState().boardFail;
@@ -137,14 +139,34 @@ const proveFailedRemount = async () => {
       if (alert === "Classic could not load" && fail && isle && !isle.stopped) {
         const orig = isle.retryLandLook.bind(isle);
         isle.retryLandLook = () => { called++; return orig(); };
+        previous = fail.retry;
         fail.retry();
         break;
       }
       await new Promise((r) => setTimeout(r, 50));
     }
-    return { afterUnmount, alertWhileDown, alert, called };
+    let refailed = false;
+    const again = performance.now();
+    while (previous && performance.now() - again < 8000) {
+      const next = window.__emberisle.getState().boardFail;
+      if (next && next.text === "Classic could not load" && next.retry !== previous) {
+        refailed = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return { afterUnmount, alertWhileDown, alert, called, refailed };
   });
   check(result.afterUnmount === null && result.alertWhileDown === null && result.alert === "Classic could not load" && result.called === 1, "unmount during a failed load, remount, and the new failure still shows", result);
+  // The counted retry still had the chunk aborted. Its failure is a new boardFail; the renderer's own
+  // retry waits 4s. Unblock first and press Retry on the page so this load is the one that must finish.
+  check(result.refailed === true, "the live retry, while the chunk is still aborted, shows the failure again", result);
+  await page.unroute("**/src/lib/scene/classic-board.ts*");
+  await page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "Retry" }).click();
+  await settled(page, "classic");
+  const loaded = await status(page);
+  const stopped = await page.evaluate(() => window.__isle?.stopped === true);
+  check(loaded.displayed === "classic" && loaded.requested === "classic" && loaded.ready && !loaded.error && !loaded.loading && stopped === false, "Classic, chosen again with the chunk unblocked, loads on the live renderer", { ...loaded, stopped });
   await page.context().close();
 };
 
