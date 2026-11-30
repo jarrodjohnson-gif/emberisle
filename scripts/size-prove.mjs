@@ -48,7 +48,9 @@ const CEILINGS = [
   // Measured with #1893 on main at 8557274: 128,516 B, 16 B over the old ceiling.
   // #1924, 2026-11-29: raised from 128,750 B to 128,800 B by the owner (Jarrod, project card, 2026-11-29 12:38 UTC):
   // the robbery capture in the local dispatch path; CI measured index at 128.78 kB, +209 B inside the 400 B allowance.
-  { name: "index", gzipBytes: 128800 },
+  // 2026-11-30: raised from 128,800 B to 129,000 B by the owner (Jarrod, project card, 2026-11-30 15:17 UTC, "Raise limit
+  // to 129,000 B"): main measured index 27 B over 128,800 B after #1979.
+  { name: "index", gzipBytes: 129000 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
@@ -79,6 +81,11 @@ const CEILINGS = [
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
   { name: "moments", gzipBytes: 5700 },
+  // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
+  // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
+  // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
+  { name: "BotMoment", gzipBytes: 3600 },
+  { name: "stage", gzipBytes: 950 },
   { name: "VictoryTargetSelect", gzipBytes: 1000 },
   // #538: coast inspection UI loads separately; measured 1030 B.
   { name: "DockInspection", gzipBytes: 1200 },
