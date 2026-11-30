@@ -4,10 +4,11 @@
 //
 // Left in place, because something in this repo compiles them:
 // basic, physical (standard and physical materials), depth (the sun's shadow map), distance (WebGLShadowMap
-// builds a MeshDistanceMaterial), sprite (hex-jelly halos), and shadow (the hex-jelly studio and lineup floor).
+// builds a MeshDistanceMaterial), normal (SSAOPass renders its normal pass with MeshNormalMaterial), sprite
+// (hex-jelly halos), and shadow (the hex-jelly studio and lineup floor).
 // A Three upgrade that renames or drops a key fails the build rather than blanking a shader we still use.
 
-const DROP_CHUNK_KEYS = [
+export const DROP_CHUNK_KEYS = [
   // Nothing sets scene.background to a texture, or a cube / equirect environment.
   "background_vert",
   "background_frag",
@@ -41,9 +42,6 @@ const DROP_CHUNK_KEYS = [
   "lights_lambert_pars_fragment",
   "meshlambert_vert",
   "meshlambert_frag",
-  // No MeshNormalMaterial.
-  "meshnormal_vert",
-  "meshnormal_frag",
   // No LineDashedMaterial.
   "linedashed_vert",
   "linedashed_frag",
@@ -59,6 +57,9 @@ const REQUIRED_CHUNK_KEYS = [
   "depth_frag",
   "distance_vert",
   "distance_frag",
+  // SSAOPass (ssao-attach) compiles MeshNormalMaterial. Blanking these ships an empty program in the island chunk.
+  "meshnormal_vert",
+  "meshnormal_frag",
   "sprite_vert",
   "sprite_frag",
   "shadow_vert",
