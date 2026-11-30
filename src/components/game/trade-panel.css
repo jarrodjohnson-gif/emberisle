@@ -2,6 +2,8 @@
 .trade-composer { --give: #b3261e; --give-bg: #fdecea; --get: #1e7a46; --get-bg: #e4f4ea; }
 .trade-composer { display: flex; flex-direction: column; width: 100%; max-width: 520px; max-height: calc(100dvh - 12px - env(safe-area-inset-top)); overflow: hidden; padding-bottom: env(safe-area-inset-bottom); border-radius: 22px 22px 0 0; background: #fbfdfc; color: #1f3331; box-shadow: 0 -6px 24px rgb(24 51 45 / 0.16); }
 .trade-composer-header, .trade-composer-scroll, .trade-composer-footer { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+/* #1994: the focusable scroll area stops at a side inset (its content already did), so no tab stop sits under the camera. */
+.trade-composer-scroll { margin: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); padding-left: calc(max(16px, env(safe-area-inset-left)) - env(safe-area-inset-left)); padding-right: calc(max(16px, env(safe-area-inset-right)) - env(safe-area-inset-right)); }
 .trade-composer-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; padding-right: max(8px, env(safe-area-inset-right)); }
 .trade-title { font-size: 24px; line-height: 28px; font-weight: 750; }
 .trade-composer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 4px; padding-bottom: 4px; }
