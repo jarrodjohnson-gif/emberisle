@@ -1,7 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
+import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip } from "@/components/game/SeatRail";
@@ -431,9 +431,13 @@ export function Hud() {
       <LazyBoundary failed={null}>
         <TurnMoment />
       </LazyBoundary>
+      <LazyBoundary failed={null}>
+        <BotMoment />
+      </LazyBoundary>
 
       <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
-        <div className={cn("relative", column ? "flex h-[calc(100dvh-4.25rem-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[42vw] flex-col justify-end" : "mx-auto max-w-[720px]")}>
+        <div className={cn("relative", column ? "flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[42vw] flex-col justify-end" : "mx-auto max-w-[720px]")}>
+          {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
           {/* #459: floats above the stack, so it coming and going never reflows the turn banner. */}
           {banner && !(tradeOutcome && banner.endsWith("'s trade")) ? (
             <p
