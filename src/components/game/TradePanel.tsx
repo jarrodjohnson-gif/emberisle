@@ -99,7 +99,7 @@ export function TradePanel() {
     : give[g] < rate ? null
     : one;
   const bankLabel = refusal?.[0] ?? (rate === 2 ? `${RESOURCE_LABEL[g!]} dock 2:1` : `${where} ${rate}:1`);
-  const bankHint = refusal?.[1] ?? (fit ? `Give ${give[g]} ${low(g!)}, get ${bagText(want)}.` : `Give ${rate} ${low(g!)}, get 1 ${low(w!)}.`);
+  const bankHint = refusal?.[1] ?? (fit ? `Give ${give[g]} ${low(g!)}, get ${getText}.` : `Give ${rate} ${low(g!)}, get 1 ${low(w!)}.`);
 
   const bank = () => {
     if (!g || refusal) return;
@@ -164,7 +164,7 @@ export function TradePanel() {
 
         <footer className="trade-composer-footer">
           {!bankOnly ? <Button className="trade-ask" disabled={!asking} onClick={ask}>Ask the table</Button> : null}
-          <Button variant="secondary" className="trade-bank" aria-describedby="trade-bank-quote" disabled={refusal !== null} onClick={bank}>{bankLabel}</Button>
+          <Button variant="secondary" className="trade-bank" aria-describedby="trade-bank-quote" disabled={!!refusal} onClick={bank}>{bankLabel}</Button>
           <p className="sr-only" id="trade-bank-quote" data-testid="trade-hint" aria-live="polite">{bankHint}</p>
         </footer>
       </section>
