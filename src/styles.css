@@ -472,8 +472,11 @@ td > .win-tag { display: flex; width: fit-content; margin: 2px 0 0 18px; }
 @media (max-height: 480px) {
   .build-tile > span:first-child { font-size: 10.5px; letter-spacing: -0.2px; }
 }
+/* #1994: the column's End turn row pins to its foot at every height, so a full hand on a taller sideways screen (the iPhone
+   Duo's inner display, 626 px) never pushes it off the bottom. */
+.end-footer { bottom: 0; }
 @media (max-height: 480px) {
-  .end-footer { bottom: 0; background: var(--table) !important; }
+  .end-footer { background: var(--table) !important; }
 }
 .hud-stack .action-utilities, .end-footer { flex-shrink: 0; }
 /* #1418: Trade, the dice and End turn share the 260 px column's footer; at 15 px / 600 the buttons take 6 px sides to fit. */

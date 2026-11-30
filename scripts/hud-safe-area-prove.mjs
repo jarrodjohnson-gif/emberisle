@@ -1,6 +1,7 @@
 // #475: the in-game HUD keeps every control out of the notch and the home bar. Insets are emulated over CDP (Chromium has
 // no standalone display mode; the page's env() is what installing changes), on three phones held both ways:
-//   844x390 (47 left, 47 right, 21 bottom), 390x844 (47 top, 34 bottom) and 667x375 (44 left, 44 right, 21 bottom).
+//   844x390 (47 left, 47 right, 21 bottom), 390x844 (47 top, 34 bottom) and 667x375 (44 left, 44 right, 21 bottom), plus the
+//   iPhone Duo's inner and outer displays both ways (#1994).
 // At each, in a real practice game against the bots: the roll-off, the first setup outpost with the touch PlaceChip up,
 // the setup path, the player's own roll, the main phase, a seat's player menu, the Table menu open, How to play, the trade panel and
 // the win screen; and at a real three-seat online table through server/host.mjs, the chat button and the open chat sheet.
@@ -41,6 +42,12 @@ const PHONES = [
   { width: 440, height: 956, insets: { top: 62, right: 0, bottom: 34, left: 0 } },
   { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
   { width: 956, height: 410, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+  // iPhone Duo (#1994): Apple publishes no point sizes or insets, so these are its panels at 3x (inner 1878x2670 px,
+  // outer 1398x2034 px). The Dynamic Island runs along the side of the outer display, so sideways it takes the top edge.
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
 ];
 mkdirSync("test-results", { recursive: true });
 
@@ -182,6 +189,18 @@ async function prove(p, moment, { island = true } = {}) {
     check(`${tag} ${moment}: the HUD hole is inside the safe area`, m.play && m.holeSafe, m.hole);
     check(`${tag} ${moment}: all ${m.vertices} island corners and docks inside the hole`, m.vertices === 54 && m.corners.length === 0, m.corners.length ? m.corners.slice(0, 6) : undefined);
   }
+  // #1994: the floating banner and first-game tip never sit under the seat row, whatever the top inset.
+  const under = await page.evaluate(() => {
+    const seats = [...document.querySelectorAll("[data-menu-trigger]")].filter((el) => el.checkVisibility()).map((el) => el.getBoundingClientRect());
+    const hit = [];
+    for (const el of document.querySelectorAll('[data-testid="banner"], [data-testid="first-game-coach"]')) {
+      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      const b = el.getBoundingClientRect();
+      if (seats.some((s) => b.left < s.right - 0.5 && b.right > s.left + 0.5 && b.top < s.bottom - 0.5 && b.bottom > s.top + 0.5)) hit.push(`${el.dataset.testid}@${b.left | 0},${b.top | 0}-${b.right | 0},${b.bottom | 0}`);
+    }
+    return hit;
+  });
+  check(`${tag} ${moment}: the banner and tip clear the seat row`, under.length === 0, under.length ? under : undefined);
   await page.screenshot({ path: `test-results/hud-safe-${tag}-${moment.replace(/[^a-z0-9]+/gi, "-")}.png` });
 }
 
