@@ -88,21 +88,50 @@ const croppedHome = async (page, ctx, label) => {
     throw new Error("no clear nonlegal point for double tap");
   });
   const cdp = await ctx.newCDPSession(page);
-  await page.evaluate(() => { window.__keyboardHomeCalls = 0; const i = window.__isle, home = i.goHome.bind(i); i.goHome = () => { window.__keyboardHomeCalls++; home(); }; });
+  await page.evaluate(() => {
+    window.__keyboardHomeCalls = 0;
+    window.__keyboardHomeDone = null;
+    window.__keyboardHomeSamples = [];
+    const i = window.__isle, home = i.goHome.bind(i);
+    i.goHome = () => {
+      window.__keyboardHomeCalls++;
+      home();
+      const done = performance.now();
+      window.__keyboardHomeDone = done;
+      const take = () => {
+        const f = i.fit;
+        const homePose = f && !("focal" in f) ? { x: f.x, z: f.z } : { x: 0, z: 0 };
+        const sample = { x: i.orbit.target.x, z: i.orbit.target.z, dx: i.orbit.target.x - homePose.x, dz: i.orbit.target.z - homePose.z,
+          sampleAt: performance.now(),
+          aspect: i.frustumAspect(), scale: i.pxPerUnit(0, 0, 0), shrunk: i.isKeyboardShrunk };
+        if (sample.sampleAt - done > 150) return;
+        window.__keyboardHomeSamples.push(sample);
+        requestAnimationFrame(take);
+      };
+      requestAnimationFrame(take);
+    };
+  });
   await page.evaluate(() => { window.__keyboardHomeBlurAt = null; document.activeElement?.addEventListener("blur", () => { window.__keyboardHomeBlurAt = performance.now(); }, { once: true }); });
   await page.evaluate(() => document.activeElement?.blur());
   for (let tap = 0; tap < 2; tap++) {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...point, id: 1 }] });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }
-  await frames(page, 6);
-  const after = await camera(page);
+  await page.waitForFunction(() => {
+    const samples = window.__keyboardHomeSamples, done = window.__keyboardHomeDone;
+    return Array.isArray(samples) && samples.length >= 2 && samples.every((s) => s.sampleAt - done <= 150);
+  }, null, { timeout: STEP_MS });
+  const samples = await page.evaluate(() => window.__keyboardHomeSamples);
+  const after = samples[0];
   const blurAt = await page.evaluate(() => window.__keyboardHomeBlurAt);
   const sampleDelay = after.sampleAt - blurAt;
   console.log(`${label}: cropped-home timing ${JSON.stringify({ blurAt, sampledAt: after.sampleAt, sampleDelay, settleMs: 600 })}`);
   if (blurAt === null || sampleDelay >= 600) throw new Error(`${label}: timing inconclusive; cropped-home sample arrived outside the unchanged 600ms settle window (${sampleDelay}ms)`);
   check(await page.evaluate(() => window.__keyboardHomeCalls > 0), `${label}: real empty-board double tap invokes goHome`);
   check(after.shrunk && samePan(after, before) && Math.abs(after.aspect - before.aspect) < 1e-6 && Math.abs(after.scale - before.scale) < 0.05 && !await page.evaluate(() => Boolean(window.__isle.glide)), `${label}: home while cropped keeps pan and projection without starting a glide`, { before, after });
+  for (const sample of samples) {
+    check(sample.shrunk && samePan(sample, before) && Math.abs(sample.aspect - before.aspect) < 1e-6 && Math.abs(sample.scale - before.scale) < 0.05 && !await page.evaluate(() => Boolean(window.__isle.glide)), `${label}: cropped-home sample keeps pan and projection without starting a glide`, { before, sample });
+  }
 };
 
 let code = 0;
@@ -420,6 +449,27 @@ try {
   await tab.screenshot({ path: "test-results/keyboard-fit-tablet-focusout-before-resize.png" });
   check(closeOrder?.layoutH === 768 && closeOrder.savedH === 420 && closeOrder.focused === "test-keyboard-input", "tablet close exercises layout growth then focusout before renderer resize", closeOrder);
   check(!orderedClose.shrunk && Math.abs(orderedClose.aspect - 1024 / 768) < 0.01 && samePan(orderedClose, orderingPan), "tablet focusout before resize restores full projection and pan after 30 frames", { closeOrder, orderingPan, orderedClose });
+
+  // F3 (#1944): a focus transfer to another field must not resize inside the 600ms settle window.
+  // Grow the canvas layout, then move focus input -> textarea; the relatedTarget guard in onFocusOut must skip the resize.
+  await tab.locator("#test-keyboard-input").focus();
+  await tab.setViewportSize({ width: 1024, height: 420 });
+  await frames(tab, 6);
+  const guardBefore = await camera(tab);
+  await tab.evaluate(() => {
+    const i = window.__isle, c = document.querySelector("canvas");
+    c.style.height = "768px";
+    const log = window.__keyboardGuardLog = { sizes: [], aspects: [], shrunk: [] };
+    const sample = (t0) => {
+      log.sizes.push(i.sizeH); log.aspects.push(i.frustumAspect()); log.shrunk.push(i.isKeyboardShrunk);
+      if (performance.now() - t0 < 100) requestAnimationFrame(() => sample(t0));
+    };
+    document.getElementById("test-keyboard-input").addEventListener("focusout", () => { const t0 = performance.now(); setTimeout(() => sample(t0)); }, { once: true });
+  });
+  await tab.locator("#test-keyboard-next").focus();
+  await tab.waitForTimeout(150);
+  const guardLog = await tab.evaluate(() => { document.querySelector("canvas").style.height = ""; return window.__keyboardGuardLog; });
+  check(guardLog.sizes.length > 2 && guardLog.sizes.every((h) => h === guardLog.sizes[0]) && guardLog.aspects.every((a) => Math.abs(a - guardBefore.aspect) < 1e-6) && guardLog.shrunk.every(Boolean), "focus transfer inside the settle window does not resize or clear the crop", { guardBefore, guardLog });
 
   await tabCtx.close();
 

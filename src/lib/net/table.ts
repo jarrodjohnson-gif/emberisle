@@ -116,7 +116,7 @@ export interface TableEvents {
   seats(msg: { code: string; seats: Seat[] | PeekSeat[]; watching?: number; victoryTarget?: VictoryTarget; wayfarerMode?: WayfarerMode; numberTokens?: NumberTokens; variant?: "expanded"; choose?: Rematch[] }): void;
   // `you` is null on a watcher's state. `turnDeadline` is the host's clock (epoch ms) for the seat `turnPlayer`;
   // `serverNow` is the host's clock as it sent this.
-  state(msg: { you: string | null; game: GameState; legal: Legal; actionStamp?: ActionStamp; turnDeadline?: number | null; turnPlayer?: string | null; serverNow?: number; result?: unknown }): void;
+  state(msg: { you: string | null; game: GameState; legal: Legal; actionStamp?: ActionStamp; turnDeadline?: number | null; turnPlayer?: string | null; serverNow?: number; result?: unknown; outcome?: unknown }): void;
   rolled(msg: { dice: [number, number]; sum: number; gains: Gain[]; short: Resource[] }): void;
   chat(line: ChatLine): void;
   react(r: Reaction): void;
@@ -259,7 +259,7 @@ export function toIntent(action: Action): Record<string, unknown> | null {
     case "discard":
       return { type: "discard", cards: action.resources };
     case "bankTrade":
-      return { type: "tradeBank", give: action.give, take: action.want };
+      return { ...action, type: "tradeBank", take: action.want };
     default:
       return null;
   }
@@ -348,6 +348,8 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   // measures the skew from its hello only when that hello is the one out: one may be answered by an error instead (#1664).
   let helloAt = 0;
   let hellos = 0;
+  // The profile the last Host or Join hello asked for a credential: it hears the host's refusal, signedOut included (#1939).
+  let attached: ProfileAttachment | undefined;
   const raw = (msg: Record<string, unknown>) => {
     if (msg.type === "hello") helloAt = Date.now(), hellos++;
     ws.send(JSON.stringify(msg));
@@ -470,6 +472,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
           ws.close();
           break;
         }
+        attached?.refused?.(url, msg.code);
         on.error?.(message, msg.request === "need" ? "need" : undefined);
         if (rejoining) {
           // "Seat is taken." on a fresh rejoin: another tab of ours is sitting in it, so keep the secret.
@@ -489,7 +492,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   const initialHello = (me: Me, extra?: Record<string, unknown>) =>
     send(() => ({
       type: "hello", proto: PROTO, caps: CAPS, name: me.name, color: me.color, avatarId: me.avatarId, ...extra,
-      credential: me.profile?.credentialForHost(url) || undefined,
+      credential: (attached = me.profile)?.credentialForHost(url) || undefined,
     }));
 
   const up = (code: string) => code.toUpperCase();

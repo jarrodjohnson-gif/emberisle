@@ -21,7 +21,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function host(name, development = false) {
   const proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: development ? "1" : "", SAVE_MS: "20" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: development ? "1" : "", SAVE_MS: "20", OPEN_IP_CAP: "20" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const item = { proc, log: "" }; hosts.push(item);
@@ -85,7 +85,7 @@ async function fixture(proxy, https) {
 }
 try {
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", path.join(dir, "key.pem"), "-out", path.join(dir, "cert.pem"), "-days", "1", "-subj", "/CN=localhost"], { stdio: "ignore" });
-  const a = await host("a"), b = await host("b"), dev = await host("dev", true);
+  const a = await host("a"), b = await host("b"), c = await host("c"), dev = await host("dev", true);
   legacyServer = httpServer();
   legacyServer.on("connection", (socket) => { legacySockets.add(socket); socket.once("close", () => legacySockets.delete(socket)); });
   const legacy = new WebSocketServer({ server: legacyServer });
@@ -96,9 +96,9 @@ try {
   }));
   await new Promise((resolve) => legacyServer.listen(0, "127.0.0.1", resolve));
   const proxy = (target, tunnel = false) => ({ target: `ws://127.0.0.1:${target}`, ws: true, changeOrigin: false, ...(tunnel ? { headers: { "cf-connecting-ip": "198.51.100.25", "x-forwarded-proto": "https" } } : {}) });
-  const secure = await fixture({ "/a": proxy(a.port, true), "/b": proxy(b.port, true), "/legacy": proxy(legacyServer.address().port) }, { key: readFileSync(path.join(dir, "key.pem")), cert: readFileSync(path.join(dir, "cert.pem")) });
+  const secure = await fixture({ "/a": proxy(a.port, true), "/b": proxy(b.port, true), "/c": proxy(c.port, true), "/legacy": proxy(legacyServer.address().port) }, { key: readFileSync(path.join(dir, "key.pem")), cert: readFileSync(path.join(dir, "cert.pem")) });
   const plain = await fixture({ "/dev": proxy(dev.port), "/production": proxy(a.port) });
-  const A = secure.replace("https:", "wss:") + "/a", B = secure.replace("https:", "wss:") + "/b";
+  const A = secure.replace("https:", "wss:") + "/a", B = secure.replace("https:", "wss:") + "/b", C = secure.replace("https:", "wss:") + "/c";
   browser = await chromium.launch();
   const errors = [];
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -107,8 +107,8 @@ try {
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.goto(secure + "/__profiles");
   await page.waitForFunction(() => window.profiles && window.table);
-  await page.evaluate(({ A, B }) => {
-    window.A = A; window.B = B;
+  await page.evaluate(({ A, B, C }) => {
+    window.A = A; window.B = B; window.C = C;
     const p = window.profiles;
     if (p.normalizeProfileHost("WSS://Example.COM:443") !== "wss://example.com/") throw Error("canonical endpoint");
     for (const bad of ["https://example.com", "wss://user:pass@example.com", "wss://example.com/#fragment"]) {
@@ -116,7 +116,7 @@ try {
     }
     localStorage.setItem("emberisle-seat", "seat-recovery-sentinel");
     window.client = p.createProfileClient(A);
-  }, { A, B });
+  }, { A, B, C });
   assert.equal(await page.evaluate(async () => (await window.client.check()).status), "available");
   assert.equal(await page.evaluate(async () => { try { await window.client.login("ember-user", "4821"); return "sent"; } catch (e) { return e.code; } }), "confirmHost", "host confirmation blocks authentication before credentials are sent");
   assert.equal(await page.evaluate(() => window.client.confirmHost(window.B)), false);
@@ -281,6 +281,31 @@ try {
   await page.waitForFunction(() => window.recovery.getSnapshot().status === "offline");
   assert.equal(await page.evaluate(async () => (await window.recovery.resume()).profileId), owner.profileId);
   ok("login and remembered resume succeed on the first call after socket loss");
+
+  // #1929: a signed-in player whose profile socket dropped must still be seated by their profile when they Host or Join.
+  await page.evaluate(() => window.__profileSockets.at(-1).close());
+  await page.waitForFunction(() => window.recovery.getSnapshot().status === "offline");
+  assert.equal(await page.evaluate(() => window.recovery.getSnapshot().profile?.login), "ember-user", "the profile survives the socket drop");
+  await page.evaluate(() => {
+    window.dropped = { seats: null, welcome: null, joined: null };
+    window.droppedHost = window.table.connectTable(window.A, { welcome: (m) => window.dropped.welcome = m, seats: (m) => window.dropped.seats = m.seats });
+    window.droppedHost.open({ name: "DropHost", profile: window.recovery });
+  });
+  await page.waitForFunction(() => window.dropped.welcome && window.dropped.seats);
+  assert.equal(await page.evaluate(() => window.dropped.seats[0].profile?.profileId), owner.profileId, "Host after a profile socket drop seats the player by profile");
+  await page.evaluate(() => {
+    window.droppedTable = window.table.connectTable(window.A, { welcome: (m) => window.dropped.table = m });
+    window.droppedTable.open({ name: "DropTable" });
+  });
+  await page.waitForFunction(() => window.dropped.table);
+  await page.evaluate(() => {
+    window.droppedJoin = window.table.connectTable(window.A, { seats: (m) => window.dropped.joined = m.seats });
+    window.droppedJoin.join(window.dropped.table.code, { name: "DropJoin", profile: window.recovery });
+  });
+  await page.waitForFunction(() => window.dropped.joined?.length === 2); 
+  assert.equal(await page.evaluate(() => window.dropped.joined.find((s) => s.name === "DropJoin")?.profile?.profileId), owner.profileId, "Join after a profile socket drop seats the player by profile");
+  await page.evaluate(() => { window.droppedHost.close(); window.droppedTable.close(); window.droppedJoin.close(); });
+  ok("Host and Join after a dropped profile socket still seat the signed-in player by profile");
   const timedOut = await page.evaluate(async () => {
     window.__dropLogout = true;
     let code;
@@ -292,6 +317,84 @@ try {
   });
   assert.deepEqual(timedOut, { code: "offline", saved: null, profile: null, credential: null });
   ok("timed-out sign-out forgets the credential even after reconnecting");
+
+  // #1939: a second device changes the PIN, which revokes this device's credential. Its profile socket drops, so it learns that
+  // only at Host or Join. Host C carries this flow, so hosts A and B keep their profile request budgets and wire history.
+  const revokedLine = "Signed out on this device. Sign in again, or join as a guest.";
+  const revokeAndDrop = async (pin, next) => {
+    await page.evaluate(async (pin) => {
+      window.revoked ??= window.profiles.createProfileClient(window.C); window.revoked.confirmHost(window.C);
+      await window.revoked.login("revoke-user", pin, true);
+      window.__profileSockets.findLast((ws) => ws.url === window.C && ws.__sent.some((m) => m.type === "profileLogin" && m.login === "revoke-user")).close();
+    }, pin);
+    await page.waitForFunction(() => window.revoked.getSnapshot().status === "offline");
+    assert.ok(await page.evaluate(() => window.revoked.credentialForHost(window.C)), "A still holds its credential after the drop");
+    await second.evaluate(async ({ C, pin, next }) => {
+      window.revoker ??= window.profiles.createProfileClient(C); window.revoker.confirmHost(C);
+      await window.revoker.login("revoke-user", pin);
+      await window.revoker.changePin(pin, next, next);
+    }, { C, pin, next });
+  };
+  const refusedAt = async (press) => {
+    await page.evaluate((press) => {
+      window.refusal = { welcome: null, seats: null, errors: [] };
+      window.refusedTable = window.table.connectTable(window.C, { welcome: (m) => window.refusal.welcome = m, seats: (m) => window.refusal.seats = m.seats, error: (m) => window.refusal.errors.push(m) });
+      if (press === "host") window.refusedTable.open({ name: "Revoked", profile: window.revoked });
+      else window.refusedTable.join(window.revokeTable.code, { name: "Revoked", profile: window.revoked });
+    }, press);
+    await page.waitForFunction(() => window.refusal.errors.length > 0);
+    const seen = await page.evaluate(() => ({
+      sent: window.__wire.findLast((f) => f.url === window.C && f.message.type === "hello" && f.message.name === "Revoked").message.credential !== undefined,
+      welcome: window.refusal.welcome, errors: window.refusal.errors,
+      seated: window.revokeSeats?.some((s) => s.name === "Revoked") ?? false,
+      profile: window.revoked.getSnapshot().profile, remembered: window.revoked.getSnapshot().remembered,
+      saved: localStorage.getItem(window.profiles.profileStorageKey(window.C)), credential: window.revoked.credentialForHost(window.C),
+    }));
+    await page.evaluate(() => window.refusedTable.close());
+    return seen;
+  };
+  const signedOutAfterRefusal = { sent: true, welcome: null, errors: [revokedLine], seated: false, profile: null, remembered: false, saved: null, credential: null };
+  await page.evaluate(async () => {
+    const c = window.profiles.createProfileClient(window.C); c.confirmHost(window.C);
+    await c.create({ displayName: "Revoked", login: "revoke-user", pin: "6142", pinConfirm: "6142", color: "#2d6ee8" });
+    c.close();
+    window.revokeSeats = null;
+    window.revokeHost = window.table.connectTable(window.C, { welcome: (m) => window.revokeTable = m, seats: (m) => window.revokeSeats = m.seats });
+    window.revokeHost.open({ name: "RevokeTable" });
+  });
+  await page.waitForFunction(() => window.revokeTable && window.revokeSeats);
+  await revokeAndDrop("6142", "6253");
+  assert.deepEqual(await refusedAt("host"), signedOutAfterRefusal, "Host with a revoked credential: no seat, the signedOut line, and the device signed out");
+  await revokeAndDrop("6253", "6364");
+  assert.deepEqual(await refusedAt("join"), signedOutAfterRefusal, "Join with a revoked credential: no seat, the signedOut line, and the device signed out");
+  await page.evaluate(() => {
+    window.guestAgain = { seats: null };
+    window.guestAgainTable = window.table.connectTable(window.C, { seats: (m) => window.guestAgain.seats = m.seats });
+    window.guestAgainTable.join(window.revokeTable.code, { name: "RevokedGuest", profile: window.revoked });
+  });
+  await page.waitForFunction(() => window.guestAgain.seats?.some((s) => s.name === "RevokedGuest"));
+  assert.equal(await page.evaluate(() => window.__wire.findLast((f) => f.url === window.C && f.message.type === "hello" && f.message.name === "RevokedGuest").message.credential), undefined, "the third try sends no credential");
+  assert.equal(await page.evaluate(() => window.guestAgain.seats.find((s) => s.name === "RevokedGuest").profile), undefined, "the third try seats a guest");
+  ok("a revoked credential at Host or Join refuses with the signedOut line and signs the device out; the next try seats a guest");
+
+  await page.evaluate(async () => {
+    await window.revoked.login("revoke-user", "6364", true);
+    window.__profileSockets.findLast((ws) => ws.url === window.C && ws.__sent.some((m) => m.type === "profileLogin" && m.login === "revoke-user")).close();
+  });
+  await page.waitForFunction(() => window.revoked.getSnapshot().status === "offline");
+  assert.equal(await page.evaluate(() => window.revoked.credentialForHost(window.A)), null, "an offline session offers no credential to another host");
+  await page.evaluate(() => {
+    window.revoked.selectHost(window.A);
+    window.switched = { seats: null };
+    window.switchedTable = window.table.connectTable(window.A, { seats: (m) => window.switched.seats = m.seats });
+    window.switchedTable.open({ name: "SwitchedHost", profile: window.revoked });
+  });
+  await page.waitForFunction(() => window.switched.seats);
+  assert.equal(await page.evaluate(() => window.__wire.find((f) => f.url === window.A && f.message.type === "hello" && f.message.name === "SwitchedHost").message.credential), undefined, "the hello to the second host carries no credential");
+  assert.equal(await page.evaluate(() => window.switched.seats[0].profile), undefined);
+  await page.evaluate(() => { window.switchedTable.close(); window.guestAgainTable.close(); window.revokeHost.close(); window.revoked.close(); });
+  await second.evaluate(() => window.revoker.close());
+  ok("an offline signed-in session never sends its credential to a newly selected host");
 
 
   await page.evaluate(() => {

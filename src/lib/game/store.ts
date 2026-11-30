@@ -111,9 +111,16 @@ function clearKnocks() {
   knocks.clear();
 }
 
+// The host's playback projection (#1045): `{ gameId, song }` on the final state frame. Only a shared catalogue ID names a
+// clip; anything else (a removed or unknown song, a malformed frame, none at all) is no pick, so the old cues play.
+const songOf = (o: unknown) => {
+  const { gameId, song } = (o ?? {}) as { gameId?: unknown; song?: string };
+  return typeof gameId == "string" && Object.hasOwn(SONG_SOUNDS, song!) ? SONG_SOUNDS[song!] : undefined;
+};
+
 // Play the sound for a state change, and the your-turn chime when the turn comes round to this browser's seat
 // (not in hotseat, where every seat is this browser).
-export function hear(before: GameState | null, after: GameState, me: string, mode: GameStore["mode"], reconnect?: boolean) {
+export function hear(before: GameState | null, after: GameState, me: string, mode: GameStore["mode"], reconnect?: boolean, outcome?: unknown) {
   const victim =
     mode !== "hotseat" && !!before && before.current !== me && after.vertices.some((v) => v.building?.playerId === me && v.hexes.includes(after.robberHex));
   const cue = haptics.player?.(before, after, me, mode) ?? play;
@@ -123,7 +130,7 @@ export function hear(before: GameState | null, after: GameState, me: string, mod
     // End music: once per live game end, after the sting; a reload into a finished game stays quiet. Leaving the end screen
     // (the menu, a rematch, a new game) cancels both, including while this chunk loads.
     const scope = foregroundScope;
-    void tradeSounds.then((m) => scope === foregroundScope && m?.gameEnd(before, after, me, mode));
+    void tradeSounds.then((m) => scope === foregroundScope && m?.gameEnd(before, after, me, mode, songOf(outcome)));
   } else {
     for (const [sound, volume] of soundsFor(before, after, mode === "hotseat" || after.current === me, victim)) {
       // A piece knocks when it lands, not when it is picked (#438); reduced motion has no fall, so it knocks at once.
@@ -163,6 +170,7 @@ export interface GameLogLine {
 export const GAME_LOG_MAX = 200;
 const WATER_KEY = "emberisle-water";
 const VIEW_KEY = "emberisle-view";
+const BOARD_KEY = "emberisle-board-look";
 
 // The engine keeps only the last 200 log lines (rules.ts `log`), so once the log is full its length never grows and
 // `after.slice(before.length)` would be empty. The new lines are what follows the longest tail of the old log that
@@ -183,23 +191,26 @@ function appendLog(log: GameLogLine[], lines: string[]) {
   return lines.length ? [...log, ...stamp(lines)].slice(-GAME_LOG_MAX) : log;
 }
 
-function savedWater(): WaterPath | null {
+function recall(key: string): string | null {
   try {
-    const v = localStorage.getItem(WATER_KEY);
-    return v === "crystal" || v === "simple" ? v : null;
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
+function savedWater(): WaterPath | null {
+  const v = recall(WATER_KEY);
+  return v === "crystal" || v === "simple" ? v : null;
+}
+
+// Absent, invalid or unreadable storage means Jelly (#760).
+const savedBoardLook = (): LandLook => (recall(BOARD_KEY) === "classic" ? "classic" : "jelly");
+
 // The table's camera in play (#597) as the player chose it, or null for the default for the screen's shape.
 function savedView(): PlayView | null {
-  try {
-    const v = localStorage.getItem(VIEW_KEY);
-    return v === "diorama" || v === "overhead" ? v : null;
-  } catch {
-    return null;
-  }
+  const v = recall(VIEW_KEY);
+  return v === "diorama" || v === "overhead" ? v : null;
 }
 
 // The board as it would be with these paths laid, so the second pick of a path fortune can glow (#184).
@@ -218,8 +229,11 @@ import { readMutedSeats } from "@/lib/muted-seats";
 import { HAPTIC_MS } from "@/lib/haptic-durations";
 import { cancelForeground, foregroundScope, haptics, play, playForeground, resetTradePlease, yourTurn, type SoundName } from "@/lib/sound";
 import { calmMotion, LAND_MS } from "@/lib/scene/landing";
+import { captureRobbery, type PublicRobbery } from "./robbery";
 import type { WaterPath, WaterStatus } from "@/lib/scene/crystal-water";
 import type { PlayView } from "@/lib/scene/mobile-fit";
+import type { LandLook } from "@/lib/scene/land-appearance";
+import { SONG_SOUNDS } from "@/lib/profile-song-sounds";
 
 const tradeSounds = import("../trade-sound").catch(() => null);
 
@@ -507,6 +521,10 @@ interface GameStore {
   // The view the renderer shows in play now, chosen or default.
   playView: PlayView;
   setViewChoice: (v: PlayView) => void;
+  // The board look (#760): this browser's local choice, and a load failure with its Retry as the renderer reports it.
+  boardLook: LandLook;
+  setBoardLook: (v: LandLook) => void;
+  boardFail: { text: string; retry: () => void } | null;
   // Ask-the-table trades (docs/BUILD_BIBLE.md 4.4): the open offer, who has said No to it, and the asker's closing line.
   offer: OpenOffer | null;
   declined: string[];
@@ -625,6 +643,9 @@ export type CommitNote =
   | { deal: number; offer: { tradeId: string; from: string; fromName: string; give: Bag; want: Bag }; automated: boolean | null }
   | { deal: number; before: GameState | null; after: GameState; first: boolean };
 export const commitTap: { on?: (note: CommitNote) => void } = {};
+// #1924: a committed local theft's public record (src/lib/game/robbery.ts), sent after the store holds the state. Practice and
+// hotseat only: online seats and watchers get none. `gameId` is the deal, so every new game and rematch has its own.
+export const robberyTap: { on?: (robbery: PublicRobbery) => void } = {};
 function tap(note: CommitNote) {
   try {
     commitTap.on?.(note);
@@ -686,6 +707,8 @@ export const useGame = create<GameStore>((set, get) => ({
   water: null,
   viewChoice: savedView(),
   playView: "diorama",
+  boardLook: savedBoardLook(),
+  boardFail: null,
   offer: null,
   declined: [],
   tradeOutcome: null, tradeTaker: null,
@@ -855,6 +878,12 @@ export const useGame = create<GameStore>((set, get) => ({
     set({ state: nextState, localTrade: get().localTrade + Number(action.type === "bankTrade" || (action.type === "respondTrade" && action.accept)), gameLog: appendLog(get().gameLog, newLog(state.log, nextState.log)), error: null, announcement: null, toast: null, buildMode: "none", roadPicks: [], pendingSteal: null });
     hear(state, nextState, localId, mode);
     tap({ deal: deals, before: state, after: nextState, action, actor, automated });
+    const robbery = captureRobbery(`${deals}`, state, res.state, actor, action);
+    try {
+      if (robbery) robberyTap.on?.(robbery);
+    } catch {
+      // Presentation only, as `tap`.
+    }
     // An offer lives only while its asker still has the turn in `main` and still holds the offered goods (as host.mjs play).
     const open = get().offer;
     if (open) {
@@ -1125,6 +1154,14 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     set({ viewChoice: v });
   },
+  setBoardLook: (v) => {
+    try {
+      localStorage.setItem(BOARD_KEY, v);
+    } catch {
+      // storage can be blocked; the choice still holds for this page
+    }
+    set({ boardLook: v });
+  },
   sendChat: (text) => {
     const { spectator, net } = get();
     if (spectator || !net) return;
@@ -1319,13 +1356,13 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   // The best clock estimate: the largest sample since this socket's welcome or the start of the window shown, whichever is later.
   // A redial starts it over (a rejoin may reach a different host clock); a new window does too, so a clock step heals there.
   let bestSkew = -Infinity;
-  const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result }) => {
+  const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result, outcome }) => {
     set({ gameResult: game.phase === "over" ? gameResult(result) : null });
     // A watcher's `you` is null: "" matches no player, so nothing is ever its turn and the your-turn chime never fires.
     const me = you ?? "";
     const rollOff = rollOffLine(get().state, game);
     // hear first: it is what claims a match point, and the banner line is read off that claim on this same state.
-    hear(get().state, game, me, "online", firstState);
+    hear(get().state, game, me, "online", firstState, outcome);
     tap({ deal: deals, before: get().state, after: game, first: firstState });
     const swing = awardLine(get().state, game) ?? takeMatchPointLine();
     // The deadline moves onto this clock by the skew the message shows, so a phone minutes off still counts true.
