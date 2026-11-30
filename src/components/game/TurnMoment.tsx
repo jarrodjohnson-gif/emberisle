@@ -6,7 +6,7 @@
 // 1.2 s and fades out). It takes no pointer events, so it never blocks a tap, and reduced motion gets a steady pill, no pulse.
 // It waits for the roll moment to leave the centre (gains show on the hand, #773). The your-turn chime is the store's
 // (sound.ts yourTurn), on the same change. A first load or a rejoin replays nothing, and a watcher never has a turn.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { useMomentUp } from "@/components/game/Dice";
 import { useStage } from "@/components/game/stage";
@@ -60,6 +60,13 @@ export function TurnMoment() {
       setDue(null);
     }
   }
+
+  // #721: a bot line gives way, before paint, while this moment is up or due.
+  const holds = !!(up || due);
+  useLayoutEffect(() => {
+    useMomentUp.setState({ turn: holds });
+    return () => useMomentUp.setState({ turn: false });
+  }, [holds]);
 
   const stage = useStage<HTMLParagraphElement>(up);
   const end = () => {

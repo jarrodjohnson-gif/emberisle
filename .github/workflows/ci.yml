@@ -328,6 +328,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run bot-moments-event-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run bot-moment-queue-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run robbery-capture-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-view-helpers-prove
@@ -956,6 +958,8 @@ jobs:
         run: npm run turn-gain-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run your-turn-stay-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run bot-moment-centre-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run win-action-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
