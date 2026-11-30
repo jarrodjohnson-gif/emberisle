@@ -120,6 +120,8 @@ export interface TradeOffer {
 
 export type WayfarerMode = "on" | "off";
 export type VictoryTarget = 7 | 10;
+// How the number tokens are laid (#1141, #1156): the official letter spiral (the default) or a random deal.
+export type NumberTokens = "official" | "random";
 export type WinTrigger = "outpost" | "stronghold" | "longestPath" | "largestArmy" | "pointFortune" | "turnStart" | "points";
 
 // The five and six seat island (#1604, src/lib/game/expanded.ts). Versioned so a later format can be told apart.
@@ -200,7 +202,7 @@ export type Action =
   | { type: "playRoad"; edgeIds: string[] }
   | { type: "playPlenty"; resources: Resource[] }
   | { type: "playMonopoly"; resource: Resource }
-  | { type: "bankTrade"; give: Resource; want: Resource }
+  | { type: "bankTrade"; give: Resource; want: Resource; count?: number }
   | { type: "offerTrade"; to: string; give: Partial<Record<Resource, number>>; want: Partial<Record<Resource, number>> }
   | { type: "respondTrade"; accept: boolean }
   | { type: "endTurn" };

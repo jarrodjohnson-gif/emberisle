@@ -1228,6 +1228,8 @@ try {
   // another seat's turn: it is 44 px, whole and inside the safe area, clear of the Table menu, the seat strip and the
   // status line, at least 12 px from every on-screen vertex, edge and hex, and at the same y on both turns. The board is read
   // with the camera settled (no glide, no refit due) and the projection unchanged between two reads.
+  // #520: the turn can belong to a desktop tab. Resizing that tab to 844x390 leaves a fine pointer, so the header stays the
+  // desktop rail and the strip never mounts. Touch emulation makes the pointer coarse, and the strip must sit inside the header.
   const DOCK_SIZES = [
     { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
     { width: 360, height: 640, insets: { top: 24, right: 0, bottom: 24, left: 0 } },
@@ -1283,15 +1285,28 @@ try {
     const roll = t.page.getByRole("button", { name: "Roll", exact: true });
     const turn = ownTurn ? "own Roll turn" : "another seat's turn";
     const cdp = await t.page.context().newCDPSession(t.page);
+    // Read before any size: enabling touch below would make a later read look like the page started coarse.
+    const hadCoarse = await t.page.evaluate(() => matchMedia("(pointer: coarse)").matches);
     for (const size of DOCK_SIZES) {
       const tag = `${size.width}x${size.height}, ${turn}`;
+      const bad = (what) => dockFailures.push(`${tag}: ${what}`);
       await t.page.setViewportSize({ width: size.width, height: size.height });
+      if (!hadCoarse) await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
       await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets });
+      const stripInHeader = await t.page.waitForFunction(() => {
+        const strip = document.querySelector('[data-testid="seat-strip"]');
+        const header = document.querySelector("header");
+        if (!matchMedia("(pointer: coarse)").matches || !strip || !header?.contains(strip)) return null;
+        const s = strip.getBoundingClientRect();
+        const h = header.getBoundingClientRect();
+        const inside = s.top >= h.top - 0.5 && s.bottom <= h.bottom + 0.5 && s.left >= h.left - 0.5 && s.right <= h.right + 0.5;
+        return inside ? true : null;
+      }, null, { timeout: 5000 }).then(() => true, () => false);
+      if (!stripInHeader) bad("touch emulation did not put the seat strip inside the header");
       if (ownTurn) await roll.waitFor({ state: "visible" });
       else if (await roll.count()) dockFailures.push(`${tag}: Roll is showing on another seat's turn`);
       const m = await dockLayout(t);
       const want = [size.insets.top, size.insets.right, size.insets.bottom, size.insets.left];
-      const bad = (what) => dockFailures.push(`${tag}: ${what}`);
       if (m.vw !== size.width || m.vh !== size.height || m.env.some((v, i) => v !== want[i])) bad(`the viewport or inset emulation did not take (${m.vw}x${m.vh}, env ${m.env})`);
       const safe = { left: size.insets.left, top: size.insets.top, right: size.width - size.insets.right, bottom: size.height - size.insets.bottom };
       const hit = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
@@ -1334,6 +1349,10 @@ try {
       }
     }
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+    if (!hadCoarse) {
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await t.page.waitForFunction(() => !matchMedia("(pointer: coarse)").matches);
+    }
   };
   const ownTab = await tabForTurn(true);
   const otherTab = await tabForTurn(false);

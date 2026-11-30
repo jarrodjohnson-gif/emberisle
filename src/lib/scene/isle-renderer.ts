@@ -32,7 +32,7 @@ import { readViewport } from "../viewport";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
+import type { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { worldOfHex } from "@/lib/game/board";
@@ -49,6 +49,7 @@ import type { JellyBoard, JellyStats } from "@/lib/scene/jelly-board";
 import type { LandAppearance, LandHex, LandLook, LandStatus } from "@/lib/scene/land-appearance";
 import type { AppearanceHost } from "@/lib/scene/appearance-controller";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
+import type { AwardMarkers } from "@/lib/scene/award-markers";
 import { OceanLife } from "@/lib/scene/ocean-life";
 import { makeBruno, type Bruno } from "@/lib/scene/bruno";
 import { makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
@@ -73,6 +74,8 @@ const landModules = {
 };
 // #1341: the shared build-and-swap is its own entry, so a failed fetch of it retries under its own fresh query.
 const controller = chunk(() => import("@/lib/scene/appearance-controller"), /\/appearance-controller-[\w-]+\.js$/);
+// #743: the path banner and army flag load the first time a game has a holder.
+const awardModule = chunk(() => import("@/lib/scene/award-markers"), /\/award-markers-[\w-]+\.js$/);
 const loadLand = (look: LandLook) => Promise.all([landModules[look].load(), controller.load()]);
 const JELLY_RETRY_MS = 4000;
 // The jelly pieces (#638, pieces-jelly-prompt.md); ?pieces=slab keeps the slab pieces (for the classic look, #641).
@@ -198,6 +201,12 @@ export class IsleRenderer {
   private relayout = 0;
   private sizeW = 0;
   private sizeH = 0;
+  private keyboardShrunk = false;
+  private keyboardSettle = 0;
+  private unshrunkH = 0;
+  private unshrunkTop = 0;
+  private unshrunkWorldH = 0;
+  private unshrunkDiorama: DioramaFit | null = null;
   private parent: HTMLElement | null = null;
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -207,7 +216,8 @@ export class IsleRenderer {
   private living = new THREE.Group();
   private pickables: THREE.Object3D[] = [];
   private composer!: EffectComposer;
-  private ssao!: SSAOPass;
+  // #1857: null until the lazy ssao-attach chunk arrives, a moment after the first frame.
+  private ssao: SSAOPass | null = null;
   private renderPass!: RenderPass;
   private wayfarer: THREE.Group;
   // The wayfarer's figure (bruno.ts): his idle peeking and his scurry.
@@ -258,6 +268,9 @@ export class IsleRenderer {
   // #722: the decorative cue under a bot's line. Its own group: never in marks or pickables.
   private cues = new BotCues();
   private legalIds = new Set<string>();
+  // #743: the award markers once their chunk is in, and the hole the play view is fitted to.
+  private awards: AwardMarkers | null = null;
+  private awardHole: Insets | null = null;
   // An armed Upgrade: only the player's own outposts are legal, so a touch tap on one raises it at once, with no Place chip.
   private oneTap = false;
   // A build is armed (#667): a tap on a hex is aimed at a placement, so it makes no touch sound.
@@ -481,21 +494,20 @@ export class IsleRenderer {
     window.addEventListener("keydown", this.onKey);
     // Focus moving into or out of the chrome (the keyboard PlaceList shows while focused) changes the hole.
     this.parent?.addEventListener("focusin", this.remeasure);
+    this.parent?.addEventListener("focusout", this.onFocusOut);
     this.parent?.addEventListener("focusout", this.remeasure);
     this.resize();
     this.clock.connect(document);
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
-    this.ssao = new SSAOPass(this.scene, this.camera, 1, 1);
-    this.ssao.kernelRadius = 10;
-    this.ssao.minDistance = 0.001;
-    this.ssao.maxDistance = 0.08;
-    this.composer.addPass(this.ssao);
     this.composer.addPass(new OutputPass());
-    // addPass sizes SSAO to the full composer. Resize again so the first frame uses the free-view half size (#330).
     this.resize();
     this.renderer.setAnimationLoop(this.tick);
+    // #1857: the soft shadows join the composer after the first frame (owner, 2026-11-28, A).
+    // It waits out the loading screen's push (boot.intro): building the pass and resizing there would land in the fade (#1385).
+    const attach = () => (boot.intro && !this.stopped ? void this.afterDraw.push(attach) : void this.attachSsao());
+    this.afterDraw.push(attach);
     } catch (err) {
       this.dispose();
       // In dev, forceContextLoss followed by a new WebGLRenderer on the same canvas throws
@@ -507,13 +519,29 @@ export class IsleRenderer {
     }
   }
 
+  // #1857: build the soft shadows in their own chunk and slot them between the scene pass and the output pass.
+  // addPass-style sizing: setSize below gives them the free-view half size (#330) before their first frame.
+  private async attachSsao() {
+    const { makeSsao } = await import("./ssao-attach.ts");
+    if (this.stopped) return;
+    // As on main: built on the perspective camera (its near and far), then pointed at the current view's camera, as setView does.
+    const ssao = makeSsao(this.scene, this.camera);
+    ssao.camera = this.cam();
+    ssao.enabled = !this.titleMode && !this.play();
+    this.composer.insertPass(ssao, 1);
+    this.ssao = ssao;
+    this.resize();
+    this.wake();
+  }
+
   // Off the table (title and lobby) the island is a backdrop under a card: the slow orbit, no SSAO, 30 frames a second.
   // In play it is the board fitted to the HUD hole, which the player may orbit and zoom and snap home again.
   setTitleMode(v: boolean) {
     if (v !== this.titleMode) this.onCameraChange();
     this.titleMode = v;
     if (v) this.clearPayers();
-    this.ssao.enabled = !v && !this.play();
+    if (this.lastState) this.syncAwards(this.lastState);
+    if (this.ssao) this.ssao.enabled = !v && !this.play();
     this.setView(v ? "free" : this.playView());
   }
 
@@ -588,10 +616,12 @@ export class IsleRenderer {
     this.orbit.object = view === "diorama" ? this.persp : this.ortho;
     // The diorama's dolly limits (applyPose) would clamp the overhead eye's orbit radius; overhead zooms by the frustum.
     if (view !== "diorama") [this.orbit.minDistance, this.orbit.maxDistance] = [0, Infinity];
-    this.ssao.enabled = !play && !this.titleMode;
     const cam = this.cam();
     this.renderPass.camera = cam;
-    this.ssao.camera = cam;
+    if (this.ssao) {
+      this.ssao.enabled = !play && !this.titleMode;
+      this.ssao.camera = cam;
+    }
     // Each entry to the table starts from home.
     this.fit = null;
     this.glide = null;
@@ -754,6 +784,7 @@ export class IsleRenderer {
       this.lastSeq = state.seq;
     }
     this.buildMarks(state, highlights, interactive);
+    this.syncAwards(state);
     // #722: the same ids, placed on the board as it is now; a target that is gone drops out. Only while a cue is up.
     this.cues.resync(this.cueAt);
     if (landChanged) this.payingPieces = [];
@@ -872,7 +903,49 @@ export class IsleRenderer {
     return Math.hypot(b.x - a.x, b.y - a.y);
   }
 
+  // The active camera's frustum aspect ratio. Keyboard proofs read it to verify no squashing.
+  frustumAspect(): number {
+    if (this.view === "overhead") {
+      const w = this.ortho.right - this.ortho.left;
+      const h = this.ortho.top - this.ortho.bottom;
+      return h === 0 ? 0 : w / h;
+    }
+    if (this.view === "diorama") {
+      const vo = this.persp.view;
+      if (vo && vo.enabled && vo.height > 0) return vo.width / vo.height;
+      return this.persp.aspect;
+    }
+    return this.camera.aspect;
+  }
+
+  get isKeyboardShrunk(): boolean {
+    return this.keyboardShrunk;
+  }
+
+  private onFocusOut = (event: FocusEvent) => {
+    const nextInput = event.relatedTarget instanceof Element && event.relatedTarget.matches("input, textarea");
+    if (this.keyboardShrunk && !nextInput && (!this.play() || this.renderer.domElement.clientHeight >= this.unshrunkH)) {
+      this.resize();
+    }
+    this.settleKeyboard();
+  };
+
+  // A blurred close may settle below the saved height (browser chrome changed). Wait for resize to go quiet.
+  private settleKeyboard() {
+    clearTimeout(this.keyboardSettle);
+    if (!this.keyboardShrunk) return;
+    this.keyboardSettle = window.setTimeout(() => {
+      if (!this.keyboardShrunk || document.activeElement?.matches("input, textarea")) return;
+      this.keyboardShrunk = false;
+      this.refit(true, true);
+      this.resize();
+    }, 600);
+  }
+
   dispose() {
+    clearTimeout(this.keyboardSettle);
+    this.awards?.dispose();
+    this.awards = null;
     this.cues.dispose();
     this.cancelPlop();
     this.clearPayers();
@@ -897,6 +970,7 @@ export class IsleRenderer {
     window.removeEventListener("keydown", this.onKey);
     if (this.parent) {
       this.parent.removeEventListener("focusin", this.remeasure);
+      this.parent.removeEventListener("focusout", this.onFocusOut);
       this.parent.removeEventListener("focusout", this.remeasure);
       for (const t of GATE_EVENTS) this.parent.removeEventListener(t, this.gate, true);
       this.parent = null;
@@ -936,10 +1010,39 @@ export class IsleRenderer {
   private resize = () => {
     this.onCameraChange();
     const c = this.renderer.domElement;
+    const prevW = this.sizeW;
+    const prevH = this.sizeH;
     const w = (this.sizeW = c.clientWidth || 1);
     const h = (this.sizeH = c.clientHeight || 1);
+    // On browsers where the on-screen keyboard shrinks the layout viewport, keep the previous fit and skip both refit
+    // and default-view re-evaluation so typing never moves the map (#627).
+    const hasFocus = Boolean(document.activeElement?.matches("input, textarea"));
+    const wasKeyboardShrunk = this.keyboardShrunk;
+    // Blur can arrive before the keyboard close animation restores the canvas: keep the crop until it really returns.
+    if (this.keyboardShrunk && (!this.play() || w !== prevW)) {
+      this.keyboardShrunk = false;
+    }
+    const keyboardShrink =
+      this.play() &&
+      this.coarse() &&
+      hasFocus &&
+      prevW > 0 &&
+      w === prevW &&
+      h < prevH;
+    if (keyboardShrink) {
+      if (!this.keyboardShrunk) {
+        this.keyboardShrunk = true;
+        this.unshrunkH = prevH;
+        this.unshrunkTop = this.ortho.top;
+        this.unshrunkWorldH = this.ortho.top - this.ortho.bottom;
+        this.unshrunkDiorama = { ...this.lens };
+      }
+    } else if (this.keyboardShrunk && h >= this.unshrunkH) {
+      this.keyboardShrunk = false;
+    }
+    this.settleKeyboard();
     // A phone turned upright or on its side changes the default view (setView resizes again, in the new view).
-    if (this.play() && this.view !== this.playView()) return this.setView(this.playView());
+    if (!this.keyboardShrunk && this.play() && this.view !== this.playView()) return this.setView(this.playView());
     this.camera.aspect = w / h;
     // Dolly limit: OrbitControls.update() clamps the current distance to the new max on the next frame.
     this.controls.maxDistance = freeMaxDistance(h, hudInsets(w, h, this.coarse(), this.safe()), this.coarse(), this.isle);
@@ -951,10 +1054,30 @@ export class IsleRenderer {
     // #330: free view (title, lobby, and the free camera) runs SSAO at half the CSS size. Play views keep the full CSS size.
     const half = this.view === "free";
     this.ssao?.setSize(half ? Math.ceil(w / 2) : w, half ? Math.ceil(h / 2) : h);
-    this.refit(true);
-    // The HUD re-lays out for the new size after this event (a rotation swaps its columns and rails), so the hole just
-    // measured is the old one: measure again on each of the next frames.
-    this.relayout = RELAYOUT_FRAMES;
+    if (this.keyboardShrunk) {
+      // #627: keep world-per-pixel scale and crop to top of hole so the island never squashes while typing.
+      if (this.view === "overhead") {
+        const scale = h / this.unshrunkH;
+        const worldH = this.unshrunkWorldH * scale;
+        this.ortho.top = this.unshrunkTop;
+        this.ortho.bottom = this.unshrunkTop - worldH;
+        this.ortho.updateProjectionMatrix();
+      } else if (this.view === "diorama") {
+        const p = this.unshrunkDiorama ?? this.lens;
+        const fullW = 2 * Math.max(p.cx, w - p.cx, 1);
+        const fullH = 2 * Math.max(p.cy, this.unshrunkH - p.cy, 1);
+        this.persp.fov = (2 * Math.atan(fullH / 2 / p.focal) * 180) / Math.PI;
+        this.persp.aspect = fullW / fullH;
+        this.persp.setViewOffset(fullW, fullH, fullW / 2 - p.cx, fullH / 2 - p.cy, w, h);
+        this.orbit.panSpeed = h / fullH;
+        this.persp.updateProjectionMatrix();
+      }
+    } else {
+      this.refit(true, wasKeyboardShrunk);
+      // The HUD re-lays out for the new size after this event (a rotation swaps its columns and rails), so the hole just
+      // measured is the old one: measure again on each of the next frames.
+      this.relayout = RELAYOUT_FRAMES;
+    }
   };
 
   // Recheck the declared hole on the next frame. HUD events may call this, but they do not define the hole.
@@ -965,17 +1088,20 @@ export class IsleRenderer {
 
   // Fit the play view to the hole the HUD leaves now. The first fit of a view lands at home; a later change of hole
   // (the phase bar grew with the state) glides the frustum and the look-at point and keeps the eye the player set.
-  private refit(instant: boolean) {
+  private refit(instant: boolean, restoreProjection = false) {
     this.refitDue = false;
     if (!this.play()) return;
     const c = this.renderer.domElement;
     const base = this.insets();
+    this.awardHole = base;
     // The hole's edges on the shell, so the HUD can centre a moment on the island (TurnMoment): the one the map is fitted to.
     for (const k of ["top", "right", "bottom", "left"] as const) c.parentElement?.style.setProperty(`--hole-${k}`, `${base[k]}px`);
+    if (this.keyboardShrunk) return;
     const [w, h] = [c.clientWidth || 1, c.clientHeight || 1];
     const f = this.view === "diorama" ? fitDiorama(w, h, base, DIORAMA_POLAR, DIORAMA_AZIMUTH, this.isle) : playOrtho(w, h, base, readViewport().phone, this.isle);
     const was = this.fit;
-    if (was && FIT_KEYS.every((k) => Math.abs(this.fitPose(f)[k] - this.fitPose(was)[k]) < 1e-6)) return;
+    // A keyboard crop changes the live projection without changing the saved fit signature.
+    if (!restoreProjection && was && FIT_KEYS.every((k) => Math.abs(this.fitPose(f)[k] - this.fitPose(was)[k]) < 1e-6)) return;
     this.fit = f;
     const upright = h > w;
     const carry = upright === this.fitUpright;
@@ -985,8 +1111,8 @@ export class IsleRenderer {
       this.orbit.update();
       return;
     }
-    // The pan survives any refit but a turn of the phone (a view toggle starts from home anyway): a Safari toolbar or a
-    // keyboard resizing the canvas keeps the player's offset from home.
+    // The pan survives any refit but a turn of the phone (a view toggle starts from home anyway): a Safari toolbar
+    // resizing the canvas keeps the player's offset from home (an on-screen keyboard skips refit).
     const to = this.fitPose(f);
     if (carry) {
       const from = this.fitPose(was);
@@ -1139,7 +1265,8 @@ export class IsleRenderer {
   panLimit(): number {
     const f = this.fit;
     if (!f) return 0;
-    const half = "focal" in f ? (f.dist * Math.min(this.sizeW, this.sizeH)) / 2 / f.focal : Math.min(f.right - f.left, f.top - f.bottom) / 2;
+    const h = this.keyboardShrunk ? this.unshrunkH : this.sizeH;
+    const half = "focal" in f ? (f.dist * Math.min(this.sizeW, h)) / 2 / f.focal : Math.min(f.right - f.left, f.top - f.bottom) / 2;
     return calcPanLimit(half, this.isle.grow);
   }
 
@@ -1160,7 +1287,7 @@ export class IsleRenderer {
 
   // Back to the fitted view, zoom 1, over the hole's centre.
   goHome() {
-    if (!this.play() || !this.fit) return;
+    if (!this.play() || !this.fit || this.keyboardShrunk) return;
     this.moveTo(this.fitPose(this.fit), [...FIT_KEYS, ...EYE_KEYS], false);
   }
 
@@ -1422,6 +1549,7 @@ export class IsleRenderer {
     // Reading `matches` here can swallow the change event, so a flip seen on this frame wakes the loop itself.
     if (calm !== this.wasCalm) this.wake();
     this.stepLandings(now, calm);
+    this.stepAwards();
     // A cue's end lands even when reduced motion runs no frames; with motion, each new pulse step keeps frames coming.
     if (this.cues.step(now, calm)) this.wake();
     if (this.relayout > 0) {
@@ -2107,6 +2235,47 @@ export class IsleRenderer {
     }
     this.landings = this.landings.filter((l) => !calm && now - l.start < LAND_MS[LAND_SOUND[l.kind]]);
     for (const [key, start] of this.landStart) if (calm || now - start >= LAND_MAX) this.landStart.delete(key);
+  }
+
+  // #743: the banner and flag the canonical holders earn; none off the table (the title's demo island). The chunk loads the
+  // first time a game has a holder; until then nothing is drawn. A failed fetch leaves the board unmarked, and the next
+  // state asks again.
+  private syncAwards(state: GameState) {
+    const want = !this.titleMode && Boolean(state.longestRoad || state.largestArmy);
+    if (!this.awards) {
+      if (want) {
+        awardModule.load().then((m) => {
+          if (this.stopped || this.awards) return;
+          // Only the classes it uses: handing over the namespace would keep all of three in this chunk.
+          this.awards = new m.AwardMarkers({
+            BufferGeometry: THREE.BufferGeometry,
+            Float32BufferAttribute: THREE.Float32BufferAttribute,
+            Group: THREE.Group,
+            Mesh: THREE.Mesh,
+            Color: THREE.Color,
+            CylinderGeometry: THREE.CylinderGeometry,
+            MeshStandardMaterial: THREE.MeshStandardMaterial,
+            DoubleSide: THREE.DoubleSide,
+            Box3: THREE.Box3,
+            Vector3: THREE.Vector3,
+          });
+          this.scene.add(this.awards.group);
+          if (this.lastState) this.syncAwards(this.lastState);
+        }, () => {});
+      }
+      return;
+    }
+    if (this.awards.sync(want ? state : null, this.pieces.children, this.lastLand ?? "")) {
+      this.stepAwards();
+      this.wake();
+    }
+  }
+
+  private stepAwards() {
+    const c = this.renderer.domElement;
+    const view = { cam: this.cam(), w: c.clientWidth || 1, h: c.clientHeight || 1, hole: this.play() ? this.awardHole : null };
+    const busy = new Set(this.landings.map((l) => l.obj.userData.key as string));
+    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view)) this.wake();
   }
 
   private buildMarks(state: GameState, hi: Highlights, interactive: boolean) {

@@ -63,7 +63,7 @@ function OwnName({ seat }: { seat: Seat }) {
   );
 }
 
-export function LobbyView({ ConnectionStatus, ChatBox, SeatBubbles, HowTo, SeatName, prefetchRules, fitCode }: { ConnectionStatus: typeof import("./ConnectionStatus").ConnectionStatus; ChatBox: typeof import("./Chat").ChatBox; SeatBubbles: typeof import("./Chat").SeatBubbles; HowTo: typeof import("./HowTo").HowTo; SeatName: (props: { seat?: Seat }) => ReactNode; prefetchRules: () => Promise<boolean>; fitCode: (el: HTMLElement, code: string) => void }) {
+export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, HowTo, SeatName, prefetchRules, fitCode }: { Numbers: () => ReactNode; ConnectionStatus: typeof import("./ConnectionStatus").ConnectionStatus; ChatBox: typeof import("./Chat").ChatBox; SeatBubbles: typeof import("./Chat").SeatBubbles; HowTo: typeof import("./HowTo").HowTo; SeatName: (props: { seat?: Seat }) => ReactNode; prefetchRules: () => Promise<boolean>; fitCode: (el: HTMLElement, code: string) => void }) {
   const g = useGame.getState();
   const rule = useGame(s => s.tableWayfarerMode);
   const code = useGame(s => s.code);
@@ -127,6 +127,9 @@ export function LobbyView({ ConnectionStatus, ChatBox, SeatBubbles, HowTo, SeatN
               <span ref={codeElement} data-testid="table-code" className="font-display">{code}</span>
               <span>Copied</span>
             </button>
+            {/* #1750, answer A: the caption sits here when code, caption and Numbers fit one row; else in the tab row. CSS picks one. */}
+            <span className="lobby-head-rule">Wayfarer {rule}</span>
+            <Numbers />
           </div>
           {copied && !copied.ok ? <div className="lobby-copy-fallback">{fallback}</div> : fallback}
           <div className="lobby-rules">

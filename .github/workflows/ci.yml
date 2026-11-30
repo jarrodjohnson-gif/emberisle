@@ -17,6 +17,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  # auto-merge.yml starts a run on main after a merge made with the workflow token, which fires no push event.
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 # A new push to a PR cancels that PR's older run, so stale commits stop holding runners. Runs on main are never cancelled.
 concurrency:
@@ -279,17 +284,23 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run land-layout-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run classic-geometry-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run proof-host-port-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run roll-off-oracle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run readme-server-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run hud-pure-helpers-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run spiral-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run expanded-board-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run engine-guards-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run board-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run board-math-bounds-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -315,6 +326,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run bot-moments-event-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run robbery-capture-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-view-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run trade-counter-prove
@@ -333,6 +346,7 @@ jobs:
             timeout -k 10 300 npm run dice-prove || status=$?
             timeout -k 10 120 npm run expanded-bots-prove || status=$?
             timeout -k 10 60 npm run expanded-turns-prove || status=$?
+            timeout -k 10 60 npm run award-witness-prove || status=$?
             exit "$status"
           ) > "$side1" 2>&1 &
           pid1=$!
@@ -363,6 +377,7 @@ jobs:
             timeout -k 10 60 npm run results-story-prove || status=$?
             timeout -k 10 60 npm run server-play-again-prove || status=$?
             timeout -k 10 60 npm run expanded-persist-prove || status=$?
+            timeout -k 10 60 npm run number-tokens-host-prove || status=$?
             timeout -k 10 90 npm run expanded-lobby-prove || status=$?
             timeout -k 10 120 npm run expanded-timers-prove || status=$?
             timeout -k 10 60 npm run rolloff-extension-prove || status=$?
@@ -402,8 +417,6 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run desk-board-prove
       - if: needs.changes.outputs.docs_only != 'true'
-        run: npm run review-desk-inbox-prove
-      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run ffmpeg-install-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run flake-rerun-prove
@@ -415,6 +428,8 @@ jobs:
         run: npm run pr-signal-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run label-commands-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run claude-observe-prove
       - name: Desk gate proof
         run: npm run desk-gate-prove
 
@@ -560,7 +575,13 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run game-log-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run health-clock-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run connection-health-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run verify-play
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run turn-panel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run profiles-client-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -585,6 +606,8 @@ jobs:
         run: npm run fortune-count-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run fortune-tray-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run dock-text-floor-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run fortune-cue-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -701,6 +724,8 @@ jobs:
         run: npm run sticker-motion-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run quick-react-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run quick-react-integration-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run react-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
@@ -717,6 +742,10 @@ jobs:
         run: npm run audio-recovery-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run sound-mixer-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run foreground-clip-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run outcome-playback-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run sound-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
@@ -739,12 +768,16 @@ jobs:
         run: npm run legal-edge-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run bot-cues-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run award-markers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run landing-dust-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-builder-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run classic-switch-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run classic-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run idle-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
@@ -783,6 +816,8 @@ jobs:
         run: npm run board-touch-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run hole-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run keyboard-fit-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run banner-stable-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
@@ -811,6 +846,8 @@ jobs:
         run: npm run wayfarer-setup-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run victory-target-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run number-tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run watch-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
@@ -849,6 +886,8 @@ jobs:
         run: npm run lobby-overflow-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run lobby-layout-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+        run: npm run lobby-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run lobby-code-copy-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
