@@ -38,8 +38,9 @@ function Die({ value, big }: { value: number; big?: boolean }) {
 }
 
 // True while the roll moment holds the dice centre screen, so the resting row waits for them to land (#440), and the gains
-// and the turn moment wait for the centre to be free.
-export const useMomentUp = create<{ up: boolean }>(() => ({ up: false }));
+// and the turn moment wait for the centre to be free. `turn`: the turn moment holds or is due to take it, so a bot line
+// (#721, BotMoment.tsx) waits.
+export const useMomentUp = create<{ up: boolean; turn?: boolean }>(() => ({ up: false }));
 
 export function Dice({ values }: { values: [number, number] }) {
   const [rawA = 1, rawB = 1] = Array.isArray(values) ? values : [1, 1];
@@ -103,6 +104,8 @@ export function RollMoment() {
     const next = { n: rolls, dice: [a, b] as [number, number], said: `${who} rolled ${a} and ${b}: ${a + b}.` };
     setRoll(next);
     setSaid(next);
+    // #721: in this frame, so a bot line leaves before the roll is painted.
+    useMomentUp.setState({ up: true });
   }, [rolls, state, mode, localId, spectator]);
 
   useEffect(() => {
