@@ -1,6 +1,7 @@
 // #475: the in-game HUD keeps every control out of the notch and the home bar. Insets are emulated over CDP (Chromium has
 // no standalone display mode; the page's env() is what installing changes), on three phones held both ways:
-//   844x390 (47 left, 47 right, 21 bottom), 390x844 (47 top, 34 bottom) and 667x375 (44 left, 44 right, 21 bottom).
+//   844x390 (47 left, 47 right, 21 bottom), 390x844 (47 top, 34 bottom) and 667x375 (44 left, 44 right, 21 bottom), plus the
+//   iPhone Duo's inner and outer displays both ways (#1994).
 // At each, in a real practice game against the bots: the roll-off, the first setup outpost with the touch PlaceChip up,
 // the setup path, the player's own roll, the main phase, a seat's player menu, the Table menu open, How to play, the trade panel and
 // the win screen; and at a real three-seat online table through server/host.mjs, the chat button and the open chat sheet.
@@ -9,6 +10,8 @@
 //   scrolling ancestor, lies inside the safe rect;
 // - the hole the HUD leaves (`__isle.insets()`) lies inside the safe rect, and every corner of the island, docks
 //   included, projects inside that hole once the fit has settled (not checked over a full-screen sheet);
+// - every visible control is at least 44x44 px and no visible text is under 11 px (Apple HIG: 44 pt targets, 11 pt
+//   smallest type; a CSS px is a point on iPhone);
 // - zero console errors.
 // #491: on a sideways phone holding a full hand and every fortune, the column scrolls, and the Roll or End turn button
 // (scrolled back to the top, the worst case) still lies fully inside the safe rect and the column's visible rect, and is
@@ -31,12 +34,20 @@ const STEP_MS = 120_000;
 const PORT = Number(process.env.VITE_PORT) || 8475;
 const PHONES = [
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
+  // iPhone 15, 16 and 17 sideways: the Dynamic Island inset is 59 px on each side.
+  { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
   { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
   { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
   // iPhone 17 Pro Max (#625): upright, then sideways with Safari's toolbar showing (410 px) and without (440 px); 956 px wide is the diorama.
   { width: 440, height: 956, insets: { top: 62, right: 0, bottom: 34, left: 0 } },
   { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
   { width: 956, height: 410, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+  // iPhone Duo (#1994): Apple publishes no point sizes or insets, so these are its panels at 3x (inner 1878x2670 px,
+  // outer 1398x2034 px). The Dynamic Island runs along the side of the outer display, so sideways it takes the top edge.
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
 ];
 mkdirSync("test-results", { recursive: true });
 
@@ -109,11 +120,14 @@ async function prove(p, moment, { island = true } = {}) {
         !!el.closest('[data-testid="chat-sheet"], section[aria-label="Table chat"]') || /^Open chat/.test(el.getAttribute("aria-label") ?? "");
       const out = [];
       const chatOut = [];
+      const small = [];
       let seen = 0;
       for (const el of document.querySelectorAll(sel)) {
         if (!el.checkVisibility({ visibilityProperty: true }) || el.closest(".sr-only")) continue;
         // What is on screen: the box clipped by every scrolling or clipping ancestor; scrolled out of view is not visible.
         const b = el.getBoundingClientRect();
+        const label = () => (el.getAttribute("aria-label") || el.getAttribute("data-testid") || el.textContent.trim() || el.tagName).slice(0, 28);
+        if (b.width >= 1 && b.height >= 1 && (b.width < 44 - 0.5 || b.height < 44 - 0.5)) small.push(`${label()} ${Math.round(b.width)}x${Math.round(b.height)}`);
         const r = { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
         for (let a = el.parentElement; a; a = a.parentElement) {
           if (getComputedStyle(a).overflow === "visible") continue;
@@ -126,7 +140,15 @@ async function prove(p, moment, { island = true } = {}) {
         const name = (el.getAttribute("aria-label") || el.getAttribute("data-testid") || el.textContent.trim() || el.tagName).slice(0, 28);
         (chat(el) ? chatOut : out).push(`${name}@${r.left | 0},${r.top | 0}-${r.right | 0},${r.bottom | 0}`);
       }
-      if (!island) return { reached, seen, out, chatOut };
+      const tiny = [];
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n; (n = walk.nextNode()); ) {
+        const el = n.parentElement;
+        if (!n.textContent.trim() || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || el.closest(".sr-only")) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        if (fs < 11) tiny.push(`${fs}px "${n.textContent.trim().slice(0, 24)}"`);
+      }
+      if (!island) return { reached, seen, out, chatOut, small, tiny };
       const isle = window.__isle;
       const st = window.__emberisle.getState().state;
       const ins = isle.insets();
@@ -146,7 +168,7 @@ async function prove(p, moment, { island = true } = {}) {
         if (pts.some((p, i) => room(p, i) < -0.5)) corners.push(`${v.id}@${q.x | 0},${q.y | 0}`);
       }
       return {
-        reached, seen, out, chatOut, play: isle.view !== "free", vertices: st.vertices.length, corners, holeSafe,
+        reached, seen, out, chatOut, small, tiny, play: isle.view !== "free", vertices: st.vertices.length, corners, holeSafe,
         hole: Object.fromEntries(Object.entries(hole).map(([k, v]) => [k, Math.round(v)])),
       };
     },
@@ -155,6 +177,8 @@ async function prove(p, moment, { island = true } = {}) {
   const want = [insets.top, insets.right, insets.bottom, insets.left];
   check(`${tag} ${moment}: the inset emulation reached env()`, m.reached.every((v, i) => v === want[i]), m.reached);
   check(`${tag} ${moment}: all ${m.seen} visible controls inside the safe area`, m.seen > 0 && m.out.length === 0, m.out.length ? m.out : undefined);
+  check(`${tag} ${moment}: every visible control is at least 44x44 px`, m.small.length === 0, m.small.length ? m.small : undefined);
+  check(`${tag} ${moment}: no visible text under 11 px`, m.tiny.length === 0, m.tiny.length ? m.tiny.slice(0, 8) : undefined);
   if (m.chatOut.length) {
     if (CHAT_PENDING) {
       console.log(`PEND ${tag} ${moment}: chat controls under an inset (Chat.tsx) ${JSON.stringify(m.chatOut)}`);
@@ -165,6 +189,18 @@ async function prove(p, moment, { island = true } = {}) {
     check(`${tag} ${moment}: the HUD hole is inside the safe area`, m.play && m.holeSafe, m.hole);
     check(`${tag} ${moment}: all ${m.vertices} island corners and docks inside the hole`, m.vertices === 54 && m.corners.length === 0, m.corners.length ? m.corners.slice(0, 6) : undefined);
   }
+  // #1994: the floating banner and first-game tip never sit under the seat row, whatever the top inset.
+  const under = await page.evaluate(() => {
+    const seats = [...document.querySelectorAll("[data-menu-trigger]")].filter((el) => el.checkVisibility()).map((el) => el.getBoundingClientRect());
+    const hit = [];
+    for (const el of document.querySelectorAll('[data-testid="banner"], [data-testid="first-game-coach"]')) {
+      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      const b = el.getBoundingClientRect();
+      if (seats.some((s) => b.left < s.right - 0.5 && b.right > s.left + 0.5 && b.top < s.bottom - 0.5 && b.bottom > s.top + 0.5)) hit.push(`${el.dataset.testid}@${b.left | 0},${b.top | 0}-${b.right | 0},${b.bottom | 0}`);
+    }
+    return hit;
+  });
+  check(`${tag} ${moment}: the banner and tip clear the seat row`, under.length === 0, under.length ? under : undefined);
   await page.screenshot({ path: `test-results/hud-safe-${tag}-${moment.replace(/[^a-z0-9]+/gi, "-")}.png` });
 }
 
