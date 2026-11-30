@@ -48,7 +48,9 @@ const CEILINGS = [
   // Measured with #1893 on main at 8557274: 128,516 B, 16 B over the old ceiling.
   // #1924, 2026-11-29: raised from 128,750 B to 128,800 B by the owner (Jarrod, project card, 2026-11-29 12:38 UTC):
   // the robbery capture in the local dispatch path; CI measured index at 128.78 kB, +209 B inside the 400 B allowance.
-  { name: "index", gzipBytes: 128800 },
+  // 2026-11-30: raised from 128,800 B to 129,000 B by the owner (Jarrod, project card, 2026-11-30 15:17 UTC, "Raise limit
+  // to 129,000 B"): main measured index 27 B over 128,800 B after #1979.
+  { name: "index", gzipBytes: 129000 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
