@@ -9,7 +9,8 @@ import { play } from "@/lib/sound";
 //   3. TradePanel (window) and PlayerMenu (document), bubble phase, each closes itself; PlaceChip's pending tap (window) likewise.
 //      A player menu still loading is cancelled the same way (menu-cancel.ts).
 //   4. The chat panel (Chat.tsx ChatBox): a key from anywhere inside it closes the panel and nothing else (#736, P4A), so an
-//      armed build stays armed until a second Escape.
+//      armed build stays armed until a second Escape. The open Mute players list (#chat-mute-panel) is one of the layers
+//      below, so Escape does not disarm while that list is open.
 //   5. Disarming a build mode: window capture, but it stands down when 1-4 are open or the key came from a text field or the
 //      chat panel, because the layers above run later in the same event and must still see their own state.
 export function useEscapeDisarm() {
@@ -20,7 +21,7 @@ export function useEscapeDisarm() {
       const s = useGame.getState();
       if (s.buildMode === "none" || s.tradeOpen || s.menuFor || s.pendingPlace || s.howTo || s.costs) return;
       if ((e.target as HTMLElement | null)?.closest("input, select, textarea, [data-chat-panel]")) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [data-testid="table-menu"], [data-testid="game-log"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [data-testid="table-menu"], [data-testid="game-log"], #chat-mute-panel')) return;
       play("ui_back");
       setBuildMode("none");
     };

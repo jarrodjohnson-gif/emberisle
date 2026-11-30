@@ -319,13 +319,43 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const mode = useGame((s) => s.mode);
   const { muted, toggle } = useMutedSeats(code);
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
+
+  // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
+  useEffect(() => {
+    if (!open) return;
+    const closeToToggle = () => {
+      setOpen(false);
+      toggleRef.current?.focus();
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (root.current?.contains(t)) return;
+      closeToToggle();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-chat-panel]")) return;
+      e.stopPropagation();
+      closeToToggle();
+    };
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
 
   if (!targets.length) return null;
 
   return (
-    <div className="relative">
+    <div className="relative" ref={root}>
       <button
+        ref={toggleRef}
         type="button"
         data-testid="chat-mute-toggle"
         aria-label="Mute players"
@@ -356,12 +386,12 @@ function MuteMenu({ above = false }: { above?: boolean }) {
                 key={seat.id}
                 type="button"
                 data-testid={`chat-mute-seat-${seat.id}`}
-                aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`}
+                aria-label={`Mute player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
                 className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
               >
-                {isMuted ? `Unmute ${seat.name}` : `Mute ${seat.name}`}
+                {`Mute ${seat.name}`}
               </button>
             );
           })}
