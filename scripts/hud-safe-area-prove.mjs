@@ -9,6 +9,8 @@
 //   scrolling ancestor, lies inside the safe rect;
 // - the hole the HUD leaves (`__isle.insets()`) lies inside the safe rect, and every corner of the island, docks
 //   included, projects inside that hole once the fit has settled (not checked over a full-screen sheet);
+// - every visible control is at least 44x44 px and no visible text is under 11 px (Apple HIG: 44 pt targets, 11 pt
+//   smallest type; a CSS px is a point on iPhone);
 // - zero console errors.
 // #491: on a sideways phone holding a full hand and every fortune, the column scrolls, and the Roll or End turn button
 // (scrolled back to the top, the worst case) still lies fully inside the safe rect and the column's visible rect, and is
@@ -31,6 +33,8 @@ const STEP_MS = 120_000;
 const PORT = Number(process.env.VITE_PORT) || 8475;
 const PHONES = [
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
+  // iPhone 15, 16 and 17 sideways: the Dynamic Island inset is 59 px on each side.
+  { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
   { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
   { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
   // iPhone 17 Pro Max (#625): upright, then sideways with Safari's toolbar showing (410 px) and without (440 px); 956 px wide is the diorama.
@@ -109,11 +113,14 @@ async function prove(p, moment, { island = true } = {}) {
         !!el.closest('[data-testid="chat-sheet"], section[aria-label="Table chat"]') || /^Open chat/.test(el.getAttribute("aria-label") ?? "");
       const out = [];
       const chatOut = [];
+      const small = [];
       let seen = 0;
       for (const el of document.querySelectorAll(sel)) {
         if (!el.checkVisibility({ visibilityProperty: true }) || el.closest(".sr-only")) continue;
         // What is on screen: the box clipped by every scrolling or clipping ancestor; scrolled out of view is not visible.
         const b = el.getBoundingClientRect();
+        const label = () => (el.getAttribute("aria-label") || el.getAttribute("data-testid") || el.textContent.trim() || el.tagName).slice(0, 28);
+        if (b.width >= 1 && b.height >= 1 && (b.width < 44 - 0.5 || b.height < 44 - 0.5)) small.push(`${label()} ${Math.round(b.width)}x${Math.round(b.height)}`);
         const r = { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
         for (let a = el.parentElement; a; a = a.parentElement) {
           if (getComputedStyle(a).overflow === "visible") continue;
@@ -126,7 +133,15 @@ async function prove(p, moment, { island = true } = {}) {
         const name = (el.getAttribute("aria-label") || el.getAttribute("data-testid") || el.textContent.trim() || el.tagName).slice(0, 28);
         (chat(el) ? chatOut : out).push(`${name}@${r.left | 0},${r.top | 0}-${r.right | 0},${r.bottom | 0}`);
       }
-      if (!island) return { reached, seen, out, chatOut };
+      const tiny = [];
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n; (n = walk.nextNode()); ) {
+        const el = n.parentElement;
+        if (!n.textContent.trim() || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || el.closest(".sr-only")) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        if (fs < 11) tiny.push(`${fs}px "${n.textContent.trim().slice(0, 24)}"`);
+      }
+      if (!island) return { reached, seen, out, chatOut, small, tiny };
       const isle = window.__isle;
       const st = window.__emberisle.getState().state;
       const ins = isle.insets();
@@ -146,7 +161,7 @@ async function prove(p, moment, { island = true } = {}) {
         if (pts.some((p, i) => room(p, i) < -0.5)) corners.push(`${v.id}@${q.x | 0},${q.y | 0}`);
       }
       return {
-        reached, seen, out, chatOut, play: isle.view !== "free", vertices: st.vertices.length, corners, holeSafe,
+        reached, seen, out, chatOut, small, tiny, play: isle.view !== "free", vertices: st.vertices.length, corners, holeSafe,
         hole: Object.fromEntries(Object.entries(hole).map(([k, v]) => [k, Math.round(v)])),
       };
     },
@@ -155,6 +170,8 @@ async function prove(p, moment, { island = true } = {}) {
   const want = [insets.top, insets.right, insets.bottom, insets.left];
   check(`${tag} ${moment}: the inset emulation reached env()`, m.reached.every((v, i) => v === want[i]), m.reached);
   check(`${tag} ${moment}: all ${m.seen} visible controls inside the safe area`, m.seen > 0 && m.out.length === 0, m.out.length ? m.out : undefined);
+  check(`${tag} ${moment}: every visible control is at least 44x44 px`, m.small.length === 0, m.small.length ? m.small : undefined);
+  check(`${tag} ${moment}: no visible text under 11 px`, m.tiny.length === 0, m.tiny.length ? m.tiny.slice(0, 8) : undefined);
   if (m.chatOut.length) {
     if (CHAT_PENDING) {
       console.log(`PEND ${tag} ${moment}: chat controls under an inset (Chat.tsx) ${JSON.stringify(m.chatOut)}`);

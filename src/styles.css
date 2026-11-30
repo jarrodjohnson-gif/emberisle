@@ -57,6 +57,10 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* iOS Safari zooms the page on a quick double tap; a fast second tap on Roll or Place must press it, not zoom. Pinch zoom stays. */
+@layer base {
+  button, a, label, input, select, [role="button"] { touch-action: manipulation; }
+}
 
 /* A resource card's +N/-N holds briefly, then fades out over about a second (#170). */
 /* The turn banner fades in over 200 ms when the seat on turn changes (docs/design/mobile-hud.md). */
@@ -584,6 +588,9 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-tray .hud-roll [data-testid='fortunes-button'] { flex: 1 1 0; height: 48px; border: 0; border-radius: 12px; background: #e9f0ee; color: #1f3331; }
 .hud-tray .hud-roll [data-after-fortune] { flex: 2 1 0; }
 .hud-tray .hud-place > button { width: auto; }
+/* iPhone sideways (Apple HIG, 44 pt targets): the coarse-pointer rule above stacks .hud-actions, which squashed Cancel and
+   Place to 22 px tall. They share one row, Cancel one part and Place two, each 48 px tall, 8 px apart (design law 6). */
+.hud-actions.hud-place { flex-direction: row; gap: 8px; }
 .hud-tray .hud-place > [data-testid='place-chip'] { background: #1f3d3b; color: #fff; }
 /* the newest event always keeps room in the top line; the numbers strip gives way and scrolls */
 .hud-tray .tray-top > .my-numbers { flex-shrink: 1; }
