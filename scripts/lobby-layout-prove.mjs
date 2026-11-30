@@ -90,7 +90,43 @@ async function client(name, viewport, touch) {
   await page.waitForFunction(() => !!window.__emberisle);
   return page;
 }
+// #1917: the 38fr column and the one-line Play games tab come from a style container query, a frame
+// after the first layout. A gap read in that frame can see Numbers wrapped over Play games.
+async function layoutSettled(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const queryApplied = () => {
+      const root = document.querySelector(".lobby-layout");
+      const play = document.querySelector(".lm button:last-child");
+      const rules = document.querySelector(".lobby-rules");
+      if (!root || !play || !rules) return false;
+      const shortWide = innerWidth >= 701 && innerHeight <= 600 && innerWidth > innerHeight;
+      const big = getComputedStyle(root).getPropertyValue("--lobby-big").trim() === "1";
+      if (!shortWide || big) return true;
+      return getComputedStyle(play).whiteSpace === "nowrap" && getComputedStyle(rules).flexWrap === "wrap";
+    };
+    const codeFitted = () => {
+      const code = document.querySelector('[data-testid="table-code"]');
+      return !code || code.scrollWidth <= code.clientWidth + 1;
+    };
+    const stamp = () => {
+      const el = document.querySelector('[data-testid="lobby-numbers"]') || document.querySelector(".lm");
+      const r = el.getBoundingClientRect();
+      return `${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.width.toFixed(2)} ${r.height.toFixed(2)}`;
+    };
+    const deadline = performance.now() + 5000;
+    let prev = "";
+    for (;;) {
+      if (performance.now() > deadline) throw new Error("lobby layout did not settle");
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const next = stamp();
+      if (queryApplied() && codeFitted() && next === prev) return;
+      prev = next;
+    }
+  });
+}
 async function geometry(page, minimum) {
+  await layoutSettled(page);
   const data = await page.evaluate(() => {
     const rect = el => {
       const r = el.getBoundingClientRect();
@@ -366,6 +402,25 @@ async function startState(page, disabled, reason) {
   assert.equal(await start.evaluate(el => document.getElementById(el.getAttribute("aria-describedby"))?.textContent), reason, "the reason resolves to the live status");
 }
 
+// #1709, look decision C (PR #1905): at 844x390 "Wayfarer on" reads whole on its own line under the tabs, and Table, Play games
+// and How to play are one line each, all the same height.
+async function wayfarerLineFits(page, label) {
+  await page.evaluate(() => document.fonts.ready);
+  const m = await page.evaluate(() => {
+    const lines = el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size; };
+    const caption = document.querySelector('[data-testid="lobby-caption"]');
+    const c = caption.getBoundingClientRect();
+    const tabs = [...document.querySelectorAll('.lobby-rules [role="tab"], .lobby-rules > button')].map(el => ({ name: el.textContent.trim(), height: el.getBoundingClientRect().height, bottom: el.getBoundingClientRect().bottom, lines: lines(el) }));
+    return { text: caption.textContent, width: c.width, scrollWidth: caption.scrollWidth, clientWidth: caption.clientWidth, top: c.top, tabs };
+  });
+  assert.ok(/^Wayfarer (on|off)$/.test(m.text) && m.width > 0 && m.scrollWidth <= m.clientWidth, `${label}: the Wayfarer caption reads whole ${JSON.stringify(m)}`);
+  assert.equal(m.tabs.length, 3, `${label}: three buttons in the tab row`);
+  assert.ok(m.tabs.every(t => t.lines === 1), `${label}: Table, Play games and How to play are one line each ${JSON.stringify(m.tabs)}`);
+  assert.ok(Math.max(...m.tabs.map(t => t.height)) - Math.min(...m.tabs.map(t => t.height)) <= .5, `${label}: the three tabs are the same height ${JSON.stringify(m.tabs)}`);
+  assert.ok(m.tabs.every(t => m.top >= t.bottom - .5), `${label}: the caption sits on its own line under the tabs ${JSON.stringify(m)}`);
+  console.log(`${label}: "${m.text}" reads whole under the tabs; three one-line tabs, ${m.tabs[0].height}px each`);
+}
+
 async function howToPlayFits(page, label) {
   await page.evaluate(() => document.fonts.ready);
   const m = await page.getByRole("button", { name: "How to play", exact: true }).evaluate(el => {
@@ -446,6 +501,7 @@ try {
     await centred(page, `${width}x${height}`);
     if (width === 1280) await safeArea(page, `${width}x${height}`, { top: 47, bottom: 34, left: 59 });
     if (width === 844) {
+      await wayfarerLineFits(page, `${width}x${height}`);
       await page.setViewportSize({ width: 667, height: 375 });
       try {
         await safeArea(page, "667x375", { top: 47, right: 21, bottom: 34, left: 59 });

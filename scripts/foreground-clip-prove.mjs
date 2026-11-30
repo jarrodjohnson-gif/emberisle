@@ -3,7 +3,7 @@
 //   the playing clip off for good, and only one long clip ever plays.
 // - Mute, a silenced category and Music off end the clip of that kind only, and turning it back on resumes nothing.
 // - End music waits for its outcome (at least 1.5 s, longer while the outcome clip still plays); cancelling while it waits,
-//   or while it is delayed, starts nothing.
+//   or while it is delayed, starts nothing. Music off, then on, while that clip still plays drops it too.
 // - Foreground clips go through play()'s burst filter and pacing queue; one cancelled or cut off while queued starts nothing.
 // - Refused and late-refused plays, stale ended events and a game-end chunk that resolves after a cancel start nothing.
 // - The real callers: hear() (outcome, start, match point, rematch), startAi, goTitle (Leave), and the results panel's
@@ -200,6 +200,45 @@ const checks = {
     assert.deepEqual(got.muted, ["game_lose.mp3"], "muting music during the delay drops the end music; unmuting does not bring it back");
     assert.deepEqual(got.boardBlocks, ["sb_airhorn.mp3"], "only the outcome holds end music back: a soundboard clip in the way drops it");
     ok("end music: waits for its outcome, and a cancel or mute before or during the wait starts nothing");
+  },
+
+  async endScope(page, clean) {
+    await clean();
+    const got = await page.evaluate(async () => {
+      const { S, T } = window.__t;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const files = () => window.__plays.map((p) => p.file);
+      const out = {};
+      // "win" is a game clip, so Music off does not cut this outcome off (a music clip would). The stub holds it until
+      // __end, so it outlasts the 1.5 s timer.
+      const hold = async (toggle) => {
+        window.__plays = [];
+        S.playForeground("win", "outcome");
+        T.endMusic(1500);
+        await wait(2000);
+        if (toggle) {
+          S.setMusicOn(false);
+          S.setMusicOn(true);
+        }
+        await wait(1200);
+        window.__end("pluck_001.wav");
+        await wait(200);
+        return files();
+      };
+      try {
+        S.setMusicOn(true);
+        out.steady = await hold(false);
+        S.cancelForeground();
+        await wait(400);
+        out.toggled = await hold(true);
+        return out;
+      } finally {
+        S.setMusicOn(true);
+      }
+    });
+    assert.deepEqual(got.steady, ["pluck_001.wav", "end_music.mp3"], "with no toggle, end music starts when the outcome clip ends");
+    assert.deepEqual(got.toggled, ["pluck_001.wav"], "Music off at 2 s and back on, during an outcome clip of at least 3 s, starts no end music when the clip ends");
+    ok("end scope: Music off then on during a long outcome drops the end music; with no toggle it still starts");
   },
 
   async refusals(page, clean) {
@@ -415,7 +454,8 @@ const MUTANTS = [
   { check: "stale", file: "/src/lib/sound.ts", from: "if (token === undefined || owner?.token !== token) return;", to: "if (token === undefined || !owner) return;", why: "no token check on completion" },
   { check: "refusals", file: "/src/lib/sound.ts", from: "if (token === undefined || owner?.token !== token) return;", to: "if (token === undefined) return;", why: "no owner check on refusal" },
   { check: "silence", file: "/src/lib/sound.ts", from: "subscribeSoundMix(() => { dropSilenced(); ", to: "subscribeSoundMix(() => { ", why: "no cancel on a silenced kind" },
-  { check: "endWait", file: "/src/lib/trade-sound.ts", from: "scope === foregroundScope && afterOutcome(", to: "afterOutcome(", why: "no cancel of the delayed end music" },
+  { check: "endWait", file: "/src/lib/trade-sound.ts", from: "scope === foregroundScope && afterOutcome(() => scope === foregroundScope && ", to: "afterOutcome(() => ", why: "no cancel of the delayed end music" },
+  { check: "endScope", file: "/src/lib/trade-sound.ts", from: "() => scope === foregroundScope && playForeground(\"end_music\", \"end\")", to: "() => playForeground(\"end_music\", \"end\")", why: "no scope check when the outcome clip ends" },
   { check: "queued", file: "/src/lib/sound.ts", from: "  while (next && next[3] !== undefined && owner?.token !== next[3]) next = queue.shift();\n", to: "", why: "no token check on a queued start" },
   { check: "lateChunk", file: "/src/lib/game/store.ts", from: "scope === foregroundScope && m?.gameEnd(", to: "m?.gameEnd(", why: "no scope check on the game-end chunk" },
   { check: "hide", file: "/src/components/game/WinScreen.tsx", from: "      cancelForeground();\n", to: "\n", why: "no cancel on hide" },

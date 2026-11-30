@@ -183,6 +183,37 @@ for (const [why, t] of [["short by one card", trader({ grain: 7 })], ["the bank 
   console.log("no count: 8 grain at 4:1 trades once, 4 left");
 }
 
+// #1967: a present count must be a whole number of 1 or more, before any goods move. No host.
+{
+  const t = trader({ grain: 8 });
+  const r = applyAction(t, "p0", { type: "bankTrade", give: "grain", want: "wool" });
+  assert.equal(r.error, undefined, "missing count");
+  assert.deepEqual([r.state.players[0].resources.grain, r.state.bank.wool, r.state.players[0].tally.bankTrades], [4, 9, 1], "no count trades once");
+  console.log("missing count still trades once");
+  const problems = [];
+  for (const count of [0, -1, 1.5, "2"]) {
+    const game = trader({ grain: 8 });
+    const hand = { ...game.players[0].resources };
+    const bank = { ...game.bank };
+    const log = [...game.log];
+    const trades = game.players[0].tally?.bankTrades;
+    const refused = applyAction(game, "p0", { type: "bankTrade", give: "grain", want: "wool", count });
+    const name = `count ${JSON.stringify(count)}`;
+    try {
+      assert.equal(refused.error, "Bad trade.", name);
+      assert.equal(refused.state, game, `${name}: same state`);
+      assert.deepEqual(refused.state.players[0].resources, hand, `${name}: hand`);
+      assert.deepEqual(refused.state.bank, bank, `${name}: bank`);
+      assert.deepEqual(refused.state.log, log, `${name}: log`);
+      assert.equal(refused.state.players[0].tally?.bankTrades, trades, `${name}: tally`);
+      console.log(`rules refuse ${name}`);
+    } catch (err) {
+      problems.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+  assert.deepEqual(problems, []);
+}
+
 // The host refuses a count that is not a whole number of 1 or more before the rules run, and carries a good one.
 const directory = mkdtempSync(path.join(tmpdir(), "emberisle-trade-"));
 let host;
