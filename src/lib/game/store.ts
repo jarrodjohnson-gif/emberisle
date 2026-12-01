@@ -200,6 +200,16 @@ function recall(key: string): string | null {
   }
 }
 
+// A table-menu choice: saved for the next visit (storage can be blocked; the choice still holds for this page), and the patch to set.
+function remember<T>(key: string, patch: T, v: string): T {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    // keep the page's choice
+  }
+  return patch;
+}
+
 function savedWater(): WaterPath | null {
   const v = recall(WATER_KEY);
   return v === "crystal" || v === "simple" ? v : null;
@@ -214,7 +224,8 @@ export type ControlsSide = "left" | "right";
 const savedSide = (): ControlsSide => (recall(SIDE_KEY) === "right" ? "right" : "left");
 // styles.css reads it from the root (the sheets' shift past the column), so the attribute follows the store.
 function markSide(side: ControlsSide) {
-  if (typeof document !== "undefined") document.documentElement.dataset.controls = side;
+  const root = typeof document === "undefined" ? undefined : document.documentElement;
+  if (root) root.dataset.controls = side;
 }
 markSide(savedSide());
 
@@ -1153,39 +1164,13 @@ export const useGame = create<GameStore>((set, get) => ({
     set(v ? { chatOpen: true, unread: 0 } : { chatOpen: false });
   },
   setChatDraft: (v) => set({ chatDraft: v }),
-  setWaterChoice: (v) => {
-    try {
-      localStorage.setItem(WATER_KEY, v);
-    } catch {
-      // storage can be blocked; the choice still holds for this page
-    }
-    set({ waterChoice: v });
-  },
+  setWaterChoice: (v) => set(remember(WATER_KEY, { waterChoice: v }, v)),
   setControlsSide: (v) => {
-    try {
-      localStorage.setItem(SIDE_KEY, v);
-    } catch {
-      // storage can be blocked; the choice still holds for this page
-    }
     markSide(v);
-    set({ controlsSide: v });
+    set(remember(SIDE_KEY, { controlsSide: v }, v));
   },
-  setViewChoice: (v) => {
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // storage can be blocked; the choice still holds for this page
-    }
-    set({ viewChoice: v });
-  },
-  setBoardLook: (v) => {
-    try {
-      localStorage.setItem(BOARD_KEY, v);
-    } catch {
-      // storage can be blocked; the choice still holds for this page
-    }
-    set({ boardLook: v });
-  },
+  setViewChoice: (v) => set(remember(VIEW_KEY, { viewChoice: v }, v)),
+  setBoardLook: (v) => set(remember(BOARD_KEY, { boardLook: v }, v)),
   sendChat: (text) => {
     const { spectator, net } = get();
     if (spectator || !net) return;

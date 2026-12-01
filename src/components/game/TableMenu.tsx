@@ -6,7 +6,7 @@
 // the game ends, with nothing saved); Stay, Escape or 5 s cancels.
 // #669: Sound opens the Sound panel (SoundSheet.tsx) in the same place, with every level showing; Back and Escape return to the rows.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Box, Bug, Copy, Ellipsis, Eye, Hammer, Hand, History, LogOut, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Box, Bug, Copy, Ellipsis, Eye, Hammer, History, LogOut, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConnectionOverlay, GameLog, gameLog as logSheet, SoundSheet, soundSheet } from "@/components/game/chunks";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -263,7 +263,7 @@ export function TableMenu() {
                 ["View", Box, view, setViewChoice, [["diorama", "Diorama"], ["overhead", "Overhead"]]],
                 ["Board", Eye, boardLook, setBoardLook, [["jelly", "Jelly"], ["classic", "Classic"]]],
                 // Owner 2026-12-01 ("Buttons should be on right side"): the sideways column's side.
-                ...(phone && !portrait ? [["Buttons", Hand, side, setSide, [["left", "Left"], ["right", "Right"]]] as const] : []),
+                ...(phone && !portrait ? [["Buttons", ArrowLeftRight, side, setSide, [["left", "Left"], ["right", "Right"]]] as const] : []),
               ] as const).map(([name, Icon, now, choose, choices]) => (
                 <div key={name} role="group" aria-label={name} data-testid={`${name.toLowerCase()}-toggle`} className="-mx-3 grid grid-cols-subgrid col-span-3 items-center px-3 py-1 text-body">
                   <span className="flex flex-col items-center leading-none">

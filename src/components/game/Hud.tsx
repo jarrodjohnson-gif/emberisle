@@ -172,9 +172,7 @@ export function Hud() {
   const column = phone && !portrait;
   // The column's side (the table menu's Buttons choice): the banner and tip that fall back beside it sit on its other side.
   const right = useGame((s) => s.controlsSide) === "right";
-  const beside = right
-    ? "right-full left-auto top-0 mr-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]"
-    : "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]";
+  const beside = cn(right ? "right-full left-auto mr-3" : "left-full ml-3", "top-0 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]");
   // #1509 (option A, owner card q1508-table-goal): the upright phone table has 16 px gutters, a turn line, hand and build
   // row with no boxes round them, and a last-event line with the row to itself (styles.css, `.upright-table`).
   const upright = phone && portrait;
