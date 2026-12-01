@@ -429,7 +429,7 @@ export function Hud() {
         </div>
       ) : null}
       {/* #1420: a bottom sheet, so the trade rows sit under the thumb. Upright it spans the screen and its top edge stays in
-          the bottom half; sideways it is 320 px at the left, over the dock column and clear of the island. */}
+          the bottom half; sideways it is 320 px on the column's side (left, or right with Buttons: Right), over the dock column and clear of the island. */}
       {phone && menuPlayer ? (
         <LazyBoundary failed={<TrayFailed close={() => openMenu(null)} />}>
           <PlayerMenu

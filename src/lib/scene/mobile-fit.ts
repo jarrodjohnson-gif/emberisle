@@ -83,7 +83,7 @@ export function hudInsets(cssW: number, cssH: number, coarse: boolean, safe: Par
 // largest of the roll, main and robber layouts, measured at the sizes below with the HUD at rest (`insets()` against the
 // live `liveInsets()` in rotate-prove and pan-prove keeps it honest). `safe` is added to the sides the HUD is inset from.
 // A phone upright: the top bar over a bottom tray, taller on a narrow phone (the action row wraps up to TRAY_WRAP_MAX).
-// A phone on its side: a 284 px column on the left. A desktop: the seat rail on the left, and, from RAIL_FROM to RAIL_FULL px
+// A phone on its side: a 284 px column on the left (on the right with `right`). A desktop: the seat rail on the left, and, from RAIL_FROM to RAIL_FULL px
 // wide, the docked right rail (chat, offer, PlaceList: 312 px) and the offer's taller bottom stack (220 px) ramp in.
 // The widest upright phone whose main-phase action row takes two lines: styles.css forces the wrap up to here and forbids it above.
 // The declared bottom carries 4 px for sub-pixel font differences. #1509: the upright build row lost its 4 px tray padding
