@@ -337,6 +337,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-above { display: flex; flex: 1 1 0px; min-height: 0; flex-direction: column; }
 .gap-card { pointer-events: auto; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 10px; border-radius: 16px; background: #fbfdfc; color: #1f3331; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); }
 .gap-lines { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: 6px; overflow: hidden; font-size: 14px; line-height: 20px; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
+.gap-card [data-testid="chat-log"] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
 .hud-tray:has(.trade-answers) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap > .hud-gap-box { display: contents; }
 @container hud-gap (min-height: 100px) {
   .hud-gap-box { position: relative; height: 100%; }
