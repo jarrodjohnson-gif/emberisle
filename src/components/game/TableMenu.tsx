@@ -6,7 +6,7 @@
 // the game ends, with nothing saved); Stay, Escape or 5 s cancels.
 // #669: Sound opens the Sound panel (SoundSheet.tsx) in the same place, with every level showing; Back and Escape return to the rows.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Box, Bug, Copy, Ellipsis, Eye, Hammer, History, LogOut, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
+import { BookOpen, Box, Bug, Copy, Ellipsis, Eye, Hammer, Hand, History, LogOut, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConnectionOverlay, GameLog, gameLog as logSheet, SoundSheet, soundSheet } from "@/components/game/chunks";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -16,6 +16,7 @@ import { haptics, play, useMuted } from "@/lib/sound";
 import { OPEN_SOUND_EVENT, useSoundMix } from "@/lib/sound-settings";
 import { LazyBoundary } from "@/lib/lazy";
 import { bugReportUrl } from "@/lib/bug-report";
+import { useViewport } from "@/lib/viewport";
 
 const ROW = "h-11 w-full justify-start px-3 text-body";
 const ICON = "size-4 shrink-0 text-muted";
@@ -37,6 +38,10 @@ export function TableMenu() {
   const boardLook = useGame((s) => s.boardLook);
   const setBoardLook = useGame((s) => s.setBoardLook);
   const boardFail = useGame((s) => s.boardFail);
+  const side = useGame((s) => s.controlsSide);
+  const setSide = useGame((s) => s.setControlsSide);
+  // Only a sideways phone has the control column whose side this picks.
+  const { phone, portrait } = useViewport();
   const muted = useMuted();
   const master = useSoundMix().master;
   const { state: copied, copy, reset } = useCopy<"code" | "log">();
@@ -257,6 +262,8 @@ export function TableMenu() {
                 ["Water", Waves, water, setWaterChoice, [["crystal", "Crystal"], ["simple", "Simple"]]],
                 ["View", Box, view, setViewChoice, [["diorama", "Diorama"], ["overhead", "Overhead"]]],
                 ["Board", Eye, boardLook, setBoardLook, [["jelly", "Jelly"], ["classic", "Classic"]]],
+                // Owner 2026-12-01 ("Buttons should be on right side"): the sideways column's side.
+                ...(phone && !portrait ? [["Buttons", Hand, side, setSide, [["left", "Left"], ["right", "Right"]]] as const] : []),
               ] as const).map(([name, Icon, now, choose, choices]) => (
                 <div key={name} role="group" aria-label={name} data-testid={`${name.toLowerCase()}-toggle`} className="-mx-3 grid grid-cols-subgrid col-span-3 items-center px-3 py-1 text-body">
                   <span className="flex flex-col items-center leading-none">

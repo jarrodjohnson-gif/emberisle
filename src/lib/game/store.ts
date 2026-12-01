@@ -171,6 +171,7 @@ export const GAME_LOG_MAX = 200;
 const WATER_KEY = "emberisle-water";
 const VIEW_KEY = "emberisle-view";
 const BOARD_KEY = "emberisle-board-look";
+const SIDE_KEY = "emberisle-controls-side";
 
 // The engine keeps only the last 200 log lines (rules.ts `log`), so once the log is full its length never grows and
 // `after.slice(before.length)` would be empty. The new lines are what follows the longest tail of the old log that
@@ -206,6 +207,16 @@ function savedWater(): WaterPath | null {
 
 // Absent, invalid or unreadable storage means Jelly (#760).
 const savedBoardLook = (): LandLook => (recall(BOARD_KEY) === "classic" ? "classic" : "jelly");
+
+// Which side a sideways phone's control column sits on (owner, 2026-12-01: "Buttons should be on right side since im right
+// handed"). Absent, invalid or unreadable storage means left, the side the column has always had.
+export type ControlsSide = "left" | "right";
+const savedSide = (): ControlsSide => (recall(SIDE_KEY) === "right" ? "right" : "left");
+// styles.css reads it from the root (the sheets' shift past the column), so the attribute follows the store.
+function markSide(side: ControlsSide) {
+  if (typeof document !== "undefined") document.documentElement.dataset.controls = side;
+}
+markSide(savedSide());
 
 // The table's camera in play (#597) as the player chose it, or null for the default for the screen's shape.
 function savedView(): PlayView | null {
@@ -524,6 +535,9 @@ interface GameStore {
   // The board look (#760): this browser's local choice, and a load failure with its Retry as the renderer reports it.
   boardLook: LandLook;
   setBoardLook: (v: LandLook) => void;
+  // The sideways column's side, from the table menu; this browser's own choice.
+  controlsSide: ControlsSide;
+  setControlsSide: (v: ControlsSide) => void;
   boardFail: { text: string; retry: () => void } | null;
   // Ask-the-table trades (docs/BUILD_BIBLE.md 4.4): the open offer, who has said No to it, and the asker's closing line.
   offer: OpenOffer | null;
@@ -708,6 +722,7 @@ export const useGame = create<GameStore>((set, get) => ({
   viewChoice: savedView(),
   playView: "diorama",
   boardLook: savedBoardLook(),
+  controlsSide: savedSide(),
   boardFail: null,
   offer: null,
   declined: [],
@@ -1145,6 +1160,15 @@ export const useGame = create<GameStore>((set, get) => ({
       // storage can be blocked; the choice still holds for this page
     }
     set({ waterChoice: v });
+  },
+  setControlsSide: (v) => {
+    try {
+      localStorage.setItem(SIDE_KEY, v);
+    } catch {
+      // storage can be blocked; the choice still holds for this page
+    }
+    markSide(v);
+    set({ controlsSide: v });
   },
   setViewChoice: (v) => {
     try {

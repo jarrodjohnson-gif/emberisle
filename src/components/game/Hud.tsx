@@ -170,6 +170,11 @@ export function Hud() {
   const { phone, portrait } = useViewport();
   // #422: a sideways phone stacks the HUD in a full-height left column, so the island fills the height beside it.
   const column = phone && !portrait;
+  // The column's side (the table menu's Buttons choice): the banner and tip that fall back beside it sit on its other side.
+  const right = useGame((s) => s.controlsSide) === "right";
+  const beside = right
+    ? "right-full left-auto top-0 mr-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]"
+    : "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]";
   // #1509 (option A, owner card q1508-table-goal): the upright phone table has 16 px gutters, a turn line, hand and build
   // row with no boxes round them, and a last-event line with the row to itself (styles.css, `.upright-table`).
   const upright = phone && portrait;
@@ -376,7 +381,7 @@ export function Hud() {
           className={cn(
             "pointer-events-none absolute inset-x-0 animate-[turn-fade_200ms_ease-out] rounded-[16px] border border-accent/40 bg-surface px-3 py-2 text-center text-sm font-medium text-zinc-900",
             // #422: beside the column, over the top of the hole, as it floats over the board above the stack elsewhere.
-            column ? "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]" : "bottom-full mb-2",
+            column ? beside : "bottom-full mb-2",
           )}
         >
           {banner}
@@ -385,7 +390,7 @@ export function Hud() {
       <LazyBoundary failed={null}>
         <FirstGameCoach
           hidden={!!banner && !(tradeOutcome && banner.endsWith("'s trade"))}
-          className={cn("absolute inset-x-0", column ? "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]" : "bottom-full mb-2")}
+          className={cn("absolute inset-x-0", column ? beside : "bottom-full mb-2")}
         />
       </LazyBoundary>
     </>
@@ -433,7 +438,7 @@ export function Hud() {
             className={cn(
               // The bottom room is a border, not padding: a border is outside the scrollport, so rows that scroll never pass under the home bar.
               "absolute bottom-0 z-30 rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))] border-b-surface p-4 pb-0 shadow-[var(--shadow-sheet)]",
-              portrait ? "inset-x-0 max-h-[50dvh] border-x-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "left-safe max-h-[70dvh] w-80",
+              portrait ? "inset-x-0 max-h-[50dvh] border-x-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh] w-80"),
             )}
           />
         </LazyBoundary>
@@ -461,7 +466,7 @@ export function Hud() {
       </LazyBoundary>
 
       <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
-        <div className={cn("relative", column ? "flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[42vw] flex-col justify-end" : "mx-auto max-w-[720px]")}>
+        <div className={cn("relative", column ? cn("flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[42vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
           {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
           {/* #2012: in the column the banner and the tip sit in its empty middle when they fit (styles.css, .hud-gap). */}
           {column ? null : floaters}

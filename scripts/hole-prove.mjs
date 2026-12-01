@@ -104,6 +104,50 @@ try {
       }
     }
   }
+  // Owner 2026-12-01 ("Buttons should be on right side since im right handed"): the table menu's Buttons choice puts the
+  // sideways column on the right. The declared hole mirrors (284 px on the right, 12 on the left), the column's stack sits
+  // at the right edge, the live hole stays inside the declared one, and the choice is on the root for styles.css.
+  await page.evaluate(() => window.__emberisle.getState().setControlsSide("right"));
+  const rightCases = [
+    { w: 667, h: 375, insets: {} },
+    { w: 844, h: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
+    { w: 678, h: 466, insets: { top: 44, right: 0, bottom: 0, left: 0 } },
+    { w: 890, h: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  ];
+  for (const { w, h, insets } of rightCases) {
+    await page.setViewportSize({ width: w, height: h });
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    for (const [ph, held] of PHASES.flatMap((ph) => [[ph, 0], [ph, 1]])) {
+      await page.evaluate(([ph, held]) => {
+        const g = window.__emberisle;
+        const st = structuredClone(g.getState().state);
+        st.current = st.players[0].id;
+        st.phase = ph;
+        st.dice = [3, 5];
+        st.seq++;
+        for (const p of st.players) { p.resources = { timber: 4, clay: 3, wool: 2, grain: 5, ore: 2 }; p.hidden = { ...p.hidden, plenty: held }; }
+        g.setState({ state: st, localId: st.current, banner: null, error: null });
+      }, [ph, held]);
+      await frames(page, 6);
+      await page.waitForTimeout(150);
+      const m = await page.evaluate(() => {
+        const r = document.querySelector("[data-hud-stack]").getBoundingClientRect();
+        return { live: window.__isle.liveInsets(), hole: window.__isle.insets(), stack: { left: r.left, right: r.right }, root: document.documentElement.dataset.controls };
+      });
+      const [L, R] = [insets.left ?? 0, insets.right ?? 0];
+      const over = ["top", "right", "bottom", "left"].filter((k) => m.live[k] > m.hole[k] + 0.5);
+      checked++;
+      if (m.root !== "right") failures.push(`${w}x${h} right ${ph}: root data-controls is ${m.root}`);
+      if (m.hole.right !== 284 + R || m.hole.left !== 12 + L) failures.push(`${w}x${h} right ${ph}: declared hole not mirrored ${JSON.stringify(m.hole)}`);
+      if (Math.abs(m.stack.right - (w - Math.max(12, R))) > 1 || m.stack.left < w / 2) failures.push(`${w}x${h} right ${ph}: column not at the right edge ${JSON.stringify(m.stack)}`);
+      if (over.length) {
+        failures.push(`${w}x${h} right ${ph} held ${held}`);
+        console.log(`FAIL ${w}x${h} right ${ph} held ${held}: live ${JSON.stringify(m.live)} over declared ${JSON.stringify(m.hole)} on ${over.join(", ")}`);
+      }
+    }
+    console.log(`ok   ${w}x${h} controls on the right: hole mirrored, column at the right edge`);
+  }
+  await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
   if (!safeTopGrew) throw new Error("safe-area override top did not take effect");
   console.log(`${checked} size/phase pairs: live hole inside the declared hole on every side except ${failures.length}`);

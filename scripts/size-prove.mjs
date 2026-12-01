@@ -50,7 +50,9 @@ const CEILINGS = [
   // the robbery capture in the local dispatch path; CI measured index at 128.78 kB, +209 B inside the 400 B allowance.
   // 2026-11-30: raised from 128,800 B to 129,000 B by the owner (Jarrod, project card, 2026-11-30 15:17 UTC, "Raise limit
   // to 129,000 B"): main measured index 27 B over 128,800 B after #1979.
-  { name: "index", gzipBytes: 129000 },
+  // index 129,500 B: the sideways controls' Left/Right choice (Jarrod, 2026-12-01, "Buttons should be on right side") measured
+  // 129.30 kB. Size is Claude's call (Jarrod, project chat 2026-11-30 15:17 UTC: "you have full control over game size").
+  { name: "index", gzipBytes: 129500 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
