@@ -334,6 +334,55 @@ async function pinned(p, moment, name, mustScroll) {
   );
 }
 
+// #2017 + #2019: on the iPhone Duo's inner screen (890x626) with the column on the right (data-controls="right"),
+// GapLog or GapChat sits 8 px above the right-side column and matches its edges.
+async function proveGapRight(p, moment, testId) {
+  const { page, tag, insets } = p;
+  await page.evaluate(() => window.__emberisle.getState().setControlsSide("right"));
+  await page.waitForFunction(
+    (id) => {
+      const stack = document.querySelector("[data-hud-stack]")?.getBoundingClientRect();
+      return (
+        document.documentElement.dataset.controls === "right" &&
+        !!document.querySelector(`[data-testid="${id}"]`) &&
+        !!stack &&
+        stack.left > innerWidth / 2
+      );
+    },
+    testId,
+    { timeout: 5000 },
+  ).catch(() => {});
+  const m = await page.evaluate((id) => {
+    const box = (sel) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null;
+    };
+    return {
+      root: document.documentElement.dataset.controls,
+      w: innerWidth,
+      card: box(`[data-testid="${id}"]`),
+      stack: box("[data-hud-stack]"),
+      inputs: document.querySelectorAll("#chat-input").length,
+    };
+  }, testId);
+  const c = m.card;
+  const s = m.stack;
+  const rightEdge = m.w - Math.max(12, insets.right);
+  const placed =
+    m.root === "right" &&
+    !!c &&
+    !!s &&
+    s.left > m.w / 2 &&
+    Math.abs(s.right - rightEdge) <= 1 &&
+    s.top - c.bottom >= 7.5 &&
+    s.top - c.bottom <= 8.5 &&
+    Math.abs(c.left - s.left) < 1 &&
+    Math.abs(c.right - s.right) < 1 &&
+    c.bottom - c.top >= 120;
+  check(`${tag} ${moment}: ${testId} sits 8 px above the right-side column and matches its edges`, placed, m);
+  return m;
+}
+
 // One practice game against the bots, through its real phases.
 async function practice(spec) {
   const p = await phone(spec);
@@ -431,6 +480,14 @@ async function practice(spec) {
     const placed = !c || (c.bottom <= room.stack.top - 7.5 && Math.abs(c.left - room.stack.left) < 1 && Math.abs(c.right - room.stack.right) < 1 && c.bottom - c.top >= 120);
     check(`${tag} log card over the column only with room for it, 8 px above it and as wide`, (roomH >= 140) === !!c && placed, { roomH, ...room });
     if (spec.width === 890) check(`${tag} the Duo's inner screen has the room and the log card`, !!c, { roomH });
+    if (spec.width === 890) {
+      await proveGapRight(p, "main, right column", "gap-log");
+      await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
+      await until(page, () => {
+        const stack = document.querySelector("[data-hud-stack]")?.getBoundingClientRect();
+        return document.documentElement.dataset.controls === "left" && !!stack && stack.left < innerWidth / 2;
+      });
+    }
   }
   if (spec.width > spec.height) await pinned(p, "main, full hand", "End turn", true);
 
@@ -500,6 +557,40 @@ async function online(spec) {
   if (spec.width === 890) await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS }).catch(() => {});
   const gapShut = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
   check(`${spec.width}x${spec.height} online, chat closed: the chat over the column only on the Duo's inner screen`, gapShut.chat === (spec.width === 890), gapShut);
+  if (spec.width === 890) {
+    const gapRight = await proveGapRight(p, "online, right column", "gap-chat");
+    check(`${spec.width}x${spec.height} online, right column: one chat input`, gapRight.inputs === 1, gapRight);
+    await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
+    await until(page, () => {
+      const stack = document.querySelector("[data-hud-stack]")?.getBoundingClientRect();
+      return document.documentElement.dataset.controls === "left" && !!document.querySelector('[data-testid="gap-chat"]') && !!stack && stack.left < innerWidth / 2;
+    });
+    // #2019 review note: pressing Enter outside inputs with GapChat mounted opens the dock and hands focus to its #chat-input.
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press("Enter");
+    await page.getByTestId("chat-sheet").waitFor({ timeout: STEP_MS });
+    await page.waitForFunction(
+      () => {
+        const sheetInput = document.querySelector('[data-testid="chat-sheet"] #chat-input');
+        return !!sheetInput && document.activeElement === sheetInput;
+      },
+      null,
+      { timeout: 2000 },
+    ).catch(() => {});
+    const handoff = await page.evaluate(() => {
+      const sheetInput = document.querySelector('[data-testid="chat-sheet"] #chat-input');
+      return {
+        sheet: !!document.querySelector('[data-testid="chat-sheet"]'),
+        gapChat: !!document.querySelector('[data-testid="gap-chat"]'),
+        inputs: document.querySelectorAll("#chat-input").length,
+        focused: !!sheetInput && document.activeElement === sheetInput,
+      };
+    });
+    check(`${spec.width}x${spec.height} online, Enter from GapChat: opens dock and focuses dock chat input`, handoff.sheet && !handoff.gapChat && handoff.inputs === 1 && handoff.focused, handoff);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("chat-sheet").waitFor({ state: "detached", timeout: STEP_MS });
+    await page.getByRole("button", { name: /^Open chat/ }).waitFor({ timeout: STEP_MS });
+  }
   await page.getByRole("button", { name: /^Open chat/ }).click();
   await page.getByTestId("chat-sheet").waitFor();
   const gapOpen = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
