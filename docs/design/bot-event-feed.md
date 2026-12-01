@@ -246,7 +246,7 @@ Every bot event has `kind`, `seq` and `actorId`. Nothing else is allowed beyond 
 
 The host emits a bot event only for a commit made in `runBots` ([host.mjs:952-960](../../server/host.mjs#L952)), and for a bot's ask.
 That matches today's rule: only `kind: "bot"` seats get lines online ([bot-moments.ts:140](../../src/lib/game/bot-moments.ts#L140)).
-A taken-over seat is `kind: "bot"` ([host.mjs:2466](../../server/host.mjs#L2466)), so it counts. A timed-out person's one move does not (question 1).
+A taken-over seat is `kind: "bot"` ([host.mjs:2466](../../server/host.mjs#L2466)), so it counts. A timed-out person's one move does not ("Owner decisions", 1).
 
 | `kind` | From action | Extra fields | Already public in | Never carried |
 | --- | --- | --- | --- | --- |
@@ -304,16 +304,14 @@ Each leaf is one PR with fresh claims. Register every new proof in `package.json
 
 `table.ts` needs a type change only, so its 2,300 B ceiling ([size-prove.mjs:36](../../scripts/size-prove.mjs#L36)) is not at risk.
 
-## Open questions for Jarrod
+## Owner decisions
 
-1. **A timed-out person's automatic move.** When time runs out, the host makes one move for them ([host.mjs:1052-1053](../../server/host.mjs#L1052)).
-   - **A (recommended): no bot line.** The table already says "took too long". Today's online code shows no line for a person's seat.
-   - B: a bot line, like any bot move.
-2. **Sound for exact online bot moves.** Today each state's own sounds play when it arrives. Practice moves a matching cue to the line's start (#723).
-   - **A (recommended): online keeps today's sounds.** No sound waits for a line, so sound never lags the board.
-   - B: online moves the cue to the line's start, as practice does. A long queue then delays sounds by seconds.
+Jarrod chose A for both questions on 2026-12-01 at 15:44 UTC (project card, "Bot feed spec #1930: approve both recommended picks?").
 
-Not asked here: #721's two open questions, on the cap of six and on what interrupts a line. Section 3 works under any answer.
+1. **A timed-out person's automatic move: no bot line.** When time runs out, the host makes one move for them ([host.mjs:1052-1053](../../server/host.mjs#L1052)). The table already says "took too long", and that stays the only line. Today's online code shows no line for a person's seat either.
+2. **Sound for exact online bot moves: online keeps today's sounds.** Each state's own sounds play when it arrives, as today. No sound waits behind a queued line, so sound never lags the board. Practice still moves its matching cue to the line's start (#723).
+
+Not decided here: #721's two open questions, on the cap of six and on what interrupts a line. Section 3 works under any answer.
 
 ## Checks run for this document
 
