@@ -31,6 +31,10 @@ const VIEWS = [
   { tag: "844x390", width: 844, height: 390, touch: true, full: true },
   { tag: "1280x720", width: 1280, height: 720, full: true, tall: true },
   { tag: "430x932", width: 430, height: 932, touch: true, tall: true },
+  // The iPhone Duo (#2010): the inner display sideways shows the whole list with no inner scroll; the outer display upright,
+  // with its camera strip on the right, keeps the sheet edge to edge.
+  { tag: "890x626", width: 890, height: 626, touch: true, whole: true },
+  { tag: "466x678", width: 466, height: 678, touch: true, edge: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
 ];
 // The tray's primary fill (#1f3d3b).
 const INK = "rgb(31, 61, 59)";
@@ -103,6 +107,7 @@ const readSheet = (page) =>
       text: sheet.textContent,
       rows: [...wrap.querySelectorAll('[data-testid="win-row"]')].map((el) => ({ id: el.dataset.player, button: el.tagName === "BUTTON", open: el.getAttribute("aria-expanded") === "true", total: Number(el.querySelector('[data-testid="win-total"]').textContent), ...box(el) })),
       wide: wrap.scrollWidth > wrap.clientWidth + 1,
+      scrolls: wrap.scrollHeight > wrap.clientHeight + 1,
       buttons: [...sheet.querySelectorAll("button")].filter((b) => !b.closest('[data-testid="win-table-wrap"]') && seen(b)).map((b) => ({ label: b.textContent.trim(), bg: getComputedStyle(b).backgroundColor, ...box(b) })),
     };
   });
@@ -113,6 +118,7 @@ try {
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
     const page = await ctx.newPage();
     page.setDefaultTimeout(STEP_MS);
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
     page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -155,6 +161,8 @@ try {
     check(JSON.stringify(s.rows.map((x) => [x.id, x.total])) === JSON.stringify(want.map((x) => [x.id, x.total])), `${at}: the rows are ${JSON.stringify(s.rows.map((x) => [x.id, x.total]))}, want ${JSON.stringify(want.map((x) => [x.id, x.total]))}`);
     check(s.rows.every((x) => x.button && x.h >= 44 && x.top >= r.top && x.bottom <= r.bottom + 0.5 && !x.open), `${at}: each row is a closed button, 44 px or more, inside the sheet ${JSON.stringify(s.rows)}`);
     check(!s.wide, `${at}: the list scrolls sideways`);
+    if (v.whole) check(s.scrolls === false, `${at}: the list scrolls inside the sheet`);
+    if (v.edge) check(r.left <= 0.5 && r.right >= v.width - 0.5, `${at}: the sheet stops short of an edge ${JSON.stringify(r)}`);
     check(JSON.stringify(s.buttons.map((b) => b.label)) === JSON.stringify(["Hide scores", "Menu", "Play again"]), `${at}: the buttons are ${JSON.stringify(s.buttons.map((b) => b.label))}`);
     check(s.buttons.every((b) => b.w >= 44 && b.h >= 44) && new Set(s.buttons.map((b) => b.top)).size === 1, `${at}: three buttons of 44 px or more on one row ${JSON.stringify(s.buttons)}`);
     check(JSON.stringify(s.buttons.filter((b) => b.bg === INK).map((b) => b.label)) === JSON.stringify(["Play again"]), `${at}: the primary buttons are ${JSON.stringify(s.buttons.filter((b) => b.bg === INK).map((b) => b.label))}, want Play again alone (${JSON.stringify(s.buttons.map((b) => b.bg))})`);
