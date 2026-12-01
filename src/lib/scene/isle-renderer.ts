@@ -545,6 +545,16 @@ export class IsleRenderer {
     this.setView(v ? "free" : this.playView());
   }
 
+  // The sideways column's side, from the table menu: the hole mirrors, and the board refits to it.
+  private side: "left" | "right" = "left";
+  setControlsSide(side: "left" | "right") {
+    if (side === this.side) return;
+    this.side = side;
+    this.refitDue = true;
+    this.resize();
+    this.wake();
+  }
+
   // The player's view in play, from the table menu: the tilted diorama (the default) or the overhead board.
   setPlayView(v: PlayView | null) {
     this.viewChoice = v;
@@ -593,7 +603,7 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false));
+    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right");
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.

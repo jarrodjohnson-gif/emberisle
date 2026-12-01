@@ -265,12 +265,16 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .build-wash { background: rgba(20, 50, 54, 0.28); }
 .tray-sheet { gap: 8px; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: #fbfdfc; color: #1f3331; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 /* #2014: sideways, where the HUD is the 260 px column (useViewport: phone and not upright), the Build list, the game log and
-   the trade sheet centre on the island's hole (284 px from the left, 12 from the right) instead of the screen, so they stop
+   the trade sheet centre on the island's hole (284 px from the column's side, 12 from the other; this rule is the left column) instead of the screen, so they stop
    cutting across the column. Each moves at most until it is 12 px short of the right inset, like the hole (50% is half its own width), so a narrow phone
    keeps it centred. The win card stays centred: the column is gone under it. Only taller than 440 px (the iPhone Duo, sideways):
    on a shorter phone the sheet already fills most of the height, and trade-sheet-prove keeps it centred there. */
 @media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
   .tray-sheet:not(.win-sheet), .trade-composer { translate: max(0px, min(calc(136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50vw - 50% - 12px - env(safe-area-inset-right)))) 0; }
+}
+/* The column on the right (the table menu's Side choice): the same shift, mirrored. */
+@media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
+  :root[data-controls="right"] :is(.tray-sheet:not(.win-sheet), .trade-composer) { translate: min(0px, max(calc(-136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50% - 50vw + 12px + env(safe-area-inset-left)))) 0; }
 }
 .build-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
 .build-row[aria-disabled='true'] { cursor: not-allowed; }

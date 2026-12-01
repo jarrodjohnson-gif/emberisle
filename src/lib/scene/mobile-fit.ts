@@ -83,7 +83,7 @@ export function hudInsets(cssW: number, cssH: number, coarse: boolean, safe: Par
 // largest of the roll, main and robber layouts, measured at the sizes below with the HUD at rest (`insets()` against the
 // live `liveInsets()` in rotate-prove and pan-prove keeps it honest). `safe` is added to the sides the HUD is inset from.
 // A phone upright: the top bar over a bottom tray, taller on a narrow phone (the action row wraps up to TRAY_WRAP_MAX).
-// A phone on its side: a 284 px column on the left. A desktop: the seat rail on the left, and, from RAIL_FROM to RAIL_FULL px
+// A phone on its side: a 284 px column on the left (on the right with `right`). A desktop: the seat rail on the left, and, from RAIL_FROM to RAIL_FULL px
 // wide, the docked right rail (chat, offer, PlaceList: 312 px) and the offer's taller bottom stack (220 px) ramp in.
 // The widest upright phone whose main-phase action row takes two lines: styles.css forces the wrap up to here and forbids it above.
 // The declared bottom carries 4 px for sub-pixel font differences. #1509: the upright build row lost its 4 px tray padding
@@ -92,12 +92,13 @@ export function hudInsets(cssW: number, cssH: number, coarse: boolean, safe: Par
 export const TRAY_WRAP_MAX = 400;
 const RAIL_FROM = 960;
 const RAIL_FULL = 1024;
-export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}): Insets {
+// `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors.
+export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false): Insets {
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action
   // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above.
   if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4, left: 12 };
-  else if (phone) i = { top: 68, right: 12, bottom: 12, left: 284 };
+  else if (phone) i = right ? { top: 68, right: 284, bottom: 12, left: 12 } : { top: 68, right: 12, bottom: 12, left: 284 };
   else {
     const t = Math.min(1, Math.max(0, (cssW - RAIL_FROM) / (RAIL_FULL - RAIL_FROM)));
     // #1539: the desktop tray is one row, the hand beside the buttons (measured 164 px with its gaps); it was 186, or 226 with the rail.

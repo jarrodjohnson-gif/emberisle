@@ -215,7 +215,9 @@ try {
     const hasVibrate = await page.evaluate(() => typeof navigator.vibrate === "function");
     const hasHaptics = hasVibrate && await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
     const allRows = await menu.getByRole("button").allTextContents();
-    const rows = allRows.filter(text => text.trim() !== "Haptics on");
+    // Owner 2026-12-01 (#2016): a sideways phone's menu also has the Side row (Left, Right), checked on its own below.
+    const sideways = !!v.touch && v.width > v.height;
+    const rows = allRows.filter(text => text.trim() !== "Haptics on").filter((text, i, all) => !(sideways && all[i - 1]?.trim() === "Classic" && text.trim() === "Left") && !(sideways && all[i - 2]?.trim() === "Classic" && text.trim() === "Right"));
     const expected = [
       "How to play",
       "Costs",
@@ -228,11 +230,13 @@ try {
       "Overhead",
       "Jelly",
       "Classic",
+      ...(sideways ? ["Left", "Right"] : []),
       "Report a bug",
       "Leave table",
     ];
     assert.deepEqual(rows.map((t) => t.trim()), ["How to play", "Costs", "Game log", "Sound100%›", "Crystal", "Simple", "Diorama", "Overhead", "Jelly", "Classic", "Report a bug", "Leave table"], `${v.tag}: menu rows`);
     assert.deepEqual(allRows.map((t) => t.trim()), expected, `${v.tag}: complete menu including haptics`);
+    assert.equal(await menu.getByTestId("side-toggle").count(), sideways ? 1 : 0, `${v.tag}: the Side row (Left, Right) only on a sideways phone`);
     assert.match(await menu.textContent(), /Turn 1/, `${v.tag}: the turn number moved into the menu`);
     assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), "How to play", `${v.tag}: focus moves to the first row`);
     assert.equal(await trigger.getAttribute("aria-expanded"), "true", `${v.tag}: aria-expanded while open`);
