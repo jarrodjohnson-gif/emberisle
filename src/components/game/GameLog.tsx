@@ -86,7 +86,7 @@ export function GameLog({ opener, onClose }: { opener: HTMLElement | null; onClo
   }, []);
   return createPortal(
     <div className="build-wash fixed inset-0 z-50 flex items-end justify-center" {...backdrop}>
-      <div ref={root} role="dialog" aria-modal="true" aria-labelledby="game-log-title" data-testid="game-log" className="tray-sheet game-log flex w-full max-w-[520px] flex-col">
+      <div ref={root} role="dialog" aria-modal="true" aria-labelledby="game-log-title" data-testid="game-log" className="tray-sheet game-log flex w-full max-w-[520px] portrait:max-w-[640px] flex-col">
         <div className="gl-top">
           <h2 id="game-log-title">Game log</h2>
           <Button variant="ghost" className="-mr-3 size-11 p-0" onClick={onClose} aria-label="Close" back>
