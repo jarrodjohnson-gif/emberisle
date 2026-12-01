@@ -12,6 +12,7 @@
 //   included, projects inside that hole once the fit has settled (not checked over a full-screen sheet);
 // - every visible control is at least 44x44 px and no visible text is under 11 px (Apple HIG: 44 pt targets, 11 pt
 //   smallest type; a CSS px is a point on iPhone);
+// - sideways, the trade sheet centres on the hole as far as the screen allows (#2014);
 // - in setup on a sideways phone, the banner and first-game tip cover no corner of the island (#2012);
 // - zero console errors.
 // #491: on a sideways phone holding a full hand and every fortune, the column scrolls, and the Roll or End turn button
@@ -223,6 +224,18 @@ async function prove(p, moment, { island = true } = {}) {
   await page.screenshot({ path: `test-results/hud-safe-${tag}-${moment.replace(/[^a-z0-9]+/gi, "-")}.png` });
 }
 
+// #2014: sideways, a sheet centres on the island's hole (284 px from the left, 12 from the right, plus the side insets), as
+// far as keeps it 12 px short of the right inset, so it stops cutting across the HUD column. Upright it stays centred on the screen.
+async function centred(p, moment, sel) {
+  const { page, tag, insets } = p;
+  const m = await page.evaluate((sel) => {
+    const r = document.querySelector(sel).getBoundingClientRect();
+    return { mid: (r.left + r.right) / 2, width: r.width, w: innerWidth, h: innerHeight };
+  }, sel);
+  const want = m.w > m.h ? Math.max(m.w / 2, Math.min(m.w / 2 + 136 + (insets.left - insets.right) / 2, m.w - m.width / 2 - 12 - insets.right)) : m.w / 2;
+  check(`${tag} ${moment}: the sheet centres on the island's hole as far as the screen allows`, Math.abs(m.mid - want) <= 1, { mid: Math.round(m.mid), want: Math.round(want) });
+}
+
 // A full hand and every fortune held, the column scrolled to its top: the primary action stays reachable (#491).
 async function pinned(p, moment, name, mustScroll) {
   const { page, tag, insets } = p;
@@ -425,6 +438,7 @@ async function practice(spec) {
   await page.getByRole("button", { name: "Trade", exact: true }).click();
   await page.getByTestId("trade-panel").waitFor();
   await prove(p, "trade panel", { island: false });
+  await centred(p, "trade panel", ".trade-composer");
   await page.keyboard.press("Escape");
   await page.getByTestId("trade-panel").waitFor({ state: "detached" });
 
