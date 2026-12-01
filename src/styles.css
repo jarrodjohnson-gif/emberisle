@@ -319,7 +319,18 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col > [data-testid="hand-dock"] > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
 .hud-tray.hud-col:has(.hand-offer-delta) [data-testid="hand-dock"] { padding-top: 0; }
 .hud-tray > .hud-gap { flex: 1 0 0px; min-height: 0; }
-.hud-tray:not(.hud-col) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap { display: none; }
+.hud-tray:not(.hud-col) > .hud-gap { display: none; }
+/* #2012: the banner and the first-game tip sit in the column's empty middle when the gap is tall enough for them, and stay beside
+   the column, over the top of the hole, when it is not (the gap is not positioned then, so they place against the column).
+   Beside the column they covered the island's top row on every sideways phone. With an offer open the gap leaves the grid. */
+.hud-col > .hud-gap { container: hud-gap / size; }
+.hud-tray:has(.trade-answers) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap > .hud-gap-box { display: contents; }
+@container hud-gap (min-height: 100px) {
+  .hud-gap-box { position: relative; height: 100%; }
+  /* Four lines fit in 100 px; a longer line ends in an ellipsis (the column's event line has the same news). */
+  .hud-gap-box > * { left: 0; right: 0; top: 50%; width: auto; max-width: none; margin-left: 0; translate: 0 -50%; }
+  .hud-gap-box > p, .hud-gap-box > * > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+}
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }
