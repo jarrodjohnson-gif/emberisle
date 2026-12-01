@@ -332,6 +332,12 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    the column, over the top of the hole, when it is not (the gap is not positioned then, so they place against the column).
    Beside the column they covered the island's top row on every sideways phone. With an offer open the gap leaves the grid. */
 .hud-col > .hud-gap { container: hud-gap / size; }
+/* #2018: the room over the column (GapLog.tsx, GapRoom) takes what the column leaves; a card there is the column's card, 8 px
+   above it, with its lines at the foot and the oldest fading out at the top. */
+.hud-above { display: flex; flex: 1 1 0px; min-height: 0; flex-direction: column; }
+.gap-card { pointer-events: auto; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 10px; border-radius: 16px; background: #fbfdfc; color: #1f3331; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); }
+.gap-lines { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: 6px; overflow: hidden; font-size: 14px; line-height: 20px; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
+.gap-card [data-testid="chat-log"] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
 .hud-tray:has(.trade-answers) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap > .hud-gap-box { display: contents; }
 @container hud-gap (min-height: 100px) {
   .hud-gap-box { position: relative; height: 100%; }

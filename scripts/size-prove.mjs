@@ -146,6 +146,8 @@ const CEILINGS = [
   // New chunk only; proposed, the desk sets this ceiling. Raised to 1,750 B by the owner on 2026-11-13 (q1617-gamelog-ceiling,
   // A): it sat at its 1,550 B ceiling and builds flipped on a byte of gzip variation.
   { name: "GameLog", gzipBytes: 1750 },
+  // #2018: the log grouped into turns, split out of GameLog so the log card over a tall sideways column shares it.
+  { name: "log-turns", gzipBytes: 700 },
   // #1609: the five and six seat island and paired turns (src/lib/game/expanded.ts), loaded only for those games; measured
   // 2,952 B gzip. New chunk; the desk set this ceiling (PR #1655, 2026-11-14, with q1655-five-six-start A).
   { name: "expanded", gzipBytes: 3300 },
@@ -178,6 +180,10 @@ const ALLOWANCE = {
   "hex-jelly": 600,
   // #1595, 2026-11-13: the tray polish may grow losses by up to 300 B, for this change only (owner, q1597-losses-size, A).
   losses: 300,
+  // #2018 (owner card 2026-12-01, B online, A with bots), for this change only: the room over a tall sideways column and its log
+  // card ride with the moments (GapLog.tsx), so the first load stays inside its ceiling. Size is Claude's call (Jarrod, project
+  // chat 2026-11-30 15:17 UTC: "you have full control over game size").
+  moments: 700,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;

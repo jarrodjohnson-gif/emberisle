@@ -417,6 +417,21 @@ async function practice(spec) {
   }
   await page.getByRole("button", { name: "End turn" }).waitFor({ timeout: STEP_MS });
   await prove(p, "main");
+  // #2018 (owner card 2026-12-01, A with bots): over a sideways column with room for it (at least 140 px, the iPhone Duo's inner
+  // screen) the log card sits 8 px above the column, as wide as it; a phone's column leaves no such room and shows none.
+  if (spec.width > spec.height) {
+    const tag = `${spec.width}x${spec.height}`;
+    const roomH = await page.evaluate(() => Math.round(document.querySelector('[data-testid="hud-above"]')?.getBoundingClientRect().height ?? 0));
+    if (roomH >= 140) await page.getByTestId("gap-log").waitFor({ timeout: STEP_MS }).catch(() => {});
+    const room = await page.evaluate(() => {
+      const box = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null; };
+      return { card: box('[data-testid="gap-log"]'), stack: box("[data-hud-stack]") };
+    });
+    const c = room.card;
+    const placed = !c || (c.bottom <= room.stack.top - 7.5 && Math.abs(c.left - room.stack.left) < 1 && Math.abs(c.right - room.stack.right) < 1 && c.bottom - c.top >= 120);
+    check(`${tag} log card over the column only with room for it, 8 px above it and as wide`, (roomH >= 140) === !!c && placed, { roomH, ...room });
+    if (spec.width === 890) check(`${tag} the Duo's inner screen has the room and the log card`, !!c, { roomH });
+  }
   if (spec.width > spec.height) await pinned(p, "main, full hand", "End turn", true);
 
   // A seat's player menu, the Table menu and the trade panel, each opened by its own control.
@@ -480,8 +495,15 @@ async function online(spec) {
   await until(page, () => window.__emberisle.getState().state?.phase === "rollOff");
   await page.getByRole("button", { name: /^Open chat/ }).waitFor({ timeout: STEP_MS });
   await prove(p, "online, chat closed");
+  // #2018 (owner card 2026-12-01, B online): with room over the column the table chat sits there while the dock is shut, and
+  // never beside the open dock (one chat input on the page).
+  if (spec.width === 890) await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS }).catch(() => {});
+  const gapShut = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
+  check(`${spec.width}x${spec.height} online, chat closed: the chat over the column only on the Duo's inner screen`, gapShut.chat === (spec.width === 890), gapShut);
   await page.getByRole("button", { name: /^Open chat/ }).click();
   await page.getByTestId("chat-sheet").waitFor();
+  const gapOpen = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
+  check(`${spec.width}x${spec.height} online, chat open: no chat over the column, one chat input`, !gapOpen.chat && gapOpen.inputs === 1, gapOpen);
   await prove(p, "online, chat open", { island: false });
   for (const g of guests) await g.close();
   await p.ctx.close();
