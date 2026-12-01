@@ -104,7 +104,7 @@ try {
       }
     }
   }
-  // Owner 2026-12-01 ("Buttons should be on right side since im right handed"): the table menu's Buttons choice puts the
+  // Owner 2026-12-01 ("Buttons should be on right side since im right handed"): the table menu's Side choice puts the
   // sideways column on the right. The declared hole mirrors (284 px on the right, 12 on the left), the column's stack sits
   // at the right edge, the live hole stays inside the declared one, and the choice is on the root for styles.css.
   await page.evaluate(() => window.__emberisle.getState().setControlsSide("right"));

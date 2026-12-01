@@ -272,7 +272,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
   .tray-sheet:not(.win-sheet), .trade-composer { translate: max(0px, min(calc(136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50vw - 50% - 12px - env(safe-area-inset-right)))) 0; }
 }
-/* The column on the right (the table menu's Buttons choice): the same shift, mirrored. */
+/* The column on the right (the table menu's Side choice): the same shift, mirrored. */
 @media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
   :root[data-controls="right"] :is(.tray-sheet:not(.win-sheet), .trade-composer) { translate: min(0px, max(calc(-136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50% - 50vw + 12px + env(safe-area-inset-left)))) 0; }
 }

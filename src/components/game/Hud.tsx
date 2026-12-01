@@ -170,7 +170,7 @@ export function Hud() {
   const { phone, portrait } = useViewport();
   // #422: a sideways phone stacks the HUD in a full-height left column, so the island fills the height beside it.
   const column = phone && !portrait;
-  // The column's side (the table menu's Buttons choice): the banner and tip that fall back beside it sit on its other side.
+  // The column's side (the table menu's Side choice): the banner and tip that fall back beside it sit on its other side.
   const right = useGame((s) => s.controlsSide) === "right";
   const beside = cn(right ? "right-full left-auto mr-3" : "left-full ml-3", "top-0 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]");
   // #1509 (option A, owner card q1508-table-goal): the upright phone table has 16 px gutters, a turn line, hand and build

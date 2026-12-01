@@ -92,7 +92,7 @@ export function hudInsets(cssW: number, cssH: number, coarse: boolean, safe: Par
 export const TRAY_WRAP_MAX = 400;
 const RAIL_FROM = 960;
 const RAIL_FULL = 1024;
-// `right`: the sideways column sits on the right (the table menu's Buttons choice), so the hole mirrors.
+// `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors.
 export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false): Insets {
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action

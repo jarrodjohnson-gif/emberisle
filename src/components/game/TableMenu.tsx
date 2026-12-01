@@ -262,8 +262,8 @@ export function TableMenu() {
                 ["Water", Waves, water, setWaterChoice, [["crystal", "Crystal"], ["simple", "Simple"]]],
                 ["View", Box, view, setViewChoice, [["diorama", "Diorama"], ["overhead", "Overhead"]]],
                 ["Board", Eye, boardLook, setBoardLook, [["jelly", "Jelly"], ["classic", "Classic"]]],
-                // Owner 2026-12-01 ("Buttons should be on right side"): the sideways column's side.
-                ...(phone && !portrait ? [["Buttons", ArrowLeftRight, side, setSide, [["left", "Left"], ["right", "Right"]]] as const] : []),
+                // Owner 2026-12-01 ("Buttons should be on right side"): the sideways column's side. "Side", not "Buttons": a wider label squeezes Overhead past the 844x390 menu (button-system-prove).
+                ...(phone && !portrait ? [["Side", ArrowLeftRight, side, setSide, [["left", "Left"], ["right", "Right"]]] as const] : []),
               ] as const).map(([name, Icon, now, choose, choices]) => (
                 <div key={name} role="group" aria-label={name} data-testid={`${name.toLowerCase()}-toggle`} className="-mx-3 grid grid-cols-subgrid col-span-3 items-center px-3 py-1 text-body">
                   <span className="flex flex-col items-center leading-none">
