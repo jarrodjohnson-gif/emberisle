@@ -168,7 +168,8 @@ function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
 // `onEscape` is the dock's minimize; `actions` are the dock's Mute and Minimize, in the tab row.
 // `game` (the in-game dock, not the Lobby) always lists the game log in with the chat (#899: no filter; Copy log is in the Table menu).
 // `minRows`: the log keeps at least that many lines, whatever else is squeezed (the page scrolls instead).
-export function ChatBox({ rows, minRows = 0, game, dense, narrow, onEscape, actions, headerTestId, className }: { rows: number; minRows?: number; game?: boolean; dense?: boolean; narrow?: boolean; onEscape?: () => void; actions?: ReactNode; headerTestId?: string; className?: string }) {
+// `bare`: no emoji row (the card over a sideways column, GapChat, which has room only for the lines and the input).
+export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape, actions, headerTestId, className }: { rows: number; minRows?: number; game?: boolean; dense?: boolean; narrow?: boolean; bare?: boolean; onEscape?: () => void; actions?: ReactNode; headerTestId?: string; className?: string }) {
   const chat = useGame((s) => s.chat);
   const gameLog = useGame((s) => s.gameLog);
   const code = useGame((s) => s.code);
@@ -280,7 +281,7 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, onEscape, acti
             </p>
           ) : (
             <>
-              <EmojiRow keys={game} dense={dense} />
+              {bare ? null : <EmojiRow keys={game} dense={dense} />}
               <div className="flex shrink-0 gap-1">
                 <input
                   id={INPUT_ID}
@@ -308,6 +309,17 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, onEscape, acti
         </div>
       )}
     </div>
+  );
+}
+
+// Owner card 2026-12-01 (#2018, B online): on a sideways phone tall enough to leave room over the control column (the iPhone
+// Duo's inner screen), the table chat sits there, as the dock lists it (the game log in with the chat). Hud.tsx mounts it only
+// while the dock is shut, so the page never has two chat inputs.
+export function GapChat() {
+  return (
+    <section aria-label="Table chat" data-testid="gap-chat" className="gap-card">
+      <ChatBox rows={2} game narrow bare className="flex-1" headerTestId="gap-chat-header" />
+    </section>
   );
 }
 
