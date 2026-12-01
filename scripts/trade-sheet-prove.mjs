@@ -168,7 +168,11 @@ async function sheetChecks(page, tag, state) {
   assert.ok(m.panel.left >= -0.5 && m.panel.right <= width + 0.5 && m.panel.top >= -0.5 && m.panel.bottom <= height + 0.5, `${at}: sheet inside the viewport ${JSON.stringify(m.panel)}`);
   assert.equal(m.desktop, !page.__touch && width >= 768, `${at}: desktop layout only with a fine pointer at 768 px and up`);
   assert.ok(Math.abs(m.panel.bottom - (m.desktop ? height - 16 : height)) <= 0.5, `${at}: ${m.desktop ? "the sheet floats 16 px above the bottom edge" : "the sheet sits on the bottom edge"} ${JSON.stringify(m.panel)}`);
-  assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - width / 2) <= 0.5, `${at}: sheet is centred`);
+  // #2014: sideways, where the HUD is the 260 px column, the sheet centres on the island's hole (284 px from the left, 12 from
+  // the right) as far as keeps it 12 px short of the right edge; elsewhere it centres on the screen. No insets here.
+  const column = width > height && (page.__touch || width < 768);
+  const mid = column ? Math.max(width / 2, Math.min(width / 2 + 136, width - m.panel.width / 2 - 12)) : width / 2;
+  assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - mid) <= 0.5, `${at}: sheet is centred ${column ? "on the island's hole" : "on the screen"}`);
   assert.ok(width <= 520 ? Math.abs(m.panel.width - width) <= 0.5 : m.panel.width <= 520.5, `${at}: sheet spans a phone, at most 520 px wide elsewhere ${m.panel.width}`);
   assert.deepEqual(m.radius, m.desktop ? ["22px", "22px", "22px", "22px"] : ["22px", "22px", "0px", "0px"], `${at}: 22 px radius, ${m.desktop ? "all four corners" : "top only"}`);
   assert.equal(m.background, SHEET, `${at}: sheet background #fbfdfc`);
