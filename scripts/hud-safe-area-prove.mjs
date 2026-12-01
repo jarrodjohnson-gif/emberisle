@@ -12,6 +12,7 @@
 //   included, projects inside that hole once the fit has settled (not checked over a full-screen sheet);
 // - every visible control is at least 44x44 px and no visible text is under 11 px (Apple HIG: 44 pt targets, 11 pt
 //   smallest type; a CSS px is a point on iPhone);
+// - in setup on a sideways phone, the banner and first-game tip cover no corner of the island (#2012);
 // - zero console errors.
 // #491: on a sideways phone holding a full hand and every fortune, the column scrolls, and the Roll or End turn button
 // (scrolled back to the top, the worst case) still lies fully inside the safe rect and the column's visible rect, and is
@@ -201,6 +202,24 @@ async function prove(p, moment, { island = true } = {}) {
     return hit;
   });
   check(`${tag} ${moment}: the banner and tip clear the seat row`, under.length === 0, under.length ? under : undefined);
+  // #2012: on a sideways phone in setup the column is mostly empty, so the banner and the tip sit in it and cover no corner of
+  // the island (beside the column they covered its top row on every sideways phone). A corner's marker is 24 px across.
+  if (island && /^setup/.test(moment) && p.page.viewportSize().width > p.page.viewportSize().height) {
+    const over = await page.evaluate(() => {
+      const isle = window.__isle;
+      const hit = [];
+      for (const el of document.querySelectorAll('[data-testid="banner"], [data-testid="first-game-coach"]')) {
+        if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+        const b = el.getBoundingClientRect();
+        for (const v of window.__emberisle.getState().state.vertices) {
+          const q = isle.screenOf(v.id);
+          if (q.x > b.left - 12 && q.x < b.right + 12 && q.y > b.top - 12 && q.y < b.bottom + 12) hit.push(`${el.dataset.testid} over ${v.id}@${q.x | 0},${q.y | 0}`);
+        }
+      }
+      return hit;
+    });
+    check(`${tag} ${moment}: the banner and tip cover no corner of the island`, over.length === 0, over.length ? over.slice(0, 4) : undefined);
+  }
   await page.screenshot({ path: `test-results/hud-safe-${tag}-${moment.replace(/[^a-z0-9]+/gi, "-")}.png` });
 }
 

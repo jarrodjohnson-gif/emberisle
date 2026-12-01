@@ -366,6 +366,31 @@ export function Hud() {
     </div>
   );
 
+  // #459: the banner floats above the stack, so it coming and going never reflows the stack; the first-game tip with it.
+  const floaters = (
+    <>
+      {banner && !(tradeOutcome && banner.endsWith("'s trade")) ? (
+        <p
+          role="status"
+          data-testid="banner"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 animate-[turn-fade_200ms_ease-out] rounded-[16px] border border-accent/40 bg-surface px-3 py-2 text-center text-sm font-medium text-zinc-900",
+            // #422: beside the column, over the top of the hole, as it floats over the board above the stack elsewhere.
+            column ? "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]" : "bottom-full mb-2",
+          )}
+        >
+          {banner}
+        </p>
+      ) : null}
+      <LazyBoundary failed={null}>
+        <FirstGameCoach
+          hidden={!!banner && !(tradeOutcome && banner.endsWith("'s trade"))}
+          className={cn("absolute inset-x-0", column ? "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]" : "bottom-full mb-2")}
+        />
+      </LazyBoundary>
+    </>
+  );
+
   return (
     <>
 
@@ -438,26 +463,8 @@ export function Hud() {
       <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
         <div className={cn("relative", column ? "flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[42vw] flex-col justify-end" : "mx-auto max-w-[720px]")}>
           {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
-          {/* #459: floats above the stack, so it coming and going never reflows the turn banner. */}
-          {banner && !(tradeOutcome && banner.endsWith("'s trade")) ? (
-            <p
-              role="status"
-              data-testid="banner"
-              className={cn(
-                "pointer-events-none absolute inset-x-0 animate-[turn-fade_200ms_ease-out] rounded-[16px] border border-accent/40 bg-surface px-3 py-2 text-center text-sm font-medium text-zinc-900",
-                // #422: beside the column, over the top of the hole, as it floats over the board above the stack elsewhere.
-                column ? "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]" : "bottom-full mb-2",
-              )}
-            >
-              {banner}
-            </p>
-          ) : null}
-          <LazyBoundary failed={null}>
-            <FirstGameCoach
-              hidden={!!banner && !(tradeOutcome && banner.endsWith("'s trade"))}
-              className={cn("absolute inset-x-0", column ? "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]" : "bottom-full mb-2")}
-            />
-          </LazyBoundary>
+          {/* #2012: in the column the banner and the tip sit in its empty middle when they fit (styles.css, .hud-gap). */}
+          {column ? null : floaters}
           <div
             ref={stackRef}
             data-hud-stack
@@ -542,7 +549,7 @@ export function Hud() {
             ) : null}
             {/* #1962: the column is one size every turn (styles.css, .hud-col). The slack sits here, so the title and the hand
                 stay at the top and the action rows and port chips stay at the foot whichever rows the turn has. */}
-            {column ? <div aria-hidden data-testid="hud-gap" className="hud-gap" /> : null}
+            {column ? <div data-testid="hud-gap" className="hud-gap"><div className="hud-gap-box">{floaters}</div></div> : null}
 
             {/* #1539: one action row. An armed build or fortune leaves one button, Cancel; otherwise Build, Trade, the held
                 fortunes and End turn. The builds themselves, with their costs and reasons, are in the Build list. */}
