@@ -769,13 +769,13 @@ async function multiples(page, tag) {
 
   await prepare();
   await pile({ grain: 5 }, { wool: 1 });
-  await exactHint("Pick one kind to give and one to get.");
+  await exactHint("Need 3 wheat for the dock.");
   assert.equal(await bankFor(page).isDisabled(), true, `${tag}: 5 grain is not a multiple of 3`);
   await refused("5 grain");
   await fewer(page, "grain", "give").click();
   await more(page, "grain", "give").click();
   await more(page, "grain", "give").click();
-  await exactHint("Pick one kind to give and one to get.");
+  await exactHint("Need 3 wheat for the dock.");
   await refused("6 grain for 1 wool");
   console.log(`${tag}: a non-multiple stays refused and changes nothing`);
 }
