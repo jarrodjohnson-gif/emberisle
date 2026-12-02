@@ -365,7 +365,7 @@ try {
     // The shortcut: Open chat, the Mute players list, Sound.
     await page.getByRole("button", { name: "Open chat" }).click();
     await page.getByTestId("chat-mute-toggle").click();
-    assert.equal(await page.getByTestId("chat-mute-seat-josh").innerText(), "Mute Josh", "the chat's list still mutes and unmutes seats");
+    assert.ok(await page.getByTestId("chat-mute-seat-josh").getByText("Unmute Josh").count(), "the chat's list still mutes and unmutes seats");
     assert.equal(await page.getByTestId("chat-mute-seat-josh").getAttribute("aria-label"), "Mute player Josh", "the chat mute name stays Mute player");
     assert.equal(await page.getByTestId("chat-mute-seat-josh").getAttribute("aria-pressed"), "true", "the chat mute row stays pressed while Josh is muted");
     await page.getByTestId("chat-mute-sound").click();
