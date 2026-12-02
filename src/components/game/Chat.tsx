@@ -342,24 +342,17 @@ function MuteMenu({ above = false }: { above?: boolean }) {
     const place = () => {
       const rect = toggleRef.current?.getBoundingClientRect();
       if (!rect) return;
-      // The bottom edge stops where the sheet stops its own Send button: 8 px, or the home-bar inset when that is taller.
-      const probe = document.createElement("div");
-      probe.style.cssText = "position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)";
-      document.body.append(probe);
-      const inset = Number.parseFloat(getComputedStyle(probe).paddingBottom) || 0;
-      probe.remove();
+      // The bottom edge stops where the sheet stops its own Send button (its bottom padding: 8 px, or the home-bar inset).
+      const sheet = toggleRef.current?.closest('[data-testid="chat-sheet"]');
+      const edge = (sheet && Number.parseFloat(getComputedStyle(sheet).paddingBottom)) || 8;
       const roomAbove = rect.top - 8;
-      const roomBelow = window.innerHeight - rect.bottom - 8 - Math.max(8, inset);
-      const natural = (targets.length + 1) * 44 + targets.length * 4 + 16;
-      const want = Math.min(220, natural);
-      const preferred = above ? roomAbove : roomBelow;
-      const other = above ? roomBelow : roomAbove;
-      const flip = preferred < want && other > preferred;
-      const useAbove = flip ? !above : above;
+      const roomBelow = window.innerHeight - rect.bottom - 8 - edge;
+      const natural = (targets.length + 1) * 48 + 4;
+      const [near, far] = above ? [roomAbove, roomBelow] : [roomBelow, roomAbove];
+      const useAbove = (near < Math.min(220, natural) && far > near) !== above;
       const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));
       // A list that cannot fit ends part way through a row, so the cut row shows there is more to scroll to.
-      const peek = natural > room ? Math.max(1, Math.floor((room - 8 - 24) / 48)) * 48 + 8 + 24 : room;
-      setFit({ above: useAbove, maxHeight: Math.min(room, peek) });
+      setFit({ above: useAbove, maxHeight: natural > room ? Math.min(room, Math.max(1, Math.floor((room - 32) / 48)) * 48 + 32) : room });
     };
     place();
     window.addEventListener("resize", place);
