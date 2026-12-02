@@ -342,14 +342,24 @@ function MuteMenu({ above = false }: { above?: boolean }) {
     const place = () => {
       const rect = toggleRef.current?.getBoundingClientRect();
       if (!rect) return;
+      // The bottom edge stops where the sheet stops its own Send button: 8 px, or the home-bar inset when that is taller.
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)";
+      document.body.append(probe);
+      const inset = Number.parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+      probe.remove();
       const roomAbove = rect.top - 8;
-      const roomBelow = window.innerHeight - rect.bottom - 8;
-      const want = Math.min(220, (targets.length + 1) * 44 + targets.length * 4 + 16);
+      const roomBelow = window.innerHeight - rect.bottom - 8 - Math.max(8, inset);
+      const natural = (targets.length + 1) * 44 + targets.length * 4 + 16;
+      const want = Math.min(220, natural);
       const preferred = above ? roomAbove : roomBelow;
       const other = above ? roomBelow : roomAbove;
       const flip = preferred < want && other > preferred;
       const useAbove = flip ? !above : above;
-      setFit({ above: useAbove, maxHeight: Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow)) });
+      const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));
+      // A list that cannot fit ends part way through a row, so the cut row shows there is more to scroll to.
+      const peek = natural > room ? Math.max(1, Math.floor((room - 8 - 24) / 48)) * 48 + 8 + 24 : room;
+      setFit({ above: useAbove, maxHeight: Math.min(room, peek) });
     };
     place();
     window.addEventListener("resize", place);
@@ -382,7 +392,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
           aria-label="Mute players"
           style={{ maxHeight: fit?.maxHeight ?? 220 }}
           className={cn(
-            "absolute right-0 z-40 flex min-w-40 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 backdrop-blur-md",
+            "absolute right-0 z-40 flex min-w-40 scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md",
             (fit ? fit.above : above) ? "bottom-full mb-2" : "top-full mt-2",
           )}
         >

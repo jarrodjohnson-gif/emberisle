@@ -1165,33 +1165,48 @@ try {
     shortLandscape.minimize.top >= shortLandscape.header.top && shortLandscape.minimize.bottom <= shortLandscape.header.bottom &&
     shortLandscape.minimize.left >= shortLandscape.mute.right && shortLandscape.minimize.left - shortLandscape.mute.right <= 8;
   check(actionsInHeader, "phone 667x375: Mute sits beside Minimize in the header");
-  // #2023: with three other seats, every Mute players row (and Sound) is 44 px tall and inside the viewport at the phone sizes, and
-  // the list itself never starts above y 0. The list opens on the side of the toggle with room, and scrolls inside itself if short.
-  for (const [w, h] of [[844, 390], [667, 375], [390, 844], [440, 956], [956, 440]]) {
+  // #2023: with three other seats, every Mute players row (and Sound) is 44 px tall and inside the viewport, above the bottom safe
+  // inset, at the phone sizes, and the list never starts above y 0. The list opens on the side of the toggle with room, and scrolls
+  // inside itself if short: then a row is cut part way (the cue), each focused row's whole ring is inside the list's visible box,
+  // and the list has a shadow edge over the white sheet.
+  const muteCdp = await phone.page.context().newCDPSession(phone.page);
+  for (const [w, h, inset] of [[844, 390, 0], [844, 390, 21], [667, 375, 21], [390, 844, 34], [440, 956, 34], [956, 440, 21]]) {
+    const tag = `${w}x${h}${inset ? ` inset ${inset}` : ""}`;
     await phone.page.setViewportSize({ width: w, height: h });
+    await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: inset ? 47 : 0, bottom: inset, left: inset ? 47 : 0 } });
     const toggle = phone.page.getByTestId("chat-mute-toggle");
     await toggle.tap();
     const rows = await phone.page.evaluate(() => {
       const list = document.querySelector('[data-testid="chat-mute-panel"]');
       const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      const buttons = [...list.querySelectorAll("button")];
       const panel = box(list);
       const scrolls = list.scrollHeight > list.clientHeight;
-      const at = () => [...list.querySelectorAll("button")].map((b) => ({ id: b.dataset.testid, ...box(b) }));
-      const first = at();
-      // A list that cannot fit scrolls inside itself: each row is then read after it is scrolled into view.
-      const reached = [...list.querySelectorAll("button")].map((b) => { b.scrollIntoView({ block: "nearest" }); return { id: b.dataset.testid, ...box(b) }; });
+      const first = buttons.map((b) => ({ id: b.dataset.testid, ...box(b) }));
+      const cut = scrolls && first.some((r) => r.bottom > panel.bottom - 8 + 0.5 && r.top < panel.bottom - 8 - 0.5);
+      // Focus each row, as the keyboard does: the browser scrolls it into view, and its 2 px ring and 2 px offset need 4 px around it.
+      const reached = buttons.map((b) => {
+        b.focus();
+        const r = box(b);
+        const v = box(list);
+        return { id: b.dataset.testid, ...r, ringInList: r.top - 4 >= v.top - 0.5 && r.bottom + 4 <= v.bottom + 0.5 };
+      });
       list.scrollTop = 0;
-      return { vw: innerWidth, vh: innerHeight, panel, scrolls, rows: first, reached };
+      return { vw: innerWidth, vh: innerHeight, panel, scrolls, cut, shadow: getComputedStyle(list).boxShadow, rows: first, reached };
     });
-    const inView = (r) => r.top >= -0.5 && r.bottom <= rows.vh + 0.5 && r.left >= -0.5 && r.right <= rows.vw + 0.5;
-    check(rows.rows.length >= 4, `mute list ${w}x${h}: three other seats and Sound are listed (${rows.rows.length} rows)`);
-    check(rows.rows.every((r) => Math.abs(r.bottom - r.top - 44) <= 0.5), `mute list ${w}x${h}: every row is 44 px tall`);
-    check(inView(rows.panel), `mute list ${w}x${h}: the list is inside the viewport (y ${rows.panel.top.toFixed(0)}-${rows.panel.bottom.toFixed(0)} of ${rows.vh})`);
-    check(rows.scrolls ? rows.reached.every(inView) : rows.rows.every(inView), `mute list ${w}x${h}: every mute row is inside the viewport${rows.scrolls ? " once scrolled into view" : ""} (${rows.rows.map((r) => `${r.top.toFixed(0)}-${r.bottom.toFixed(0)}`).join(", ")}; scrolls: ${rows.scrolls})`);
-    if (w === 844 && h === 390) check(!rows.scrolls && rows.rows.every(inView), "mute list 844x390: with three other seats the list needs no scrolling");
+    const limit = rows.vh - inset;
+    const inView = (r) => r.top >= -0.5 && r.bottom <= limit + 0.5 && r.left >= -0.5 && r.right <= rows.vw + 0.5;
+    check(rows.rows.length >= 4, `mute list ${tag}: three other seats and Sound are listed (${rows.rows.length} rows)`);
+    check(rows.rows.every((r) => Math.abs(r.bottom - r.top - 44) <= 0.5), `mute list ${tag}: every row is 44 px tall`);
+    check(inView(rows.panel), `mute list ${tag}: the list is inside the viewport and above the bottom inset (y ${rows.panel.top.toFixed(0)}-${rows.panel.bottom.toFixed(0)} of ${rows.vh})`);
+    check((rows.scrolls ? rows.reached : rows.rows).every(inView), `mute list ${tag}: every mute row is inside the viewport above the bottom inset${rows.scrolls ? " once scrolled into view" : ""} (${rows.rows.map((r) => `${r.top.toFixed(0)}-${r.bottom.toFixed(0)}`).join(", ")}; scrolls: ${rows.scrolls})`);
+    check(rows.reached.every((r) => r.ringInList), `mute list ${tag}: each focused row's whole focus ring is inside the list's visible box`);
+    if (rows.scrolls) check(rows.cut, `mute list ${tag}: the list scrolls and a cut row shows there is more`);
+    check(rows.shadow !== "none", `mute list ${tag}: the list has a shadow edge`);
     await toggle.tap();
     await phone.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
   }
+  await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
   await phone.page.setViewportSize({ width: 667, height: 375 });
   check(
     shortLandscape.inputBottom <= shortLandscape.sheetBottom - shortLandscape.paddingBottom + 1 && shortLandscape.inputBottom <= shortLandscape.height - shortLandscape.paddingBottom + 1,
