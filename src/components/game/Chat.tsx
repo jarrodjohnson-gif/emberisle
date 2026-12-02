@@ -330,10 +330,19 @@ function MuteMenu({ above = false }: { above?: boolean }) {
       setOpen(false);
       toggleRef.current?.focus();
     };
+    // The press moves focus after pointerdown (on touch, at its click), so focus goes back once that press clicks,
+    // and only if it left focus nowhere. A press that starts a pan has no click, and the next press drops the wait.
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node | null;
       if (root.current?.contains(t)) return;
-      closeToToggle();
+      setOpen(false);
+      const wait = new AbortController();
+      const back = () => {
+        wait.abort();
+        if (document.activeElement === document.body) toggleRef.current?.focus();
+      };
+      window.addEventListener("click", back, { capture: true, signal: wait.signal });
+      window.addEventListener("pointerdown", () => wait.abort(), { capture: true, signal: wait.signal });
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -389,7 +398,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
                 aria-label={`Mute player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
-                className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
+                className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900 aria-pressed:bg-[var(--ink)] aria-pressed:text-[var(--paper)]"
               >
                 {`Mute ${seat.name}`}
               </button>

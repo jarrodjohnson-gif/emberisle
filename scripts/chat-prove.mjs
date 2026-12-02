@@ -757,6 +757,12 @@ try {
   await mute.click();
   check(await mute.getAttribute("aria-pressed") === "true", "mute: Pine is muted in this chat dock");
   check((await mute.getAttribute("aria-label")) === "Mute player Pine" && (await mute.textContent()) === "Mute Pine", "mute: the accessible name stays Mute player Pine and the label stays Mute Pine");
+  // The name stays fixed, so the pressed row must look different from an unmuted one (the Sound sheet's ink state).
+  const unmutedSeat = await store(b, () => window.__emberisle.getState().seatId);
+  const rowLook = (seat) => a.page.getByTestId(`chat-mute-seat-${seat}`).evaluate((el) => { const s = getComputedStyle(el); return `${s.backgroundColor} ${s.color}`; });
+  await a.page.mouse.move(0, 0);
+  const [mutedLook, unmutedLook] = [await rowLook(mutedSeat), await rowLook(unmutedSeat)];
+  check(mutedLook !== unmutedLook, `mute: Pine's muted row (${mutedLook}) looks different from Tide's unmuted row (${unmutedLook})`);
   await polish(a, "mute panel", "#chat-mute-panel", 3);
   const mutedLine = `muted-line-${Date.now()}`;
   await c.page.evaluate((text) => window.__emberisle.getState().sendChat(text), mutedLine);
@@ -818,10 +824,14 @@ try {
   await a.page.getByRole("button", { name: "Open chat" }).click();
   await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
   await a.page.getByTestId("chat-mute-panel").waitFor();
-  await a.page.evaluate(() => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  // A real mouse press on the board, which moves focus after pointerdown; a lone pointerdown event would not.
+  const board = await a.page.evaluate(() => {
+    for (let y = 10; y < innerHeight; y += 10) for (let x = 10; x < innerWidth; x += 10) if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return { x, y };
+  });
+  await a.page.mouse.click(board.x, board.y);
   await a.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
-  check((await a.page.getByTestId("chat-mute-panel").count()) === 0, "mute panel: a press outside closes it");
-  check(await a.page.getByTestId("chat-mute-toggle").evaluate((el) => document.activeElement === el), "mute panel: a press outside returns focus to the toggle");
+  check((await a.page.getByTestId("chat-mute-panel").count()) === 0, "mute panel: a real mouse press on the board closes it");
+  check(await a.page.getByTestId("chat-mute-toggle").evaluate((el) => document.activeElement === el), "mute panel: a real mouse press on the board returns focus to the toggle");
   await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
   await a.page.getByTestId("chat-mute-panel").waitFor();
   await a.page.evaluate(() => {
