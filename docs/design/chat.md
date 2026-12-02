@@ -281,10 +281,10 @@ Under #70:
 
 This section describes what main does today. It changes no rule.
 
-- **Where it sits.** `MuteMenu` (`src/components/game/Chat.tsx:315`) is a 44 px icon button (`Chat.tsx:366`) named "Mute players" (`Chat.tsx:361`). It sits in the chat panel's header, beside the minimize button (`Chat.tsx:612`, `Chat.tsx:641`).
-- **When it shows.** Online play only. It lists every seat except yours that has a name (`Chat.tsx:324`). With no such seat, it renders nothing (`Chat.tsx:353`).
-- **The panel.** One toggle row per listed seat. The visible label stays "Mute <name>" and the accessible name stays "Mute player <name>"; `aria-pressed` is whether that seat is muted (`Chat.tsx:385-395`). A press outside the list closes it and returns focus to the toggle (`Chat.tsx:333`). The last row is "Sound". It closes the panel and opens the Sound sheet (`Chat.tsx:398-408`).
-- **What muting hides.** That seat's chat lines (`Chat.tsx:191`) and its reactions (`Chat.tsx:222`). The unread count skips those lines too (`Chat.tsx:430`).
+- **Where it sits.** `MuteMenu` (`src/components/game/Chat.tsx:315`) is a 44 px icon button (`Chat.tsx:375`) named "Mute players" (`Chat.tsx:370`). It sits in the chat panel's header, beside the minimize button (`Chat.tsx:621`, `Chat.tsx:650`).
+- **When it shows.** Online play only. It lists every seat except yours that has a name (`Chat.tsx:324`). With no such seat, it renders nothing (`Chat.tsx:362`).
+- **The panel.** One toggle row per listed seat. The visible label stays "Mute <name>" and the accessible name stays "Mute player <name>"; `aria-pressed` is whether that seat is muted, and a muted seat's row is ink with paper text, like its button in the Sound sheet (`Chat.tsx:394-404`). A press outside the list closes it. Once that press has clicked, focus goes back to the toggle if the press left it nowhere (`Chat.tsx:335`). The last row is "Sound". It closes the panel and opens the Sound sheet (`Chat.tsx:407-417`).
+- **What muting hides.** That seat's chat lines (`Chat.tsx:191`) and its reactions (`Chat.tsx:222`). The unread count skips those lines too (`Chat.tsx:439`).
 - **Where the choice is kept.** `useMutedSeats` (`src/lib/use-muted-seats.ts:6`) keeps one list per table code in the browser's `localStorage` (`src/lib/use-muted-seats.ts:37`, key prefix at `src/lib/muted-seats.ts:3`). No message reaches the host (`src/lib/use-muted-seats.ts:5`).
 - **Escape and sizes.** Escape inside the chat panel closes the whole dock and leaves an armed build armed; the next Escape disarms it. See [quick-react-tray.md](quick-react-tray.md). While the list is open, `#chat-mute-panel` is in the escape-disarm guard, so Escape does not disarm. A key from outside the chat panel closes only the list.
 
