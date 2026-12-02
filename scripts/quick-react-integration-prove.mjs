@@ -196,8 +196,33 @@ for (const t of [a, b]) {
 for (const t of [a, b]) await tabsFit(t, '[data-testid="lobby-chat"]', `lobby ${t.name}`, false);
 for (const t of [a, b]) await t.page.getByRole("button", { name: "Ready", exact: true }).click();
 await a.page.getByRole("button", { name: "Start", exact: true }).and(a.page.locator(":enabled")).waitFor();
+// Both category deadlines, armed on the lobby panel once its earlier waits have finished. Start below unmounts that panel.
+await a.page.getByTestId("lobby-chat").getByRole("tab", { name: "Sounds & stickers", exact: true }).click();
+await until(async () => await a.page.getByTestId("lobby-chat").getByRole("button", { name: "Play sound Fah" }).isEnabled(), "start: the earlier lobby sound deadline has ended", 5000);
+await a.page.getByTestId("lobby-chat").getByRole("tab", { name: "Chat", exact: true }).click();
+await until(async () => await a.page.getByTestId("lobby-chat").getByRole("button", { name: "React laugh" }).isEnabled(), "start: the earlier lobby emoji deadline has ended", 4000);
+await a.page.getByTestId("lobby-chat").getByRole("button", { name: "React laugh" }).click();
+await get(a, () => { window.__startWaits = { emoji: performance.now() }; });
+await a.page.getByTestId("lobby-chat").getByRole("tab", { name: "Sounds & stickers", exact: true }).click();
+await a.page.getByTestId("lobby-chat").getByRole("button", { name: "Play sound Fah" }).click();
+const armedAtStart = await get(a, async () => {
+  const talk = await import("/src/components/game/talk.tsx");
+  const s = talk.useTalk.getState();
+  window.__startWaits.sound = performance.now();
+  return { cooling: s.cooling, resting: s.resting };
+});
+check(armedAtStart.cooling && armedAtStart.resting, `start: the lobby holds both category deadlines before its panel unmounts ${JSON.stringify(armedAtStart)}`);
 await a.page.getByRole("button", { name: "Start", exact: true }).click();
 for (const t of [a, b]) await t.page.getByRole("button", { name: "Open chat" }).waitFor();
+const atPlay = await get(a, async () => {
+  const talk = await import("/src/components/game/talk.tsx");
+  const s = talk.useTalk.getState();
+  const w = window.__startWaits;
+  return { emojiAge: Math.round(performance.now() - w.emoji), soundAge: Math.round(performance.now() - w.sound), cooling: s.cooling, resting: s.resting, screen: window.__emberisle.getState().screen, lobby: !!document.querySelector('[data-testid="lobby-chat"]') };
+});
+check(atPlay.screen === "play" && !atPlay.lobby, `start transition: the lobby panel is unmounted when the game's panel mounts ${JSON.stringify(atPlay)}`);
+check(atPlay.resting || atPlay.soundAge >= 2800, `start transition: the sound deadline survives that remount (age ${atPlay.soundAge} ms) ${JSON.stringify(atPlay)}`);
+check(atPlay.cooling || atPlay.emojiAge >= 900, `start transition: the emoji deadline survives that remount (age ${atPlay.emojiAge} ms) ${JSON.stringify(atPlay)}`);
 // Start transition: the lobby's panel is remounted as the game's. The remembered tab carries over and the panel starts closed.
 for (const t of [a, b]) {
   check(!(await panelOpen(t)), `start: ${t.name}'s game panel starts closed`);
@@ -613,6 +638,32 @@ await closePanel(a);
 await closePanel(b);
 await b.page.setViewportSize({ width: 956, height: 440 });
 
+// Remount: close destroys the game panel (a new node has no stamp). Both deadlines live outside it, so they still hold.
+const remountWait = lastSound + 3500 - Date.now();
+if (remountWait > 0) await sleep(remountWait);
+await openPanel(a);
+await a.page.getByRole("tab", { name: "Chat", exact: true }).click();
+await until(async () => await a.page.getByRole("button", { name: "React sheep" }).isEnabled(), "remount: the emoji deadline from earlier has ended", 4000);
+await a.page.getByRole("button", { name: "React sheep" }).click();
+await a.page.getByRole("tab", { name: "Sounds & stickers", exact: true }).click();
+await until(async () => (await a.page.getByTestId("stickers").getByRole("button").count()) === 24 && await a.page.getByRole("button", { name: "Play sound Fah" }).isEnabled(), "remount: stickers are drawn and the sound deadline from earlier has ended", 4000);
+await a.page.getByRole("button", { name: "Play sound Fah" }).click();
+lastSound = Date.now();
+await get(a, () => { document.querySelector('section[aria-label="Table chat"]').dataset.mounted = "1"; });
+await closePanel(a);
+await openPanel(a);
+await a.page.getByRole("tab", { name: "Sounds & stickers", exact: true }).click();
+await until(async () => (await a.page.getByTestId("stickers").getByRole("button").count()) === 24, "remount: the new panel draws its stickers");
+const remounted = await get(a, () => {
+  const panel = document.querySelector('section[aria-label="Table chat"]');
+  const chips = [...document.querySelectorAll('[data-testid="soundboard"] button')];
+  const stickers = [...document.querySelectorAll('[data-testid="stickers"] button')];
+  return { fresh: panel?.dataset.mounted !== "1", chips: chips.length === 15 && chips.every((el) => el.disabled), stickers: stickers.length === 24 && stickers.every((el) => el.disabled) };
+});
+check(remounted.fresh && remounted.chips && remounted.stickers, `remount: the panel is a new node and both category deadlines still hold ${JSON.stringify(remounted)}`);
+await a.page.getByRole("tab", { name: "Chat", exact: true }).click();
+await closePanel(a);
+
 // Wait out the 3 s sound rest before the win button is used.
 await new Promise((r) => setTimeout(r, 3200));
 
@@ -665,6 +716,28 @@ const cleaned = await get(a, async () => {
   return { held: held.cooling && held.resting && held.reactLog.length === 1, cooling: after.cooling, resting: after.resting, log: after.reactLog.length };
 });
 check(cleaned.held && !cleaned.cooling && !cleaned.resting && cleaned.log === 0, `cleanup: a new table code clears both waits and the reaction log ${JSON.stringify(cleaned)}`);
+
+// Stale owner: the old table's wait callbacks are dropped, not left to fire. A deadline planted on the new table
+// without replacing those timers must still be holding after both of the old deadlines (1 s and 3 s) have passed.
+const stale = await get(a, async () => {
+  const talk = await import("/src/components/game/talk.tsx");
+  const store = window.__emberisle;
+  const code = store.getState().code;
+  talk.sendReaction("🔥");
+  talk.sendBoard("bong");
+  const t0 = performance.now();
+  const armed = talk.useTalk.getState();
+  store.setState({ code: "YYYY" });
+  const cleared = talk.useTalk.getState();
+  talk.useTalk.setState({ cooling: true, resting: true });
+  const wait = 3200 - (performance.now() - t0);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  const held = talk.useTalk.getState();
+  const elapsed = Math.round(performance.now() - t0);
+  store.setState({ code });
+  return { armed: armed.cooling && armed.resting, cleared: !cleared.cooling && !cleared.resting && cleared.reactLog.length === 0, held: held.cooling && held.resting, elapsed };
+});
+check(stale.armed && stale.cleared && stale.held && stale.elapsed >= 3000 && stale.elapsed < 4500, `stale owner: a table change drops both wait callbacks, so they cannot clear the next table's deadlines ${JSON.stringify(stale)}`);
 
 check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
 await browser.close();
