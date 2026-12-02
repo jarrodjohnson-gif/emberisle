@@ -90,20 +90,20 @@ export function TradePanel() {
   const rate = g ? harborRate(state, me.id, g) : 4;
   const where = rate === 4 ? "Bank" : "Dock";
   const low = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
-  const one = ["One kind each", "Pick one kind to give and one to get."];
-  const fit = g && give[g] % rate === 0 && wanting.reduce((s, r) => s + want[r], 0) === give[g] / rate && wanting.every((r) => state.bank[r] >= want[r]);
+  const n = wanting.reduce((s, r) => s + want[r], 0);
+  const fit = g && give[g] === rate * n && wanting.every((r) => state.bank[r] >= want[r]);
   const refusal = fit ? null
-    : !g || !w ? one
+    : !g || !w ? ["One kind each", "Pick one kind to give and one to get."]
     : me.resources[g] < rate ? [`${where} needs ${rate}`, `Need ${rate} ${low(g)} for the ${where.toLowerCase()}.`]
     : state.bank[w] <= 0 ? [`No ${low(w)} left`, `The bank has no ${low(w)}.`]
     : give[g] < rate ? null
-    : one;
+    : [`${where} needs ${rate * n}`, `Need ${rate * n} ${low(g)} for the ${where.toLowerCase()}.`];
   const bankLabel = refusal?.[0] ?? (rate === 2 ? `${RESOURCE_LABEL[g!]} dock 2:1` : `${where} ${rate}:1`);
   const bankHint = refusal?.[1] ?? (fit ? `Give ${give[g]} ${low(g!)}, get ${getText}.` : `Give ${rate} ${low(g!)}, get 1 ${low(w!)}.`);
 
   const bank = () => {
-    if (!g || refusal) return;
-    if ((fit ? wanting : [w!]).every((r) => dispatch({ type: "bankTrade", give: g, want: r, ...(fit && want[r] > 1 && { count: want[r] }) }).ok)) setTradeOpen(false);
+    if (refusal) return;
+    if (wanting.every((r) => dispatch({ type: "bankTrade", give: g!, want: r, ...(fit && want[r] > 1 && { count: want[r] }) }).ok)) setTradeOpen(false);
   };
   // #1537: your own needs follow from your offer: its Get goods, at most two.
   const ask = () => {
