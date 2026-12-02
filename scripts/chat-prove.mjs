@@ -1165,6 +1165,34 @@ try {
     shortLandscape.minimize.top >= shortLandscape.header.top && shortLandscape.minimize.bottom <= shortLandscape.header.bottom &&
     shortLandscape.minimize.left >= shortLandscape.mute.right && shortLandscape.minimize.left - shortLandscape.mute.right <= 8;
   check(actionsInHeader, "phone 667x375: Mute sits beside Minimize in the header");
+  // #2023: with three other seats, every Mute players row (and Sound) is 44 px tall and inside the viewport at the phone sizes, and
+  // the list itself never starts above y 0. The list opens on the side of the toggle with room, and scrolls inside itself if short.
+  for (const [w, h] of [[844, 390], [667, 375], [390, 844], [440, 956], [956, 440]]) {
+    await phone.page.setViewportSize({ width: w, height: h });
+    const toggle = phone.page.getByTestId("chat-mute-toggle");
+    await toggle.tap();
+    const rows = await phone.page.evaluate(() => {
+      const list = document.querySelector('[data-testid="chat-mute-panel"]');
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      const panel = box(list);
+      const scrolls = list.scrollHeight > list.clientHeight;
+      const at = () => [...list.querySelectorAll("button")].map((b) => ({ id: b.dataset.testid, ...box(b) }));
+      const first = at();
+      // A list that cannot fit scrolls inside itself: each row is then read after it is scrolled into view.
+      const reached = [...list.querySelectorAll("button")].map((b) => { b.scrollIntoView({ block: "nearest" }); return { id: b.dataset.testid, ...box(b) }; });
+      list.scrollTop = 0;
+      return { vw: innerWidth, vh: innerHeight, panel, scrolls, rows: first, reached };
+    });
+    const inView = (r) => r.top >= -0.5 && r.bottom <= rows.vh + 0.5 && r.left >= -0.5 && r.right <= rows.vw + 0.5;
+    check(rows.rows.length >= 4, `mute list ${w}x${h}: three other seats and Sound are listed (${rows.rows.length} rows)`);
+    check(rows.rows.every((r) => Math.abs(r.bottom - r.top - 44) <= 0.5), `mute list ${w}x${h}: every row is 44 px tall`);
+    check(inView(rows.panel), `mute list ${w}x${h}: the list is inside the viewport (y ${rows.panel.top.toFixed(0)}-${rows.panel.bottom.toFixed(0)} of ${rows.vh})`);
+    check(rows.scrolls ? rows.reached.every(inView) : rows.rows.every(inView), `mute list ${w}x${h}: every mute row is inside the viewport${rows.scrolls ? " once scrolled into view" : ""} (${rows.rows.map((r) => `${r.top.toFixed(0)}-${r.bottom.toFixed(0)}`).join(", ")}; scrolls: ${rows.scrolls})`);
+    if (w === 844 && h === 390) check(!rows.scrolls && rows.rows.every(inView), "mute list 844x390: with three other seats the list needs no scrolling");
+    await toggle.tap();
+    await phone.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  }
+  await phone.page.setViewportSize({ width: 667, height: 375 });
   check(
     shortLandscape.inputBottom <= shortLandscape.sheetBottom - shortLandscape.paddingBottom + 1 && shortLandscape.inputBottom <= shortLandscape.height - shortLandscape.paddingBottom + 1,
     `phone 667x375: chat input clears the bottom safe padding (${shortLandscape.paddingBottom}px)`,

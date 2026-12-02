@@ -1,6 +1,6 @@
 // The table chat dock and the shared chat box. Design: docs/design/chat.md, and Chat C (#899, docs/design/chat-c/README.md):
 // one chat button opens one panel with two tabs, Chat (the log, the six emoji, the composer) and Sounds & stickers.
-import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
 import { MessageSquare, Volume2, VolumeX } from "lucide-react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { EmojiRow, Emote, setTab, SoundsTab, useMutedSeats, useTalk, type ChatTab, type ReactLine } from "@/components/game/talk";
@@ -331,13 +331,37 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const mode = useGame((s) => s.mode);
   const { muted, toggle } = useMutedSeats(code);
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const [fit, setFit] = useState<{ above: boolean; maxHeight: number } | null>(null);
   const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
+
+  // #2023: the list opens on the side of the toggle with more room (the phone dock prefers above) and is never taller than that
+  // room, so no row starts off screen; a list that cannot fit scrolls inside itself.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = toggleRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const roomAbove = rect.top - 8;
+      const roomBelow = window.innerHeight - rect.bottom - 8;
+      const want = Math.min(220, (targets.length + 1) * 44 + targets.length * 4 + 16);
+      const preferred = above ? roomAbove : roomBelow;
+      const other = above ? roomBelow : roomAbove;
+      const flip = preferred < want && other > preferred;
+      const useAbove = flip ? !above : above;
+      setFit({ above: useAbove, maxHeight: Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow)) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, targets.length, above]);
 
   if (!targets.length) return null;
 
   return (
     <div className="relative">
       <button
+        ref={toggleRef}
         type="button"
         data-testid="chat-mute-toggle"
         aria-label="Mute players"
@@ -356,9 +380,10 @@ function MuteMenu({ above = false }: { above?: boolean }) {
           data-testid="chat-mute-panel"
           role="group"
           aria-label="Mute players"
+          style={{ maxHeight: fit?.maxHeight ?? 220 }}
           className={cn(
-            "absolute right-0 z-40 flex max-h-[min(50vh,220px)] min-w-40 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 backdrop-blur-md",
-            above ? "bottom-full mb-2" : "top-full mt-2",
+            "absolute right-0 z-40 flex min-w-40 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 backdrop-blur-md",
+            (fit ? fit.above : above) ? "bottom-full mb-2" : "top-full mt-2",
           )}
         >
           {targets.map((seat) => {
