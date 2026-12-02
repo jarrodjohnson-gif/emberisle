@@ -83,25 +83,27 @@ export function TradePanel() {
   const asking = giving.length > 0 && wanting.length > 0;
   const giveText = bagText(give), getText = bagText(want);
 
-  // The bank and the docks take one kind for one other kind, at the best rate a building of yours earns.
+  // Below one rate the tokens only name the kinds, so the quote is still one exchange.
+  // At the rate, one tap only when Give is k times it and Get totals k (#1925). Button words stay (#1528).
   const g = giving.length === 1 ? giving[0]! : null;
   const w = wanting.length === 1 ? wanting[0]! : null;
   const rate = g ? harborRate(state, me.id, g) : 4;
   const where = rate === 4 ? "Bank" : "Dock";
   const low = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
-  const refusal = !g || !w
-    ? ["One kind each", "Pick one kind to give and one to get."]
-    : me.resources[g] < rate
-      ? [`${where} needs ${rate}`, `Need ${rate} ${low(g)} for the ${where.toLowerCase()}.`]
-      : state.bank[w] <= 0
-        ? [`No ${low(w)} left`, `The bank has no ${low(w)}.`]
-        : null;
+  const n = wanting.reduce((s, r) => s + want[r], 0);
+  const fit = g && !want[g] && give[g] === rate * n && wanting.every((r) => state.bank[r] >= want[r]);
+  const refusal = fit ? null
+    : !g || !w ? ["One kind each", "Pick one kind to give and one to get."]
+    : me.resources[g] < rate ? [`${where} needs ${rate}`, `Need ${rate} ${low(g)} for the ${where.toLowerCase()}.`]
+    : state.bank[w] <= 0 ? [`No ${low(w)} left`, `The bank has no ${low(w)}.`]
+    : give[g] < rate ? null
+    : [`${where} needs ${rate * n}`, `Need ${rate * n} ${low(g)} for the ${where.toLowerCase()}.`];
   const bankLabel = refusal?.[0] ?? (rate === 2 ? `${RESOURCE_LABEL[g!]} dock 2:1` : `${where} ${rate}:1`);
-  const bankHint = refusal?.[1] ?? `Give ${rate} ${low(g!)}, get 1 ${low(w!)}.`;
+  const bankHint = refusal?.[1] ?? (fit ? `Give ${give[g]} ${low(g!)}, get ${getText}.` : `Give ${rate} ${low(g!)}, get 1 ${low(w!)}.`);
 
   const bank = () => {
-    if (!g || !w || refusal) return;
-    if (dispatch({ type: "bankTrade", give: g, want: w }).ok) setTradeOpen(false);
+    if (refusal) return;
+    if (wanting.every((r) => dispatch({ type: "bankTrade", give: g!, want: r, ...(fit && want[r] > 1 && { count: want[r] }) }).ok)) setTradeOpen(false);
   };
   // #1537: your own needs follow from your offer: its Get goods, at most two.
   const ask = () => {
@@ -122,13 +124,13 @@ export function TradePanel() {
         <header className="trade-composer-header">
           <h2 id="trade-title" className="trade-title">Trade</h2>
           <Button variant="ghost" size="icon" onClick={() => setTradeOpen(false)} aria-label="Close" back>
-            <X className="size-5" />
+            <X className="size-4" />
           </Button>
         </header>
 
         <div className="trade-composer-scroll" id="trade-goods" role="region" aria-labelledby="trade-goods-title" tabIndex={0}>
           <h3 id="trade-goods-title" className="sr-only">Trade goods</h3>
-          <LazyBoundary failed={<p role="alert">Trade choices could not load. Close and reopen to retry.</p>}>
+          <LazyBoundary failed={<p role="alert">Trade choices could not load.</p>}>
           {(["give", "want"] as const).map((side) => {
             const bag = side === "give" ? give : want;
             return (
@@ -162,7 +164,7 @@ export function TradePanel() {
 
         <footer className="trade-composer-footer">
           {!bankOnly ? <Button className="trade-ask" disabled={!asking} onClick={ask}>Ask the table</Button> : null}
-          <Button variant="secondary" className="trade-bank" aria-describedby="trade-bank-quote" disabled={refusal !== null} onClick={bank}>{bankLabel}</Button>
+          <Button variant="secondary" className="trade-bank" aria-describedby="trade-bank-quote" disabled={!!refusal} onClick={bank}>{bankLabel}</Button>
           <p className="sr-only" id="trade-bank-quote" data-testid="trade-hint" aria-live="polite">{bankHint}</p>
         </footer>
       </section>
