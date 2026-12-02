@@ -715,21 +715,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - env:
+      # Status functions are valid only in if:, so the cancelled branch is its own step.
+      - if: cancelled()
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          result='${{ needs.browser-a-suites.result }}'
-          echo "browser-a-suites=$result"
-          if [ "$result" = failure ]; then
-            echo "browser-a suites failed"
-            exit 1
-          fi
-          if [ "$result" = cancelled ] && [ '${{ cancelled() }}' = true ]; then
+          if [ '${{ needs.browser-a-suites.result }}' = cancelled ]; then
             echo "browser-a suites were cancelled. Cancelling this check instead of failing it."
             gh api --method POST -H "Accept: application/vnd.github+json" \
               "/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/force-cancel"
             sleep 90
             echo "force-cancel did not mark this job cancelled"
+            exit 1
+          fi
+      - if: always()
+        run: |
+          result='${{ needs.browser-a-suites.result }}'
+          echo "browser-a-suites=$result"
+          if [ "$result" = failure ]; then
+            echo "browser-a suites failed"
             exit 1
           fi
           test "$result" = success
@@ -1065,10 +1069,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - env:
+      # Status functions are valid only in if:, so the cancelled branch is its own step.
+      # It force-cancels only when no needed job failed; otherwise the next step fails the check.
+      - if: cancelled()
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo 'dependencies=${{ needs.dependencies.result }} build=${{ needs.build.result }} server=${{ needs.server.result }} browser-a=${{ needs.browser-a.result }} browser-b=${{ needs.browser-b.result }}'
           failed=0
           cancelled=0
           consider() {
@@ -1084,16 +1090,32 @@ jobs:
             consider '${{ needs.browser-a.result }}'
             consider '${{ needs.browser-b.result }}'
           fi
-          if [ "$failed" = 1 ]; then
-            echo "A needed job failed."
-            exit 1
-          fi
-          if [ "$cancelled" = 1 ] && [ '${{ cancelled() }}' = true ]; then
+          if [ "$failed" = 0 ] && [ "$cancelled" = 1 ]; then
             echo "A needed job was cancelled. Cancelling this check instead of failing it."
             gh api --method POST -H "Accept: application/vnd.github+json" \
               "/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/force-cancel"
             sleep 90
             echo "force-cancel did not mark this job cancelled"
+            exit 1
+          fi
+      - if: always()
+        run: |
+          echo 'dependencies=${{ needs.dependencies.result }} build=${{ needs.build.result }} server=${{ needs.server.result }} browser-a=${{ needs.browser-a.result }} browser-b=${{ needs.browser-b.result }}'
+          failed=0
+          consider() {
+            case "$1" in
+              failure) failed=1 ;;
+            esac
+          }
+          consider '${{ needs.dependencies.result }}'
+          consider '${{ needs.build.result }}'
+          consider '${{ needs.server.result }}'
+          if [ '${{ github.event_name }}' = 'pull_request' ]; then
+            consider '${{ needs.browser-a.result }}'
+            consider '${{ needs.browser-b.result }}'
+          fi
+          if [ "$failed" = 1 ]; then
+            echo "A needed job failed."
             exit 1
           fi
           test '${{ needs.dependencies.result }}' = success
