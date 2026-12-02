@@ -531,6 +531,41 @@ function orderOk(g) {
   if (restTies === 0) fail("no tie among the rest in 400 rematch roll-offs");
   ok("in a rematch at the same table, the last game's winner places first; the others roll off for the remaining order", true);
   console.log(`roll-off: 400 rematch roll-offs (3 and 4 seats), p0 first with no die, ${restTies} with a tie among the rest, rest ordered by the roll-off rule`);
+
+  // Dice 1, 3, 6: seat order is p2, p1, p0, not a rotation of the order they sat down. Setup and every later turn follow it.
+  withDice([1, 3, 6], () => {
+    let g = rollOff(three());
+    const ids = g.players.map((p) => p.id);
+    if (ids.join() !== "p2,p1,p0") fail("forced seat order", { ids, rolls: g.rollOff?.rolls, log: g.log.slice(-3) });
+    const placed = [];
+    while (g.phase === "setupSettle" || g.phase === "setupRoad") {
+      const pid = g.current;
+      if (g.phase === "setupSettle") placed.push(pid);
+      const action = g.phase === "setupSettle"
+        ? { type: "setupSettle", vertexId: legalSettle(g, pid, true)[0] }
+        : { type: "setupRoad", edgeId: legalRoads(g, pid, true)[0] };
+      const r = applyAction(g, pid, action);
+      if (r.error) fail("setup in rolled seat order", r.error);
+      g = r.state;
+    }
+    const turns = [];
+    for (let i = 0; i < ids.length; i++) {
+      turns.push(g.current);
+      g.phase = "main";
+      const r = applyAction(g, g.current, { type: "endTurn" });
+      if (r.error) fail("pass in rolled seat order", r.error);
+      g = r.state;
+    }
+    ok(
+      "that is the seat order for setup and for every turn after",
+      placed.join() === ids.concat([...ids].reverse()).join() &&
+        turns.join() === ids.join() &&
+        g.phase === "roll" &&
+        g.current === ids[0] &&
+        g.turn === 2,
+      { placed, turns, current: g.current, phase: g.phase, turn: g.turn },
+    );
+  });
 }
 
 // Setup
