@@ -776,6 +776,7 @@ async function multiples(page, tag) {
   await more(page, "grain", "give").click();
   await more(page, "grain", "give").click();
   await exactHint("Need 3 wheat for the dock.");
+  assert.equal((await bankFor(page).textContent()).trim(), "Dock needs 3", `${tag}: 6 for 1 names the dock amount`);
   await refused("6 grain for 1 wool");
   console.log(`${tag}: a non-multiple stays refused and changes nothing`);
 }

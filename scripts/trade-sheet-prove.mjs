@@ -534,6 +534,10 @@ async function multiples(page, tag) {
   await more(page, "give", "grain").click();
   await bankIs(page, "Dock needs 3", false, "Need 3 wheat for the dock.", `${tag} 6 grain for 1 wool is not k`);
   await refused("non-multiple-want");
+  for (let i = 0; i < 3; i++) await minus(page, "give", "grain").click();
+  await more(page, "want", "wool").click();
+  await bankIs(page, "Dock needs 6", false, "Need 6 wheat for the dock.", `${tag} 3 grain for 2 wool names rate times the Get total`);
+  await refused("non-multiple-two");
   console.log(`${tag}: a non-multiple stays refused and changes nothing`);
 }
 
