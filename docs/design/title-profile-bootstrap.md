@@ -219,7 +219,7 @@ For option A, chip in `index` (the smaller of the two A forms in files and chunk
 
 | File | Change |
 |---|---|
-| `src/lib/game/store.ts` | Add `profileChip: { displayName: string; color: string; pinMustChange: boolean; offline: boolean } \| null` beside `profile` (`:391`), null at `:665`. Only the title chip reads it. While it is set, the `Me` sent to host or join (`:716`, `:1303`) takes `profileChip.displayName` and `profileChip.color` in place of the typed `name` and `color` (Owner decisions, item 2). A guest still sends the typed name and colour. |
+| `src/lib/game/store.ts` | Add `profileChip: { displayName: string; color: string; pinMustChange: boolean; offline: boolean } \| null` beside `profile` (`:391`), null at `:665`. Only the title chip reads it. While it is set, `connect` builds `selectedMe` (`:1303`) from `profileChip.displayName` and `profileChip.color` in place of the typed `name` and `color` (Owner decisions, item 2). The swap is in `connect` only: `commitName` (`:716`) still stores the typed name, and local practice (`:762`, `:790`) keeps the typed name and colour, since a profile belongs to an online table. `joinTable` (`:1036-1040`) runs its taken-colour test on the colour it will send (the profile colour while signed in), so a taken profile colour goes out as no colour and the host seats the first free one, instead of refusing with "Color taken." (`server/host.mjs:1550-1551`). A guest still sends the typed name and colour. |
 | `src/components/game/ProfileSheet.tsx` | Create the client in one place (`:74`). Subscribe once, in module scope. Copy `displayName`, `color`, `pinMustChange` and `status !== "available"` into `profileChip`. Never copy a credential, login or ID. |
 | `src/components/game/EmberisleApp.tsx` | While `profileChip` is set, render the chip in place of "Your seat" (`:429-446`). The chip opens the sheet like the Profile button (`:443`), with prefetch on pointer and focus. |
 | `scripts/size-prove.mjs` | Only with the size call above: the `index` ceiling and its dated comment. |
@@ -229,7 +229,7 @@ For option A, chip in `index` (the smaller of the two A forms in files and chunk
 
 If #1352 takes the lazy `ProfileChip` form, it also adds `src/components/game/ProfileChip.tsx`, a line in `src/components/game/chunks.ts`, a new ceiling in `scripts/size-prove.mjs` and the chunk in `scripts/fixtures/size/*.json`.
 
-No `server/` file and no `src/lib/net/` file changes. The client already sends `name` and `color` in its host and join frames (`table.ts:171`), and the host seats them as sent (`server/host.mjs:1554`), so item 2 needs only the client change in `store.ts`.
+No `server/` file and no `src/lib/net/` file changes. The client already sends `name` and `color` in its host and join frames (`table.ts:171`), and the host seats them as sent (`server/host.mjs:1554`), so item 2 needs only the client changes in `store.ts` (`connect` and `joinTable`).
 The dropped-socket gap is a separate bug, not #1352.
 
 ## #1352: completion test
@@ -250,7 +250,9 @@ Check every item at 390x844, 844x390, 1280x720 and 1280x500:
 11. A guest's title is unchanged: same controls, same order, same Profile button.
 12. Signed in with a typed seat name and colour that differ from the profile, host a table, and join it from a second page. Both pages show the seat with the profile's display name and colour.
 13. As a guest, host a table. The seat shows the typed name and colour, as today.
-14. Existing assertions and the zero-console-error checks still pass.
+14. Signed in, peek a lobby where another seat already has the profile's colour, then join. The join succeeds with the first free colour, and no "Color taken." error shows.
+15. Signed in, start local practice. Your seat shows the typed name and colour, as today.
+16. Existing assertions and the zero-console-error checks still pass.
 
 Then get the Fable 5.2 look check on the chip states at 440x956 and 956x440, and at the four sizes above.
 
@@ -259,4 +261,4 @@ Then get the Fable 5.2 look check on the chip states at 440x956 and 956x440, and
 Jarrod chose both recommended picks on 2026-12-01 at 15:44 UTC (project card, "Profile spec #1928: how should a fresh load learn your profile?").
 
 1. **Bootstrap: option A.** A fresh title load learns the signed-in profile only when the player presses "Continue with remembered profile", or signs in. A+, B and C are not built.
-2. **Seat name and colour while signed in: (a).** The chip replaces "Your seat", and the seat takes the profile's display name and favourite colour instead of the stored typed name and colour (`store.ts:716` and `:1303`; `server/host.mjs:1554`).
+2. **Seat name and colour while signed in: (a).** The chip replaces "Your seat", and the seat takes the profile's display name and favourite colour instead of the stored typed name and colour (`store.ts:1303`, `connect`; `server/host.mjs:1554`).
