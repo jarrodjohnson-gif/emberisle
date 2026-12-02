@@ -532,11 +532,11 @@ function orderOk(g) {
   ok("in a rematch at the same table, the last game's winner places first; the others roll off for the remaining order", true);
   console.log(`roll-off: 400 rematch roll-offs (3 and 4 seats), p0 first with no die, ${restTies} with a tie among the rest, rest ordered by the roll-off rule`);
 
-  // Dice 1, 6, 3: seat order is p1, p2, p0, not the order they sat down. Setup and every later turn follow it.
-  withDice([1, 6, 3], () => {
+  // Dice 1, 3, 6: seat order is p2, p1, p0, not a rotation of the order they sat down. Setup and every later turn follow it.
+  withDice([1, 3, 6], () => {
     let g = rollOff(three());
     const ids = g.players.map((p) => p.id);
-    if (ids.join() !== "p1,p2,p0") fail("forced seat order", { ids, rolls: g.rollOff?.rolls, log: g.log.slice(-3) });
+    if (ids.join() !== "p2,p1,p0") fail("forced seat order", { ids, rolls: g.rollOff?.rolls, log: g.log.slice(-3) });
     const placed = [];
     while (g.phase === "setupSettle" || g.phase === "setupRoad") {
       const pid = g.current;
