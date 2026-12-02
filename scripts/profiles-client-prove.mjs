@@ -138,6 +138,9 @@ try {
     };
   });
   assert.deepEqual(await page.evaluate(() => window.snapshotLeaks(window.client.getSnapshot(), "4821")), [], "snapshot holds no credential key and no PIN value");
+  assert.deepEqual(await page.evaluate(() => { const real = Date.now; Date.now = () => 1796225482100; try { window.client.code(null, Date.now()); } finally { Date.now = real; } return window.snapshotLeaks(window.client.getSnapshot(), "4821"); }), [], "a setAt timestamp containing the PIN is not a leak");
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks({ ...window.client.getSnapshot(), pinCopy: "x4821x" }, "4821")), ["value pinCopy"], "a copied PIN is still caught");
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks({ nested: { Credential: 1 } }, "4821")), ["key Credential"], "a nested credential key is still caught");
   assert.equal(await page.evaluate(() => localStorage.getItem("emberisle-seat")), "seat-recovery-sentinel");
   ok("create persists only the selected host credential and keeps private fields out of snapshots and saved seats");
 
