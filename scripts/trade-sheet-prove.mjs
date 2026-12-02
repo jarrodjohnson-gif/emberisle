@@ -526,6 +526,13 @@ async function multiples(page, tag) {
   console.log(`${tag}: mixed give stays refused and changes nothing`);
 
   await prepare();
+  await pile({ grain: 6 }, { wool: 1 });
+  await more(page, "want", "grain").click({ force: true });
+  assert.equal(await bankFor(page).isDisabled(), true, `${tag}: 6 grain for 1 wool and 1 grain is refused`);
+  await refused("same-kind");
+  console.log(`${tag}: the Give kind in the Get stays refused and changes nothing`);
+
+  await prepare();
   await pile({ grain: 5 }, { wool: 1 });
   await bankIs(page, "Dock needs 3", false, "Need 3 wheat for the dock.", `${tag} 5 grain is not a multiple of 3`);
   await refused("non-multiple");
