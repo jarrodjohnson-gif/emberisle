@@ -326,30 +326,24 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
   useEffect(() => {
     if (!open) return;
-    const closeToToggle = () => {
-      setOpen(false);
-      toggleRef.current?.focus();
-    };
+    const back = () => toggleRef.current?.focus();
     // The press moves focus after pointerdown (on touch, at its click), so focus goes back once that press clicks,
     // and only if it left focus nowhere. A press that starts a pan has no click, and the next press drops the wait.
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node | null;
       if (root.current?.contains(t)) return;
       setOpen(false);
-      const wait = new AbortController();
-      const back = () => {
-        wait.abort();
-        if (document.activeElement === document.body) toggleRef.current?.focus();
-      };
-      window.addEventListener("click", back, { capture: true, signal: wait.signal });
-      window.addEventListener("pointerdown", () => wait.abort(), { capture: true, signal: wait.signal });
+      let live = true;
+      window.addEventListener("pointerdown", () => (live = false), { capture: true, once: true });
+      window.addEventListener("click", () => live && document.activeElement === document.body && back(), { capture: true, once: true });
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-chat-panel]")) return;
       e.stopPropagation();
-      closeToToggle();
+      setOpen(false);
+      back();
     };
     document.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey, true);
@@ -398,9 +392,11 @@ function MuteMenu({ above = false }: { above?: boolean }) {
                 aria-label={`Mute player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
-                className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900 aria-pressed:bg-[var(--ink)] aria-pressed:text-[var(--paper)]"
+                className="flex h-11 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900 aria-pressed:font-semibold aria-pressed:text-fg"
               >
                 {`Mute ${seat.name}`}
+                {/* The name stays fixed (#520), so a muted seat shows the Sound sheet's crossed speaker; chat controls stay glass. */}
+                {isMuted ? <VolumeX className="size-4" /> : null}
               </button>
             );
           })}
