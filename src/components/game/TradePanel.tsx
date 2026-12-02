@@ -91,7 +91,7 @@ export function TradePanel() {
   const where = rate === 4 ? "Bank" : "Dock";
   const low = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
   const n = wanting.reduce((s, r) => s + want[r], 0);
-  const fit = g && give[g] === rate * n && wanting.every((r) => state.bank[r] >= want[r]);
+  const fit = g && !want[g] && give[g] === rate * n && wanting.every((r) => state.bank[r] >= want[r]);
   const refusal = fit ? null
     : !g || !w ? ["One kind each", "Pick one kind to give and one to get."]
     : me.resources[g] < rate ? [`${where} needs ${rate}`, `Need ${rate} ${low(g)} for the ${where.toLowerCase()}.`]
