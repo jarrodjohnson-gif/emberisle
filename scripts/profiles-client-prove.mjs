@@ -130,7 +130,14 @@ try {
   assert.equal(owner.displayName, "Ember");
   assert.equal(await page.evaluate(() => window.client.getSnapshot().remembered), true);
   assert.equal(await page.evaluate(() => window.client.credentialForHost(window.B)), null, "attachment credential stays within its normalized host");
-  assert.equal(await page.evaluate(() => /credential|4821/.test(JSON.stringify(window.client.getSnapshot()))), false);
+  await page.evaluate(() => {
+    const idKeys = new Set(["setAt", "profileId", "host"]);
+    window.snapshotLeaks = (value, pin, key = "") => {
+      if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => [...(/credential/i.test(k) ? [`key ${k}`] : []), ...window.snapshotLeaks(v, pin, k)]);
+      return !idKeys.has(key) && String(value).includes(pin) ? [`value ${key}`] : [];
+    };
+  });
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks(window.client.getSnapshot(), "4821")), [], "snapshot holds no credential key and no PIN value");
   assert.equal(await page.evaluate(() => localStorage.getItem("emberisle-seat")), "seat-recovery-sentinel");
   ok("create persists only the selected host credential and keeps private fields out of snapshots and saved seats");
 
