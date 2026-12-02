@@ -291,6 +291,10 @@ async function full(view) {
         Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
         document.dispatchEvent(new Event("visibilitychange"));
         const v = window.__botQueue.view();
+        // The faked hide leaves the page running, and a reset restarts the queue's epoch, so a bot's next move would put up a
+        // new line before the count below. Hold the centre (as a roll does) until it is read; the queue's state above was read
+        // before this, in the hide's own task.
+        window.__botQueue.block(true);
         return { before, shown: v.shown, waiting: v.waiting.length };
       });
     }
@@ -300,6 +304,7 @@ async function full(view) {
     await page.waitForFunction(() => !document.querySelector('[data-testid="bot-moment"]'), null, { timeout: 1000 }).catch(() => {});
     check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
     await page.evaluate(() => {
+      window.__botQueue.block(false);
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
       document.dispatchEvent(new Event("visibilitychange"));
     });
