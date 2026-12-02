@@ -10,6 +10,8 @@ const DockInspection = chunk(() => import("@/components/scene/DockInspection")).
 
 // One dealt island for the life of the page, shown behind the title and the lobby. It is never in the store.
 let demo: GameState | null = null;
+// Shared across mounts. A useRef would reset on the new instance, so the old clear could not see it.
+let boardEpoch = 0;
 
 export default function IslandCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -42,6 +44,12 @@ export default function IslandCanvas() {
       gaveUp();
       return;
     }
+    const epoch = ++boardEpoch;
+    // The clear is a microtask, so a remount's effect can take the next epoch first. A stale clear must not wipe that load.
+    const publishFail = (error: string | null) => {
+      if (epoch !== boardEpoch) return;
+      if (error || useGame.getState().boardFail) useGame.setState({ boardFail: error ? { text: error, retry: () => renderer.retryLandLook() } : null });
+    };
     renderer.onDocks = setDocks;
     renderer.onDock = (id) => {
       const s = useGame.getState();
@@ -54,9 +62,7 @@ export default function IslandCanvas() {
     renderer.onWater = (water) => queueMicrotask(() => useGame.setState({ water }));
     renderer.onView = (playView) => queueMicrotask(() => useGame.setState({ playView }));
     // Only a change of the failure reaches the store; a land report with none leaves the store, and so the sync, alone.
-    renderer.onLand = ({ error }) => queueMicrotask(() => {
-      if (error || useGame.getState().boardFail) useGame.setState({ boardFail: error ? { text: error, retry: () => renderer.retryLandLook() } : null });
-    });
+    renderer.onLand = ({ error }) => queueMicrotask(() => publishFail(error));
     let look: "jelly" | "classic" = "jelly";
     let action = "";
     let chrome = "";
@@ -126,6 +132,7 @@ export default function IslandCanvas() {
     return () => {
       unsub();
       if (!failed) renderer.dispose();
+      queueMicrotask(() => publishFail(null));
     };
   }, []);
 
