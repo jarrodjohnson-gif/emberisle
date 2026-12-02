@@ -409,8 +409,24 @@ async function reduced() {
   const { ctx, page, tag } = await open({ width: 1280, height: 720 }, { reduced: true });
   try {
     await page.waitForSelector(BOT, { timeout: STEP_MS * 2 }).catch(() => playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]')));
-    await page.waitForTimeout(80);
-    const look = await page.$eval(BOT, (e) => ({ anims: e.getAnimations().length, o: getComputedStyle(e).opacity, tf: getComputedStyle(e).transform }));
+    // A line lasts 1250 ms, and a busy thread can run past that between two Playwright calls: a computed style read off a line
+    // that has gone is empty. So the line is found, held 80 ms and read in one page task, and only while it is still mounted;
+    // if it went first, play on to the next line and read that.
+    let look = null;
+    for (let i = 0; i < 5 && !look; i++) {
+      if (i) await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
+      look = await page.evaluate(async () => {
+        let e;
+        const until = performance.now() + 3000;
+        while (!(e = document.querySelector('[data-testid="bot-moment"]'))) {
+          if (performance.now() > until) return null;
+          await new Promise(requestAnimationFrame);
+        }
+        await new Promise((r) => setTimeout(r, 80));
+        if (!e.isConnected) return null;
+        return { anims: e.getAnimations().length, o: getComputedStyle(e).opacity, tf: getComputedStyle(e).transform };
+      });
+    }
     check(look.anims === 0 && look.o === "1" && look.tf === "none", `${tag}: reduced motion shows the line steady, no fade`, look);
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId);
     timing(tag, await page.evaluate(() => ({ ...window.__bm, lines: window.__bm.lines.map(({ focus, ...l }) => l) })));
