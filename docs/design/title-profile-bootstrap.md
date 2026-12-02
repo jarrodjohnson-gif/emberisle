@@ -13,7 +13,7 @@ It settles six things for #1352, the signed-in profile chip on the title:
 5. bundle cost, measured;
 6. #1352's files and completion test.
 
-Open questions for Jarrod are in [Open questions](#open-questions-for-jarrod).
+Jarrod's answers are in [Owner decisions](#owner-decisions).
 
 ## Sources
 
@@ -252,12 +252,9 @@ Check every item at 390x844, 844x390, 1280x720 and 1280x500:
 
 Then get the Fable 5.2 look check on the chip states at 440x956 and 956x440, and at the four sizes above.
 
-## Open questions for Jarrod
+## Owner decisions
 
-1. **Bootstrap.** May a fresh title load learn the profile only at the player's press (option A)?
-   The other options are a remembered hint (A+), resume on load (B), or a saved name on the device (C).
-   Recommendation: A. A+ changes the guest title, B reverses your `q766-profile-sheet` answer, and C stores player data on the device.
-2. **Seat name and colour while signed in.** The chip replaces "Your seat", so its name field and colours hide.
-   The seat still takes the stored typed name and colour (`store.ts:1303`; `server/host.mjs:1554`).
-   Options: (a) the seat takes the profile's display name and favourite colour; (b) the seat keeps the typed name and colour; (c) keep "Your seat" open beside the chip.
-   Recommendation: (a). The chip shows one name, so the seat should use it.
+Jarrod chose both recommended picks on 2026-12-01 at 15:44 UTC (project card, "Profile spec #1928: how should a fresh load learn your profile?").
+
+1. **Bootstrap: option A.** A fresh title load learns the signed-in profile only when the player presses "Continue with remembered profile", or signs in. A+, B and C are not built.
+2. **Seat name and colour while signed in: (a).** The chip replaces "Your seat", and the seat takes the profile's display name and favourite colour instead of the stored typed name and colour (`store.ts:1303`; `server/host.mjs:1554`).
