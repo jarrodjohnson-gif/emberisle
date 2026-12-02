@@ -250,23 +250,29 @@ async function full(view) {
     await resume(page);
     // The gain signal: this seat's hand count rising (what lights a card's +N in Hand.tsx) takes the centre for the cue's
     // 3000 ms. One Wood is put in the person's hand while a line is up; the line ends at once and waiting lines hold.
-    await place(page);
-    const gain = await page.evaluate(async () => {
-      const g = window.__emberisle;
-      const st = structuredClone(g.getState().state);
-      st.players.find((p) => p.id === g.getState().localId).resources.timber += 1;
-      const was = window.__botQueue.view().shown?.line.id;
-      const at = performance.now();
-      g.setState({ state: st });
-      await new Promise(requestAnimationFrame);
-      const gone = !document.querySelector('[data-testid="bot-moment"]') && window.__botQueue.view().shown === null;
-      let back = null;
-      while (performance.now() - at < 6000 && back === null) {
-        await new Promise((r) => setTimeout(r, 50));
-        if (window.__botQueue.view().shown) back = Math.round(performance.now() - at);
-      }
-      return { was, gone, back, waiting: window.__botQueue.view().waiting.length };
-    });
+    // The gain is put in the same page task that sees the line up: a busy thread can run past the line's 1250 ms between two
+    // Playwright calls, and a gain on a bare centre proves nothing. If the line went first, play on to the next one.
+    let gain = null;
+    for (let i = 0; i < 5 && !gain; i++) {
+      await place(page);
+      gain = await page.evaluate(async () => {
+        const g = window.__emberisle;
+        if (!window.__botQueue.view().shown) return null;
+        const st = structuredClone(g.getState().state);
+        st.players.find((p) => p.id === g.getState().localId).resources.timber += 1;
+        const was = window.__botQueue.view().shown?.line.id;
+        const at = performance.now();
+        g.setState({ state: st });
+        await new Promise(requestAnimationFrame);
+        const gone = !document.querySelector('[data-testid="bot-moment"]') && window.__botQueue.view().shown === null;
+        let back = null;
+        while (performance.now() - at < 6000 && back === null) {
+          await new Promise((r) => setTimeout(r, 50));
+          if (window.__botQueue.view().shown) back = Math.round(performance.now() - at);
+        }
+        return { was, gone, back, waiting: window.__botQueue.view().waiting.length };
+      });
+    }
     check(gain.was && gain.gone, `${tag}: a gain on the person's hand ends the line on screen at once`, gain);
     check(gain.back === null || gain.back >= 3000 - 50, `${tag}: no line shows again until the 3000 ms gain cue is over`, gain);
 
@@ -296,8 +302,21 @@ async function full(view) {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     // Play on (the person's turn may be next) until the next bot line is up.
-    await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
-    const after = await (await page.waitForFunction(() => document.querySelector('[data-testid="bot-moment"]')?.dataset.line, null, { timeout: STEP_MS })).jsonValue();
+    // The line playUntil saw can be gone by the next call on a busy thread, and nobody plays the person's turn meanwhile: read
+    // it in the same page task, and play on to the next line if it went.
+    let after = null;
+    for (let i = 0; i < 5 && !after; i++) {
+      await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
+      after = await page.evaluate(async () => {
+        const until = performance.now() + 3000;
+        let el;
+        while (!(el = document.querySelector('[data-testid="bot-moment"]'))) {
+          if (performance.now() > until) return null;
+          await new Promise(requestAnimationFrame);
+        }
+        return el.dataset.line;
+      });
+    }
     check(Number(after.split("-")[0]) > Number(before.split("-")[0]), `${tag}: after the hide the next line is a new epoch`, [before, after]);
   } catch (e) {
     console.error(`${tag}:`, e);
