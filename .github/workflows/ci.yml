@@ -340,7 +340,7 @@ jobs:
       # #1862: dice-prove samples for about two minutes. It used to run beside the timing-sensitive
       # socket proofs (the side host lane and npm test) and made them late. It runs alone, first.
       - if: needs.changes.outputs.docs_only != 'true'
-        run: npm run dice-prove
+        run: timeout -k 10 300 npm run dice-prove
       # #1673, #1682, #1782: run independent Node and host proofs in two bounded side lanes beside npm test.
       # Each lane uses isolated temp dirs and per-proof time limits so hangs fail loudly and logs always print.
       # #1862: every proof that fails is named at the end. npm test is one script of many files, and a failure used to name none.
@@ -365,7 +365,7 @@ jobs:
               *" && "*) cmd=${rest%% && *}; rest=${rest#* && } ;;
               *) cmd=$rest; rest= ;;
             esac
-            name=$(printf '%s\n' "$cmd" | grep -oE '[A-Za-z0-9._-]+\.mjs' | grep -v '^register\.mjs$' | head -1)
+            name=$(printf '%s\n' "$cmd" | grep -oE '[A-Za-z0-9._-]+\.mjs' | grep -vx 'register\.mjs' | head -1)
             [ -n "$name" ] || name=$cmd
             /bin/bash -c "$cmd" && code=0 || code=$?
             if [ "$code" -ne 0 ]; then
