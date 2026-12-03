@@ -130,7 +130,22 @@ try {
   assert.equal(owner.displayName, "Ember");
   assert.equal(await page.evaluate(() => window.client.getSnapshot().remembered), true);
   assert.equal(await page.evaluate(() => window.client.credentialForHost(window.B)), null, "attachment credential stays within its normalized host");
-  assert.equal(await page.evaluate(() => /credential|4821/.test(JSON.stringify(window.client.getSnapshot()))), false);
+  await page.evaluate(() => {
+    const idKeys = new Set(["setAt", "profileId", "host"]);
+    window.snapshotLeaks = (value, pin, key = "") => {
+      if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => [...(/credential/i.test(k) || k.includes(pin) ? [`key ${k}`] : []), ...window.snapshotLeaks(v, pin, k)]);
+      const text = String(value);
+      return /credential/i.test(text) || text === pin || (!idKeys.has(key) && text.includes(pin)) || (key === "setAt" && value !== null && typeof value !== "number") ? [`value ${key}`] : [];
+    };
+  });
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks(window.client.getSnapshot(), "4821")), [], "snapshot holds no credential key and no PIN value");
+  assert.deepEqual(await page.evaluate(() => { const real = Date.now; Date.now = () => 1796225482100; try { window.client.code(null, Date.now()); } finally { Date.now = real; } return window.snapshotLeaks(window.client.getSnapshot(), "4821"); }), [], "a setAt timestamp containing the PIN is not a leak");
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks({ ...window.client.getSnapshot(), pinCopy: "x4821x" }, "4821")), ["value pinCopy"], "a copied PIN is still caught");
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks({ profile: { note: "a Credential" }, setAt: "credential" }, "4821")), ["value note", "value setAt"], "the word credential in any string value, even under an id key, is caught");
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks({ pins: { "4821": true } }, "4821")), ["key 4821"], "the PIN as a key is caught");
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks({ profile: { profileId: "4821" }, host: "4821" }, "4821")), ["value profileId", "value host"], "a bare PIN under an id key is caught");
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks({ setAt: "1796225482100" }, "4821")), ["value setAt"], "a non-numeric setAt is caught");
+  assert.deepEqual(await page.evaluate(() => window.snapshotLeaks({ nested: { Credential: 1 } }, "4821")), ["key Credential"], "a nested credential key is still caught");
   assert.equal(await page.evaluate(() => localStorage.getItem("emberisle-seat")), "seat-recovery-sentinel");
   ok("create persists only the selected host credential and keeps private fields out of snapshots and saved seats");
 
