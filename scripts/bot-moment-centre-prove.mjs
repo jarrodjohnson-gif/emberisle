@@ -33,8 +33,16 @@ const hook = {
     if (!id.split("?")[0].endsWith("/src/components/game/BotMoment.tsx")) return;
     const anchor = "const queue = useMemo(() => createBotMomentQueue(setView), []);";
     if (source.split(anchor).length !== 2) throw new Error("BotMoment proof anchor changed");
+    // Every line the queue puts up, in order, with the game's seq then: a line that a roll, a turn stamp or a setup prompt takes
+    // before it is ever painted is still one the queue showed, and no painted-frame sample can see it.
+    const logged = `const queue = useMemo(() => createBotMomentQueue((v) => {
+          const id = v.shown?.line.id;
+          const log = (window.__botShown ??= []);
+          if (id && log.at(-1)?.id !== id) log.push({ id, seq: useGame.getState().state?.seq });
+          setView(v);
+        }), []);`;
     return {
-      code: source.replace(anchor, anchor + `
+      code: source.replace(anchor, logged + `
         window.__botQueue = queue;
         useEffect(() => { window.__botMountSeq ??= useGame.getState().state?.seq ?? -1; }, []);`),
       map: null,
@@ -420,7 +428,8 @@ async function late() {
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId);
     await page.waitForFunction(() => window.__botMountSeq !== undefined, null, { timeout: STEP_MS });
     await page.waitForSelector(BOT, { timeout: STEP_MS });
-    const r = await page.evaluate(() => ({ mount: window.__botMountSeq, first: window.__bm.lines[0] && { id: window.__bm.lines[0].id, seq: window.__bm.lines[0].seq } }));
+    // The first line the queue showed, painted or not: a line the setup prompt took before a frame is still the first.
+    const r = await page.evaluate(() => ({ mount: window.__botMountSeq, first: window.__botShown[0] }));
     check(r.mount > 0 && r.first.seq > r.mount, `${tag}: the first line is for a move after the chunk mounted, not a replay`, r);
     check(/^\d+-1$/.test(r.first.id), `${tag}: nothing from before the mount was queued ahead of it`, r.first.id);
   } catch (e) {
