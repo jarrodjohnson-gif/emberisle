@@ -704,6 +704,7 @@ jobs:
           name: client-prove-screenshot-${{ matrix.suite }}
           path: test-results/
           if-no-files-found: ignore
+          retention-days: 3
 
   # The ruleset requires a check named exactly "browser-a"; it passes only when all three suites pass.
   # A draft skips it (grey), like every other job; ready_for_review starts the run that must pass.
@@ -1057,6 +1058,7 @@ jobs:
           name: browser-b-${{ matrix.suite }}-test-results
           path: test-results/
           if-no-files-found: ignore
+          retention-days: 3
 
   # always() so a failed required job fails this check instead of skipping it (a skipped required check passes).
   # #1862: a run cancelled by a push used to fail this check, because a cancelled needed job is not success.
