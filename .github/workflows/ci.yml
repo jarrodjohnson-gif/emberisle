@@ -194,6 +194,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run size-delta-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run island-normal-shader-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run named-tunnel-test
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run tunnel-reconnect-prove
