@@ -39,11 +39,12 @@ const hook = {
           const id = v.shown?.line.id;
           const log = (window.__botShown ??= []);
           if (id && log.at(-1)?.id !== id) log.push({ id, seq: useGame.getState().state?.seq });
-          setView(v);
+          if (window.__botHold !== 2) setView(v);
         }), []);`;
     return {
       code: source.replace(anchor, logged + `
         window.__botQueue = queue;
+        { const add = queue.add; queue.add = (m) => { if (!window.__botHold) add(m); }; }
         useEffect(() => { window.__botMountSeq ??= useGame.getState().state?.seq ?? -1; }, []);`),
       map: null,
     };
@@ -296,23 +297,28 @@ async function full(view) {
           await new Promise(requestAnimationFrame);
         }
         const before = el.dataset.line;
+        // The faked hide leaves the page running, and a reset restarts the queue's epoch, so a bot's next move would put up a
+        // new line before the count below. From the hide to the count (see the hook) the hold is 1 while the hide's own reset
+        // emits, which is the one emit React sees, then 2: moments are dropped and no other emit reaches React. So only the
+        // hide's reset can take the old line off the page, and nothing is blocked.
+        window.__botHold = 1;
         Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
         document.dispatchEvent(new Event("visibilitychange"));
         const v = window.__botQueue.view();
-        // The faked hide leaves the page running, and a reset restarts the queue's epoch, so a bot's next move would put up a
-        // new line before the count below. Hold the centre (as a roll does) until it is read; the queue's state above was read
-        // before this, in the hide's own task.
-        window.__botQueue.block(true);
+        window.__botHold = 2;
         return { before, shown: v.shown, waiting: v.waiting.length };
       });
     }
     const before = hidden.before;
     // The queue clears in the hide's own task. React commits the line's removal in its next render task, which a busy thread can
     // run after one frame, so wait for that commit (1 s at most) before the count below is read.
-    await page.waitForFunction(() => !document.querySelector('[data-testid="bot-moment"]'), null, { timeout: 1000 }).catch(() => {});
-    check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
+    try {
+      await page.waitForFunction(() => !document.querySelector('[data-testid="bot-moment"]'), null, { timeout: 1000 }).catch(() => {});
+      check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
+    } finally {
+      await page.evaluate(() => { window.__botHold = 0; });
+    }
     await page.evaluate(() => {
-      window.__botQueue.block(false);
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
       document.dispatchEvent(new Event("visibilitychange"));
     });
