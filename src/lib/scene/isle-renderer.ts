@@ -555,6 +555,16 @@ export class IsleRenderer {
     this.wake();
   }
 
+  // #2030: the seat strip and the menu sit over the column (Hud.tsx), so the island's side has no header above it.
+  private headOver = false;
+  setHeadOverColumn(v: boolean) {
+    if (v === this.headOver) return;
+    this.headOver = v;
+    this.refitDue = true;
+    this.resize();
+    this.wake();
+  }
+
   // The player's view in play, from the table menu: the tilted diorama (the default) or the overhead board.
   setPlayView(v: PlayView | null) {
     this.viewChoice = v;
@@ -603,7 +613,7 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right");
+    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver);
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.
