@@ -229,18 +229,20 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
   return page;
 }
 
-// One 16 ms virtual frame. The renderer skips a moving frame while its last one is still on the GPU (gpuBehind), and a
-// fence only signals as real time passes between tasks. On a fast runner hundreds of virtual frames went by in a fraction
-// of a real second, every draw was skipped and no good was ever drawn (CI, a0f8af2a). So each virtual frame first waits, in
-// real time, for the previous frame's fence: every frame the clock offers is drawn, on any GPU.
+// One 16 ms virtual frame. The renderer skips a moving frame while its last one is still on the GPU (gpuBehind). On CI's
+// software GL a flushed frame need not finish while the page sits idle on a held clock: a0f8af2a drew no goods, and
+// 0c2129cc's wait on the bare fence status never ended once reduced motion stopped the drawing. This is wayfarer-prove's
+// pattern for virtual frames: force the GPU work to finish (gl.finish), then ask the renderer's own fence check, yielding
+// real time between asks, so the next virtual frame always draws after real GPU completion.
 const GPU_WAIT_MS = 5_000;
 async function frame(page) {
   const until = Date.now() + GPU_WAIT_MS;
   while (!(await page.evaluate(() => {
     const isle = window.__isle;
-    if (!isle?.fence) return true;
-    const gl = isle.renderer.getContext();
-    return gl.isContextLost() || gl.getSyncParameter(isle.fence, gl.SYNC_STATUS) === gl.SIGNALED;
+    const gl = isle?.renderer.getContext();
+    if (!isle?.fence || gl.isContextLost()) return true;
+    gl.finish();
+    return !isle.gpuBehind();
   }))) {
     if (Date.now() > until) throw new Error(`the GPU did not finish a frame in ${GPU_WAIT_MS} ms`);
     await new Promise((done) => setTimeout(done, 4));
