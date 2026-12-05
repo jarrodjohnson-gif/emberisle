@@ -147,6 +147,37 @@ try {
     }
     console.log(`ok   ${w}x${h} controls on the right: hole mirrored, column at the right edge`);
   }
+  // #2030 (owner card 2026-12-03, "A sideways only"): on the opened iPhone Duo sideways (890x626) the seat strip and the
+  // menu sit in one row over the column, inside its width, so the declared hole starts 12 px from the top on the island's
+  // side and the live hole stays inside it. A sideways phone (844x390) and the folded Duo sideways (678x466, under
+  // TALL_COLUMN) keep the full-width strip and the 68 px top. Both sides of the Side choice.
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+  for (const side of ["right", "left"]) {
+    await page.evaluate((s) => window.__emberisle.getState().setControlsSide(s), side);
+    for (const { w, h, tall } of [{ w: 890, h: 626, tall: true }, { w: 844, h: 390, tall: false }, { w: 678, h: 466, tall: false }]) {
+      await page.setViewportSize({ width: w, height: h });
+      await frames(page, 6);
+      await page.waitForTimeout(150);
+      const m = await page.evaluate(() => {
+        const box = (el) => el && (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(el.getBoundingClientRect());
+        return { head: box(document.querySelector("[data-head=column]")), strip: box(document.querySelector("[data-testid=seat-strip]")), stack: box(document.querySelector("[data-hud-stack]")), hole: window.__isle.insets(), live: window.__isle.liveInsets() };
+      });
+      const tag = `${w}x${h} ${side}`;
+      checked++;
+      if (tall) {
+        if (!m.head) failures.push(`${tag}: the header row is not over the column`);
+        else if (m.head.left < m.stack.left - 0.5 || m.head.right > m.stack.right + 0.5) failures.push(`${tag}: header row ${JSON.stringify(m.head)} outside the column ${JSON.stringify(m.stack)}`);
+        if (m.strip.left < m.stack.left - 0.5 || m.strip.right > m.stack.right + 0.5) failures.push(`${tag}: seat strip ${JSON.stringify(m.strip)} outside the column`);
+        if (m.hole.top !== 12) failures.push(`${tag}: declared hole top ${m.hole.top}, want 12`);
+      } else {
+        if (m.head) failures.push(`${tag}: the header row moved over the column on a short screen`);
+        if (m.hole.top < 68) failures.push(`${tag}: declared hole top ${m.hole.top}, want 68 or more`);
+      }
+      const over = ["top", "right", "bottom", "left"].filter((k) => m.live[k] > m.hole[k] + 0.5);
+      if (over.length) failures.push(`${tag} head: live ${JSON.stringify(m.live)} over declared ${JSON.stringify(m.hole)} on ${over.join(", ")}`);
+      console.log(`ok   ${tag}: header ${tall ? "over the column, hole top 12" : "across the top, hole top " + m.hole.top}`);
+    }
+  }
   await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
   if (!safeTopGrew) throw new Error("safe-area override top did not take effect");

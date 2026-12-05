@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
@@ -22,6 +22,7 @@ import { useDiscardPicked } from "@/lib/game/discard-pick";
 import { useGame } from "@/lib/game/store";
 import { LazyBoundary, preloadOnIdle } from "@/lib/lazy";
 import { useViewport } from "@/lib/viewport";
+import { TALL_COLUMN } from "@/lib/tall-column";
 import { useMoreBelow } from "@/lib/scroll-fade";
 import { cn } from "@/lib/utils";
 
@@ -184,6 +185,7 @@ export function Hud() {
   useEscapeDisarm();
   useMenuCancel();
   const [stackRef, moreBelow] = useMoreBelow();
+  const [headRow, headOver] = useHeadOverColumn(column, state?.players.length ?? 0);
   const [lossesRetry, setLossesRetry] = useState(0);
   useEffect(() => {
     const cancelSheets = preloadOnIdle(() => (void buildList.prefetch(), void playerMenu.prefetch(), sheets.prefetch()));
@@ -402,7 +404,7 @@ export function Hud() {
           sits in this row too, left of the menu, so it never moves with the turn and never reaches the board. A watcher's badge stays out here,
           a chip and not a button, so a watcher always sees why it has no controls (docs/design/spectator.md). */}
       <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[#table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
-        <div className="pointer-events-auto flex items-center justify-end gap-1">
+        <div ref={headRow} className={cn("pointer-events-auto flex items-center justify-end gap-1", headOver && cn("w-[260px] max-w-[42vw]", right && "ml-auto"))} data-head={headOver ? "column" : undefined}>
           {phone ? <SeatStrip actor={actor} className="min-w-0 max-w-[48rem] flex-1" /> : <div className="mr-auto shrink-0" />}
           {phone ? null : <div ref={setTimerHeader} className="mx-2 min-w-0 flex-1 empty:hidden" />}
           {spectator && !(phone && portrait) ? (
@@ -663,3 +665,27 @@ export function Hud() {
   );
 }
 
+// #2030 (owner card 2026-12-03, "A sideways only"): on a sideways phone tall enough that the island is height-bound (the
+// iPhone Duo opened, 890x626), the seat strip and the header's buttons sit in one row over the column, as wide as it, so
+// the island's side has no header and the island takes the full height (mobile-fit.ts, playHole). Only when the row fits
+// with every seat at its 44 px target: four seats and the menu do, four seats online with the chat button do not, and
+// then the strip runs across the top as before. Measured on each render and resize; the renderer reads the store flag.
+function useHeadOverColumn(column: boolean, seats: number) {
+  const row = useRef<HTMLDivElement>(null);
+  const over = useGame((s) => s.headOverColumn);
+  const setOver = useGame((s) => s.setHeadOverColumn);
+  const fit = useCallback(() => {
+    const el = row.current;
+    let need = seats * 48 - 4;
+    // The strip comes first in the row; the rest (the menu, chat, a watching badge) keep their own widths.
+    if (el) for (const kid of Array.from(el.children).slice(1) as HTMLElement[]) need += kid.offsetWidth && kid.offsetWidth + 4;
+    setOver(column && seats > 0 && innerHeight >= TALL_COLUMN && need <= Math.min(260, innerWidth * 0.42));
+  }, [column, seats, setOver]);
+  useLayoutEffect(fit);
+  useEffect(() => {
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [fit]);
+  useEffect(() => () => setOver(false), [setOver]);
+  return [row, over] as const;
+}
