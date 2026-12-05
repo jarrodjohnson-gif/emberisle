@@ -803,6 +803,8 @@ jobs:
         run: npm run hand-cards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run hand-offer-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run build-cost-preview-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run served-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'

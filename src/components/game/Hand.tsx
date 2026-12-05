@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RESOURCE_ICON } from "@/components/game/ResourceSymbols";
-import { RESOURCES, RESOURCE_LABEL, type Phase, type PlayerState, type Resource } from "@/lib/game/types";
+import { COST, RESOURCES, RESOURCE_LABEL, type Phase, type PlayerState, type Resource } from "@/lib/game/types";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/lib/game/store";
 import { chunk, LazyBoundary } from "@/lib/lazy";
@@ -99,7 +99,13 @@ function useResourceFlashes(me: PlayerState) {
 function useOfferDeltas(me: PlayerState) {
   const offer = useGame((s) => s.offer);
   const answered = useGame((s) => s.declined.includes(me.id));
+  const mode = useGame((s) => s.buildMode);
+  const turn = useGame((s) => s.state?.current === me.id);
   const deltas: Partial<Record<Resource, number>> = {};
+  // No offer open: an armed Path, Outpost or Upgrade shows what it takes the same way (#2035); a free path or a knight takes nothing.
+  if (!offer && turn && (mode === "path" || mode === "outpost" || mode === "stronghold")) {
+    for (const r of RESOURCES) if (COST[mode][r]) deltas[r] = -COST[mode][r]!;
+  }
   if (!offer || answered) return deltas;
   const [gives, gets] = offer.from === me.id ? [offer.give, offer.want] : [offer.want, offer.give];
   for (const r of RESOURCES) {
