@@ -472,7 +472,7 @@ function workflowRules(text) {
   // 9: reset drops all four head-bound labels, with its own narrow token.
   assert.match(reset, /for label in owner-merge merge-by-chat owner-ok signal:green; do/);
   assert.match(text, /^permissions: \{\}$/m, "no permissions at the workflow level");
-  assert.match(reset, /^ {4}permissions:\n {6}issues: write\n {4}steps:/m, "reset may only change labels");
+  assert.match(reset, /^ {4}permissions:\n {6}issues: write\n {6}pull-requests: write\n {4}steps:/m, "reset may only change labels (pull-requests: write lets it read and remove PR labels)");
   assert.match(merge, /^ {4}permissions:\n {6}contents: write\n {6}pull-requests: write\n {6}issues: write\n {6}checks: read\n(?: {6}#.*\n)* {6}actions: write\n {4}runs-on:/m);
   // 10: merge-by-chat only for the workflow-permission refusal, at the head that was checked, with a marker.
   const at = (needle) => merge.indexOf(needle);
