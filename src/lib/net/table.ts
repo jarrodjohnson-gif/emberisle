@@ -265,17 +265,7 @@ export function toIntent(action: Action): Record<string, unknown> | null {
   }
 }
 
-// ?host=wss://play.example.com wins (the browser's host.txt). In `npm run dev` the page is on Vite (8080)
-// and the host on 8787. A built page was served by the host itself, so it dials the address it came from.
-export function hostUrl(
-  loc: { protocol: string; hostname: string; host: string; search: string },
-  dev: boolean = import.meta.env?.DEV ?? false,
-): string {
-  return (
-    new URLSearchParams(loc.search).get("host") ||
-    `ws${loc.protocol === "https:" ? "s" : ""}://${dev ? `${loc.hostname}:8787` : loc.host}`
-  );
-}
+export { hostUrl } from "./host-url";
 
 // Waits between reconnect attempts: 1, 2, 4, 8 s, then every 15 s, for as long as the host holds the seat (docs/research/rejoin.md).
 // What a host that says nothing about its hold is assumed to do: its own `HOLD_MS` and `LOBBY_HOLD_MS` defaults.
