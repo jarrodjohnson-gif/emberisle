@@ -21,6 +21,9 @@
 // below" cue meets the row, and the open fortune tray covers the row inside the safe area.
 // The chat dock and sheet are Chat.tsx: their controls are measured and listed, and fail the run unless CHAT_PENDING is true
 // (#475 left it true; #477 moved the chat buttons into the top row, so they pass; #899 left Open chat as the one button).
+// #2052: with --right (npm run hud-safe-area-right-prove) the same practice and online sweeps run with the control column on the
+// right (Side set to Right, #2017), on the sideways phones only; tags end in R, and the trade sheet is expected at the mirrored
+// shift of styles.css (`:root[data-controls="right"]`).
 // Run: npm run hud-safe-area-prove. Port from VITE_PORT, default 8475. Screenshots to test-results/hud-safe-*.png.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -33,6 +36,7 @@ import { createServer } from "vite";
 const CHAT_PENDING = false;
 // Software GL under a loaded CI runner can take seconds a frame; every wait gets this long.
 const STEP_MS = 120_000;
+const RIGHT = process.argv.includes("--right");
 const PORT = Number(process.env.VITE_PORT) || 8475;
 const PHONES = [
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
@@ -51,6 +55,7 @@ const PHONES = [
   { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
 ];
+const SPECS = RIGHT ? PHONES.filter((p) => p.width > p.height) : PHONES;
 mkdirSync("test-results", { recursive: true });
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
@@ -87,12 +92,14 @@ async function phone({ width, height, insets }) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   page.setDefaultTimeout(STEP_MS);
-  const tag = `${width}x${height}`;
+  const tag = `${width}x${height}${RIGHT ? "R" : ""}`;
+  if (RIGHT) await ctx.addInitScript(() => localStorage.setItem("emberisle-controls-side", "right"));
   page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
   await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   await page.goto(URL_);
   await page.waitForFunction(() => window.__emberisle);
+  if (RIGHT) await page.waitForFunction(() => document.documentElement.dataset.controls === "right");
   return { ctx, page, tag, insets };
 }
 
@@ -232,7 +239,11 @@ async function centred(p, moment, sel) {
     const r = document.querySelector(sel).getBoundingClientRect();
     return { mid: (r.left + r.right) / 2, width: r.width, w: innerWidth, h: innerHeight };
   }, sel);
-  const want = m.w > m.h && m.h > 440 ? Math.max(m.w / 2, Math.min(m.w / 2 + 136 + (insets.left - insets.right) / 2, m.w - m.width / 2 - 12 - insets.right)) : m.w / 2;
+  // Right column: the sheet shifts left by up to 136 px (plus half the inset difference), as far as keeps it 12 px past the left inset.
+  const shift = RIGHT ? Math.min(0, Math.max(-136 + (insets.left - insets.right) / 2, m.width / 2 - m.w / 2 + 12 + insets.left)) : null;
+  const want = m.w > m.h && m.h > 440
+    ? RIGHT ? m.w / 2 + shift : Math.max(m.w / 2, Math.min(m.w / 2 + 136 + (insets.left - insets.right) / 2, m.w - m.width / 2 - 12 - insets.right))
+    : m.w / 2;
   check(`${tag} ${moment}: the sheet centres on the island's hole as far as the screen allows`, Math.abs(m.mid - want) <= 1, { mid: Math.round(m.mid), want: Math.round(want) });
 }
 
@@ -469,7 +480,7 @@ async function practice(spec) {
   // #2018 (owner card 2026-12-01, A with bots): over a sideways column with room for it (at least 140 px, the iPhone Duo's inner
   // screen) the log card sits 8 px above the column, as wide as it; a phone's column leaves no such room and shows none.
   if (spec.width > spec.height) {
-    const tag = `${spec.width}x${spec.height}`;
+    const tag = p.tag;
     const roomH = await page.evaluate(() => Math.round(document.querySelector('[data-testid="hud-above"]')?.getBoundingClientRect().height ?? 0));
     if (roomH >= 140) await page.getByTestId("gap-log").waitFor({ timeout: STEP_MS }).catch(() => {});
     const room = await page.evaluate(() => {
@@ -480,7 +491,7 @@ async function practice(spec) {
     const placed = !c || (c.bottom <= room.stack.top - 7.5 && Math.abs(c.left - room.stack.left) < 1 && Math.abs(c.right - room.stack.right) < 1 && c.bottom - c.top >= 120);
     check(`${tag} log card over the column only with room for it, 8 px above it and as wide`, (roomH >= 140) === !!c && placed, { roomH, ...room });
     if (spec.width === 890) check(`${tag} the Duo's inner screen has the room and the log card`, !!c, { roomH });
-    if (spec.width === 890) {
+    if (spec.width === 890 && !RIGHT) {
       await proveGapRight(p, "main, right column", "gap-log");
       await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
       await until(page, () => {
@@ -557,7 +568,7 @@ async function online(spec) {
   if (spec.width === 890) await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS }).catch(() => {});
   const gapShut = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
   check(`${spec.width}x${spec.height} online, chat closed: the chat over the column only on the Duo's inner screen`, gapShut.chat === (spec.width === 890), gapShut);
-  if (spec.width === 890) {
+  if (spec.width === 890 && !RIGHT) {
     const gapRight = await proveGapRight(p, "online, right column", "gap-chat");
     check(`${spec.width}x${spec.height} online, right column: one chat input`, gapRight.inputs === 1, gapRight);
     await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
@@ -590,6 +601,37 @@ async function online(spec) {
     await page.keyboard.press("Escape");
     await page.getByTestId("chat-sheet").waitFor({ state: "detached", timeout: STEP_MS });
     await page.getByRole("button", { name: /^Open chat/ }).waitFor({ timeout: STEP_MS });
+    // #2051: lines shown in the card over the column are read; counting starts when the card goes away.
+    const badge = () =>
+      page.evaluate(() => ({
+        count: document.querySelector('[data-testid="chat-unread"]')?.textContent ?? null,
+        label: document.querySelector('button[aria-label^="Open chat"]')?.getAttribute("aria-label") ?? null,
+        gap: !!document.querySelector('[data-testid="gap-chat"]'),
+      }));
+    const say = async (n, tag) => {
+      const before = await page.evaluate(() => window.__emberisle.getState().chat.length);
+      for (let i = 0; i < n; i++) await guests[0].evaluate((t) => window.__emberisle.getState().sendChat(t), `${tag} ${i}`);
+      await until(page, ([b, k]) => window.__emberisle.getState().chat.length >= b + k, [before, n]);
+    };
+    await say(2, "under the card");
+    const shown = await badge();
+    check(`${spec.width}x${spec.height} online, GapChat showing: 2 lines are read (no badge, label "Open chat")`, shown.gap && shown.count === null && shown.label === "Open chat", shown);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await until(page, () => !document.querySelector('[data-testid="gap-chat"]'));
+    await say(1, "card gone");
+    const away = await badge();
+    check("844x390 after GapChat unmounts: counting starts again from 0 (badge 1)", !away.gap && away.count === "1", away);
+    await page.setViewportSize({ width: spec.width, height: spec.height });
+    await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS });
+    const back = await badge();
+    check(`${spec.width}x${spec.height} GapChat mounts again: the badge clears`, back.count === null && back.label === "Open chat", back);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await until(page, () => !document.querySelector('[data-testid="gap-chat"]'));
+    await say(2, "no card");
+    const none = await badge();
+    check("844x390 with no GapChat: 2 lines show a badge of 2", none.count === "2", none);
+    await page.setViewportSize({ width: spec.width, height: spec.height });
+    await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS });
   }
   await page.getByRole("button", { name: /^Open chat/ }).click();
   await page.getByTestId("chat-sheet").waitFor();
@@ -602,7 +644,7 @@ async function online(spec) {
 
 let code = 0;
 try {
-  for (const spec of PHONES) {
+  for (const spec of SPECS) {
     await practice(spec);
     await online(spec);
   }
