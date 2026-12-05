@@ -504,7 +504,7 @@ const WORKFLOW_MUTANTS = [
   ["8: merge runs after a timed-out reset", "(needs.reset.result == 'success' || needs.reset.result == 'skipped')", "needs.reset.result != 'failure'"],
   ["9: reset leaves owner-ok on", " owner-ok signal:green; do", " signal:green; do"],
   ["9: reset leaves signal:green on", " owner-ok signal:green; do", " owner-ok; do"],
-  ["9: reset gets the workflow's wide token", "    permissions:\n      issues: write\n    steps:", "    steps:"],
+  ["9: reset gets the workflow's wide token", "    permissions:\n      issues: write\n      pull-requests: write\n    steps:", "    steps:"],
   ["9: the workflow grants write to every job", "permissions: {}\n", "permissions:\n  contents: write\n"],
   ["10: every refusal is handed over", "if ! grep -qE", "if false && grep -qE"],
   ["10: a branch-policy refusal is handed over with no workflow file", `            if grep -q '^\\.github/workflows/' <<<"$files"; then\n`, "            if true; then\n"],
