@@ -195,7 +195,7 @@ Can `Button` drop `twMerge` with only call-site fixes? **No.**
 
 - The dropped classes (`shrink-0`, `px-4`, `h-11`, `min-w-11`, `bg-transparent`, `justify-center`, `text-fg`, `text-[15px]/[22px]`, `border`, `inline-flex`) come from `Button`'s own base, `VARIANT` and `SIZE` strings. A caller can only add classes, so no call site can remove them.
 - With no `className`, `Button` has no conflict. The base, `VARIANT` and `SIZE` strings do not conflict with each other in any of the 7 variant by 4 size pairs.
-- 83 `<Button>` calls pass `className`. 51 lose a class to `twMerge`. 32 lose nothing, or lose only a duplicate (for example `HowTo.tsx:61` `size-11`, or `OtherProfileCard.tsx:61` via `SeatDot`). `Hud.tsx:366` is one of the 51: with `column`, `flex-1` drops `shrink-0`. Without `column` it passes `h-11` again, a duplicate only.
+- 83 `<Button>` calls pass `className`. 51 lose a class to `twMerge`. 32 lose nothing, or lose only a duplicate (for example `HowTo.tsx:61` `size-11`, or `TableMenu.tsx:196` and `TableMenu.tsx:199`, which pass `h-11` on a default-size button that already has it). `Hud.tsx:366` is one of the 51: with `column`, `flex-1` drops `shrink-0`. Without `column` it passes `h-11` again, a duplicate only.
 - **12 of the 51** are fixed at the call site, by picking another `variant` or `size` and trimming `className`. The result class set equals today's `twMerge` output. `size="icon"` gives `size-11 p-0` and no `min-w-11`, so those rows keep `min-w-11` in `className`.
 - **39 of the 51** need `button.tsx` to change first. Options: a `size` with no horizontal padding, `shrink-0` moved out of the base into `VARIANT`/`SIZE`, or a `bare` size that sets nothing. Choosing between them is a design decision for the owner. I did not pick one.
 
