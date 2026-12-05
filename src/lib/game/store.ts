@@ -557,6 +557,9 @@ interface GameStore {
   // The sideways column's side, from the table menu; this browser's own choice.
   controlsSide: ControlsSide;
   setControlsSide: (v: ControlsSide) => void;
+  // #2030: the HUD's seat strip and menu sit over the sideways column (Hud.tsx sets it; the renderer reads it). Not saved.
+  headOverColumn: boolean;
+  setHeadOverColumn: (v: boolean) => void;
   boardFail: { text: string; retry: () => void } | null;
   // Ask-the-table trades (docs/BUILD_BIBLE.md 4.4): the open offer, who has said No to it, and the asker's closing line.
   offer: OpenOffer | null;
@@ -743,6 +746,7 @@ export const useGame = create<GameStore>((set, get) => ({
   playView: "diorama",
   boardLook: savedBoardLook(),
   controlsSide: savedSide(),
+  headOverColumn: false,
   boardFail: null,
   offer: null,
   declined: [],
@@ -1190,6 +1194,7 @@ export const useGame = create<GameStore>((set, get) => ({
     markSide(v);
     set(remember(SIDE_KEY, { controlsSide: v }, v));
   },
+  setHeadOverColumn: (v) => set((s) => (s.headOverColumn === v ? s : { headOverColumn: v })),
   setViewChoice: (v) => set(remember(VIEW_KEY, { viewChoice: v }, v)),
   setBoardLook: (v) => set(remember(BOARD_KEY, { boardLook: v }, v)),
   sendChat: (text) => {

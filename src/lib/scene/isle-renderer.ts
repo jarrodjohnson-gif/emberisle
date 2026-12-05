@@ -542,7 +542,7 @@ export class IsleRenderer {
     if (v) this.clearPayers();
     if (this.lastState) this.syncAwards(this.lastState);
     if (this.ssao) this.ssao.enabled = !v && !this.play();
-    this.setView(v ? "free" : this.playView());
+    if (v || !this.keyboardShrunk) this.setView(v ? "free" : this.playView());
   }
 
   // The sideways column's side, from the table menu: the hole mirrors, and the board refits to it.
@@ -555,10 +555,24 @@ export class IsleRenderer {
     this.wake();
   }
 
+  // #2030: the seat strip and the menu sit over the column (Hud.tsx), so the island's side has no header above it.
+  private headOver = false;
+  private wantHead = false;
+  setHeadOverColumn(v: boolean) {
+    this.wantHead = v;
+    // A keyboard that shortens the page also drops the header out of the column: hold the typing crop (#627), resize applies it after.
+    if (v === this.headOver || this.keyboardShrunk || document.activeElement?.matches("input, textarea")) return;
+    this.headOver = v;
+    this.refitDue = true;
+    this.resize();
+    this.wake();
+  }
+
   // The player's view in play, from the table menu: the tilted diorama (the default) or the overhead board.
   setPlayView(v: PlayView | null) {
     this.viewChoice = v;
-    if (this.play()) this.setView(this.playView());
+    // Every store change lands here: one while typing must not re-pick the view from the keyboard-cropped canvas (#627).
+    if (this.play() && !this.keyboardShrunk) this.setView(this.playView());
   }
 
   private playView(): PlayView {
@@ -603,7 +617,7 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right");
+    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver);
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.
@@ -934,7 +948,8 @@ export class IsleRenderer {
 
   private onFocusOut = (event: FocusEvent) => {
     const nextInput = event.relatedTarget instanceof Element && event.relatedTarget.matches("input, textarea");
-    if (this.keyboardShrunk && !nextInput && (!this.play() || this.renderer.domElement.clientHeight >= this.unshrunkH)) {
+    // A header change held while typing (setHeadOverColumn) also lands on blur.
+    if (!nextInput && (this.keyboardShrunk ? !this.play() || this.renderer.domElement.clientHeight >= this.unshrunkH : this.headOver !== this.wantHead)) {
       this.resize();
     }
     this.settleKeyboard();
@@ -1051,6 +1066,10 @@ export class IsleRenderer {
       this.keyboardShrunk = false;
     }
     this.settleKeyboard();
+    if (!this.keyboardShrunk && !hasFocus && this.headOver !== this.wantHead) {
+      this.headOver = this.wantHead;
+      this.refitDue = true;
+    }
     // A phone turned upright or on its side changes the default view (setView resizes again, in the new view).
     if (!this.keyboardShrunk && this.play() && this.view !== this.playView()) return this.setView(this.playView());
     this.camera.aspect = w / h;

@@ -84,6 +84,7 @@ export default function IslandCanvas() {
       renderer.setWaterChoice(s.waterChoice);
       renderer.setPlayView(s.viewChoice);
       renderer.setControlsSide(s.controlsSide);
+      renderer.setHeadOverColumn(s.headOverColumn);
       if (s.boardLook !== look) renderer.setLandLook((look = s.boardLook));
       // The GPU probe waits for a settled client: the title with nothing dialling, or play with its first state.
       renderer.setSettled(!s.restoring && ((s.screen === "title" && !s.net) || (s.screen === "play" && !!s.state)));
