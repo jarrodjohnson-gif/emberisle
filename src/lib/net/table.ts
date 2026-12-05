@@ -296,7 +296,9 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   // Set by the first welcome. With a seat to go back to, an unexpected close means dial again.
   let seat: { code: string; secret: string } | null = null;
   let attempt = 0;
-  let lostAt = 0;
+  // Infinity until the first drop, so the first dial's deadline is the full 10 s (#2050).
+  let lostAt = Infinity;
+  let dialAt = 0;
   // The host's hold on a dropped seat, from the welcome; which one applies is whether a game has started.
   let hold: [number, number] = [giveUpMs ?? LOBBY_GIVE_UP_MS, giveUpMs ?? GIVE_UP_MS]; // lobby, game
   let inGame = false;
@@ -397,14 +399,32 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     timer = setTimeout(dial, Math.min(1000 * 2 ** (attempt - 1), 15000, left));
   };
 
+  // The connection is lost, as when the network goes: recovery starts now. A plain close() waits for the host to
+  // answer the closing handshake first, and Chromium waits up to 60 s for that answer (#1442).
+  const drop = () => {
+    const sock = ws;
+    if (sock.readyState > 1) return;
+    sock.onopen = sock.onmessage = sock.onclose = null;
+    sock.close();
+    lost(sock);
+  };
+
+  // A dial or a rejoin hello is cut after 10 s, or when the host lets the seat go if that is sooner (#2050). Until a
+  // welcome, healthTimer is this deadline: the welcome's probeHealth clears it, and lost() and giveUp() stop it.
+  const cut = () => (healthTimer = setTimeout(drop, Math.min(1e4, lostAt + hold[+inGame] - Date.now())));
+
   const dial = () => {
     timer = null;
     const sock = (ws = new Ctor(url));
     hellos = 0;
+    dialAt = Date.now();
+    cut();
     ws.onopen = () => {
+      clearTimeout(healthTimer);
       // The rejoin hello goes out here only, never through the queue, so it is sent once per socket.
       if (seat && (attempt > 0 || rejoining)) {
         rejoining = true;
+        cut();
         raw({ type: "hello", proto: PROTO, caps: CAPS, ...seat });
         // Anything sent while the socket was down is stale after a rejoin (a second roll, an old placement).
         queue.length = 0;
@@ -540,16 +560,10 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     sound: (id) => send({ type: "sound", id }),
     react: (emote, to) => send({ type: "react", emote, to }),
     ttt: (type, fields) => send({ type, ...fields }),
-    // The connection is lost, as when the network goes: recovery starts now. A plain close() waits for the host to
-    // answer the closing handshake first, and Chromium waits up to 60 s for that answer (#1442).
-    drop: () => {
-      const sock = ws;
-      if (sock.readyState > 1) return;
-      sock.onopen = sock.onmessage = sock.onclose = null;
-      sock.close();
-      lost(sock);
-    },
+    drop,
+    // A socket still connecting after 3 s is replaced; a live one never is.
     wake: () => {
+      if (seat && !ws.readyState && Date.now() - dialAt >= 3000) drop();
       if (!timer) return;
       clearTimeout(timer);
       dial();

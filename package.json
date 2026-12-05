@@ -217,6 +217,7 @@
     "turn-panel-prove": "node scripts/turn-panel-prove.mjs",
     "health-clock-prove": "node scripts/health-clock-prove.mjs",
     "connection-health-prove": "node scripts/connection-health-prove.mjs",
+    "dial-deadline-prove": "node --import ./server/register.mjs scripts/dial-deadline-prove.mjs",
     "profiles-client-prove": "node scripts/profiles-client-prove.mjs",
     "profiles-ui-prove": "node scripts/profiles-ui-prove.mjs",
     "profile-recovery-ui-prove": "node scripts/profile-recovery-ui-prove.mjs",
