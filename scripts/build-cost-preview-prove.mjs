@@ -110,7 +110,12 @@ try {
       await page.waitForFunction(() => !document.querySelector('[data-testid="offer-delta"]') && !document.querySelector("[data-offer]"));
       assert.deepEqual((await read()).labels, NOTHING, `${tag}: ${why}`);
     };
-    const shot = (name) => SHOTS && v.shots && page.getByTestId("hand-dock").screenshot({ path: `${SHOTS}/${name}-${tag}.png` });
+    // The hand the craft gave raises a +N flash; the picture waits for it to end (on the compact hand it hides the label).
+    const shot = async (name) => {
+      if (!SHOTS || !v.shots) return;
+      await page.waitForFunction(() => !document.querySelector('[data-testid="resource-flash"]'));
+      await page.getByTestId("hand-dock").screenshot({ path: `${SHOTS}/${name}-${tag}.png` });
+    };
     if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
     const st0 = await craft();
