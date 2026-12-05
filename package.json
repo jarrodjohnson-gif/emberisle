@@ -225,6 +225,7 @@
     "profile-records-prove": "node scripts/profile-records-prove.mjs",
     "lobby-records-guards-prove": "node scripts/lobby-records-guards-prove.mjs",
     "hud-safe-area-prove": "node scripts/hud-safe-area-prove.mjs",
+    "hud-safe-area-right-prove": "node scripts/hud-safe-area-prove.mjs --right",
     "tray-prove": "node --import ./server/register.mjs scripts/tray-prove.mjs",
     "tray-offers-prove": "node --import ./server/register.mjs scripts/tray-offers-prove.mjs",
     "game-log-prove": "node --import ./server/register.mjs scripts/game-log-prove.mjs",
