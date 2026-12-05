@@ -153,7 +153,7 @@ function bake(parts: Part[]) {
 // every value against palette.ts.
 export const TONES = {
   log: ["#9b6a40", "#6b4428"], // PROP.wood, PROP.trunk
-  logEnd: ["#d9b47e", "#9b6a40"], // PROP.woodEnd, PROP.wood
+  logEnd: ["#d9b47e", "#d9b47e"], // PROP.woodEnd both ways: the cut end stays pale even in shade, so the log has a light face
   brick: ["#c65a36", "#5f4234"], // PROP.brick[1], STRATA.rock
   fleece: ["#eee4cf", "#8a6a3c"], // PROP.bleached, PROP.twine
   stalk: ["#e8c15a", "#8a6a3c"], // PROP.straw, PROP.twine

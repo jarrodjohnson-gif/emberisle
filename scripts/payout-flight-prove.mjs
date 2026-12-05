@@ -83,7 +83,7 @@ const P = await import("../src/lib/scene/payout-flight.ts");
   ok(P.goodAt(-1, s, e) === null && P.goodAt(P.POP_MS + P.FLY_MS, s, e) === null, "planner: nothing before its stagger or after it lands");
   const { PROP, STRATA } = await import("../src/lib/scene/palette.ts");
   const want = {
-    log: [PROP.wood, PROP.trunk], logEnd: [PROP.woodEnd, PROP.wood], brick: [PROP.brick[1], STRATA.rock], fleece: [PROP.bleached, PROP.twine],
+    log: [PROP.wood, PROP.trunk], logEnd: [PROP.woodEnd, PROP.woodEnd], brick: [PROP.brick[1], STRATA.rock], fleece: [PROP.bleached, PROP.twine],
     stalk: [PROP.straw, PROP.twine], ear: [PROP.strawEnd, PROP.straw], band: [PROP.twine, STRATA.rock], ore: [PROP.peakHigh, PROP.iron],
   };
   ok(JSON.stringify(P.TONES) === JSON.stringify(want), "planner: every goods tone is the tile-prop colour it names in palette.ts");
