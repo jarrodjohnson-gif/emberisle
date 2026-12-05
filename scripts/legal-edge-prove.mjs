@@ -157,15 +157,28 @@ try {
         }));
         check(`${tag}: real grain and waste boundaries covered`, ["grain", "waste"].every(t => info.samples.some(s => s.terrain === t)));
       }
-      const filename = `${tag}.png`, image = await page.screenshot({ path: join(OUT, filename) });
-      const sampled = await page.evaluate(async ({ base64, samples }) => {
-        const image = new Image();
-        await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = `data:image/png;base64,${base64}`; });
-        const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
-        const ctx = canvas.getContext("2d"); ctx.drawImage(image, 0, 0);
-        const read = p => { const x = Math.round(p.x * image.width / innerWidth), y = Math.round(p.y * image.height / innerHeight); if (x < 0 || y < 0 || x >= image.width || y >= image.height) throw new Error("contrast sample outside screenshot"); return [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3); };
-        return samples.map(s => ({ ...s, rimRGB: s.rim.map(read), groundRGB: s.ground.map(read) }));
-      }, { base64: image.toString("base64"), samples: info.samples });
+      const filename = `${tag}.png`;
+      await page.screenshot({ path: join(OUT, filename) });
+      // Each sample's pixels come from a capture clipped round its points: a whole-viewport capture can leave out the board canvas (#2059).
+      const sampled = [];
+      for (const sample of info.samples) {
+        const points = [...sample.rim, ...sample.ground];
+        const clip = await page.evaluate(points => {
+          const x0 = Math.max(0, Math.floor(Math.min(...points.map(p => p.x))) - 1), y0 = Math.max(0, Math.floor(Math.min(...points.map(p => p.y))) - 1);
+          const x1 = Math.min(innerWidth, Math.ceil(Math.max(...points.map(p => p.x))) + 2), y1 = Math.min(innerHeight, Math.ceil(Math.max(...points.map(p => p.y))) + 2);
+          if (x1 <= x0 || y1 <= y0) throw new Error("contrast sample outside screenshot");
+          return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+        }, points);
+        const image = await page.screenshot({ clip });
+        sampled.push(await page.evaluate(async ({ base64, s, clip }) => {
+          const image = new Image();
+          await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = `data:image/png;base64,${base64}`; });
+          const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
+          const ctx = canvas.getContext("2d"); ctx.drawImage(image, 0, 0);
+          const read = p => { const x = Math.round((p.x - clip.x) * image.width / clip.width), y = Math.round((p.y - clip.y) * image.height / clip.height); if (x < 0 || y < 0 || x >= image.width || y >= image.height) throw new Error("contrast sample outside screenshot"); return [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3); };
+          return { ...s, rimRGB: s.rim.map(read), groundRGB: s.ground.map(read) };
+        }, { base64: image.toString("base64"), s: sample, clip }));
+      }
       const contrasts = sampled.map(s => { const a = median(s.rimRGB.map(luminance)), b = median(s.groundRGB.map(luminance)); return { ...s, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) }; });
       if (pale) for (const sample of contrasts) check(`${tag}: ${sample.terrain} edge ${sample.edge} contrast >= 3`, sample.contrast >= 3, { contrast: sample.contrast, rimRGB: sample.rimRGB, groundRGB: sample.groundRGB });
       const edgeId = info.bars[0].id, point = await page.evaluate(id => window.__isle.screenOf(id), edgeId);
