@@ -322,6 +322,7 @@ export function HandDock({ me, phase }: { me: PlayerState; phase: Phase }) {
   return (
     <div
       data-testid="hand-dock"
+      data-seat={me.id}
       data-rising={rising || undefined}
       className={cn("shrink-0", rising && "hand-in")}
       onAnimationEnd={(e) => {

@@ -1,0 +1,531 @@
+// #1923 (docs/design/payout-flight.md): payout goods fly from each paying hex to the local hand's card.
+// Part 1 runs the pure planner on hand-built grants: one per fixture row that needs no browser (grouping, partial and short
+// payments, invalid and opponent grants, a missing corner, the 24 cap and the 840 ms bound).
+// Part 2 plays real rolls through the store's dispatch on a hotseat table at five sizes, records every overlay frame and
+// checks: the goods start at the paying hex, wait for the roll moment to leave, land on the matching resource icon within
+// 840 ms, and the hand counts equal the canonical grants. Then, at 390x844: the effect on and off give the same state, sound
+// calls and roll-moment timing; an opponent's payout, a hotseat handover, a hidden page, a resize and a live reduced-motion
+// switch draw or keep nothing; and a page that starts with reduced motion never loads or draws a good.
+// Screenshots (mid-flight and landed) go to PAYOUT_SHOTS when set.
+import { mkdirSync } from "node:fs";
+import { createServer } from "vite";
+import { chromium } from "./proof-browser.mjs";
+
+const fails = [];
+const ok = (cond, msg) => {
+  console.log(`${cond ? "ok  " : "FAIL"} ${msg}`);
+  if (!cond) fails.push(msg);
+};
+
+// ---------- Part 1: the planner ----------
+const P = await import("../src/lib/scene/payout-flight.ts");
+{
+  const hexes = ["h1", "h2", "h3"].map((id) => ({ id, terrain: "wool", pip: 6, q: 0, r: 0 }));
+  const vertices = [
+    { id: "v1", x: 1, z: 0, hexes: ["h1"] },
+    { id: "v2", x: 0, z: 1, hexes: ["h2"] },
+    { id: "v9", x: 0, z: 1, hexes: ["h3"] },
+  ];
+  const players = [{ id: "me" }, { id: "op" }];
+  const st = (lastProduction) => ({ hexes, vertices, players, lastProduction });
+  const yes = () => true;
+  const plan = (grants, seat = "me") => {
+    const g = P.planGroups(st(grants), seat);
+    return { g, goods: P.planGoods(g, g.map(() => ({ x: 0, y: 0, z: 0 })), yes) };
+  };
+  let r = plan([{ hex: "h1", player: "me", res: "wool", n: 1, vertex: "v1" }]);
+  ok(r.goods.length === 1 && r.goods[0].res === "wool", "planner: one outpost grant makes one matching good");
+  r = plan([{ hex: "h1", player: "me", res: "ore", n: 2, vertex: "v1" }, { hex: "h2", player: "me", res: "ore", n: 1, vertex: "v2" }]);
+  ok(r.goods.length === 3 && r.g[0].n === 2 && r.g[1].n === 1, "planner: a stronghold's n=2 makes two goods, a partial n=1 one; metadata keeps the paid n");
+  r = plan([{ hex: "h1", player: "me", res: "grain", n: 1 }, { hex: "h2", player: "me", res: "grain", n: 1 }]);
+  ok(r.g.length === 2 && new Set(r.goods.map((x) => x.id.split("|")[0])).size === 2, "planner: two paying hexes of one resource keep their own origins");
+  r = plan([{ hex: "h1", player: "me", res: "clay", n: 1, vertex: "v1" }, { hex: "h1", player: "me", res: "clay", n: 1, vertex: "v1" }]);
+  ok(r.g.length === 1 && r.g[0].n === 2 && r.goods.length === 2, "planner: grants sharing (hex, player, res) are summed");
+  r = plan([]);
+  ok(r.goods.length === 0 && P.planGroups({ hexes, vertices, players }, "me").length === 0, "planner: empty production, a short bank (no grants) and legacy absent lastProduction make nothing");
+  r = plan([{ hex: "h1", player: "me", res: "wool", n: 1 }]);
+  const o = P.originOf(st([]), r.g[0], 0.3, () => ({ x: 5, z: 5 }));
+  ok(r.goods.length === 1 && Math.abs(o.x - 5.58) < 1e-9 && o.z === 5 && Math.abs(o.y - 0.5) < 1e-9, "planner: a grant with no corner still flies, from 0.58 along +x, 0.2 above the cap");
+  r = plan([{ hex: "h1", player: "me", res: "wool", n: 1, vertex: "v9" }]);
+  ok(r.g[0].vertex === undefined, "planner: a corner that does not touch the paying hex is not used");
+  const oc = P.originOf(st([]), plan([{ hex: "h2", player: "me", res: "wool", n: 1, vertex: "v2" }]).g[0], 0, () => ({ x: 0, z: 0 }));
+  ok(Math.abs(oc.z - 0.58) < 1e-9 && Math.abs(oc.x) < 1e-9 && 0.58 > 0.39, "planner: the origin sits 0.58 toward the paying corner, outside the token's 0.39 disc");
+  r = plan([
+    { hex: "nope", player: "me", res: "wool", n: 1 },
+    { hex: "h1", player: "ghost", res: "wool", n: 1 },
+    { hex: "h1", player: "me", res: "gold", n: 1 },
+    { hex: "h1", player: "me", res: "wool", n: 1.5 },
+    { hex: "h1", player: "me", res: "wool", n: 0 },
+    { hex: "h1", player: "me", res: "wool", n: Infinity },
+    { hex: "h2", player: "me", res: "ore", n: 1 },
+  ]);
+  ok(r.g.length === 1 && r.goods.length === 1 && r.goods[0].res === "ore", "planner: invalid grants are dropped one by one; the valid one still flies");
+  r = plan([{ hex: "h1", player: "op", res: "wool", n: 2 }]);
+  ok(r.g.length === 1 && !r.g[0].local && r.goods.length === 0, "planner: an opponent's grant gets no hand destination");
+  r = plan([{ hex: "h1", player: "me", res: "wool", n: 1 }], "");
+  ok(r.goods.length === 0, "planner: a watcher (no seat) gets no goods");
+  const many = [];
+  for (let i = 0; i < 20; i++) many.push({ hex: `h${(i % 3) + 1}`, player: i % 2 ? "op" : "me", res: ["timber", "clay", "wool", "grain", "ore"][i % 5], n: 2 });
+  const bigHexes = Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, terrain: "ore", pip: 6 }));
+  const flood = Array.from({ length: 40 }, (_, i) => ({ hex: `x${i}`, player: i < 20 ? "op" : "me", res: "ore", n: 2 }));
+  const fg = P.planGroups({ hexes: bigHexes, vertices: [], players, lastProduction: flood }, "me");
+  const fgo = P.planGoods(fg, fg.map(() => ({ x: 0, y: 0, z: 0 })), yes);
+  ok(fg.length === 24 && fg.slice(0, 20).every((g) => g.local), "planner: 40 groups cap at 24 records, local ones first");
+  ok(fgo.length === 24 && fgo.slice(0, 20).every((g) => g.id.endsWith("|0")) && fgo.slice(20).every((g) => g.id.endsWith("|1")), "planner: 24 goods at most, every group's first good before any second");
+  const again = P.planGoods(fg, fg.map(() => ({ x: 0, y: 0, z: 0 })), yes);
+  ok(JSON.stringify(again) === JSON.stringify(fgo), "planner: omissions are deterministic");
+  const latest = Math.max(...fgo.map((g) => g.delay)) + P.POP_MS + P.FLY_MS;
+  ok(latest <= P.DONE_MS, `planner: the last good lands ${latest} ms after admission (bound ${P.DONE_MS} ms)`);
+  const s = { x: 100, y: 300 }, e = { x: 40, y: 700 };
+  const a0 = P.goodAt(0, s, e), aEnd = P.goodAt(P.POP_MS + P.FLY_MS - 1, s, e);
+  ok(a0.x === 100 && a0.y === 300 && a0.size === 14, "planner: a good starts on its source at 14 px");
+  ok(Math.hypot(aEnd.x - e.x, aEnd.y - e.y) < 0.5 && aEnd.size < 6.2, "planner: it ends on the card, shrunk to 6 px");
+  ok(P.goodAt(-1, s, e) === null && P.goodAt(P.POP_MS + P.FLY_MS, s, e) === null, "planner: nothing before its stagger or after it lands");
+  let peak = 0;
+  for (let t = 0; t < 600; t += 5) peak = Math.max(peak, P.goodAt(t, s, e).size);
+  ok(peak <= 18, `planner: the pop peaks at ${peak.toFixed(1)} px (cap 18)`);
+}
+
+// ---------- Part 2: the browser ----------
+const STEP_MS = 20_000;
+const PORT = Number(process.env.PAYOUT_PORT || process.env.VITE_PORT) || 8923;
+const SHOTS = process.env.PAYOUT_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+await vite.listen();
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const errors = [];
+
+async function openTable({ width, height, dpr = 2, reduced = false }) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: reduced ? "reduce" : "no-preference" });
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.addInitScript(() => {
+    window.__plays = [];
+    HTMLMediaElement.prototype.play = function () {
+      window.__plays.push(this.src.split("/").pop());
+      return Promise.resolve();
+    };
+  });
+  // Playwright's clock from the first script, flowing in real time until the table is set (see the pause below).
+  await page.clock.install();
+  await page.clock.resume();
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.getByRole("button", { name: "Pass and play" }).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.__emberisle?.getState().state, null, { timeout: STEP_MS });
+  const roll = page.getByRole("button", { name: "Roll", exact: true });
+  for (let i = 0; i < 40; i++) {
+    const before = await page.evaluate(() => window.__emberisle.getState().state);
+    if (before.phase !== "rollOff") break;
+    await roll.focus({ timeout: STEP_MS });
+    await page.keyboard.press("Enter");
+    await page.waitForFunction((s) => window.__emberisle.getState().state.seq > s, before.seq, { timeout: STEP_MS });
+  }
+  await page.waitForFunction(() => window.__isle?.caps.size > 0, null, { timeout: STEP_MS });
+  // A table built for the fixtures: the seat on turn has an outpost on a wool hex and a stronghold on an ore hex, both
+  // showing 6; the next seat has an outpost on the wool hex too and one alone on a grain hex showing 5. Every other token is 4.
+  await page.evaluate(async () => {
+    const g = window.__emberisle;
+    const st = structuredClone(g.getState().state);
+    const [me, op] = st.players;
+    const land = st.hexes.filter((h) => h.pip && h.terrain !== "waste");
+    // Hexes near the middle of the island, so every size shows them.
+    land.sort((a, b) => Math.hypot(a.q ?? 0, a.r ?? 0) - Math.hypot(b.q ?? 0, b.r ?? 0));
+    const used = new Set();
+    const corner = (hex, owner, kind) => {
+      // A corner that touches no other fixture hex, so each roll pays exactly the grants the fixture names.
+      const special = new Set([wool.id, ore.id, grain.id]);
+      const v = st.vertices.find((v) => v.hexes.includes(hex.id) && !used.has(v.id) && v.hexes.every((h) => h === hex.id || !special.has(h)));
+      used.add(v.id);
+      v.building = { playerId: owner.id, kind };
+      return v.id;
+    };
+    for (const h of st.hexes) if (h.pip) h.pip = 4;
+    const [wool, ore, grain] = land;
+    wool.terrain = "wool"; wool.pip = 6;
+    ore.terrain = "ore"; ore.pip = 6;
+    grain.terrain = "grain"; grain.pip = 5;
+    for (const v of st.vertices) v.building = null;
+    window.__fix = {
+      wool: wool.id, ore: ore.id, grain: grain.id,
+      vWool: corner(wool, me, "outpost"), vOre: corner(ore, me, "stronghold"), vOp: corner(wool, op, "outpost"), vGrain: corner(grain, op, "outpost"),
+    };
+    // Corners that also touch another 6 or 5 hex would pay twice; the proof reads the real grants anyway.
+    const waste = st.hexes.find((h) => !h.pip) ?? st.hexes.find((h) => h.pip === 4);
+    st.robberHex = waste.id;
+    for (const h of st.hexes) h.blocked = h.id === waste.id;
+    for (const p of st.players) for (const r of Object.keys(p.resources)) p.resources[r] = 1;
+    st.current = me.id;
+    st.phase = "roll";
+    st.dice = null;
+    st.seq += 1;
+    g.setState({ state: st, buildMode: "none", error: null });
+    window.__queue = [];
+    const real = crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues = (buf) => (window.__queue.length ? ((buf[0] = window.__queue.shift()), buf) : real(buf));
+    window.__board = await import("/src/lib/game/board.ts");
+  });
+  await page.waitForFunction(() => window.__isle?.lastSeq === window.__emberisle.getState().state.seq, null, { timeout: STEP_MS });
+  if (!reduced) {
+    await page.waitForFunction(() => !!window.__isle.flights, null, { timeout: STEP_MS });
+    await page.evaluate(() => {
+      const f = window.__isle.flights;
+      window.__frames = [];
+      window.__clock = null;
+      const step = f.step.bind(f);
+      // A frozen clock for the pictures and the exact end check; null runs on real time.
+      f.step = (now, ...rest) => step(window.__clock ?? now, ...rest);
+      const render = f.render.bind(f);
+      f.render = (r) => {
+        const t = performance.now();
+        const goods = f.meshes.filter((m) => m.visible).map((m) => ({ id: m.userData.id, res: m.userData.res, x: m.position.x, y: -m.position.y, size: m.scale.x }));
+        window.__frames.push({ t, goods });
+        return render(r);
+      };
+    });
+  }
+  // The roll moment's life on screen, from the page's own DOM.
+  await page.evaluate(() => {
+    window.__moment = [];
+    let up = false;
+    const look = () => {
+      const now = !!document.querySelector('[data-testid="roll-moment"]');
+      if (now !== up) window.__moment.push({ up: (up = now), t: performance.now() });
+      requestAnimationFrame(look);
+    };
+    look();
+    new MutationObserver(() => {
+      const now = !!document.querySelector('[data-testid="roll-moment"]');
+      if (now !== up) window.__moment.push({ up: (up = now), t: performance.now() });
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  // From here the page runs on Playwright's virtual clock: time moves only when the proof moves it, in 16 ms frames, so a
+  // slow software-GL frame never eats into the 1500 ms wait or the 840 ms flight (the design's "virtual clocks").
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000);
+  return page;
+}
+
+async function until(page, fn, arg = null, maxMs = 6000) {
+  for (let t = 0; t <= maxMs; t += 32) {
+    if (await page.evaluate(fn, arg)) return;
+    await page.clock.runFor(32);
+  }
+  throw new Error(`timed out after ${maxMs} virtual ms: ${String(fn).slice(0, 120)}`);
+}
+const wait = (page, ms) => page.clock.runFor(ms);
+
+// Pushes the pre-roll table and rolls `sum` for the seat on turn through dispatch.
+async function roll(page, sum) {
+  await page.evaluate(() => {
+    const g = window.__emberisle;
+    const st = structuredClone(g.getState().state);
+    st.phase = "roll";
+    st.dice = null;
+    st.seq += 1;
+    g.setState({ state: st, error: null });
+  });
+  await until(page, () => window.__isle?.lastSeq === window.__emberisle.getState().state.seq, null);
+  await until(page, () => !document.querySelector('[data-testid="roll-moment"]'), null);
+  return page.evaluate((sum) => {
+    if (window.__frames) window.__frames.length = 0;
+    window.__moment.length = 0;
+    window.__plays.length = 0;
+    const g = window.__emberisle;
+    const before = g.getState().state;
+    const seat = before.current;
+    const hand = (st) => ({ ...st.players.find((p) => p.id === seat).resources });
+    const h0 = hand(before);
+    const a = Math.max(1, sum - 6);
+    window.__queue.push(a - 1, sum - a - 1);
+    const t0 = performance.now();
+    const res = g.getState().dispatch({ type: "roll" });
+    const after = g.getState().state;
+    return { ok: res.ok, t0, seat, h0, h1: hand(after), grants: after.lastProduction ?? [], dice: after.dice };
+  }, sum);
+}
+
+const flightEnd = (page) => until(page, () => {
+  const f = window.__isle.flights;
+  return f.last && f.last.end !== "waiting" && f.last.end !== "flying";
+}, null);
+
+// Canvas-local centre of the seat's icon, and of a hex projected through the camera drawn now.
+const iconAt = (page, res) => page.evaluate((res) => {
+  const c = document.querySelector("canvas").getBoundingClientRect();
+  const r = document.querySelector(`[data-testid="hand-dock"] [data-testid="resource-${res}"] .goods-icon`).getBoundingClientRect();
+  return { x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top };
+}, res);
+const hexAt = (page, id) => page.evaluate((id) => {
+  const isle = window.__isle;
+  const st = window.__emberisle.getState().state;
+  const h = st.hexes.find((x) => x.id === id);
+  const w = window.__board.worldOfHex(h);
+  const c = document.querySelector("canvas");
+  const cam = isle.cam();
+  const v = isle.caps.get(id) ? { x: w.x, y: 0.5, z: w.z } : w;
+  const p = new (Object.getPrototypeOf(isle.camera.position).constructor)(v.x, v.y, v.z).project(cam);
+  // One world unit in pixels at that hex, along the screen's x.
+  const q = new (Object.getPrototypeOf(isle.camera.position).constructor)(v.x + 1, v.y, v.z).project(cam);
+  return { x: ((p.x + 1) / 2) * c.clientWidth, y: ((1 - p.y) / 2) * c.clientHeight, unit: Math.hypot((q.x - p.x) / 2 * c.clientWidth, (q.y - p.y) / 2 * c.clientHeight) };
+}, id);
+
+const expectGoods = (r) => {
+  const mine = new Map();
+  for (const g of r.grants) if (g.player === r.seat) mine.set(`${g.hex}|${g.res}`, (mine.get(`${g.hex}|${g.res}`) ?? 0) + g.n);
+  return [...mine].reduce((n, [, k]) => n + Math.min(2, k), 0);
+};
+
+// One live roll at a size: start, wait, travel, land and counts.
+async function liveRoll(page, label) {
+  const r = await roll(page, 6);
+  ok(r.ok, `${label}: the roll is accepted (dice ${r.dice})`);
+  await flightEnd(page);
+  const out = await page.evaluate(() => ({ frames: window.__frames, moment: window.__moment, last: window.__isle.flights.last, admitted: window.__isle.flights.last && window.__frames.find((f) => f.goods.length)?.t }));
+  console.log(`  ${label}: moment ${out.moment.map((m) => `${m.up ? "up" : "down"} +${Math.round(m.t - r.t0)}`).join(", ")}; frames ${out.frames.length}`);
+  const want = expectGoods(r);
+  const wantCounts = { ...r.h0 };
+  for (const g of r.grants) if (g.player === r.seat) wantCounts[g.res] += g.n;
+  const ids = new Set(out.frames.flatMap((f) => f.goods.map((g) => g.id)));
+  ok(out.last.end === "landed" && out.last.goods.length === want && ids.size === want, `${label}: ${want} goods for the seat's grants (${r.grants.filter((g) => g.player === r.seat).map((g) => `${g.res}x${g.n}`).join(", ")}); flew ${ids.size}, ended "${out.last.end}"`);
+  const counts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid="hand-dock"] .goods-card')].map((el) => [el.dataset.testid.slice(9), Number(el.querySelector('[data-testid="hand-count"]').textContent)])));
+  ok(JSON.stringify(counts) === JSON.stringify(wantCounts) && JSON.stringify(r.h1) === JSON.stringify(wantCounts), `${label}: hand counts after landing ${JSON.stringify(counts)} equal before + grants`);
+  const release = out.moment.find((m) => !m.up)?.t;
+  const seenUp = out.moment.some((m) => m.up);
+  const firstT = out.frames.find((f) => f.goods.length)?.t;
+  const lastT = [...out.frames].reverse().find((f) => f.goods.length)?.t;
+  ok(seenUp && release !== undefined && firstT >= release - 20, `${label}: goods wait for the roll moment (up ${seenUp}, released +${Math.round(release - r.t0)} ms, first good +${Math.round(firstT - r.t0)} ms)`);
+  ok(lastT - release <= 840 + 120, `${label}: the last good shows +${Math.round(lastT - release)} ms after release (840 ms bound plus a frame of discovery)`);
+  // Where each good was first seen: near its paying hex (it starts 0.58 out and pops 10 px up).
+  let startOk = true, startMsg = [];
+  for (const g of out.last.goods) {
+    const first = out.frames.find((f) => f.goods.some((x) => x.id === g.id))?.goods.find((x) => x.id === g.id);
+    const hex = await hexAt(page, g.id.split("|")[0]);
+    const d = first ? Math.hypot(first.x - hex.x, first.y - hex.y) : Infinity;
+    // The pop has run at most one frame; allow the 0.58 offset, a cap's height and the pop.
+    const lim = hex.unit * 0.9 + 40;
+    startMsg.push(`${g.res} ${Math.round(d)}/${Math.round(lim)} px`);
+    if (!(d <= lim)) startOk = false;
+  }
+  ok(startOk, `${label}: each good is first seen at its paying hex (${startMsg.join(", ")})`);
+  const gl = out.frames.filter((f) => f.goods.length);
+  ok(gl.length >= 2, `${label}: ${gl.length} frames drew goods`);
+  return { r, out };
+}
+
+// The exact ends, on a frozen clock: at the start of travel a good sits on its projected source; just before it is gone it
+// sits on its icon. Also takes the mid-flight and landed pictures.
+async function frozenRoll(page, label, shotName) {
+  await roll(page, 6);
+  await until(page, () => window.__isle.flights.active, null);
+  const admitted = await page.evaluate(() => window.__isle.flights.admitted);
+  const goods = await page.evaluate(() => window.__isle.flights.last.goods);
+  const at = async (t) => {
+    await page.evaluate((t) => {
+      window.__clock = t;
+      window.__frames.length = 0;
+      window.__isle.wake();
+    }, t);
+    await until(page, () => window.__frames.length >= 2, null);
+    return page.evaluate(() => window.__frames.at(-1).goods);
+  };
+  let endOk = true, msgs = [];
+  for (const g of goods) {
+    const shown = (await at(admitted + g.delay + 599)).find((x) => x.id === g.id);
+    const icon = await iconAt(page, g.res);
+    const d = shown ? Math.hypot(shown.x - icon.x, shown.y - icon.y) : Infinity;
+    msgs.push(`${g.res} ${d.toFixed(1)} px`);
+    if (!(d < 1.5) || !(shown.size <= 6.2)) endOk = false;
+  }
+  ok(endOk, `${label}: each good ends on its resource icon's centre at 6 px (${msgs.join(", ")})`);
+  if (SHOTS && shotName) {
+    await at(admitted + 470);
+    await page.screenshot({ path: `${SHOTS}/${shotName}-mid-flight.png` });
+  }
+  await page.evaluate(() => (window.__clock = null));
+  await flightEnd(page);
+  if (SHOTS && shotName) {
+    await wait(page, 150);
+    await page.screenshot({ path: `${SHOTS}/${shotName}-landed.png` });
+  }
+}
+
+try {
+  // PAYOUT_ONLY=390 runs one size (for mutation runs); CI runs all five.
+  const only = process.env.PAYOUT_ONLY;
+  const sizes = [
+    { width: 1280, height: 720, dpr: 1 },
+    { width: 390, height: 844, dpr: 2, shot: "390x844" },
+    { width: 440, height: 956, dpr: 3 },
+    { width: 844, height: 390, dpr: 2, shot: "844x390" },
+    { width: 956, height: 440, dpr: 2 },
+  ];
+  for (const size of sizes.filter((x) => !only || String(x.width) === only)) {
+    const label = `${size.width}x${size.height}@${size.dpr}`;
+    const page = await openTable(size);
+    await liveRoll(page, label);
+    await frozenRoll(page, label, size.shot);
+    await page.close();
+  }
+
+  // ---- 390x844: parity, the negatives and the lifecycle ----
+  const page = await openTable({ width: 390, height: 844, dpr: 2 });
+  const L = "390x844";
+  // Effect on and off: the same table and dice give the same state, the same sound calls and the same roll-moment timing.
+  const snap = async () => page.evaluate(() => window.__emberisle.getState().state);
+  const base = await snap();
+  const run = async (on) => {
+    await page.evaluate((base) => window.__emberisle.setState({ state: structuredClone(base) }), base);
+    await page.evaluate((on) => {
+      const f = window.__isle.flights;
+      f.__plan ??= f.plan;
+      f.plan = on ? f.__plan : () => {};
+    }, on);
+    const r = await roll(page, 6);
+    await until(page, () => window.__moment.some((m) => !m.up), null);
+    await wait(page, 1200);
+    const s = await snap();
+    return page.evaluate(({ r, s }) => ({ state: JSON.stringify({ ...s, seq: 0 }), plays: window.__plays.join(","), moment: window.__moment.find((m) => !m.up).t - r.t0, drew: window.__frames.some((f) => f.goods.length) }), { r, s });
+  };
+  const on = await run(true);
+  const off = await run(false);
+  ok(on.drew && !off.drew, `${L}: the effect draws only when on (on ${on.drew}, off ${off.drew})`);
+  ok(on.state === off.state, `${L}: game state is identical with the effect on and off`);
+  ok(on.plays === off.plays, `${L}: sound calls are identical (${on.plays || "none"})`);
+  ok(Math.abs(on.moment - off.moment) <= 32 && on.moment >= 900 && off.moment >= 900, `${L}: dice timing is unchanged: the roll moment holds ${Math.round(on.moment)} ms on, ${Math.round(off.moment)} ms off (virtual clock, 16 ms frames)`);
+  await page.evaluate((base) => {
+    window.__emberisle.setState({ state: structuredClone(base) });
+    const f = window.__isle.flights;
+    f.plan = f.__plan;
+  }, base);
+
+  // An opponent's payout (5 pays only the next seat's grain hex): flashes as before, no goods.
+  {
+    const r = await roll(page, 5);
+    await wait(page, 1800);
+    const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
+    const theirs = r.grants.filter((g) => g.player !== r.seat).length;
+    const mine = r.grants.filter((g) => g.player === r.seat).length;
+    ok(theirs > 0 && mine === 0 && !out.drew && out.last.goods.length === 0, `${L}: an opponent's payout (${theirs} grants) makes no goods and no hand destination (mine ${mine}, drew ${out.drew}, goods ${out.last?.goods.length}, ended "${out.last?.end}")`);
+  }
+  // A hotseat handover before the moment releases cancels the batch: the next seat's hand never receives it.
+  {
+    await roll(page, 6);
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      const st = structuredClone(g.getState().state);
+      st.current = st.players[1].id;
+      st.phase = "roll";
+      st.dice = null;
+      st.seq += 1;
+      g.setState({ state: st });
+    });
+    await wait(page, 2000);
+    const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
+    ok(!out.drew && out.last.end !== "landed", `${L}: a hotseat handover cancels the waiting batch (ended "${out.last.end}")`);
+    await page.evaluate((base) => window.__emberisle.setState({ state: structuredClone(base) }), base);
+  }
+  // A hidden page cancels and keeps no replay debt.
+  {
+    await roll(page, 6);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "hidden", { value: false, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await wait(page, 2000);
+    const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
+    ok(!out.drew && out.last.end === "hidden", `${L}: a hidden page cancels the batch; visible again, nothing replays (ended "${out.last.end}")`);
+  }
+  // A resize mid-flight cancels the whole batch.
+  {
+    await roll(page, 6);
+    await until(page, () => window.__frames.some((f) => f.goods.length), null);
+    await page.setViewportSize({ width: 400, height: 844 });
+    await wait(page, 300);
+    const mark = await page.evaluate(() => window.__frames.length);
+    await wait(page, 900);
+    const out = await page.evaluate((i) => ({ last: window.__isle.flights.last, after: window.__frames.slice(i).some((f) => f.goods.length) }), mark);
+    ok(out.last.end === "canceled" && !out.after, `${L}: a resize mid-flight cancels the batch; no good draws after (ended "${out.last.end}")`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await wait(page, 500);
+  }
+  // Reduced motion switched on during travel: everything in the air ends at once; switching back replays nothing.
+  {
+    await roll(page, 6);
+    await until(page, () => window.__frames.some((f) => f.goods.length), null);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await wait(page, 400);
+    const mark = await page.evaluate(() => window.__frames.length);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await wait(page, 1200);
+    const out = await page.evaluate((mark) => ({ last: window.__isle.flights.last, after: window.__frames.slice(mark).some((f) => f.goods.length) }), mark);
+    ok(out.last.end === "canceled" && !out.after, `${L}: reduced motion during travel cancels it; turning it off replays nothing (ended "${out.last.end}")`);
+  }
+  // Back-to-back rolls: one batch, the newer one replaces the older.
+  {
+    await roll(page, 6);
+    const first = await page.evaluate(() => window.__isle.flights.last);
+    await roll(page, 6);
+    await flightEnd(page);
+    const out = await page.evaluate(() => ({ last: window.__isle.flights.last, ids: new Set(window.__frames.flatMap((f) => f.goods.map((g) => g.id))).size }));
+    ok(first !== out.last && out.last.end === "landed" && out.ids <= 24, `${L}: a newer roll replaces the waiting batch; one batch lands (${out.ids} goods)`);
+  }
+  // A repeated snapshot (same rolls) and a jump of several rolls make no batch.
+  {
+    const before = await page.evaluate(() => window.__isle.flights.last);
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      const st = structuredClone(g.getState().state);
+      st.seq += 1;
+      g.setState({ state: st });
+      const st2 = structuredClone(st);
+      st2.rolls = (st2.rolls ?? 0) + 3;
+      st2.seq += 1;
+      g.setState({ state: st2 });
+    });
+    await wait(page, 1500);
+    const after = await page.evaluate(() => window.__isle.flights.last);
+    ok(JSON.stringify(before) === JSON.stringify(after), `${L}: a repeated snapshot and a three-roll jump capture nothing`);
+  }
+  // Bounds and disposal: 24 pooled meshes, five shared geometries and materials, all released once on dispose.
+  {
+    const out = await page.evaluate(() => {
+      const f = window.__isle.flights;
+      const before = { meshes: f.meshes.length, geos: f.geos.size, mats: f.mats.size, geoIds: new Set(f.meshes.map((m) => m.geometry.uuid)).size };
+      let disposed = 0;
+      for (const g of f.geos.values()) g.addEventListener("dispose", () => disposed++);
+      for (const m of f.mats.values()) m.addEventListener("dispose", () => disposed++);
+      window.__isle.dispose();
+      return { ...before, disposed, after: f.geos.size + f.mats.size, flights: window.__isle.flights };
+    });
+    ok(out.meshes === 24 && out.geos === 5 && out.mats === 5 && out.disposed === 10 && out.after === 0 && out.flights === null, `${L}: ${out.meshes} meshes, ${out.geos} geometries and ${out.mats} materials; dispose released ${out.disposed} once`);
+  }
+  await page.close();
+
+  // A page that starts with reduced motion: the flights chunk never loads and nothing draws; the gains still show in full.
+  {
+    const rm = await openTable({ width: 390, height: 844, dpr: 2, reduced: true });
+    const r = await roll(rm, 6);
+    await wait(rm, 1600);
+    const out = await rm.evaluate(() => ({ flights: !!window.__isle.flights, flash: document.querySelectorAll('[data-testid="resource-flash"]').length }));
+    const chunk = await rm.evaluate(() => performance.getEntriesByType("resource").some((e) => /payout-flight/.test(e.name)));
+    const mine = r.grants.filter((g) => g.player === r.seat).length;
+    ok(!out.flights && !chunk && mine > 0 && out.flash > 0, `${L} reduced motion: no flights (chunk loaded ${chunk}), ${mine} grants still show their +N on the hand (${out.flash})`);
+    await rm.close();
+  }
+  ok(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
+} catch (e) {
+  console.error(e);
+  fails.push(String(e?.message ?? e));
+} finally {
+  await browser.close();
+  await vite.close();
+}
+
+if (fails.length) {
+  console.log(`\npayout-flight-prove: ${fails.length} FAILED`);
+  process.exit(1);
+}
+console.log("\npayout-flight-prove: all passed");
