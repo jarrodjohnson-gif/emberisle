@@ -340,7 +340,7 @@ try {
   const seat = await one.evaluate(() => window.__emberisle.getState().seats[0]);
   assert.equal(seat.profile.displayName, "Ember");
   assert.equal(seat.profile.profileId, session.m.profile.profileId);
-  assert.equal(await one.evaluate(() => /ember-user|4821/.test(JSON.stringify(window.__emberisle.getState().seats))), false, "no login or PIN in seats");
+  assert.deepEqual(seatLeaks(await one.evaluate(() => window.__emberisle.getState().seats), ["ember-user"], ["4821"]), [], "no login or PIN in seats");
   ok("a remembered profile resumes only after a press; Host a table attaches it once and the seat shows the profile");
 
   // Private values stay in their own frames on every page.
@@ -594,7 +594,7 @@ try {
   assert.equal(coralHello.length, 1);
   assert.equal(coralHello[0].m.credential, newCredential, "Host a table attaches the new credential");
   assert.equal(await coral.evaluate(() => window.__emberisle.getState().seats[0].profile.displayName), "Coral Reef");
-  assert.equal(await coral.evaluate(() => /reef-user|coral-user|2468|1357/.test(JSON.stringify(window.__emberisle.getState().seats))), false, "no login or PIN in seats");
+  assert.deepEqual(seatLeaks(await coral.evaluate(() => window.__emberisle.getState().seats), ["reef-user", "coral-user"], ["2468", "1357"]), [], "no login or PIN in seats");
 
   // Private values stay in their own frames.
   for (const [name, frames] of [["first", [...coralEarly, ...(await wire(coral))]], ["second", await wire(kelpie)]]) {
