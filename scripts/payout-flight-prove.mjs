@@ -229,14 +229,35 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
   return page;
 }
 
+// One 16 ms virtual frame. The renderer skips a moving frame while its last one is still on the GPU (gpuBehind), and a
+// fence only signals as real time passes between tasks. On a fast runner hundreds of virtual frames went by in a fraction
+// of a real second, every draw was skipped and no good was ever drawn (CI, a0f8af2a). So each virtual frame first waits, in
+// real time, for the previous frame's fence: every frame the clock offers is drawn, on any GPU.
+const GPU_WAIT_MS = 5_000;
+async function frame(page) {
+  const until = Date.now() + GPU_WAIT_MS;
+  while (!(await page.evaluate(() => {
+    const isle = window.__isle;
+    if (!isle?.fence) return true;
+    const gl = isle.renderer.getContext();
+    return gl.isContextLost() || gl.getSyncParameter(isle.fence, gl.SYNC_STATUS) === gl.SIGNALED;
+  }))) {
+    if (Date.now() > until) throw new Error(`the GPU did not finish a frame in ${GPU_WAIT_MS} ms`);
+    await new Promise((done) => setTimeout(done, 4));
+  }
+  await page.clock.runFor(16);
+}
+
 async function until(page, fn, arg = null, maxMs = 6000) {
-  for (let t = 0; t <= maxMs; t += 32) {
+  for (let t = 0; t <= maxMs; t += 16) {
     if (await page.evaluate(fn, arg)) return;
-    await page.clock.runFor(32);
+    await frame(page);
   }
   throw new Error(`timed out after ${maxMs} virtual ms: ${String(fn).slice(0, 120)}`);
 }
-const wait = (page, ms) => page.clock.runFor(ms);
+async function wait(page, ms) {
+  for (let t = 0; t < ms; t += 16) await frame(page);
+}
 
 // Pushes the pre-roll table and rolls `sum` for the seat on turn through dispatch.
 async function roll(page, sum) {
