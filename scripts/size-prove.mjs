@@ -172,6 +172,10 @@ const CEILINGS = [
   // #743 (#642), 2026-11-27: the board's path banner and army flag, loaded the first time a game has a holder; measured
   // 1,964 B gzip. New chunk only; proposed, the desk sets this ceiling.
   { name: "award-markers", gzipBytes: 2100 },
+  // #1923 (#642), 2026-12-05: the payout goods' flights (planner, five goods, overlay pass and the hand-card anchors), loaded
+  // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
+  // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
+  { name: "payout-flight", gzipBytes: 4100 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.

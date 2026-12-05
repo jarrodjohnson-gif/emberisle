@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IsleRenderer } from "@/lib/scene/isle-renderer";
 import { useGame } from "@/lib/game/store";
+import { useMomentUp } from "@/components/game/Dice";
 import { demoBoard } from "@/lib/game/board";
 import type { GameState } from "@/lib/game/types";
 import type { DockTarget } from "@/components/scene/DockInspection";
@@ -106,6 +107,8 @@ export default function IslandCanvas() {
         s.setPendingPlace(null);
         return;
       }
+      // #1923: the payout flights' session; a change cancels them and makes the next roll state a silent baseline.
+      renderer.setFlightSession(`${s.screen}|${s.mode}|${s.spectator}|${s.synced}|${s.mode === "hotseat" ? s.state?.current : s.localId}`);
       if (s.state) {
         const actor =
           s.mode === "hotseat" ? s.state.current : s.localId;
@@ -122,13 +125,19 @@ export default function IslandCanvas() {
       fail(e);
       return;
     }
-    unsub = useGame.subscribe(() => {
+    const unsubGame = useGame.subscribe(() => {
       try {
         sync();
       } catch (e) {
         fail(e);
       }
     });
+    renderer.setMomentUp(useMomentUp.getState().up);
+    const unsubMoment = useMomentUp.subscribe((m) => renderer.setMomentUp(m.up));
+    unsub = () => {
+      unsubGame();
+      unsubMoment();
+    };
     return () => {
       unsub();
       if (!failed) renderer.dispose();

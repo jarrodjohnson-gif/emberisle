@@ -50,6 +50,7 @@ import type { LandAppearance, LandHex, LandLook, LandStatus } from "@/lib/scene/
 import type { AppearanceHost } from "@/lib/scene/appearance-controller";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { AwardMarkers } from "@/lib/scene/award-markers";
+import type { PayoutFlights } from "@/lib/scene/payout-flight";
 import { OceanLife } from "@/lib/scene/ocean-life";
 import { makeBruno, type Bruno } from "@/lib/scene/bruno";
 import { makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
@@ -76,6 +77,8 @@ const landModules = {
 const controller = chunk(() => import("@/lib/scene/appearance-controller"), /\/appearance-controller-[\w-]+\.js$/);
 // #743: the path banner and army flag load the first time a game has a holder.
 const awardModule = chunk(() => import("@/lib/scene/award-markers"), /\/award-markers-[\w-]+\.js$/);
+// #1923: the payout goods' flights, loaded once a table is in play (docs/design/payout-flight.md).
+const flightModule = chunk(() => import("@/lib/scene/payout-flight"), /\/payout-flight-[\w-]+\.js$/);
 const loadLand = (look: LandLook) => Promise.all([landModules[look].load(), controller.load()]);
 const JELLY_RETRY_MS = 4000;
 // The jelly pieces (#638, pieces-jelly-prompt.md); ?pieces=slab keeps the slab pieces (for the classic look, #641).
@@ -285,6 +288,12 @@ export class IsleRenderer {
   caps = new Map<string, { emissiveIntensity: number }>();
   private payingPieces: { key: string; owner: string; age: number; delay: number; sounded: boolean }[] = [];
   private payerSeat: string | true | undefined;
+  // #1923: the payout flights once their chunk is in; the roll moment's hold on the centre; the session they belong to (a
+  // change cancels them and the next state is a silent baseline).
+  private flights: PayoutFlights | null = null;
+  private momentUp = false;
+  private flightKey = "";
+  private flightFresh = false;
   private flashes: { mat: { emissiveIntensity: number }; id: string; age: number }[] = [];
   private clock = new THREE.Timer();
   private water = makeWater();
@@ -802,6 +811,7 @@ export class IsleRenderer {
       this.flashHexes(payingHexes(state));
       this.pulsePayers(state);
     }
+    this.syncFlights(state, !!rolled && !landChanged);
     // #826: blacken the blocked hex and its token; skip the Wastes.
     const rh = state.hexes.find((h) => h.id === state.robberHex);
     this.shadeRobber(rh);
@@ -956,6 +966,8 @@ export class IsleRenderer {
     clearTimeout(this.keyboardSettle);
     this.awards?.dispose();
     this.awards = null;
+    this.flights?.dispose();
+    this.flights = null;
     this.cues.dispose();
     this.cancelPlop();
     this.clearPayers();
@@ -1019,6 +1031,8 @@ export class IsleRenderer {
 
   private resize = () => {
     this.onCameraChange();
+    // #1923: a new layout would sweep the goods across it; the batch ends.
+    this.cancelFlights();
     const c = this.renderer.domElement;
     const prevW = this.sizeW;
     const prevH = this.sizeH;
@@ -1560,6 +1574,10 @@ export class IsleRenderer {
     if (calm !== this.wasCalm) this.wake();
     this.stepLandings(now, calm);
     this.stepAwards();
+    // #1923: reduced motion draws no flights, and turning it on ends any in the air. Waiting goods need no frames of their
+    // own: the idle 12 fps notices the fallback, and the moment's release wakes the loop (setMomentUp).
+    if (calm) this.cancelFlights();
+    const flying = !!this.flights?.busy && this.flights.step(now, this.momentUp, this.renderer.domElement, this.cam());
     // A cue's end lands even when reduced motion runs no frames; with motion, each new pulse step keeps frames coming.
     if (this.cues.step(now, calm)) this.wake();
     if (this.relayout > 0) {
@@ -1571,7 +1589,7 @@ export class IsleRenderer {
       this.walk = null;
       this.startWalk();
     }
-    const busy = now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
+    const busy = flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
     const gap = calm ? (busy ? 0 : Infinity) : this.titleMode ? (boot.lift ? 0 : 1000 / 30) : this.walk || pulsing || busy ? 0 : 1000 / 12;
     if (now - this.lastFrame < gap - 2) return;
     // Camera constraints and glides are input state: process them even when the next draw waits on the GPU.
@@ -1802,6 +1820,7 @@ export class IsleRenderer {
     try {
       this.fps?.begin(t0);
       this.composer.render();
+      this.flights?.render(this.renderer);
       this.fenceFrame();
       this.fps?.end(this.jelly?.stats() ?? null, this.lite);
     } finally {
@@ -2245,6 +2264,42 @@ export class IsleRenderer {
     }
     this.landings = this.landings.filter((l) => !calm && now - l.start < LAND_MS[LAND_SOUND[l.kind]]);
     for (const [key, start] of this.landStart) if (calm || now - start >= LAND_MAX) this.landStart.delete(key);
+  }
+
+  // #1923: the session the flights belong to: screen, mode, seat, watcher and reconnect. A change cancels them, and the state
+  // that comes with it is a silent baseline (a hotseat handover never hands the last seat's goods to the next).
+  setFlightSession(key: string) {
+    if (key === this.flightKey) return;
+    this.flightKey = key;
+    this.flightFresh = true;
+    this.cancelFlights();
+  }
+
+  // The roll moment's hold on the centre (Dice.tsx useMomentUp). Its release lets the waiting goods go at once.
+  setMomentUp(up: boolean) {
+    this.momentUp = up;
+    if (!up && this.flights?.waiting) this.wake();
+  }
+
+  private cancelFlights() {
+    if (this.flights?.active) this.wake();
+    this.flights?.cancel();
+  }
+
+  // Only a roll seen live, on a table in play, by a seat with a hand: watchers, the title island, a hidden page, reduced
+  // motion and the first state of a session draw nothing. The goods' start points are numbers, so a rebuild never strands them.
+  // The chunk loads with the first table in play, long before its first roll; a roll that beats it simply flies nothing.
+  private syncFlights(state: GameState, rolled: boolean) {
+    const fresh = this.flightFresh;
+    this.flightFresh = false;
+    if (this.titleMode || state.phase === "over") return this.cancelFlights();
+    if (!this.flights && !this.calm()) {
+      flightModule.load().then((m) => {
+        if (!this.stopped) this.flights ??= new m.PayoutFlights();
+      }, () => {});
+    }
+    const seat = this.payerSeat === true ? state.current : this.payerSeat;
+    if (rolled && !fresh && seat && !this.calm() && !document.hidden) this.flights?.plan(`${this.flightKey}|${state.rolls}`, state, seat, topOf("timber"), performance.now());
   }
 
   // #743: the banner and flag the canonical holders earn; none off the table (the title's demo island). The chunk loads the
