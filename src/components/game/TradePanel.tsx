@@ -26,7 +26,7 @@ export function TradePanel() {
   const state = useGame((s) => s.state);
   const localId = useGame((s) => s.localId);
   const mode = useGame((s) => s.mode);
-  const dispatch = useGame((s) => s.dispatch);
+  const bankTrades = useGame((s) => s.bankTrades);
   const askTable = useGame((s) => s.askTable);
   const opener = useGame((s) => s.tradeOpener);
   const [draftGive, setGive] = useState(ZERO);
@@ -103,7 +103,7 @@ export function TradePanel() {
 
   const bank = () => {
     if (refusal) return;
-    if (wanting.every((r) => dispatch({ type: "bankTrade", give: g!, want: r, ...(fit && want[r] > 1 && { count: want[r] }) }).ok)) setTradeOpen(false);
+    if (bankTrades(wanting.map((r) => ({ type: "bankTrade", give: g!, want: r, ...(fit && want[r] > 1 && { count: want[r] }) })))) setTradeOpen(false);
   };
   // #1537: your own needs follow from your offer: its Get goods, at most two.
   const ask = () => {

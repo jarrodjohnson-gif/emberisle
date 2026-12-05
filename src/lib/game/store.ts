@@ -241,7 +241,7 @@ function withPaths(state: GameState, edgeIds: string[], pid: string): GameState 
   return { ...state, edges: state.edges.map((e) => (edgeIds.includes(e.id) ? { ...e, path: pid } : e)) };
 }
 import { chooseBotAction, chooseTradeAsk, shouldAcceptTrade } from "./ai";
-import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, type NumberTokens, type VictoryTarget, type WayfarerMode } from "./types";
+import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, type NumberTokens, type Resource, type VictoryTarget, type WayfarerMode } from "./types";
 import type { Bag, ChatLine, Legal, Me, ProfileCardReply, Reaction, Rematch, Seat, TableClient, TableEvents, TttMsg } from "@/lib/net/table";
 import type { ProfileAttachment } from "@/lib/net/profiles";
 import { chunk } from "@/lib/lazy";
@@ -328,6 +328,9 @@ let heldYes: string[] = [];
 let offerSeq = 0;
 // `${turn}:${bot}` of the last bot turn that had its one chance to ask the table.
 let botAsked = "";
+// #2048: the bank trades one tap still owes online, each sent on the state the previous one produced (table.ts `act`):
+// the push whose hand holds `got` of the kind just asked for. Any other action of ours, or a new socket, drops them.
+let bankRest: { trades: Extract<Action, { type: "bankTrade" }>[]; want: Resource; got: number; turn: number; current: string } | null = null;
 // The last proposal every bot was explicitly declined, keyed only by bot and named goods.
 let botDeclined = new Map<string, { give: Bag; want: Bag }>();
 function clearOfferTimers() {
@@ -445,6 +448,8 @@ interface GameStore {
   restoring: boolean;
   goTitle: () => void;
   dispatch: (action: Action, asId?: string, automated?: boolean) => { ok: boolean; state?: GameState; error?: string };
+  // One tap's bank trades, one per kind (#1925): applied at once locally; online, one per state push in the same turn (#2048).
+  bankTrades: (trades: Extract<Action, { type: "bankTrade" }>[]) => boolean;
   runBots: () => void;
   pickHex: (id: string) => void;
   pickVertex: (id: string) => void;
@@ -523,6 +528,9 @@ interface GameStore {
   reactions: Reaction[];
   chatOpen: boolean;
   unread: number;
+  // #2051: GapChat (the chat card over the sideways column) is mounted, so the lines on screen are read.
+  gapChat: boolean;
+  setGapChat: (v: boolean) => void;
   chatDraft: string;
   setChatOpen: (v: boolean) => void;
   setChatDraft: (v: string) => void;
@@ -729,6 +737,7 @@ export const useGame = create<GameStore>((set, get) => ({
   reactions: [],
   chatOpen: savedChatOpen(),
   unread: 0,
+  gapChat: false,
   chatDraft: "",
   gameLog: [],
   waterChoice: savedWater(),
@@ -871,6 +880,7 @@ export const useGame = create<GameStore>((set, get) => ({
     });
   },
   goTitle: () => {
+    bankRest = null;
     dropDeal();
     resetTradePlease();
     cancelForeground();
@@ -890,6 +900,7 @@ export const useGame = create<GameStore>((set, get) => ({
     if (!state) return { ok: false, error: "No game." };
     if (spectator) return { ok: false, error: "Watching only." };
     if (mode === "online") {
+      bankRest = null;
       // The host is the rules; its next state message updates the board.
       if (!net?.act(action)) return { ok: false, error: "Not available online." };
       set({ buildMode: "none", roadPicks: [], pendingSteal: null });
@@ -932,6 +943,15 @@ export const useGame = create<GameStore>((set, get) => ({
       if (swing) showBanner(set, swing);
     }
     return { ok: true, state: nextState };
+  },
+  bankTrades: (trades) => {
+    const { state, mode, dispatch } = get();
+    if (mode !== "online" || !state) return trades.every((t) => dispatch(t).ok);
+    const [first, ...rest] = trades;
+    if (!dispatch(first!).ok) return false;
+    const held = state.players.find((p) => p.id === get().localId)?.resources[first!.want] ?? 0;
+    if (rest.length) bankRest = { trades: rest, want: first!.want, got: held + (first!.count ?? 1), turn: state.turn, current: state.current };
+    return true;
   },
   runBots: () => {
     const { state, dispatch, mode } = get();
@@ -1167,6 +1187,7 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     set(v ? { chatOpen: true, unread: 0 } : { chatOpen: false });
   },
+  setGapChat: (v) => set(v ? { gapChat: true, unread: 0 } : { gapChat: false }),
   setChatDraft: (v) => set({ chatDraft: v }),
   setWaterChoice: (v) => set(remember(WATER_KEY, { waterChoice: v }, v)),
   setControlsSide: (v) => {
@@ -1400,6 +1421,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ buildMode: "none", roadPicks: [], pendingPlace: null, banner: null, tradeOpen: false, offer: null, declined: [], tradeOutcome: null, tradeTaker: null, menuFor: null, rematchChoice: undefined });
     }
     get().loadState(game, me, get().isHost, get().code);
+    if (bankRest && (game.turn !== bankRest.turn || game.current !== bankRest.current || game.phase !== "main")) bankRest = null;
+    if (bankRest && game.players.find((p) => p.id === me)?.resources[bankRest.want] === bankRest.got) get().bankTrades(bankRest.trades);
     if (recovery && !get().spectator) {
       recovery = false;
       set({ announcement: "Back at the table", toast: "Back at the table", connectionHealth: { status: "Reachable", rtt: get().connectionHealth.rtt } });
@@ -1417,6 +1440,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ connectionHealth });
     },
     welcome: (w) => {
+      bankRest = null;
       const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant } = w;
       hostTags(url, (w as { hostTag?: unknown }).hostTag);
       pending = false;
@@ -1466,6 +1490,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     clock: (skew) => set({ clockSkew: (bestSkew = Math.max(skew, bestSkew)) }),
     // The window may have closed while we were away; the next state brings it back rather than a chip stuck at 0:00.
     reconnecting: (attempt) => {
+      bankRest = null;
       recovery = true;
       firstState = true;
       bestSkew = -Infinity;
@@ -1473,9 +1498,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ announcement: null, error: `Reconnecting… (try ${attempt})`, toast: "Reconnecting…", turnTimer: null, offer: null, declined: [], tradeOutcome: null, tradeTaker: null });
     },
     chat: (line) => {
-      const { chat, chatOpen, unread, seatId, screen } = get();
-      // The lobby box is always open, so only lines that arrive during the game can be unread.
-      const counts = screen === "play" && !chatOpen && line.seat !== seatId;
+      const { chat, chatOpen, gapChat, unread, seatId, screen } = get();
+      // The lobby box is always open, so only lines that arrive during the game can be unread; a card on screen is read too (#2051).
+      const counts = screen === "play" && !chatOpen && !gapChat && line.seat !== seatId;
       set({ chat: [...chat, { ...line, at: Date.now() }].slice(-50), unread: counts ? unread + 1 : unread });
       // Others' lines tick; the sender's echo does not, and nothing ticks under the hands of someone typing in the chat (#609).
       // A soundboard line plays its clip for everyone, the sender too; it is not also a tick.
@@ -1536,6 +1561,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     tableProfileCard: (msg) => cardReply.on?.(msg),
     profileError: (msg) => cardReply.on?.(msg),
     error: (message, request) => {
+      bankRest = null;
       if (!pending && kind !== "peek") {
         set({ announcement: null, error: message, toast: message, errorSeq: get().errorSeq + 1, needError: get().needError + Number(request === "need") });
         play("ui_error");
