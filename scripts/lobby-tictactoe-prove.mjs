@@ -36,8 +36,8 @@ async function client(viewport, touch, name, code) {
   await page.waitForFunction(() => !!window.__emberisle);
   await page.evaluate((c) => (c ? window.__emberisle.getState().joinTable(c) : window.__emberisle.getState().hostTable()), code);
   // A timeout names the store's own view (screen, seats, net, error), not just the missing card.
-  await page.getByTestId("lobby-card").waitFor({ timeout: 20000 }).catch(async (e) => {
-    const seen = await page.evaluate(() => { const s = window.__emberisle.getState(); return { screen: s.screen, seats: s.seats.length, code: s.code, net: !!s.net, error: s.error }; });
+  await page.getByTestId("lobby-card").waitFor().catch(async (e) => {
+    const seen = await page.evaluate(() => { const s = window.__emberisle.getState(); return { screen: s.screen, seats: s.seats.length, code: s.code, net: !!s.net, error: s.error }; }).catch((x) => `state unreadable: ${x}`);
     throw new Error(`${name}: no lobby-card ${JSON.stringify(seen)} problems ${JSON.stringify(problems)}`, { cause: e });
   });
   await page.evaluate(() => document.fonts.ready);
@@ -130,7 +130,7 @@ try {
   await vite.listen();
   // The online client is a lazy chunk; the first dial would compile it (and the lobby it opens) while the card wait runs, so a slow
   // CI box could spend the whole wait there. Compile both before any tab asks, and let the server finish before the first dial.
-  await Promise.all(["/src/lib/net/table.ts", "/src/components/game/LobbyView.tsx", "/src/main.tsx"].map((f) => vite.warmupRequest(f)));
+  await Promise.all(["/src/lib/net/table.ts", "/src/components/game/online.ts", "/src/components/game/LobbyView.tsx", "/src/main.tsx"].map((f) => vite.environments.client.warmupRequest(f)));
   await vite.waitForRequestsIdle();
   url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
   browser = await chromium.launch({
