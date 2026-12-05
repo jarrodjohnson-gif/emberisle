@@ -5,7 +5,6 @@
 import * as THREE from "three";
 import { handTarget, centreRects, type Rect } from "@/components/game/payout-anchors";
 import { RESOURCES, type GameState, type Resource } from "@/lib/game/types";
-import { PAINT } from "@/lib/scene/palette";
 import { worldOfHex } from "@/lib/game/board";
 
 export const MAX_RECORDS = 24;
@@ -107,8 +106,14 @@ const meets = (x: number, y: number, h: number, r: Rect) => x + h > r.left && x 
 
 // ---- The five goods: one merged, unlit geometry each, about one unit across, its light baked into vertex colours. ----
 
-const KEY = new THREE.Vector3(-0.5, 0.9, 0.6).normalize();
-function bake(parts: { geo: THREE.BufferGeometry; color: [string, string]; at?: [number, number, number]; rot?: [number, number, number]; scale?: [number, number, number] }[]) {
+// Baked in view space: the goods hold one three-quarter pose (a turn and a tilt toward the camera), lit from the upper left
+// like the island (palette LIGHT). The light is steep: faces toward the lamp take the light tone, faces away the dark one,
+// so every good shows a lit face and a shaded face, and one of them stands off whatever land or sea it crosses (the pieces' two-step idea, #1923 look check).
+const KEY = new THREE.Vector3(-0.6, 0.75, 0.3).normalize();
+const POSE = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.5, -0.6, 0));
+type Tone = [string, string];
+type Part = { geo: THREE.BufferGeometry; color: Tone; ends?: Tone; at?: [number, number, number]; rot?: [number, number, number]; scale?: [number, number, number] };
+function bake(parts: Part[]) {
   const pos: number[] = [];
   const col: number[] = [];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
@@ -116,16 +121,19 @@ function bake(parts: { geo: THREE.BufferGeometry; color: [string, string]; at?: 
   for (const p of parts) {
     const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...(p.at ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(p.rot ?? [0, 0, 0]))), new THREE.Vector3(...(p.scale ?? [1, 1, 1])));
-    g.applyMatrix4(m);
-    lit.set(p.color[0]);
-    dark.set(p.color[1]);
+    g.applyMatrix4(m.premultiply(POSE));
+    // A cylinder's caps (groups 1 and 2) take the part's `ends` tones: the log's cut face, the sheaf's ears.
+    const capFrom = p.ends && g.groups.length > 1 ? g.groups[1]!.start : Infinity;
     const src = g.getAttribute("position");
     for (let i = 0; i < src.count; i += 3) {
+      const tone = i >= capFrom ? p.ends! : p.color;
+      lit.set(tone[0]);
+      dark.set(tone[1]);
       a.fromBufferAttribute(src, i);
       b.fromBufferAttribute(src, i + 1);
       c.fromBufferAttribute(src, i + 2);
       n.subVectors(c, b).cross(a.clone().sub(b)).normalize();
-      mix.copy(dark).lerp(lit, 0.25 + 0.75 * Math.max(0, n.dot(KEY)));
+      mix.copy(dark).lerp(lit, Math.min(1, Math.max(0, (n.dot(KEY) - 0.2) * 2.5)));
       for (const v of [a, b, c]) {
         pos.push(v.x, v.y, v.z);
         col.push(mix.r, mix.g, mix.b);
@@ -140,40 +148,52 @@ function bake(parts: { geo: THREE.BufferGeometry; color: [string, string]; at?: 
   return out;
 }
 
-const STRAW: [string, string] = ["#d9a640", "#a8782a"];
+// From the tile props (palette.ts PROP and STRATA), not the caps (PAINT): a good is never the colour of the hex it leaves.
+// Written out, not imported: importing PROP would keep the whole object in the island chunk. payout-flight-prove checks
+// every value against palette.ts.
+export const TONES = {
+  log: ["#9b6a40", "#6b4428"], // PROP.wood, PROP.trunk
+  logEnd: ["#d9b47e", "#9b6a40"], // PROP.woodEnd, PROP.wood
+  brick: ["#c65a36", "#5f4234"], // PROP.brick[1], STRATA.rock
+  fleece: ["#eee4cf", "#8a6a3c"], // PROP.bleached, PROP.twine
+  stalk: ["#e8c15a", "#8a6a3c"], // PROP.straw, PROP.twine
+  ear: ["#f6dc8f", "#e8c15a"], // PROP.strawEnd, PROP.straw
+  band: ["#8a6a3c", "#5f4234"], // PROP.twine, STRATA.rock
+  ore: ["#d4d8dd", "#4a4f55"], // PROP.peakHigh, PROP.iron
+} satisfies Record<string, Tone>;
+const { log: LOG, logEnd: LOG_END, brick: BRICK, fleece: FLEECE, stalk: STALK, ear: EAR, band: BAND, ore: ORE } = TONES;
 function goodsGeometry(res: Resource): THREE.BufferGeometry {
-  const paint = PAINT[res];
   const half = Math.PI / 2;
   switch (res) {
-    // Two logs side by side.
+    // Two logs side by side, pale cut ends.
     case "timber":
       return bake([
-        { geo: new THREE.CylinderGeometry(0.22, 0.22, 1, 9), color: paint, at: [0, 0, 0.23], rot: [0, 0, half] },
-        { geo: new THREE.CylinderGeometry(0.22, 0.22, 1, 9), color: paint, at: [0, 0, -0.23], rot: [0, 0, half] },
+        { geo: new THREE.CylinderGeometry(0.22, 0.22, 1, 9), color: LOG, ends: LOG_END, at: [0, 0, 0.23], rot: [0, 0, half] },
+        { geo: new THREE.CylinderGeometry(0.22, 0.22, 1, 9), color: LOG, ends: LOG_END, at: [0, 0, -0.23], rot: [0, 0, half] },
       ]);
     // One brick.
     case "clay":
-      return bake([{ geo: new THREE.BoxGeometry(1, 0.46, 0.52), color: paint }]);
+      return bake([{ geo: new THREE.BoxGeometry(1, 0.46, 0.52), color: BRICK }]);
     // A tuft: four soft lumps.
     case "wool":
       return bake([
-        { geo: new THREE.IcosahedronGeometry(0.32, 1), color: paint, at: [-0.2, -0.05, 0] },
-        { geo: new THREE.IcosahedronGeometry(0.32, 1), color: paint, at: [0.2, -0.05, 0.05] },
-        { geo: new THREE.IcosahedronGeometry(0.3, 1), color: paint, at: [0, 0.2, -0.05] },
-        { geo: new THREE.IcosahedronGeometry(0.26, 1), color: paint, at: [0.02, -0.02, 0.26] },
+        { geo: new THREE.IcosahedronGeometry(0.32, 1), color: FLEECE, at: [-0.2, -0.05, 0] },
+        { geo: new THREE.IcosahedronGeometry(0.32, 1), color: FLEECE, at: [0.2, -0.05, 0.05] },
+        { geo: new THREE.IcosahedronGeometry(0.3, 1), color: FLEECE, at: [0, 0.2, -0.05] },
+        { geo: new THREE.IcosahedronGeometry(0.26, 1), color: FLEECE, at: [0.02, -0.02, 0.26] },
       ]);
-    // A sheaf: stalks pinched at a straw band, the ears fanned on top.
+    // A sheaf lying on its side like the logs: a stalk bundle, a twine band at a third, the ears flared and pale at one end.
     case "grain":
       return bake([
-        { geo: new THREE.CylinderGeometry(0.34, 0.11, 0.56, 9), color: paint, at: [0, 0.2, 0] },
-        { geo: new THREE.CylinderGeometry(0.11, 0.24, 0.46, 9), color: paint, at: [0, -0.3, 0] },
-        { geo: new THREE.CylinderGeometry(0.135, 0.135, 0.1, 9), color: STRAW, at: [0, -0.06, 0] },
+        { geo: new THREE.CylinderGeometry(0.2, 0.2, 0.62, 9), color: STALK, ends: STALK, at: [-0.17, 0, 0], rot: [0, 0, half] },
+        { geo: new THREE.CylinderGeometry(0.31, 0.2, 0.4, 9), color: EAR, ends: EAR, at: [0.33, 0, 0], rot: [0, 0, -half] },
+        { geo: new THREE.CylinderGeometry(0.215, 0.215, 0.08, 9), color: BAND, at: [-0.05, 0, 0], rot: [0, 0, half] },
       ]);
-    // A faceted lump.
+    // A faceted lump: pale peak facets over dark iron.
     case "ore":
       return bake([
-        { geo: new THREE.OctahedronGeometry(0.5), color: paint, scale: [1, 0.85, 0.9], rot: [0.2, 0.5, 0] },
-        { geo: new THREE.OctahedronGeometry(0.28), color: paint, at: [0.34, -0.14, 0.12], rot: [0.4, 0.2, 0.3] },
+        { geo: new THREE.OctahedronGeometry(0.5), color: ORE, scale: [1, 0.85, 0.9], rot: [0.3, 0.75, 0.15] },
+        { geo: new THREE.OctahedronGeometry(0.28), color: ORE, at: [0.34, -0.14, 0.12], rot: [0.4, 0.2, 0.3] },
       ]);
   }
 }
@@ -234,7 +254,6 @@ export class PayoutFlights {
       const mesh = new THREE.Mesh(this.geos.get("timber"), this.mats.get("timber"));
       mesh.visible = false;
       mesh.matrixAutoUpdate = true;
-      mesh.rotation.set(0.5, -0.6, 0);
       mesh.raycast = () => {};
       this.meshes.push(mesh);
       this.scene.add(mesh);

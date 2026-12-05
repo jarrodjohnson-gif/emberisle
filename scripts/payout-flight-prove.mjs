@@ -81,6 +81,12 @@ const P = await import("../src/lib/scene/payout-flight.ts");
   ok(a0.x === 100 && a0.y === 300 && a0.size === 14, "planner: a good starts on its source at 14 px");
   ok(Math.hypot(aEnd.x - e.x, aEnd.y - e.y) < 0.5 && aEnd.size < 6.2, "planner: it ends on the card, shrunk to 6 px");
   ok(P.goodAt(-1, s, e) === null && P.goodAt(P.POP_MS + P.FLY_MS, s, e) === null, "planner: nothing before its stagger or after it lands");
+  const { PROP, STRATA } = await import("../src/lib/scene/palette.ts");
+  const want = {
+    log: [PROP.wood, PROP.trunk], logEnd: [PROP.woodEnd, PROP.wood], brick: [PROP.brick[1], STRATA.rock], fleece: [PROP.bleached, PROP.twine],
+    stalk: [PROP.straw, PROP.twine], ear: [PROP.strawEnd, PROP.straw], band: [PROP.twine, STRATA.rock], ore: [PROP.peakHigh, PROP.iron],
+  };
+  ok(JSON.stringify(P.TONES) === JSON.stringify(want), "planner: every goods tone is the tile-prop colour it names in palette.ts");
   let peak = 0;
   for (let t = 0; t < 600; t += 5) peak = Math.max(peak, P.goodAt(t, s, e).size);
   ok(peak <= 18, `planner: the pop peaks at ${peak.toFixed(1)} px (cap 18)`);
@@ -124,7 +130,8 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
   }
   await page.waitForFunction(() => window.__isle?.caps.size > 0, null, { timeout: STEP_MS });
   // A table built for the fixtures: the seat on turn has an outpost on a wool hex and a stronghold on an ore hex, both
-  // showing 6; the next seat has an outpost on the wool hex too and one alone on a grain hex showing 5. Every other token is 4.
+  // showing 6, and outposts on a timber, a clay and a wheat hex showing 6; the next seat has an outpost on the wool hex too and
+  // one alone on a grain hex showing 5. Every other token is 4.
   await page.evaluate(async () => {
     const g = window.__emberisle;
     const st = structuredClone(g.getState().state);
@@ -135,14 +142,22 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
     const used = new Set();
     const corner = (hex, owner, kind) => {
       // A corner that touches no other fixture hex, so each roll pays exactly the grants the fixture names.
-      const special = new Set([wool.id, ore.id, grain.id]);
-      const v = st.vertices.find((v) => v.hexes.includes(hex.id) && !used.has(v.id) && v.hexes.every((h) => h === hex.id || !special.has(h)));
+      const v = st.vertices.find((v) => v.hexes.includes(hex.id) && !used.has(v.id));
       used.add(v.id);
       v.building = { playerId: owner.id, kind };
       return v.id;
     };
     for (const h of st.hexes) if (h.pip) h.pip = 4;
-    const [wool, ore, grain] = land;
+    // All five goods in one 6: wool, ore (a stronghold, so two), timber, clay and a wheat hex for the seat on turn. The six
+    // fixture hexes share no corner, so every roll pays exactly the grants named here.
+    const picked = [];
+    const touch = (a, b) => st.vertices.some((v) => v.hexes.includes(a.id) && v.hexes.includes(b.id));
+    for (const h of land) if (picked.length < 6 && picked.every((p) => !touch(p, h))) picked.push(h);
+    if (picked.length < 6) throw new Error(`only ${picked.length} separate fixture hexes`);
+    const [wool, ore, grain, timber, clay, wheat] = picked;
+    timber.terrain = "timber"; timber.pip = 6;
+    clay.terrain = "clay"; clay.pip = 6;
+    wheat.terrain = "grain"; wheat.pip = 6;
     wool.terrain = "wool"; wool.pip = 6;
     ore.terrain = "ore"; ore.pip = 6;
     grain.terrain = "grain"; grain.pip = 5;
@@ -150,6 +165,7 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
     window.__fix = {
       wool: wool.id, ore: ore.id, grain: grain.id,
       vWool: corner(wool, me, "outpost"), vOre: corner(ore, me, "stronghold"), vOp: corner(wool, op, "outpost"), vGrain: corner(grain, op, "outpost"),
+      vTimber: corner(timber, me, "outpost"), vClay: corner(clay, me, "outpost"), vWheat: corner(wheat, me, "outpost"),
     };
     // Corners that also touch another 6 or 5 hex would pay twice; the proof reads the real grants anyway.
     const waste = st.hexes.find((h) => !h.pip) ?? st.hexes.find((h) => h.pip === 4);
@@ -180,8 +196,15 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
       f.render = (r) => {
         const t = performance.now();
         const goods = f.meshes.filter((m) => m.visible).map((m) => ({ id: m.userData.id, res: m.userData.res, x: m.position.x, y: -m.position.y, size: m.scale.x }));
-        window.__frames.push({ t, goods });
-        return render(r);
+        // The icons' centres in the same instant: the card's own gain lift runs on the page's animation clock, not this one.
+        const cr = document.querySelector("canvas").getBoundingClientRect();
+        const icons = Object.fromEntries(goods.map((g) => {
+          const r = document.querySelector(`[data-testid="hand-dock"] [data-testid="resource-${g.res}"] .goods-icon`)?.getBoundingClientRect();
+          return [g.res, r && { x: r.left + r.width / 2 - cr.left, y: r.top + r.height / 2 - cr.top }];
+        }));
+        window.__frames.push({ t, goods, icons });
+        // The contrast measure draws the same frame once without the goods, to know exactly what lies behind them.
+        if (!window.__noGoods) return render(r);
       };
     });
   }
@@ -250,12 +273,7 @@ const flightEnd = (page) => until(page, () => {
   return f.last && f.last.end !== "waiting" && f.last.end !== "flying";
 }, null);
 
-// Canvas-local centre of the seat's icon, and of a hex projected through the camera drawn now.
-const iconAt = (page, res) => page.evaluate((res) => {
-  const c = document.querySelector("canvas").getBoundingClientRect();
-  const r = document.querySelector(`[data-testid="hand-dock"] [data-testid="resource-${res}"] .goods-icon`).getBoundingClientRect();
-  return { x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top };
-}, res);
+// Canvas-local centre of a hex projected through the camera drawn now.
 const hexAt = (page, id) => page.evaluate((id) => {
   const isle = window.__isle;
   const st = window.__emberisle.getState().state;
@@ -329,19 +347,76 @@ async function frozenRoll(page, label, shotName) {
     await until(page, () => window.__frames.length >= 2, null);
     return page.evaluate(() => window.__frames.at(-1).goods);
   };
+  // Contrast (measured, reported, not a gate: the goods are decoration and the +N carries the number). At three moments each
+  // good's pixels are found by drawing the frozen frame with and without the goods; each is compared, as WCAG relative
+  // luminance, with exactly what lies behind it: its mean, and its lit and shaded faces (brightest and darkest fifth).
+  if (shotName) {
+    const rows = {};
+    for (const dt of [150, 330, 470]) {
+      const shown = await at(admitted + dt);
+      const withB = (await page.screenshot()).toString("base64");
+      await page.evaluate(() => { window.__noGoods = true; window.__frames.length = 0; window.__isle.wake(); });
+      await until(page, () => window.__frames.length >= 2, null);
+      const withoutB = (await page.screenshot()).toString("base64");
+      await page.evaluate(() => { window.__noGoods = false; });
+      const res = await page.evaluate(async ({ withB, withoutB, shown }) => {
+        const load = async (b) => {
+          const im = new Image();
+          im.src = `data:image/png;base64,${b}`;
+          await im.decode();
+          const c = document.createElement("canvas");
+          c.width = im.width;
+          c.height = im.height;
+          const x = c.getContext("2d");
+          x.drawImage(im, 0, 0);
+          return x.getImageData(0, 0, c.width, c.height);
+        };
+        const [A, B] = [await load(withB), await load(withoutB)];
+        const dpr = A.width / innerWidth;
+        const cr = document.querySelector("canvas").getBoundingClientRect();
+        const lin = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        const lum = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+        const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        return shown.map((g) => {
+          const cx = (g.x + cr.left) * dpr, cy = (g.y + cr.top) * dpr, rad = g.size * 0.9 * dpr;
+          const good = [], back = [];
+          for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++) {
+            if (x < 0 || y < 0 || x >= A.width || y >= A.height) continue;
+            const i = (y * A.width + x) * 4;
+            if (Math.abs(A.data[i] - B.data[i]) + Math.abs(A.data[i + 1] - B.data[i + 1]) + Math.abs(A.data[i + 2] - B.data[i + 2]) < 24) continue;
+            good.push(lum(A.data, i));
+            back.push(lum(B.data, i));
+          }
+          if (good.length < 8) return { res: g.res, n: good.length };
+          const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+          const sorted = [...good].sort((a, b) => a - b);
+          const k = Math.max(1, Math.floor(sorted.length / 5));
+          const bg = mean(back);
+          const [m, lo, hi] = [mean(good), mean(sorted.slice(0, k)), mean(sorted.slice(-k))];
+          return { res: g.res, n: good.length, mean: ratio(m, bg), best: Math.max(ratio(lo, bg), ratio(hi, bg)), faces: ratio(lo, hi) };
+        });
+      }, { withB, withoutB, shown });
+      for (const r of res) if (r.mean) (rows[r.res] ??= []).push(r);
+    }
+    for (const [res, list] of Object.entries(rows)) {
+      const f = (k) => `${Math.min(...list.map((r) => r[k])).toFixed(2)}-${Math.max(...list.map((r) => r[k])).toFixed(2)}`;
+      console.log(`  ${label} contrast ${res}: mean vs behind ${f("mean")}, best face vs behind ${f("best")}, lit vs shaded face ${f("faces")} (${list.length} samples)`);
+    }
+  }
+  if (SHOTS && shotName) {
+    await at(admitted + 470);
+    await page.screenshot({ path: `${SHOTS}/${shotName}-mid-flight.png` });
+  }
   let endOk = true, msgs = [];
-  for (const g of goods) {
+  // In order of departure: freezing past a good's 600 ms ends it for good, as on a real clock.
+  for (const g of [...goods].sort((a, b) => a.delay - b.delay)) {
     const shown = (await at(admitted + g.delay + 599)).find((x) => x.id === g.id);
-    const icon = await iconAt(page, g.res);
+    const icon = await page.evaluate((res) => window.__frames.at(-1).icons[res], g.res);
     const d = shown ? Math.hypot(shown.x - icon.x, shown.y - icon.y) : Infinity;
     msgs.push(`${g.res} ${d.toFixed(1)} px`);
     if (!(d < 1.5) || !(shown.size <= 6.2)) endOk = false;
   }
   ok(endOk, `${label}: each good ends on its resource icon's centre at 6 px (${msgs.join(", ")})`);
-  if (SHOTS && shotName) {
-    await at(admitted + 470);
-    await page.screenshot({ path: `${SHOTS}/${shotName}-mid-flight.png` });
-  }
   await page.evaluate(() => (window.__clock = null));
   await flightEnd(page);
   if (SHOTS && shotName) {
