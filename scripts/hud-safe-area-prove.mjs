@@ -567,7 +567,7 @@ async function online(spec) {
   // never beside the open dock (one chat input on the page).
   if (spec.width === 890) await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS }).catch(() => {});
   const gapShut = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
-  check(`${p.tag} online, chat closed: the chat over the column only on the Duo's inner screen`, gapShut.chat === (spec.width === 890), gapShut);
+  check(`${spec.width}x${spec.height} online, chat closed: the chat over the column only on the Duo's inner screen`, gapShut.chat === (spec.width === 890), gapShut);
   if (spec.width === 890 && !RIGHT) {
     const gapRight = await proveGapRight(p, "online, right column", "gap-chat");
     check(`${spec.width}x${spec.height} online, right column: one chat input`, gapRight.inputs === 1, gapRight);
@@ -636,7 +636,7 @@ async function online(spec) {
   await page.getByRole("button", { name: /^Open chat/ }).click();
   await page.getByTestId("chat-sheet").waitFor();
   const gapOpen = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
-  check(`${p.tag} online, chat open: no chat over the column, one chat input`, !gapOpen.chat && gapOpen.inputs === 1, gapOpen);
+  check(`${spec.width}x${spec.height} online, chat open: no chat over the column, one chat input`, !gapOpen.chat && gapOpen.inputs === 1, gapOpen);
   await prove(p, "online, chat open", { island: false });
   for (const g of guests) await g.close();
   await p.ctx.close();
