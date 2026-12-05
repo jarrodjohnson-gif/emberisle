@@ -216,6 +216,9 @@ Not a bug, or a no? Close it with a one-line reason.
   neither. Run the full presentation suites locally only when a reviewer asks, or when the change touches
   the renderer or shared board code. After the first push, let CI run the rest. Record your usage before
   and after each issue in the PR if you can see it, so Jarrod can compare builders.
+- **Clip a shot that checks pixels over the board.** Pass `clip` with the area the proof checks. In headless
+  Chromium a whole-viewport shot can leave out the board canvas and show a blank panel players never see
+  (#2059).
 - **Prove a bug fix fails first.** Run your new test against the base commit before you fix the bug. Paste its failing output in the PR body, with the base SHA. Then paste it passing on your head.
   - Don't push a red commit to show this. A red commit turns CI red, and AGENTS.md rule 5 then makes you fix it or explain it.
   - A feature shows its proof or screenshot instead. Docs-only changes are exempt.

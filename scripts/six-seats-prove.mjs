@@ -154,17 +154,23 @@ const readSeats = (page, sel) =>
   }, sel);
 
 // The pixels behind the seats: hide their contents, capture the page, and decode it in the page.
-const backdrop = async (page, dpr) => {
+const backdrop = async (page, dpr, items) => {
   await page.addStyleTag({ content: ".seat-card > button > * { visibility: hidden !important; }" }).then((h) => h.evaluate((el) => el.setAttribute("data-six-hide", "")));
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const png = (await page.screenshot()).toString("base64");
+  // Clip to the boxes it checks: a whole-viewport capture can leave out the board canvas (#2059).
+  const clip = await page.evaluate((boxes) => {
+    const x0 = Math.max(0, Math.floor(Math.min(...boxes.map((b) => b.left)))), y0 = Math.max(0, Math.floor(Math.min(...boxes.map((b) => b.top))));
+    const x1 = Math.min(innerWidth, Math.ceil(Math.max(...boxes.map((b) => b.left + b.w)))), y1 = Math.min(innerHeight, Math.ceil(Math.max(...boxes.map((b) => b.top + b.h))));
+    return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+  }, items.map((i) => i.box));
+  const png = (await page.screenshot({ clip })).toString("base64");
   await page.evaluate(() => document.querySelector("[data-six-hide]").remove());
-  return { png, dpr };
+  return { png, dpr, ox: clip.x, oy: clip.y };
 };
 
 // The lowest contrast of a colour against every captured pixel under its box (WCAG relative luminance).
 const contrastOf = (page, shot, items) =>
-  page.evaluate(async ({ png, dpr, items }) => {
+  page.evaluate(async ({ png, dpr, ox, oy, items }) => {
     const img = new Image();
     img.src = `data:image/png;base64,${png}`;
     await img.decode();
@@ -183,7 +189,7 @@ const contrastOf = (page, shot, items) =>
     const parse = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number);
     return items.map(({ color, box }) => {
       const L = lum(parse(color));
-      const x0 = Math.max(0, Math.floor(box.left * dpr)), y0 = Math.max(0, Math.floor(box.top * dpr));
+      const x0 = Math.max(0, Math.floor((box.left - ox) * dpr)), y0 = Math.max(0, Math.floor((box.top - oy) * dpr));
       const w = Math.max(1, Math.min(c.width - x0, Math.ceil(box.w * dpr))), h = Math.max(1, Math.min(c.height - y0, Math.ceil(box.h * dpr)));
       const data = ctx.getImageData(x0, y0, w, h).data;
       let worst = Infinity, at = null;
@@ -192,7 +198,7 @@ const contrastOf = (page, shot, items) =>
         const ratio = (Math.max(L, B) + 0.05) / (Math.min(L, B) + 0.05);
         if (ratio < worst) {
           worst = ratio;
-          at = `rgb(${data[i]}, ${data[i + 1]}, ${data[i + 2]}) at ${((x0 + (i / 4) % w) / dpr).toFixed(1)},${((y0 + Math.floor(i / 4 / w)) / dpr).toFixed(1)}`;
+          at = `rgb(${data[i]}, ${data[i + 1]}, ${data[i + 2]}) at ${(ox + (x0 + (i / 4) % w) / dpr).toFixed(1)},${(oy + (y0 + Math.floor(i / 4 / w)) / dpr).toFixed(1)}`;
         }
       }
       return { ratio: worst, behind: at };
@@ -369,7 +375,7 @@ try {
           const d = s.dot.box;
           items.push({ key: `${colorOf[s.pid]} dot on the ${ground}`, label: `${s.id} dot`, color: ring ?? "rgb(0,0,0)", box: { left: d.left - 1, top: d.top - 1, w: d.w + 2, h: d.h + 2 }, min: 3 });
         }
-        const shot = await backdrop(page, 1);
+        const shot = await backdrop(page, 1, items);
         const ratios = await contrastOf(page, shot, items);
         ratios.forEach((r, i) => {
           note(`${items[i].key} (${v.seat === "rail" ? "rail" : "strip"})`, r.ratio);
