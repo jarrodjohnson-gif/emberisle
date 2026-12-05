@@ -96,8 +96,9 @@ const RAIL_FULL = 1024;
 export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false): Insets {
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action
-  // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above.
-  if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4, left: 12 };
+  // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above. #2041: under 360 px the newest event can wrap
+  // to its own line (styles.css), up to 22 px taller.
+  if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 ? 24 : 0), left: 12 };
   else if (phone) i = right ? { top: 68, right: 284, bottom: 12, left: 12 } : { top: 68, right: 12, bottom: 12, left: 284 };
   else {
     const t = Math.min(1, Math.max(0, (cssW - RAIL_FROM) / (RAIL_FULL - RAIL_FROM)));
