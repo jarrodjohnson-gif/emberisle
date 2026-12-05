@@ -873,6 +873,12 @@ jobs:
         run: npm run bot-cues-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run award-markers-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run payout-flight-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run payout-flight-cancel-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run payout-flight-life-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run landing-dust-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
