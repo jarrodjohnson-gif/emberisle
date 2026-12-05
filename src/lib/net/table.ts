@@ -278,9 +278,6 @@ export function hostUrl(
 }
 
 // Waits between reconnect attempts: 1, 2, 4, 8 s, then every 15 s, for as long as the host holds the seat (docs/research/rejoin.md).
-// What a host that says nothing about its hold is assumed to do: its own `HOLD_MS` and `LOBBY_HOLD_MS` defaults.
-const GIVE_UP_MS = 10 * 60 * 1000;
-const LOBBY_GIVE_UP_MS = 90 * 1000;
 // The last redial lands this long before the host lets the seat go, so the hold always outlasts the retries (G7, #528).
 const LAST_CALL_MS = 1000;
 
@@ -298,7 +295,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   let attempt = 0;
   let lostAt = 0;
   // The host's hold on a dropped seat, from the welcome; which one applies is whether a game has started.
-  let hold: [number, number] = [giveUpMs ?? LOBBY_GIVE_UP_MS, giveUpMs ?? GIVE_UP_MS]; // lobby, game
+  let hold: [number, number] = [giveUpMs ?? 9e4, giveUpMs ?? 6e5]; // lobby, game; until a welcome says otherwise, the host's own `LOBBY_HOLD_MS` (90 s) and `HOLD_MS` (10 min) defaults
   let inGame = false;
   // True while a hello {code, secret} is out; an error then means the seat is gone for good.
   let rejoining = false;
@@ -361,13 +358,13 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   };
 
   // Gameplay is never queued. Only the latest state on this connection authorizes an intent.
-  const act = (msg: Record<string, unknown>) => {
-    if (!stamp || ws.readyState !== 1 || rejoining || closedByUs) return false;
+  const act = (msg: Record<string, unknown> | null) => {
+    if (!msg || !stamp || ws.readyState !== 1 || rejoining || closedByUs) return false;
     raw({ ...msg, ...stamp, cid: randomNonce() });
     return true;
   };
 
-  const giveUp = (keepSeat = false) => {
+  const giveUp = (keepSeat: boolean) => {
     stopHealth();
     health("Offline");
     closedByUs = true;
@@ -423,7 +420,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
       case "healthPong": {
         if (!probe || msg.nonce !== probe) break;
         const elapsed = performance.now() - lastProbe;
-        if (elapsed < 0 || elapsed >= 3000) break;
+        if (elapsed >= 3000) break;
         clearTimeout(healthTimer);
         probe = null;
         if (!awaitingState) health("Reachable", Math.round(elapsed));
@@ -498,7 +495,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   const up = (code: string) => code.toUpperCase();
 
   return {
-    open: (me, options) => initialHello(me, options),
+    open: initialHello,
     join: (code, me) => initialHello(me, { code: up(code) }),
     watch: (code) => send({ type: "hello", proto: PROTO, caps: CAPS, code: up(code), watch: true }),
     peek: (code) => send({ type: "peek", code: up(code) }),
@@ -518,10 +515,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     removeBot: (id) => send({ type: "removeBot", id }),
     again: (choice) => send({ type: "again", choice }),
     wantAgain: (value) => send({ type: "wantAgain", value }),
-    act: (action) => {
-      const i = toIntent(action);
-      return i ? act(i) : false;
-    },
+    act: (action) => act(toIntent(action)),
     ask: (give, want) => act({ type: "tradeAsk", give, want }),
     tradeCounter: (tradeId, give, want) => act({ type: "tradeCounter", tradeId, give, want }),
     tradeCounterAnswer: (tradeId, counterId, yes) => act({ type: "tradeCounterAnswer", tradeId, counterId, yes }),
@@ -559,7 +553,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
       stamp = null;
       setExtension(null);
       closedByUs = true;
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer!);
       timer = null;
       if (leave && ws.readyState === 1) raw({ type: "leave" });
       ws.close();
