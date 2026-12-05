@@ -948,7 +948,8 @@ export class IsleRenderer {
 
   private onFocusOut = (event: FocusEvent) => {
     const nextInput = event.relatedTarget instanceof Element && event.relatedTarget.matches("input, textarea");
-    if (this.keyboardShrunk && !nextInput && (!this.play() || this.renderer.domElement.clientHeight >= this.unshrunkH)) {
+    // A header change held while typing (setHeadOverColumn) also lands on blur.
+    if (!nextInput && (this.keyboardShrunk ? !this.play() || this.renderer.domElement.clientHeight >= this.unshrunkH : this.headOver !== this.wantHead)) {
       this.resize();
     }
     this.settleKeyboard();

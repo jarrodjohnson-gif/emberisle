@@ -679,7 +679,7 @@ function useHeadOverColumn(column: boolean, seats: number) {
     let need = seats * 48 - 4;
     // The strip comes first in the row; the rest (the menu, chat, a watching badge) keep their own widths.
     if (el) for (const kid of Array.from(el.children).slice(1) as HTMLElement[]) need += kid.offsetWidth && kid.offsetWidth + 4;
-    setOver(!!el && column && seats > 0 && innerHeight >= TALL_COLUMN && need <= Math.min(260, innerWidth * 0.42));
+    setOver(column && seats > 0 && innerHeight >= TALL_COLUMN && need <= Math.min(260, innerWidth * 0.42));
   }, [column, seats, setOver]);
   useLayoutEffect(fit);
   useEffect(() => {
