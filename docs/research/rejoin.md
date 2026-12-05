@@ -97,14 +97,16 @@ phone or tunnel timing.
 `connectTable` retries after unexpected closes using 1, 2, 4, 8, then 15 s waits, capped at 15 s. The window
 is the hold the host announced in `welcome` (`holdMs` in a game, `lobbyHoldMs` in the lobby; G7, #528), measured
 from the client's observed close: the last redial is cut to land 1 s before the hold ends and the client then
-gives up, so the host always outlasts the retries and no redial is pending when the seat is let go. The time
-limit is checked on socket close, not by an independent deadline timer, so a socket stuck connecting or open
-without a reply can outlive it. A host that announces no hold is assumed to use the 10 min / 90 s defaults.
+gives up, so the host always outlasts the retries and no redial is pending when the seat is let go. Each dial
+has a deadline (#2050): a socket that has not opened, or a rejoin hello that has had neither `welcome` nor `error`,
+is closed after 10 s, or when the hold ends if that is sooner, and counts as a drop, so the backoff and the window
+apply as above. A first Host or Join dial that never opens gives up after the same 10 s; a first dial that opens has
+no reply deadline before its hello. A host that announces no hold is assumed to use the 10 min / 90 s defaults.
 
 The rejoin hello is sent once per new socket. Messages queued while the connection was down are discarded
 on rejoin, preventing an old roll or placement from replaying into the returned state. `wake()` cancels a
-pending backoff and dials immediately when the browser reports `online` or becomes visible; it does not
-replace an existing live or connecting socket.
+pending backoff and dials immediately when the browser reports `online` or becomes visible. With a seat, it also
+replaces a socket that has been connecting for 3 s or more; it never replaces an open socket.
 
 After a mid-game drop, the store keeps the board state and displays `Reconnecting… (try N)`. On welcome
 it keeps `screen: "play"`, preserving mounted game UI. Other players see an away marker and reconnecting

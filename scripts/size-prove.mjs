@@ -35,7 +35,9 @@ const CEILINGS = [
   // the rematch choice; measured 2,222 B.
   // #1939: raised from 2,300 B to 2,325 B under the 2026-11-28 standing delegation (PR #1976, comment 7246687270): a revoked
   // credential at Host or Join signs the device out; measured 2,312 B.
-  { name: "table", gzipBytes: 2325 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
+  // #2050: raised from 2,325 B to 2,400 B under Jarrod's size delegation (2026-11-30), PR #2063: a dial or rejoin hello
+  // with no answer is cut after 10 s; measured 2,374 B (main 2,319 B).
+  { name: "table", gzipBytes: 2400 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
   { name: "haptics", gzipBytes: 1200 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
