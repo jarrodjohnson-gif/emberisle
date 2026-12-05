@@ -29,6 +29,24 @@ let browser, vite, legacyServer;
 const legacySockets = new Set();
 const ok = (message) => console.log(`ok ${message}`);
 
+// A key-aware walk over the seats (as #2024 did for the client proof). A bare PIN can turn up by chance inside a random id:
+// a seat has only two id keys, `id` (s1, s2) and `profile.profileId` (a UUID), and no time key.
+const idKeys = new Set(["id", "profileId"]);
+function seatLeaks(value, logins, pins, key = "") {
+  if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => [...(logins.some((l) => k.includes(l)) || pins.includes(k) ? [`key ${k}`] : []), ...seatLeaks(v, logins, pins, k)]);
+  const text = String(value);
+  return logins.some((l) => text.includes(l)) || pins.includes(text) || (!idKeys.has(key) && pins.some((p) => text.includes(p))) ? [`value ${key}`] : [];
+}
+assert.deepEqual(seatLeaks([{ id: "s2468", profile: { profileId: "24681357-aaaa-4bbb-8ccc-135724681357", displayName: "Ember" } }], ["reef-user"], ["2468", "1357"]), [], "PIN digits inside id and profileId are not a leak");
+assert.deepEqual(seatLeaks([{ profile: { displayName: "x" }, note: "login reef-user" }], ["reef-user"], ["2468"]), ["value note"], "a planted login is caught");
+assert.deepEqual(seatLeaks([{ id: "coral-user" }], ["coral-user"], ["2468"]), ["value id"], "a login under an id key is caught");
+assert.deepEqual(seatLeaks([{ pin: "2468" }], ["reef-user"], ["2468"]), ["value pin"], "a planted PIN value is caught");
+assert.deepEqual(seatLeaks([{ profile: { profileId: "2468" } }], ["reef-user"], ["2468"]), ["value profileId"], "a bare PIN under an id key is caught");
+assert.deepEqual(seatLeaks([{ name: "x2468x" }], ["reef-user"], ["2468"]), ["value name"], "a PIN inside another value is caught outside id keys");
+assert.deepEqual(seatLeaks([{ profile: { "2468": true } }], ["reef-user"], ["2468"]), ["key 2468"], "a planted PIN key is caught");
+assert.deepEqual(seatLeaks([{ profile: { "reef-user": 1 } }], ["reef-user"], ["2468"]), ["key reef-user"], "a planted login key is caught");
+ok("the seats leak check catches a planted login, PIN value and PIN key, and skips PIN digits inside id values");
+
 async function host(name) {
   const proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
