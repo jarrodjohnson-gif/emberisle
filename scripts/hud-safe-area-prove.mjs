@@ -35,6 +35,8 @@ const CHAT_PENDING = false;
 const STEP_MS = 120_000;
 const PORT = Number(process.env.VITE_PORT) || 8475;
 const PHONES = [
+  // iPhone SE (1st generation) sideways (#2054): no insets.
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   // iPhone 15, 16 and 17 sideways: the Dynamic Island inset is 59 px on each side.
   { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
@@ -466,6 +468,16 @@ async function practice(spec) {
   }
   await page.getByRole("button", { name: "End turn" }).waitFor({ timeout: STEP_MS });
   await prove(p, "main");
+  // #2054: a swing banner in the middle of a game must not move the stack or hide the event line (#459), at any sideways size.
+  if (spec.width > spec.height) {
+    const read = () => page.evaluate(() => ({ hand: Math.round(document.querySelector('[data-testid="hand-dock"]').getBoundingClientRect().top), event: [...document.querySelectorAll(".hud-col .tray-event")].every((e) => getComputedStyle(e).display !== "none") }));
+    const before = await read();
+    await page.evaluate(() => window.__emberisle.setState({ banner: "Ember rolled 9!" }));
+    await page.waitForTimeout(150);
+    const during = await read();
+    await page.evaluate(() => window.__emberisle.setState({ banner: null }));
+    check(`${p.tag} main: a swing banner leaves the hand where it is and the event line showing`, during.hand === before.hand && during.event === true, { before, during });
+  }
   // #2018 (owner card 2026-12-01, A with bots): over a sideways column with room for it (at least 140 px, the iPhone Duo's inner
   // screen) the log card sits 8 px above the column, as wide as it; a phone's column leaves no such room and shows none.
   if (spec.width > spec.height) {
