@@ -17,7 +17,7 @@ game.phase='main';game.rollOff=null;game.current='p0';game.log=[];
 for(const vertex of game.vertices){vertex.building=null;vertex.harbor=null;}
 const dock=game.vertices[0];dock.harbor='any';dock.building={playerId:'p0',kind:'outpost'};
 for(const player of game.players)for(const resource of ['timber','clay','wool','grain','ore'])player.resources[resource]=0;
-game.players[0].resources.grain=9;
+game.players[0].resources.grain=21;
 game.bank={timber:19,clay:19,wool:19,grain:10,ore:19};
 const seats=game.players.map((p,i)=>({id:`s${i}`,name:p.name,color:p.color,ready:true,pid:p.id,secret:`fixture-${p.id}`}));
 writeFileSync(path.join(directory,`${code}.json`),JSON.stringify({code,host:'s0',next:3,chat:[],chatSeq:0,game,seats,shape:2,savedAt:Date.now(),wayfarerMode:'off'}));
@@ -39,11 +39,28 @@ try{
    localStorage.setItem('emberisle-seat',JSON.stringify({code,secret:`fixture-${pid}`}));localStorage.setItem('emberisle-seat-live',code);localStorage.setItem('emberisle-chat-open','0');
    for(const method of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced'])WebGL2RenderingContext.prototype[method]=()=>{};
    // Every bank intent this page puts on the wire, and every error the host sends back.
-   window.__bankSent=[];window.__hostErrors=[];
+   // __holdBank keeps bank intents off the wire until released; __dropAfterBank drops every state push after the next one.
+   // __deliver hands the page a state push of the test's own, built from the last real one (__lastState).
+   window.__bankSent=[];window.__hostErrors=[];window.__held=[];window.__sockets=[];
    const send=WebSocket.prototype.send;
-   WebSocket.prototype.send=function(data){const msg=JSON.parse(data);if(msg.type==='tradeBank')window.__bankSent.push({take:msg.take,count:msg.count,baseSeq:msg.baseSeq});return send.call(this,data);};
+   WebSocket.prototype.send=function(data){
+    const msg=JSON.parse(data);
+    if(msg.type!=='tradeBank')return send.call(this,data);
+    window.__bankSent.push({take:msg.take,count:msg.count,baseSeq:msg.baseSeq});
+    if(window.__dropAfterBank)window.__dropState=true;
+    if(window.__holdBank)return void window.__held.push(()=>send.call(this,data));
+    return send.call(this,data);
+   };
    const descriptor=Object.getOwnPropertyDescriptor(WebSocket.prototype,'onmessage');
-   Object.defineProperty(WebSocket.prototype,'onmessage',{...descriptor,set(callback){descriptor.set.call(this,event=>{const msg=JSON.parse(event.data);if(msg.type==='error')window.__hostErrors.push(msg.message);callback.call(this,event);});}});
+   Object.defineProperty(WebSocket.prototype,'onmessage',{...descriptor,set(callback){
+    if(!window.__sockets.includes(this))window.__sockets.push(this);
+    descriptor.set.call(this,event=>{
+     const msg=JSON.parse(event.data);
+     if(msg.type==='error')window.__hostErrors.push(msg.message);
+     if(msg.type==='state'){if(window.__dropState)return;window.__lastState=msg;window.__deliver=m=>callback.call(this,{data:JSON.stringify(m)});}
+     callback.call(this,event);
+    });
+   }});
   },{pid,code});
   await page.goto(`http://127.0.0.1:${port}/?host=ws://127.0.0.1:${hostPort}`);
   await page.waitForFunction(pid=>window.__emberisle?.getState().state&&window.__emberisle.getState().localId===pid,pid);
@@ -97,6 +114,45 @@ try{
  assert.deepEqual(one.hand,{...two.hand,grain:two.hand.grain-3,wool:two.hand.wool+1},'3 grain for 1 wool lands');
  assert.equal(one.seq,two.seq+1,'one action settles');
  console.log('ok online one-kind bank tap: one send, one action');
+
+ // Only the push that carries the first kind sends the second. Here the first kind is held off the wire while a push of
+ // the page's own (seq + 1, the hand unchanged) arrives: it must send nothing, and both kinds still land once it goes.
+ await a.evaluate(()=>window.__holdBank=true);
+ await tap({Wheat:6},{Sheep:1,Stone:1});
+ await a.locator('.trade-bank').click();
+ await panel.waitFor({state:'detached'});
+ await a.waitForFunction(n=>window.__bankSent.length===n,one.sent.length+1);
+ await a.evaluate(()=>{const m=structuredClone(window.__lastState);m.game.seq++;m.actionStamp.baseSeq++;window.__deliver(m);});
+ await a.waitForTimeout(600);
+ assert.deepEqual((await read(a)).sent.slice(one.sent.length).map(s=>s.take),['wool'],'a push that does not carry the first kind sends nothing');
+ await a.evaluate(()=>{window.__holdBank=false;window.__held.splice(0).forEach(go=>go());});
+ await a.waitForFunction(n=>window.__bankSent.length===n,one.sent.length+2,{timeout:5000}).catch(()=>{});
+ await settle(a,one.seq+2);
+ const race=await read(a);
+ console.log(`unrelated push first: sent ${JSON.stringify(race.sent.slice(one.sent.length))}, host errors ${JSON.stringify(race.hostErrors)}`);
+ assert.deepEqual(race.hostErrors,[],'the host refuses neither kind after an unrelated push');
+ assert.deepEqual(race.sent.slice(one.sent.length).map(s=>s.take),['wool','ore'],'the second kind follows the push that carries the first');
+ assert.deepEqual(race.hand,{...one.hand,grain:one.hand.grain-6,wool:one.hand.wool+1,ore:one.hand.ore+1},'both kinds land after an unrelated push');
+ console.log('ok online two-kind bank tap: an unrelated push sends nothing; the push with the first kind sends the second');
+
+ // A new socket drops what the tap still owes: the first kind's push is lost, the page redials, and the rejoin's state
+ // (which carries the first kind) sends nothing more.
+ await a.evaluate(()=>window.__dropAfterBank=true);
+ await tap({Wheat:6},{Sheep:1,Stone:1});
+ await a.locator('.trade-bank').click();
+ await panel.waitFor({state:'detached'});
+ await a.waitForFunction(n=>window.__bankSent.length===n,race.sent.length+1);
+ await b.waitForFunction(seq=>window.__emberisle.getState().state.seq>=seq,race.seq+1);
+ await a.evaluate(()=>{window.__dropAfterBank=false;window.__dropState=false;window.__sockets.at(-1).close();});
+ await a.waitForFunction(seq=>window.__emberisle.getState().state.seq>=seq,race.seq+1,{timeout:15000});
+ await a.waitForTimeout(800);
+ const rejoin=await read(a);
+ console.log(`rejoin before the first kind's push: sent ${JSON.stringify(rejoin.sent.slice(race.sent.length))}, host errors ${JSON.stringify(rejoin.hostErrors)}, hand ${JSON.stringify(rejoin.hand)}`);
+ assert.deepEqual(rejoin.sent.slice(race.sent.length).map(s=>s.take),['wool'],'a rejoin drops the kinds the tap still owed');
+ assert.deepEqual(rejoin.hostErrors,[],'the host refuses nothing across the rejoin');
+ assert.deepEqual(rejoin.hand,{...race.hand,grain:race.hand.grain-3,wool:race.hand.wool+1},'only the first kind landed');
+ assert.equal(rejoin.seq,race.seq+1,'one action settled');
+ console.log('ok online two-kind bank tap: a rejoin drops the rest of the tap');
  assert.deepEqual(errors.filter(e=>!/WebGL|GPU|favicon/i.test(e)),[],'no page errors');
 }finally{
  await browser?.close();await vite?.close();
