@@ -1,16 +1,25 @@
 // #1923 (docs/design/payout-flight.md): payout goods fly from each paying hex to the local hand's card.
 // Part 1 runs the pure planner on hand-built grants: one per fixture row that needs no browser (grouping, partial and short
 // payments, invalid and opponent grants, a missing corner, the 24 cap and the 840 ms bound).
-// Part 2 plays real rolls through the store's dispatch on a hotseat table at five sizes, records every overlay frame and
-// checks: the goods start at the paying hex, wait for the roll moment to leave, land on the matching resource icon within
-// 840 ms, and the hand counts equal the canonical grants. Then, at 390x844: the effect on and off give the same state, sound
-// calls and roll-moment timing; an opponent's payout, a hotseat handover, a hidden page, a resize and a live reduced-motion
-// switch draw or keep nothing; and a page that starts with reduced motion never loads or draws a good.
+// Part 2 plays real rolls through the store's dispatch on a hotseat table at three sizes (desktop 1280x720@1, phone portrait
+// 390x844@2 and phone landscape 844x390@2), records every overlay frame and checks: the goods start at the paying hex, wait
+// for the roll moment to leave, land on the matching resource icon within 840 ms, and the hand counts equal the canonical
+// grants. Then, at 390x844: the effect on and off give the same state, sound calls and roll-moment timing; an opponent's
+// payout, a hotseat handover, a hidden page, a resize and a live reduced-motion switch draw or keep nothing; and a page that
+// starts with reduced motion never loads or draws a good.
 // Screenshots (mid-flight and landed) go to PAYOUT_SHOTS when set.
+// Every virtual frame waits for CI's software GL to finish drawing (about half a second there), so CI runs the proof in three
+// parts on two browser-b legs, each well inside the job's 30 minutes: `sizes` (part 1 and the three sizes, npm run
+// payout-flight-prove), `cancel` (effect on/off, opponent, handover, hidden page: payout-flight-cancel-prove) and `life`
+// (resize, live reduced motion, newer roll, snapshot jump, disposal, a reduced-motion start: payout-flight-life-prove).
+// With no part named, all three run.
 import { mkdirSync } from "node:fs";
 import { createServer } from "vite";
 import { chromium } from "./proof-browser.mjs";
 
+const PART_NAMES = ["sizes", "cancel", "life"];
+const PARTS = process.argv[2] ? [process.argv[2]] : PART_NAMES;
+if (!PARTS.every((x) => PART_NAMES.includes(x))) throw new Error(`unknown part ${process.argv[2]}; one of ${PART_NAMES.join(", ")}`);
 const fails = [];
 const ok = (cond, msg) => {
   console.log(`${cond ? "ok  " : "FAIL"} ${msg}`);
@@ -19,7 +28,7 @@ const ok = (cond, msg) => {
 
 // ---------- Part 1: the planner ----------
 const P = await import("../src/lib/scene/payout-flight.ts");
-{
+if (PARTS.includes("sizes")) {
   const hexes = ["h1", "h2", "h3"].map((id) => ({ id, terrain: "wool", pip: 6, q: 0, r: 0 }));
   const vertices = [
     { id: "v1", x: 1, z: 0, hexes: ["h1"] },
@@ -449,16 +458,16 @@ async function frozenRoll(page, label, shotName) {
 }
 
 try {
-  // PAYOUT_ONLY=390 runs one size (for mutation runs); CI runs all five.
+  // PAYOUT_ONLY=390 runs one size (for mutation runs); the sizes part runs all three. 440x956@3 and 956x440@2 were dropped
+  // for CI time: 390x844@2 already proves the portrait hand dock and 844x390@2 the landscape one, and 1280x720@1 with the
+  // two @2 sizes proves the device-pixel scaling.
   const only = process.env.PAYOUT_ONLY;
   const sizes = [
     { width: 1280, height: 720, dpr: 1 },
     { width: 390, height: 844, dpr: 2, shot: "390x844" },
-    { width: 440, height: 956, dpr: 3 },
     { width: 844, height: 390, dpr: 2, shot: "844x390" },
-    { width: 956, height: 440, dpr: 2 },
   ];
-  for (const size of sizes.filter((x) => !only || String(x.width) === only)) {
+  for (const size of PARTS.includes("sizes") ? sizes.filter((x) => !only || String(x.width) === only) : []) {
     const label = `${size.width}x${size.height}@${size.dpr}`;
     const page = await openTable(size);
     await liveRoll(page, label);
@@ -466,152 +475,158 @@ try {
     await page.close();
   }
 
-  // ---- 390x844: parity, the negatives and the lifecycle ----
-  const page = await openTable({ width: 390, height: 844, dpr: 2 });
+  // ---- 390x844: parity, the negatives and the lifecycle, one page per part ----
   const L = "390x844";
-  // Effect on and off: the same table and dice give the same state, the same sound calls and the same roll-moment timing.
-  const snap = async () => page.evaluate(() => window.__emberisle.getState().state);
-  const base = await snap();
-  const run = async (on) => {
-    await page.evaluate((base) => window.__emberisle.setState({ state: structuredClone(base) }), base);
-    await page.evaluate((on) => {
+  if (PARTS.includes("cancel")) {
+    const page = await openTable({ width: 390, height: 844, dpr: 2 });
+    // Effect on and off: the same table and dice give the same state, the same sound calls and the same roll-moment timing.
+    const snap = async () => page.evaluate(() => window.__emberisle.getState().state);
+    const base = await snap();
+    const run = async (on) => {
+      await page.evaluate((base) => window.__emberisle.setState({ state: structuredClone(base) }), base);
+      await page.evaluate((on) => {
+        const f = window.__isle.flights;
+        f.__plan ??= f.plan;
+        f.plan = on ? f.__plan : () => {};
+      }, on);
+      const r = await roll(page, 6);
+      await until(page, () => window.__moment.some((m) => !m.up), null);
+      await wait(page, 1200);
+      const s = await snap();
+      return page.evaluate(({ r, s }) => ({ state: JSON.stringify({ ...s, seq: 0 }), plays: window.__plays.join(","), moment: window.__moment.find((m) => !m.up).t - r.t0, drew: window.__frames.some((f) => f.goods.length) }), { r, s });
+    };
+    const on = await run(true);
+    const off = await run(false);
+    ok(on.drew && !off.drew, `${L}: the effect draws only when on (on ${on.drew}, off ${off.drew})`);
+    ok(on.state === off.state, `${L}: game state is identical with the effect on and off`);
+    ok(on.plays === off.plays, `${L}: sound calls are identical (${on.plays || "none"})`);
+    ok(Math.abs(on.moment - off.moment) <= 32 && on.moment >= 900 && off.moment >= 900, `${L}: dice timing is unchanged: the roll moment holds ${Math.round(on.moment)} ms on, ${Math.round(off.moment)} ms off (virtual clock, 16 ms frames)`);
+    await page.evaluate((base) => {
+      window.__emberisle.setState({ state: structuredClone(base) });
       const f = window.__isle.flights;
-      f.__plan ??= f.plan;
-      f.plan = on ? f.__plan : () => {};
-    }, on);
-    const r = await roll(page, 6);
-    await until(page, () => window.__moment.some((m) => !m.up), null);
-    await wait(page, 1200);
-    const s = await snap();
-    return page.evaluate(({ r, s }) => ({ state: JSON.stringify({ ...s, seq: 0 }), plays: window.__plays.join(","), moment: window.__moment.find((m) => !m.up).t - r.t0, drew: window.__frames.some((f) => f.goods.length) }), { r, s });
-  };
-  const on = await run(true);
-  const off = await run(false);
-  ok(on.drew && !off.drew, `${L}: the effect draws only when on (on ${on.drew}, off ${off.drew})`);
-  ok(on.state === off.state, `${L}: game state is identical with the effect on and off`);
-  ok(on.plays === off.plays, `${L}: sound calls are identical (${on.plays || "none"})`);
-  ok(Math.abs(on.moment - off.moment) <= 32 && on.moment >= 900 && off.moment >= 900, `${L}: dice timing is unchanged: the roll moment holds ${Math.round(on.moment)} ms on, ${Math.round(off.moment)} ms off (virtual clock, 16 ms frames)`);
-  await page.evaluate((base) => {
-    window.__emberisle.setState({ state: structuredClone(base) });
-    const f = window.__isle.flights;
-    f.plan = f.__plan;
-  }, base);
+      f.plan = f.__plan;
+    }, base);
 
-  // An opponent's payout (5 pays only the next seat's grain hex): flashes as before, no goods.
-  {
-    const r = await roll(page, 5);
-    await wait(page, 1800);
-    const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
-    const theirs = r.grants.filter((g) => g.player !== r.seat).length;
-    const mine = r.grants.filter((g) => g.player === r.seat).length;
-    ok(theirs > 0 && mine === 0 && !out.drew && out.last.goods.length === 0, `${L}: an opponent's payout (${theirs} grants) makes no goods and no hand destination (mine ${mine}, drew ${out.drew}, goods ${out.last?.goods.length}, ended "${out.last?.end}")`);
+    // An opponent's payout (5 pays only the next seat's grain hex): flashes as before, no goods.
+    {
+      const r = await roll(page, 5);
+      await wait(page, 1800);
+      const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
+      const theirs = r.grants.filter((g) => g.player !== r.seat).length;
+      const mine = r.grants.filter((g) => g.player === r.seat).length;
+      ok(theirs > 0 && mine === 0 && !out.drew && out.last.goods.length === 0, `${L}: an opponent's payout (${theirs} grants) makes no goods and no hand destination (mine ${mine}, drew ${out.drew}, goods ${out.last?.goods.length}, ended "${out.last?.end}")`);
+    }
+    // A hotseat handover before the moment releases cancels the batch: the next seat's hand never receives it.
+    {
+      await roll(page, 6);
+      await page.evaluate(() => {
+        const g = window.__emberisle;
+        const st = structuredClone(g.getState().state);
+        st.current = st.players[1].id;
+        st.phase = "roll";
+        st.dice = null;
+        st.seq += 1;
+        g.setState({ state: st });
+      });
+      await wait(page, 2000);
+      const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
+      ok(!out.drew && out.last.end !== "landed", `${L}: a hotseat handover cancels the waiting batch (ended "${out.last.end}")`);
+      await page.evaluate((base) => window.__emberisle.setState({ state: structuredClone(base) }), base);
+    }
+    // A hidden page cancels and keeps no replay debt.
+    {
+      await roll(page, 6);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "hidden", { value: true, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+        Object.defineProperty(document, "hidden", { value: false, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await wait(page, 2000);
+      const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
+      ok(!out.drew && out.last.end === "hidden", `${L}: a hidden page cancels the batch; visible again, nothing replays (ended "${out.last.end}")`);
+    }
+    await page.close();
   }
-  // A hotseat handover before the moment releases cancels the batch: the next seat's hand never receives it.
-  {
-    await roll(page, 6);
-    await page.evaluate(() => {
-      const g = window.__emberisle;
-      const st = structuredClone(g.getState().state);
-      st.current = st.players[1].id;
-      st.phase = "roll";
-      st.dice = null;
-      st.seq += 1;
-      g.setState({ state: st });
-    });
-    await wait(page, 2000);
-    const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
-    ok(!out.drew && out.last.end !== "landed", `${L}: a hotseat handover cancels the waiting batch (ended "${out.last.end}")`);
-    await page.evaluate((base) => window.__emberisle.setState({ state: structuredClone(base) }), base);
-  }
-  // A hidden page cancels and keeps no replay debt.
-  {
-    await roll(page, 6);
-    await page.evaluate(() => {
-      Object.defineProperty(document, "hidden", { value: true, configurable: true });
-      document.dispatchEvent(new Event("visibilitychange"));
-      Object.defineProperty(document, "hidden", { value: false, configurable: true });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await wait(page, 2000);
-    const out = await page.evaluate(() => ({ last: window.__isle.flights.last, drew: window.__frames.some((f) => f.goods.length) }));
-    ok(!out.drew && out.last.end === "hidden", `${L}: a hidden page cancels the batch; visible again, nothing replays (ended "${out.last.end}")`);
-  }
-  // A resize mid-flight cancels the whole batch.
-  {
-    await roll(page, 6);
-    await until(page, () => window.__frames.some((f) => f.goods.length), null);
-    await page.setViewportSize({ width: 400, height: 844 });
-    await wait(page, 300);
-    const mark = await page.evaluate(() => window.__frames.length);
-    await wait(page, 900);
-    const out = await page.evaluate((i) => ({ last: window.__isle.flights.last, after: window.__frames.slice(i).some((f) => f.goods.length) }), mark);
-    ok(out.last.end === "canceled" && !out.after, `${L}: a resize mid-flight cancels the batch; no good draws after (ended "${out.last.end}")`);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await wait(page, 500);
-  }
-  // Reduced motion switched on during travel: everything in the air ends at once; switching back replays nothing.
-  {
-    await roll(page, 6);
-    await until(page, () => window.__frames.some((f) => f.goods.length), null);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await wait(page, 400);
-    const mark = await page.evaluate(() => window.__frames.length);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await wait(page, 1200);
-    const out = await page.evaluate((mark) => ({ last: window.__isle.flights.last, after: window.__frames.slice(mark).some((f) => f.goods.length) }), mark);
-    ok(out.last.end === "canceled" && !out.after, `${L}: reduced motion during travel cancels it; turning it off replays nothing (ended "${out.last.end}")`);
-  }
-  // Back-to-back rolls: one batch, the newer one replaces the older.
-  {
-    await roll(page, 6);
-    const first = await page.evaluate(() => window.__isle.flights.last);
-    await roll(page, 6);
-    await flightEnd(page);
-    const out = await page.evaluate(() => ({ last: window.__isle.flights.last, ids: new Set(window.__frames.flatMap((f) => f.goods.map((g) => g.id))).size }));
-    ok(first !== out.last && out.last.end === "landed" && out.ids <= 24, `${L}: a newer roll replaces the waiting batch; one batch lands (${out.ids} goods)`);
-  }
-  // A repeated snapshot (same rolls) and a jump of several rolls make no batch.
-  {
-    const before = await page.evaluate(() => window.__isle.flights.last);
-    await page.evaluate(() => {
-      const g = window.__emberisle;
-      const st = structuredClone(g.getState().state);
-      st.seq += 1;
-      g.setState({ state: st });
-      const st2 = structuredClone(st);
-      st2.rolls = (st2.rolls ?? 0) + 3;
-      st2.seq += 1;
-      g.setState({ state: st2 });
-    });
-    await wait(page, 1500);
-    const after = await page.evaluate(() => window.__isle.flights.last);
-    ok(JSON.stringify(before) === JSON.stringify(after), `${L}: a repeated snapshot and a three-roll jump capture nothing`);
-  }
-  // Bounds and disposal: 24 pooled meshes, five shared geometries and materials, all released once on dispose.
-  {
-    const out = await page.evaluate(() => {
-      const f = window.__isle.flights;
-      const before = { meshes: f.meshes.length, geos: f.geos.size, mats: f.mats.size, geoIds: new Set(f.meshes.map((m) => m.geometry.uuid)).size };
-      let disposed = 0;
-      for (const g of f.geos.values()) g.addEventListener("dispose", () => disposed++);
-      for (const m of f.mats.values()) m.addEventListener("dispose", () => disposed++);
-      window.__isle.dispose();
-      return { ...before, disposed, after: f.geos.size + f.mats.size, flights: window.__isle.flights };
-    });
-    ok(out.meshes === 24 && out.geos === 5 && out.mats === 5 && out.disposed === 10 && out.after === 0 && out.flights === null, `${L}: ${out.meshes} meshes, ${out.geos} geometries and ${out.mats} materials; dispose released ${out.disposed} once`);
-  }
-  await page.close();
+  if (PARTS.includes("life")) {
+    const page = await openTable({ width: 390, height: 844, dpr: 2 });
+    // A resize mid-flight cancels the whole batch.
+    {
+      await roll(page, 6);
+      await until(page, () => window.__frames.some((f) => f.goods.length), null);
+      await page.setViewportSize({ width: 400, height: 844 });
+      await wait(page, 300);
+      const mark = await page.evaluate(() => window.__frames.length);
+      await wait(page, 900);
+      const out = await page.evaluate((i) => ({ last: window.__isle.flights.last, after: window.__frames.slice(i).some((f) => f.goods.length) }), mark);
+      ok(out.last.end === "canceled" && !out.after, `${L}: a resize mid-flight cancels the batch; no good draws after (ended "${out.last.end}")`);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await wait(page, 500);
+    }
+    // Reduced motion switched on during travel: everything in the air ends at once; switching back replays nothing.
+    {
+      await roll(page, 6);
+      await until(page, () => window.__frames.some((f) => f.goods.length), null);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await wait(page, 400);
+      const mark = await page.evaluate(() => window.__frames.length);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await wait(page, 1200);
+      const out = await page.evaluate((mark) => ({ last: window.__isle.flights.last, after: window.__frames.slice(mark).some((f) => f.goods.length) }), mark);
+      ok(out.last.end === "canceled" && !out.after, `${L}: reduced motion during travel cancels it; turning it off replays nothing (ended "${out.last.end}")`);
+    }
+    // Back-to-back rolls: one batch, the newer one replaces the older.
+    {
+      await roll(page, 6);
+      const first = await page.evaluate(() => window.__isle.flights.last);
+      await roll(page, 6);
+      await flightEnd(page);
+      const out = await page.evaluate(() => ({ last: window.__isle.flights.last, ids: new Set(window.__frames.flatMap((f) => f.goods.map((g) => g.id))).size }));
+      ok(first !== out.last && out.last.end === "landed" && out.ids <= 24, `${L}: a newer roll replaces the waiting batch; one batch lands (${out.ids} goods)`);
+    }
+    // A repeated snapshot (same rolls) and a jump of several rolls make no batch.
+    {
+      const before = await page.evaluate(() => window.__isle.flights.last);
+      await page.evaluate(() => {
+        const g = window.__emberisle;
+        const st = structuredClone(g.getState().state);
+        st.seq += 1;
+        g.setState({ state: st });
+        const st2 = structuredClone(st);
+        st2.rolls = (st2.rolls ?? 0) + 3;
+        st2.seq += 1;
+        g.setState({ state: st2 });
+      });
+      await wait(page, 1500);
+      const after = await page.evaluate(() => window.__isle.flights.last);
+      ok(JSON.stringify(before) === JSON.stringify(after), `${L}: a repeated snapshot and a three-roll jump capture nothing`);
+    }
+    // Bounds and disposal: 24 pooled meshes, five shared geometries and materials, all released once on dispose.
+    {
+      const out = await page.evaluate(() => {
+        const f = window.__isle.flights;
+        const before = { meshes: f.meshes.length, geos: f.geos.size, mats: f.mats.size, geoIds: new Set(f.meshes.map((m) => m.geometry.uuid)).size };
+        let disposed = 0;
+        for (const g of f.geos.values()) g.addEventListener("dispose", () => disposed++);
+        for (const m of f.mats.values()) m.addEventListener("dispose", () => disposed++);
+        window.__isle.dispose();
+        return { ...before, disposed, after: f.geos.size + f.mats.size, flights: window.__isle.flights };
+      });
+      ok(out.meshes === 24 && out.geos === 5 && out.mats === 5 && out.disposed === 10 && out.after === 0 && out.flights === null, `${L}: ${out.meshes} meshes, ${out.geos} geometries and ${out.mats} materials; dispose released ${out.disposed} once`);
+    }
+    await page.close();
 
-  // A page that starts with reduced motion: the flights chunk never loads and nothing draws; the gains still show in full.
-  {
-    const rm = await openTable({ width: 390, height: 844, dpr: 2, reduced: true });
-    const r = await roll(rm, 6);
-    await wait(rm, 1600);
-    const out = await rm.evaluate(() => ({ flights: !!window.__isle.flights, flash: document.querySelectorAll('[data-testid="resource-flash"]').length }));
-    const chunk = await rm.evaluate(() => performance.getEntriesByType("resource").some((e) => /payout-flight/.test(e.name)));
-    const mine = r.grants.filter((g) => g.player === r.seat).length;
-    ok(!out.flights && !chunk && mine > 0 && out.flash > 0, `${L} reduced motion: no flights (chunk loaded ${chunk}), ${mine} grants still show their +N on the hand (${out.flash})`);
-    await rm.close();
+    // A page that starts with reduced motion: the flights chunk never loads and nothing draws; the gains still show in full.
+    {
+      const rm = await openTable({ width: 390, height: 844, dpr: 2, reduced: true });
+      const r = await roll(rm, 6);
+      await wait(rm, 1600);
+      const out = await rm.evaluate(() => ({ flights: !!window.__isle.flights, flash: document.querySelectorAll('[data-testid="resource-flash"]').length }));
+      const chunk = await rm.evaluate(() => performance.getEntriesByType("resource").some((e) => /payout-flight/.test(e.name)));
+      const mine = r.grants.filter((g) => g.player === r.seat).length;
+      ok(!out.flights && !chunk && mine > 0 && out.flash > 0, `${L} reduced motion: no flights (chunk loaded ${chunk}), ${mine} grants still show their +N on the hand (${out.flash})`);
+      await rm.close();
+    }
   }
   ok(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
 } catch (e) {
@@ -623,7 +638,7 @@ try {
 }
 
 if (fails.length) {
-  console.log(`\npayout-flight-prove: ${fails.length} FAILED`);
+  console.log(`\npayout-flight-prove (${PARTS.join(", ")}): ${fails.length} FAILED`);
   process.exit(1);
 }
-console.log("\npayout-flight-prove: all passed");
+console.log(`\npayout-flight-prove (${PARTS.join(", ")}): all passed`);
