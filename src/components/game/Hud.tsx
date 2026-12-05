@@ -473,6 +473,7 @@ export function Hud() {
           <div
             ref={stackRef}
             data-hud-stack
+            data-phase={state.phase}
             className={cn(
               "hud-stack pointer-events-auto flex flex-col gap-1 overflow-y-auto overscroll-contain",
               "hud-tray", column && "hud-col",

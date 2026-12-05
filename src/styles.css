@@ -207,10 +207,13 @@ body {
 @media (max-height: 340px) { :root { --chat-bubble-band: 20px; } }
 /* #2054: on a 320 px screen the column's rows are 4 px apart so Roll ends on screen with a full hand. */
 @media (max-height: 340px) { .hud-tray.hud-col { gap: 4px; } }
-/* #2054: with the setup tip or a banner up, the event line goes and the title row is 40 px, so the gap is 100 px and the tip takes its row in the column (#2012) instead of covering the island. */
+/* #2054: with the setup tip up, or a banner in the roll-off or setup (never a mid-game swing banner: the stack must not move, #459), the
+   event line is hidden and the title row is 40 px, so the gap is 100 px and the tip or banner takes its row in the column (#2012). */
 @media (max-height: 340px) {
-  body:has([data-testid='first-game-coach'][data-setup-lesson], [data-testid='banner']) .hud-tray.hud-col > .tray-top { min-height: 40px; }
-  body:has([data-testid='first-game-coach'][data-setup-lesson], [data-testid='banner']) .hud-tray.hud-col > .tray-top > .tray-event { display: none; }
+  body:has([data-testid='first-game-coach'][data-setup-lesson]) .hud-tray.hud-col > .tray-top,
+  body:has([data-testid='banner']) .hud-tray.hud-col:is([data-phase='rollOff'], [data-phase^='setup']) > .tray-top { min-height: 40px; }
+  body:has([data-testid='first-game-coach'][data-setup-lesson]) .hud-tray.hud-col > .tray-top > .tray-event,
+  body:has([data-testid='banner']) .hud-tray.hud-col:is([data-phase='rollOff'], [data-phase^='setup']) > .tray-top > .tray-event { display: none; }
 }
 /* #1544: seats sit on the sea with no box; the seat on turn is the one white pill. The quiet ink holds 4.5:1 on the sea's
    lightest tone (#c4e3df) and on the pill. */
