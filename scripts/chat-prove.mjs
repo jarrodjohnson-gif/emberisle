@@ -756,12 +756,19 @@ try {
   const mute = a.page.getByTestId(`chat-mute-seat-${mutedSeat}`);
   await mute.click();
   check(await mute.getAttribute("aria-pressed") === "true", "mute: Pine is muted in this chat dock");
+  check((await mute.getAttribute("aria-label")) === "Mute player Pine" && (await mute.textContent()) === "Mute Pine", "mute: the accessible name stays Mute player Pine and the label stays Mute Pine");
+  // The name stays fixed, so the pressed row must look different from an unmuted one: ink semibold text and a crossed speaker.
+  const unmutedSeat = await store(b, () => window.__emberisle.getState().seatId);
+  const rowLook = (seat) => a.page.getByTestId(`chat-mute-seat-${seat}`).evaluate((el) => { const s = getComputedStyle(el); return `${s.backgroundColor} ${s.color} ${s.fontWeight}, ${el.querySelectorAll("svg").length} icon`; });
+  await a.page.mouse.move(0, 0);
+  const [mutedLook, unmutedLook] = [await rowLook(mutedSeat), await rowLook(unmutedSeat)];
+  check(mutedLook !== unmutedLook, `mute: Pine's muted row (${mutedLook}) looks different from Tide's unmuted row (${unmutedLook})`);
   await polish(a, "mute panel", "#chat-mute-panel", 3);
   const mutedLine = `muted-line-${Date.now()}`;
   await c.page.evaluate((text) => window.__emberisle.getState().sendChat(text), mutedLine);
   await a.page.waitForFunction((text) => window.__emberisle.getState().chat.some((line) => line.text === text), mutedLine);
   check((await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).count()) === 0, "mute: Pine's chat line is hidden only in Ember's view");
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
   await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).waitFor();
   check(true, "mute: unmuting Pine restores the earlier chat line");
 
@@ -773,7 +780,7 @@ try {
   const mutedFloat = a.page.locator(`[data-testid="rail-${mutedPlayer}"] [data-testid="reaction"][data-emote="🔥"]`);
   const mutedReactLine = a.page.getByTestId("chat-log").locator('[data-testid="react-line"][data-emote="🔥"]').filter({ hasText: "Pine" });
   check((await mutedFloat.count()) === 0 && (await mutedReactLine.count()) === 0, "mute: Pine's reaction bubble and its log line are hidden only in Ember's view");
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
   await mutedFloat.waitFor({ timeout: 1500 });
   await mutedReactLine.first().waitFor({ timeout: 1500 });
   check(true, "mute: unmuting Pine restores the active reaction and its log line");
@@ -791,7 +798,7 @@ try {
   await a.page.getByRole("button", { name: "Open chat, 1 unread", exact: true }).click();
   await a.page.getByTestId("chat-unread").waitFor({ state: "detached" });
   await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
 
   // Storage can be unavailable in a private or quota-limited context. The preference still applies in this tab.
   await a.page.evaluate(() => {
@@ -806,10 +813,40 @@ try {
   check(await a.page.getByTestId(`chat-mute-seat-${mutedSeat}`).getAttribute("aria-pressed") === "true", "mute: blocked storage still mutes in the current tab");
   check((await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).count()) === 0, "mute: blocked storage still hides Pine's chat line");
   await a.page.evaluate(() => window.__restoreStorageSetItem());
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
   await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).waitFor();
   check(true, "mute: blocked-storage preference can be cleared in the current tab");
   await a.page.getByRole("button", { name: "Close chat" }).click();
+
+  // #520: a press outside the Mute list closes it and returns focus to the toggle. Escape does the same when the
+  // key is outside the chat panel, and leaves an armed build armed. The next Escape is inside the dock, so it
+  // closes the dock; the one after that disarms.
+  await a.page.getByRole("button", { name: "Open chat" }).click();
+  await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
+  await a.page.getByTestId("chat-mute-panel").waitFor();
+  // A real mouse press on the board, which moves focus after pointerdown; a lone pointerdown event would not.
+  const board = await a.page.evaluate(() => {
+    for (let y = 10; y < innerHeight; y += 10) for (let x = 10; x < innerWidth; x += 10) if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return { x, y };
+  });
+  await a.page.mouse.click(board.x, board.y);
+  await a.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  check((await a.page.getByTestId("chat-mute-panel").count()) === 0, "mute panel: a real mouse press on the board closes it");
+  check(await a.page.getByTestId("chat-mute-toggle").evaluate((el) => document.activeElement === el), "mute panel: a real mouse press on the board returns focus to the toggle");
+  await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
+  await a.page.getByTestId("chat-mute-panel").waitFor();
+  await a.page.evaluate(() => {
+    window.__emberisle.getState().setBuildMode("path");
+    document.activeElement?.blur();
+  });
+  await a.page.keyboard.press("Escape");
+  await a.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  check(await store(a, () => window.__emberisle.getState().buildMode === "path" && window.__emberisle.getState().chatOpen), "mute panel: Escape outside the chat closes the list and leaves the armed build");
+  check(await a.page.getByTestId("chat-mute-toggle").evaluate((el) => document.activeElement === el), "mute panel: Escape outside the chat returns focus to the toggle");
+  await a.page.keyboard.press("Escape");
+  await a.page.getByRole("button", { name: /^Open chat/ }).waitFor();
+  check(await store(a, () => window.__emberisle.getState().buildMode === "path" && !window.__emberisle.getState().chatOpen), "mute panel: the next Escape closes chat and leaves the build armed");
+  await a.page.keyboard.press("Escape");
+  check(await store(a, () => window.__emberisle.getState().buildMode === "none"), "mute panel: the following Escape disarms the build");
 
   // #232: roll off for first place; whichever seat is up rolls, until setup starts.
   await until(async () => {
@@ -1215,13 +1252,14 @@ try {
   await b.page.reload();
   await b.page.waitForFunction(({ seat, texts }) => {
     const s = window.__emberisle.getState();
-    return s.seatId === seat && s.state?.phase === "roll" && texts.every((text) => s.chat.some((line) => line.text === text));
+    return s.seatId === seat && s.state?.phase === "roll" && texts.every((text) => s.chat.filter((line) => line.text === text).length === 1);
   }, { seat: bSeat, texts: historyLines });
   if (!(await store(b, () => window.__emberisle.getState().chatOpen))) {
     await b.page.getByRole("button", { name: /^Open chat/ }).click();
   }
   for (const line of historyLines) await b.page.getByTestId("chat-log").locator("li", { hasText: line }).waitFor();
   check(true, "chat history: Tide reloads mid-game in the same seat and sees earlier chat lines");
+  check(await b.page.evaluate((texts) => texts.every((text) => window.__emberisle.getState().chat.filter((line) => line.text === text).length === 1), historyLines), "chat history: each restored line appears exactly once");
 
   // #477, #899: Open chat, the one chat button, sits in the top row beside the Table menu, a place that depends on neither the turn nor the
   // HUD stack. At each phone size, with the notch insets emulated over CDP as hud-safe-area-prove does, on your own Roll turn and

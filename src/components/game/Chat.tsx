@@ -331,13 +331,46 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const mode = useGame((s) => s.mode);
   const { muted, toggle } = useMutedSeats(code);
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
+
+  // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
+  useEffect(() => {
+    if (!open) return;
+    const back = () => toggleRef.current?.focus();
+    // The press moves focus after pointerdown (on touch, at its click), so focus goes back once that press clicks,
+    // and only if it left focus nowhere. A press that starts a pan has no click, and the next press drops the wait.
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (root.current?.contains(t)) return;
+      setOpen(false);
+      let live = true;
+      window.addEventListener("pointerdown", () => (live = false), { capture: true, once: true });
+      window.addEventListener("click", () => live && document.activeElement === document.body && back(), { capture: true, once: true });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-chat-panel]")) return;
+      e.stopPropagation();
+      setOpen(false);
+      back();
+    };
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
 
   if (!targets.length) return null;
 
   return (
-    <div className="relative">
+    <div className="relative" ref={root}>
       <button
+        ref={toggleRef}
         type="button"
         data-testid="chat-mute-toggle"
         aria-label="Mute players"
@@ -368,12 +401,14 @@ function MuteMenu({ above = false }: { above?: boolean }) {
                 key={seat.id}
                 type="button"
                 data-testid={`chat-mute-seat-${seat.id}`}
-                aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`}
+                aria-label={`Mute player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
-                className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
+                className="flex h-11 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900 aria-pressed:font-semibold aria-pressed:text-fg"
               >
-                {isMuted ? `Unmute ${seat.name}` : `Mute ${seat.name}`}
+                {`Mute ${seat.name}`}
+                {/* The name stays fixed (#520), so a muted seat shows the Sound sheet's crossed speaker; chat controls stay glass. */}
+                {isMuted ? <VolumeX className="size-4" /> : null}
               </button>
             );
           })}
