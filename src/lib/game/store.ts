@@ -523,6 +523,9 @@ interface GameStore {
   reactions: Reaction[];
   chatOpen: boolean;
   unread: number;
+  // #2051: GapChat (the chat card over the sideways column) is mounted, so the lines on screen are read.
+  gapChat: boolean;
+  setGapChat: (v: boolean) => void;
   chatDraft: string;
   setChatOpen: (v: boolean) => void;
   setChatDraft: (v: string) => void;
@@ -726,6 +729,7 @@ export const useGame = create<GameStore>((set, get) => ({
   reactions: [],
   chatOpen: savedChatOpen(),
   unread: 0,
+  gapChat: false,
   chatDraft: "",
   gameLog: [],
   waterChoice: savedWater(),
@@ -1163,6 +1167,7 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     set(v ? { chatOpen: true, unread: 0 } : { chatOpen: false });
   },
+  setGapChat: (v) => set(v ? { gapChat: true, unread: 0 } : { gapChat: false }),
   setChatDraft: (v) => set({ chatDraft: v }),
   setWaterChoice: (v) => set(remember(WATER_KEY, { waterChoice: v }, v)),
   setControlsSide: (v) => {
@@ -1468,9 +1473,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ announcement: null, error: `Reconnecting… (try ${attempt})`, toast: "Reconnecting…", turnTimer: null, offer: null, declined: [], tradeOutcome: null, tradeTaker: null });
     },
     chat: (line) => {
-      const { chat, chatOpen, unread, seatId, screen } = get();
-      // The lobby box is always open, so only lines that arrive during the game can be unread.
-      const counts = screen === "play" && !chatOpen && line.seat !== seatId;
+      const { chat, chatOpen, gapChat, unread, seatId, screen } = get();
+      // The lobby box is always open, so only lines that arrive during the game can be unread; a card on screen is read too (#2051).
+      const counts = screen === "play" && !chatOpen && !gapChat && line.seat !== seatId;
       set({ chat: [...chat, { ...line, at: Date.now() }].slice(-50), unread: counts ? unread + 1 : unread });
       // Others' lines tick; the sender's echo does not, and nothing ticks under the hands of someone typing in the chat (#609).
       // A soundboard line plays its clip for everyone, the sender too; it is not also a tick.
