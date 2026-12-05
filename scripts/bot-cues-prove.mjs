@@ -244,7 +244,7 @@ try {
       const targets = [f.tide, ...f.tideEdges, f.hex, f.dune, f.duneEdge];
       const base = await snapshot(targets);
       check(`${tag}: legal corners are up for the seat to act`, base.legal.length > 0 && base.calm === test.reduce, { legal: base.legal.length, view: base.view });
-      const baseShot = await page.screenshot({ path: join(OUT, `${tag}-0-before.png`) });
+      await page.screenshot({ path: join(OUT, `${tag}-0-before.png`) });
 
       // Each target's footprint on screen: the box round its cue's outer edge, for the pixel checks.
       const footprints = (spec) => page.evaluate(({ spec, CUE, RIM_W, LIFT }) => {
@@ -266,16 +266,26 @@ try {
         }
         return out;
       }, { spec, CUE, RIM_W, LIFT });
-      // Pixels in a box that differ between two screenshots by 40 or more on some channel, and each one's WCAG contrast
+      // The pixel checks read captures clipped to each footprint, never the whole viewport: a whole-viewport capture can
+      // leave out the board canvas (#2059). Before any cue: each target's footprint and the pixels in it.
+      const clipOf = (box) => page.evaluate((box) => {
+        const x0 = Math.max(0, box.x0), y0 = Math.max(0, box.y0);
+        return { x: x0, y: y0, width: Math.max(1, Math.min(innerWidth, box.x1) - x0), height: Math.max(1, Math.min(innerHeight, box.y1) - y0) };
+      }, box);
+      const baseShots = new Map();
+      for (const fp of await footprints(targets)) {
+        const clip = await clipOf(fp.box);
+        baseShots.set(fp.id, { clip, png: await page.screenshot({ clip }) });
+      }
+      // Pixels that differ between two captures of the same box by 40 or more on some channel, and each one's WCAG contrast
       // against what was there before.
-      const diffBox = (a, b, box) => page.evaluate(async ({ a, b, box }) => {
+      const diffBox = (a, b) => page.evaluate(async ({ a, b }) => {
         const load = async (b64) => {
           const img = new Image();
           await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = `data:image/png;base64,${b64}`; });
           const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
           const x = c.getContext("2d"); x.drawImage(img, 0, 0);
-          const x0 = Math.max(0, box.x0), y0 = Math.max(0, box.y0), w = Math.max(1, Math.min(img.width, box.x1) - x0), h = Math.max(1, Math.min(img.height, box.y1) - y0);
-          return x.getImageData(x0, y0, w, h).data;
+          return x.getImageData(0, 0, img.width, img.height).data;
         };
         const p = await load(a), q = await load(b);
         const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -288,7 +298,7 @@ try {
         }
         ratios.sort((x, y) => x - y);
         return { area: p.length / 4, changed: ratios.length, medianContrastVsBefore: +(ratios[Math.floor(ratios.length / 2)] ?? 1).toFixed(2) };
-      }, { a: a.toString("base64"), b: b.toString("base64"), box });
+      }, { a: a.toString("base64"), b: b.toString("base64") });
       const lum = (rgb) => rgb.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, k) => s + v * [0.2126, 0.7152, 0.0722][k], 0);
       const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
       const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
@@ -307,7 +317,7 @@ try {
         const n = await page.evaluate(({ line, epoch }) => window.__isle.cueTargets(epoch, line.actor, line.targets, performance.now() + 60_000), { line, epoch });
         check(`${tag}: ${line.name} draws every target`, n === line.targets.length, { n });
         await drawn();
-        const shot = await page.screenshot({ path: join(OUT, `${tag}-${line.name.replace(/ /g, "-")}.png`) });
+        await page.screenshot({ path: join(OUT, `${tag}-${line.name.replace(/ /g, "-")}.png`) });
         const after = await snapshot(targets);
         check(`${tag}: ${line.name}: legal ids, pick volumes and marks unchanged`, JSON.stringify([after.legal, after.picks, after.marks]) === JSON.stringify([base.legal, base.picks, base.marks]));
         check(`${tag}: ${line.name}: pick hits at and round every target unchanged`, JSON.stringify(after.hits) === JSON.stringify(base.hits));
@@ -315,7 +325,8 @@ try {
         check(`${tag}: ${line.name}: pieces' places and scales unchanged`, JSON.stringify(after.pieces) === JSON.stringify(base.pieces));
         check(`${tag}: ${line.name}: own scene layer, outside marks and pickables`, after.inScene && !after.inMarks && !after.pickableCue);
         for (const fp of await footprints(line.targets)) {
-          const d = await diffBox(baseShot, shot, fp.box);
+          const before = baseShots.get(fp.id);
+          const d = await diffBox(before.png, await page.screenshot({ clip: before.clip }));
           record.kinds[`${line.name}:${fp.kind}`] = d;
           // The piece covers the far half of a corner ring or path plate at the diorama's tilt, and tall ground (forest
           // hills) can hide more, so the bar is a visible patch: at least 40 changed pixels at these sizes.
