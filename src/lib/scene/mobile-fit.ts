@@ -1,6 +1,7 @@
 // Camera fit and touch picking for phones (docs/design/mobile-camera-touch.md, issue #171). Pure math, no THREE
 // imports, so scripts/touch-place-prove.mjs can run it directly.
 import { safeAspect, safeDimension, safeInsets } from "./board-fit.ts";
+import { TALL_COLUMN } from "../tall-column.ts";
 
 // Half-extent of the island plus its docks, padded for all corners and docks, in world units (HEX_SIZE 1.12).
 export const ISLE_HALF = { x: 5.8, z: 5.4 };
@@ -93,13 +94,16 @@ export const TRAY_WRAP_MAX = 400;
 const RAIL_FROM = 960;
 const RAIL_FULL = 1024;
 // `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors.
-export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false): Insets {
+export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false): Insets {
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action
   // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above. #2041: under 360 px the newest event can wrap
   // to its own line (styles.css), up to 22 px taller.
   if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 ? 24 : 0), left: 12 };
-  else if (phone) i = right ? { top: 68, right: 284, bottom: 12, left: 12 } : { top: 68, right: 12, bottom: 12, left: 284 };
+  else if (phone) {
+    const top = headOver && cssH >= TALL_COLUMN ? 12 : 68;
+    i = right ? { top, right: 284, bottom: 12, left: 12 } : { top, right: 12, bottom: 12, left: 284 };
+  }
   else {
     const t = Math.min(1, Math.max(0, (cssW - RAIL_FROM) / (RAIL_FULL - RAIL_FROM)));
     // #1539: the desktop tray is one row, the hand beside the buttons (measured 164 px with its gaps); it was 186, or 226 with the rail.

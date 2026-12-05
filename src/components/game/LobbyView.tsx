@@ -6,7 +6,6 @@ import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import { useGame } from "@/lib/game/store";
 import type { Seat } from "@/lib/net/table";
 import { chunk, LazyBoundary } from "@/lib/lazy";
-import { cn } from "@/lib/utils";
 import "./lobby.css";
 
 // #1262: this chunk stays out of the index. It loads when Play games is opened; Ruffle mounts only after Play.
@@ -15,18 +14,18 @@ const Play = chunk(() => import("@/components/game/LobbyWaitBox")).pick((m) => m
 // Your own name is a button; a tap opens an input. Enter or leaving the field saves (the host cleans it and answers with the
 // seat list), Escape puts it back. Empty is not sent: the old name stays.
 function OwnName({ seat }: { seat: Seat }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const done = useRef(false);
   const refocus = useRef(false);
-  const finish = (save: boolean, byKey = false) => {
+  const finish = (save: boolean, value: string, byKey = false) => {
     if (done.current) return;
     done.current = true;
     refocus.current = byKey;
-    const trimmed = draft?.trim();
+    const trimmed = value.trim();
     if (save && trimmed && trimmed !== seat.name) useGame.getState().renameSeat(trimmed);
-    setDraft(null);
+    setEditing(false);
   };
-  if (draft === null) {
+  if (!editing) {
     return (
       <button
         ref={(el) => { if (el && refocus.current) { refocus.current = false; el.focus(); } }}
@@ -35,7 +34,7 @@ function OwnName({ seat }: { seat: Seat }) {
         aria-label={`Your name is ${seat.name}. Change it`}
         onClick={() => {
           done.current = false;
-          setDraft(seat.name);
+          setEditing(true);
         }}
       >
         {seat.name}
@@ -47,16 +46,15 @@ function OwnName({ seat }: { seat: Seat }) {
       data-testid="rename-input"
       aria-label="Your name"
       autoFocus
-      value={draft}
+      defaultValue={seat.name}
       maxLength={16}
-      onChange={(e) => setDraft(e.target.value)}
       onFocus={(e) => e.currentTarget.select()}
-      onBlur={() => finish(true)}
+      onBlur={(e) => finish(true, e.currentTarget.value)}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Enter" || e.key === "Escape") {
           e.preventDefault();
-          finish(e.key === "Enter", true);
+          finish(e.key === "Enter", e.currentTarget.value, true);
         }
       }}
     />
@@ -69,7 +67,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
   const code = useGame(s => s.code);
   const seats = useGame(s => s.seats);
   const seatId = useGame(s => s.seatId);
-  const isHost = useGame(s => s.seats.find(x => x.id === s.seatId)?.host ?? s.isHost);
+  const storeHost = useGame(s => s.isHost);
   const error = useGame(s => s.error);
   const target = useGame(s => s.tableVictoryTarget);
   const howTo = useGame(s => s.howTo);
@@ -81,18 +79,18 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
   const six = useGame(s => s.tableVariant);
   const most = six ? 6 : 4;
   const least = most - 1;
-  const ready = seats.find(s => s.id === seatId)?.ready ?? false;
-  const canStart = isHost && seats.length >= least && seats.length <= most && seats.every(s => s.ready);
+  const me = seats.find(s => s.id === seatId);
+  const isHost = me?.host ?? storeHost;
   const readyCount = seats.filter(s => s.ready).length;
   const missing = least - seats.length;
+  const canStart = isHost && missing <= 0 && seats.length <= most && readyCount === seats.length;
   const status = missing > 0 ? `Need ${missing} more player${missing === 1 ? "" : "s"}` : readyCount === seats.length ? "All ready" : `${readyCount} of ${seats.length} ready`;
   const { state: copied, copy } = useCopy<"link">(code);
   const fallback = <CopyFallback state={copied} label="Join link" />;
   const codeElement = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     // The host issues four-character codes. Preserve longer display fixtures unchanged.
-    const el = codeElement.current;
-    if (!el) return;
+    const el = codeElement.current!;
     el.style.fontSize = "";
     if (code.length !== 4) return;
     const observer = new ResizeObserver(() => {
@@ -119,7 +117,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
 
   return (
     <>
-      <div data-testid="lobby-card" className={cn("lobby-layout", open && "lg")}>
+      <div data-testid="lobby-card" className={open ? "lobby-layout lg" : "lobby-layout"}>
         <div className="lobby-cover lobby-layout-cover">
           <div className="lobby-header">
             {/* #1430: the code is the copy button. A tap copies the join link, and the code fades to a small "Copied" in place. */}
@@ -175,7 +173,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
               <VictoryTargetSelect value={target} onChange={isHost ? g.setVictoryTarget : undefined} />
             </div>
             <div className="lobby-action-buttons">
-              <Button variant="outline" onClick={() => g.setReady(!ready)}>{ready ? "Cancel ready" : "Ready"}</Button>
+              <Button variant="outline" onClick={() => g.setReady(!me?.ready)}>{me?.ready ? "Cancel ready" : "Ready"}</Button>
               {isHost && (!six || canStart) ? <Button variant="sea" disabled={!canStart} aria-describedby="lobby-status" onClick={() => { pick(false); g.startTable(); }}>Start</Button> : null}
               <Button variant="ghost" onClick={g.goTitle}>Leave table</Button>
             </div>

@@ -316,6 +316,11 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
 // Duo's inner screen), the table chat sits there, as the dock lists it (the game log in with the chat). Hud.tsx mounts it only
 // while the dock is shut, so the page never has two chat inputs.
 export function GapChat() {
+  const setGapChat = useGame((s) => s.setGapChat);
+  useEffect(() => {
+    setGapChat(true);
+    return () => setGapChat(false);
+  }, [setGapChat]);
   return (
     <section aria-label="Table chat" data-testid="gap-chat" className="gap-card">
       <ChatBox rows={2} game narrow bare className="flex-1" headerTestId="gap-chat-header" />

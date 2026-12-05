@@ -141,6 +141,10 @@ try {
     });
     assert.ok(ratios.every(([, ,r]) => r >= 4.5), `${width}: AA ink pairs ${JSON.stringify(ratios)}`);
     if (reduced) {
+      // The island's scenes (jelly-board.ts) hold their clock still: carts, miners, creatures.
+      // Wait for the land first: the gain cue lives 2.5 s from mount, so the 1700 ms hold below must start from a gain made after it (#2068).
+      await page.waitForFunction(()=>window.__isle.landReady,null,{timeout:120_000});
+      const a=await page.evaluate(()=>window.__isle.jellyT);
       await page.evaluate(() => {
         const g=window.__emberisle, st=structuredClone(g.getState().state);
         st.players[0].resources.wool++; st.seq++; g.setState({state:st});
@@ -151,9 +155,6 @@ try {
       assert.equal(await page.locator('[data-testid="gain-float"]').count(), 0, 'no gain text over the island');
       const cues=await page.evaluate(()=>[...document.querySelectorAll('[data-testid="resource-flash"], [data-testid="goods-lit"]')].map(e=>({animation:getComputedStyle(e).animationName, opacity:getComputedStyle(e).opacity})));
       assert.ok(cues.length >= 2 && cues.every(c=>c.animation==='none'&&c.opacity==='1'), `reduced motion retains fully static readable gain information ${JSON.stringify(cues)}`);
-      // The island's scenes (jelly-board.ts) hold their clock still: carts, miners, creatures.
-      await page.waitForFunction(()=>window.__isle.landReady,null,{timeout:120_000});
-      const a=await page.evaluate(()=>window.__isle.jellyT);
       await page.waitForTimeout(1700);
       const b=await page.evaluate(()=>window.__isle.jellyT);
       assert.equal(b,a,'reduced motion freezes the island scenes (wagons, miners, creatures)');

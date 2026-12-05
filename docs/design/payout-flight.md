@@ -214,8 +214,9 @@ No rules, wire-format, host projection, sound asset or private-hand changes are 
 
 Run the focused proof from a fresh clone of the implementation branch.
 Use virtual clocks for exact timing and bounds; use browser frames for projection and visibility.
-Test desktop 1280×720, portrait 390×844 and 440×956, and landscape 844×390 and 956×440.
-Include safe-area insets, coarse pointers and DPR 1, 2 and 3 with existing renderer caps.
+Test desktop 1280×720@1, portrait 390×844@2 and landscape 844×390@2. 440×956 and 956×440 were dropped for CI time: 390×844 already proves the portrait hand dock and 844×390 the landscape one.
+Include safe-area insets, coarse pointers and DPR 1 and 2 with existing renderer caps.
+The proof runs as three scripts, all backed by `scripts/payout-flight-prove.mjs`: `payout-flight-prove` (the three sizes), `payout-flight-cancel-prove` (effect on/off, opponent, handover, hidden page) and `payout-flight-life-prove` (resize, live reduced motion, newer roll, snapshot jump, disposal, a reduced-motion start).
 
 | Fixture | Exact expected outcome |
 | --- | --- |

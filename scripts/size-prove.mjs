@@ -35,7 +35,9 @@ const CEILINGS = [
   // the rematch choice; measured 2,222 B.
   // #1939: raised from 2,300 B to 2,325 B under the 2026-11-28 standing delegation (PR #1976, comment 7246687270): a revoked
   // credential at Host or Join signs the device out; measured 2,312 B.
-  { name: "table", gzipBytes: 2325 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
+  // #2050: raised from 2,325 B to 2,400 B under Jarrod's size delegation (2026-11-30), PR #2063: a dial or rejoin hello
+  // with no answer is cut after 10 s; measured 2,374 B (main 2,319 B).
+  { name: "table", gzipBytes: 2400 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
   { name: "haptics", gzipBytes: 1200 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
@@ -52,7 +54,9 @@ const CEILINGS = [
   // to 129,000 B"): main measured index 27 B over 128,800 B after #1979.
   // index 129,500 B: the sideways controls' Left/Right choice (Jarrod, 2026-12-01, "Buttons should be on right side") measured
   // 129.19 kB after a trim (129.31 before). Size is Claude's call (Jarrod, project chat 2026-11-30 15:17 UTC: "you have full control over game size").
-  { name: "index", gzipBytes: 129500 },
+  // index 130,000 B: the open Duo's seats and menu over the column (Jarrod's card 2026-12-03, "A sideways only", #2030)
+  // measured 129.71 kB merged with main (main 129.44 kB). Size is Claude's call (same 2026-11-30 grant).
+  { name: "index", gzipBytes: 130000 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
@@ -172,6 +176,10 @@ const CEILINGS = [
   // #743 (#642), 2026-11-27: the board's path banner and army flag, loaded the first time a game has a holder; measured
   // 1,964 B gzip. New chunk only; proposed, the desk sets this ceiling.
   { name: "award-markers", gzipBytes: 2100 },
+  // #1923 (#642), 2026-12-05: the payout goods' flights (planner, five goods, overlay pass and the hand-card anchors), loaded
+  // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
+  // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
+  { name: "payout-flight", gzipBytes: 4100 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.

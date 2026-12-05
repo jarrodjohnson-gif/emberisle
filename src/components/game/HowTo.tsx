@@ -5,6 +5,7 @@ import { wayfarerRules } from "@/lib/game/fortunes";
 import { victoryTarget } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { useBackdropClose } from "@/lib/backdrop-close";
+import { useFocusTrap } from "@/lib/focus-trap";
 import { play } from "@/lib/sound";
 import { SetupReference } from "@/components/game/chunks";
 import { useViewport } from "@/lib/viewport";
@@ -15,36 +16,20 @@ export function HowTo({ onClose }: { onClose: () => void }) {
   const phone = useViewport().phone;
   const mode = useGame(s => s.state?.wayfarerMode ?? "on");
   const target = useGame(s => s.state ? victoryTarget(s.state) : s.screen === "lobby" ? s.tableVictoryTarget : 10);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const backdrop = useBackdropClose(onClose);
+  useFocusTrap(dialogRef, true, undefined, useGame.getState().howToOpener);
   useEffect(() => {
-    // Safari never focuses a button on click, so the opener comes from the store; activeElement is the fallback.
-    const opener = useGame.getState().howToOpener ?? (document.activeElement as HTMLElement | null);
-    closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Tab") {
-        const items = [...(dialogRef.current?.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? [])].filter(
-          (el) => !el.hasAttribute("disabled"),
-        );
-        if (!items.length) return;
-        const i = items.indexOf(document.activeElement as HTMLElement);
-        const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : i === -1 || i === items.length - 1 ? 0 : i + 1;
-        e.preventDefault();
-        items[next]!.focus();
-      }
       if (e.key !== "Escape") return;
       e.stopPropagation();
       play("ui_back");
       onCloseRef.current();
     };
     window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      if (opener?.isConnected) opener.focus();
-    };
+    return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   return (
     <div
@@ -58,7 +43,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
       <div className="flex max-h-[80dvh] w-full max-w-md flex-col rounded-sheet bg-surface shadow-[var(--shadow-sheet)]">
         <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-1 pt-4">
           <h2 id="howto-title" className="text-title">How to play</h2>
-          <Button ref={closeRef} variant="ghost" size="icon" className={phone ? "size-11" : undefined} onClick={onClose} aria-label="Close" back>
+          <Button variant="ghost" size="icon" className={phone ? "size-11" : undefined} onClick={onClose} aria-label="Close" back>
             <X className="size-4" />
           </Button>
         </div>
