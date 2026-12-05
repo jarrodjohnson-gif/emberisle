@@ -472,7 +472,7 @@ function workflowRules(text) {
   // 9: reset drops all four head-bound labels, with its own narrow token.
   assert.match(reset, /for label in owner-merge merge-by-chat owner-ok signal:green; do/);
   assert.match(text, /^permissions: \{\}$/m, "no permissions at the workflow level");
-  assert.match(reset, /^ {4}permissions:\n {6}issues: write\n {4}steps:/m, "reset may only change labels");
+  assert.match(reset, /^ {4}permissions:\n {6}issues: write\n {6}pull-requests: write\n {4}steps:/m, "reset may only change labels (pull-requests: write lets it read and remove PR labels)");
   assert.match(merge, /^ {4}permissions:\n {6}contents: write\n {6}pull-requests: write\n {6}issues: write\n {6}checks: read\n(?: {6}#.*\n)* {6}actions: write\n {4}runs-on:/m);
   // 10: merge-by-chat only for the workflow-permission refusal, at the head that was checked, with a marker.
   const at = (needle) => merge.indexOf(needle);
@@ -504,7 +504,7 @@ const WORKFLOW_MUTANTS = [
   ["8: merge runs after a timed-out reset", "(needs.reset.result == 'success' || needs.reset.result == 'skipped')", "needs.reset.result != 'failure'"],
   ["9: reset leaves owner-ok on", " owner-ok signal:green; do", " signal:green; do"],
   ["9: reset leaves signal:green on", " owner-ok signal:green; do", " owner-ok; do"],
-  ["9: reset gets the workflow's wide token", "    permissions:\n      issues: write\n    steps:", "    steps:"],
+  ["9: reset gets the workflow's wide token", "    permissions:\n      issues: write\n      pull-requests: write\n    steps:", "    steps:"],
   ["9: the workflow grants write to every job", "permissions: {}\n", "permissions:\n  contents: write\n"],
   ["10: every refusal is handed over", "if ! grep -qE", "if false && grep -qE"],
   ["10: a branch-policy refusal is handed over with no workflow file", `            if grep -q '^\\.github/workflows/' <<<"$files"; then\n`, "            if true; then\n"],
