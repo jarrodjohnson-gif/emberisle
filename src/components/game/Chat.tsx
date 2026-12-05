@@ -347,7 +347,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
       const edge = (sheet && Number.parseFloat(getComputedStyle(sheet).paddingBottom)) || 8;
       const roomAbove = rect.top - 8;
       const roomBelow = window.innerHeight - rect.bottom - 8 - edge;
-      const natural = (targets.length + 1) * 48 + 4;
+      const natural = (targets.length + 1) * 48 + 12;
       const [near, far] = above ? [roomAbove, roomBelow] : [roomBelow, roomAbove];
       const useAbove = (near < Math.min(220, natural) && far > near) !== above;
       const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));

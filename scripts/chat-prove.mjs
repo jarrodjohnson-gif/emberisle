@@ -1183,7 +1183,8 @@ try {
       const panel = box(list);
       const scrolls = list.scrollHeight > list.clientHeight;
       const first = buttons.map((b) => ({ id: b.dataset.testid, ...box(b) }));
-      const cut = scrolls && first.some((r) => r.bottom > panel.bottom - 8 + 0.5 && r.top < panel.bottom - 8 - 0.5);
+      // A cut row must show at least 12 px and hide at least 12 px past the list's 8 px padding, so a 6 px overflow does not pass.
+      const cut = scrolls && first.some((r) => r.bottom - (panel.bottom - 8) >= 12 && panel.bottom - 8 - r.top >= 12);
       // Focus each row, as the keyboard does: the browser scrolls it into view, and its 2 px ring and 2 px offset need 4 px around it.
       const reached = buttons.map((b) => {
         b.focus();
