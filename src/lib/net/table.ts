@@ -348,8 +348,10 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   // measures the skew from its hello only when that hello is the one out: one may be answered by an error instead (#1664).
   let helloAt = 0;
   let hellos = 0;
-  // The profile the last Host or Join hello asked for a credential: it hears the host's refusal, signedOut included (#1939).
+  // The profile the last Host or Join hello asked for a credential, and the credential it sent: it hears the host's refusal,
+  // signedOut included (#1939), for that credential (#2036).
   let attached: ProfileAttachment | undefined;
+  let attachedCredential: string | undefined;
   const raw = (msg: Record<string, unknown>) => {
     if (msg.type === "hello") helloAt = Date.now(), hellos++;
     ws.send(JSON.stringify(msg));
@@ -472,7 +474,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
           ws.close();
           break;
         }
-        attached?.refused?.(url, msg.code);
+        attached?.refused?.(url, msg.code, attachedCredential);
         on.error?.(message, msg.request === "need" ? "need" : undefined);
         if (rejoining) {
           // "Seat is taken." on a fresh rejoin: another tab of ours is sitting in it, so keep the secret.
@@ -492,7 +494,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   const initialHello = (me: Me, extra?: Record<string, unknown>) =>
     send(() => ({
       type: "hello", proto: PROTO, caps: CAPS, name: me.name, color: me.color, avatarId: me.avatarId, ...extra,
-      credential: (attached = me.profile)?.credentialForHost(url) || undefined,
+      credential: attachedCredential = (attached = me.profile)?.credentialForHost(url) || undefined,
     }));
 
   const up = (code: string) => code.toUpperCase();
