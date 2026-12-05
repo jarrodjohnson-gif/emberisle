@@ -41,6 +41,7 @@ const observe = () => {
   window.__received = [];
   window.__held = [];
   window.__holdSession = false;
+  window.__holdError = false;
   window.__holdOpen = false;
   window.__heldOpen = [];
   window.__unhandled = [];
@@ -61,6 +62,7 @@ const observe = () => {
         window.__received.push({ url: this.url, message });
         const handler = this.handler;
         if (window.__holdSession && message.type === "profileSession") window.__held.push(() => handler?.(event));
+        else if (window.__holdError && message.type === "error") window.__held.push(() => handler?.(event));
         else handler?.(event);
       });
     }
@@ -391,6 +393,37 @@ try {
   assert.equal(await page.evaluate(() => window.__wire.findLast((f) => f.url === window.C && f.message.type === "hello" && f.message.name === "RevokedGuest").message.credential), undefined, "the third try sends no credential");
   assert.equal(await page.evaluate(() => window.guestAgain.seats.find((s) => s.name === "RevokedGuest").profile), undefined, "the third try seats a guest");
   ok("a revoked credential at Host or Join refuses with the signedOut line and signs the device out; the next try seats a guest");
+
+  // #2036: the refusal for the revoked credential arrives only after the player signs in again on the same host. The newer
+  // session stays signed in. The second device then puts the PIN back for the lines below.
+  await revokeAndDrop("6364", "6475");
+  const stale = await page.evaluate(() => window.revoked.credentialForHost(window.C));
+  await page.evaluate(() => {
+    window.__holdError = true;
+    window.refusal = { errors: [] };
+    window.refusedTable = window.table.connectTable(window.C, { error: (m) => window.refusal.errors.push(m) });
+    window.refusedTable.open({ name: "LateRefusal", profile: window.revoked });
+  });
+  await page.waitForFunction(() => window.__held.length === 1);
+  const late = await page.evaluate(async () => {
+    window.__holdError = false;
+    await window.revoked.login("revoke-user", "6475", true);
+    const fresh = window.revoked.credentialForHost(window.C);
+    for (const release of window.__held.splice(0)) release();
+    const snapshot = window.revoked.getSnapshot();
+    return { sent: window.__wire.findLast((f) => f.url === window.C && f.message.type === "hello" && f.message.name === "LateRefusal").message.credential,
+      fresh, errors: window.refusal.errors, profile: snapshot.profile?.displayName ?? null, remembered: snapshot.remembered,
+      saved: JSON.parse(localStorage.getItem(window.profiles.profileStorageKey(window.C)) ?? "null")?.credential ?? null,
+      credential: window.revoked.credentialForHost(window.C) };
+  });
+  await page.evaluate(() => window.refusedTable.close());
+  const { sent, fresh, ...kept } = late;
+  assert.equal(sent, stale, "the held Host hello carried the revoked credential");
+  assert.notEqual(fresh, stale, "signing in again gives a new credential");
+  assert.deepEqual(kept, { errors: [revokedLine], profile: "Revoked", remembered: true, saved: fresh, credential: fresh },
+    "a late signedOut refusal for the revoked credential keeps the newer session: profile, remembered key and credential");
+  await second.evaluate(async () => { await window.revoker.login("revoke-user", "6475"); await window.revoker.changePin("6475", "6364", "6364"); });
+  ok("a late signedOut refusal for a revoked credential does not sign out a newer session on the same host");
 
   await page.evaluate(async () => {
     await window.revoked.login("revoke-user", "6364", true);
