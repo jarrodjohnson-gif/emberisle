@@ -1,0 +1,106 @@
+// #2048: online, one Bank tap for two kinds (6 grain for 1 wool plus 1 ore at a 3:1 dock) lands both kinds through
+// server/host.mjs, sending the second kind on the state the first produced. One kind is still one send.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chromium } from './proof-browser.mjs';
+import { createServer } from 'vite';
+import { createGame } from '../src/lib/game/board.ts';
+
+const directory=mkdtempSync(path.join(tmpdir(),'emberisle-bank-online-')),code='BANK';
+const shots=process.env.TRADE_BANK_ONLINE_SHOTS;
+const game=createGame({humans:[{name:'Jarrod'},{name:'Joshua'},{name:'Dune'}],bots:0,seed:14,wayfarerMode:'off'});
+game.phase='main';game.rollOff=null;game.current='p0';game.log=[];
+for(const vertex of game.vertices){vertex.building=null;vertex.harbor=null;}
+const dock=game.vertices[0];dock.harbor='any';dock.building={playerId:'p0',kind:'outpost'};
+for(const player of game.players)for(const resource of ['timber','clay','wool','grain','ore'])player.resources[resource]=0;
+game.players[0].resources.grain=9;
+game.bank={timber:19,clay:19,wool:19,grain:10,ore:19};
+const seats=game.players.map((p,i)=>({id:`s${i}`,name:p.name,color:p.color,ready:true,pid:p.id,secret:`fixture-${p.id}`}));
+writeFileSync(path.join(directory,`${code}.json`),JSON.stringify({code,host:'s0',next:3,chat:[],chatSeq:0,game,seats,shape:2,savedAt:Date.now(),wayfarerMode:'off'}));
+const host=spawn(process.execPath,['--import','./register.mjs','host.mjs'],{cwd:new URL('../server/',import.meta.url),env:{...process.env,PORT:'0',ROOMS_DIR:directory,PROFILES_DIR:path.join(directory,'profiles'),RESULTS_DIR:path.join(directory,'results'),TURN_MS:'600000',GRACE_MS:'600000',HOLD_MS:'600000'},stdio:['ignore','pipe','pipe']});
+let stderr='';host.stderr.on('data',data=>stderr+=data);
+process.on('exit',()=>{host.kill();rmSync(directory,{recursive:true,force:true});});
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>process.exit(130));
+let browser,vite;
+try{
+ const hostPort=await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error(`host startup timeout: ${stderr}`)),10000);host.once('error',reject);host.once('exit',c=>{clearTimeout(timeout);reject(Error(`host exit ${c}: ${stderr}`));});host.stdout.on('data',data=>{const m=String(data).match(/listening (\d+)/);if(m){clearTimeout(timeout);resolve(Number(m[1]));}});});
+ const port=Number(process.env.VITE_PORT)||18751;
+ vite=await createServer({server:{host:'127.0.0.1',port,strictPort:true},logLevel:'error'});await vite.listen();
+ browser=await chromium.launch();
+ const errors=[];
+ async function tab(pid,phone){
+  const context=await browser.newContext({viewport:phone?{width:390,height:844}:{width:1280,height:720},hasTouch:phone,isMobile:phone,deviceScaleFactor:2});
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  await page.addInitScript(({pid,code})=>{
+   localStorage.setItem('emberisle-seat',JSON.stringify({code,secret:`fixture-${pid}`}));localStorage.setItem('emberisle-seat-live',code);localStorage.setItem('emberisle-chat-open','0');
+   for(const method of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced'])WebGL2RenderingContext.prototype[method]=()=>{};
+   // Every bank intent this page puts on the wire, and every error the host sends back.
+   window.__bankSent=[];window.__hostErrors=[];
+   const send=WebSocket.prototype.send;
+   WebSocket.prototype.send=function(data){const msg=JSON.parse(data);if(msg.type==='tradeBank')window.__bankSent.push({take:msg.take,count:msg.count,baseSeq:msg.baseSeq});return send.call(this,data);};
+   const descriptor=Object.getOwnPropertyDescriptor(WebSocket.prototype,'onmessage');
+   Object.defineProperty(WebSocket.prototype,'onmessage',{...descriptor,set(callback){descriptor.set.call(this,event=>{const msg=JSON.parse(event.data);if(msg.type==='error')window.__hostErrors.push(msg.message);callback.call(this,event);});}});
+  },{pid,code});
+  await page.goto(`http://127.0.0.1:${port}/?host=ws://127.0.0.1:${hostPort}`);
+  await page.waitForFunction(pid=>window.__emberisle?.getState().state&&window.__emberisle.getState().localId===pid,pid);
+  return page;
+ }
+ const a=await tab('p0',true),b=await tab('p1',false),c=await tab('p2',false);
+ const read=page=>page.evaluate(()=>{const s=window.__emberisle.getState();return{hand:{...s.state.players[0].resources},bank:{...s.state.bank},seq:s.state.seq,sent:window.__bankSent.slice(),hostErrors:window.__hostErrors.slice(),error:s.error,toast:s.toast,open:s.tradeOpen};});
+ const panel=a.getByTestId('trade-panel');
+ const tap=async(give,want)=>{
+  await a.evaluate(()=>window.__emberisle.getState().setTradeOpen(true));await panel.waitFor();
+  for(const [label,n] of Object.entries(give))for(let i=0;i<n;i++)await panel.getByRole('button',{name:`More ${label} to give`,exact:true}).click();
+  for(const [label,n] of Object.entries(want))for(let i=0;i<n;i++)await panel.getByRole('button',{name:`More ${label} to want`,exact:true}).click();
+ };
+ const settle=async(page,seq)=>{await page.waitForFunction(seq=>window.__emberisle.getState().state.seq>=seq,seq,{timeout:5000}).catch(()=>{});await page.waitForTimeout(600);};
+ const shot=async(name)=>{if(!shots)return;mkdirSync(shots,{recursive:true});await a.screenshot({path:path.join(shots,`${name}.png`)});};
+
+ // Two kinds, one tap.
+ const start=await read(a);
+ await tap({Wheat:6},{Sheep:1,Stone:1});
+ assert.equal((await a.locator('.trade-bank').textContent()).trim(),'Dock 3:1','a 3:1 dock offers the two-kind pile');
+ await shot('before-tap');
+ await a.locator('.trade-bank').click();
+ await panel.waitFor({state:'detached'});
+ await settle(a,start.seq+2);
+ await shot('after-tap');
+ const two=await read(a);
+ console.log(`two kinds: sent ${JSON.stringify(two.sent)}, host errors ${JSON.stringify(two.hostErrors)}, hand ${JSON.stringify(two.hand)}`);
+ assert.deepEqual(two.hostErrors,[],'the host refuses neither kind');
+ assert.equal(two.error,null,'no error shows');assert.equal(two.toast,start.toast,'no new toast shows');
+ assert.deepEqual(two.sent.map(s=>s.take),['wool','ore'],'one send per kind');
+ assert.equal(two.sent[1].baseSeq,two.sent[0].baseSeq+1,'the second kind is sent on the state the first produced');
+ assert.deepEqual(two.hand,{...start.hand,grain:start.hand.grain-6,wool:start.hand.wool+1,ore:start.hand.ore+1},'grain is down 6, wool and ore up 1 each');
+ assert.deepEqual(two.bank,{...start.bank,grain:start.bank.grain+6,wool:start.bank.wool-1,ore:start.bank.ore-1},'the bank moved the same way');
+ assert.equal(two.seq,start.seq+2,'two actions settle');
+ for(const [name,page] of [['guest p1',b],['guest p2',c]]){
+  await page.waitForFunction(seq=>window.__emberisle.getState().state.seq>=seq,two.seq);
+  const seen=await read(page);
+  assert.deepEqual(seen.bank,two.bank,`${name} sees the same bank`);
+ }
+ console.log('ok online two-kind bank tap: both kinds land, no error, guests see the same bank');
+
+ // One kind, one tap, one send.
+ await tap({Wheat:3},{Sheep:1});
+ assert.equal((await a.locator('.trade-bank').textContent()).trim(),'Dock 3:1','a 3:1 dock offers the one-kind pile');
+ await a.locator('.trade-bank').click();
+ await panel.waitFor({state:'detached'});
+ await settle(a,two.seq+1);
+ const one=await read(a);
+ assert.deepEqual(one.sent.slice(two.sent.length).map(s=>s.take),['wool'],'one kind is one send');
+ assert.deepEqual(one.hostErrors,[],'the host refuses nothing');assert.equal(one.error,null,'no error shows');
+ assert.deepEqual(one.hand,{...two.hand,grain:two.hand.grain-3,wool:two.hand.wool+1},'3 grain for 1 wool lands');
+ assert.equal(one.seq,two.seq+1,'one action settles');
+ console.log('ok online one-kind bank tap: one send, one action');
+ assert.deepEqual(errors.filter(e=>!/WebGL|GPU|favicon/i.test(e)),[],'no page errors');
+}finally{
+ await browser?.close();await vite?.close();
+ // The host may still be saving the room: let it exit before the exit handler removes its directory.
+ if(host.exitCode===null){host.kill();await once(host,'exit');}
+}
+process.exit(0);

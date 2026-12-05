@@ -328,6 +328,8 @@ let heldYes: string[] = [];
 let offerSeq = 0;
 // `${turn}:${bot}` of the last bot turn that had its one chance to ask the table.
 let botAsked = "";
+// #2048: the bank trades one tap still owes online, each sent on the state the previous one produced (table.ts `act`).
+let bankRest: { trades: Extract<Action, { type: "bankTrade" }>[]; seq: number; turn: number; current: string } | null = null;
 // The last proposal every bot was explicitly declined, keyed only by bot and named goods.
 let botDeclined = new Map<string, { give: Bag; want: Bag }>();
 function clearOfferTimers() {
@@ -445,6 +447,8 @@ interface GameStore {
   restoring: boolean;
   goTitle: () => void;
   dispatch: (action: Action, asId?: string, automated?: boolean) => { ok: boolean; state?: GameState; error?: string };
+  // One tap's bank trades, one per kind (#1925): applied at once locally; online, one per state push in the same turn (#2048).
+  bankTrades: (trades: Extract<Action, { type: "bankTrade" }>[]) => boolean;
   runBots: () => void;
   pickHex: (id: string) => void;
   pickVertex: (id: string) => void;
@@ -929,6 +933,14 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     return { ok: true, state: nextState };
   },
+  bankTrades: (trades) => {
+    const { state, mode, dispatch } = get();
+    if (mode !== "online" || !state) return trades.every((t) => dispatch(t).ok);
+    bankRest = null;
+    if (!dispatch(trades[0]!).ok) return false;
+    if (trades.length > 1) bankRest = { trades: trades.slice(1), seq: state.seq, turn: state.turn, current: state.current };
+    return true;
+  },
   runBots: () => {
     const { state, dispatch, mode } = get();
     // Online, the host runs the bots; a bot move sent as our own intent only draws "Not your turn."
@@ -1395,6 +1407,11 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ buildMode: "none", roadPicks: [], pendingPlace: null, banner: null, tradeOpen: false, offer: null, declined: [], tradeOutcome: null, tradeTaker: null, menuFor: null, rematchChoice: undefined });
     }
     get().loadState(game, me, get().isHost, get().code);
+    if (bankRest && game.seq > bankRest.seq) {
+      const { trades, turn, current } = bankRest;
+      bankRest = null;
+      if (game.turn === turn && game.current === current && game.phase === "main") get().bankTrades(trades);
+    }
     if (recovery && !get().spectator) {
       recovery = false;
       set({ announcement: "Back at the table", toast: "Back at the table", connectionHealth: { status: "Reachable", rtt: get().connectionHealth.rtt } });
@@ -1531,6 +1548,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     tableProfileCard: (msg) => cardReply.on?.(msg),
     profileError: (msg) => cardReply.on?.(msg),
     error: (message, request) => {
+      bankRest = null;
       if (!pending && kind !== "peek") {
         set({ announcement: null, error: message, toast: message, errorSeq: get().errorSeq + 1, needError: get().needError + Number(request === "need") });
         play("ui_error");
