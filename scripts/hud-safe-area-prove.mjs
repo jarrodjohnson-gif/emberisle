@@ -602,6 +602,37 @@ async function online(spec) {
     await page.keyboard.press("Escape");
     await page.getByTestId("chat-sheet").waitFor({ state: "detached", timeout: STEP_MS });
     await page.getByRole("button", { name: /^Open chat/ }).waitFor({ timeout: STEP_MS });
+    // #2051: lines shown in the card over the column are read; counting starts when the card goes away.
+    const badge = () =>
+      page.evaluate(() => ({
+        count: document.querySelector('[data-testid="chat-unread"]')?.textContent ?? null,
+        label: document.querySelector('button[aria-label^="Open chat"]')?.getAttribute("aria-label") ?? null,
+        gap: !!document.querySelector('[data-testid="gap-chat"]'),
+      }));
+    const say = async (n, tag) => {
+      const before = await page.evaluate(() => window.__emberisle.getState().chat.length);
+      for (let i = 0; i < n; i++) await guests[0].evaluate((t) => window.__emberisle.getState().sendChat(t), `${tag} ${i}`);
+      await until(page, ([b, k]) => window.__emberisle.getState().chat.length >= b + k, [before, n]);
+    };
+    await say(2, "under the card");
+    const shown = await badge();
+    check(`${spec.width}x${spec.height} online, GapChat showing: 2 lines are read (no badge, label "Open chat")`, shown.gap && shown.count === null && shown.label === "Open chat", shown);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await until(page, () => !document.querySelector('[data-testid="gap-chat"]'));
+    await say(1, "card gone");
+    const away = await badge();
+    check("844x390 after GapChat unmounts: counting starts again from 0 (badge 1)", !away.gap && away.count === "1", away);
+    await page.setViewportSize({ width: spec.width, height: spec.height });
+    await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS });
+    const back = await badge();
+    check(`${spec.width}x${spec.height} GapChat mounts again: the badge clears`, back.count === null && back.label === "Open chat", back);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await until(page, () => !document.querySelector('[data-testid="gap-chat"]'));
+    await say(2, "no card");
+    const none = await badge();
+    check("844x390 with no GapChat: 2 lines show a badge of 2", none.count === "2", none);
+    await page.setViewportSize({ width: spec.width, height: spec.height });
+    await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS });
   }
   await page.getByRole("button", { name: /^Open chat/ }).click();
   await page.getByTestId("chat-sheet").waitFor();

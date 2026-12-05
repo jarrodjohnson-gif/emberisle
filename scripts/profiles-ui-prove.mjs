@@ -12,7 +12,7 @@
 // Run: npm run profiles-ui-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -29,8 +29,31 @@ let browser, vite, legacyServer;
 const legacySockets = new Set();
 const ok = (message) => console.log(`ok ${message}`);
 
+// A key-aware walk over the seats (as #2024 did for the client proof). A bare PIN can turn up by chance inside a random id:
+// a seat has only two id keys, `id` (s1, s2) and `profile.profileId` (a UUID), and no time key.
+const idKeys = new Set(["id", "profileId"]);
+function seatLeaks(value, logins, pins, key = "") {
+  if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => [...(logins.some((l) => k.includes(l)) || pins.includes(k) ? [`key ${k}`] : []), ...seatLeaks(v, logins, pins, k)]);
+  const text = String(value);
+  return logins.some((l) => text.includes(l)) || pins.includes(text) || (!idKeys.has(key) && pins.some((p) => text.includes(p))) ? [`value ${key}`] : [];
+}
+assert.deepEqual(seatLeaks([{ id: "s2468", profile: { profileId: "24681357-aaaa-4bbb-8ccc-135724681357", displayName: "Ember" } }], ["reef-user"], ["2468", "1357"]), [], "PIN digits inside id and profileId are not a leak");
+assert.deepEqual(seatLeaks([{ profile: { displayName: "x" }, note: "login reef-user" }], ["reef-user"], ["2468"]), ["value note"], "a planted login is caught");
+assert.deepEqual(seatLeaks([{ id: "coral-user" }], ["coral-user"], ["2468"]), ["value id"], "a login under an id key is caught");
+assert.deepEqual(seatLeaks([{ pin: "2468" }], ["reef-user"], ["2468"]), ["value pin"], "a planted PIN value is caught");
+assert.deepEqual(seatLeaks([{ profile: { profileId: "2468" } }], ["reef-user"], ["2468"]), ["value profileId"], "a bare PIN under an id key is caught");
+assert.deepEqual(seatLeaks([{ name: "x2468x" }], ["reef-user"], ["2468"]), ["value name"], "a PIN inside another value is caught outside id keys");
+assert.deepEqual(seatLeaks([{ profile: { "2468": true } }], ["reef-user"], ["2468"]), ["key 2468"], "a planted PIN key is caught");
+assert.deepEqual(seatLeaks([{ profile: { "reef-user": 1 } }], ["reef-user"], ["2468"]), ["key reef-user"], "a planted login key is caught");
+ok("the seats leak check catches a planted login, PIN value and PIN key, and skips PIN digits inside id values");
+
 async function host(name) {
-  const proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+  // A UUID (profileId in seats) can hold a PIN's digits by chance and trip the substring checks on seats: never mint one that does (#2032).
+  const noPinIds = path.join(dir, "no-pin-ids.cjs");
+  writeFileSync(noPinIds, `const c = require("node:crypto"), real = c.randomUUID, pins = /2468|1357|4821/;
+c.randomUUID = (...a) => { let id = real(...a); for (let i = 0; i < 20 && pins.test(id); i++) id = real(...a); while (pins.test(id)) id = id.replace(pins, (m) => "a" + m.slice(1)); return id; };
+require("node:module").syncBuiltinESMExports();`);
+  const proc = spawn(process.execPath, ["--require", noPinIds, "--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
     env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: "", SAVE_MS: "20" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -323,6 +346,7 @@ try {
   assert.equal(seat.profile.displayName, "Ember");
   assert.equal(seat.profile.profileId, session.m.profile.profileId);
   assert.equal(await one.evaluate(() => /ember-user|4821/.test(JSON.stringify(window.__emberisle.getState().seats))), false, "no login or PIN in seats");
+  assert.deepEqual(seatLeaks(await one.evaluate(() => window.__emberisle.getState().seats), ["ember-user"], ["4821"]), [], "no login or PIN in seats");
   ok("a remembered profile resumes only after a press; Host a table attaches it once and the seat shows the profile");
 
   // Private values stay in their own frames on every page.
@@ -577,6 +601,7 @@ try {
   assert.equal(coralHello[0].m.credential, newCredential, "Host a table attaches the new credential");
   assert.equal(await coral.evaluate(() => window.__emberisle.getState().seats[0].profile.displayName), "Coral Reef");
   assert.equal(await coral.evaluate(() => /reef-user|coral-user|2468|1357/.test(JSON.stringify(window.__emberisle.getState().seats))), false, "no login or PIN in seats");
+  assert.deepEqual(seatLeaks(await coral.evaluate(() => window.__emberisle.getState().seats), ["reef-user", "coral-user"], ["2468", "1357"]), [], "no login or PIN in seats");
 
   // Private values stay in their own frames.
   for (const [name, frames] of [["first", [...coralEarly, ...(await wire(coral))]], ["second", await wire(kelpie)]]) {
