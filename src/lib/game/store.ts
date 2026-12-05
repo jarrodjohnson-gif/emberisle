@@ -247,6 +247,7 @@ import type { ProfileAttachment } from "@/lib/net/profiles";
 import { chunk } from "@/lib/lazy";
 import { PROTO } from "@/lib/net/proto";
 import { hostTags } from "@/lib/net/host-tags";
+import { hostUrl } from "@/lib/net/host-url";
 import { readMutedSeats } from "@/lib/muted-seats";
 import { HAPTIC_MS } from "@/lib/haptic-durations";
 import { cancelForeground, foregroundScope, haptics, play, playForeground, resetTradePlease, yourTurn, type SoundName } from "@/lib/sound";
@@ -573,15 +574,18 @@ interface GameStore {
 }
 
 const CHAT_OPEN_KEY = "emberisle-chat-open";
-// The table code and this seat's secret from the last welcome, so a reload or a new tab can rejoin (#196).
+// The host, the table code and this seat's secret from the last welcome, so a reload or a new tab can rejoin (#196).
 const SEAT_KEY = "emberisle-seat";
+const here = (url = hostUrl(location)) => new URL(url).href;
 
-export function savedSeat(): { code: string; secret: string } | null {
+// A seat saved on another ?host= is not this host's: it reads as none, so its secret never goes here (#2049).
+// An entry from before the host was saved has none, and passes once: its next welcome writes the host.
+export function savedSeat(url?: string): { code: string; secret: string } | null {
   try {
     const raw = localStorage.getItem(SEAT_KEY);
     if (!raw) return null;
-    const v = JSON.parse(raw) as { code?: unknown; secret?: unknown };
-    return typeof v.code === "string" && typeof v.secret === "string" ? { code: v.code, secret: v.secret } : null;
+    const v = JSON.parse(raw) as { host?: unknown; code?: unknown; secret?: unknown };
+    return typeof v.code === "string" && typeof v.secret === "string" && (v.host === undefined || v.host === here(url)) ? { code: v.code, secret: v.secret } : null;
   } catch {
     return null;
   }
@@ -593,7 +597,8 @@ const LIVE_KEY = "emberisle-seat-live";
 
 function inPlayAtSavedSeat() {
   try {
-    return savedSeat()?.code === localStorage.getItem(LIVE_KEY);
+    const seat = savedSeat();
+    return !!seat && [seat.code, `${here()} ${seat.code}`].includes(localStorage.getItem(LIVE_KEY)!);
   } catch {
     return false;
   }
@@ -610,7 +615,7 @@ function rememberLive(code: string) {
   }
 }
 
-function rememberSeat(seat: { code: string; secret: string } | null) {
+function rememberSeat(seat: { host: string; code: string; secret: string } | null) {
   try {
     if (seat) localStorage.setItem(SEAT_KEY, JSON.stringify(seat));
     else {
@@ -1399,7 +1404,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       recovery = false;
       set({ announcement: "Back at the table", toast: "Back at the table", connectionHealth: { status: "Reachable", rtt: get().connectionHealth.rtt } });
     }
-    if (!get().spectator) rememberLive(get().code);
+    if (!get().spectator) rememberLive(`${here(url)} ${get().code}`);
     if (outdated) set({ announcement: null, error: outdated, toast: outdated });
     if (rollOff) showBanner(set, rollOff);
     else if (swing) showBanner(set, swing);
@@ -1423,7 +1428,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       outdated = (proto ?? 0) > PROTO ? "This page is out of date. Reload to update." : null;
       clearOfferTimers();
       set({ serverSha: typeof serverSha === "string" && /^(?:[a-f0-9]{7,40}|dev)$/.test(serverSha) ? serverSha : null, resync: true, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, offer: null, declined: [], tradeOutcome: null, tradeTaker: null });
-      if (secret) rememberSeat({ code, secret });
+      if (secret) rememberSeat({ host: here(url), code, secret });
       // A page-load rejoin has no state yet, so it passes through the lobby until the host's state push moves it to play.
       // A mid-game reconnect already holds the game: stay on the board so the HUD keeps its local state.
       const inGame = get().state !== null && get().screen === "play";
@@ -1561,7 +1566,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
         set({ ...clearTable(), error: "Lost the table", toast: "Lost the table" });
         return;
       }
-      rememberSeat(null);
+      // Another host's seat is not this one's to clear.
+      if (savedSeat(url)) rememberSeat(null);
       const err = pending ? (get().restoring ? "Seat is gone." : null) : "Lost the table";
       set({ ...clearTable(), ...(pending ? { restoring: false } : {}), error: err, toast: err });
     },
