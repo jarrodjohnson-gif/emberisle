@@ -35,6 +35,8 @@ const CHAT_PENDING = false;
 const STEP_MS = 120_000;
 const PORT = Number(process.env.VITE_PORT) || 8475;
 const PHONES = [
+  // iPhone SE (1st generation) sideways (#2054): no insets.
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   // iPhone 15, 16 and 17 sideways: the Dynamic Island inset is 59 px on each side.
   { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },

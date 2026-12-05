@@ -464,7 +464,7 @@ export function Hud() {
       </LazyBoundary>
 
       <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
-        <div className={cn("relative", column ? cn("flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[42vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
+        <div className={cn("relative", column ? cn("flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[46vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
           {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
           {/* #2012: in the column the banner and the tip sit in its empty middle when they fit (styles.css, .hud-gap). */}
           {column ? null : floaters}
