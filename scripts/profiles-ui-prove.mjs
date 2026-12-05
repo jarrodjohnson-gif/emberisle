@@ -12,7 +12,7 @@
 // Run: npm run profiles-ui-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -48,7 +48,12 @@ assert.deepEqual(seatLeaks([{ profile: { "reef-user": 1 } }], ["reef-user"], ["2
 ok("the seats leak check catches a planted login, PIN value and PIN key, and skips PIN digits inside id values");
 
 async function host(name) {
-  const proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+  // A UUID (profileId in seats) can hold a PIN's digits by chance and trip the substring checks on seats: never mint one that does (#2032).
+  const noPinIds = path.join(dir, "no-pin-ids.cjs");
+  writeFileSync(noPinIds, `const c = require("node:crypto"), real = c.randomUUID, pins = /2468|1357|4821/;
+c.randomUUID = (...a) => { let id = real(...a); for (let i = 0; i < 20 && pins.test(id); i++) id = real(...a); while (pins.test(id)) id = id.replace(pins, (m) => "a" + m.slice(1)); return id; };
+require("node:module").syncBuiltinESMExports();`);
+  const proc = spawn(process.execPath, ["--require", noPinIds, "--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
     env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: "", SAVE_MS: "20" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -340,6 +345,7 @@ try {
   const seat = await one.evaluate(() => window.__emberisle.getState().seats[0]);
   assert.equal(seat.profile.displayName, "Ember");
   assert.equal(seat.profile.profileId, session.m.profile.profileId);
+  assert.equal(await one.evaluate(() => /ember-user|4821/.test(JSON.stringify(window.__emberisle.getState().seats))), false, "no login or PIN in seats");
   assert.deepEqual(seatLeaks(await one.evaluate(() => window.__emberisle.getState().seats), ["ember-user"], ["4821"]), [], "no login or PIN in seats");
   ok("a remembered profile resumes only after a press; Host a table attaches it once and the seat shows the profile");
 
@@ -594,6 +600,7 @@ try {
   assert.equal(coralHello.length, 1);
   assert.equal(coralHello[0].m.credential, newCredential, "Host a table attaches the new credential");
   assert.equal(await coral.evaluate(() => window.__emberisle.getState().seats[0].profile.displayName), "Coral Reef");
+  assert.equal(await coral.evaluate(() => /reef-user|coral-user|2468|1357/.test(JSON.stringify(window.__emberisle.getState().seats))), false, "no login or PIN in seats");
   assert.deepEqual(seatLeaks(await coral.evaluate(() => window.__emberisle.getState().seats), ["reef-user", "coral-user"], ["2468", "1357"]), [], "no login or PIN in seats");
 
   // Private values stay in their own frames.
