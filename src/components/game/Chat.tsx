@@ -1,6 +1,6 @@
 // The table chat dock and the shared chat box. Design: docs/design/chat.md, and Chat C (#899, docs/design/chat-c/README.md):
 // one chat button opens one panel with two tabs, Chat (the log, the six emoji, the composer) and Sounds & stickers.
-import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
 import { MessageSquare, Volume2, VolumeX } from "lucide-react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { EmojiRow, Emote, setTab, SoundsTab, useMutedSeats, useTalk, type ChatTab, type ReactLine } from "@/components/game/talk";
@@ -336,13 +336,40 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const mode = useGame((s) => s.mode);
   const { muted, toggle } = useMutedSeats(code);
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const [fit, setFit] = useState<{ above: boolean; maxHeight: number } | null>(null);
   const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
+
+  // #2023: the list opens on the side of the toggle with more room (the phone dock prefers above) and is never taller than that
+  // room, so no row starts off screen; a list that cannot fit scrolls inside itself.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = toggleRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      // The bottom edge stops where the sheet stops its own Send button (its bottom padding: 8 px, or the home-bar inset).
+      const sheet = toggleRef.current?.closest('[data-testid="chat-sheet"]');
+      const edge = (sheet && Number.parseFloat(getComputedStyle(sheet).paddingBottom)) || 8;
+      const roomAbove = rect.top - 8;
+      const roomBelow = window.innerHeight - rect.bottom - 8 - edge;
+      const natural = (targets.length + 1) * 48 + 12;
+      const [near, far] = above ? [roomAbove, roomBelow] : [roomBelow, roomAbove];
+      const useAbove = (near < Math.min(220, natural) && far > near) !== above;
+      const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));
+      // A list that cannot fit ends part way through a row, so the cut row shows there is more to scroll to.
+      setFit({ above: useAbove, maxHeight: natural > room ? Math.min(room, Math.max(1, Math.floor((room - 32) / 48)) * 48 + 32) : room });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, targets.length, above]);
 
   if (!targets.length) return null;
 
   return (
     <div className="relative">
       <button
+        ref={toggleRef}
         type="button"
         data-testid="chat-mute-toggle"
         aria-label="Mute players"
@@ -361,9 +388,10 @@ function MuteMenu({ above = false }: { above?: boolean }) {
           data-testid="chat-mute-panel"
           role="group"
           aria-label="Mute players"
+          style={{ maxHeight: fit?.maxHeight ?? 220 }}
           className={cn(
-            "absolute right-0 z-40 flex max-h-[min(50vh,220px)] min-w-40 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 backdrop-blur-md",
-            above ? "bottom-full mb-2" : "top-full mt-2",
+            "absolute right-0 z-40 flex min-w-40 scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md",
+            (fit ? fit.above : above) ? "bottom-full mb-2" : "top-full mt-2",
           )}
         >
           {targets.map((seat) => {

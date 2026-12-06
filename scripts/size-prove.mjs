@@ -194,6 +194,10 @@ const ALLOWANCE = {
   // card ride with the moments (GapLog.tsx), so the first load stays inside its ceiling. Size is Claude's call (Jarrod, project
   // chat 2026-11-30 15:17 UTC: "you have full control over game size").
   moments: 700,
+  // #2023, for this change only: the chat Mute players list measures its toggle and the sheet's bottom padding, opens on the side
+  // with more room, caps its height at a part-cut row so it shows it scrolls, and gets a shadow edge (+274 B over main 4012d35;
+  // trimming the sizing maths saved 0 B). Size is Claude's call (Jarrod, project chat 2026-11-30: "you have full control over game size").
+  online: 274,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;
