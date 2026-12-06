@@ -640,3 +640,8 @@ input, select, textarea { border-color: var(--control-line); }
 /* the newest event always keeps room in the top line; the numbers strip gives way and scrolls */
 .hud-tray .tray-top > .my-numbers { flex-shrink: 1; }
 .hud-tray .tray-top > .tray-event:not(:empty) { min-width: 9rem; }
+/* #2041: on a 320 px phone the status can leave no room for the newest event (9 rem): it drops to its own line instead of running past the tray */
+@media (max-width: 359px) {
+  .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) { flex-wrap: wrap; row-gap: 2px; }
+  .hud-tray:not(.hud-col) .tray-top > .tray-event { flex: 1 1 9rem; }
+}
