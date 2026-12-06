@@ -105,8 +105,12 @@ try {
     const ys = [];
     // Virtual frames must complete real GPU work and yield so WebGL can expose its fence status. Pause the automatic
     // callback while we supply frames, as the old synchronous fixture implicitly did; keep the native fence check.
+    // #2078: Chrome's gl.finish() only flushes, so the 3000 ms bound timed the GPU's own work. A one-pixel readPixels
+    // waits for every queued draw, however long the GPU takes; the bound then covers only how long WebGL takes to report
+    // a fence it has already passed (#2077's fix in payout-flight-prove).
     const frame = async () => {
-      isle.renderer.getContext().finish();
+      const gl = isle.renderer.getContext();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       const until = performance.now() + 3000;
       while (isle.gpuBehind()) {
         if (performance.now() > until) throw new Error("virtual wayfarer GPU fence did not complete");
