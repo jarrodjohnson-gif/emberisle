@@ -240,19 +240,24 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
 
 // One 16 ms virtual frame. The renderer skips a moving frame while its last one is still on the GPU (gpuBehind). On CI's
 // software GL a flushed frame need not finish while the page sits idle on a held clock: a0f8af2a drew no goods, and
-// 0c2129cc's wait on the bare fence status never ended once reduced motion stopped the drawing. This is wayfarer-prove's
-// pattern for virtual frames: force the GPU work to finish (gl.finish), then ask the renderer's own fence check, yielding
-// real time between asks, so the next virtual frame always draws after real GPU completion.
+// 0c2129cc's wait on the bare fence status never ended once reduced motion stopped the drawing. So each frame first forces
+// the GPU work to finish, then asks the renderer's own fence check, yielding real time between asks, so the next virtual
+// frame always draws after real GPU completion.
+// #2076: Chrome's gl.finish() only flushes, so it did not wait at all, and GPU_WAIT_MS bounded the GPU's own time for one
+// frame. Reduced-motion frames never wait for the GPU, so on a slow runner they fell more than 5 s behind. A one-pixel
+// readPixels waits for every queued draw, however long the GPU takes; the bound then starts after it, and covers only
+// how long WebGL takes to report a fence it has already passed.
 const GPU_WAIT_MS = 5_000;
 async function frame(page) {
-  const until = Date.now() + GPU_WAIT_MS;
+  let until = 0;
   while (!(await page.evaluate(() => {
     const isle = window.__isle;
     const gl = isle?.renderer.getContext();
     if (!isle?.fence || gl.isContextLost()) return true;
-    gl.finish();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     return !isle.gpuBehind();
   }))) {
+    until ||= Date.now() + GPU_WAIT_MS;
     if (Date.now() > until) throw new Error(`the GPU did not finish a frame in ${GPU_WAIT_MS} ms`);
     await new Promise((done) => setTimeout(done, 4));
   }
@@ -625,6 +630,34 @@ try {
       const chunk = await rm.evaluate(() => performance.getEntriesByType("resource").some((e) => /payout-flight/.test(e.name)));
       const mine = r.grants.filter((g) => g.player === r.seat).length;
       ok(!out.flights && !chunk && mine > 0 && out.flash > 0, `${L} reduced motion: no flights (chunk loaded ${chunk}), ${mine} grants still show their +N on the hand (${out.flash})`);
+      // #2076: a frame whose GPU work outlasts the fence wait. Reduced-motion frames never wait for the GPU, so a slow
+      // software GPU can fall seconds behind, and in Chrome gl.finish() only flushes. One render's GPU time sizes a queue of
+      // about 12 s, the frame fence goes behind it, and the next virtual frame must still complete, slower than GPU_WAIT_MS.
+      const drain = () => rm.evaluate(() => {
+        const gl = window.__isle.renderer.getContext();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        return window.__isle.gpuBehind();
+      });
+      await drain();
+      let t = Date.now();
+      const queue = (n) => rm.evaluate((n) => {
+        // Off screen, so no canvas commit holds the page's main thread until the GPU catches up.
+        const isle = window.__isle;
+        isle.renderer.setRenderTarget(isle.composer.renderTarget1);
+        for (let i = 0; i < n; i++) isle.renderer.render(isle.scene, isle.camera);
+        isle.renderer.setRenderTarget(null);
+      }, n);
+      await queue(1);
+      await drain();
+      const per = Math.max(1, Date.now() - t);
+      const n = Math.min(400, Math.ceil(12000 / per));
+      await queue(n);
+      await rm.evaluate(() => window.__isle.fenceFrame());
+      t = Date.now();
+      let stuck = null;
+      await frame(rm).catch((e) => (stuck = String(e?.message ?? e)));
+      const took = Date.now() - t;
+      ok(!stuck && took > GPU_WAIT_MS, `${L} reduced motion: a frame behind ${n} queued renders (${per} ms each) completes in ${took} ms${stuck ? `: ${stuck}` : ""}`);
       await rm.close();
     }
   }
