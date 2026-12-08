@@ -8,7 +8,6 @@ import { SeatDot } from "@/components/game/SeatDot";
 import { PLAYER_COLORS, PLAYER_NAMES } from "@/lib/game/types";
 import type { ProfileFields, ProfileOwner } from "@/lib/net/profiles";
 import { LOGIN } from "@/lib/net/proto";
-import { PROFILE_SONGS } from "@/lib/profile-songs";
 import type { Errors, FormsUi } from "@/components/game/ProfileSheet";
 
 const PIN = /^\d{4}$/;
@@ -20,6 +19,8 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   // The sheet renders this only while signed in.
   const { host, profile } = c.getSnapshot() as { host: string; profile: ProfileOwner };
   const ref = useRef<HTMLFormElement>(null);
+  const login = form.login.trim().toLowerCase();
+  const renamed = login !== profile.login;
   // Opening a form fills it from the profile, clears every PIN and puts the focus in its first field. Closing it hands the
   // focus back to the summary button that opened it, once the summary is drawn (gone if the sheet closed or signed out).
   useEffect(() => {
@@ -52,8 +53,6 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const login = form.login.trim().toLowerCase();
-    const renamed = login !== profile.login;
     const bad: Errors = {};
     const pinOk = (k: "pin" | "newPin") => { if (!PIN.test(form[k])) bad[k] = "Enter four digits."; };
     if (kind === "pin") {
@@ -101,10 +100,9 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   );
   const formError = errors.form ? <p role="alert" className="text-sm text-accent-ink">{errors.form}</p> : null;
   // Picking the backup as favourite swaps the two, so they never match; the favourite can't also be the backup.
-  const colours = (k: "color" | "backupColor", label: string) => (
-    <>
-      <p className="text-sm font-medium text-fg">{label}</p>
-      <div role="radiogroup" aria-label={label} className="flex gap-2">
+  const colours = (k: "color" | "backupColor", label: string) => [
+    <p key={k} className="text-sm font-medium text-fg">{label}</p>,
+    <div key={k + k} role="radiogroup" aria-label={label} className="flex gap-2">
         {PLAYER_COLORS.map((col, i) => (
           <button
             key={col}
@@ -121,9 +119,8 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
             <SeatDot color={col} className="size-7" />
           </button>
         ))}
-      </div>
-    </>
-  );
+    </div>,
+  ];
   // The sheet's sticky action row. A temporary PIN offers Sign out where the other forms offer Cancel.
   const save = (label: string) => (
     <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3">
@@ -156,7 +153,6 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
       </form>
     );
   }
-  const renamed = form.login.trim().toLowerCase() !== profile.login;
   return (
     <form ref={ref} noValidate aria-label="Edit profile" className="flex flex-col gap-3" onSubmit={submit}>
       {input("displayName", "Display name", { maxLength: 16, autoComplete: "nickname" })}
@@ -170,7 +166,7 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
         Win song (optional)
         <select value={form.winSongId} onChange={(e) => setForm((f) => ({ ...f, winSongId: e.target.value }))} className={field}>
           <option value="">Default</option>
-          {PROFILE_SONGS.map((song) => <option key={song.id} value={song.id}>{song.label}</option>)}
+          <option value="isaac-win">Isaac win music</option>
         </select>
       </label>
       {formError}
