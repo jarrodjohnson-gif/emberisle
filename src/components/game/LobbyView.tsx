@@ -22,7 +22,7 @@ function OwnName({ seat }: { seat: Seat }) {
     done.current = true;
     refocus.current = byKey;
     const trimmed = value.trim();
-    if (save && trimmed && trimmed !== seat.name) useGame.getState().renameSeat(trimmed);
+    if (save && trimmed && trimmed != seat.name) useGame.getState().renameSeat(trimmed);
     setEditing(false);
   };
   if (!editing) {
@@ -52,9 +52,9 @@ function OwnName({ seat }: { seat: Seat }) {
       onBlur={(e) => finish(true, e.currentTarget.value)}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === "Enter" || e.key === "Escape") {
+        if (e.key == "Enter" || e.key == "Escape") {
           e.preventDefault();
-          finish(e.key === "Enter", e.currentTarget.value, true);
+          finish(e.key == "Enter", e.currentTarget.value, true);
         }
       }}
     />
@@ -73,18 +73,17 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
   const howTo = useGame(s => s.howTo);
   const [games, setGames] = useState(false);
   // #1263: a table-mate's tic-tac-toe invite is a badge on the tab, never a popup.
-  const invited = useGame(s => s.ttt?.game?.status === "invited" && s.ttt.game.o === s.seatId);
+  const invited = useGame(s => s.ttt?.game?.status == "invited" && s.ttt.game.o == s.seatId);
   const [open, setOpen] = useState(false);
   // #1611: an expanded table seats five or six, numbered; a classic one three or four.
   const six = useGame(s => s.tableVariant);
   const most = six ? 6 : 4;
-  const least = most - 1;
-  const me = seats.find(s => s.id === seatId);
+  const me = seats.find(s => s.id == seatId);
   const isHost = me?.host ?? storeHost;
   const readyCount = seats.filter(s => s.ready).length;
-  const missing = least - seats.length;
-  const canStart = isHost && missing <= 0 && seats.length <= most && readyCount === seats.length;
-  const status = missing > 0 ? `Need ${missing} more player${missing === 1 ? "" : "s"}` : readyCount === seats.length ? "All ready" : `${readyCount} of ${seats.length} ready`;
+  const missing = most - 1 - seats.length;
+  const canStart = isHost && missing <= 0 && seats.length <= most && readyCount == seats.length;
+  const status = missing > 0 ? `Need ${missing} more player${missing - 1 ? "s" : ""}` : readyCount == seats.length ? "All ready" : `${readyCount} of ${seats.length} ready`;
   const { state: copied, copy } = useCopy<"link">(code);
   const fallback = <CopyFallback state={copied} label="Join link" />;
   const codeElement = useRef<HTMLSpanElement>(null);
@@ -92,10 +91,8 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
     // The host issues four-character codes. Preserve longer display fixtures unchanged.
     const el = codeElement.current!;
     el.style.fontSize = "";
-    if (code.length !== 4) return;
-    const observer = new ResizeObserver(() => {
-      fitCode(el, code);
-    });
+    if (code.length != 4) return;
+    const observer = new ResizeObserver(() => fitCode(el, code));
     observer.observe(el.parentElement!);
     return () => observer.disconnect();
   }, [code, copied, fitCode]);
@@ -109,7 +106,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
   };
   // #1430: Table and Play games are tabs. Left and Right switch between them; only the picked tab is in the Tab order.
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if (e.key != "ArrowLeft" && e.key != "ArrowRight") return;
     e.preventDefault();
     pick(!games);
     (e.currentTarget.children[+!games] as HTMLElement).focus();
@@ -133,7 +130,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
           <div className="lobby-rules">
             <div className="lm" role="tablist" aria-label="Lobby" onKeyDown={tabKey}>
               <button type="button" role="tab" aria-selected={!games} tabIndex={games ? -1 : 0} onClick={() => pick(false)}>Table</button>
-              <button type="button" role="tab" aria-selected={games} tabIndex={games ? 0 : -1} aria-label={invited ? "Play games, 1 invite" : undefined} onClick={() => pick(true)}><span>Play games</span>{invited ? <b className="lb" aria-hidden="true">1</b> : null}</button>
+              <button type="button" role="tab" aria-selected={games} tabIndex={games ? 0 : -1} aria-label={invited ? "Play games, 1 invite" : undefined} onClick={() => pick(true)}><span>Play games</span>{invited ? <b className="lb" aria-hidden={true}>1</b> : null}</button>
             </div>
             <Button variant="outline" className="px-2" onPointerEnter={prefetchRules} onFocus={prefetchRules} onClick={e => g.setHowTo(true, e.currentTarget)}>How to play</Button>
             <div className="lobby-rule-status">
@@ -148,29 +145,29 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
               const s = seats[i];
               return (
                 <li key={i} data-testid={s ? `lobby-seat-${s.id}` : undefined} className="lobby-player">
-                  <SeatDot color={s?.color ?? "transparent"} className="dot" />
+                  <SeatDot color={s?.color ?? ""} className="dot" />
                   <span data-testid="lobby-name" className="lobby-name">
-                    <SeatNo n={six ? i + 1 : 0} />
-                    {s?.id === seatId ? <OwnName seat={s} /> : <SeatName seat={s} />}
+                    <SeatNo n={six && i + 1} />
+                    {s?.id == seatId ? <OwnName seat={s} /> : <SeatName seat={s} />}
                     {s?.host ? <span data-testid="host-tag" className="sr-only"> · host</span> : null}
                   </span>
                   <span className="lobby-player-status">{s ? `${s.host ? "Host · " : ""}${s.bot ? "Bot" : s.away ? "Away" : s.ready ? "Ready" : "Waiting"}` : ""}</span>
                   {s ? <span className="lobby-bubble"><LazyBoundary failed={null}><SeatBubbles by="seat" id={s.id} at="lobby" /></LazyBoundary></span> : null}
-                  {s?.bot && isHost ? <Button variant="outline" data-testid="remove-bot" aria-label={`Remove ${s.name}`} onClick={() => g.removeBot(s.id)}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3l10 10M13 3L3 13" /></svg></Button> : null}
+                  {s?.bot && isHost ? <Button variant="outline" data-testid="remove-bot" aria-label={`Remove ${s.name}`} onClick={() => g.removeBot(s.id)}><svg aria-hidden={true} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M3 3l10 10M13 3L3 13" /></svg></Button> : null}
                   {!s && isHost ? <Button variant="outline" data-testid="add-bot" onClick={g.addBot}>Add bot</Button> : null}
                 </li>
               );
             })}
           </ul>
           <div data-testid="lobby-chat" className="lobby-chat-panel">
-            <ChatBox className="flex-1" rows={6} minRows={0} />
+            <ChatBox className="flex-1" rows={6} />
           </div>
           </>
           )}
           <div data-testid="lobby-actions" className="lobby-actions">
             <div className="lobby-summary">
               <p id="lobby-status" data-testid="lobby-status" aria-live="polite">{error ?? status}</p>
-              <VictoryTargetSelect value={target} onChange={isHost ? g.setVictoryTarget : undefined} />
+              <VictoryTargetSelect value={target} onChange={(isHost && g.setVictoryTarget) as typeof g.setVictoryTarget | undefined} />
             </div>
             <div className="lobby-action-buttons">
               <Button variant="outline" onClick={() => g.setReady(!me?.ready)}>{me?.ready ? "Cancel ready" : "Ready"}</Button>
