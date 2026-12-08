@@ -1,6 +1,6 @@
 # Emberisle visual north star
 
-Reference stills live in `public/refs/hex-north-star.jpg` (and `-2.jpg`).
+Reference stills (`hex-north-star.jpg` and `hex-north-star-2.jpg`) are not committed.
 Drive pack: `CATAN_PACKED.zip` (~3.8 GB) in folder
 [3D Catan](https://drive.google.com/drive/folders/1dRcRfPWFTDgnj6O9uJkghHn_11dR0t-F).
 That zip is a Blender/Unreal asset dump. We do **not** load it in the browser.

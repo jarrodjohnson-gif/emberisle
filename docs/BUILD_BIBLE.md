@@ -10,7 +10,7 @@ lightweight rules host. The other AI owns the pretty island and the packaged
 Private friends game. Not for a store. Window title: **Emberisle**. Do not put
 the board-game trademark in the UI.
 
-Visual north star: `public/refs/hex-north-star.jpg` (white stone hex slabs,
+Visual north star (stills not committed): white stone hex slabs,
 sheep, wheat, mine smoke, dark water). Art source:
 Google Drive folder `3D Catan`, file `CATAN_PACKED.zip` (~3.8 GB). Unzip that
 on the gaming PC and open it in UE5. Do not load it in a browser.
@@ -503,7 +503,7 @@ level must map mesh sockets to those ids, not the other way around.
 Do these in order. Do not start at step 8.
 
 1. Unzip `CATAN_PACKED.zip` on the gaming PC. Open the `.uproject` in UE5.
-   Confirm the island matches `hex-north-star.jpg`. If the project is a
+   Confirm the island matches the uncommitted still hex-north-star.jpg. If the project is a
    different layout, stop and say so. Do not rebuild the island from primitives.
 2. Name every hex, vertex, and edge with the ids from a fixed seed so they
    match `generateGame` in `src/lib/game/board.ts`. One debug key (`H`) draws
