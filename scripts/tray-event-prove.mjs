@@ -1,7 +1,8 @@
-// #2061: the tray's last-event line stays inside the tray when Upgrade is armed. At 390x844 (touch), with Outpost and then
-// Upgrade armed on my main turn, the line lies within the tray's edges and stays one line (an ellipsis, not a wrap).
-// 320x568 is #2041. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes the two pictures at device
-// scale 2. Run: npm run tray-event-prove
+// #2041 and #2061: the tray's last-event line stays inside the tray when a build is armed. At 390x844 and 320x568 (touch),
+// with Outpost and then Upgrade armed on my main turn, the line lies within the tray's edges. At 390x844 (#2061) it also
+// stays one line (an ellipsis, not a wrap); at 320x568 (#2041) it may drop to its own line, so the height check is for
+// 390 only. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes the four pictures at device scale 2.
+// Run: npm run tray-event-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -10,7 +11,10 @@ import { createGame } from "../src/lib/game/board.ts";
 import { applyAction } from "../src/lib/game/rules.ts";
 
 const SHOT_DIR = process.env.SHOT_DIR;
-const VIEWS = [{ width: 390, height: 844 }];
+const VIEWS = [
+  { width: 320, height: 568 },
+  { width: 390, height: 844, oneLine: true },
+];
 const MODES = ["outpost", "stronghold"];
 
 function game() {
@@ -68,7 +72,7 @@ try {
       if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${v.width}x${v.height}-${mode}.png` });
       if (!m.text || m.hidden) failures.push(`${at}: no last-event line shown`);
       if (m.evRight > m.trayRight + 0.5 || m.evLeft < m.trayLeft - 0.5) failures.push(`${at}: the last-event line (${m.evLeft.toFixed(1)}..${m.evRight.toFixed(1)}) leaves the tray (${m.trayLeft.toFixed(1)}..${m.trayRight.toFixed(1)})`);
-      if (m.evBottom - m.evTop > 28) failures.push(`${at}: the last-event line wraps (${(m.evBottom - m.evTop).toFixed(1)} px tall)`);
+      if (v.oneLine && m.evBottom - m.evTop > 28) failures.push(`${at}: the last-event line wraps (${(m.evBottom - m.evTop).toFixed(1)} px tall)`);
     }
     await ctx.close();
   }
@@ -78,4 +82,4 @@ try {
 }
 for (const f of failures) console.log(`FAIL ${f}`);
 if (failures.length) process.exit(1);
-console.log("tray-event-prove: the last-event line stays inside the tray at 390x844");
+console.log("tray-event-prove: the last-event line stays inside the tray at 320x568 and 390x844");
