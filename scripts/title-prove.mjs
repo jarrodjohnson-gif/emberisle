@@ -6,6 +6,8 @@
 //   scroll at first paint (the colour dots were clipped at 667x375);
 // - in portrait the card takes at most 60 % of the height;
 // - Watch shows only once the field holds four characters, and a polite live region says "Watch available" then (#454).
+// #2089: a view with `insets` (Emulation.setSafeAreaInsetsOverride) keeps the Play page's title card, and every visible
+// button, link and field on it, inside that safe rect.
 // Zero console errors. Run: npm run title-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -20,6 +22,13 @@ const VIEWS = [
   { width: 390, height: 844, touch: true },
   { width: 844, height: 390, touch: true },
   { width: 667, height: 375, touch: true },
+  // #2089: side insets. Top is 0 where the notch is not on that edge.
+  { width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 852, height: 393, touch: true, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+  { width: 874, height: 402, touch: true, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
 ];
 
 mkdirSync("test-results", { recursive: true });
@@ -31,99 +40,127 @@ const browser = await chromium.launch({
 let code = 0;
 try {
   for (const v of VIEWS) {
-    const tag = `${v.width}x${v.height}${v.touch ? " touch" : ""}`;
+    const tag = `${v.width}x${v.height}${v.touch ? " touch" : ""}${v.insets ? ` safe L${v.insets.left} R${v.insets.right} T${v.insets.top} B${v.insets.bottom}` : ""}`;
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, ...(v.touch ? { isMobile: true, hasTouch: true } : {}) });
     const page = await ctx.newPage();
-    const errors = [];
-    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-    page.on("pageerror", (e) => errors.push(String(e)));
-    // Four characters in the field start the colour peek, which dials the rules host; no host runs here, so accept the
-    // socket and say nothing back.
-    await page.routeWebSocket(/:8787\//, () => {});
-    await page.goto(`http://127.0.0.1:${PORT}/`);
-    await page.getByRole("button", { name: "Play with bots", exact: true }).waitFor();
+    // One failed size is reported, then the rest still run, so every safe rect shows up in the same pass.
+    try {
+      if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
+      const errors = [];
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      page.on("pageerror", (e) => errors.push(String(e)));
+      // Four characters in the field start the colour peek, which dials the rules host; no host runs here, so accept the
+      // socket and say nothing back.
+      await page.routeWebSocket(/:8787\//, () => {});
+      await page.goto(`http://127.0.0.1:${PORT}/`);
+      await page.getByRole("button", { name: "Play with bots", exact: true }).waitFor();
 
-    const card = await page.evaluate(() => {
-      const el = document.querySelector('[data-testid="title-card"]');
-      const c = el.getBoundingClientRect();
-      const fg = getComputedStyle(document.documentElement).getPropertyValue("--color-fg").trim();
-      const probe = document.createElement("div");
-      probe.style.backgroundColor = fg;
-      document.body.append(probe);
-      const fgRgb = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      const buttons = [...el.querySelectorAll("button:not([role=radio])")];
-      const filled = buttons.filter((b) => !/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(b).backgroundColor));
-      const out = [...el.querySelectorAll("h1, p, button, input")]
-        .filter((n) => {
-          if (!n.checkVisibility()) return false;
-          const r = n.getBoundingClientRect();
-          return r.top < Math.max(0, c.top) - 0.5 || r.left < Math.max(0, c.left) - 0.5 ||
-            r.bottom > Math.min(innerHeight, c.bottom) + 0.5 || r.right > Math.min(innerWidth, c.right) + 0.5;
-        })
-        .map((n) => (n.textContent.trim() || n.getAttribute("aria-label") || n.tagName).slice(0, 24));
-      const host = buttons.find((b) => b.textContent.trim() === "Host a table");
-      const hostBox = host.getBoundingClientRect();
-      const hostText = document.createRange();
-      hostText.selectNodeContents(host);
-      const textBox = hostText.getBoundingClientRect();
-      return {
-        hostFits: host.scrollWidth <= host.clientWidth && textBox.left >= hostBox.left && textBox.right <= hostBox.right,
-        primary: buttons.filter((b) => getComputedStyle(b).backgroundColor === fgRgb).map((b) => b.textContent.trim()),
-        filled: filled.map((b) => b.textContent.trim()),
-        uppercase: [...el.querySelectorAll("*")].filter((n) => getComputedStyle(n).textTransform === "uppercase").length,
-        texts: [...el.querySelectorAll("p")].map((p) => p.textContent.trim()),
-        out,
-        scroll: el.scrollHeight - el.clientHeight,
-        heightShare: c.height / innerHeight,
-      };
-    });
-    assert.deepEqual(card.primary, ["Play with bots"], `${tag}: the one primary`);
-    assert.deepEqual([...card.filled].sort(), ["Host a table", "Join", "Pass and play", "Play with bots"], `${tag}: filled buttons`);
-    assert.ok(card.hostFits, `${tag}: Host a table label is not clipped`);
-    assert.equal(card.uppercase, 0, `${tag}: uppercase text on the card`);
-    assert.ok(!card.texts.some((t) => /living island|Claim hexes/.test(t)), `${tag}: eyebrow or tagline still there: ${card.texts}`);
-    assert.deepEqual(card.out, [], `${tag}: outside the viewport or the card's clip box`);
-    assert.ok(card.scroll <= 1, `${tag}: the card scrolls ${card.scroll} px at first paint`);
-    if (v.touch && v.height > v.width) assert.ok(card.heightShare <= 0.6, `${tag}: portrait card is ${Math.round(card.heightShare * 100)} % tall`);
+      if (v.insets) {
+        const miss = await page.evaluate((insets) => {
+          const el = document.querySelector('[data-testid="title-card"]');
+          const c = el.getBoundingClientRect();
+          const box = { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom };
+          const outside = (r) => r.left < box.l - 0.5 || r.top < box.t - 0.5 || r.right > box.r + 0.5 || r.bottom > box.b + 0.5;
+          const miss = [];
+          if (outside(c)) miss.push(`card ${Math.round(c.left)},${Math.round(c.top)}-${Math.round(c.right)},${Math.round(c.bottom)} safe ${box.l},${box.t}-${box.r},${box.b}`);
+          for (const n of el.querySelectorAll("button, a, input")) {
+            if (!n.checkVisibility()) continue;
+            const r = n.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1 || !outside(r)) continue;
+            miss.push((n.getAttribute("aria-label") || n.textContent.trim() || n.tagName).slice(0, 24));
+          }
+          return miss;
+        }, v.insets);
+        assert.deepEqual(miss, [], `${tag}: outside the safe rect (${miss.join("; ")})`);
+        console.log(`ok   ${tag}: title card and controls inside the safe rect`);
+      }
 
-    // The optional ghost may mount after the first-paint snapshot; check its loaded state too.
-    await page.getByTestId("open-mode-toggle").waitFor();
-    const loaded = await page.evaluate(() => {
-      const el = document.querySelector('[data-testid="title-card"]');
-      const c = el.getBoundingClientRect();
-      const buttons = [...el.querySelectorAll("button:not([role=radio])")];
-      const filled = buttons.filter(b => !/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(b).backgroundColor)).map(b => b.textContent.trim());
-      const toggle = el.querySelector('[data-testid="open-mode-toggle"]');
-      const r = toggle.getBoundingClientRect();
-      return { filled, background: getComputedStyle(toggle).backgroundColor, width: r.width, height: r.height,
-        inside: r.top >= Math.max(0, c.top) - 0.5 && r.left >= Math.max(0, c.left) - 0.5 &&
-          r.bottom <= Math.min(innerHeight, c.bottom) + 0.5 && r.right <= Math.min(innerWidth, c.right) + 0.5 };
-    });
-    assert.deepEqual([...loaded.filled].sort(), ["Host a table", "Join", "Pass and play", "Play with bots"], `${tag}: loaded title filled buttons`);
-    assert.match(loaded.background, /rgba\(0, 0, 0, 0\)|transparent/, `${tag}: Open table remains a transparent ghost`);
-    assert.ok(loaded.width >= 44 && loaded.height >= 44, `${tag}: loaded Open table target is 44px`);
-    assert.ok(loaded.inside, `${tag}: loaded Open table is inside the card and viewport`);
+      const card = await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="title-card"]');
+        const c = el.getBoundingClientRect();
+        const fg = getComputedStyle(document.documentElement).getPropertyValue("--color-fg").trim();
+        const probe = document.createElement("div");
+        probe.style.backgroundColor = fg;
+        document.body.append(probe);
+        const fgRgb = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        const buttons = [...el.querySelectorAll("button:not([role=radio])")];
+        const filled = buttons.filter((b) => !/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(b).backgroundColor));
+        const out = [...el.querySelectorAll("h1, p, button, input")]
+          .filter((n) => {
+            if (!n.checkVisibility()) return false;
+            const r = n.getBoundingClientRect();
+            return r.top < Math.max(0, c.top) - 0.5 || r.left < Math.max(0, c.left) - 0.5 ||
+              r.bottom > Math.min(innerHeight, c.bottom) + 0.5 || r.right > Math.min(innerWidth, c.right) + 0.5;
+          })
+          .map((n) => (n.textContent.trim() || n.getAttribute("aria-label") || n.tagName).slice(0, 24));
+        const host = buttons.find((b) => b.textContent.trim() === "Host a table");
+        const hostBox = host.getBoundingClientRect();
+        const hostText = document.createRange();
+        hostText.selectNodeContents(host);
+        const textBox = hostText.getBoundingClientRect();
+        return {
+          hostFits: host.scrollWidth <= host.clientWidth && textBox.left >= hostBox.left && textBox.right <= hostBox.right,
+          primary: buttons.filter((b) => getComputedStyle(b).backgroundColor === fgRgb).map((b) => b.textContent.trim()),
+          filled: filled.map((b) => b.textContent.trim()),
+          uppercase: [...el.querySelectorAll("*")].filter((n) => getComputedStyle(n).textTransform === "uppercase").length,
+          texts: [...el.querySelectorAll("p")].map((p) => p.textContent.trim()),
+          out,
+          scroll: el.scrollHeight - el.clientHeight,
+          heightShare: c.height / innerHeight,
+        };
+      });
+      assert.deepEqual(card.primary, ["Play with bots"], `${tag}: the one primary`);
+      assert.deepEqual([...card.filled].sort(), ["Host a table", "Join", "Pass and play", "Play with bots"], `${tag}: filled buttons`);
+      assert.ok(card.hostFits, `${tag}: Host a table label is not clipped`);
+      assert.equal(card.uppercase, 0, `${tag}: uppercase text on the card`);
+      assert.ok(!card.texts.some((t) => /living island|Claim hexes/.test(t)), `${tag}: eyebrow or tagline still there: ${card.texts}`);
+      assert.deepEqual(card.out, [], `${tag}: outside the viewport or the card's clip box`);
+      assert.ok(card.scroll <= 1, `${tag}: the card scrolls ${card.scroll} px at first paint`);
+      if (v.touch && v.height > v.width) assert.ok(card.heightShare <= 0.6, `${tag}: portrait card is ${Math.round(card.heightShare * 100)} % tall`);
 
-    const watch = page.getByRole("button", { name: "Watch", exact: true });
-    assert.equal(await watch.count(), 0, `${tag}: Watch before a code`);
-    const live = page.getByTestId("watch-announce");
-    assert.equal(await live.getAttribute("aria-live"), "polite", `${tag}: Watch live region`);
-    assert.equal(await live.textContent(), "", `${tag}: live region speaks before a code`);
-    await page.getByRole("textbox", { name: "Join code" }).fill("ABC");
-    assert.equal(await watch.count(), 0, `${tag}: Watch at 3 characters`);
-    assert.equal(await live.textContent(), "", `${tag}: live region speaks at 3 characters`);
-    await page.getByRole("textbox", { name: "Join code" }).fill("ABCD");
-    await watch.waitFor();
-    assert.equal(await live.textContent(), "Watch available", `${tag}: live region says Watch appeared`);
-    await page.getByRole("textbox", { name: "Join code" }).fill("");
-    await page.screenshot({ path: `test-results/title-prove-${v.width}x${v.height}.png` });
+      // The optional ghost may mount after the first-paint snapshot; check its loaded state too.
+      await page.getByTestId("open-mode-toggle").waitFor();
+      const loaded = await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="title-card"]');
+        const c = el.getBoundingClientRect();
+        const buttons = [...el.querySelectorAll("button:not([role=radio])")];
+        const filled = buttons.filter(b => !/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(b).backgroundColor)).map(b => b.textContent.trim());
+        const toggle = el.querySelector('[data-testid="open-mode-toggle"]');
+        const r = toggle.getBoundingClientRect();
+        return { filled, background: getComputedStyle(toggle).backgroundColor, width: r.width, height: r.height,
+          inside: r.top >= Math.max(0, c.top) - 0.5 && r.left >= Math.max(0, c.left) - 0.5 &&
+            r.bottom <= Math.min(innerHeight, c.bottom) + 0.5 && r.right <= Math.min(innerWidth, c.right) + 0.5 };
+      });
+      assert.deepEqual([...loaded.filled].sort(), ["Host a table", "Join", "Pass and play", "Play with bots"], `${tag}: loaded title filled buttons`);
+      assert.match(loaded.background, /rgba\(0, 0, 0, 0\)|transparent/, `${tag}: Open table remains a transparent ghost`);
+      assert.ok(loaded.width >= 44 && loaded.height >= 44, `${tag}: loaded Open table target is 44px`);
+      assert.ok(loaded.inside, `${tag}: loaded Open table is inside the card and viewport`);
 
-    assert.deepEqual(errors, [], `${tag}: console errors`);
-    console.log(`ok   ${tag}: one primary (Play with bots), filled ${card.filled.join(" / ")}, card ${Math.round(card.heightShare * 100)} % tall, nothing clipped, Watch only at 4 characters`);
-    await ctx.close();
+      const watch = page.getByRole("button", { name: "Watch", exact: true });
+      assert.equal(await watch.count(), 0, `${tag}: Watch before a code`);
+      const live = page.getByTestId("watch-announce");
+      assert.equal(await live.getAttribute("aria-live"), "polite", `${tag}: Watch live region`);
+      assert.equal(await live.textContent(), "", `${tag}: live region speaks before a code`);
+      await page.getByRole("textbox", { name: "Join code" }).fill("ABC");
+      assert.equal(await watch.count(), 0, `${tag}: Watch at 3 characters`);
+      assert.equal(await live.textContent(), "", `${tag}: live region speaks at 3 characters`);
+      await page.getByRole("textbox", { name: "Join code" }).fill("ABCD");
+      await watch.waitFor();
+      assert.equal(await live.textContent(), "Watch available", `${tag}: live region says Watch appeared`);
+      await page.getByRole("textbox", { name: "Join code" }).fill("");
+      await page.screenshot({ path: `test-results/title-prove-${v.width}x${v.height}${v.insets ? "-safe" : ""}.png` });
+
+      assert.deepEqual(errors, [], `${tag}: console errors`);
+      console.log(`ok   ${tag}: one primary (Play with bots), filled ${card.filled.join(" / ")}, card ${Math.round(card.heightShare * 100)} % tall, nothing clipped, Watch only at 4 characters`);
+    } catch (e) {
+      console.error(e);
+      code = 1;
+    } finally {
+      await ctx.close();
+    }
   }
-  console.log("title-prove: ok");
+  if (code === 0) console.log("title-prove: ok");
 } catch (e) {
   console.error(e);
   code = 1;

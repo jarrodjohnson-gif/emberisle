@@ -291,7 +291,9 @@ function Title({ arrive }: { arrive: boolean }) {
     <>
       {/* One tray, like the table's (docs/design/first-minute). It scrolls inside itself if a short window cuts it.
           Upright phone: across the bottom. Sideways phone (`phone` is a coarse pointer or under 768 px wide): bottom left,
-          and the Play page is two columns. Desktop: bottom centre. */}
+          and the Play page is two columns. Desktop: bottom centre.
+          #2089: each side edge is max(0.75rem, that side's safe-area inset). The wide card's right edge is the same,
+          so a side inset cannot make the width run past the screen. */}
       <div
         data-testid="title-card"
         data-page={linkedCode ? undefined : open ? "play" : "front"}
@@ -301,9 +303,9 @@ function Title({ arrive }: { arrive: boolean }) {
           arrive && "title-arrive",
           wide && "grid grid-cols-2 grid-rows-[auto_1fr] items-start gap-x-6",
           sheet
-            ? "inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
+            ? "left-safe right-safe bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
             : phone
-              ? `bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] ${wide ? "w-[min(44rem,calc(100%-1.5rem))]" : "w-80"}`
+              ? `bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-safe ${wide ? "right-safe max-w-[44rem]" : "w-80"}`
               : "bottom-3 left-1/2 w-96 -translate-x-1/2",
         )}
       >
