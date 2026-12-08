@@ -275,7 +275,7 @@ try {
     check("full: a claimed dock flies its pennant, an unclaimed one does not", after.every((p) => p.visible === Boolean(p.owner)) && after.filter((p) => p.visible).length === 2, after.map((p) => [p.visible, p.owner]));
     check("full: each pennant is in its owner's colour", after.filter((p) => p.owner).every((p) => p.colour.toLowerCase() === p.want.toLowerCase()), after.filter((p) => p.owner).map((p) => [p.colour, p.want]));
     check("full: the two seats' pennants differ", new Set(after.filter((p) => p.visible).map((p) => p.colour)).size === 2, claimed);
-    await page.evaluate(() => { const i = window.__isle; i.draw(); i.renderer.getContext().finish(); });
+    await page.evaluate(() => { const i = window.__isle; i.draw(); const gl = i.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); });
     await page.screenshot({ path: "test-results/dock-marks-full-1280x720.png" });
 
     // The claim goes away: the pennant comes down.
@@ -354,7 +354,7 @@ try {
     check("lite: previous lite atlas texture disposed on rebuild", (await page.evaluate(() => window.__liteTexDisposed)) === 1);
     check("lite, two boards back to back: one merged mesh with exactly nine planks, none left from the first board", again.meshes === 1 && again.docks.every((d) => d.verts === 4), { meshes: again.meshes, verts: again.docks.map((d) => d.verts) });
     checkMarks("lite, second board", again);
-    await page.evaluate(() => { const i = window.__isle; i.draw(); i.renderer.getContext().finish(); });
+    await page.evaluate(() => { const i = window.__isle; i.draw(); const gl = i.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); });
     await page.screenshot({ path: "test-results/dock-marks-lite-390x844.png" });
     await ctx.close();
   }
