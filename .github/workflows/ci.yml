@@ -595,6 +595,8 @@ jobs:
       # Give a new proof one suite's condition (the shortest: a3, then a1); without one it runs in all three.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run client-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run seat-host-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run dock-rates-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
@@ -805,6 +807,8 @@ jobs:
         run: npm run hand-cards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run hand-offer-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run build-cost-preview-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run served-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'

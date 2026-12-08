@@ -500,11 +500,18 @@ try {
       const s = await snap();
       return page.evaluate(({ r, s }) => ({ state: JSON.stringify({ ...s, seq: 0 }), plays: window.__plays.join(","), moment: window.__moment.find((m) => !m.up).t - r.t0, drew: window.__frames.some((f) => f.goods.length) }), { r, s });
     };
+    // #2080: sound.ts starts queued clips 150 ms apart, at most 8 waiting. Clicks asked for while the table was set up can
+    // still wait there: pauseAt's jump starts only one of them, and nothing moves the clock again before the first roll. On
+    // a slow runner they played inside the effect-on window and pushed its own dice sound back. Play out any backlog first,
+    // in whole 16 ms frames to keep the frame grid. The effect-off run needs no drain: the on run ends 1200 ms after its
+    // roll moment, long after its own queue is empty.
+    await page.clock.runFor(Math.ceil((8 * 150 + 100) / 16) * 16);
     const on = await run(true);
     const off = await run(false);
     ok(on.drew && !off.drew, `${L}: the effect draws only when on (on ${on.drew}, off ${off.drew})`);
     ok(on.state === off.state, `${L}: game state is identical with the effect on and off`);
     ok(on.plays === off.plays, `${L}: sound calls are identical (${on.plays || "none"})`);
+    ok(/^drop_001\.wav(,|$)/.test(on.plays) && /^drop_001\.wav(,|$)/.test(off.plays), `${L}: each run's sounds start with its own roll's dice sound, nothing left from setup (on ${on.plays || "none"}; off ${off.plays || "none"})`);
     ok(Math.abs(on.moment - off.moment) <= 32 && on.moment >= 900 && off.moment >= 900, `${L}: dice timing is unchanged: the roll moment holds ${Math.round(on.moment)} ms on, ${Math.round(off.moment)} ms off (virtual clock, 16 ms frames)`);
     await page.evaluate((base) => {
       window.__emberisle.setState({ state: structuredClone(base) });
