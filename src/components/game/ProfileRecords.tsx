@@ -10,12 +10,12 @@ type Client = ReturnType<typeof createProfileClient>;
 type Status = "loading" | "failed" | "ready";
 
 // A ProfileClientError carries a code. Checked by shape, as in ProfileForms, so the client class stays out of this chunk.
-const failure = (e: unknown) => (typeof (e as { code?: unknown })?.code === "string" ? (e as Error).message : "Profiles unavailable on this host.");
+const failure = (e: unknown) => (typeof (e as { code?: unknown })?.code == "string" ? (e as Error).message : "Profiles unavailable on this host.");
 // A reply this view can't read is treated like a refusal: it is never shown as a number.
 const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
-const rate = (r: unknown) => r === null || (typeof r === "number" && r >= 0 && r <= 100);
-const totals = (r: Record<string, unknown>) => [r.games, r.wins, r.losses, r.streak].every(count) && r.games === (r.wins as number) + (r.losses as number) && rate(r.winRate);
-function check<T>(ok: boolean, value: unknown) {
+const rate = (r: unknown) => r === null || (typeof r == "number" && r >= 0 && r <= 100);
+const totals = (r: Record<string, unknown>) => [r.games, r.wins, r.losses, r.streak].every(count) && r.games == (r.wins as number) + (r.losses as number) && rate(r.winRate);
+function check<T>(ok: unknown, value: unknown) {
   if (!ok) throw new Error("bad reply");
   return value as T;
 }
@@ -29,20 +29,20 @@ function serial<T>(job: () => Promise<T>) {
 }
 async function fetchRecord(c: Client) {
   const r = (await serial(() => c.query("profileRecord"))).record as Record<string, unknown>;
-  return check<ProfileRecord>(Boolean(r) && totals(r) && (r.lastPlayed === null || count(r.lastPlayed)), r);
+  return check<ProfileRecord>(r && totals(r) && (r.lastPlayed === null || count(r.lastPlayed)), r);
 }
 async function fetchPage(c: Client, kind: "wins" | "history", next: number | string | null) {
-  const reply = await serial(() => (kind === "wins" ? c.query("profileWins", next === null ? {} : { after: next }) : c.query("profileHistory", next === null ? {} : { before: next })));
+  const reply = await serial(() => (kind == "wins" ? c.query("profileWins", next === null ? {} : { after: next }) : c.query("profileHistory", next === null ? {} : { before: next })));
   const rows = reply.rows as Record<string, unknown>[];
   const row = (r: Record<string, unknown>) =>
-    kind === "wins"
-      ? count(r.rank) && typeof r.displayName === "string" && totals(r) && typeof r.you === "boolean"
-      : typeof r.gameId === "string" && count(r.endedAt) && count(r.durationMs) && typeof r.won === "boolean" && Number.isSafeInteger(r.points) && Array.isArray(r.players);
-  const more = reply.next === null || (kind === "wins" ? count(reply.next) : typeof reply.next === "string");
-  return check<{ rows: (WinsRow | HistoryRow)[]; next: number | string | null }>(Array.isArray(rows) && rows.every((r) => r && typeof r === "object" && row(r)) && more, reply);
+    kind == "wins"
+      ? count(r.rank) && typeof r.displayName == "string" && totals(r) && typeof r.you == "boolean"
+      : typeof r.gameId == "string" && count(r.endedAt) && count(r.durationMs) && typeof r.won == "boolean" && Number.isSafeInteger(r.points) && Array.isArray(r.players);
+  const more = reply.next === null || (kind == "wins" ? count(reply.next) : typeof reply.next == "string");
+  return check<{ rows: (WinsRow | HistoryRow)[]; next: number | string | null }>(Array.isArray(rows) && rows.every((r) => r && row(r)) && more, reply);
 }
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n: number, word: string) => `${n} ${word}${n == 1 ? "" : "s"}`;
 // One decimal and a percent sign, beside the games it comes from; none before the first counted game.
 const rateText = (r: number | null) => (r === null ? "No rate yet" : `${r.toFixed(1)}%`);
 
@@ -65,16 +65,16 @@ export function ProfileRecords({ c, kind, back }: { c: Client; kind: "wins" | "h
     setError("");
     setMore(false);
     try {
-      const own = kind === "wins" ? await fetchRecord(c) : null;
-      if (mine !== seq.current) return;
+      const own = kind == "wins" ? await fetchRecord(c) : null;
+      if (mine != seq.current) return;
       const page = await fetchPage(c, kind, null);
-      if (mine !== seq.current) return;
+      if (mine != seq.current) return;
       setRecord(own);
       setRows(page.rows);
       setNext(page.next);
       setStatus("ready");
     } catch (e) {
-      if (mine !== seq.current) return;
+      if (mine != seq.current) return;
       setError(failure(e));
       setStatus("failed");
     }
@@ -87,13 +87,13 @@ export function ProfileRecords({ c, kind, back }: { c: Client; kind: "wins" | "h
     setError("");
     try {
       const page = await fetchPage(c, kind, next);
-      if (mine !== seq.current) return;
+      if (mine != seq.current) return;
       setRows((r) => [...r, ...page.rows]);
       setNext(page.next);
     } catch (e) {
-      if (mine === seq.current) setError(failure(e));
+      if (mine == seq.current) setError(failure(e));
     } finally {
-      if (mine === seq.current) {
+      if (mine == seq.current) {
         paging.current = false;
         setMore(false);
       }
@@ -113,9 +113,9 @@ export function ProfileRecords({ c, kind, back }: { c: Client; kind: "wins" | "h
 
   const empty = <p data-testid="records-empty" className="text-sm text-fg">No finished games yet.</p>;
   let body;
-  if (status === "loading") {
+  if (status == "loading") {
     body = <p role="status" className="text-sm text-fg">Loading records…</p>;
-  } else if (status === "failed") {
+  } else if (status == "failed") {
     body = (
       <>
         <p role="alert" className="text-sm text-accent-ink">{error}</p>
@@ -133,10 +133,10 @@ export function ProfileRecords({ c, kind, back }: { c: Client; kind: "wins" | "h
         ))}
       </dl>
     ) : empty);
-    const list = kind === "wins" ? (
+    const list = kind == "wins" ? (
       <ol aria-label="Wins board" className="divide-y divide-border">
         {(rows as WinsRow[]).map((r, i) => (
-          <li key={i} data-testid="wins-row" data-rank={r.rank} data-you={r.you || undefined} className="flex min-h-11 items-center gap-3 py-2">
+          <li key={i} data-testid="wins-row" data-rank={r.rank} data-you={r.you || null} className="flex min-h-11 items-center gap-3 py-2">
             <span className="w-7 shrink-0 text-right font-medium tabular-nums text-fg">{r.rank}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-base text-fg">{r.displayName}{r.you ? <span className="text-muted"> (you)</span> : null}</span>
@@ -181,8 +181,8 @@ export function ProfileRecords({ c, kind, back }: { c: Client; kind: "wins" | "h
   }
 
   return (
-    <div ref={root} data-testid="profile-records" className="space-y-3" aria-busy={status === "loading" || more}>
-      <h3 tabIndex={-1} className="font-display text-xl text-fg outline-none">{kind === "wins" ? "Wins" : "Your games"}</h3>
+    <div ref={root} data-testid="profile-records" className="space-y-3" aria-busy={status == "loading" || more}>
+      <h3 tabIndex={-1} className="font-display text-xl text-fg outline-none">{kind == "wins" ? "Wins" : "Your games"}</h3>
       {body}
       {/* Flush with the card's bottom edge: -bottom-5 and -mb-5 cancel the sheet's own pb-5, so no row shows beneath it. Its
           corners follow the card's (20 px less its 1 px border). */}
