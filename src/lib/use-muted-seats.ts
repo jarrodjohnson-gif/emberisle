@@ -4,8 +4,8 @@ import { MUTE_EVENT, MUTE_KEY, mutedByCode, readMutedSeats } from "@/lib/muted-s
 
 // Muting is a browser preference, scoped to one table code; no message reaches the host.
 export function useMutedSeats(code: string) {
-  const [, bump] = useState<number | boolean>(0);
-  const draw = () => bump((n) => !n);
+  const [, bump] = useState(0);
+  const draw = () => bump((n) => n + 1);
 
   useEffect(() => {
     const syncStorage = (event: StorageEvent) => {
@@ -34,13 +34,14 @@ export function useMutedSeats(code: string) {
     if (!code || !seat) return;
     const next = new Set(readMutedSeats(code));
     next.has(seat) ? next.delete(seat) : next.add(seat);
-    // The mute event's listener redraws this hook, so a second bump here only repeats that render.
-    mutedByCode.set(code, [...next]);
+    const value = [...next];
+    mutedByCode.set(code, value);
     try {
-      localStorage.setItem(MUTE_KEY + code, JSON.stringify([...next]));
+      localStorage.setItem(MUTE_KEY + code, JSON.stringify(value));
     } catch {
       // The in-memory preference still applies and syncs to this tab's chat and reaction views.
     }
+    draw();
     window.dispatchEvent(new Event(MUTE_EVENT));
   };
 

@@ -14,8 +14,8 @@ const failure = (e: unknown) => (typeof (e as { code?: unknown })?.code == "stri
 // A reply this view can't read is treated like a refusal: it is never shown as a number.
 const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 const rate = (r: unknown) => r === null || (typeof r == "number" && r >= 0 && r <= 100);
-const totals = (r: Record<string, unknown>) => [r.games, r.wins, r.losses, r.streak].every(count) && r.games == (r.wins as number) + (r.losses as number) && rate(r.winRate);
-function check<T>(ok: unknown, value: unknown) {
+const totals = (r: Record<string, unknown>) => [r.games, r.wins, r.losses, r.streak].every(count) && r.games === (r.wins as number) + (r.losses as number) && rate(r.winRate);
+function check<T>(ok: boolean, value: unknown) {
   if (!ok) throw new Error("bad reply");
   return value as T;
 }
@@ -29,7 +29,7 @@ function serial<T>(job: () => Promise<T>) {
 }
 async function fetchRecord(c: Client) {
   const r = (await serial(() => c.query("profileRecord"))).record as Record<string, unknown>;
-  return check<ProfileRecord>(r && totals(r) && (r.lastPlayed === null || count(r.lastPlayed)), r);
+  return check<ProfileRecord>(Boolean(r) && totals(r) && (r.lastPlayed === null || count(r.lastPlayed)), r);
 }
 async function fetchPage(c: Client, kind: "wins" | "history", next: number | string | null) {
   const reply = await serial(() => (kind == "wins" ? c.query("profileWins", next === null ? {} : { after: next }) : c.query("profileHistory", next === null ? {} : { before: next })));
@@ -39,7 +39,7 @@ async function fetchPage(c: Client, kind: "wins" | "history", next: number | str
       ? count(r.rank) && typeof r.displayName == "string" && totals(r) && typeof r.you == "boolean"
       : typeof r.gameId == "string" && count(r.endedAt) && count(r.durationMs) && typeof r.won == "boolean" && Number.isSafeInteger(r.points) && Array.isArray(r.players);
   const more = reply.next === null || (kind == "wins" ? count(reply.next) : typeof reply.next == "string");
-  return check<{ rows: (WinsRow | HistoryRow)[]; next: number | string | null }>(Array.isArray(rows) && rows.every((r) => r && row(r)) && more, reply);
+  return check<{ rows: (WinsRow | HistoryRow)[]; next: number | string | null }>(Array.isArray(rows) && rows.every((r) => r && typeof r === "object" && row(r)) && more, reply);
 }
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const plural = (n: number, word: string) => `${n} ${word}${n == 1 ? "" : "s"}`;
@@ -136,7 +136,7 @@ export function ProfileRecords({ c, kind, back }: { c: Client; kind: "wins" | "h
     const list = kind == "wins" ? (
       <ol aria-label="Wins board" className="divide-y divide-border">
         {(rows as WinsRow[]).map((r, i) => (
-          <li key={i} data-testid="wins-row" data-rank={r.rank} data-you={r.you || null} className="flex min-h-11 items-center gap-3 py-2">
+          <li key={i} data-testid="wins-row" data-rank={r.rank} data-you={r.you || undefined} className="flex min-h-11 items-center gap-3 py-2">
             <span className="w-7 shrink-0 text-right font-medium tabular-nums text-fg">{r.rank}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-base text-fg">{r.displayName}{r.you ? <span className="text-muted"> (you)</span> : null}</span>

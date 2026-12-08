@@ -68,6 +68,7 @@ export class ProfileClientError extends Error {
   declare code: string;
   constructor(code: string) {
     super(messages[code] ?? messages.unavailable);
+    this.name = "ProfileClientError";
     this.code = code;
   }
 }
