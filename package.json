@@ -212,6 +212,7 @@
     "version-prove": "node --import ./server/register.mjs scripts/version-prove.mjs",
     "hand-cards-prove": "node scripts/hand-cards-prove.mjs",
     "hand-offer-prove": "node scripts/hand-offer-prove.mjs",
+    "build-cost-preview-prove": "node --import ./server/register.mjs scripts/build-cost-preview-prove.mjs",
     "hand-hidden-prove": "node scripts/hand-hidden-prove.mjs",
     "hand-focus-ring-prove": "node scripts/hand-focus-ring-prove.mjs",
     "install-prove": "node scripts/install-prove.mjs",
