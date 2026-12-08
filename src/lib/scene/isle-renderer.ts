@@ -40,7 +40,6 @@ import { HEX_SIZE, SQRT3, hexCorners, hexesInRadius, vertexId } from "@/lib/game
 import { LAND_MS } from "@/lib/scene/landing";
 import { LandingDust } from "@/lib/scene/landing-dust";
 import { BotCues, type CueTarget } from "@/lib/scene/bot-cues";
-import { hashStr } from "@/lib/utils";
 import { boot, chunk } from "@/lib/lazy";
 import { PAINT, RIM } from "@/lib/scene/palette";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim, TILE_Y } from "@/lib/scene/jelly-dims";
@@ -260,8 +259,9 @@ export class IsleRenderer {
   private lastLand: string | null = null;
   private lastSeq = -1;
   private lastState: GameState | null = null;
-  private lastHi: Highlights = { vertices: [], edges: [], hexes: [] };
-  private lastInteractive = false;
+  // Scene proofs read these by property (pieces-land, landing-dust, tokens, watch-ui).
+  lastHi: Highlights = { vertices: [], edges: [], hexes: [] };
+  lastInteractive = false;
   // #438: each piece on the board by key ("e:<edge>" / "v:<vertex>") and its kind, and when the ones still landing were
   // placed (performance.now()), so a rebuild mid-fall carries the fall over to the new mesh instead of restarting it.
   private placed = new Map<string, PieceKind>();
@@ -343,8 +343,9 @@ export class IsleRenderer {
   renders = 0;
   // #1385: run once the next frame is drawn. New materials link their shaders on their first draw, which in software GL
   // holds the main thread; the loading screen's steps finish after that frame, so Start never opens onto it.
+  // appearance-controller calls this through AppearanceHost; the grow cast hides that read.
   private afterDraw: (() => void)[] = [];
-  private whenDrawn(done: () => void) {
+  whenDrawn(done: () => void) {
     this.afterDraw.push(done);
     this.wake();
   }
@@ -1284,11 +1285,6 @@ export class IsleRenderer {
     return hits;
   }
 
-  // How far the token on a hex is lifted off the cap: tilted in the diorama view, it rests on its near edge.
-  private liftOf(hexId: string) {
-    return (this.tokens.find((t) => t.userData.hex === hexId)?.userData.lift as number | undefined) ?? 0;
-  }
-
   // Tokens face the diorama camera (TOKEN_TILT toward it, turned to its azimuth); in the other views they lie flat. Always
   // their own size. The wayfarer keeps standing on his.
   private poseTokens() {
@@ -2170,7 +2166,7 @@ export class IsleRenderer {
     const calm = this.calm();
     this.placed = new Map();
     this.landings = [];
-    const land = (obj: THREE.Object3D, key: string, kind: PieceKind, seat: string) => {
+    const land = (obj: THREE.Object3D, key: string, kind: PieceKind, _seat: string) => {
       obj.userData = { piece: kind, key, restY: obj.position.y };
       this.placed.set(key, kind);
       const start = !fresh && !calm && before.get(key) !== kind ? now : this.landStart.get(key);
@@ -2238,7 +2234,8 @@ export class IsleRenderer {
   }
 
   // The jelly shore swaps in for the plain beach, piers and boats; its boats take their places on the swell.
-  private swapShore(shore: Shore) {
+  // appearance-controller calls this through AppearanceHost; the grow cast hides that read.
+  swapShore(shore: Shore) {
     for (const p of this.piers) p.visible = false;
     for (const b of this.boats) {
       this.living.remove(b);
