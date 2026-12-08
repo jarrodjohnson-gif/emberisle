@@ -9,7 +9,7 @@ const isDiggler = (name = "") => /luck(e|y|ie)?digg?ler|pickle|isa+c/.test(name.
 const isDaking = (name = "") => name.trim().toLowerCase() == "daking";
 
 export function offerChime(play: Play, from: string, fromName: string, me: string, give: Bag, want: Bag) {
-  if (give.timber >= 3) play("three_wood");
+  if ((give.timber ?? 0) >= 3) play("three_wood");
   else if (give.timber && isDaking(fromName)) play("daking_wood");
   else if (want.timber && give.wool) play("sheep_for_wood");
   else if (want.timber && give.ore) play("stone_for_wood");
