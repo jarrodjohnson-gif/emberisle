@@ -42,6 +42,7 @@
     "rules-view-helpers-prove": "node --import ./server/register.mjs scripts/rules-view-helpers-prove.mjs",
     "hud-helpers-guards-prove": "node scripts/hud-helpers-guards-prove.mjs",
     "client-prove": "node scripts/client-prove.mjs",
+    "seat-host-prove": "node scripts/seat-host-prove.mjs",
     "dock-rates-prove": "node scripts/dock-rates-prove.mjs",
     "hotseat-prove": "node scripts/hotseat-prove.mjs",
     "tabs-prove": "node scripts/tabs-prove.mjs",
