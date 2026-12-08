@@ -640,3 +640,8 @@ input, select, textarea { border-color: var(--control-line); }
 /* the newest event always keeps room in the top line; the numbers strip gives way and scrolls */
 .hud-tray .tray-top > .my-numbers { flex-shrink: 1; }
 .hud-tray .tray-top > .tray-event:not(:empty) { min-width: 9rem; }
+/* #2061: upright, from 360 px, Upgrade's status leaves the newest event less than 9 rem. It shrinks inside the tray and
+   ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */
+@media (min-width: 360px) and (max-width: 767px) {
+  .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
