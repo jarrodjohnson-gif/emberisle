@@ -19,8 +19,8 @@ Repo: https://github.com/jarrodjohnson-gif/emberisle (public)
 User rejected every “low-poly Three.js Catan” look. The target is the
 **photoreal white-slab hex diorama** stills:
 
-- `public/refs/hex-north-star.jpg`
-- `public/refs/hex-north-star-2.jpg`
+- hex-north-star.jpg (not committed)
+- hex-north-star-2.jpg (not committed)
 - Chat attachments: `/workspace/attachments/0F5C468C-…` and `53F186B6-…`
 
 Look: each hex is a **raised platform with pale stone / off-white vertical walls**.
@@ -67,7 +67,7 @@ src/components/game/Hud.tsx
 src/components/game/EmberisleApp.tsx   title / play / vs-AI / hotseat / host-join
 src/lib/multiplayer/p2p.ts + signaling.server.ts + routes/api/rtc.ts
 public/textures/{forest,pasture,fields,hills,mountains,desert}.jpg
-public/refs/hex-north-star.jpg  (+ -2)
+hex-north-star.jpg and hex-north-star-2.jpg (not committed)
 docs/{VISION,ROADMAP,PROCESS,BUGS,HANDOFF}.md
 ```
 

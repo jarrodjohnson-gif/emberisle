@@ -9,7 +9,7 @@ Every existing proof assertion remains. Only module names change in the existing
 
 | Old path or key | New path or key | Unchanged value |
 | --- | --- | --- |
-| `src/components/game/BankTradePicker.tsx` | `src/components/game/TradeResource.tsx` | Exact component bytes |
+| BankTradePicker.tsx (removed) | `src/components/game/TradeResource.tsx` | Exact component bytes |
 | `TradePanel.tsx`: `./BankTradePicker` | `./TradeResource` | Same lazy loader and prefetch |
 | `trade-tabs-prove.mjs`: failed-request route `BankTradePicker\.tsx` | `TradeResource\.tsx` | Same real request abort and recovery checks |
 | `trade-tabs-prove.mjs`: expected-error filter `BankTradePicker\.tsx` | `TradeResource\.tsx` | Same error filtering |

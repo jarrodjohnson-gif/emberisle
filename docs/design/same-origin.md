@@ -80,8 +80,7 @@ serve prove ok
 
 The raw `..` requests go through `node:http` `request({ path })`, since `fetch` removes dot segments.
 
-**Browser end to end** (in the same PR, as a second mode of `scripts/tabs-prove.mjs`, or a short
-`scripts/serve-tabs-prove.mjs`): after `npm run build`, start the host with the real `dist/`, open three tabs
+**Browser end to end** (in the same PR, the `--served` mode of `scripts/tabs-prove.mjs`): after `npm run build`, start the host with the real `dist/`, open three tabs
 at `http://127.0.0.1:<hostPort>/` with **no** `?host=`, and play setup. Zero console errors and zero 4xx
 responses. CI already runs `npm run build` before the proofs.
 

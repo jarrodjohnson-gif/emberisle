@@ -18,7 +18,7 @@ Line references describe that baseline.
 | `src/lib/scene/isle-renderer.ts:596` | Payer pulses use canonical vertices; unknown vertices remain silent. |
 | `src/lib/scene/isle-renderer.ts:642` | Live production requires the same island and exactly one additional roll. |
 | `src/components/game/Dice.tsx:61` | Dice hold for 900 ms, then settle for 220 ms. |
-| `src/components/game/GainFloats.tsx:16` | Gain lines last 2200 ms, staggered by 150 ms. |
+| GainFloats.tsx was removed | Gain lines last 2200 ms, staggered by 150 ms. |
 | `src/components/game/Hand.tsx:192` | Hand mounting follows the current local seat and game phase. |
 | `src/components/scene/IslandCanvas.tsx:33` | Store changes synchronize scene state and HUD measurements. |
 
@@ -125,15 +125,15 @@ Canceled objects never arrive later and never play a sound.
 
 Existing hex flashes, payer pulses and gain ticks retain their current timing.
 Capture the flight batch immediately, but admit travel only when that roll's centre moment releases.
-Use the same release edge and 1120 ms absent-moment fallback as GainFloats.
+Use the same release edge and 1120 ms absent-moment fallback as GainFloats (removed).
 The fallback must not bypass an active roll moment.
 Early user dismissal releases the eligible batch with the gains.
 Associate the release with the captured batch key; an unrelated later roll cannot release stale goods.
 
-GainFloats keeps its existing 2200 ms duration and 150 ms stagger.
+GainFloats (removed) keeps its existing 2200 ms duration and 150 ms stagger.
 Do not shorten its reading time or defer its start until flights finish.
 Flights neither acquire nor hold the shared centre slot.
-Give Dice, GainFloats, human setup prompts and TurnMoment priority over decorative goods.
+Give Dice, GainFloats (removed), human setup prompts and TurnMoment priority over decorative goods.
 Existing setup prompts live in the HUD banner above the canvas (`src/components/game/Hud.tsx:261`).
 Their HUD layer already occludes goods; they need no additional centre registry publisher.
 Bot text keeps the preemption and expiry contract specified by #721.
@@ -201,7 +201,7 @@ The design PR changes only this document.
 | `src/components/game/Hand.tsx` | Resource-icon anchor registration and cleanup. |
 | `src/components/scene/IslandCanvas.tsx` | Session, synchronization, visibility and local-seat bridge. |
 | `src/components/game/Dice.tsx` | Expose keyed release and active centre bounds without changing roll timing. |
-| `src/components/game/GainFloats.tsx` | Publish centre bounds without changing gain detection or reading time. |
+| GainFloats.tsx was removed | Publish centre bounds without changing gain detection or reading time. |
 | `src/components/game/TurnMoment.tsx` | Publish active centre bounds. |
 | `scripts/payout-flight-prove.mjs` | Deterministic planner/lifecycle assertions and focused browser fixtures. |
 | `package.json`, `.github/workflows/ci.yml` | Register the focused proof after separate shared-file reservations. |

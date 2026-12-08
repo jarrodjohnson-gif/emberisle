@@ -15,7 +15,7 @@ the file it plays is in `public/audio/`.
 |---|---|---|---|---|---|
 | Roll (dice land) | `store.ts:42` (635:43) | `dice_land` → `drop_001.wav` | everyone | has | Plays when the result lands. On #635 it also cuts off `game_start` (`sound.ts` 635:141). |
 | Roll starts (shake) | `rules.ts:545` (`roll`) | none | everyone | missing | Bible §7 lists `dice_shake.wav`. Not added: Decision 5 allows only two new cues. |
-| Payout, you gain goods | `rules.ts:545` and `src/components/game/GainFloats.tsx:1` | none | the seat that gains | missing | The `chip_gain` name (`sound.ts:20`) is spent on the your-turn chime. Not added (Decision 5). |
+| Payout, you gain goods | `rules.ts:545` (GainFloats.tsx was removed) | none | the seat that gains | missing | The `chip_gain` name (`sound.ts:20`) is spent on the your-turn chime. Not added (Decision 5). |
 | Payout, others gain | `rules.ts:545` | none | others | missing | Not added (Decision 5). |
 | Build path | `store.ts:45` (635:46) | `path_place` → `drop_002.wav` | everyone | has | Delayed to the landing (`LAND_MS`, `store.ts:67`). |
 | Build outpost | `store.ts:44` (635:45) | `outpost_place` → `drop_003.wav` | everyone | has | Delayed to the landing. |
