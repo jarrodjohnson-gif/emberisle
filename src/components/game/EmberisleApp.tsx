@@ -362,7 +362,7 @@ function Title({ arrive }: { arrive: boolean }) {
                 Pass and play
               </Button>
               {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
-              <div className="flex flex-wrap gap-x-2" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
+              <div className="flex flex-wrap gap-2" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
                 <div className="relative flex min-w-max flex-1 overflow-hidden rounded-control border border-control-line">
                   <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-2"
                     onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
