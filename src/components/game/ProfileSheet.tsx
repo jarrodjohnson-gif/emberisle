@@ -71,7 +71,7 @@ type Text = "displayName" | "login" | "pin" | "newPin" | "pinConfirm" | "catchph
 export type Errors = Partial<Record<Text | "form", string>>;
 
 export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener: HTMLElement | null }) {
-  const c = (client ??= createProfileClient(hostUrl(location), { development: true }));
+  const c = (client ??= import.meta.env.DEV ? createProfileClient(hostUrl(location), { development: true }) : createProfileClient(hostUrl(location)));
   const snap = useSyncExternalStore(c.subscribe, c.getSnapshot);
   const root = useRef<HTMLDivElement>(null);
   useFocusTrap(root, true, '[aria-label="Close"]', opener);
@@ -96,7 +96,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
     useGame.setState({ profile: c });
     void c.check();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key != "Escape") return;
       e.stopPropagation();
       play("ui_back");
       onCloseRef.current();
@@ -129,7 +129,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
     } catch (e) {
       const known = e instanceof ProfileClientError;
       const message = known ? e.message : UNAVAILABLE;
-      setErrors(known && e.code === "loginTaken" ? { login: message } : { form: message });
+      setErrors(known && e.code == "loginTaken" ? { login: message } : { form: message });
     } finally {
       setBusy(false);
     }
@@ -137,7 +137,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const create = view === "create";
+    const create = view == "create";
     const displayName = form.displayName.trim();
     const login = form.login.trim().toLowerCase();
     const { pin, pinConfirm } = form;
@@ -145,7 +145,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
     if (create && !displayName) bad.displayName = "Enter a display name.";
     if (login.length < 3 || login.length > 24 || !LOGIN.test(login)) bad.login = "Use 3 to 24 lowercase letters, digits and single dashes.";
     if (!/^\d{4}$/.test(pin)) bad.pin = "Enter four digits.";
-    if (create && pinConfirm !== pin) bad.pinConfirm = "The PINs don't match.";
+    if (create && pinConfirm != pin) bad.pinConfirm = "The PINs don't match.";
     if (Object.keys(bad).length) return setErrors(bad);
     void send(() =>
       create
@@ -162,7 +162,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
   // A form opens once its chunk is in. If it can't load, the summary says so and the same button tries the network again.
   // While a temporary PIN waits, the recovery chunk must be in as well: the change's reply carries a new code (#1437).
   const open = (to: "edit" | "pin" | "wins" | "history") => {
-    const isForm = to === "edit" || to === "pin";
+    const isForm = to == "edit" || to == "pin";
     return Promise.all([(isForm ? forms : records).load(), mustChange && recovery.load()]).then(
       () => back(to),
       () => setErrors({ form: `Couldn't load ${isForm ? "this form" : "your records"}. Try again.` }),
@@ -186,11 +186,11 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
   // The code and recover views open from the row and the link, which the recovery chunk draws, so they never suspend.
   // A held code's save screen comes first.
   if (profile) {
-    if (snap.code || view === "code") body = rc(snap.code ? "save" : "code");
-    else if (view === "edit" || view === "pin") {
+    if (snap.code || view == "code") body = rc(snap.code ? "save" : "code");
+    else if (view == "edit" || view == "pin") {
       // Only reached once `open` has loaded the forms chunk, so this never suspends.
       body = <ProfileForms ui={{ kind: view, c, form, setForm, errors, setErrors, busy, setBusy, showPin, setShowPin, back }} />;
-    } else if (view === "wins" || view === "history") {
+    } else if (view == "wins" || view == "history") {
       // Only reached once `open` has loaded the records chunk, so this never suspends.
       body = <ProfileRecords c={c} kind={view} back={() => back()} />;
     } else {
@@ -220,7 +220,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
         </>
       );
     }
-  } else if (snap.status !== "available") {
+  } else if (snap.status != "available") {
     body = (
       <>
         <p role="status" className="text-sm text-fg">
@@ -229,11 +229,11 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
         {guest}
       </>
     );
-  } else if (view === "recover") {
+  } else if (view == "recover") {
     // Signed out, on an available host.
     body = rc("recover");
   } else {
-    const create = view === "create";
+    const create = view == "create";
     let hasRemembered = false;
     if (!create) try { hasRemembered = localStorage.getItem(profileStorageKey(snap.host)) !== null; } catch {}
     const input = (k: "displayName" | "login" | "pin" | "pinConfirm", label: string, extra: object) => (
@@ -279,12 +279,12 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
                   key={col}
                   type="button"
                   role="radio"
-                  aria-checked={form.color === col}
+                  aria-checked={form.color == col}
                   aria-label={PLAYER_NAMES[i]}
                   title={PLAYER_NAMES[i]}
                   onClick={() => set("color", col)}
                   className="grid size-11 place-items-center rounded-control border-2 p-1"
-                  style={{ borderColor: form.color === col ? "#1c1915" : "transparent" }}
+                  style={{ borderColor: form.color == col ? "#1c1915" : "transparent" }}
                 >
                   <SeatDot color={col} className="size-7" />
                 </button>
@@ -330,7 +330,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
             <X className="size-4" />
           </Button>
         </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5 pt-3" aria-busy={busy || snap.status === "connecting"}>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5 pt-3" aria-busy={busy || snap.status == "connecting"}>
           {body}
         </div>
       </div>
