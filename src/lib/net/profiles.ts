@@ -173,8 +173,8 @@ export function createProfileClient(initialHost: string, options: {
         try {
           const reply = await request("profileHello");
           if (!current()) throw err("hostChanged");
-          if (reply.type != "profileHello" || !Array.isArray(reply.caps) || !reply.caps.includes("profilesV1") || reply.available !== true) {
-            throw err(reply.reason == "https" || reply.reason == "origin" ? "https" : "unsupported");
+          if (reply.type !== "profileHello" || !Array.isArray(reply.caps) || !reply.caps.includes("profilesV1") || reply.available !== true) {
+            throw err(reply.reason === "https" || reply.reason === "origin" ? "https" : "unsupported");
           }
           update({ status: "available", recovery: reply.caps.includes("recoveryV1") }); finish();
         } catch (e) {
@@ -247,7 +247,7 @@ export function createProfileClient(initialHost: string, options: {
     try {
       const reply = await request(type, { ...fields, credential });
       if (ownGeneration != generation || snapshot.profile?.profileId != owner) throw err("hostChanged");
-      if (reply.type != want) throw err("unavailable");
+      if (reply.type !== want) throw err("unavailable");
       return reply;
     } catch (error) {
       if (ownGeneration == generation && snapshot.profile?.profileId == owner && error instanceof ProfileClientError && error.code == "signedOut") { removeRemembered(); forgetSession(); }
@@ -281,7 +281,7 @@ export function createProfileClient(initialHost: string, options: {
       await authorized();
       let saved: { host?: unknown; credential?: unknown; expiresAt?: unknown; version?: unknown } | null = null;
       try { saved = JSON.parse(storage?.getItem(profileStorageKey(snapshot.host)) ?? "null"); } catch { /* unavailable storage */ }
-      if (!saved || saved.version !== 1 || saved.host != snapshot.host || !str(saved.credential) || !TOKEN.test(saved.credential) || typeof saved.expiresAt != "number" || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now()) {
+      if (!saved || saved.version !== 1 || saved.host !== snapshot.host || !str(saved.credential) || !TOKEN.test(saved.credential) || typeof saved.expiresAt != "number" || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now()) {
         removeRemembered(); throw err("signedOut");
       }
       return sessionRequest("profileResume", {}, true, false, saved.credential);
@@ -308,7 +308,7 @@ export function createProfileClient(initialHost: string, options: {
       try { if (normalizeProfileHost(host) == snapshot.host && snapshot.confirmed && (snapshot.status == "available" || snapshot.status == "offline") && transportAllowed(snapshot.host) && expiresAt > Date.now() && !snapshot.profile?.pinMustChange) return credential; } catch { /* guest */ }
       return null;
     },
-    refused(host: string, code: unknown, sent?: string) { if (code == "signedOut" && sent && this.credentialForHost(host) == sent) { removeRemembered(); forgetSession(); } },
+    refused(host: string, code: unknown, sent?: string) { if (code === "signedOut" && sent && this.credentialForHost(host) == sent) { removeRemembered(); forgetSession(); } },
     close() { reset({ status: "idle" }); },
   };
 }
