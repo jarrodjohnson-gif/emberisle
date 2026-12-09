@@ -283,12 +283,31 @@ async function centred(page, label) {
   assert.ok(Math.abs(m.inputDy) <= 1, `${label}: chat input and Send share a centre line`);
 }
 // #1220 rows 20 and 21: the card clears notch-sized insets (emulated over CDP; plain Chromium reports 0).
-async function safeArea(page, label, expected) {
-  const insets = { top: 47, right: 21, bottom: 34, left: 59 };
+// #2106: optional insets. When passed, the card and every visible button, link and field in it stay inside that rect.
+async function safeArea(page, label, expected, insets) {
+  const custom = insets != null;
+  insets = insets ?? { top: 47, right: 21, bottom: 34, left: 59 };
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (custom) {
+      const miss = await page.getByTestId("lobby-card").evaluate((el, insets) => {
+        const c = el.getBoundingClientRect();
+        const box = { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom };
+        const outside = (r) => r.left < box.l - 0.5 || r.top < box.t - 0.5 || r.right > box.r + 0.5 || r.bottom > box.b + 0.5;
+        const miss = [];
+        if (outside(c)) miss.push(`card ${Math.round(c.left)},${Math.round(c.top)}-${Math.round(c.right)},${Math.round(c.bottom)} safe ${box.l},${box.t}-${box.r},${box.b}`);
+        for (const n of el.querySelectorAll("button, a, input")) {
+          if (n.checkVisibility && !n.checkVisibility()) continue;
+          const r = n.getBoundingClientRect();
+          if (r.width < 1 || r.height < 1 || !outside(r)) continue;
+          miss.push((n.getAttribute("aria-label") || n.textContent.trim() || n.tagName).slice(0, 40));
+        }
+        return miss;
+      }, insets);
+      assert.deepEqual(miss, [], `${label}: lobby card or a control is outside the safe rect (${miss.join("; ")})`);
+    }
     const edges = await page.getByTestId("lobby-card").evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, right: innerWidth - r.right, bottom: innerHeight - r.bottom, left: r.left }; });
     for (const [side, value] of Object.entries(expected)) assert.ok(Math.abs(edges[side] - value) <= .5, `${label}: card ${side} edge at ${value} px with a ${insets[side]} px safe area (${edges[side]})`);
     console.log(`${label}: card clears the safe area (${Object.keys(expected).join(", ")})`);
@@ -500,6 +519,15 @@ try {
     await renameTappable(page, `${width}x${height}`);
     await centred(page, `${width}x${height}`);
     if (width === 1280) await safeArea(page, `${width}x${height}`, { top: 47, bottom: 34, left: 59 });
+    if (width === 390) {
+      await page.setViewportSize({ width: 466, height: 678 });
+      try {
+        await layoutSettled(page);
+        await safeArea(page, "466x678", { top: 16, right: 44, bottom: 20, left: 16 }, { top: 0, right: 44, bottom: 20, left: 0 });
+      } finally {
+        await page.setViewportSize({ width, height });
+      }
+    }
     if (width === 844) {
       await wayfarerLineFits(page, `${width}x${height}`);
       await page.setViewportSize({ width: 667, height: 375 });
