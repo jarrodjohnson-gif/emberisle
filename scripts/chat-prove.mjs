@@ -756,12 +756,6 @@ try {
   const mute = a.page.getByTestId(`chat-mute-seat-${mutedSeat}`);
   await mute.click();
   check(await mute.getAttribute("aria-pressed") === "true", "mute: Pine is muted in this chat dock");
-  // The pressed row must look different from an unmuted one: ink semibold text and a crossed speaker.
-  const unmutedSeat = await store(b, () => window.__emberisle.getState().seatId);
-  const rowLook = (seat) => a.page.getByTestId(`chat-mute-seat-${seat}`).evaluate((el) => { const s = getComputedStyle(el); return `${s.backgroundColor} ${s.color} ${s.fontWeight}, ${el.querySelectorAll("svg").length} icon`; });
-  await a.page.mouse.move(0, 0);
-  const [mutedLook, unmutedLook] = [await rowLook(mutedSeat), await rowLook(unmutedSeat)];
-  check(mutedLook !== unmutedLook, `mute: Pine's muted row (${mutedLook}) looks different from Tide's unmuted row (${unmutedLook})`);
   await polish(a, "mute panel", "#chat-mute-panel", 3);
   const mutedLine = `muted-line-${Date.now()}`;
   await c.page.evaluate((text) => window.__emberisle.getState().sendChat(text), mutedLine);

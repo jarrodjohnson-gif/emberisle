@@ -437,11 +437,9 @@ function MuteMenu({ above = false }: { above?: boolean }) {
                 aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
-                className="flex h-11 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900 aria-pressed:font-semibold aria-pressed:text-fg"
+                className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
               >
                 {isMuted ? `Unmute ${seat.name}` : `Mute ${seat.name}`}
-                {/* The name stays fixed (#520), so a muted seat shows the Sound sheet's crossed speaker; chat controls stay glass. */}
-                {isMuted ? <VolumeX className="size-4" /> : null}
               </button>
             );
           })}
