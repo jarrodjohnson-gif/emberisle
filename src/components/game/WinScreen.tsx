@@ -206,7 +206,7 @@ function Panel({ wait }: { wait: Wait }) {
       data-testid="win-screen"
       className="win-screen absolute inset-0 z-40 flex items-end justify-center"
     >
-      <div className="tray-sheet win-sheet flex w-full max-w-[520px] flex-col short:max-w-2xl">
+      <div className="tray-sheet win-sheet flex w-full max-w-[520px] portrait:max-w-[640px] flex-col short:max-w-2xl">
         {/* #748: 480 px tall or less, the list needs room for four 44 px rows under the host's two-line actions (667x375 with insets). */}
         <div className="short:flex short:items-baseline short:gap-3">
           <div className="flex items-center gap-2.5">

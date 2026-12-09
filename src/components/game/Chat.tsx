@@ -1,6 +1,6 @@
 // The table chat dock and the shared chat box. Design: docs/design/chat.md, and Chat C (#899, docs/design/chat-c/README.md):
 // one chat button opens one panel with two tabs, Chat (the log, the six emoji, the composer) and Sounds & stickers.
-import { useEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
 import { MessageSquare, Volume2, VolumeX } from "lucide-react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { EmojiRow, Emote, setTab, SoundsTab, useMutedSeats, useTalk, type ChatTab, type ReactLine } from "@/components/game/talk";
@@ -168,7 +168,8 @@ function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
 // `onEscape` is the dock's minimize; `actions` are the dock's Mute and Minimize, in the tab row.
 // `game` (the in-game dock, not the Lobby) always lists the game log in with the chat (#899: no filter; Copy log is in the Table menu).
 // `minRows`: the log keeps at least that many lines, whatever else is squeezed (the page scrolls instead).
-export function ChatBox({ rows, minRows = 0, game, dense, narrow, onEscape, actions, headerTestId, className }: { rows: number; minRows?: number; game?: boolean; dense?: boolean; narrow?: boolean; onEscape?: () => void; actions?: ReactNode; headerTestId?: string; className?: string }) {
+// `bare`: no emoji row (the card over a sideways column, GapChat, which has room only for the lines and the input).
+export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape, actions, headerTestId, className }: { rows: number; minRows?: number; game?: boolean; dense?: boolean; narrow?: boolean; bare?: boolean; onEscape?: () => void; actions?: ReactNode; headerTestId?: string; className?: string }) {
   const chat = useGame((s) => s.chat);
   const gameLog = useGame((s) => s.gameLog);
   const code = useGame((s) => s.code);
@@ -280,7 +281,7 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, onEscape, acti
             </p>
           ) : (
             <>
-              <EmojiRow keys={game} dense={dense} />
+              {bare ? null : <EmojiRow keys={game} dense={dense} />}
               <div className="flex shrink-0 gap-1">
                 <input
                   id={INPUT_ID}
@@ -311,6 +312,22 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, onEscape, acti
   );
 }
 
+// Owner card 2026-12-01 (#2018, B online): on a sideways phone tall enough to leave room over the control column (the iPhone
+// Duo's inner screen), the table chat sits there, as the dock lists it (the game log in with the chat). Hud.tsx mounts it only
+// while the dock is shut, so the page never has two chat inputs.
+export function GapChat() {
+  const setGapChat = useGame((s) => s.setGapChat);
+  useEffect(() => {
+    setGapChat(true);
+    return () => setGapChat(false);
+  }, [setGapChat]);
+  return (
+    <section aria-label="Table chat" data-testid="gap-chat" className="gap-card">
+      <ChatBox rows={2} game narrow bare className="flex-1" headerTestId="gap-chat-header" />
+    </section>
+  );
+}
+
 // #736 (P2A): 44 px wide in the desktop panel too, not 40.
 function MuteMenu({ above = false }: { above?: boolean }) {
   const seats = useGame((s) => s.seats);
@@ -321,7 +338,33 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const [fit, setFit] = useState<{ above: boolean; maxHeight: number } | null>(null);
   const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
+
+  // #2023: the list opens on the side of the toggle with more room (the phone dock prefers above) and is never taller than that
+  // room, so no row starts off screen; a list that cannot fit scrolls inside itself.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = toggleRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      // The bottom edge stops where the sheet stops its own Send button (its bottom padding: 8 px, or the home-bar inset).
+      const sheet = toggleRef.current?.closest('[data-testid="chat-sheet"]');
+      const edge = (sheet && Number.parseFloat(getComputedStyle(sheet).paddingBottom)) || 8;
+      const roomAbove = rect.top - 8;
+      const roomBelow = window.innerHeight - rect.bottom - 8 - edge;
+      const natural = (targets.length + 1) * 48 + 12;
+      const [near, far] = above ? [roomAbove, roomBelow] : [roomBelow, roomAbove];
+      const useAbove = (near < Math.min(220, natural) && far > near) !== above;
+      const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));
+      // A list that cannot fit ends part way through a row, so the cut row shows there is more to scroll to.
+      setFit({ above: useAbove, maxHeight: natural > room ? Math.min(room, Math.max(1, Math.floor((room - 32) / 48)) * 48 + 32) : room });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, targets.length, above]);
+
 
   // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
   useEffect(() => {
@@ -353,6 +396,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
     };
   }, [open]);
 
+
   if (!targets.length) return null;
 
   return (
@@ -377,9 +421,10 @@ function MuteMenu({ above = false }: { above?: boolean }) {
           data-testid="chat-mute-panel"
           role="group"
           aria-label="Mute players"
+          style={{ maxHeight: fit?.maxHeight ?? 220 }}
           className={cn(
-            "absolute right-0 z-40 flex max-h-[min(50vh,220px)] min-w-40 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 backdrop-blur-md",
-            above ? "bottom-full mb-2" : "top-full mt-2",
+            "absolute right-0 z-40 flex min-w-40 scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md",
+            (fit ? fit.above : above) ? "bottom-full mb-2" : "top-full mt-2",
           )}
         >
           {targets.map((seat) => {
@@ -389,12 +434,12 @@ function MuteMenu({ above = false }: { above?: boolean }) {
                 key={seat.id}
                 type="button"
                 data-testid={`chat-mute-seat-${seat.id}`}
-                aria-label={`Mute player ${seat.name}`}
+                aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
                 className="flex h-11 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900 aria-pressed:font-semibold aria-pressed:text-fg"
               >
-                {`Mute ${seat.name}`}
+                {isMuted ? `Unmute ${seat.name}` : `Mute ${seat.name}`}
                 {/* The name stays fixed (#520), so a muted seat shows the Sound sheet's crossed speaker; chat controls stay glass. */}
                 {isMuted ? <VolumeX className="size-4" /> : null}
               </button>

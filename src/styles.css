@@ -203,6 +203,18 @@ body {
      While the keyboard is up or an offer or steal prompt is showing, the band is 0 (Chat.tsx), so the input and the choice fit. */
   --chat-sheet-height: min(26.25rem, calc(100dvh - max(12px, env(safe-area-inset-top)) - 68px - var(--chat-bubble-band, 40px) - var(--active-offer-height, 0px) - var(--active-prompt-height, 0px) - var(--keyboard-inset, 0px)));
 }
+/* #2054: on a 320 px screen (the first iPhone SE sideways) the 40 px band leaves the log 24 px; at 20 px it is 44. */
+@media (max-height: 340px) { :root { --chat-bubble-band: 20px; } }
+/* #2054: on a 320 px screen the column's rows are 4 px apart so Roll ends on screen with a full hand. */
+@media (max-height: 340px) { .hud-tray.hud-col { gap: 4px; } }
+/* #2054: with the setup tip up, or a banner in the roll-off or setup (never a mid-game swing banner: the stack must not move, #459), the
+   event line is hidden and the title row is 40 px, so the gap is 100 px and the tip or banner takes its row in the column (#2012). */
+@media (max-height: 340px) {
+  body:has([data-testid='first-game-coach'][data-setup-lesson]) .hud-tray.hud-col > .tray-top,
+  body:has([data-testid='banner']) .hud-tray.hud-col:is([data-phase='rollOff'], [data-phase^='setup']) > .tray-top { min-height: 40px; }
+  body:has([data-testid='first-game-coach'][data-setup-lesson]) .hud-tray.hud-col > .tray-top > .tray-event,
+  body:has([data-testid='banner']) .hud-tray.hud-col:is([data-phase='rollOff'], [data-phase^='setup']) > .tray-top > .tray-event { display: none; }
+}
 /* #1544: seats sit on the sea with no box; the seat on turn is the one white pill. The quiet ink holds 4.5:1 on the sea's
    lightest tone (#c4e3df) and on the pill. */
 .seat-card { color: #1f3331; }
@@ -264,6 +276,18 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* #1539 one tray (docs/design/one-tray): the Build list is a sheet that rises from the tray; only its rows and pills are boxes */
 .build-wash { background: rgba(20, 50, 54, 0.28); }
 .tray-sheet { gap: 8px; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: #fbfdfc; color: #1f3331; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
+/* #2014: sideways, where the HUD is the 260 px column (useViewport: phone and not upright), the Build list, the game log and
+   the trade sheet centre on the island's hole (284 px from the column's side, 12 from the other; this rule is the left column) instead of the screen, so they stop
+   cutting across the column. Each moves at most until it is 12 px short of the right inset, like the hole (50% is half its own width), so a narrow phone
+   keeps it centred. The win card stays centred: the column is gone under it. Only taller than 440 px (the iPhone Duo, sideways):
+   on a shorter phone the sheet already fills most of the height, and trade-sheet-prove keeps it centred there. */
+@media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
+  .tray-sheet:not(.win-sheet), .trade-composer { translate: max(0px, min(calc(136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50vw - 50% - 12px - env(safe-area-inset-right)))) 0; }
+}
+/* The column on the right (the table menu's Side choice): the same shift, mirrored. */
+@media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
+  :root[data-controls="right"] :is(.tray-sheet:not(.win-sheet), .trade-composer) { translate: min(0px, max(calc(-136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50% - 50vw + 12px + env(safe-area-inset-left)))) 0; }
+}
 .build-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
 .build-row[aria-disabled='true'] { cursor: not-allowed; }
 .build-row[aria-disabled='true'] b { color: var(--color-muted); }
@@ -319,7 +343,25 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col > [data-testid="hand-dock"] > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
 .hud-tray.hud-col:has(.hand-offer-delta) [data-testid="hand-dock"] { padding-top: 0; }
 .hud-tray > .hud-gap { flex: 1 0 0px; min-height: 0; }
-.hud-tray:not(.hud-col) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap { display: none; }
+.hud-tray:not(.hud-col) > .hud-gap { display: none; }
+/* #2012: the banner and the first-game tip sit in the column's empty middle when the gap is tall enough for them, and stay beside
+   the column, over the top of the hole, when it is not (the gap is not positioned then, so they place against the column).
+   Beside the column they covered the island's top row on every sideways phone. With an offer open the gap leaves the grid. */
+.hud-col > .hud-gap { container: hud-gap / size; }
+/* #2018: the room over the column (GapLog.tsx, GapRoom) takes what the column leaves; a card there is the column's card, 8 px
+   above it, with its lines at the foot and the oldest fading out at the top. */
+.hud-above { display: flex; flex: 1 1 0px; min-height: 0; flex-direction: column; }
+.gap-card { pointer-events: auto; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 10px; border-radius: 16px; background: #fbfdfc; color: #1f3331; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); }
+.gap-lines { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: 6px; overflow: hidden; font-size: 14px; line-height: 20px; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
+.gap-card [data-testid="chat-log"] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
+.hud-tray:has(.trade-answers) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap > .hud-gap-box { display: contents; }
+@container hud-gap (min-height: 100px) {
+  .hud-gap-box { position: relative; height: 100%; }
+  /* Four lines fit in 100 px; a longer line ends in an ellipsis (the column's event line has the same news). */
+  /* A row under the title, not a card in the card (docs/design/first-minute): the accent rule keeps the cue. */
+  .hud-gap-box > * { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
+  .hud-gap-box > p, .hud-gap-box > * > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+}
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -610,3 +652,13 @@ input, select, textarea { border-color: var(--control-line); }
 /* the newest event always keeps room in the top line; the numbers strip gives way and scrolls */
 .hud-tray .tray-top > .my-numbers { flex-shrink: 1; }
 .hud-tray .tray-top > .tray-event:not(:empty) { min-width: 9rem; }
+/* #2041: on a 320 px phone the status can leave no room for the newest event (9 rem): it drops to its own line instead of running past the tray */
+@media (max-width: 359px) {
+  .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) { flex-wrap: wrap; row-gap: 2px; }
+  .hud-tray:not(.hud-col) .tray-top > .tray-event { flex: 1 1 9rem; }
+}
+/* #2061: upright, from 360 px, Upgrade's status leaves the newest event less than 9 rem. It shrinks inside the tray and
+   ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */
+@media (min-width: 360px) and (max-width: 767px) {
+  .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

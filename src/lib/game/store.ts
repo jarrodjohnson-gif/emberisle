@@ -171,6 +171,7 @@ export const GAME_LOG_MAX = 200;
 const WATER_KEY = "emberisle-water";
 const VIEW_KEY = "emberisle-view";
 const BOARD_KEY = "emberisle-board-look";
+const SIDE_KEY = "emberisle-controls-side";
 
 // The engine keeps only the last 200 log lines (rules.ts `log`), so once the log is full its length never grows and
 // `after.slice(before.length)` would be empty. The new lines are what follows the longest tail of the old log that
@@ -199,6 +200,16 @@ function recall(key: string): string | null {
   }
 }
 
+// A table-menu choice: saved for the next visit (storage can be blocked; the choice still holds for this page), and the patch to set.
+function remember<T>(key: string, patch: T, v: string): T {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    // keep the page's choice
+  }
+  return patch;
+}
+
 function savedWater(): WaterPath | null {
   const v = recall(WATER_KEY);
   return v === "crystal" || v === "simple" ? v : null;
@@ -206,6 +217,17 @@ function savedWater(): WaterPath | null {
 
 // Absent, invalid or unreadable storage means Jelly (#760).
 const savedBoardLook = (): LandLook => (recall(BOARD_KEY) === "classic" ? "classic" : "jelly");
+
+// Which side a sideways phone's control column sits on (owner, 2026-12-01: "Buttons should be on right side since im right
+// handed"). Absent, invalid or unreadable storage means left, the side the column has always had.
+export type ControlsSide = "left" | "right";
+const savedSide = (): ControlsSide => (recall(SIDE_KEY) === "right" ? "right" : "left");
+// styles.css reads it from the root (the sheets' shift past the column), so the attribute follows the store.
+function markSide(side: ControlsSide) {
+  const root = typeof document === "undefined" ? undefined : document.documentElement;
+  if (root) root.dataset.controls = side;
+}
+markSide(savedSide());
 
 // The table's camera in play (#597) as the player chose it, or null for the default for the screen's shape.
 function savedView(): PlayView | null {
@@ -219,12 +241,13 @@ function withPaths(state: GameState, edgeIds: string[], pid: string): GameState 
   return { ...state, edges: state.edges.map((e) => (edgeIds.includes(e.id) ? { ...e, path: pid } : e)) };
 }
 import { chooseBotAction, chooseTradeAsk, shouldAcceptTrade } from "./ai";
-import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, type NumberTokens, type VictoryTarget, type WayfarerMode } from "./types";
+import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, type NumberTokens, type Resource, type VictoryTarget, type WayfarerMode } from "./types";
 import type { Bag, ChatLine, Legal, Me, ProfileCardReply, Reaction, Rematch, Seat, TableClient, TableEvents, TttMsg } from "@/lib/net/table";
 import type { ProfileAttachment } from "@/lib/net/profiles";
 import { chunk } from "@/lib/lazy";
 import { PROTO } from "@/lib/net/proto";
 import { hostTags } from "@/lib/net/host-tags";
+import { hostUrl } from "@/lib/net/host-url";
 import { readMutedSeats } from "@/lib/muted-seats";
 import { HAPTIC_MS } from "@/lib/haptic-durations";
 import { cancelForeground, foregroundScope, haptics, play, playForeground, resetTradePlease, yourTurn, type SoundName } from "@/lib/sound";
@@ -306,6 +329,9 @@ let heldYes: string[] = [];
 let offerSeq = 0;
 // `${turn}:${bot}` of the last bot turn that had its one chance to ask the table.
 let botAsked = "";
+// #2048: the bank trades one tap still owes online, each sent on the state the previous one produced (table.ts `act`):
+// the push whose hand holds `got` of the kind just asked for. Any other action of ours, or a new socket, drops them.
+let bankRest: { trades: Extract<Action, { type: "bankTrade" }>[]; want: Resource; got: number; turn: number; current: string } | null = null;
 // The last proposal every bot was explicitly declined, keyed only by bot and named goods.
 let botDeclined = new Map<string, { give: Bag; want: Bag }>();
 function clearOfferTimers() {
@@ -423,6 +449,8 @@ interface GameStore {
   restoring: boolean;
   goTitle: () => void;
   dispatch: (action: Action, asId?: string, automated?: boolean) => { ok: boolean; state?: GameState; error?: string };
+  // One tap's bank trades, one per kind (#1925): applied at once locally; online, one per state push in the same turn (#2048).
+  bankTrades: (trades: Extract<Action, { type: "bankTrade" }>[]) => boolean;
   runBots: () => void;
   pickHex: (id: string) => void;
   pickVertex: (id: string) => void;
@@ -501,6 +529,9 @@ interface GameStore {
   reactions: Reaction[];
   chatOpen: boolean;
   unread: number;
+  // #2051: GapChat (the chat card over the sideways column) is mounted, so the lines on screen are read.
+  gapChat: boolean;
+  setGapChat: (v: boolean) => void;
   chatDraft: string;
   setChatOpen: (v: boolean) => void;
   setChatDraft: (v: string) => void;
@@ -524,6 +555,12 @@ interface GameStore {
   // The board look (#760): this browser's local choice, and a load failure with its Retry as the renderer reports it.
   boardLook: LandLook;
   setBoardLook: (v: LandLook) => void;
+  // The sideways column's side, from the table menu; this browser's own choice.
+  controlsSide: ControlsSide;
+  setControlsSide: (v: ControlsSide) => void;
+  // #2030: the HUD's seat strip and menu sit over the sideways column (Hud.tsx sets it; the renderer reads it). Not saved.
+  headOverColumn: boolean;
+  setHeadOverColumn: (v: boolean) => void;
   boardFail: { text: string; retry: () => void } | null;
   // Ask-the-table trades (docs/BUILD_BIBLE.md 4.4): the open offer, who has said No to it, and the asker's closing line.
   offer: OpenOffer | null;
@@ -548,15 +585,18 @@ interface GameStore {
 }
 
 const CHAT_OPEN_KEY = "emberisle-chat-open";
-// The table code and this seat's secret from the last welcome, so a reload or a new tab can rejoin (#196).
+// The host, the table code and this seat's secret from the last welcome, so a reload or a new tab can rejoin (#196).
 const SEAT_KEY = "emberisle-seat";
+const here = (url = hostUrl(location)) => new URL(url).href;
 
-export function savedSeat(): { code: string; secret: string } | null {
+// A seat saved on another ?host= is not this host's: it reads as none, so its secret never goes here (#2049).
+// An entry from before the host was saved has none, and passes once: its next welcome writes the host.
+export function savedSeat(url?: string): { code: string; secret: string } | null {
   try {
     const raw = localStorage.getItem(SEAT_KEY);
     if (!raw) return null;
-    const v = JSON.parse(raw) as { code?: unknown; secret?: unknown };
-    return typeof v.code === "string" && typeof v.secret === "string" ? { code: v.code, secret: v.secret } : null;
+    const v = JSON.parse(raw) as { host?: unknown; code?: unknown; secret?: unknown };
+    return typeof v.code === "string" && typeof v.secret === "string" && (v.host === undefined || v.host === here(url)) ? { code: v.code, secret: v.secret } : null;
   } catch {
     return null;
   }
@@ -568,7 +608,8 @@ const LIVE_KEY = "emberisle-seat-live";
 
 function inPlayAtSavedSeat() {
   try {
-    return savedSeat()?.code === localStorage.getItem(LIVE_KEY);
+    const seat = savedSeat();
+    return !!seat && [seat.code, `${here()} ${seat.code}`].includes(localStorage.getItem(LIVE_KEY)!);
   } catch {
     return false;
   }
@@ -585,7 +626,7 @@ function rememberLive(code: string) {
   }
 }
 
-function rememberSeat(seat: { code: string; secret: string } | null) {
+function rememberSeat(seat: { host: string; code: string; secret: string } | null) {
   try {
     if (seat) localStorage.setItem(SEAT_KEY, JSON.stringify(seat));
     else {
@@ -701,6 +742,7 @@ export const useGame = create<GameStore>((set, get) => ({
   reactions: [],
   chatOpen: savedChatOpen(),
   unread: 0,
+  gapChat: false,
   chatDraft: "",
   gameLog: [],
   waterChoice: savedWater(),
@@ -708,6 +750,8 @@ export const useGame = create<GameStore>((set, get) => ({
   viewChoice: savedView(),
   playView: "diorama",
   boardLook: savedBoardLook(),
+  controlsSide: savedSide(),
+  headOverColumn: false,
   boardFail: null,
   offer: null,
   declined: [],
@@ -841,6 +885,7 @@ export const useGame = create<GameStore>((set, get) => ({
     });
   },
   goTitle: () => {
+    bankRest = null;
     dropDeal();
     resetTradePlease();
     cancelForeground();
@@ -860,6 +905,7 @@ export const useGame = create<GameStore>((set, get) => ({
     if (!state) return { ok: false, error: "No game." };
     if (spectator) return { ok: false, error: "Watching only." };
     if (mode === "online") {
+      bankRest = null;
       // The host is the rules; its next state message updates the board.
       if (!net?.act(action)) return { ok: false, error: "Not available online." };
       set({ buildMode: "none", roadPicks: [], pendingSteal: null });
@@ -902,6 +948,15 @@ export const useGame = create<GameStore>((set, get) => ({
       if (swing) showBanner(set, swing);
     }
     return { ok: true, state: nextState };
+  },
+  bankTrades: (trades) => {
+    const { state, mode, dispatch } = get();
+    if (mode !== "online" || !state) return trades.every((t) => dispatch(t).ok);
+    const [first, ...rest] = trades;
+    if (!dispatch(first!).ok) return false;
+    const held = state.players.find((p) => p.id === get().localId)?.resources[first!.want] ?? 0;
+    if (rest.length) bankRest = { trades: rest, want: first!.want, got: held + (first!.count ?? 1), turn: state.turn, current: state.current };
+    return true;
   },
   runBots: () => {
     const { state, dispatch, mode } = get();
@@ -1137,31 +1192,16 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     set(v ? { chatOpen: true, unread: 0 } : { chatOpen: false });
   },
+  setGapChat: (v) => set(v ? { gapChat: true, unread: 0 } : { gapChat: false }),
   setChatDraft: (v) => set({ chatDraft: v }),
-  setWaterChoice: (v) => {
-    try {
-      localStorage.setItem(WATER_KEY, v);
-    } catch {
-      // storage can be blocked; the choice still holds for this page
-    }
-    set({ waterChoice: v });
+  setWaterChoice: (v) => set(remember(WATER_KEY, { waterChoice: v }, v)),
+  setControlsSide: (v) => {
+    markSide(v);
+    set(remember(SIDE_KEY, { controlsSide: v }, v));
   },
-  setViewChoice: (v) => {
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // storage can be blocked; the choice still holds for this page
-    }
-    set({ viewChoice: v });
-  },
-  setBoardLook: (v) => {
-    try {
-      localStorage.setItem(BOARD_KEY, v);
-    } catch {
-      // storage can be blocked; the choice still holds for this page
-    }
-    set({ boardLook: v });
-  },
+  setHeadOverColumn: (v) => set((s) => (s.headOverColumn === v ? s : { headOverColumn: v })),
+  setViewChoice: (v) => set(remember(VIEW_KEY, { viewChoice: v }, v)),
+  setBoardLook: (v) => set(remember(BOARD_KEY, { boardLook: v }, v)),
   sendChat: (text) => {
     const { spectator, net } = get();
     if (spectator || !net) return;
@@ -1386,11 +1426,13 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ buildMode: "none", roadPicks: [], pendingPlace: null, banner: null, tradeOpen: false, offer: null, declined: [], tradeOutcome: null, tradeTaker: null, menuFor: null, rematchChoice: undefined });
     }
     get().loadState(game, me, get().isHost, get().code);
+    if (bankRest && (game.turn !== bankRest.turn || game.current !== bankRest.current || game.phase !== "main")) bankRest = null;
+    if (bankRest && game.players.find((p) => p.id === me)?.resources[bankRest.want] === bankRest.got) get().bankTrades(bankRest.trades);
     if (recovery && !get().spectator) {
       recovery = false;
       set({ announcement: "Back at the table", toast: "Back at the table", connectionHealth: { status: "Reachable", rtt: get().connectionHealth.rtt } });
     }
-    if (!get().spectator) rememberLive(get().code);
+    if (!get().spectator) rememberLive(`${here(url)} ${get().code}`);
     if (outdated) set({ announcement: null, error: outdated, toast: outdated });
     if (rollOff) showBanner(set, rollOff);
     else if (swing) showBanner(set, swing);
@@ -1403,6 +1445,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ connectionHealth });
     },
     welcome: (w) => {
+      bankRest = null;
       const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant } = w;
       hostTags(url, (w as { hostTag?: unknown }).hostTag);
       pending = false;
@@ -1414,7 +1457,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       outdated = (proto ?? 0) > PROTO ? "This page is out of date. Reload to update." : null;
       clearOfferTimers();
       set({ serverSha: typeof serverSha === "string" && /^(?:[a-f0-9]{7,40}|dev)$/.test(serverSha) ? serverSha : null, resync: true, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, offer: null, declined: [], tradeOutcome: null, tradeTaker: null });
-      if (secret) rememberSeat({ code, secret });
+      if (secret) rememberSeat({ host: here(url), code, secret });
       // A page-load rejoin has no state yet, so it passes through the lobby until the host's state push moves it to play.
       // A mid-game reconnect already holds the game: stay on the board so the HUD keeps its local state.
       const inGame = get().state !== null && get().screen === "play";
@@ -1452,6 +1495,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     clock: (skew) => set({ clockSkew: (bestSkew = Math.max(skew, bestSkew)) }),
     // The window may have closed while we were away; the next state brings it back rather than a chip stuck at 0:00.
     reconnecting: (attempt) => {
+      bankRest = null;
       recovery = true;
       firstState = true;
       bestSkew = -Infinity;
@@ -1459,9 +1503,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ announcement: null, error: `Reconnecting… (try ${attempt})`, toast: "Reconnecting…", turnTimer: null, offer: null, declined: [], tradeOutcome: null, tradeTaker: null });
     },
     chat: (line) => {
-      const { chat, chatOpen, unread, seatId, screen } = get();
-      // The lobby box is always open, so only lines that arrive during the game can be unread.
-      const counts = screen === "play" && !chatOpen && line.seat !== seatId;
+      const { chat, chatOpen, gapChat, unread, seatId, screen } = get();
+      // The lobby box is always open, so only lines that arrive during the game can be unread; a card on screen is read too (#2051).
+      const counts = screen === "play" && !chatOpen && !gapChat && line.seat !== seatId;
       set({ chat: [...chat, { ...line, at: Date.now() }].slice(-50), unread: counts ? unread + 1 : unread });
       // Others' lines tick; the sender's echo does not, and nothing ticks under the hands of someone typing in the chat (#609).
       // A soundboard line plays its clip for everyone, the sender too; it is not also a tick.
@@ -1522,6 +1566,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     tableProfileCard: (msg) => cardReply.on?.(msg),
     profileError: (msg) => cardReply.on?.(msg),
     error: (message, request) => {
+      bankRest = null;
       if (!pending && kind !== "peek") {
         set({ announcement: null, error: message, toast: message, errorSeq: get().errorSeq + 1, needError: get().needError + Number(request === "need") });
         play("ui_error");
@@ -1552,7 +1597,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
         set({ ...clearTable(), error: "Lost the table", toast: "Lost the table" });
         return;
       }
-      rememberSeat(null);
+      // Another host's seat is not this one's to clear.
+      if (savedSeat(url)) rememberSeat(null);
       const err = pending ? (get().restoring ? "Seat is gone." : null) : "Lost the table";
       set({ ...clearTable(), ...(pending ? { restoring: false } : {}), error: err, toast: err });
     },

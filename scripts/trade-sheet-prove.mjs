@@ -1,5 +1,6 @@
 // #1537 (one tray, slice A): the trade sheet. Give and Get tokens, the offer in one sentence, need dots, Ask the table and
 // one Bank button, in a real practice game at 390x844, 375x812 and 844x390 (touch) and 1280x720.
+// #1925: 6 grain for 2 wool, and 6 grain for 1 wool plus 1 ore, each in one tap at a 3:1 dock.
 // Each view: the sheet rises from the bottom inside the viewport, the page never scrolls, 44 px targets and 12 px text;
 // add by tap, Enter, Space and "+", take away by the minus button, long press, right click and "-"; the three limits;
 // the sentence and its colours; need dots from other seats' needs; every Bank button state and a real bank trade;
@@ -445,6 +446,108 @@ async function askAndHotseat(page, tag) {
   console.log(`${tag}: Ask the table opens the same offer and sets your needs; hotseat has the bank button alone, full width`);
 }
 
+// #1925: a pile of k times the best rate, with Get totaling k, is one tap. One bankTrade per wanted kind.
+// Mixed give, and a pile that reaches the rate without being that multiple, keep the old refusal and move nothing.
+async function multiples(page, tag) {
+  const shotDir = "test-results/1925";
+  const read = () => page.evaluate(() => {
+    const s = window.__emberisle.getState();
+    const me = s.state.players.find((p) => p.id === "p0");
+    return { hand: { ...me.resources }, bank: { ...s.state.bank }, log: s.state.log.slice(), seq: s.state.seq, sent: window.__sheetSent, name: me.name, open: s.tradeOpen };
+  });
+  const pile = async (give, want) => {
+    for (const [resource, n] of Object.entries(give)) for (let i = 0; i < n; i++) await more(page, "give", resource).click();
+    for (const [resource, n] of Object.entries(want)) for (let i = 0; i < n; i++) await more(page, "want", resource).click();
+  };
+  const prepare = async () => {
+    await load(page);
+    await change(page, { rate: 3, hand: { timber: 2, clay: 0, wool: 0, grain: 8, ore: 0 } });
+    await open(page);
+  };
+  const snap = async (state) => {
+    if (!["390x844", "844x390", "1280x720"].includes(tag)) return;
+    mkdirSync(shotDir, { recursive: true });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await panelFor(page).screenshot({ path: `${shotDir}/${tag}-${state}.png` });
+  };
+  const refused = async (state) => {
+    await snap(state);
+    const before = await page.evaluate(() => JSON.stringify(window.__emberisle.getState().state));
+    await bankFor(page).click({ force: true });
+    assert.equal(await page.evaluate(() => JSON.stringify(window.__emberisle.getState().state)), before, `${tag}: ${state} changes nothing`);
+    assert.deepEqual(await page.evaluate(() => window.__sheetSent), [], `${tag}: ${state} sends nothing`);
+    assert.equal(await panelFor(page).count(), 1, `${tag}: ${state} leaves the sheet open`);
+  };
+
+  await prepare();
+  await pile({ grain: 6 }, { wool: 2 });
+  await bankIs(page, "Dock 3:1", true, "Give 6 wheat, get 2 sheep.", `${tag} 6 grain for 2 wool`);
+  await snap("bundle");
+  const six = await read();
+  await bankFor(page).click();
+  await panelFor(page).waitFor({ state: "detached" });
+  const sixAfter = await read();
+  assert.deepEqual(sixAfter.sent, [{ kind: "dispatch", action: { type: "bankTrade", give: "grain", want: "wool", count: 2 } }], `${tag}: 6 for 2 is one bankTrade`);
+  assert.deepEqual(sixAfter.log.slice(six.log.length), [`${six.name} traded 6 wheat to a dock for 2 sheep.`], `${tag}: 6 for 2 is one log line`);
+  assert.equal(sixAfter.seq, six.seq + 1, `${tag}: 6 for 2 settles once`);
+  assert.equal(sixAfter.open, false, `${tag}: 6 for 2 closes the sheet`);
+  assert.deepEqual(sixAfter.hand, { ...six.hand, grain: six.hand.grain - 6, wool: six.hand.wool + 2 }, `${tag}: 6 grain leaves and 2 wool arrives`);
+  assert.equal(sixAfter.bank.grain, six.bank.grain + 6, `${tag}: the bank receives the 6 grain`);
+  assert.equal(sixAfter.bank.wool, six.bank.wool - 2, `${tag}: the bank pays the 2 wool`);
+  console.log(`${tag}: 6 grain for 2 wool in one tap — ${sixAfter.log.at(-1)}`);
+
+  await prepare();
+  await pile({ grain: 6 }, { wool: 1, ore: 1 });
+  await bankIs(page, "Dock 3:1", true, "Give 6 wheat, get 1 sheep, 1 stone.", `${tag} 6 grain for 1 wool and 1 ore`);
+  await snap("mix");
+  const mix = await read();
+  await bankFor(page).click();
+  await panelFor(page).waitFor({ state: "detached" });
+  const mixAfter = await read();
+  assert.deepEqual(mixAfter.sent, [
+    { kind: "dispatch", action: { type: "bankTrade", give: "grain", want: "wool" } },
+    { kind: "dispatch", action: { type: "bankTrade", give: "grain", want: "ore" } },
+  ], `${tag}: a mixed Get sends one bankTrade per kind`);
+  assert.deepEqual(mixAfter.log.slice(mix.log.length), [
+    `${mix.name} traded 3 wheat to a dock for 1 sheep.`,
+    `${mix.name} traded 3 wheat to a dock for 1 stone.`,
+  ], `${tag}: a mixed Get writes one log line per kind`);
+  assert.equal(mixAfter.seq, mix.seq + 2, `${tag}: the two kinds settle as two actions`);
+  assert.equal(mixAfter.open, false, `${tag}: the mixed Get closes the sheet`);
+  assert.deepEqual(mixAfter.hand, { ...mix.hand, grain: mix.hand.grain - 6, wool: mix.hand.wool + 1, ore: mix.hand.ore + 1 }, `${tag}: 6 grain buys 1 wool and 1 ore`);
+  assert.equal(mixAfter.bank.wool, mix.bank.wool - 1, `${tag}: the bank pays 1 wool`);
+  assert.equal(mixAfter.bank.ore, mix.bank.ore - 1, `${tag}: the bank pays 1 ore`);
+  console.log(`${tag}: 6 grain for 1 wool and 1 ore in one tap — ${mixAfter.log.slice(-2).join(" | ")}`);
+
+  await prepare();
+  await pile({ timber: 1, grain: 6 }, { wool: 2 });
+  await bankIs(page, "One kind each", false, "Pick one kind to give and one to get.", `${tag} mixed give`);
+  await refused("mixed-give");
+  console.log(`${tag}: mixed give stays refused and changes nothing`);
+
+  await prepare();
+  await pile({ grain: 6 }, { wool: 1 });
+  await more(page, "want", "grain").click({ force: true });
+  assert.equal(await bankFor(page).isDisabled(), true, `${tag}: 6 grain for 1 wool and 1 grain is refused`);
+  await refused("same-kind");
+  console.log(`${tag}: the Give kind in the Get stays refused and changes nothing`);
+
+  await prepare();
+  await pile({ grain: 5 }, { wool: 1 });
+  await bankIs(page, "Dock needs 3", false, "Need 3 wheat for the dock.", `${tag} 5 grain is not a multiple of 3`);
+  await refused("non-multiple");
+  await minus(page, "give", "grain").click();
+  await more(page, "give", "grain").click();
+  await more(page, "give", "grain").click();
+  await bankIs(page, "Dock needs 3", false, "Need 3 wheat for the dock.", `${tag} 6 grain for 1 wool is not k`);
+  await refused("non-multiple-want");
+  for (let i = 0; i < 3; i++) await minus(page, "give", "grain").click();
+  await more(page, "want", "wool").click();
+  await bankIs(page, "Dock needs 6", false, "Need 6 wheat for the dock.", `${tag} 3 grain for 2 wool names rate times the Get total`);
+  await refused("non-multiple-two");
+  console.log(`${tag}: a non-multiple stays refused and changes nothing`);
+}
+
 async function primaryButton(page, tag) {
   await load(page);
   await open(page);
@@ -499,6 +602,7 @@ try {
       await limitsAndSentence(page, view.tag);
       await needDots(page, view.tag);
       await bankStates(page, view.tag);
+      await multiples(page, view.tag);
       await primaryButton(page, view.tag);
       await askAndHotseat(page, view.tag);
     } finally {

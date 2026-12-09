@@ -1,7 +1,7 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
+import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip } from "@/components/game/SeatRail";
@@ -22,6 +22,7 @@ import { useDiscardPicked } from "@/lib/game/discard-pick";
 import { useGame } from "@/lib/game/store";
 import { LazyBoundary, preloadOnIdle } from "@/lib/lazy";
 import { useViewport } from "@/lib/viewport";
+import { TALL_COLUMN } from "@/lib/tall-column";
 import { useMoreBelow } from "@/lib/scroll-fade";
 import { cn } from "@/lib/utils";
 
@@ -170,6 +171,9 @@ export function Hud() {
   const { phone, portrait } = useViewport();
   // #422: a sideways phone stacks the HUD in a full-height left column, so the island fills the height beside it.
   const column = phone && !portrait;
+  // The column's side (the table menu's Side choice): the banner and tip that fall back beside it sit on its other side.
+  const right = useGame((s) => s.controlsSide) === "right";
+  const beside = cn(right ? "right-full left-auto mr-3" : "left-full ml-3", "top-0 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]");
   // #1509 (option A, owner card q1508-table-goal): the upright phone table has 16 px gutters, a turn line, hand and build
   // row with no boxes round them, and a last-event line with the row to itself (styles.css, `.upright-table`).
   const upright = phone && portrait;
@@ -181,6 +185,7 @@ export function Hud() {
   useEscapeDisarm();
   useMenuCancel();
   const [stackRef, moreBelow] = useMoreBelow();
+  const [headRow, headOver] = useHeadOverColumn(column, state?.players.length ?? 0);
   const [lossesRetry, setLossesRetry] = useState(0);
   useEffect(() => {
     const cancelSheets = preloadOnIdle(() => (void buildList.prefetch(), void playerMenu.prefetch(), sheets.prefetch()));
@@ -366,6 +371,31 @@ export function Hud() {
     </div>
   );
 
+  // #459: the banner floats above the stack, so it coming and going never reflows the stack; the first-game tip with it.
+  const floaters = (
+    <>
+      {banner && !(tradeOutcome && banner.endsWith("'s trade")) ? (
+        <p
+          role="status"
+          data-testid="banner"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 animate-[turn-fade_200ms_ease-out] rounded-[16px] border border-accent/40 bg-surface px-3 py-2 text-center text-sm font-medium text-zinc-900",
+            // #422: beside the column, over the top of the hole, as it floats over the board above the stack elsewhere.
+            column ? beside : "bottom-full mb-2",
+          )}
+        >
+          {banner}
+        </p>
+      ) : null}
+      <LazyBoundary failed={null}>
+        <FirstGameCoach
+          hidden={!!banner && !(tradeOutcome && banner.endsWith("'s trade"))}
+          className={cn("absolute inset-x-0", column ? beside : "bottom-full mb-2")}
+        />
+      </LazyBoundary>
+    </>
+  );
+
   return (
     <>
 
@@ -374,7 +404,7 @@ export function Hud() {
           sits in this row too, left of the menu, so it never moves with the turn and never reaches the board. A watcher's badge stays out here,
           a chip and not a button, so a watcher always sees why it has no controls (docs/design/spectator.md). */}
       <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[#table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
-        <div className="pointer-events-auto flex items-center justify-end gap-1">
+        <div ref={headRow} className={cn("pointer-events-auto flex items-center justify-end gap-1", headOver && cn("w-[260px] max-w-[42vw]", right && "ml-auto"))} data-head={headOver ? "column" : undefined}>
           {phone ? <SeatStrip actor={actor} className="min-w-0 max-w-[48rem] flex-1" /> : <div className="mr-auto shrink-0" />}
           {phone ? null : <div ref={setTimerHeader} className="mx-2 min-w-0 flex-1 empty:hidden" />}
           {spectator && !(phone && portrait) ? (
@@ -399,7 +429,7 @@ export function Hud() {
         </div>
       ) : null}
       {/* #1420: a bottom sheet, so the trade rows sit under the thumb. Upright it spans the screen and its top edge stays in
-          the bottom half; sideways it is 320 px at the left, over the dock column and clear of the island. */}
+          the bottom half; sideways it is 320 px on the column's side (left, or right with Buttons: Right), over the dock column and clear of the island. */}
       {phone && menuPlayer ? (
         <LazyBoundary failed={<TrayFailed close={() => openMenu(null)} />}>
           <PlayerMenu
@@ -408,7 +438,7 @@ export function Hud() {
             className={cn(
               // The bottom room is a border, not padding: a border is outside the scrollport, so rows that scroll never pass under the home bar.
               "absolute bottom-0 z-30 rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))] border-b-surface p-4 pb-0 shadow-[var(--shadow-sheet)]",
-              portrait ? "inset-x-0 max-h-[50dvh] border-x-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "left-safe max-h-[70dvh] w-80",
+              portrait ? "inset-x-0 max-h-[50dvh] border-x-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh] w-80"),
             )}
           />
         </LazyBoundary>
@@ -436,31 +466,16 @@ export function Hud() {
       </LazyBoundary>
 
       <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
-        <div className={cn("relative", column ? "flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[42vw] flex-col justify-end" : "mx-auto max-w-[720px]")}>
+        <div className={cn("relative", column ? cn("flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[46vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
           {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
-          {/* #459: floats above the stack, so it coming and going never reflows the turn banner. */}
-          {banner && !(tradeOutcome && banner.endsWith("'s trade")) ? (
-            <p
-              role="status"
-              data-testid="banner"
-              className={cn(
-                "pointer-events-none absolute inset-x-0 animate-[turn-fade_200ms_ease-out] rounded-[16px] border border-accent/40 bg-surface px-3 py-2 text-center text-sm font-medium text-zinc-900",
-                // #422: beside the column, over the top of the hole, as it floats over the board above the stack elsewhere.
-                column ? "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]" : "bottom-full mb-2",
-              )}
-            >
-              {banner}
-            </p>
-          ) : null}
-          <LazyBoundary failed={null}>
-            <FirstGameCoach
-              hidden={!!banner && !(tradeOutcome && banner.endsWith("'s trade"))}
-              className={cn("absolute inset-x-0", column ? "left-full top-0 ml-3 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]" : "bottom-full mb-2")}
-            />
-          </LazyBoundary>
+          {/* #2012: in the column the banner and the tip sit in its empty middle when they fit (styles.css, .hud-gap). */}
+          {column ? null : floaters}
+          {/* #2018: the room over the column shows the log or the chat when it is tall enough (GapLog.tsx, GapRoom). */}
+          {column ? <LazyBoundary failed={null}><GapRoom /></LazyBoundary> : null}
           <div
             ref={stackRef}
             data-hud-stack
+            data-phase={state.phase}
             className={cn(
               "hud-stack pointer-events-auto flex flex-col gap-1 overflow-y-auto overscroll-contain",
               "hud-tray", column && "hud-col",
@@ -542,7 +557,7 @@ export function Hud() {
             ) : null}
             {/* #1962: the column is one size every turn (styles.css, .hud-col). The slack sits here, so the title and the hand
                 stay at the top and the action rows and port chips stay at the foot whichever rows the turn has. */}
-            {column ? <div aria-hidden data-testid="hud-gap" className="hud-gap" /> : null}
+            {column ? <div data-testid="hud-gap" className="hud-gap"><div className="hud-gap-box">{floaters}</div></div> : null}
 
             {/* #1539: one action row. An armed build or fortune leaves one button, Cancel; otherwise Build, Trade, the held
                 fortunes and End turn. The builds themselves, with their costs and reasons, are in the Build list. */}
@@ -649,4 +664,29 @@ export function Hud() {
       </LazyBoundary>
     </>
   );
+}
+
+// #2030 (owner card 2026-12-03, "A sideways only"): on a sideways phone tall enough that the island is height-bound (the
+// iPhone Duo opened, 890x626), the seat strip and the header's buttons sit in one row over the column, as wide as it, so
+// the island's side has no header and the island takes the full height (mobile-fit.ts, playHole). Only when the row fits
+// with every seat at its 44 px target: four seats and the menu do, four seats online with the chat button do not, and
+// then the strip runs across the top as before. Measured on each render and resize; the renderer reads the store flag.
+function useHeadOverColumn(column: boolean, seats: number) {
+  const row = useRef<HTMLDivElement>(null);
+  const over = useGame((s) => s.headOverColumn);
+  const setOver = useGame((s) => s.setHeadOverColumn);
+  const fit = useCallback(() => {
+    const el = row.current;
+    let need = seats * 48 - 4;
+    // The strip comes first in the row; the rest (the menu, chat, a watching badge) keep their own widths.
+    if (el) for (const kid of Array.from(el.children).slice(1) as HTMLElement[]) need += kid.offsetWidth && kid.offsetWidth + 4;
+    setOver(column && seats > 0 && innerHeight >= TALL_COLUMN && need <= Math.min(260, innerWidth * 0.42));
+  }, [column, seats, setOver]);
+  useLayoutEffect(fit);
+  useEffect(() => {
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [fit]);
+  useEffect(() => () => setOver(false), [setOver]);
+  return [row, over] as const;
 }

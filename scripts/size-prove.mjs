@@ -35,7 +35,9 @@ const CEILINGS = [
   // the rematch choice; measured 2,222 B.
   // #1939: raised from 2,300 B to 2,325 B under the 2026-11-28 standing delegation (PR #1976, comment 7246687270): a revoked
   // credential at Host or Join signs the device out; measured 2,312 B.
-  { name: "table", gzipBytes: 2325 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
+  // #2050: raised from 2,325 B to 2,400 B under Jarrod's size delegation (2026-11-30), PR #2063: a dial or rejoin hello
+  // with no answer is cut after 10 s; measured 2,374 B (main 2,319 B).
+  { name: "table", gzipBytes: 2400 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
   { name: "haptics", gzipBytes: 1200 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
@@ -50,7 +52,11 @@ const CEILINGS = [
   // the robbery capture in the local dispatch path; CI measured index at 128.78 kB, +209 B inside the 400 B allowance.
   // 2026-11-30: raised from 128,800 B to 129,000 B by the owner (Jarrod, project card, 2026-11-30 15:17 UTC, "Raise limit
   // to 129,000 B"): main measured index 27 B over 128,800 B after #1979.
-  { name: "index", gzipBytes: 129000 },
+  // index 129,500 B: the sideways controls' Left/Right choice (Jarrod, 2026-12-01, "Buttons should be on right side") measured
+  // 129.19 kB after a trim (129.31 before). Size is Claude's call (Jarrod, project chat 2026-11-30 15:17 UTC: "you have full control over game size").
+  // index 130,000 B: the open Duo's seats and menu over the column (Jarrod's card 2026-12-03, "A sideways only", #2030)
+  // measured 129.71 kB merged with main (main 129.44 kB). Size is Claude's call (same 2026-11-30 grant).
+  { name: "index", gzipBytes: 130000 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
@@ -146,6 +152,8 @@ const CEILINGS = [
   // New chunk only; proposed, the desk sets this ceiling. Raised to 1,750 B by the owner on 2026-11-13 (q1617-gamelog-ceiling,
   // A): it sat at its 1,550 B ceiling and builds flipped on a byte of gzip variation.
   { name: "GameLog", gzipBytes: 1750 },
+  // #2018: the log grouped into turns, split out of GameLog so the log card over a tall sideways column shares it.
+  { name: "log-turns", gzipBytes: 700 },
   // #1609: the five and six seat island and paired turns (src/lib/game/expanded.ts), loaded only for those games; measured
   // 2,952 B gzip. New chunk; the desk set this ceiling (PR #1655, 2026-11-14, with q1655-five-six-start A).
   { name: "expanded", gzipBytes: 3300 },
@@ -168,6 +176,10 @@ const CEILINGS = [
   // #743 (#642), 2026-11-27: the board's path banner and army flag, loaded the first time a game has a holder; measured
   // 1,964 B gzip. New chunk only; proposed, the desk sets this ceiling.
   { name: "award-markers", gzipBytes: 2100 },
+  // #1923 (#642), 2026-12-05: the payout goods' flights (planner, five goods, overlay pass and the hand-card anchors), loaded
+  // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
+  // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
+  { name: "payout-flight", gzipBytes: 4100 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
@@ -178,6 +190,14 @@ const ALLOWANCE = {
   "hex-jelly": 600,
   // #1595, 2026-11-13: the tray polish may grow losses by up to 300 B, for this change only (owner, q1597-losses-size, A).
   losses: 300,
+  // #2018 (owner card 2026-12-01, B online, A with bots), for this change only: the room over a tall sideways column and its log
+  // card ride with the moments (GapLog.tsx), so the first load stays inside its ceiling. Size is Claude's call (Jarrod, project
+  // chat 2026-11-30 15:17 UTC: "you have full control over game size").
+  moments: 700,
+  // #2023, for this change only: the chat Mute players list measures its toggle and the sheet's bottom padding, opens on the side
+  // with more room, caps its height at a part-cut row so it shows it scrolls, and gets a shadow edge (+274 B over main 4012d35;
+  // trimming the sizing maths saved 0 B). Size is Claude's call (Jarrod, project chat 2026-11-30: "you have full control over game size").
+  online: 274,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;

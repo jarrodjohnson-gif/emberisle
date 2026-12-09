@@ -12,6 +12,8 @@
 //   included, projects inside that hole once the fit has settled (not checked over a full-screen sheet);
 // - every visible control is at least 44x44 px and no visible text is under 11 px (Apple HIG: 44 pt targets, 11 pt
 //   smallest type; a CSS px is a point on iPhone);
+// - sideways and taller than 440 px, the trade sheet centres on the hole as far as the screen allows (#2014);
+// - in setup on a sideways phone, the banner and first-game tip cover no corner of the island (#2012);
 // - zero console errors.
 // #491: on a sideways phone holding a full hand and every fortune, the column scrolls, and the Roll or End turn button
 // (scrolled back to the top, the worst case) still lies fully inside the safe rect and the column's visible rect, and is
@@ -19,6 +21,9 @@
 // below" cue meets the row, and the open fortune tray covers the row inside the safe area.
 // The chat dock and sheet are Chat.tsx: their controls are measured and listed, and fail the run unless CHAT_PENDING is true
 // (#475 left it true; #477 moved the chat buttons into the top row, so they pass; #899 left Open chat as the one button).
+// #2052: with --right (npm run hud-safe-area-right-prove) the same practice and online sweeps run with the control column on the
+// right (Side set to Right, #2017), on the sideways phones only; tags end in R, and the trade sheet is expected at the mirrored
+// shift of styles.css (`:root[data-controls="right"]`).
 // Run: npm run hud-safe-area-prove. Port from VITE_PORT, default 8475. Screenshots to test-results/hud-safe-*.png.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -31,8 +36,11 @@ import { createServer } from "vite";
 const CHAT_PENDING = false;
 // Software GL under a loaded CI runner can take seconds a frame; every wait gets this long.
 const STEP_MS = 120_000;
+const RIGHT = process.argv.includes("--right");
 const PORT = Number(process.env.VITE_PORT) || 8475;
 const PHONES = [
+  // iPhone SE (1st generation) sideways (#2054): no insets.
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   // iPhone 15, 16 and 17 sideways: the Dynamic Island inset is 59 px on each side.
   { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
@@ -49,6 +57,7 @@ const PHONES = [
   { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
 ];
+const SPECS = RIGHT ? PHONES.filter((p) => p.width > p.height) : PHONES;
 mkdirSync("test-results", { recursive: true });
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
@@ -85,12 +94,14 @@ async function phone({ width, height, insets }) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   page.setDefaultTimeout(STEP_MS);
-  const tag = `${width}x${height}`;
+  const tag = `${width}x${height}${RIGHT ? "R" : ""}`;
+  if (RIGHT) await ctx.addInitScript(() => localStorage.setItem("emberisle-controls-side", "right"));
   page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
   await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   await page.goto(URL_);
   await page.waitForFunction(() => window.__emberisle);
+  if (RIGHT) await page.waitForFunction(() => document.documentElement.dataset.controls === "right");
   return { ctx, page, tag, insets };
 }
 
@@ -201,7 +212,41 @@ async function prove(p, moment, { island = true } = {}) {
     return hit;
   });
   check(`${tag} ${moment}: the banner and tip clear the seat row`, under.length === 0, under.length ? under : undefined);
+  // #2012: on a sideways phone in setup the column is mostly empty, so the banner and the tip sit in it and cover no corner of
+  // the island (beside the column they covered its top row on every sideways phone). A corner's marker is 24 px across.
+  if (island && /^setup/.test(moment) && p.page.viewportSize().width > p.page.viewportSize().height) {
+    const over = await page.evaluate(() => {
+      const isle = window.__isle;
+      const hit = [];
+      for (const el of document.querySelectorAll('[data-testid="banner"], [data-testid="first-game-coach"]')) {
+        if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+        const b = el.getBoundingClientRect();
+        for (const v of window.__emberisle.getState().state.vertices) {
+          const q = isle.screenOf(v.id);
+          if (q.x > b.left - 12 && q.x < b.right + 12 && q.y > b.top - 12 && q.y < b.bottom + 12) hit.push(`${el.dataset.testid} over ${v.id}@${q.x | 0},${q.y | 0}`);
+        }
+      }
+      return hit;
+    });
+    check(`${tag} ${moment}: the banner and tip cover no corner of the island`, over.length === 0, over.length ? over.slice(0, 4) : undefined);
+  }
   await page.screenshot({ path: `test-results/hud-safe-${tag}-${moment.replace(/[^a-z0-9]+/gi, "-")}.png` });
+}
+
+// #2014: sideways, a sheet centres on the island's hole (284 px from the left, 12 from the right, plus the side insets), as
+// far as keeps it 12 px short of the right inset, so it stops cutting across the HUD column. Upright, or 440 px tall or less, it stays centred on the screen.
+async function centred(p, moment, sel) {
+  const { page, tag, insets } = p;
+  const m = await page.evaluate((sel) => {
+    const r = document.querySelector(sel).getBoundingClientRect();
+    return { mid: (r.left + r.right) / 2, width: r.width, w: innerWidth, h: innerHeight };
+  }, sel);
+  // Right column: the sheet shifts left by up to 136 px (plus half the inset difference), as far as keeps it 12 px past the left inset.
+  const shift = RIGHT ? Math.min(0, Math.max(-136 + (insets.left - insets.right) / 2, m.width / 2 - m.w / 2 + 12 + insets.left)) : null;
+  const want = m.w > m.h && m.h > 440
+    ? RIGHT ? m.w / 2 + shift : Math.max(m.w / 2, Math.min(m.w / 2 + 136 + (insets.left - insets.right) / 2, m.w - m.width / 2 - 12 - insets.right))
+    : m.w / 2;
+  check(`${tag} ${moment}: the sheet centres on the island's hole as far as the screen allows`, Math.abs(m.mid - want) <= 1, { mid: Math.round(m.mid), want: Math.round(want) });
 }
 
 // A full hand and every fortune held, the column scrolled to its top: the primary action stays reachable (#491).
@@ -302,6 +347,55 @@ async function pinned(p, moment, name, mustScroll) {
   );
 }
 
+// #2017 + #2019: on the iPhone Duo's inner screen (890x626) with the column on the right (data-controls="right"),
+// GapLog or GapChat sits 8 px above the right-side column and matches its edges.
+async function proveGapRight(p, moment, testId) {
+  const { page, tag, insets } = p;
+  await page.evaluate(() => window.__emberisle.getState().setControlsSide("right"));
+  await page.waitForFunction(
+    (id) => {
+      const stack = document.querySelector("[data-hud-stack]")?.getBoundingClientRect();
+      return (
+        document.documentElement.dataset.controls === "right" &&
+        !!document.querySelector(`[data-testid="${id}"]`) &&
+        !!stack &&
+        stack.left > innerWidth / 2
+      );
+    },
+    testId,
+    { timeout: 5000 },
+  ).catch(() => {});
+  const m = await page.evaluate((id) => {
+    const box = (sel) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null;
+    };
+    return {
+      root: document.documentElement.dataset.controls,
+      w: innerWidth,
+      card: box(`[data-testid="${id}"]`),
+      stack: box("[data-hud-stack]"),
+      inputs: document.querySelectorAll("#chat-input").length,
+    };
+  }, testId);
+  const c = m.card;
+  const s = m.stack;
+  const rightEdge = m.w - Math.max(12, insets.right);
+  const placed =
+    m.root === "right" &&
+    !!c &&
+    !!s &&
+    s.left > m.w / 2 &&
+    Math.abs(s.right - rightEdge) <= 1 &&
+    s.top - c.bottom >= 7.5 &&
+    s.top - c.bottom <= 8.5 &&
+    Math.abs(c.left - s.left) < 1 &&
+    Math.abs(c.right - s.right) < 1 &&
+    c.bottom - c.top >= 120;
+  check(`${tag} ${moment}: ${testId} sits 8 px above the right-side column and matches its edges`, placed, m);
+  return m;
+}
+
 // One practice game against the bots, through its real phases.
 async function practice(spec) {
   const p = await phone(spec);
@@ -385,6 +479,39 @@ async function practice(spec) {
   }
   await page.getByRole("button", { name: "End turn" }).waitFor({ timeout: STEP_MS });
   await prove(p, "main");
+  // #2054: a swing banner in the middle of a game must not move the stack or hide the event line (#459), at any sideways size.
+  if (spec.width > spec.height) {
+    const read = () => page.evaluate(() => ({ hand: Math.round(document.querySelector('[data-testid="hand-dock"]').getBoundingClientRect().top), event: [...document.querySelectorAll(".hud-col .tray-event")].every((e) => getComputedStyle(e).display !== "none") }));
+    const before = await read();
+    await page.evaluate(() => window.__emberisle.setState({ banner: "Ember rolled 9!" }));
+    await page.waitForTimeout(150);
+    const during = await read();
+    await page.evaluate(() => window.__emberisle.setState({ banner: null }));
+    check(`${p.tag} main: a swing banner leaves the hand where it is and the event line showing`, during.hand === before.hand && during.event === true, { before, during });
+  }
+  // #2018 (owner card 2026-12-01, A with bots): over a sideways column with room for it (at least 140 px, the iPhone Duo's inner
+  // screen) the log card sits 8 px above the column, as wide as it; a phone's column leaves no such room and shows none.
+  if (spec.width > spec.height) {
+    const tag = p.tag;
+    const roomH = await page.evaluate(() => Math.round(document.querySelector('[data-testid="hud-above"]')?.getBoundingClientRect().height ?? 0));
+    if (roomH >= 140) await page.getByTestId("gap-log").waitFor({ timeout: STEP_MS }).catch(() => {});
+    const room = await page.evaluate(() => {
+      const box = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null; };
+      return { card: box('[data-testid="gap-log"]'), stack: box("[data-hud-stack]") };
+    });
+    const c = room.card;
+    const placed = !c || (c.bottom <= room.stack.top - 7.5 && Math.abs(c.left - room.stack.left) < 1 && Math.abs(c.right - room.stack.right) < 1 && c.bottom - c.top >= 120);
+    check(`${tag} log card over the column only with room for it, 8 px above it and as wide`, (roomH >= 140) === !!c && placed, { roomH, ...room });
+    if (spec.width === 890) check(`${tag} the Duo's inner screen has the room and the log card`, !!c, { roomH });
+    if (spec.width === 890 && !RIGHT) {
+      await proveGapRight(p, "main, right column", "gap-log");
+      await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
+      await until(page, () => {
+        const stack = document.querySelector("[data-hud-stack]")?.getBoundingClientRect();
+        return document.documentElement.dataset.controls === "left" && !!stack && stack.left < innerWidth / 2;
+      });
+    }
+  }
   if (spec.width > spec.height) await pinned(p, "main, full hand", "End turn", true);
 
   // A seat's player menu, the Table menu and the trade panel, each opened by its own control.
@@ -406,6 +533,7 @@ async function practice(spec) {
   await page.getByRole("button", { name: "Trade", exact: true }).click();
   await page.getByTestId("trade-panel").waitFor();
   await prove(p, "trade panel", { island: false });
+  await centred(p, "trade panel", ".trade-composer");
   await page.keyboard.press("Escape");
   await page.getByTestId("trade-panel").waitFor({ state: "detached" });
 
@@ -447,8 +575,80 @@ async function online(spec) {
   await until(page, () => window.__emberisle.getState().state?.phase === "rollOff");
   await page.getByRole("button", { name: /^Open chat/ }).waitFor({ timeout: STEP_MS });
   await prove(p, "online, chat closed");
+  // #2018 (owner card 2026-12-01, B online): with room over the column the table chat sits there while the dock is shut, and
+  // never beside the open dock (one chat input on the page).
+  if (spec.width === 890) await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS }).catch(() => {});
+  const gapShut = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
+  check(`${spec.width}x${spec.height} online, chat closed: the chat over the column only on the Duo's inner screen`, gapShut.chat === (spec.width === 890), gapShut);
+  if (spec.width === 890 && !RIGHT) {
+    const gapRight = await proveGapRight(p, "online, right column", "gap-chat");
+    check(`${spec.width}x${spec.height} online, right column: one chat input`, gapRight.inputs === 1, gapRight);
+    await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
+    await until(page, () => {
+      const stack = document.querySelector("[data-hud-stack]")?.getBoundingClientRect();
+      return document.documentElement.dataset.controls === "left" && !!document.querySelector('[data-testid="gap-chat"]') && !!stack && stack.left < innerWidth / 2;
+    });
+    // #2019 review note: pressing Enter outside inputs with GapChat mounted opens the dock and hands focus to its #chat-input.
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press("Enter");
+    await page.getByTestId("chat-sheet").waitFor({ timeout: STEP_MS });
+    await page.waitForFunction(
+      () => {
+        const sheetInput = document.querySelector('[data-testid="chat-sheet"] #chat-input');
+        return !!sheetInput && document.activeElement === sheetInput;
+      },
+      null,
+      { timeout: 2000 },
+    ).catch(() => {});
+    const handoff = await page.evaluate(() => {
+      const sheetInput = document.querySelector('[data-testid="chat-sheet"] #chat-input');
+      return {
+        sheet: !!document.querySelector('[data-testid="chat-sheet"]'),
+        gapChat: !!document.querySelector('[data-testid="gap-chat"]'),
+        inputs: document.querySelectorAll("#chat-input").length,
+        focused: !!sheetInput && document.activeElement === sheetInput,
+      };
+    });
+    check(`${spec.width}x${spec.height} online, Enter from GapChat: opens dock and focuses dock chat input`, handoff.sheet && !handoff.gapChat && handoff.inputs === 1 && handoff.focused, handoff);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("chat-sheet").waitFor({ state: "detached", timeout: STEP_MS });
+    await page.getByRole("button", { name: /^Open chat/ }).waitFor({ timeout: STEP_MS });
+    // #2051: lines shown in the card over the column are read; counting starts when the card goes away.
+    const badge = () =>
+      page.evaluate(() => ({
+        count: document.querySelector('[data-testid="chat-unread"]')?.textContent ?? null,
+        label: document.querySelector('button[aria-label^="Open chat"]')?.getAttribute("aria-label") ?? null,
+        gap: !!document.querySelector('[data-testid="gap-chat"]'),
+      }));
+    const say = async (n, tag) => {
+      const before = await page.evaluate(() => window.__emberisle.getState().chat.length);
+      for (let i = 0; i < n; i++) await guests[0].evaluate((t) => window.__emberisle.getState().sendChat(t), `${tag} ${i}`);
+      await until(page, ([b, k]) => window.__emberisle.getState().chat.length >= b + k, [before, n]);
+    };
+    await say(2, "under the card");
+    const shown = await badge();
+    check(`${spec.width}x${spec.height} online, GapChat showing: 2 lines are read (no badge, label "Open chat")`, shown.gap && shown.count === null && shown.label === "Open chat", shown);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await until(page, () => !document.querySelector('[data-testid="gap-chat"]'));
+    await say(1, "card gone");
+    const away = await badge();
+    check("844x390 after GapChat unmounts: counting starts again from 0 (badge 1)", !away.gap && away.count === "1", away);
+    await page.setViewportSize({ width: spec.width, height: spec.height });
+    await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS });
+    const back = await badge();
+    check(`${spec.width}x${spec.height} GapChat mounts again: the badge clears`, back.count === null && back.label === "Open chat", back);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await until(page, () => !document.querySelector('[data-testid="gap-chat"]'));
+    await say(2, "no card");
+    const none = await badge();
+    check("844x390 with no GapChat: 2 lines show a badge of 2", none.count === "2", none);
+    await page.setViewportSize({ width: spec.width, height: spec.height });
+    await page.getByTestId("gap-chat").waitFor({ timeout: STEP_MS });
+  }
   await page.getByRole("button", { name: /^Open chat/ }).click();
   await page.getByTestId("chat-sheet").waitFor();
+  const gapOpen = await page.evaluate(() => ({ chat: !!document.querySelector('[data-testid="gap-chat"]'), inputs: document.querySelectorAll("#chat-input").length }));
+  check(`${spec.width}x${spec.height} online, chat open: no chat over the column, one chat input`, !gapOpen.chat && gapOpen.inputs === 1, gapOpen);
   await prove(p, "online, chat open", { island: false });
   for (const g of guests) await g.close();
   await p.ctx.close();
@@ -456,7 +656,7 @@ async function online(spec) {
 
 let code = 0;
 try {
-  for (const spec of PHONES) {
+  for (const spec of SPECS) {
     await practice(spec);
     await online(spec);
   }

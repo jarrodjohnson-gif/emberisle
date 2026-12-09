@@ -32,6 +32,16 @@ const FIT = [
   { tag: "430x932", width: 430, height: 932 },
   { tag: "820x1180", width: 820, height: 1180 },
   { tag: "844x390", width: 844, height: 390 },
+  // #2097: Duo, iPhone 16/17 and SE. Insets are the matching rows in hud-safe-area-prove.mjs.
+  // That file has no 874x402 row (iPhone 16 Pro / 17 Pro sideways). It is the same 62 px island as 956x440.
+  { tag: "667x375", width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "852x393", width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+  { tag: "874x402", width: 874, height: 402, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+  { tag: "956x440", width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+  { tag: "890x626", width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
 ];
 
 function check(ok, label, detail) {
@@ -51,6 +61,7 @@ try {
   for (const v of FIT) {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.on("pageerror", (e) => errors.push(`${v.tag} fit: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
     await page.waitForFunction(() => window.__emberisle);
@@ -215,7 +226,9 @@ try {
     const hasVibrate = await page.evaluate(() => typeof navigator.vibrate === "function");
     const hasHaptics = hasVibrate && await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
     const allRows = await menu.getByRole("button").allTextContents();
-    const rows = allRows.filter(text => text.trim() !== "Haptics on");
+    // Owner 2026-12-01 (#2016): a sideways phone's menu also has the Side row (Left, Right), checked on its own below.
+    const sideways = !!v.touch && v.width > v.height;
+    const rows = allRows.filter(text => text.trim() !== "Haptics on").filter((text, i, all) => !(sideways && all[i - 1]?.trim() === "Classic" && text.trim() === "Left") && !(sideways && all[i - 2]?.trim() === "Classic" && text.trim() === "Right"));
     const expected = [
       "How to play",
       "Costs",
@@ -228,11 +241,13 @@ try {
       "Overhead",
       "Jelly",
       "Classic",
+      ...(sideways ? ["Left", "Right"] : []),
       "Report a bug",
       "Leave table",
     ];
     assert.deepEqual(rows.map((t) => t.trim()), ["How to play", "Costs", "Game log", "Sound100%›", "Crystal", "Simple", "Diorama", "Overhead", "Jelly", "Classic", "Report a bug", "Leave table"], `${v.tag}: menu rows`);
     assert.deepEqual(allRows.map((t) => t.trim()), expected, `${v.tag}: complete menu including haptics`);
+    assert.equal(await menu.getByTestId("side-toggle").count(), sideways ? 1 : 0, `${v.tag}: the Side row (Left, Right) only on a sideways phone`);
     assert.match(await menu.textContent(), /Turn 1/, `${v.tag}: the turn number moved into the menu`);
     assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), "How to play", `${v.tag}: focus moves to the first row`);
     assert.equal(await trigger.getAttribute("aria-expanded"), "true", `${v.tag}: aria-expanded while open`);

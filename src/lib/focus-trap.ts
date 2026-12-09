@@ -10,7 +10,7 @@ function focusableIn(root: HTMLElement | null): HTMLElement[] {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key !== "Tab") return;
+  if (e.key != "Tab") return;
   e.preventDefault();
   const items = focusableIn(stack.at(-1)!.current);
   const i = items.indexOf(document.activeElement as HTMLElement);
@@ -21,14 +21,15 @@ function onKey(e: KeyboardEvent) {
 // goes back on close; whatever was focused on open otherwise (Safari does not focus a clicked button, #302).
 export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true, initial?: string, opener?: HTMLElement | null) {
   useEffect(() => {
-    if (!active) return;
-    if (stack.push(ref) === 1) addEventListener("keydown", onKey, true);
-    const back = opener ?? (document.activeElement as HTMLElement | null);
-    ((initial && ref.current?.querySelector<HTMLElement>(initial)) || focusableIn(ref.current)[0])?.focus();
-    return () => {
-      stack.splice(stack.indexOf(ref), 1);
-      if (!stack.length) removeEventListener("keydown", onKey, true);
-      if (back?.isConnected) back.focus();
-    };
+    if (active) {
+      if (stack.push(ref) == 1) addEventListener("keydown", onKey, true);
+      const back = opener ?? (document.activeElement as HTMLElement | null);
+      ((initial && ref.current?.querySelector<HTMLElement>(initial)) || focusableIn(ref.current)[0])?.focus();
+      return () => {
+        stack.splice(stack.indexOf(ref), 1);
+        if (!stack.length) removeEventListener("keydown", onKey, true);
+        if (back?.isConnected) back.focus();
+      };
+    }
   }, [ref, active, initial, opener]);
 }

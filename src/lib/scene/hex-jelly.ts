@@ -2738,7 +2738,7 @@ function farmTint(L: Layout) {
   const STUB = new THREE.Color("#ead07a");
   const SOIL = new THREE.Color("#8d5a34");
   const GROOVE = new THREE.Color("#6a4126");
-  return (x: number, z: number, y: number, c: THREE.Color) => {
+  return (x: number, z: number, _y: number, c: THREE.Color) => {
     const f = fieldAt(L, x, z);
     if (f.keep < 0.02) return;
     if (f.strip < 0) return;
@@ -3765,10 +3765,10 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
 }
 
 // Clay's ground paint: the mesa's terraces banded cream, apricot and rust like a canyon wall; the pit's walls darker and wet.
-function clayTint(L: Layout) {
+function clayTint(_L: Layout) {
   const BANDS = ["#e89a63", "#f3d4a8", "#c9603a", "#eaa877", "#f6dcb4"].map((c) => new THREE.Color(c));
   const WET = new THREE.Color("#a5482a");
-  return (x: number, z: number, y: number, c: THREE.Color) => {
+  return (_x: number, _z: number, y: number, c: THREE.Color) => {
     // The quarry's walls show the layers it cut through, banded by depth; its floor is darker and damp.
     if (y < -0.012) {
       const k = Math.floor(-y / MESA_STEP * 1.6);
@@ -4404,7 +4404,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
         cm,
       );
     const landed: Pt[] = [];
-    const skels = tries.filter((q) => q.fallAt >= 0).map((q, k) => {
+    const skels = tries.filter((q) => q.fallAt >= 0).map((_q, k) => {
       const o = bones();
       o.scale.setScalar(SIZE.person * 1.6);
       o.userData.ref = "skeleton";
@@ -5253,7 +5253,7 @@ function wasteTint(L: Layout) {
   const ASH = new THREE.Color("#a8a29a");
   const SCORCH = new THREE.Color("#7a6e60");
   const DARK = new THREE.Color("#b0a080");
-  return (x: number, z: number, y: number, c: THREE.Color) => {
+  return (x: number, z: number, _y: number, c: THREE.Color) => {
     const n = noise(x * 3.5, z * 3.5, L.seed + 35);
     if (n > 0.2) c.lerp(ASH, smooth(0.2, 0.5, n) * 0.6);
     else if (n < -0.35) c.lerp(SCORCH, smooth(-0.35, -0.6, n) * 0.5);

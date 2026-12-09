@@ -756,8 +756,7 @@ try {
   const mute = a.page.getByTestId(`chat-mute-seat-${mutedSeat}`);
   await mute.click();
   check(await mute.getAttribute("aria-pressed") === "true", "mute: Pine is muted in this chat dock");
-  check((await mute.getAttribute("aria-label")) === "Mute player Pine" && (await mute.textContent()) === "Mute Pine", "mute: the accessible name stays Mute player Pine and the label stays Mute Pine");
-  // The name stays fixed, so the pressed row must look different from an unmuted one: ink semibold text and a crossed speaker.
+  // The pressed row must look different from an unmuted one: ink semibold text and a crossed speaker.
   const unmutedSeat = await store(b, () => window.__emberisle.getState().seatId);
   const rowLook = (seat) => a.page.getByTestId(`chat-mute-seat-${seat}`).evaluate((el) => { const s = getComputedStyle(el); return `${s.backgroundColor} ${s.color} ${s.fontWeight}, ${el.querySelectorAll("svg").length} icon`; });
   await a.page.mouse.move(0, 0);
@@ -768,7 +767,7 @@ try {
   await c.page.evaluate((text) => window.__emberisle.getState().sendChat(text), mutedLine);
   await a.page.waitForFunction((text) => window.__emberisle.getState().chat.some((line) => line.text === text), mutedLine);
   check((await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).count()) === 0, "mute: Pine's chat line is hidden only in Ember's view");
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
   await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).waitFor();
   check(true, "mute: unmuting Pine restores the earlier chat line");
 
@@ -780,7 +779,7 @@ try {
   const mutedFloat = a.page.locator(`[data-testid="rail-${mutedPlayer}"] [data-testid="reaction"][data-emote="🔥"]`);
   const mutedReactLine = a.page.getByTestId("chat-log").locator('[data-testid="react-line"][data-emote="🔥"]').filter({ hasText: "Pine" });
   check((await mutedFloat.count()) === 0 && (await mutedReactLine.count()) === 0, "mute: Pine's reaction bubble and its log line are hidden only in Ember's view");
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
   await mutedFloat.waitFor({ timeout: 1500 });
   await mutedReactLine.first().waitFor({ timeout: 1500 });
   check(true, "mute: unmuting Pine restores the active reaction and its log line");
@@ -798,7 +797,7 @@ try {
   await a.page.getByRole("button", { name: "Open chat, 1 unread", exact: true }).click();
   await a.page.getByTestId("chat-unread").waitFor({ state: "detached" });
   await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
 
   // Storage can be unavailable in a private or quota-limited context. The preference still applies in this tab.
   await a.page.evaluate(() => {
@@ -813,7 +812,7 @@ try {
   check(await a.page.getByTestId(`chat-mute-seat-${mutedSeat}`).getAttribute("aria-pressed") === "true", "mute: blocked storage still mutes in the current tab");
   check((await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).count()) === 0, "mute: blocked storage still hides Pine's chat line");
   await a.page.evaluate(() => window.__restoreStorageSetItem());
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
   await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).waitFor();
   check(true, "mute: blocked-storage preference can be cleared in the current tab");
   await a.page.getByRole("button", { name: "Close chat" }).click();
@@ -1202,6 +1201,50 @@ try {
     shortLandscape.minimize.top >= shortLandscape.header.top && shortLandscape.minimize.bottom <= shortLandscape.header.bottom &&
     shortLandscape.minimize.left >= shortLandscape.mute.right && shortLandscape.minimize.left - shortLandscape.mute.right <= 8;
   check(actionsInHeader, "phone 667x375: Mute sits beside Minimize in the header");
+  // #2023: with three other seats, every Mute players row (and Sound) is 44 px tall and inside the viewport, above the bottom safe
+  // inset, at the phone sizes, and the list never starts above y 0. The list opens on the side of the toggle with room, and scrolls
+  // inside itself if short: then a row is cut part way (the cue), each focused row's whole ring is inside the list's visible box,
+  // and the list has a shadow edge over the white sheet.
+  const muteCdp = await phone.page.context().newCDPSession(phone.page);
+  for (const [w, h, inset] of [[844, 390, 0], [844, 390, 21], [667, 375, 21], [390, 844, 34], [440, 956, 34], [956, 440, 21]]) {
+    const tag = `${w}x${h}${inset ? ` inset ${inset}` : ""}`;
+    await phone.page.setViewportSize({ width: w, height: h });
+    await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: inset ? 47 : 0, bottom: inset, left: inset ? 47 : 0 } });
+    const toggle = phone.page.getByTestId("chat-mute-toggle");
+    await toggle.tap();
+    const rows = await phone.page.evaluate(() => {
+      const list = document.querySelector('[data-testid="chat-mute-panel"]');
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      const buttons = [...list.querySelectorAll("button")];
+      const panel = box(list);
+      const scrolls = list.scrollHeight > list.clientHeight;
+      const first = buttons.map((b) => ({ id: b.dataset.testid, ...box(b) }));
+      // A cut row must show at least 12 px and hide at least 12 px past the list's 8 px padding, so a 6 px overflow does not pass.
+      const cut = scrolls && first.some((r) => r.bottom - (panel.bottom - 8) >= 12 && panel.bottom - 8 - r.top >= 12);
+      // Focus each row, as the keyboard does: the browser scrolls it into view, and its 2 px ring and 2 px offset need 4 px around it.
+      const reached = buttons.map((b) => {
+        b.focus();
+        const r = box(b);
+        const v = box(list);
+        return { id: b.dataset.testid, ...r, ringInList: r.top - 4 >= v.top - 0.5 && r.bottom + 4 <= v.bottom + 0.5 };
+      });
+      list.scrollTop = 0;
+      return { vw: innerWidth, vh: innerHeight, panel, scrolls, cut, shadow: getComputedStyle(list).boxShadow, rows: first, reached };
+    });
+    const limit = rows.vh - inset;
+    const inView = (r) => r.top >= -0.5 && r.bottom <= limit + 0.5 && r.left >= -0.5 && r.right <= rows.vw + 0.5;
+    check(rows.rows.length >= 4, `mute list ${tag}: three other seats and Sound are listed (${rows.rows.length} rows)`);
+    check(rows.rows.every((r) => Math.abs(r.bottom - r.top - 44) <= 0.5), `mute list ${tag}: every row is 44 px tall`);
+    check(inView(rows.panel), `mute list ${tag}: the list is inside the viewport and above the bottom inset (y ${rows.panel.top.toFixed(0)}-${rows.panel.bottom.toFixed(0)} of ${rows.vh})`);
+    check((rows.scrolls ? rows.reached : rows.rows).every(inView), `mute list ${tag}: every mute row is inside the viewport above the bottom inset${rows.scrolls ? " once scrolled into view" : ""} (${rows.rows.map((r) => `${r.top.toFixed(0)}-${r.bottom.toFixed(0)}`).join(", ")}; scrolls: ${rows.scrolls})`);
+    check(rows.reached.every((r) => r.ringInList), `mute list ${tag}: each focused row's whole focus ring is inside the list's visible box`);
+    if (rows.scrolls) check(rows.cut, `mute list ${tag}: the list scrolls and a cut row shows there is more`);
+    check(rows.shadow !== "none", `mute list ${tag}: the list has a shadow edge`);
+    await toggle.tap();
+    await phone.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  }
+  await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+  await phone.page.setViewportSize({ width: 667, height: 375 });
   check(
     shortLandscape.inputBottom <= shortLandscape.sheetBottom - shortLandscape.paddingBottom + 1 && shortLandscape.inputBottom <= shortLandscape.height - shortLandscape.paddingBottom + 1,
     `phone 667x375: chat input clears the bottom safe padding (${shortLandscape.paddingBottom}px)`,

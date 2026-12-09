@@ -151,7 +151,7 @@ export function SoundSheet({ onBack, onClose }: { onBack: () => void; onClose: (
                 const isMuted = mutedSeats.has(seat.id);
                 return (
                   <div key={seat.id} className="ss-seat">
-                    <button type="button" className="ss-mute" data-testid={`sound-seat-${seat.id}`} aria-pressed={isMuted} aria-label={`Mute player ${seat.name}`} onClick={() => toggle(seat.id)}>
+                    <button type="button" className="ss-mute" data-testid={`sound-seat-${seat.id}`} aria-pressed={isMuted} aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`} onClick={() => toggle(seat.id)}>
                       <Speaker off={isMuted} />
                     </button>
                     <SeatDot color={seat.color} className="size-3" />

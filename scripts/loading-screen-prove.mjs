@@ -298,7 +298,11 @@ try {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     const t0 = Date.now();
     await page.getByTestId("title-card").waitFor();
-    await page.getByTestId("loading-card").waitFor({ state: "detached", timeout: 2000 });
+    // #2118: onDone takes the card down 400 ms after Start. The check below still requires that
+    // within a second of Start on the page clock. A 6x CPU throttle on a slow runner kept the
+    // node mounted through a 2 s wall-clock poll (CI 48266645374, two polls, both still visible).
+    // Poll the detach for 10 s, the same slow-runner ceiling as a late frame. Never leaving still times out.
+    await page.getByTestId("loading-card").waitFor({ state: "detached", timeout: 10_000 });
     const ms = await page.evaluate(() => Math.round(window.__trace.gone - window.__trace.start));
     const gap = await page.evaluate(() => Math.round(window.__trace.start - window.__trace.at100));
     check(ms < 1000, `reduced motion, CPU 6x, Start tapped ${gap} ms after 100% (run ${run} of 3): the title is up and the loading card gone within a second`, { ms });

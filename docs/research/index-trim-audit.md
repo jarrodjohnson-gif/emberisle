@@ -1,40 +1,56 @@
 # Index chunk trim audit (#1946)
 
 - gate worked: research
-- date: 2026-11-28
-- agent: claude-sonnet-b
-- base: main at `837b61f5`
+- date: 2026-11-30
+- agent: Grok 4.7
+- base: main at `cc3b588f`
 
-`index` is 128,234 B gzip in my base build of main (`node scripts/size-prove.mjs` prints `index: 128.23 kB`, ceiling 128,250 B).
-Each build differs by about 10 B (the build time and commit sha are strings in the bundle). The reviewer saw cut 4 at -82 to -88 B, so read every `index` figure as plus or minus 10 B. Cut 5 (-25 B) is within that noise. All numbers below come from one session: one base build at `837b61f5`, each cut built in a tree at that same commit.
-This note lists what is in `index` and five cuts, each measured on a scratch tree. No code changes in this PR.
+## Note, after #1989
 
-## Read this first
+The ceiling on main is now 129,000 B, from #1989 (`f5877807`, on main at `84562cad` or later). `scripts/size-prove.mjs` has `{ name: "index", gzipBytes: 129000 }`. The measured index on the old main (about 128,830 B, this note's build of `cc3b588f`) is under that new ceiling. The "30 B over 128,800" line below is historical. It was the miss against the ceiling this audit was written under.
 
-- Cuts 1 to 3 move code into a chunk that already exists. `index` shrinks, and the receiving chunk grows by about the same.
-  The total a player downloads grows by 99 to 187 B per cut. Cuts 4 and 5 move sound-table lines into `sound-extra`: cut 4 is a net drop of 13 B, cut 5 a net rise of 10 B.
-- Cuts 1 to 3 make their receiving chunk fail `size-prove` growth (allowance 200 B). Cut 3 also fails the `sheets` ceiling. The owner must raise those, as `docs/DECISIONS.md` and the header of `scripts/size-prove.mjs` say. I raised nothing.
-- All five together take `index` from 128,234 B to 124,456 B (-3,778 B). Real output is below.
-- The first-frame rule: a lazy move counts only if the loading screen and title do not need the module, and the module is in memory before the player can need it. How each receiving chunk is fetched:
-  - `online`: fetched on a pointer or focus of Host, Join or Watch, a join link, or a saved seat's rejoin (`src/components/game/EmberisleApp.tsx:248`, `:328`, `src/main.tsx:17`). It holds the lobby, so it is in memory before any online table renders. It is not an idle prefetch.
-  - `sheets`: prefetched on idle by the title (`src/components/game/EmberisleApp.tsx:256`) and by the table (`src/components/game/Hud.tsx:186`).
-  - `moments`: never prefetched. It is requested when the table first renders a component from it (`src/components/game/chunks.ts:77`). Only cut 2 uses it, and it needs nothing until a roll.
+None of the five scratch cuts were landed. Do not land one. Do not change any ceiling, size fixture, or source file.
 
-## Table 1: the 10 largest modules in `index`
+The sheets chunk on PR #2001 is a separate 2-byte miss (7,802 vs 7,800). Pointer only. This note does not edit `TradePanel` or that branch.
 
-Method:
+`index` was 128,830 B gzip on this build of main (`node scripts/size-prove.mjs` printed `FAIL index: 128.83 kB gzip, ceiling 128.80 kB (0.03 kB over)`). The ceiling in `scripts/size-prove.mjs` was then 128,800 B (the constant sat at line 51). The issue text (128.23 kB, 20 B under a 128,250 B ceiling) is from 2026-11-28 and is stale. The copy of this note that merged in #1957 was measured at `837b61f5` (index 128,234 B). The numbers below replace that copy. No code change is in this PR. This PR does not move a ceiling.
 
-1. Build with a source map: `npx vite build --sourcemap --outDir /home/user/dist-map`.
-2. Decode `dist-map/assets/index-*.js.map`. Give every byte of the generated file to the source of the nearest mapping segment at or before it.
-3. Concatenate each source's bytes, gzip that text alone at level 9, and sort by gzip bytes.
+Two builds of the same commit differ by a few bytes because `__BUILD_TIME__` is a string in the bundle. PR #1988 measured this same commit at 128,827 B, 3 B under this build. Read every delta against the base build named below, not against 128,827.
 
-The script is 14 lines, using `@jridgewell/sourcemap-codec` from `node_modules`:
+## Already open or closed
+
+These two PRs are about the same overrun. This note does not recommend either of them again as a new cut.
+
+**#1988 (closed, not merged).** "Trim index under its ceiling: soundboard clips load from sound-extra." It is the old note's cut 4 plus `board_plop` and `board_pluck` from its cut 5. Ten names move from `FILES` in `src/lib/sound.ts` (the seven `sb_*` clips at `:45` to `:51`, plus `board_plop` and `board_pluck` at `:55` and `:56`) into `EXTRA_FILES` in `src/lib/sound-extra.ts:1`. `end_music` (`:52`) and `board_bong` (`:53`) stay in `index` because proofs time them. That PR measured, on main `cc3b588f`:
+
+```
+ok   index growth: base 128827 B, PR 128746 B, -81 B, allowance 400 B
+ok   sound-extra growth: base 225 B, PR 315 B, +90 B, allowance 200 B
+```
+
+It was closed on 2026-11-30. Jarrod chose to raise the ceiling instead (#1989). The move is also not behaviour-neutral: CI `foreground-clip-prove` failed twice because the first soundboard clip of a page waits for the `sound-extra` import, and on the runner that wait is longer than 200 ms, so the outcome sting (`game_lose`) arrives before `sb_airhorn`. It passed locally only because the import was faster. The same PR tried `board_plop` and `board_pluck` alone (128,810 B, still over) and folding the robbery try/catch into `tap` (128,820 B, worse). Fetching `sound-extra` on the first gesture reached 128,779 B, 21 B under, and the race was not shown to be gone on CI. Do not open that clip move again as if it were new.
+
+**#1989 (merged, `f5877807`).** "Raise the index size ceiling to 129,000 B." It changes `scripts/size-prove.mjs`, `scripts/size-delta-prove.mjs`, and `scripts/fixtures/size/over-ceiling.json`. The fixture's `index` goes from 128,850 B to 129,050 B so the case stays 50 B over the ceiling. No product code is trimmed. `loosen` fails because that one expected line moved; the case is no looser. It has merged. This build's 128,830 B sits 170 B under 129,000 B. The cuts below were measured against the old 128,800 B ceiling. None of them were landed. See the note at the top.
+
+## How the modules were measured
+
+Production size (the bytes in the tables of cuts) is `node scripts/size-prove.mjs`. It gzips each `dist/assets/*.js` with `zlib.gzipSync` (default level) and sums files that share a chunk name. Vite's own "gzip" column is a different compressor and is not used here.
+
+The ranking build is a second build of the same commit, with a sourcemap, because the production build has no map:
+
+```
+npx vite build --sourcemap --outDir /tmp/index-trim-1946-base/dist
+```
+
+That dist was then replaced by the production build used as `--base`. The file was `index-DXw_cOXP.js`, 128,859 B gzip including the `sourceMappingURL` comment, so it is not the budget number. Every generated byte is given to the source of the nearest mapping segment at or before it. Each source's text is gzipped alone with the same `gzipSync` as `size-prove`, then sorted. The script, with `dir` pointed at that sourcemap `dist/assets`:
 
 ```js
 import fs from "node:fs"; import zlib from "node:zlib";
 import { decode } from "@jridgewell/sourcemap-codec";
-const dir = "dist-map/assets/"; const f = fs.readdirSync(dir).find((x) => /^index-.*\.js$/.test(x));
-const code = fs.readFileSync(dir + f, "utf8"); const map = JSON.parse(fs.readFileSync(dir + f + ".map", "utf8"));
+const dir = "/tmp/index-trim-1946-base/dist/assets/";
+const f = fs.readdirSync(dir).find((x) => /^index-.*\.js$/.test(x) && !x.endsWith(".map"));
+const code = fs.readFileSync(dir + f, "utf8");
+const map = JSON.parse(fs.readFileSync(dir + f + ".map", "utf8"));
 const dec = decode(map.mappings); const buckets = new Map();
 const add = (s, t) => buckets.set(s, (buckets.get(s) || "") + t);
 code.split("\n").forEach((ln, i) => {
@@ -42,176 +58,124 @@ code.split("\n").forEach((ln, i) => {
   for (const s of segs) { if (s[0] > pos) { add(cur, ln.slice(pos, s[0])); pos = s[0]; } cur = s.length > 1 ? map.sources[s[1]] : "(unmapped)"; }
   add(cur, ln.slice(pos) + "\n");
 });
-const rows = [...buckets].map(([s, t]) => [s, Buffer.byteLength(t), zlib.gzipSync(t, { level: 9 }).length]).sort((a, b) => b[2] - a[2]);
+const rows = [...buckets].map(([s, t]) => [s, Buffer.byteLength(t), zlib.gzipSync(t).length]).sort((a, b) => b[2] - a[2]);
 for (const r of rows.slice(0, 10)) console.log(r[2], r[1], r[0]);
 ```
 
-The per-module sum is 144,182 B, above the real 128,269 B (the sourcemap build). Each slice loses the shared gzip dictionary.
-Read the column as a ranking and a rough size, not as bytes you save by deleting the module.
+The 95 modules sum to 145,155 B gzipped alone, above the real chunk (128,859 B on that sourcemap build, 128,830 B on the production build). Each slice loses the shared dictionary. The column is a ranking and a rough size, not the bytes you save by deleting the module.
+
+The base for every cut is one production build of `cc3b588f` with no sourcemap, kept at `/tmp/index-trim-1946-base` (`dist/assets` only; `size-prove` reads `<dir>/dist/assets`). Exact bytes from that build: `index` 128,830, `online` 7,171, `sheets` 7,717, `moments` 4,484, `sound-extra` 225, `expanded` 2,952.
+
+Each cut is its own local scratch branch, built with `npx vite build`, then:
+
+```
+node scripts/size-prove.mjs --base /tmp/index-trim-1946-base
+```
+
+Those branches were not pushed. Nothing in them is in this PR.
+
+## Table 1: the 10 largest modules in `index`
 
 | # | Module | gzip B (alone) | raw B | Note |
-|---|---|---|---|---|
-| 1 | `node_modules/react-dom/cjs/react-dom-client.production.js` | 62,706 | 203,286 | Fixed floor. |
-| 2 | `src/lib/game/store.ts` | 8,731 | 25,670 | Rules glue, online client, offers. |
-| 3 | `node_modules/tailwind-merge/dist/bundle-mjs.mjs` | 8,524 | 27,506 | Behind `cn` (`src/lib/utils.ts:2`, `:5`). See "Measured, not counted". |
-| 4 | `src/lib/game/rules.ts` | 6,514 | 19,975 | Game rules. |
-| 5 | `src/components/game/Hud.tsx` | 5,493 | 15,538 | The table. |
-| 6 | `src/components/game/EmberisleApp.tsx` | 3,819 | 11,303 | Title and screens. |
-| 7 | `node_modules/react/cjs/react.production.js` | 2,941 | 7,816 | Fixed floor. |
-| 8 | `src/lib/sound.ts` | 2,635 | 6,016 | Clips table, queue, music. |
-| 9 | `src/components/game/Hand.tsx` | 2,594 | 6,332 | The hand dock. |
-| 10 | `src/components/game/TableMenu.tsx` | 2,560 | 7,246 | The "..." menu and its rows. |
+|---|---|---:|---:|---|
+| 1 | `node_modules/react-dom/cjs/react-dom-client.production.js` | 62,833 | 203,249 | Fixed floor. |
+| 2 | `src/lib/game/store.ts` | 8,857 | 25,898 | Rules glue, online client, offers, bots. |
+| 3 | `node_modules/tailwind-merge/dist/bundle-mjs.mjs` | 8,532 | 27,510 | Behind `cn` (`src/lib/utils.ts:2`, `:5`). Cut 4. |
+| 4 | `src/lib/game/rules.ts` | 6,679 | 20,309 | Game rules. |
+| 5 | `src/components/game/Hud.tsx` | 5,525 | 15,633 | The table. |
+| 6 | `src/components/game/EmberisleApp.tsx` | 3,829 | 11,293 | Title and screens. |
+| 7 | `node_modules/react/cjs/react.production.js` | 2,940 | 7,820 | Fixed floor. |
+| 8 | `src/components/game/TableMenu.tsx` | 2,682 | 7,204 | The "…" menu. Cut 3 moves its rows. |
+| 9 | `src/lib/sound.ts` | 2,681 | 6,112 | Clips, queue, music. The #1988 trim lives here and is not repeated below. |
+| 10 | `src/components/game/Hand.tsx` | 2,596 | 6,333 | The hand dock. On the first frame of a table. |
 
+Next, not in the ten: `SeatRail.tsx` 2,384, `ai.ts` 2,104 (cut 5), `board.ts` 1,897, `PlaceList.tsx` 1,772, `Dice.tsx` 1,696 (cut 2 takes `RollMoment` out of this file), `TurnCountdown.tsx` 1,328 (cut 1).
+
+## Lazy-load rule
+
+A lazy move counts only if the first frame does not need the module. The first frame is the loading screen and the title, and anything a table paints on its first commit. A chunk that is already in memory before that commit is fine. Cuts 1, 2, 3, and 5 pass. Cut 4 is not a lazy move. It deletes `tailwind-merge` from the bundle.
+
+How the receiving chunks are fetched today (`src/components/game/chunks.ts:1`):
+
+- `online`: a pointer or focus of Host, Join, or Watch (`src/components/game/EmberisleApp.tsx:328`, `:362`), a join or watch link (`:248`), or a saved seat's rejoin (`src/main.tsx:17`). The lobby renders from it, so it is in memory before an online table that came through the lobby (`src/components/game/chunks.ts:3`). It is not an idle prefetch. A watcher or a rejoin can still be loading it (`src/components/game/Hud.tsx:420`).
+- `sheets`: prefetched on idle by the title (`src/components/game/EmberisleApp.tsx:256`) and by the table (`src/components/game/Hud.tsx:186`).
+- `moments`: not prefetched. The table asks for it when it first renders a component from it (`src/components/game/chunks.ts:6`).
+- `ai` (cut 5 only): a new chunk. The scratch tree starts it on idle from the title, and again on the first bot tick or offer. The title's first frame does not run bots (`src/components/game/EmberisleApp.tsx:70` waits 700 ms after the play screen).
 
 ## Table 2: five cuts, each measured alone against main
 
-For every row, build a tree with only that cut and measure it against the base build:
+Sum of the five alone: 914 + 688 + 2,176 + 8,849 + 1,541 = 14,168 B. They touch different modules. All five on one scratch branch (`scratch/1946-all-five`, local only):
 
 ```
-npx vite build
-node scripts/size-prove.mjs --base /home/user/base-dir   # base-dir/dist is main's build at 837b61f5
+ok   index growth: base 128830 B, PR 114802 B, -14028 B, allowance 400 B
+FAIL online growth: base 7171 B, PR 8138 B, +967 B, allowance 200 B
+FAIL sheets growth: base 7717 B, PR 10165 B, +2448 B, allowance 200 B
+FAIL moments growth: base 4484 B, PR 5305 B, +821 B, allowance 200 B
+ok   expanded growth: base 2952 B, PR 3000 B, +48 B, allowance 200 B
+FAIL chunk with no ceiling: ai. Add it to CEILINGS.
 ```
 
-The `index` line is real output. The last column is the real line for the other chunk that grew.
+The combined index save is 140 B under the sum of the five. Gzip overlap, not a missing cut. 14,028 B is the number that clears the 300 B bar.
 
-| # | Cut | `size-prove` output line (`index`) | Other chunk |
+Net download of that combined tree, counting the new `ai` chunk at 2,365 B: −14,028 + 967 + 2,448 + 821 + 48 + 2,365 = −7,379 B. Almost all of that is cut 4. Cuts 1, 2, 3, and 5 buy `index` room and make the total download larger. `sound-extra` does not move.
+
+| # | Cut | `size-prove` line (`index`) | Other chunk |
 |---|---|---|---|
-| 1 | `TurnCountdown` into the `online` chunk | `ok   index growth: base 128234 B, PR 127343 B, -891 B, allowance 400 B` | `FAIL online growth: base 7082 B, PR 8072 B, +990 B, allowance 200 B` |
-| 2 | `RollMoment` into the `moments` chunk | `ok   index growth: base 128234 B, PR 127542 B, -692 B, allowance 400 B` | `FAIL moments growth: base 4498 B, PR 5300 B, +802 B, allowance 200 B` |
-| 3 | Table menu rows into the `sheets` chunk | `ok   index growth: base 128234 B, PR 126123 B, -2111 B, allowance 400 B` | `FAIL sheets growth: base 7715 B, PR 10013 B, +2298 B, allowance 200 B`; also `FAIL sheets: 10.01 kB gzip, ceiling 7.80 kB` |
-| 4 | Seven soundboard clips from `FILES` to `EXTRA_FILES` | `ok   index growth: base 128234 B, PR 128159 B, -75 B, allowance 400 B` | `ok   sound-extra growth: base 225 B, PR 287 B, +62 B, allowance 200 B` |
-| 5 | `end_music`, `board_plop`, `board_pluck` from `FILES` to `EXTRA_FILES` | `ok   index growth: base 128234 B, PR 128209 B, -25 B, allowance 400 B` | `ok   sound-extra growth: base 225 B, PR 260 B, +35 B, allowance 200 B` |
-
-Sum of the five alone: 891 + 692 + 2,111 + 75 + 25 = 3,794 B, far above the 300 B target. The cuts overlap in `index`, so I measured all five together:
-
-```
-ok   index growth: base 128234 B, PR 124456 B, -3778 B, allowance 400 B
-FAIL online growth: base 7082 B, PR 8048 B, +966 B, allowance 200 B
-ok   sound-extra growth: base 225 B, PR 323 B, +98 B, allowance 200 B
-FAIL sheets growth: base 7715 B, PR 10011 B, +2296 B, allowance 200 B
-FAIL moments growth: base 4498 B, PR 5299 B, +801 B, allowance 200 B
-```
-
-Net download across `index`, `online`, `sheets`, `moments` and `sound-extra` for the combined tree: -3,778 + 966 + 98 + 2,296 + 801 = +383 B. Cuts 1 to 3 buy `index` room, not a smaller download.
-`tsc --noEmit` passed on each tree. I did not run the browser proofs on cuts 1 to 3. For cut 4, `scripts/foreground-clip-prove.mjs` passed (it plays `sb_airhorn` and `end_music`), run with `CHROMIUM_PATH=/usr/bin/google-chrome`. `scripts/sounds-prove.mjs` and `scripts/audio-recovery-prove.mjs` fail on unchanged main in my sandbox, so they prove nothing here.
+| 1 | `TurnCountdown` into `online` | `ok   index growth: base 128830 B, PR 127916 B, -914 B, allowance 400 B` | `FAIL online growth: base 7171 B, PR 8155 B, +984 B, allowance 200 B`. Ceiling holds: `ok   online: 8.15 kB gzip, ceiling 9.00 kB` |
+| 2 | `RollMoment` into `moments` | `ok   index growth: base 128830 B, PR 128142 B, -688 B, allowance 400 B` | `FAIL moments growth: base 4484 B, PR 5304 B, +820 B, allowance 200 B`. Ceiling holds: `ok   moments: 5.30 kB gzip, ceiling 5.70 kB` |
+| 3 | Table menu rows into `sheets` | `ok   index growth: base 128830 B, PR 126654 B, -2176 B, allowance 400 B` | `FAIL sheets growth: base 7717 B, PR 10159 B, +2442 B, allowance 200 B` and `FAIL sheets: 10.16 kB gzip, ceiling 7.80 kB (2.36 kB over)` |
+| 4 | Drop `twMerge` from `cn` | `ok   index growth: base 128830 B, PR 119981 B, -8849 B, allowance 400 B` | No other chunk moves by more than 5 B. `size-prove` exits 0. |
+| 5 | `ai.ts` as its own chunk | `ok   index growth: base 128830 B, PR 127289 B, -1541 B, allowance 400 B` | New chunk, 2,365 B gzip. `FAIL chunk with no ceiling: ai.` `ok   expanded growth: base 2952 B, PR 2985 B, +33 B, allowance 200 B` |
 
 ### Per-cut detail
 
-**1. `TurnCountdown` into `online`.** `index` -891 B; `online` +990 B. The exact diff:
+**1. `TurnCountdown` into `online`.** `index` −914 B; `online` +984 B. Branch `scratch/1946-turn-countdown`.
 
-```diff
---- a/src/components/game/online.ts
-+++ b/src/components/game/online.ts
-@@ -3,2 +3,3 @@
- export { Lobby } from "@/components/game/Lobby";
-+export { TurnCountdown } from "@/components/game/TurnCountdown";
- export { ConnectionOverlay as Health } from "@/components/game/ConnectionStatus";
---- a/src/components/game/chunks.ts
-+++ b/src/components/game/chunks.ts
-@@ -15,2 +15,3 @@
- export const SeatBubbles = online.pick((m) => m.SeatBubbles);
-+export const TurnCountdown = online.pick((m) => m.TurnCountdown);
- export const ConnectionOverlay = online.pick((m) => m.Health);
---- a/src/components/game/Hud.tsx
-+++ b/src/components/game/Hud.tsx
-@@ -4 +4 @@
--import { BuildList, ..., tradeToast, TradeToast, TurnMoment, ...
-+import { BuildList, ..., tradeToast, TradeToast, TurnCountdown, TurnMoment, ...
-@@ -8 +7,0 @@
--import { TurnCountdown } from "@/components/game/TurnCountdown";
-@@ -501 +500 @@
--            <TurnCountdown header={phone ? null : timerHeader} />
-+            {mode === "online" ? <LazyBoundary failed={null}><TurnCountdown header={phone ? null : timerHeader} /></LazyBoundary> : null}
-```
+- Files: `src/components/game/online.ts` (re-export `TurnCountdown` from `src/components/game/TurnCountdown.tsx`), `src/components/game/chunks.ts` (`online.pick`), `src/components/game/Hud.tsx:8` and `:501`. Hud renders it only when `mode === "online"`, inside `<LazyBoundary failed={null}>`.
+- Why the first frame does not need it: the chip is online only (`src/components/game/TurnCountdown.tsx:17`, and `:100` returns null unless online and the game is running) and it only shows in the last 30 s (`SHOW_MS` at `:12`). `online` is in memory before a table that came through the lobby.
+- Risk: low. A failed load drops the chip (`failed={null}`). A cold rejoin can still be fetching `online`, so the chip and the last-5 s ticks (`timer_tick`, `timer_final`, same file) can be late. The `online` growth allowance is 200 B; this needs the owner to raise it. The 9,000 B ceiling holds (8,155 B). This note does not raise it.
+- Player sees: nothing on the usual path. On a cold rejoin, the clock chip can show up late.
 
-- Why the first frame does not need it: the chip is online only and shows in the last 30 s of a turn (`TurnCountdown.tsx:100` returns null outside online play). `online` is in memory before an online table renders.
-- Risk: low. A failed load falls to `LazyBoundary failed={null}`.
-- Player sees: nothing.
-- Needs: the owner raises the `online` growth allowance (ceiling 9,000 B holds: 8,072 B).
+**2. `RollMoment` into `moments`.** `index` −688 B; `moments` +820 B. Branch `scratch/1946-roll-moment`.
 
-**2. `RollMoment` into `moments`.** `index` -692 B; `moments` +802 B.
-- Edit: move `RollMoment` and its three constants (`src/components/game/Dice.tsx:65` to the end) into a new `src/components/game/RollMoment.tsx`. Export `Die` and `useMomentUp` from `Dice.tsx:18`, `:42`. Add `export { RollMoment }` to `moments.ts`, `export const RollMoment = moments.pick(...)` to `chunks.ts`, import it from `chunks` in `Hud.tsx:9`, and render `<LazyBoundary failed={null}><RollMoment /></LazyBoundary>` at `Hud.tsx:429`.
-- Why the first frame does not need it: no roll has happened at the title or a fresh table. `moments` is requested when the table renders `RollMoment`.
-- Risk: medium. The component reads `state.rolls` when it mounts, so a roll that lands before `moments` arrives gets no centre dice and no spoken line. The line "X rolled A and B" is part of this component (`announce-roll`). A proof that reads `announce-roll` on the first roll needs a look.
-- Player sees: only in that race, the first roll's centre dice and spoken line are missing. The resting dice row still shows.
-- Needs: the owner raises the `moments` growth allowance (ceiling 5,700 B holds: 5,300 B).
+- Files: move `RollMoment` from `src/components/game/Dice.tsx:77` to the end into a new `RollMoment.tsx`. Export `Die` (`Dice.tsx:18`) and keep `useMomentUp` (`:42`) in `Dice.tsx`, because the resting row stays in `index`. Export it from `src/components/game/moments.ts`, `moments.pick` in `chunks.ts`, and render it from `src/components/game/Hud.tsx:429` inside `<LazyBoundary failed={null}>`. The import today is `Hud.tsx:9`.
+- Why the first frame does not need it: the title has no roll. The table already asks for `moments` when it renders `TurnMoment` (`src/components/game/Hud.tsx:432`). Setup takes longer than that fetch. `moments` is not prefetched (`src/components/game/chunks.ts:6`).
+- Risk: medium. `RollMoment` reads `state.rolls` when it mounts, so a roll that lands before `moments` arrives gets no centre dice and no spoken line (`data-testid="announce-roll"`, the words "X rolled A and B"). The resting dice row still shows. The growth allowance is 200 B; the 5,700 B ceiling holds (5,304 B). This note does not raise the allowance. The roll proofs were not run on the scratch tree.
+- Player sees: nothing once the chunk has loaded, which is before a normal first roll. Only a roll during that fetch misses the centre dice and the spoken line.
 
-**3. Table menu rows into `sheets`.** `index` -2,111 B; `sheets` +2,298 B.
-- Edit: move the `<>...</>` rows in `src/components/game/TableMenu.tsx:197` to `:304` into a new `src/components/game/TableMenuRows.tsx` (`MenuRows`, taking `trigger`, `leaveRef`, `copied`, `copy`, `reset`, `close`, `setLog`, `setSound`, `setAsking`, `confirm` as props; it reads the store and sound hooks itself). Render it in `TableMenu` inside `<LazyBoundary failed={<p className="p-2">The menu did not load.</p>}>`. Export it from `sheets.ts`, add `export const MenuRows = sheets.pick(...)` to `chunks.ts`, and call `sheets.prefetch()` in the menu's open effect. The 12 lucide icons, `bug-report.ts` and the Sound row go with the rows.
-- Why the first frame does not need it: the "..." button stays in `index`. The rows exist only after a tap, and `sheets` is prefetched on idle (`EmberisleApp.tsx:256`, `Hud.tsx:186`).
-- Risk: medium. If the player taps before `sheets` arrives, the rows appear when it does, and focus lands then. The menu proofs (`data-testid="table-menu"`) need a run.
-- Player sees: nothing when `sheets` is in memory, which is the normal case. On a cold, slow link the first tap can show an empty panel for a moment.
-- Needs: the owner raises the `sheets` ceiling (7,800 B to at least 10,100 B) and its growth allowance. This is the largest ask.
+**3. Table menu rows into `sheets`.** `index` −2,176 B; `sheets` +2,442 B. Branch `scratch/1946-menu-rows`.
 
-**4. Seven soundboard clips to `EXTRA_FILES`.** `index` -75 B; `sound-extra` +62 B (net -13 B).
-- Files: `src/lib/sound.ts:43` to `:50`, `:75`; `src/lib/sound-extra.ts:1`. The exact diff:
+- Files: move the row list in `src/components/game/TableMenu.tsx:200` to `:306` into a new `TableMenuRows.tsx` (`MenuRows`). It takes `trigger`, `leaveRef`, `copied`, `copy`, `reset`, `close`, `setLog`, `setSound`, `setAsking`, and `confirm`, and reads the store and the sound hooks itself. The "…" button (`TableMenu.tsx:141`), the turn line, the leave question, and the version line stay in `index`. Export `MenuRows` from `src/components/game/sheets.ts`, `sheets.pick` in `chunks.ts`, and render it in `LazyBoundary` with `failed={<p className="p-2">The menu did not load.</p>}`. Call `sheets.prefetch()` in the menu's open effect (`TableMenu.tsx:75`) as well as the idle prefetches already at `EmberisleApp.tsx:256` and `Hud.tsx:186`. The row icons and `src/lib/bug-report.ts` go with the rows. `Eye` stays in `index` because the watcher count still uses it (`TableMenu.tsx:176`).
+- Why the first frame does not need it: the button stays in `index`. The rows exist only after a tap, and `sheets` is prefetched on idle.
+- Risk: medium. If the player taps before `sheets` arrives, the panel opens with the turn line and no rows, and the first row takes focus when the chunk lands. A failed load shows "The menu did not load." The menu proofs (`data-testid="table-menu"`) were not run. This is the cut that misses a ceiling: `sheets` would have to go from 7,800 B to at least 10,200 B, and its growth allowance is 200 B. This note does not raise either. It is also the largest `index` save that does not change class merging.
+- Player sees: nothing when `sheets` is already in memory, which is the normal case. On a cold, slow link the first tap can show an empty panel for a moment.
 
-```diff
---- a/src/lib/sound-extra.ts
-+++ b/src/lib/sound-extra.ts
-@@ -1,3 +1,10 @@
- export const EXTRA_FILES = {
-+  sb_wololo: "sb_wololo.mp3",
-+  sb_win_reaction: "sb_win_reaction.mp3",
-+  sb_airhorn: "sb_airhorn.mp3",
-+  sb_quit_touchin: "sb_quit_touchin.mp3",
-+  sb_only_wood: "sb_only_wood.mp3",
-+  sb_plump_sheep: "sb_plump_sheep.mp3",
-+  sb_perfect: "sb_perfect.mp3",
-   sheep_for_wood: "sheep_for_wood.mp3",
---- a/src/lib/sound.ts
-+++ b/src/lib/sound.ts
-@@ -42,9 +42,1 @@
--  // The chat soundboard (server/chat.mjs SOUNDBOARD): a tap plays on every seat's page.
--  sb_wololo: "sb_wololo.mp3",
--  sb_win_reaction: "sb_win_reaction.mp3",
--  sb_airhorn: "sb_airhorn.mp3",
--  sb_quit_touchin: "sb_quit_touchin.mp3",
--  sb_only_wood: "sb_only_wood.mp3",
--  sb_plump_sheep: "sb_plump_sheep.mp3",
--  sb_perfect: "sb_perfect.mp3",
-@@ -75 +67 @@
--] as const satisfies readonly { id: string; label: string; clip: keyof typeof FILES }[];
-+] as const satisfies readonly { id: string; label: string; clip: SoundName }[];
-```
+**4. Drop `twMerge` from `cn`.** `index` −8,849 B. Nothing else grows. Branch `scratch/1946-drop-twmerge`.
 
-- Why the first frame does not need it: they play only from the online chat soundboard and trade requests. `start` already loads `sound-extra` on first use (`src/lib/sound.ts:182`).
-- Risk: low. The first such clip of a page waits for the `sound-extra` fetch, as the other extra clips do.
-- Player sees: nothing, except that the first soundboard clip of a page can start a moment late.
+- Files: `src/lib/utils.ts:2` and `:5`. `cn` returns `clsx(inputs)` and the `tailwind-merge` import goes. No other file imports `tailwind-merge`.
+- Not a lazy move. The module is deleted, so the total download drops by the same 8,849 B.
+- Risk: high, and visual. `Button` merges variant, size, and `className` through `cn` (`src/components/ui/button.tsx:42`). `tailwind-merge` lets the later argument win. Without it, both classes stay and the stylesheet order wins. Two call sites that depend on that: `className="min-w-11 px-1.5"` on a `size="sm"` button (`src/components/game/TableMenu.tsx:268`; `size="sm"` is `h-11 min-w-11 px-3` at `button.tsx:17`) and `cn(phone && "h-11", column && "flex-1")` on a `size="sm"` button (`src/components/game/Hud.tsx:363`). The roll sum deliberately does not use `cn`, because `twMerge` reads `text-display` as a colour (`src/components/game/Dice.tsx:169`). Landing this needs an owner decision and a pass over every `cn()` call. It was not given that pass here.
+- Player sees: yes. Button width, padding, and any other `cn()` override can change. This is a measured option, not a cut to land blind.
 
-**5. `end_music`, `board_plop`, `board_pluck` to `EXTRA_FILES`.** `index` -25 B; `sound-extra` +35 B (net +10 B). A small trim, and the only reason it is here is that it keeps the rule. The edit is the same as cut 4 with these three lines: `src/lib/sound.ts:52`, `:55`, `:56` out, three lines in at the top of `EXTRA_FILES` (`src/lib/sound-extra.ts:1`).
-- Why the first frame does not need it: `end_music` starts after a win (`src/lib/sound.ts:87` files it under music). `board_plop` and `board_pluck` play only for a chat line whose `sound` is `plop` or `pluck` (`src/lib/game/store.ts:1441`), and `server/chat.mjs:11` relays neither. No first frame plays them.
-- Risk: low. `end_music` starts after a delay anyway, and `scripts/foreground-clip-prove.mjs` passed with cut 4's tree; I did not run it with this one.
-- Player sees: nothing, except that the first end music of a page can start a moment late.
+**5. `ai.ts` as its own chunk.** `index` −1,541 B; new `ai` chunk 2,365 B; `expanded` +33 B. Branch `scratch/1946-lazy-ai`.
 
-## Measured, not counted
-
-| Idea | `size-prove` output line | Why it is not in the five |
-|---|---|---|
-| `PlaceList` into `moments` (`src/components/game/EmberisleApp.tsx:6`, `:95`) | `ok   index growth: base 128234 B, PR 126961 B, -1273 B, allowance 400 B`; `FAIL moments growth: base 4498 B, PR 5807 B, +1309 B, allowance 200 B`; `FAIL moments: 5.81 kB gzip, ceiling 5.70 kB` | Fails the first-frame rule. The table renders `PlaceList` at once (`EmberisleApp.tsx:94`, `:95`), setup targets show on that first frame, and `moments` is never prefetched. |
-| `PlaceList` into `sheets` | `ok   index growth: base 128234 B, PR 126960 B, -1274 B, allowance 400 B`; `FAIL sheets growth: base 7715 B, PR 9051 B, +1336 B, allowance 200 B`; `FAIL sheets: 9.05 kB gzip, ceiling 7.80 kB` | The same first table frame needs it. Idle prefetch on the title covers most loads, but a quick path from Play to a table can beat it, and a keyboard player would find no list. Owner call. |
-| Drop `twMerge` from `cn` (`src/lib/utils.ts:5`: `return clsx(inputs)`) | `ok   index growth: base 128234 B, PR 119428 B, -8806 B, allowance 400 B` | Changes what players see. `Button` and callers rely on `twMerge` to let `className` override defaults, for example `className="min-w-11 px-1.5"` on a `size="sm"` `Button` (`TableMenu.tsx`) and `cn(phone && "h-11")` on a `Button` (`Hud.tsx:363`). It needs an owner decision and a per-call audit. It shrinks the total download by the same amount, with no other chunk growing. |
-| `build.target` `esnext` or `es2022` (`vite.config.ts`, in `build`) | `-6 B` and `+2 B` against a 128,240 B base in my first session | Nothing to gain. |
-
-## Looked at and rejected
-
-- `ai.ts` (about 2.1 kB alone): bots run synchronously through `runBots` (`src/lib/game/store.ts:885`, `:910`) and `dispatch`. A lazy module makes bot moves async, which is a design change.
-- `TABLE_CAPS` and `TABLE_EVENTS` back into `table.ts` (`src/lib/net/proto.ts:15`, `:16`): saves a little in `index`, but pushes `table` over its 2,300 B ceiling. `docs/DECISIONS.md` (2026-11-17, #1760) keeps `table` at 2,300 B.
-- `playTradePlease` into `trade-sound.ts`: `scripts/bot-moments-event-prove.mjs:71` and `scripts/store-lifecycle-guards-prove.mjs:85` stub it in `sound.ts`. Moving it means editing those proofs.
-- `board_bong` out of `FILES`: `scripts/audio-recovery-prove.mjs:225` times it.
-- Whole `Hud` as a lazy chunk: the table's first frame needs it, and it is a layout and design decision.
+- Files: drop the static imports at `src/lib/game/store.ts:3` and `:221`. `runBots` (`store.ts:906`) and the bot answer inside `openOffer` (`store.ts:1265`) load `./ai` with `import()`. The title prefetches that import on idle, next to `EmberisleApp.tsx:256`. `src/lib/game/expanded.ts:8` keeps its own static import of `chooseTradeAsk` and `shouldAcceptTrade`, so a five- and six-seat game does not wait on the new chunk for those two. The chunk is still new, so `size-prove` fails with `FAIL chunk with no ceiling: ai` until the owner adds one. This note does not add it. `expanded` stays under 3,300 B (2,985 B).
+- Why the first frame does not need it: the title does not run bots. The first bot tick is 700 ms after the play screen (`EmberisleApp.tsx:70`).
+- Risk: medium. Until the chunk arrives, `runBots` waits and retries, and a bot's trade answer waits inside the existing 1 s delay. The total download grows (the new chunk is 2,365 B against 1,541 B leaving `index`). Proofs that expect a bot to have moved synchronously were not run.
+- Player sees: nothing when the idle prefetch finished on the title, which is the usual path. A cold start that reaches a bot's turn before the chunk arrives waits, then the bot moves.
 
 ## What I am not sure about
 
-- The browser proofs were not run on the scratch trees for cuts 1 to 3 and 5. Cuts 2 and 3 touch a11y and focus behaviour that proofs cover.
-- Per-module gzip in Table 1 is standalone, so the ranking is sound but the absolute numbers are high.
-- Whether the owner wants `index` room bought with a bigger `sheets`, `moments` and `online`. Cuts 4 and 5 and `twMerge` are the only ones that do not.
+- Browser proofs were not run on any scratch tree. Cuts 2 and 3 touch the roll announcement and menu focus. Cut 5 touches bot timing. Cut 4 changes pixels and was not screenshotted.
+- `tsc --noEmit` was not run on the scratch trees. `vite build` succeeded on each, which strips types rather than checking them.
+- Per-module gzip in Table 1 is standalone. The order is the measurement; the absolute numbers are high.
+- Whether the owner wants `index` room bought with a bigger `sheets` (cut 3 fails its ceiling), a bigger growth allowance on `online` and `moments`, and a new `ai` ceiling. Cut 4 is the only one that shrinks the download without a new allowance, and it is the one a player would see.
 
 ## Handoff
 
 ```
-done: Table 1 (10 largest modules, method and script), Table 2 (5 cuts, 3,794 B alone, 3,778 B combined, real size-prove lines, exact edits)
-left: owner picks which of cuts 1 to 3 to build and raises online, sheets, moments allowances; the twMerge question
-broke: nothing; scratch trees were discarded, only this file is committed
-next agent: build the chosen cuts one per PR, run the table-menu, roll and sound proofs, then re-run size-prove --base
+done: Table 1 on cc3b588f (10 largest, sourcemap attribution, gzipSync), Table 2 (5 cuts, 14168 B alone, 14028 B combined, real size-prove lines). #1988 and #1989 recorded. #1989 merged: index ceiling is 129000 B. The measured index (about 128830 B) is under it. None of the five cuts were landed.
+left: nothing to land from this audit. The 30 B miss against 128800 B is historical.
+broke: nothing in this PR. Scratch branches scratch/1946-turn-countdown, scratch/1946-roll-moment, scratch/1946-menu-rows, scratch/1946-drop-twmerge, scratch/1946-lazy-ai, scratch/1946-all-five are local only.
+next agent: do not land the cuts from this PR. Do not change any ceiling, size fixture, or source file. #2001's sheets miss (7802 vs 7800) is a separate pointer; do not edit TradePanel or that branch. Do not repeat the #1988 soundboard move.
 ```

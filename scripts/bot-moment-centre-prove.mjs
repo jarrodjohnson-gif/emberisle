@@ -33,9 +33,18 @@ const hook = {
     if (!id.split("?")[0].endsWith("/src/components/game/BotMoment.tsx")) return;
     const anchor = "const queue = useMemo(() => createBotMomentQueue(setView), []);";
     if (source.split(anchor).length !== 2) throw new Error("BotMoment proof anchor changed");
+    // Every line the queue puts up, in order, with the game's seq then: a line that a roll, a turn stamp or a setup prompt takes
+    // before it is ever painted is still one the queue showed, and no painted-frame sample can see it.
+    const logged = `const queue = useMemo(() => createBotMomentQueue((v) => {
+          const id = v.shown?.line.id;
+          const log = (window.__botShown ??= []);
+          if (id && log.at(-1)?.id !== id) log.push({ id, seq: useGame.getState().state?.seq });
+          if (window.__botHold !== 2) setView(v);
+        }), []);`;
     return {
-      code: source.replace(anchor, anchor + `
+      code: source.replace(anchor, logged + `
         window.__botQueue = queue;
+        { const add = queue.add; queue.add = (m) => { if (!window.__botHold) add(m); }; }
         useEffect(() => { window.__botMountSeq ??= useGame.getState().state?.seq ?? -1; }, []);`),
       map: null,
     };
@@ -250,23 +259,29 @@ async function full(view) {
     await resume(page);
     // The gain signal: this seat's hand count rising (what lights a card's +N in Hand.tsx) takes the centre for the cue's
     // 3000 ms. One Wood is put in the person's hand while a line is up; the line ends at once and waiting lines hold.
-    await place(page);
-    const gain = await page.evaluate(async () => {
-      const g = window.__emberisle;
-      const st = structuredClone(g.getState().state);
-      st.players.find((p) => p.id === g.getState().localId).resources.timber += 1;
-      const was = window.__botQueue.view().shown?.line.id;
-      const at = performance.now();
-      g.setState({ state: st });
-      await new Promise(requestAnimationFrame);
-      const gone = !document.querySelector('[data-testid="bot-moment"]') && window.__botQueue.view().shown === null;
-      let back = null;
-      while (performance.now() - at < 6000 && back === null) {
-        await new Promise((r) => setTimeout(r, 50));
-        if (window.__botQueue.view().shown) back = Math.round(performance.now() - at);
-      }
-      return { was, gone, back, waiting: window.__botQueue.view().waiting.length };
-    });
+    // The gain is put in the same page task that sees the line up: a busy thread can run past the line's 1250 ms between two
+    // Playwright calls, and a gain on a bare centre proves nothing. If the line went first, play on to the next one.
+    let gain = null;
+    for (let i = 0; i < 5 && !gain; i++) {
+      await place(page);
+      gain = await page.evaluate(async () => {
+        const g = window.__emberisle;
+        if (!window.__botQueue.view().shown) return null;
+        const st = structuredClone(g.getState().state);
+        st.players.find((p) => p.id === g.getState().localId).resources.timber += 1;
+        const was = window.__botQueue.view().shown?.line.id;
+        const at = performance.now();
+        g.setState({ state: st });
+        await new Promise(requestAnimationFrame);
+        const gone = !document.querySelector('[data-testid="bot-moment"]') && window.__botQueue.view().shown === null;
+        let back = null;
+        while (performance.now() - at < 6000 && back === null) {
+          await new Promise((r) => setTimeout(r, 50));
+          if (window.__botQueue.view().shown) back = Math.round(performance.now() - at);
+        }
+        return { was, gone, back, waiting: window.__botQueue.view().waiting.length };
+      });
+    }
     check(gain.was && gain.gone, `${tag}: a gain on the person's hand ends the line on screen at once`, gain);
     check(gain.back === null || gain.back >= 3000 - 50, `${tag}: no line shows again until the 3000 ms gain cue is over`, gain);
 
@@ -282,22 +297,47 @@ async function full(view) {
           await new Promise(requestAnimationFrame);
         }
         const before = el.dataset.line;
+        // The faked hide leaves the page running, and a reset restarts the queue's epoch, so a bot's next move would put up a
+        // new line before the count below. From the hide to the count (see the hook) the hold is 1 while the hide's own reset
+        // emits, which is the one emit React sees, then 2: moments are dropped and no other emit reaches React. So only the
+        // hide's reset can take the old line off the page, and nothing is blocked.
+        window.__botHold = 1;
         Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
         document.dispatchEvent(new Event("visibilitychange"));
         const v = window.__botQueue.view();
+        window.__botHold = 2;
         return { before, shown: v.shown, waiting: v.waiting.length };
       });
     }
     const before = hidden.before;
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-    check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
+    // The queue clears in the hide's own task. React commits the line's removal in its next render task, which a busy thread can
+    // run after one frame, so wait for that commit (1 s at most) before the count below is read.
+    try {
+      await page.waitForFunction(() => !document.querySelector('[data-testid="bot-moment"]'), null, { timeout: 1000 }).catch(() => {});
+      check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
+    } finally {
+      await page.evaluate(() => { window.__botHold = 0; });
+    }
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
       document.dispatchEvent(new Event("visibilitychange"));
     });
     // Play on (the person's turn may be next) until the next bot line is up.
-    await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
-    const after = await (await page.waitForFunction(() => document.querySelector('[data-testid="bot-moment"]')?.dataset.line, null, { timeout: STEP_MS })).jsonValue();
+    // The line playUntil saw can be gone by the next call on a busy thread, and nobody plays the person's turn meanwhile: read
+    // it in the same page task, and play on to the next line if it went.
+    let after = null;
+    for (let i = 0; i < 5 && !after; i++) {
+      await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
+      after = await page.evaluate(async () => {
+        const until = performance.now() + 3000;
+        let el;
+        while (!(el = document.querySelector('[data-testid="bot-moment"]'))) {
+          if (performance.now() > until) return null;
+          await new Promise(requestAnimationFrame);
+        }
+        return el.dataset.line;
+      });
+    }
     check(Number(after.split("-")[0]) > Number(before.split("-")[0]), `${tag}: after the hide the next line is a new epoch`, [before, after]);
   } catch (e) {
     console.error(`${tag}:`, e);
@@ -394,7 +434,8 @@ async function late() {
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId);
     await page.waitForFunction(() => window.__botMountSeq !== undefined, null, { timeout: STEP_MS });
     await page.waitForSelector(BOT, { timeout: STEP_MS });
-    const r = await page.evaluate(() => ({ mount: window.__botMountSeq, first: window.__bm.lines[0] && { id: window.__bm.lines[0].id, seq: window.__bm.lines[0].seq } }));
+    // The first line the queue showed, painted or not: a line the setup prompt took before a frame is still the first.
+    const r = await page.evaluate(() => ({ mount: window.__botMountSeq, first: window.__botShown[0] }));
     check(r.mount > 0 && r.first.seq > r.mount, `${tag}: the first line is for a move after the chunk mounted, not a replay`, r);
     check(/^\d+-1$/.test(r.first.id), `${tag}: nothing from before the mount was queued ahead of it`, r.first.id);
   } catch (e) {
@@ -409,8 +450,24 @@ async function reduced() {
   const { ctx, page, tag } = await open({ width: 1280, height: 720 }, { reduced: true });
   try {
     await page.waitForSelector(BOT, { timeout: STEP_MS * 2 }).catch(() => playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]')));
-    await page.waitForTimeout(80);
-    const look = await page.$eval(BOT, (e) => ({ anims: e.getAnimations().length, o: getComputedStyle(e).opacity, tf: getComputedStyle(e).transform }));
+    // A line lasts 1250 ms, and a busy thread can run past that between two Playwright calls: a computed style read off a line
+    // that has gone is empty. So the line is found, held 80 ms and read in one page task, and only while it is still mounted;
+    // if it went first, play on to the next line and read that.
+    let look = null;
+    for (let i = 0; i < 5 && !look; i++) {
+      if (i) await playUntil(page, () => !!document.querySelector('[data-testid="bot-moment"]'));
+      look = await page.evaluate(async () => {
+        let e;
+        const until = performance.now() + 3000;
+        while (!(e = document.querySelector('[data-testid="bot-moment"]'))) {
+          if (performance.now() > until) return null;
+          await new Promise(requestAnimationFrame);
+        }
+        await new Promise((r) => setTimeout(r, 80));
+        if (!e.isConnected) return null;
+        return { anims: e.getAnimations().length, o: getComputedStyle(e).opacity, tf: getComputedStyle(e).transform };
+      });
+    }
     check(look.anims === 0 && look.o === "1" && look.tf === "none", `${tag}: reduced motion shows the line steady, no fade`, look);
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId);
     timing(tag, await page.evaluate(() => ({ ...window.__bm, lines: window.__bm.lines.map(({ focus, ...l }) => l) })));

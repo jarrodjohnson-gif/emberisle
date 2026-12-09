@@ -69,7 +69,7 @@ ring count).
 
 ## What a real asset kit would replace
 
-The glTF pipeline (`claude/gltf-pipeline-599`, `docs/design/assets.md`; not a dependency here) defines a kit of `tile_<terrain>`
+The glTF pipeline (`claude/gltf-pipeline-599`, `docs/design/assets.md` on that branch only; not a dependency here) defines a kit of `tile_<terrain>`
 and `prop_*` parts, each ready for an `InstancedMesh`. Against this module:
 
 - `sculptHex` would become one instance of `tile_<terrain>` per hex, turned by the same 60° step. The kit's tiles must keep the
