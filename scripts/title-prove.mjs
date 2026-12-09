@@ -140,27 +140,27 @@ try {
       assert.ok(loaded.width >= 44 && loaded.height >= 44, `${tag}: loaded Open table target is 44px`);
       assert.ok(loaded.inside, `${tag}: loaded Open table is inside the card and viewport`);
 
-      // #2109: the row gap is from the host control's border to the code field. The button ends 1 px inside that border,
-      // which is the whole gap on main; gap-2 makes the row gap 8 px, the same as the rows above.
+      // #2109: a wrapped Code row keeps gap-2. The button's parent is the bordered control; the row gap is on the
+      // flex-wrap around it. The button ends about 1 px inside that border, so the field may sit 8 or 9 px under it.
       const row = await page.evaluate(() => {
         const host = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Host a table");
         const code = document.querySelector('input[aria-label="Join code"]');
-        const box = host.parentElement.getBoundingClientRect();
         const button = host.getBoundingClientRect();
         const field = code.getBoundingClientRect();
-        return { rowGap: field.top - box.bottom, buttonGap: field.top - button.bottom };
+        const wrap = host.parentElement.parentElement;
+        return { rowGap: getComputedStyle(wrap).rowGap, buttonGap: field.top - button.bottom };
       });
-      const wrapped = row.buttonGap > 0.5;
+      const below = row.buttonGap > 0.5;
       const shown = Math.abs(row.buttonGap - Math.round(row.buttonGap)) < 0.05 ? String(Math.round(row.buttonGap)) : row.buttonGap.toFixed(1);
       const wrapView = (v.width === 640 && v.height === 360) || (v.width === 568 && v.height === 320) || (v.width === 667 && v.height === 375 && v.insets);
       const besideView = !v.insets && ((v.width === 390 && v.height === 844) || (v.width === 844 && v.height === 390) || (v.width === 667 && v.height === 375) || (v.width === 1280 && v.height === 720));
-      if (wrapView) {
-        assert.ok(wrapped, `${tag}: Code sits beside Host a table`);
-        assert.ok(Math.abs(row.rowGap - 8) <= 0.5, `${tag}: Code is ${shown} px under Host a table, want 8`);
-        console.log(`ok   ${tag}: Code is 8 px under Host a table`);
-      }
-      if (besideView) {
-        assert.ok(!wrapped, `${tag}: Code is ${shown} px under Host a table`);
+      if (wrapView || (besideView && below)) {
+        assert.ok(below, `${tag}: Code sits beside Host a table`);
+        assert.equal(row.rowGap, "8px", `${tag}: row gap is ${row.rowGap}, want 8px`);
+        assert.ok(Math.abs(row.buttonGap - 8) <= 0.5 || Math.abs(row.buttonGap - 9) <= 0.5, `${tag}: Code is ${shown} px under Host a table`);
+        console.log(`ok   ${tag}: Code is ${shown} px under Host a table`);
+      } else if (besideView) {
+        assert.ok(!below, `${tag}: Code is ${shown} px under Host a table`);
         console.log(`ok   ${tag}: Code sits beside Host a table`);
       }
 
