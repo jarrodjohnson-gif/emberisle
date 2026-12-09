@@ -294,6 +294,10 @@ try {
     for (const [n, v] of FOLD.slice(1).entries()) {
       await page.setViewportSize({ width: v[0], height: v[1] });
       await page.waitForFunction(([w, h]) => { const c = window.__isle.renderer.domElement; return c.clientWidth === w && c.clientHeight === h; }, v);
+      // Software GL can draw the refit after 1.2 s. Wait up to 10 s for that frame; a timeout still fails the check below.
+      await page.waitForFunction((before) => window.__isle?.renders > before, prev.renders, { timeout: 10_000 }).catch((err) => {
+        if (err.name !== "TimeoutError") throw err;
+      });
       await page.waitForTimeout(1200);
       const now = await read();
       const s = at(n + 1, v);
