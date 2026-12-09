@@ -65,11 +65,9 @@ const messages: Record<string, string> = {
   mustChangePin: "Change your PIN before continuing.",
 };
 export class ProfileClientError extends Error {
-  declare code: string;
-  constructor(code: string) {
+  constructor(readonly code: string) {
     super(messages[code] ?? messages.unavailable);
     this.name = "ProfileClientError";
-    this.code = code;
   }
 }
 const err = (code: string) => new ProfileClientError(code);
@@ -165,7 +163,7 @@ export function createProfileClient(initialHost: string, options: {
         if (!reply || !pending || reply.id !== pending.id) return;
         const p = pending; pending = null; clearTimeout(p.timer);
         // #1437: recoverFailed keeps its code; the recovery chunk words it (the class falls back to the unavailable text).
-        if (reply.type == "profileError") p.reject(err(str(reply.code) && (Object.hasOwn(messages, reply.code) || reply.code == "recoverFailed") ? reply.code : "unavailable"));
+        if (reply.type === "profileError") p.reject(err(str(reply.code) && (Object.hasOwn(messages, reply.code) || reply.code == "recoverFailed") ? reply.code : "unavailable"));
         else p.resolve(reply);
       };
       ownSocket.onopen = async () => {
@@ -217,7 +215,7 @@ export function createProfileClient(initialHost: string, options: {
     if (ownGeneration != generation) throw err("hostChanged");
     const p = reply.profile as Partial<ProfileOwner> | null;
     const token = str(reply.credential) ? reply.credential : fallbackCredential;
-    if (reply.type != "profileSession" || !p || !token || !TOKEN.test(token) || typeof reply.expiresAt != "number" || !Number.isFinite(reply.expiresAt) || reply.expiresAt <= Date.now() ||
+    if (reply.type !== "profileSession" || !p || !token || !TOKEN.test(token) || typeof reply.expiresAt != "number" || !Number.isFinite(reply.expiresAt) || reply.expiresAt <= Date.now() ||
       !str(p.profileId) || !str(p.displayName) || !str(p.login) || !str(p.color) ||
       !(p.backupColor === null || str(p.backupColor)) || !str(p.catchphrase) || !(p.winSongId === null || str(p.winSongId))) throw err("unavailable");
     credential = token; expiresAt = reply.expiresAt;
@@ -297,7 +295,7 @@ export function createProfileClient(initialHost: string, options: {
     async logout() {
       const ownHost = snapshot.host;
       const ownCredential = credential;
-      try { await authorized(); if (credential) { const reply = await request("profileLogout", { credential }); if (reply.type != "profileLoggedOut") throw err("unavailable"); } }
+      try { await authorized(); if (credential) { const reply = await request("profileLogout", { credential }); if (reply.type !== "profileLoggedOut") throw err("unavailable"); } }
       finally {
         removeRemembered(ownHost);
         if (snapshot.host == ownHost && credential == ownCredential) forgetSession();
