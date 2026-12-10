@@ -124,7 +124,7 @@ try {
       localStorage.setItem("emberisle-jelly", "full");
     }, [`ws://127.0.0.1:${hostPort}`, code, `fixture-${code}-0`]);
     await page.goto(url());
-    await page.waitForFunction(() => window.__emberisle.getState().state?.hexes?.some((h) => h.veiled) && window.__isle?.landReady, null, { timeout: 90000 });
+    await page.waitForFunction(() => window.__emberisle?.getState().state?.hexes?.some((h) => h.veiled) && window.__isle?.landReady, null, { timeout: 90000 });
     await page.waitForTimeout(1500);
     return { context, page };
   };
@@ -145,6 +145,7 @@ try {
     check(`${t}: the wayfarer stands on a veiled hex, in view`, b.robber.veiled && b.robber.dx < 0.01 && b.robber.visible && b.robber.attached, JSON.stringify(b.robber));
     const dull = Object.fromEntries(b.colours.map(([id, v]) => [id, v])), others = b.colours.filter(([id]) => id !== b.robber.id).map(([, v]) => v);
     check(`${t}: the fog under the wayfarer is dulled`, others.length > 0 && dull[b.robber.id] < Math.min(...others) - 0.01, `${dull[b.robber.id]?.toFixed(2)} against ${Math.min(...others).toFixed(2)}`);
+    if (process.env.FOG_DEBUG) console.log(await page.evaluate(() => { const iso = window.__isle, m = iso.land.children.find((o) => o.isInstancedMesh && o.userData.fog && o.userData.ids); const c = new (m.material.color.constructor)(); const out = []; for (let i = 0; i < 8; i++) { m.getColorAt(i, c); out.push(c.r.toFixed(2)); } return JSON.stringify({ hook: String(m.material.onBeforeCompile).slice(0, 60), colours: out, ids: m.userData.ids, prog: iso.renderer.info.programs.filter((p) => /totalEmissiveRadiance \*= vColor/.test(p.fragmentShader?.toString?.() ?? "")).length }); }));
     const png = await page.screenshot({ path: path.join(shots, `fog-table-${t}-${tag}.png`) });
     // The rendered colour, not the material's: sample the picture where the slabs and the puffs are.
     const px = await page.evaluate(async ([data, robberId]) => {
@@ -168,10 +169,16 @@ try {
         return { r: r / 9, g: gr / 9, b: b / 9 };
       };
       const ids = slab.userData.ids, slabs = [], pf = [];
+      let dusk = null;
       ids.forEach((id, i) => {
-        if (id === robberId) return;
+        if (id === robberId) {
+          const w = worldOfHex(state.hexes.find((h) => h.id === id));
+          // Off to the side of the wayfarer, on the slab.
+          dusk = at({ x: w.x + 0.3, y: topOf("waste"), z: w.z });
+          return;
+        }
         const w = worldOfHex(state.hexes.find((h) => h.id === id));
-        slabs.push(at({ x: w.x, y: topOf("waste"), z: w.z }));
+        slabs.push(at({ x: w.x + 0.3, y: topOf("waste"), z: w.z }));
         for (let j = 0; j < 5; j++) {
           const e = new (iso.land.matrix.constructor)(); puffs.getMatrixAt(i * 5 + j, e);
           const m = e.elements;
@@ -180,7 +187,7 @@ try {
       });
       const med = (a, f) => [...a].map(f).sort((x, y) => x - y)[Math.floor(a.length / 2)];
       const avg = (a) => ({ r: med(a, (c) => c.r), g: med(a, (c) => c.g), b: med(a, (c) => c.b) });
-      return { slab: avg(slabs), puff: avg(pf), n: [slabs.length, pf.length] };
+      return { slab: avg(slabs), puff: avg(pf), dusk, n: [slabs.length, pf.length] };
     }, [png.toString("base64"), b.robber.id]);
     if (!px) { check(`${t}: there is fog to sample`, false); await context.close(); continue; }
     const luma = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b, SEA = { r: 0xb4, g: 0xda, b: 0xd4 };
@@ -188,6 +195,8 @@ try {
     console.log(`     ${t}: rendered slab ${rgb(px.slab)}, puff ${rgb(px.puff)} (medians of ${px.n[0]} slabs and ${px.n[1]} puffs), sea ${rgb(SEA)}`);
     check(`${t}: rendered fog is cool, not sand (blue >= red)`, px.slab.b >= px.slab.r && px.puff.b >= px.puff.r, `slab ${rgb(px.slab)}, puff ${rgb(px.puff)}`);
     check(`${t}: the puffs are lighter than the slab`, luma(px.puff) > luma(px.slab), `${luma(px.puff).toFixed(0)} against ${luma(px.slab).toFixed(0)}`);
+    check(`${t}: the slab under the wayfarer renders at least 25% darker than another fog slab`, luma(px.dusk) <= 0.75 * luma(px.slab), `${rgb(px.dusk)} (${luma(px.dusk).toFixed(0)}) against ${rgb(px.slab)} (${luma(px.slab).toFixed(0)})`);
+    check(`${t}: the slab under the wayfarer is a dusk grey, not black`, luma(px.dusk) >= 120, rgb(px.dusk));
     check(`${t}: the slab is paler than the sea`, luma(px.slab) > luma(SEA), `${luma(px.slab).toFixed(0)} against ${luma(SEA).toFixed(0)}`);
     await context.close();
   }

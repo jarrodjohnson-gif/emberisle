@@ -100,10 +100,19 @@ const PICK_MAT = new THREE.MeshBasicMaterial({ visible: false });
 PICK_MAT.userData.shared = true;
 const _slab = new THREE.Matrix4();
 const _slabColor = new THREE.Color();
-// #2121: fog, in the palette's own colours: the pale aqua sky for the slab and the cream rim light for the puffs.
-const FOG = { top: LIGHT.sky, puff: "#ffffff", dull: 0.55, lit: 0.5 } as const;
+// #2121: fog, in the palette's own colours: the pale aqua sky for the slab and white puffs, both lit by a glow of the sky. `lit` halves
+// the slab's own colour so the warm key light cannot tan it. An instance's colour is a grey: 1, or `dull` under the wayfarer.
+const FOG = { top: LIGHT.sky, puff: "#ffffff", dull: 0.35, lit: 0.3 } as const;
 const FOG_PUFFS = 5;
 const FOG_PUFF = new THREE.SphereGeometry(1, 16, 8);
+// The glow follows the instance colour too, so the wayfarer's fog dims in its light as well as its diffuse.
+function fogMaterial(p: THREE.MeshStandardMaterialParameters) {
+  const m = new THREE.MeshStandardMaterial(p);
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif");
+  };
+  return m;
+}
 type Highlights = { vertices: string[]; edges: string[]; hexes: string[] };
 // The paying-hex flash (docs/design/dice.md): the hex glows in over --duration-base, then fades linearly out by 600 ms.
 const FLASH_IN_S = 0.22;
@@ -887,9 +896,9 @@ export class IsleRenderer {
     if (!fog || !puffs) return;
     // Mist under him goes to dusk, a fixed step: robberHexDim suits a textured scene and turns a flat slab black.
     this.fogIds.forEach((h, i) => {
-      const k = (h === id ? FOG.dull : 1) * FOG.lit;
-      fog.setColorAt(i, _slabColor.set(FOG.top).multiplyScalar(k));
-      for (let p = 0; p < FOG_PUFFS; p++) puffs.setColorAt(i * FOG_PUFFS + p, _slabColor.set(FOG.puff).multiplyScalar(k));
+      const k = h === id ? FOG.dull : 1;
+      fog.setColorAt(i, _slabColor.setScalar(k));
+      for (let p = 0; p < FOG_PUFFS; p++) puffs.setColorAt(i * FOG_PUFFS + p, _slabColor.setScalar(k));
     });
     for (const m of [fog, puffs]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
@@ -2061,12 +2070,12 @@ export class IsleRenderer {
   // sky and light of the palette. Opaque, so nothing of the land shows through; the middle stays clear for the wayfarer.
   private buildFog(veiled: HexCell[]) {
     if (!veiled.length) return;
-    const fog = (this.fog = new THREE.InstancedMesh(SLAB_GEO, new THREE.MeshStandardMaterial({ roughness: 0.95, emissive: LIGHT.sky, emissiveIntensity: 0.8 }), veiled.length));
+    const fog = (this.fog = new THREE.InstancedMesh(SLAB_GEO, fogMaterial({ color: new THREE.Color(FOG.top).multiplyScalar(FOG.lit), roughness: 0.95, emissive: LIGHT.sky, emissiveIntensity: 0.6 }), veiled.length));
     fog.castShadow = fog.receiveShadow = true;
     fog.userData.fog = true;
     // For the proofs: instance i is this hex.
     fog.userData.ids = this.fogIds;
-    const puffs = (this.fogPuffs = new THREE.InstancedMesh(FOG_PUFF, new THREE.MeshStandardMaterial({ color: FOG.puff, emissive: LIGHT.sky, emissiveIntensity: 0.9, roughness: 1, transparent: true, opacity: 0.9 }), veiled.length * FOG_PUFFS));
+    const puffs = (this.fogPuffs = new THREE.InstancedMesh(FOG_PUFF, fogMaterial({ color: new THREE.Color(FOG.puff).multiplyScalar(FOG.lit), emissive: LIGHT.sky, emissiveIntensity: 0.7, roughness: 1, transparent: true, opacity: 0.9 }), veiled.length * FOG_PUFFS));
     puffs.receiveShadow = true;
     puffs.userData.fog = true;
     const at = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
@@ -2074,7 +2083,7 @@ export class IsleRenderer {
       const { x, z } = worldOfHex(h);
       this.fogIds.push(h.id);
       fog.setMatrixAt(i, _slab.makeTranslation(x, TILE_Y, z));
-      fog.setColorAt(i, _slabColor.set(FOG.top));
+      fog.setColorAt(i, _slabColor.setScalar(1));
       // The same puffs every time for the same hex.
       const rng = mulberry32(hashStr(`fog|${h.id}`));
       for (let k = 0; k < FOG_PUFFS; k++) {
