@@ -85,6 +85,8 @@
   line-height: 1.25rem;
 }
 .lobby-rule-status > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; }
+/* #2121: a fog table's caption is longer than the tab row's room at 440 px: it wraps onto a second line, never an ellipsis. */
+.lobby-rule-status > [data-fog] { white-space: normal; text-overflow: clip; overflow: visible; line-height: 1.125rem; text-wrap: balance; }
 .lobby-rule-status > span:first-child { color: #1d5f64; font-weight: 700; }
 .lobby-rule-status > *:last-child { font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; color: #46524e; }
 .lobby-players {

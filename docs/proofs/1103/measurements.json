@@ -1,0 +1,3962 @@
+[
+  {
+    "viewport": "390x844",
+    "card": {
+      "x": 16,
+      "y": 16,
+      "right": 374,
+      "bottom": 828,
+      "width": 358,
+      "height": 812
+    },
+    "chat": {
+      "x": 29,
+      "y": 253,
+      "right": 361,
+      "bottom": 711,
+      "width": 332,
+      "height": 458
+    },
+    "overflow": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "seats": [
+      {
+        "x": 29,
+        "y": 133,
+        "right": 191,
+        "bottom": 185,
+        "width": 162,
+        "height": 52
+      },
+      {
+        "x": 199,
+        "y": 133,
+        "right": 361,
+        "bottom": 185,
+        "width": 162,
+        "height": 52
+      },
+      {
+        "x": 29,
+        "y": 193,
+        "right": 191,
+        "bottom": 245,
+        "width": 162,
+        "height": 52
+      },
+      {
+        "x": 199,
+        "y": 193,
+        "right": 361,
+        "bottom": 245,
+        "width": 162,
+        "height": 52
+      }
+    ],
+    "controls": [
+      {
+        "label": "Table code 9 R U Z. Copy link",
+        "x": 29,
+        "y": 29,
+        "right": 118.453125,
+        "bottom": 73,
+        "width": 89.453125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 29,
+          "right": 118.453125,
+          "bottom": 73,
+          "width": 89.453125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Random numbers",
+        "x": 214.5,
+        "y": 29,
+        "right": 361,
+        "bottom": 73,
+        "width": 146.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 214.5,
+          "y": 29,
+          "right": 361,
+          "bottom": 73,
+          "width": 146.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Table",
+        "x": 29,
+        "y": 81,
+        "right": 86.578125,
+        "bottom": 125,
+        "width": 57.578125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 81,
+          "right": 86.578125,
+          "bottom": 125,
+          "width": 57.578125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Play games",
+        "x": 94.578125,
+        "y": 81,
+        "right": 170.578125,
+        "bottom": 125,
+        "width": 76,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 94.578125,
+          "y": 81,
+          "right": 170.578125,
+          "bottom": 125,
+          "width": 76,
+          "height": 44
+        }
+      },
+      {
+        "label": "How to play",
+        "x": 178.578125,
+        "y": 81,
+        "right": 281.578125,
+        "bottom": 125,
+        "width": 103,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 178.578125,
+          "y": 81,
+          "right": 281.578125,
+          "bottom": 125,
+          "width": 103,
+          "height": 44
+        }
+      },
+      {
+        "label": "Your name is Jarrod. Change it",
+        "x": 61,
+        "y": 133,
+        "right": 108.53125,
+        "bottom": 177,
+        "width": 47.53125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 61,
+          "y": 133,
+          "right": 108.53125,
+          "bottom": 177,
+          "width": 47.53125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Josh",
+        "x": 231,
+        "y": 133,
+        "right": 275,
+        "bottom": 177,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 231,
+          "y": 133,
+          "right": 275,
+          "bottom": 177,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Remove Bot",
+        "x": 135,
+        "y": 197,
+        "right": 179,
+        "bottom": 241,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 135,
+          "y": 197,
+          "right": 179,
+          "bottom": 241,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Remove Bot 2",
+        "x": 305,
+        "y": 197,
+        "right": 349,
+        "bottom": 241,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 305,
+          "y": 197,
+          "right": 349,
+          "bottom": 241,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Chat",
+        "x": 38,
+        "y": 262,
+        "right": 108.15625,
+        "bottom": 306,
+        "width": 70.15625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 262,
+          "right": 108.15625,
+          "bottom": 306,
+          "width": 70.15625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Sounds & stickers",
+        "x": 116.15625,
+        "y": 262,
+        "right": 281.984375,
+        "bottom": 306,
+        "width": 165.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 116.15625,
+          "y": 262,
+          "right": 281.984375,
+          "bottom": 306,
+          "width": 165.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React angry",
+        "x": 38,
+        "y": 606,
+        "right": 83.65625,
+        "bottom": 650,
+        "width": 45.65625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 606,
+          "right": 83.65625,
+          "bottom": 650,
+          "width": 45.65625,
+          "height": 44
+        }
+      },
+      {
+        "label": "React happy",
+        "x": 91.65625,
+        "y": 606,
+        "right": 137.328125,
+        "bottom": 650,
+        "width": 45.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 91.65625,
+          "y": 606,
+          "right": 137.328125,
+          "bottom": 650,
+          "width": 45.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React clap",
+        "x": 145.328125,
+        "y": 606,
+        "right": 191,
+        "bottom": 650,
+        "width": 45.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 145.328125,
+          "y": 606,
+          "right": 191,
+          "bottom": 650,
+          "width": 45.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React laugh",
+        "x": 199,
+        "y": 606,
+        "right": 244.65625,
+        "bottom": 650,
+        "width": 45.65625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 199,
+          "y": 606,
+          "right": 244.65625,
+          "bottom": 650,
+          "width": 45.65625,
+          "height": 44
+        }
+      },
+      {
+        "label": "React fire",
+        "x": 252.65625,
+        "y": 606,
+        "right": 298.328125,
+        "bottom": 650,
+        "width": 45.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 252.65625,
+          "y": 606,
+          "right": 298.328125,
+          "bottom": 650,
+          "width": 45.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React sheep",
+        "x": 306.328125,
+        "y": 606,
+        "right": 352,
+        "bottom": 650,
+        "width": 45.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 306.328125,
+          "y": 606,
+          "right": 352,
+          "bottom": 650,
+          "width": 45.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "Say something…",
+        "x": 38,
+        "y": 658,
+        "right": 282.828125,
+        "bottom": 702,
+        "width": 244.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 658,
+          "right": 282.828125,
+          "bottom": 702,
+          "width": 244.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Send",
+        "x": 290.828125,
+        "y": 658,
+        "right": 352,
+        "bottom": 702,
+        "width": 61.171875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 290.828125,
+          "y": 658,
+          "right": 352,
+          "bottom": 702,
+          "width": 61.171875,
+          "height": 44
+        }
+      },
+      {
+        "label": "7 points",
+        "x": 265,
+        "y": 719,
+        "right": 309,
+        "bottom": 763,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 265,
+          "y": 719,
+          "right": 309,
+          "bottom": 763,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "10 points",
+        "x": 317,
+        "y": 719,
+        "right": 361,
+        "bottom": 763,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 317,
+          "y": 719,
+          "right": 361,
+          "bottom": 763,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Ready",
+        "x": 29,
+        "y": 771,
+        "right": 135.40625,
+        "bottom": 815,
+        "width": 106.40625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 771,
+          "right": 135.40625,
+          "bottom": 815,
+          "width": 106.40625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Start",
+        "x": 143.40625,
+        "y": 771,
+        "right": 247.8125,
+        "bottom": 815,
+        "width": 104.40625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 143.40625,
+          "y": 771,
+          "right": 247.8125,
+          "bottom": 815,
+          "width": 104.40625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Leave table",
+        "x": 255.8125,
+        "y": 771,
+        "right": 361,
+        "bottom": 815,
+        "width": 105.1875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 255.8125,
+          "y": 771,
+          "right": 361,
+          "bottom": 815,
+          "width": 105.1875,
+          "height": 44
+        }
+      }
+    ],
+    "background": "rgb(243, 246, 245)",
+    "share": 0.5230756529157607
+  },
+  {
+    "viewport": "844x390",
+    "card": {
+      "x": 16,
+      "y": 16,
+      "right": 828,
+      "bottom": 374,
+      "width": 812,
+      "height": 358
+    },
+    "chat": {
+      "x": 348.953125,
+      "y": 25,
+      "right": 819,
+      "bottom": 313,
+      "width": 470.046875,
+      "height": 288
+    },
+    "overflow": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "seats": [
+      {
+        "x": 25,
+        "y": 151,
+        "right": 174.96875,
+        "bottom": 195,
+        "width": 149.96875,
+        "height": 44
+      },
+      {
+        "x": 182.96875,
+        "y": 151,
+        "right": 332.953125,
+        "bottom": 195,
+        "width": 149.984375,
+        "height": 44
+      },
+      {
+        "x": 25,
+        "y": 203,
+        "right": 174.96875,
+        "bottom": 247,
+        "width": 149.96875,
+        "height": 44
+      },
+      {
+        "x": 182.96875,
+        "y": 203,
+        "right": 332.953125,
+        "bottom": 247,
+        "width": 149.984375,
+        "height": 44
+      }
+    ],
+    "controls": [
+      {
+        "label": "Table code X T U 7. Copy link",
+        "x": 25,
+        "y": 25,
+        "right": 130.03125,
+        "bottom": 69,
+        "width": 105.03125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 25,
+          "right": 130.03125,
+          "bottom": 69,
+          "width": 105.03125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Random numbers",
+        "x": 186.453125,
+        "y": 25,
+        "right": 332.953125,
+        "bottom": 69,
+        "width": 146.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 186.453125,
+          "y": 25,
+          "right": 332.953125,
+          "bottom": 69,
+          "width": 146.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Table",
+        "x": 25,
+        "y": 77,
+        "right": 82.578125,
+        "bottom": 121,
+        "width": 57.578125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 77,
+          "right": 82.578125,
+          "bottom": 121,
+          "width": 57.578125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Play games",
+        "x": 90.578125,
+        "y": 77,
+        "right": 190.921875,
+        "bottom": 121,
+        "width": 100.34375,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 90.578125,
+          "y": 77,
+          "right": 190.921875,
+          "bottom": 121,
+          "width": 100.34375,
+          "height": 44
+        }
+      },
+      {
+        "label": "How to play",
+        "x": 198.921875,
+        "y": 77,
+        "right": 301.921875,
+        "bottom": 121,
+        "width": 103,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 198.921875,
+          "y": 77,
+          "right": 301.921875,
+          "bottom": 121,
+          "width": 103,
+          "height": 44
+        }
+      },
+      {
+        "label": "Your name is Jarrod. Change it",
+        "x": 57,
+        "y": 151,
+        "right": 104.53125,
+        "bottom": 195,
+        "width": 47.53125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 57,
+          "y": 151,
+          "right": 104.53125,
+          "bottom": 195,
+          "width": 47.53125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Josh",
+        "x": 214.96875,
+        "y": 151,
+        "right": 258.96875,
+        "bottom": 195,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 214.96875,
+          "y": 151,
+          "right": 258.96875,
+          "bottom": 195,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Remove Bot",
+        "x": 118.96875,
+        "y": 203,
+        "right": 162.96875,
+        "bottom": 247,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 118.96875,
+          "y": 203,
+          "right": 162.96875,
+          "bottom": 247,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Remove Bot 2",
+        "x": 276.953125,
+        "y": 203,
+        "right": 320.953125,
+        "bottom": 247,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 276.953125,
+          "y": 203,
+          "right": 320.953125,
+          "bottom": 247,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Chat",
+        "x": 357.953125,
+        "y": 34,
+        "right": 428.109375,
+        "bottom": 78,
+        "width": 70.15625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 357.953125,
+          "y": 34,
+          "right": 428.109375,
+          "bottom": 78,
+          "width": 70.15625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Sounds & stickers",
+        "x": 436.109375,
+        "y": 34,
+        "right": 601.9375,
+        "bottom": 78,
+        "width": 165.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 436.109375,
+          "y": 34,
+          "right": 601.9375,
+          "bottom": 78,
+          "width": 165.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React angry",
+        "x": 357.953125,
+        "y": 208,
+        "right": 426.625,
+        "bottom": 252,
+        "width": 68.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 357.953125,
+          "y": 208,
+          "right": 426.625,
+          "bottom": 252,
+          "width": 68.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React happy",
+        "x": 434.625,
+        "y": 208,
+        "right": 503.296875,
+        "bottom": 252,
+        "width": 68.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 434.625,
+          "y": 208,
+          "right": 503.296875,
+          "bottom": 252,
+          "width": 68.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React clap",
+        "x": 511.296875,
+        "y": 208,
+        "right": 579.96875,
+        "bottom": 252,
+        "width": 68.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 511.296875,
+          "y": 208,
+          "right": 579.96875,
+          "bottom": 252,
+          "width": 68.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React laugh",
+        "x": 587.96875,
+        "y": 208,
+        "right": 656.640625,
+        "bottom": 252,
+        "width": 68.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 587.96875,
+          "y": 208,
+          "right": 656.640625,
+          "bottom": 252,
+          "width": 68.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React fire",
+        "x": 664.640625,
+        "y": 208,
+        "right": 733.3125,
+        "bottom": 252,
+        "width": 68.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 664.640625,
+          "y": 208,
+          "right": 733.3125,
+          "bottom": 252,
+          "width": 68.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React sheep",
+        "x": 741.3125,
+        "y": 208,
+        "right": 809.984375,
+        "bottom": 252,
+        "width": 68.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 741.3125,
+          "y": 208,
+          "right": 809.984375,
+          "bottom": 252,
+          "width": 68.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "Say something…",
+        "x": 357.953125,
+        "y": 260,
+        "right": 740.828125,
+        "bottom": 304,
+        "width": 382.875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 357.953125,
+          "y": 260,
+          "right": 740.828125,
+          "bottom": 304,
+          "width": 382.875,
+          "height": 44
+        }
+      },
+      {
+        "label": "Send",
+        "x": 748.828125,
+        "y": 260,
+        "right": 810,
+        "bottom": 304,
+        "width": 61.171875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 748.828125,
+          "y": 260,
+          "right": 810,
+          "bottom": 304,
+          "width": 61.171875,
+          "height": 44
+        }
+      },
+      {
+        "label": "7 points",
+        "x": 232.953125,
+        "y": 321,
+        "right": 276.953125,
+        "bottom": 365,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 232.953125,
+          "y": 321,
+          "right": 276.953125,
+          "bottom": 365,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "10 points",
+        "x": 288.953125,
+        "y": 321,
+        "right": 332.953125,
+        "bottom": 365,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 288.953125,
+          "y": 321,
+          "right": 332.953125,
+          "bottom": 365,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Ready",
+        "x": 348.953125,
+        "y": 321,
+        "right": 520.375,
+        "bottom": 365,
+        "width": 171.421875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 348.953125,
+          "y": 321,
+          "right": 520.375,
+          "bottom": 365,
+          "width": 171.421875,
+          "height": 44
+        }
+      },
+      {
+        "label": "Start",
+        "x": 532.375,
+        "y": 321,
+        "right": 701.8125,
+        "bottom": 365,
+        "width": 169.4375,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 532.375,
+          "y": 321,
+          "right": 701.8125,
+          "bottom": 365,
+          "width": 169.4375,
+          "height": 44
+        }
+      },
+      {
+        "label": "Leave table",
+        "x": 713.8125,
+        "y": 321,
+        "right": 819,
+        "bottom": 365,
+        "width": 105.1875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 713.8125,
+          "y": 321,
+          "right": 819,
+          "bottom": 365,
+          "width": 105.1875,
+          "height": 44
+        }
+      }
+    ],
+    "background": "rgb(243, 246, 245)",
+    "share": 0.4656875223601288
+  },
+  {
+    "viewport": "1280x720",
+    "card": {
+      "x": 40,
+      "y": 24,
+      "right": 600,
+      "bottom": 696,
+      "width": 560,
+      "height": 672
+    },
+    "chat": {
+      "x": 61,
+      "y": 269,
+      "right": 579,
+      "bottom": 571,
+      "width": 518,
+      "height": 302
+    },
+    "overflow": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "seats": [
+      {
+        "x": 61,
+        "y": 149,
+        "right": 316,
+        "bottom": 201,
+        "width": 255,
+        "height": 52
+      },
+      {
+        "x": 324,
+        "y": 149,
+        "right": 579,
+        "bottom": 201,
+        "width": 255,
+        "height": 52
+      },
+      {
+        "x": 61,
+        "y": 209,
+        "right": 316,
+        "bottom": 261,
+        "width": 255,
+        "height": 52
+      },
+      {
+        "x": 324,
+        "y": 209,
+        "right": 579,
+        "bottom": 261,
+        "width": 255,
+        "height": 52
+      }
+    ],
+    "controls": [
+      {
+        "label": "Table code 4 8 Y L. Copy link",
+        "x": 61,
+        "y": 45,
+        "right": 164.46875,
+        "bottom": 89,
+        "width": 103.46875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 61,
+          "y": 45,
+          "right": 164.46875,
+          "bottom": 89,
+          "width": 103.46875,
+          "height": 44
+        }
+      },
+      {
+        "label": "Random numbers",
+        "x": 432.5,
+        "y": 45,
+        "right": 579,
+        "bottom": 89,
+        "width": 146.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 432.5,
+          "y": 45,
+          "right": 579,
+          "bottom": 89,
+          "width": 146.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Table",
+        "x": 61,
+        "y": 97,
+        "right": 118.578125,
+        "bottom": 141,
+        "width": 57.578125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 61,
+          "y": 97,
+          "right": 118.578125,
+          "bottom": 141,
+          "width": 57.578125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Play games",
+        "x": 126.578125,
+        "y": 97,
+        "right": 226.921875,
+        "bottom": 141,
+        "width": 100.34375,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 126.578125,
+          "y": 97,
+          "right": 226.921875,
+          "bottom": 141,
+          "width": 100.34375,
+          "height": 44
+        }
+      },
+      {
+        "label": "How to play",
+        "x": 234.921875,
+        "y": 97,
+        "right": 337.921875,
+        "bottom": 141,
+        "width": 103,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 234.921875,
+          "y": 97,
+          "right": 337.921875,
+          "bottom": 141,
+          "width": 103,
+          "height": 44
+        }
+      },
+      {
+        "label": "Your name is Jarrod. Change it",
+        "x": 93,
+        "y": 149,
+        "right": 140.53125,
+        "bottom": 193,
+        "width": 47.53125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 93,
+          "y": 149,
+          "right": 140.53125,
+          "bottom": 193,
+          "width": 47.53125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Josh",
+        "x": 356,
+        "y": 149,
+        "right": 400,
+        "bottom": 193,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 356,
+          "y": 149,
+          "right": 400,
+          "bottom": 193,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Remove Bot",
+        "x": 260,
+        "y": 213,
+        "right": 304,
+        "bottom": 257,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 260,
+          "y": 213,
+          "right": 304,
+          "bottom": 257,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Remove Bot 2",
+        "x": 523,
+        "y": 213,
+        "right": 567,
+        "bottom": 257,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 523,
+          "y": 213,
+          "right": 567,
+          "bottom": 257,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Chat",
+        "x": 70,
+        "y": 278,
+        "right": 140.15625,
+        "bottom": 322,
+        "width": 70.15625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 70,
+          "y": 278,
+          "right": 140.15625,
+          "bottom": 322,
+          "width": 70.15625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Sounds & stickers",
+        "x": 148.15625,
+        "y": 278,
+        "right": 313.984375,
+        "bottom": 322,
+        "width": 165.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 148.15625,
+          "y": 278,
+          "right": 313.984375,
+          "bottom": 322,
+          "width": 165.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React angry",
+        "x": 70,
+        "y": 466,
+        "right": 146.65625,
+        "bottom": 510,
+        "width": 76.65625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 70,
+          "y": 466,
+          "right": 146.65625,
+          "bottom": 510,
+          "width": 76.65625,
+          "height": 44
+        }
+      },
+      {
+        "label": "React happy",
+        "x": 154.65625,
+        "y": 466,
+        "right": 231.328125,
+        "bottom": 510,
+        "width": 76.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 154.65625,
+          "y": 466,
+          "right": 231.328125,
+          "bottom": 510,
+          "width": 76.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React clap",
+        "x": 239.328125,
+        "y": 466,
+        "right": 315.984375,
+        "bottom": 510,
+        "width": 76.65625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 239.328125,
+          "y": 466,
+          "right": 315.984375,
+          "bottom": 510,
+          "width": 76.65625,
+          "height": 44
+        }
+      },
+      {
+        "label": "React laugh",
+        "x": 323.984375,
+        "y": 466,
+        "right": 400.65625,
+        "bottom": 510,
+        "width": 76.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 323.984375,
+          "y": 466,
+          "right": 400.65625,
+          "bottom": 510,
+          "width": 76.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React fire",
+        "x": 408.65625,
+        "y": 466,
+        "right": 485.328125,
+        "bottom": 510,
+        "width": 76.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 408.65625,
+          "y": 466,
+          "right": 485.328125,
+          "bottom": 510,
+          "width": 76.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React sheep",
+        "x": 493.328125,
+        "y": 466,
+        "right": 569.984375,
+        "bottom": 510,
+        "width": 76.65625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 493.328125,
+          "y": 466,
+          "right": 569.984375,
+          "bottom": 510,
+          "width": 76.65625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Say something…",
+        "x": 70,
+        "y": 518,
+        "right": 500.828125,
+        "bottom": 562,
+        "width": 430.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 70,
+          "y": 518,
+          "right": 500.828125,
+          "bottom": 562,
+          "width": 430.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Send",
+        "x": 508.828125,
+        "y": 518,
+        "right": 570,
+        "bottom": 562,
+        "width": 61.171875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 508.828125,
+          "y": 518,
+          "right": 570,
+          "bottom": 562,
+          "width": 61.171875,
+          "height": 44
+        }
+      },
+      {
+        "label": "7 points",
+        "x": 479,
+        "y": 579,
+        "right": 523,
+        "bottom": 623,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 479,
+          "y": 579,
+          "right": 523,
+          "bottom": 623,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "10 points",
+        "x": 535,
+        "y": 579,
+        "right": 579,
+        "bottom": 623,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 535,
+          "y": 579,
+          "right": 579,
+          "bottom": 623,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Ready",
+        "x": 61,
+        "y": 631,
+        "right": 256.40625,
+        "bottom": 675,
+        "width": 195.40625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 61,
+          "y": 631,
+          "right": 256.40625,
+          "bottom": 675,
+          "width": 195.40625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Start",
+        "x": 268.40625,
+        "y": 631,
+        "right": 461.8125,
+        "bottom": 675,
+        "width": 193.40625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 268.40625,
+          "y": 631,
+          "right": 461.8125,
+          "bottom": 675,
+          "width": 193.40625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Leave table",
+        "x": 473.8125,
+        "y": 631,
+        "right": 579,
+        "bottom": 675,
+        "width": 105.1875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 473.8125,
+          "y": 631,
+          "right": 579,
+          "bottom": 675,
+          "width": 105.1875,
+          "height": 44
+        }
+      }
+    ],
+    "background": "rgb(243, 246, 245)",
+    "share": 0.41569940476190476
+  },
+  {
+    "viewport": "375x667",
+    "card": {
+      "x": 16,
+      "y": 16,
+      "right": 359,
+      "bottom": 651,
+      "width": 343,
+      "height": 635
+    },
+    "chat": {
+      "x": 25,
+      "y": 233,
+      "right": 350,
+      "bottom": 538,
+      "width": 325,
+      "height": 305
+    },
+    "overflow": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "seats": [
+      {
+        "x": 25,
+        "y": 129,
+        "right": 183.5,
+        "bottom": 173,
+        "width": 158.5,
+        "height": 44
+      },
+      {
+        "x": 191.5,
+        "y": 129,
+        "right": 350,
+        "bottom": 173,
+        "width": 158.5,
+        "height": 44
+      },
+      {
+        "x": 25,
+        "y": 181,
+        "right": 183.5,
+        "bottom": 225,
+        "width": 158.5,
+        "height": 44
+      },
+      {
+        "x": 191.5,
+        "y": 181,
+        "right": 350,
+        "bottom": 225,
+        "width": 158.5,
+        "height": 44
+      }
+    ],
+    "controls": [
+      {
+        "label": "Table code S R Q G. Copy link",
+        "x": 25,
+        "y": 25,
+        "right": 117.46875,
+        "bottom": 69,
+        "width": 92.46875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 25,
+          "right": 117.46875,
+          "bottom": 69,
+          "width": 92.46875,
+          "height": 44
+        }
+      },
+      {
+        "label": "Random numbers",
+        "x": 203.5,
+        "y": 25,
+        "right": 350,
+        "bottom": 69,
+        "width": 146.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 203.5,
+          "y": 25,
+          "right": 350,
+          "bottom": 69,
+          "width": 146.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Table",
+        "x": 25,
+        "y": 77,
+        "right": 82.578125,
+        "bottom": 121,
+        "width": 57.578125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 77,
+          "right": 82.578125,
+          "bottom": 121,
+          "width": 57.578125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Play games",
+        "x": 90.578125,
+        "y": 77,
+        "right": 166.578125,
+        "bottom": 121,
+        "width": 76,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 90.578125,
+          "y": 77,
+          "right": 166.578125,
+          "bottom": 121,
+          "width": 76,
+          "height": 44
+        }
+      },
+      {
+        "label": "How to play",
+        "x": 174.578125,
+        "y": 77,
+        "right": 277.578125,
+        "bottom": 121,
+        "width": 103,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 174.578125,
+          "y": 77,
+          "right": 277.578125,
+          "bottom": 121,
+          "width": 103,
+          "height": 44
+        }
+      },
+      {
+        "label": "Your name is Jarrod. Change it",
+        "x": 57,
+        "y": 129,
+        "right": 104.53125,
+        "bottom": 173,
+        "width": 47.53125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 57,
+          "y": 129,
+          "right": 104.53125,
+          "bottom": 173,
+          "width": 47.53125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Josh",
+        "x": 223.5,
+        "y": 129,
+        "right": 267.5,
+        "bottom": 173,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 223.5,
+          "y": 129,
+          "right": 267.5,
+          "bottom": 173,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 100.109375,
+        "y": 181,
+        "right": 171.5,
+        "bottom": 225,
+        "width": 71.390625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 100.109375,
+          "y": 181,
+          "right": 171.5,
+          "bottom": 225,
+          "width": 71.390625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 266.609375,
+        "y": 181,
+        "right": 338,
+        "bottom": 225,
+        "width": 71.390625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 266.609375,
+          "y": 181,
+          "right": 338,
+          "bottom": 225,
+          "width": 71.390625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Chat",
+        "x": 34,
+        "y": 242,
+        "right": 104.15625,
+        "bottom": 286,
+        "width": 70.15625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 34,
+          "y": 242,
+          "right": 104.15625,
+          "bottom": 286,
+          "width": 70.15625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Sounds & stickers",
+        "x": 112.15625,
+        "y": 242,
+        "right": 277.984375,
+        "bottom": 286,
+        "width": 165.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 112.15625,
+          "y": 242,
+          "right": 277.984375,
+          "bottom": 286,
+          "width": 165.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React angry",
+        "x": 34,
+        "y": 433,
+        "right": 78.5,
+        "bottom": 477,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 34,
+          "y": 433,
+          "right": 78.5,
+          "bottom": 477,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React happy",
+        "x": 86.5,
+        "y": 433,
+        "right": 131,
+        "bottom": 477,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 86.5,
+          "y": 433,
+          "right": 131,
+          "bottom": 477,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React clap",
+        "x": 139,
+        "y": 433,
+        "right": 183.5,
+        "bottom": 477,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 139,
+          "y": 433,
+          "right": 183.5,
+          "bottom": 477,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React laugh",
+        "x": 191.5,
+        "y": 433,
+        "right": 236,
+        "bottom": 477,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 191.5,
+          "y": 433,
+          "right": 236,
+          "bottom": 477,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React fire",
+        "x": 244,
+        "y": 433,
+        "right": 288.5,
+        "bottom": 477,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 244,
+          "y": 433,
+          "right": 288.5,
+          "bottom": 477,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React sheep",
+        "x": 296.5,
+        "y": 433,
+        "right": 341,
+        "bottom": 477,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 296.5,
+          "y": 433,
+          "right": 341,
+          "bottom": 477,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Say something…",
+        "x": 34,
+        "y": 485,
+        "right": 271.828125,
+        "bottom": 529,
+        "width": 237.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 34,
+          "y": 485,
+          "right": 271.828125,
+          "bottom": 529,
+          "width": 237.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Send",
+        "x": 279.828125,
+        "y": 485,
+        "right": 341,
+        "bottom": 529,
+        "width": 61.171875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 279.828125,
+          "y": 485,
+          "right": 341,
+          "bottom": 529,
+          "width": 61.171875,
+          "height": 44
+        }
+      },
+      {
+        "label": "7 points",
+        "x": 254,
+        "y": 546,
+        "right": 298,
+        "bottom": 590,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 254,
+          "y": 546,
+          "right": 298,
+          "bottom": 590,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "10 points",
+        "x": 306,
+        "y": 546,
+        "right": 350,
+        "bottom": 590,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 306,
+          "y": 546,
+          "right": 350,
+          "bottom": 590,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Ready",
+        "x": 25,
+        "y": 598,
+        "right": 127.90625,
+        "bottom": 642,
+        "width": 102.90625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 598,
+          "right": 127.90625,
+          "bottom": 642,
+          "width": 102.90625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Start",
+        "x": 135.90625,
+        "y": 598,
+        "right": 236.8125,
+        "bottom": 642,
+        "width": 100.90625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 135.90625,
+          "y": 598,
+          "right": 236.8125,
+          "bottom": 642,
+          "width": 100.90625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Leave table",
+        "x": 244.8125,
+        "y": 598,
+        "right": 350,
+        "bottom": 642,
+        "width": 105.1875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 244.8125,
+          "y": 598,
+          "right": 350,
+          "bottom": 642,
+          "width": 105.1875,
+          "height": 44
+        }
+      }
+    ],
+    "background": "rgb(243, 246, 245)",
+    "share": 0.45510892771056677
+  },
+  {
+    "viewport": "390x640",
+    "card": {
+      "x": 16,
+      "y": 16,
+      "right": 374,
+      "bottom": 624,
+      "width": 358,
+      "height": 608
+    },
+    "chat": {
+      "x": 29,
+      "y": 237,
+      "right": 361,
+      "bottom": 507,
+      "width": 332,
+      "height": 270
+    },
+    "overflow": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "seats": [
+      {
+        "x": 29,
+        "y": 133,
+        "right": 191,
+        "bottom": 177,
+        "width": 162,
+        "height": 44
+      },
+      {
+        "x": 199,
+        "y": 133,
+        "right": 361,
+        "bottom": 177,
+        "width": 162,
+        "height": 44
+      },
+      {
+        "x": 29,
+        "y": 185,
+        "right": 191,
+        "bottom": 229,
+        "width": 162,
+        "height": 44
+      },
+      {
+        "x": 199,
+        "y": 185,
+        "right": 361,
+        "bottom": 229,
+        "width": 162,
+        "height": 44
+      }
+    ],
+    "controls": [
+      {
+        "label": "Table code F 7 E W. Copy link",
+        "x": 29,
+        "y": 29,
+        "right": 120.90625,
+        "bottom": 73,
+        "width": 91.90625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 29,
+          "right": 120.90625,
+          "bottom": 73,
+          "width": 91.90625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Random numbers",
+        "x": 214.5,
+        "y": 29,
+        "right": 361,
+        "bottom": 73,
+        "width": 146.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 214.5,
+          "y": 29,
+          "right": 361,
+          "bottom": 73,
+          "width": 146.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Table",
+        "x": 29,
+        "y": 81,
+        "right": 86.578125,
+        "bottom": 125,
+        "width": 57.578125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 81,
+          "right": 86.578125,
+          "bottom": 125,
+          "width": 57.578125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Play games",
+        "x": 94.578125,
+        "y": 81,
+        "right": 170.578125,
+        "bottom": 125,
+        "width": 76,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 94.578125,
+          "y": 81,
+          "right": 170.578125,
+          "bottom": 125,
+          "width": 76,
+          "height": 44
+        }
+      },
+      {
+        "label": "How to play",
+        "x": 178.578125,
+        "y": 81,
+        "right": 281.578125,
+        "bottom": 125,
+        "width": 103,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 178.578125,
+          "y": 81,
+          "right": 281.578125,
+          "bottom": 125,
+          "width": 103,
+          "height": 44
+        }
+      },
+      {
+        "label": "Your name is Jarrod. Change it",
+        "x": 61,
+        "y": 133,
+        "right": 108.53125,
+        "bottom": 177,
+        "width": 47.53125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 61,
+          "y": 133,
+          "right": 108.53125,
+          "bottom": 177,
+          "width": 47.53125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Josh",
+        "x": 231,
+        "y": 133,
+        "right": 275,
+        "bottom": 177,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 231,
+          "y": 133,
+          "right": 275,
+          "bottom": 177,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 107.609375,
+        "y": 185,
+        "right": 179,
+        "bottom": 229,
+        "width": 71.390625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 107.609375,
+          "y": 185,
+          "right": 179,
+          "bottom": 229,
+          "width": 71.390625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 277.609375,
+        "y": 185,
+        "right": 349,
+        "bottom": 229,
+        "width": 71.390625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 277.609375,
+          "y": 185,
+          "right": 349,
+          "bottom": 229,
+          "width": 71.390625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Chat",
+        "x": 38,
+        "y": 246,
+        "right": 108.15625,
+        "bottom": 290,
+        "width": 70.15625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 246,
+          "right": 108.15625,
+          "bottom": 290,
+          "width": 70.15625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Sounds & stickers",
+        "x": 116.15625,
+        "y": 246,
+        "right": 281.984375,
+        "bottom": 290,
+        "width": 165.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 116.15625,
+          "y": 246,
+          "right": 281.984375,
+          "bottom": 290,
+          "width": 165.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React angry",
+        "x": 38,
+        "y": 402,
+        "right": 83.65625,
+        "bottom": 446,
+        "width": 45.65625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 402,
+          "right": 83.65625,
+          "bottom": 446,
+          "width": 45.65625,
+          "height": 44
+        }
+      },
+      {
+        "label": "React happy",
+        "x": 91.65625,
+        "y": 402,
+        "right": 137.328125,
+        "bottom": 446,
+        "width": 45.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 91.65625,
+          "y": 402,
+          "right": 137.328125,
+          "bottom": 446,
+          "width": 45.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React clap",
+        "x": 145.328125,
+        "y": 402,
+        "right": 191,
+        "bottom": 446,
+        "width": 45.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 145.328125,
+          "y": 402,
+          "right": 191,
+          "bottom": 446,
+          "width": 45.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React laugh",
+        "x": 199,
+        "y": 402,
+        "right": 244.65625,
+        "bottom": 446,
+        "width": 45.65625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 199,
+          "y": 402,
+          "right": 244.65625,
+          "bottom": 446,
+          "width": 45.65625,
+          "height": 44
+        }
+      },
+      {
+        "label": "React fire",
+        "x": 252.65625,
+        "y": 402,
+        "right": 298.328125,
+        "bottom": 446,
+        "width": 45.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 252.65625,
+          "y": 402,
+          "right": 298.328125,
+          "bottom": 446,
+          "width": 45.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "React sheep",
+        "x": 306.328125,
+        "y": 402,
+        "right": 352,
+        "bottom": 446,
+        "width": 45.671875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 306.328125,
+          "y": 402,
+          "right": 352,
+          "bottom": 446,
+          "width": 45.671875,
+          "height": 44
+        }
+      },
+      {
+        "label": "Say something…",
+        "x": 38,
+        "y": 454,
+        "right": 282.828125,
+        "bottom": 498,
+        "width": 244.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 454,
+          "right": 282.828125,
+          "bottom": 498,
+          "width": 244.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Send",
+        "x": 290.828125,
+        "y": 454,
+        "right": 352,
+        "bottom": 498,
+        "width": 61.171875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 290.828125,
+          "y": 454,
+          "right": 352,
+          "bottom": 498,
+          "width": 61.171875,
+          "height": 44
+        }
+      },
+      {
+        "label": "7 points",
+        "x": 265,
+        "y": 515,
+        "right": 309,
+        "bottom": 559,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 265,
+          "y": 515,
+          "right": 309,
+          "bottom": 559,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "10 points",
+        "x": 317,
+        "y": 515,
+        "right": 361,
+        "bottom": 559,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 317,
+          "y": 515,
+          "right": 361,
+          "bottom": 559,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Ready",
+        "x": 29,
+        "y": 567,
+        "right": 135.40625,
+        "bottom": 611,
+        "width": 106.40625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 567,
+          "right": 135.40625,
+          "bottom": 611,
+          "width": 106.40625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Start",
+        "x": 143.40625,
+        "y": 567,
+        "right": 247.8125,
+        "bottom": 611,
+        "width": 104.40625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 143.40625,
+          "y": 567,
+          "right": 247.8125,
+          "bottom": 611,
+          "width": 104.40625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Leave table",
+        "x": 255.8125,
+        "y": 567,
+        "right": 361,
+        "bottom": 611,
+        "width": 105.1875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 255.8125,
+          "y": 567,
+          "right": 361,
+          "bottom": 611,
+          "width": 105.1875,
+          "height": 44
+        }
+      }
+    ],
+    "background": "rgb(243, 246, 245)",
+    "share": 0.4118274037047927
+  },
+  {
+    "viewport": "320x568",
+    "card": {
+      "x": 16,
+      "y": 8,
+      "right": 304,
+      "bottom": 560,
+      "width": 288,
+      "height": 552
+    },
+    "chat": {
+      "x": 25,
+      "y": 225,
+      "right": 295,
+      "bottom": 447,
+      "width": 270,
+      "height": 222
+    },
+    "overflow": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "seats": [
+      {
+        "x": 25,
+        "y": 121,
+        "right": 156,
+        "bottom": 165,
+        "width": 131,
+        "height": 44
+      },
+      {
+        "x": 164,
+        "y": 121,
+        "right": 295,
+        "bottom": 165,
+        "width": 131,
+        "height": 44
+      },
+      {
+        "x": 25,
+        "y": 173,
+        "right": 156,
+        "bottom": 217,
+        "width": 131,
+        "height": 44
+      },
+      {
+        "x": 164,
+        "y": 173,
+        "right": 295,
+        "bottom": 217,
+        "width": 131,
+        "height": 44
+      }
+    ],
+    "controls": [
+      {
+        "label": "Table code Y L M 5. Copy link",
+        "x": 25,
+        "y": 17,
+        "right": 102.609375,
+        "bottom": 61,
+        "width": 77.609375,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 17,
+          "right": 102.609375,
+          "bottom": 61,
+          "width": 77.609375,
+          "height": 44
+        }
+      },
+      {
+        "label": "Random numbers",
+        "x": 148.5,
+        "y": 17,
+        "right": 295,
+        "bottom": 61,
+        "width": 146.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 148.5,
+          "y": 17,
+          "right": 295,
+          "bottom": 61,
+          "width": 146.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Table",
+        "x": 25,
+        "y": 69,
+        "right": 78.578125,
+        "bottom": 113,
+        "width": 53.578125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 69,
+          "right": 78.578125,
+          "bottom": 113,
+          "width": 53.578125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Play games",
+        "x": 86.578125,
+        "y": 69,
+        "right": 162.578125,
+        "bottom": 113,
+        "width": 76,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 86.578125,
+          "y": 69,
+          "right": 162.578125,
+          "bottom": 113,
+          "width": 76,
+          "height": 44
+        }
+      },
+      {
+        "label": "How to play",
+        "x": 170.578125,
+        "y": 69,
+        "right": 265.578125,
+        "bottom": 113,
+        "width": 95,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 170.578125,
+          "y": 69,
+          "right": 265.578125,
+          "bottom": 113,
+          "width": 95,
+          "height": 44
+        }
+      },
+      {
+        "label": "Your name is Jarrod. Change it",
+        "x": 57,
+        "y": 121,
+        "right": 104.53125,
+        "bottom": 165,
+        "width": 47.53125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 57,
+          "y": 121,
+          "right": 104.53125,
+          "bottom": 165,
+          "width": 47.53125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Josh",
+        "x": 196,
+        "y": 121,
+        "right": 240,
+        "bottom": 165,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 196,
+          "y": 121,
+          "right": 240,
+          "bottom": 165,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 85.21875,
+        "y": 173,
+        "right": 144,
+        "bottom": 217,
+        "width": 58.78125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 85.21875,
+          "y": 173,
+          "right": 144,
+          "bottom": 217,
+          "width": 58.78125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 224.21875,
+        "y": 173,
+        "right": 283,
+        "bottom": 217,
+        "width": 58.78125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 224.21875,
+          "y": 173,
+          "right": 283,
+          "bottom": 217,
+          "width": 58.78125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Chat",
+        "x": 34,
+        "y": 234,
+        "right": 104.15625,
+        "bottom": 278,
+        "width": 70.15625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 34,
+          "y": 234,
+          "right": 104.15625,
+          "bottom": 278,
+          "width": 70.15625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Sounds & stickers",
+        "x": 112.15625,
+        "y": 234,
+        "right": 277.984375,
+        "bottom": 278,
+        "width": 165.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 112.15625,
+          "y": 234,
+          "right": 277.984375,
+          "bottom": 278,
+          "width": 165.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React angry",
+        "x": 34,
+        "y": 342,
+        "right": 78,
+        "bottom": 386,
+        "width": 44,
+        "height": 44,
+        "scrolled": true,
+        "reach": {
+          "x": 34,
+          "y": 342,
+          "right": 78,
+          "bottom": 386,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "React happy",
+        "x": 90,
+        "y": 342,
+        "right": 134,
+        "bottom": 386,
+        "width": 44,
+        "height": 44,
+        "scrolled": true,
+        "reach": {
+          "x": 90,
+          "y": 342,
+          "right": 134,
+          "bottom": 386,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "React clap",
+        "x": 146,
+        "y": 342,
+        "right": 190,
+        "bottom": 386,
+        "width": 44,
+        "height": 44,
+        "scrolled": true,
+        "reach": {
+          "x": 146,
+          "y": 342,
+          "right": 190,
+          "bottom": 386,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "React laugh",
+        "x": 202,
+        "y": 342,
+        "right": 246,
+        "bottom": 386,
+        "width": 44,
+        "height": 44,
+        "scrolled": true,
+        "reach": {
+          "x": 202,
+          "y": 342,
+          "right": 246,
+          "bottom": 386,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "React fire",
+        "x": 258,
+        "y": 342,
+        "right": 302,
+        "bottom": 386,
+        "width": 44,
+        "height": 44,
+        "scrolled": true,
+        "reach": {
+          "x": 258,
+          "y": 342,
+          "right": 302,
+          "bottom": 386,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "React sheep",
+        "x": 314,
+        "y": 342,
+        "right": 358,
+        "bottom": 386,
+        "width": 44,
+        "height": 44,
+        "scrolled": true,
+        "reach": {
+          "x": 242,
+          "y": 342,
+          "right": 286,
+          "bottom": 386,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Say something…",
+        "x": 34,
+        "y": 394,
+        "right": 216.828125,
+        "bottom": 438,
+        "width": 182.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 34,
+          "y": 394,
+          "right": 216.828125,
+          "bottom": 438,
+          "width": 182.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Send",
+        "x": 224.828125,
+        "y": 394,
+        "right": 286,
+        "bottom": 438,
+        "width": 61.171875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 224.828125,
+          "y": 394,
+          "right": 286,
+          "bottom": 438,
+          "width": 61.171875,
+          "height": 44
+        }
+      },
+      {
+        "label": "7 points",
+        "x": 199,
+        "y": 455,
+        "right": 243,
+        "bottom": 499,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 199,
+          "y": 455,
+          "right": 243,
+          "bottom": 499,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "10 points",
+        "x": 251,
+        "y": 455,
+        "right": 295,
+        "bottom": 499,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 251,
+          "y": 455,
+          "right": 295,
+          "bottom": 499,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Ready",
+        "x": 25,
+        "y": 507,
+        "right": 112.953125,
+        "bottom": 551,
+        "width": 87.953125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 507,
+          "right": 112.953125,
+          "bottom": 551,
+          "width": 87.953125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Start",
+        "x": 120.953125,
+        "y": 507,
+        "right": 206.90625,
+        "bottom": 551,
+        "width": 85.953125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 120.953125,
+          "y": 507,
+          "right": 206.90625,
+          "bottom": 551,
+          "width": 85.953125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Leave table",
+        "x": 214.90625,
+        "y": 507,
+        "right": 295,
+        "bottom": 551,
+        "width": 80.09375,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 214.90625,
+          "y": 507,
+          "right": 295,
+          "bottom": 551,
+          "width": 80.09375,
+          "height": 44
+        }
+      }
+    ],
+    "background": "rgb(243, 246, 245)",
+    "share": 0.37703804347826086
+  },
+  {
+    "viewport": "430x932",
+    "card": {
+      "x": 16,
+      "y": 16,
+      "right": 414,
+      "bottom": 916,
+      "width": 398,
+      "height": 900
+    },
+    "chat": {
+      "x": 29,
+      "y": 253,
+      "right": 401,
+      "bottom": 799,
+      "width": 372,
+      "height": 546
+    },
+    "overflow": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "seats": [
+      {
+        "x": 29,
+        "y": 133,
+        "right": 211,
+        "bottom": 185,
+        "width": 182,
+        "height": 52
+      },
+      {
+        "x": 219,
+        "y": 133,
+        "right": 401,
+        "bottom": 185,
+        "width": 182,
+        "height": 52
+      },
+      {
+        "x": 29,
+        "y": 193,
+        "right": 211,
+        "bottom": 245,
+        "width": 182,
+        "height": 52
+      },
+      {
+        "x": 219,
+        "y": 193,
+        "right": 401,
+        "bottom": 245,
+        "width": 182,
+        "height": 52
+      }
+    ],
+    "controls": [
+      {
+        "label": "Table code J R N 9. Copy link",
+        "x": 29,
+        "y": 29,
+        "right": 117.375,
+        "bottom": 73,
+        "width": 88.375,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 29,
+          "right": 117.375,
+          "bottom": 73,
+          "width": 88.375,
+          "height": 44
+        }
+      },
+      {
+        "label": "Random numbers",
+        "x": 254.5,
+        "y": 29,
+        "right": 401,
+        "bottom": 73,
+        "width": 146.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 254.5,
+          "y": 29,
+          "right": 401,
+          "bottom": 73,
+          "width": 146.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Table",
+        "x": 29,
+        "y": 81,
+        "right": 86.578125,
+        "bottom": 125,
+        "width": 57.578125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 81,
+          "right": 86.578125,
+          "bottom": 125,
+          "width": 57.578125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Play games",
+        "x": 94.578125,
+        "y": 81,
+        "right": 170.578125,
+        "bottom": 125,
+        "width": 76,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 94.578125,
+          "y": 81,
+          "right": 170.578125,
+          "bottom": 125,
+          "width": 76,
+          "height": 44
+        }
+      },
+      {
+        "label": "How to play",
+        "x": 178.578125,
+        "y": 81,
+        "right": 281.578125,
+        "bottom": 125,
+        "width": 103,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 178.578125,
+          "y": 81,
+          "right": 281.578125,
+          "bottom": 125,
+          "width": 103,
+          "height": 44
+        }
+      },
+      {
+        "label": "Your name is Jarrod. Change it",
+        "x": 61,
+        "y": 133,
+        "right": 108.53125,
+        "bottom": 177,
+        "width": 47.53125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 61,
+          "y": 133,
+          "right": 108.53125,
+          "bottom": 177,
+          "width": 47.53125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Josh",
+        "x": 251,
+        "y": 133,
+        "right": 295,
+        "bottom": 177,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 251,
+          "y": 133,
+          "right": 295,
+          "bottom": 177,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 127.609375,
+        "y": 197,
+        "right": 199,
+        "bottom": 241,
+        "width": 71.390625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 127.609375,
+          "y": 197,
+          "right": 199,
+          "bottom": 241,
+          "width": 71.390625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 317.609375,
+        "y": 197,
+        "right": 389,
+        "bottom": 241,
+        "width": 71.390625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 317.609375,
+          "y": 197,
+          "right": 389,
+          "bottom": 241,
+          "width": 71.390625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Chat",
+        "x": 38,
+        "y": 262,
+        "right": 108.15625,
+        "bottom": 306,
+        "width": 70.15625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 262,
+          "right": 108.15625,
+          "bottom": 306,
+          "width": 70.15625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Sounds & stickers",
+        "x": 116.15625,
+        "y": 262,
+        "right": 281.984375,
+        "bottom": 306,
+        "width": 165.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 116.15625,
+          "y": 262,
+          "right": 281.984375,
+          "bottom": 306,
+          "width": 165.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React angry",
+        "x": 38,
+        "y": 694,
+        "right": 90.328125,
+        "bottom": 738,
+        "width": 52.328125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 694,
+          "right": 90.328125,
+          "bottom": 738,
+          "width": 52.328125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React happy",
+        "x": 98.328125,
+        "y": 694,
+        "right": 150.65625,
+        "bottom": 738,
+        "width": 52.328125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 98.328125,
+          "y": 694,
+          "right": 150.65625,
+          "bottom": 738,
+          "width": 52.328125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React clap",
+        "x": 158.65625,
+        "y": 694,
+        "right": 210.984375,
+        "bottom": 738,
+        "width": 52.328125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 158.65625,
+          "y": 694,
+          "right": 210.984375,
+          "bottom": 738,
+          "width": 52.328125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React laugh",
+        "x": 218.984375,
+        "y": 694,
+        "right": 271.328125,
+        "bottom": 738,
+        "width": 52.34375,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 218.984375,
+          "y": 694,
+          "right": 271.328125,
+          "bottom": 738,
+          "width": 52.34375,
+          "height": 44
+        }
+      },
+      {
+        "label": "React fire",
+        "x": 279.328125,
+        "y": 694,
+        "right": 331.65625,
+        "bottom": 738,
+        "width": 52.328125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 279.328125,
+          "y": 694,
+          "right": 331.65625,
+          "bottom": 738,
+          "width": 52.328125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React sheep",
+        "x": 339.65625,
+        "y": 694,
+        "right": 391.984375,
+        "bottom": 738,
+        "width": 52.328125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 339.65625,
+          "y": 694,
+          "right": 391.984375,
+          "bottom": 738,
+          "width": 52.328125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Say something…",
+        "x": 38,
+        "y": 746,
+        "right": 322.828125,
+        "bottom": 790,
+        "width": 284.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 38,
+          "y": 746,
+          "right": 322.828125,
+          "bottom": 790,
+          "width": 284.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Send",
+        "x": 330.828125,
+        "y": 746,
+        "right": 392,
+        "bottom": 790,
+        "width": 61.171875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 330.828125,
+          "y": 746,
+          "right": 392,
+          "bottom": 790,
+          "width": 61.171875,
+          "height": 44
+        }
+      },
+      {
+        "label": "7 points",
+        "x": 305,
+        "y": 807,
+        "right": 349,
+        "bottom": 851,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 305,
+          "y": 807,
+          "right": 349,
+          "bottom": 851,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "10 points",
+        "x": 357,
+        "y": 807,
+        "right": 401,
+        "bottom": 851,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 357,
+          "y": 807,
+          "right": 401,
+          "bottom": 851,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Ready",
+        "x": 29,
+        "y": 859,
+        "right": 155.40625,
+        "bottom": 903,
+        "width": 126.40625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 29,
+          "y": 859,
+          "right": 155.40625,
+          "bottom": 903,
+          "width": 126.40625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Start",
+        "x": 163.40625,
+        "y": 859,
+        "right": 287.8125,
+        "bottom": 903,
+        "width": 124.40625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 163.40625,
+          "y": 859,
+          "right": 287.8125,
+          "bottom": 903,
+          "width": 124.40625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Leave table",
+        "x": 295.8125,
+        "y": 859,
+        "right": 401,
+        "bottom": 903,
+        "width": 105.1875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 295.8125,
+          "y": 859,
+          "right": 401,
+          "bottom": 903,
+          "width": 105.1875,
+          "height": 44
+        }
+      }
+    ],
+    "background": "rgb(243, 246, 245)",
+    "share": 0.567035175879397
+  },
+  {
+    "viewport": "375x812",
+    "card": {
+      "x": 16,
+      "y": 16,
+      "right": 359,
+      "bottom": 796,
+      "width": 343,
+      "height": 780
+    },
+    "chat": {
+      "x": 25,
+      "y": 249,
+      "right": 350,
+      "bottom": 683,
+      "width": 325,
+      "height": 434
+    },
+    "overflow": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "seats": [
+      {
+        "x": 25,
+        "y": 129,
+        "right": 183.5,
+        "bottom": 181,
+        "width": 158.5,
+        "height": 52
+      },
+      {
+        "x": 191.5,
+        "y": 129,
+        "right": 350,
+        "bottom": 181,
+        "width": 158.5,
+        "height": 52
+      },
+      {
+        "x": 25,
+        "y": 189,
+        "right": 183.5,
+        "bottom": 241,
+        "width": 158.5,
+        "height": 52
+      },
+      {
+        "x": 191.5,
+        "y": 189,
+        "right": 350,
+        "bottom": 241,
+        "width": 158.5,
+        "height": 52
+      }
+    ],
+    "controls": [
+      {
+        "label": "Table code U P R X. Copy link",
+        "x": 25,
+        "y": 25,
+        "right": 116.0625,
+        "bottom": 69,
+        "width": 91.0625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 25,
+          "right": 116.0625,
+          "bottom": 69,
+          "width": 91.0625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Random numbers",
+        "x": 203.5,
+        "y": 25,
+        "right": 350,
+        "bottom": 69,
+        "width": 146.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 203.5,
+          "y": 25,
+          "right": 350,
+          "bottom": 69,
+          "width": 146.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Table",
+        "x": 25,
+        "y": 77,
+        "right": 82.578125,
+        "bottom": 121,
+        "width": 57.578125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 77,
+          "right": 82.578125,
+          "bottom": 121,
+          "width": 57.578125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Play games",
+        "x": 90.578125,
+        "y": 77,
+        "right": 166.578125,
+        "bottom": 121,
+        "width": 76,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 90.578125,
+          "y": 77,
+          "right": 166.578125,
+          "bottom": 121,
+          "width": 76,
+          "height": 44
+        }
+      },
+      {
+        "label": "How to play",
+        "x": 174.578125,
+        "y": 77,
+        "right": 277.578125,
+        "bottom": 121,
+        "width": 103,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 174.578125,
+          "y": 77,
+          "right": 277.578125,
+          "bottom": 121,
+          "width": 103,
+          "height": 44
+        }
+      },
+      {
+        "label": "Your name is Jarrod. Change it",
+        "x": 57,
+        "y": 129,
+        "right": 104.53125,
+        "bottom": 173,
+        "width": 47.53125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 57,
+          "y": 129,
+          "right": 104.53125,
+          "bottom": 173,
+          "width": 47.53125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Josh",
+        "x": 223.5,
+        "y": 129,
+        "right": 267.5,
+        "bottom": 173,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 223.5,
+          "y": 129,
+          "right": 267.5,
+          "bottom": 173,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 100.109375,
+        "y": 193,
+        "right": 171.5,
+        "bottom": 237,
+        "width": 71.390625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 100.109375,
+          "y": 193,
+          "right": 171.5,
+          "bottom": 237,
+          "width": 71.390625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Add bot",
+        "x": 266.609375,
+        "y": 193,
+        "right": 338,
+        "bottom": 237,
+        "width": 71.390625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 266.609375,
+          "y": 193,
+          "right": 338,
+          "bottom": 237,
+          "width": 71.390625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Chat",
+        "x": 34,
+        "y": 258,
+        "right": 104.15625,
+        "bottom": 302,
+        "width": 70.15625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 34,
+          "y": 258,
+          "right": 104.15625,
+          "bottom": 302,
+          "width": 70.15625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Sounds & stickers",
+        "x": 112.15625,
+        "y": 258,
+        "right": 277.984375,
+        "bottom": 302,
+        "width": 165.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 112.15625,
+          "y": 258,
+          "right": 277.984375,
+          "bottom": 302,
+          "width": 165.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "React angry",
+        "x": 34,
+        "y": 578,
+        "right": 78.5,
+        "bottom": 622,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 34,
+          "y": 578,
+          "right": 78.5,
+          "bottom": 622,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React happy",
+        "x": 86.5,
+        "y": 578,
+        "right": 131,
+        "bottom": 622,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 86.5,
+          "y": 578,
+          "right": 131,
+          "bottom": 622,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React clap",
+        "x": 139,
+        "y": 578,
+        "right": 183.5,
+        "bottom": 622,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 139,
+          "y": 578,
+          "right": 183.5,
+          "bottom": 622,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React laugh",
+        "x": 191.5,
+        "y": 578,
+        "right": 236,
+        "bottom": 622,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 191.5,
+          "y": 578,
+          "right": 236,
+          "bottom": 622,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React fire",
+        "x": 244,
+        "y": 578,
+        "right": 288.5,
+        "bottom": 622,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 244,
+          "y": 578,
+          "right": 288.5,
+          "bottom": 622,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "React sheep",
+        "x": 296.5,
+        "y": 578,
+        "right": 341,
+        "bottom": 622,
+        "width": 44.5,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 296.5,
+          "y": 578,
+          "right": 341,
+          "bottom": 622,
+          "width": 44.5,
+          "height": 44
+        }
+      },
+      {
+        "label": "Say something…",
+        "x": 34,
+        "y": 630,
+        "right": 271.828125,
+        "bottom": 674,
+        "width": 237.828125,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 34,
+          "y": 630,
+          "right": 271.828125,
+          "bottom": 674,
+          "width": 237.828125,
+          "height": 44
+        }
+      },
+      {
+        "label": "Send",
+        "x": 279.828125,
+        "y": 630,
+        "right": 341,
+        "bottom": 674,
+        "width": 61.171875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 279.828125,
+          "y": 630,
+          "right": 341,
+          "bottom": 674,
+          "width": 61.171875,
+          "height": 44
+        }
+      },
+      {
+        "label": "7 points",
+        "x": 254,
+        "y": 691,
+        "right": 298,
+        "bottom": 735,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 254,
+          "y": 691,
+          "right": 298,
+          "bottom": 735,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "10 points",
+        "x": 306,
+        "y": 691,
+        "right": 350,
+        "bottom": 735,
+        "width": 44,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 306,
+          "y": 691,
+          "right": 350,
+          "bottom": 735,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "label": "Ready",
+        "x": 25,
+        "y": 743,
+        "right": 127.90625,
+        "bottom": 787,
+        "width": 102.90625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 25,
+          "y": 743,
+          "right": 127.90625,
+          "bottom": 787,
+          "width": 102.90625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Start",
+        "x": 135.90625,
+        "y": 743,
+        "right": 236.8125,
+        "bottom": 787,
+        "width": 100.90625,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 135.90625,
+          "y": 743,
+          "right": 236.8125,
+          "bottom": 787,
+          "width": 100.90625,
+          "height": 44
+        }
+      },
+      {
+        "label": "Leave table",
+        "x": 244.8125,
+        "y": 743,
+        "right": 350,
+        "bottom": 787,
+        "width": 105.1875,
+        "height": 44,
+        "scrolled": false,
+        "reach": {
+          "x": 244.8125,
+          "y": 743,
+          "right": 350,
+          "bottom": 787,
+          "width": 105.1875,
+          "height": 44
+        }
+      }
+    ],
+    "background": "rgb(243, 246, 245)",
+    "share": 0.5272108843537415
+  }
+]
