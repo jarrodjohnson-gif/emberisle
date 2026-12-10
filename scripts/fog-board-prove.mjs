@@ -3,10 +3,12 @@
 // real page, rejoined as p0 at a mid-game table:
 // 1. Fog stands on exactly the veiled hexes, in the sky colour (palette.ts LIGHT.sky), and the look builds no ground under it.
 // 2. No number disc sits on a veiled hex; every revealed hex with a number has its disc and its ground.
-// 3. An opponent's outpost on hexes this seat has not revealed is drawn, standing on fog.
+// 3. An opponent's outpost is drawn, standing on land its pieces revealed for every seat (one shared veil, #2124).
 // 4. The wayfarer stands on a veiled hex, in view, and the fog under him dulls like any other hex.
 // 5. The wayfarer list never calls a veiled hex "Wastes": it says "Unknown land".
 // 6. The lobby caption of a fog table reads whole ("Wayfarer on · Fog on") at 440x956, not cut with an ellipsis.
+// 7. A piece placed mid-game lifts the veil for every seat (#2127): p0 builds a path on a fog table; the hexes it touches lose
+//    their veil, fog and (where numbered) gain a disc on the boards of both p0 and p1; the rest stay veiled.
 // Pictures (device scale factor 2) go to FOG_SHOTS (default test-results): the fog table at 1280x720 and 852x393, and the
 // lobby caption at 440x956. FOG_TAG (default "after") is in each name, so a run on the base branch can be kept beside this one.
 import assert from "node:assert/strict";
@@ -39,29 +41,30 @@ process.on("exit", () => {
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 
 const HUMANS = [{ name: "Ember" }, { name: "Tide" }, { name: "Pine" }];
-// A mid-game table: each seat holds two outposts, each with a path. A seat sees its own pieces' hexes and their neighbours.
+// A mid-game table: each seat holds one outpost with a path, well apart. One shared veil: the hexes any piece touches are revealed.
 function fogRoom(code, phase) {
   const game = createGame({ humans: HUMANS, bots: 0, seed: 91, wayfarerMode: "on", numberTokens: "official" });
   game.rollOff = null; game.current = "p0"; game.log = []; game.phase = phase; game.setupIndex = 99; game.dice = [3, 4];
   const corners = game.vertices.filter((v) => v.hexes.length === 3 && Math.hypot(v.x, v.z) > 1.5)
     .sort((a, b) => Math.atan2(a.z, a.x) - Math.atan2(b.z, b.x));
   const picks = [];
-  for (const v of corners) if (picks.length < 6 && picks.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > 2.9)) picks.push(v);
-  assert.equal(picks.length, 6, "six well-spaced corners");
+  for (const v of corners) if (picks.length < 3 && picks.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > 2.9)) picks.push(v);
+  assert.equal(picks.length, 3, "three well-spaced corners");
   picks.forEach((v, i) => {
-    v.building = { playerId: `p${Math.floor(i / 2)}`, kind: "outpost" };
-    game.edges.find((x) => (x.va === v.id || x.vb === v.id) && !x.path).path = `p${Math.floor(i / 2)}`;
+    v.building = { playerId: `p${i}`, kind: "outpost" };
+    game.edges.find((x) => (x.va === v.id || x.vb === v.id) && !x.path).path = `p${i}`;
   });
   const seats = HUMANS.map((h, i) => ({ id: `s${i}`, name: h.name, color: PLAYER_COLORS[i], ready: false, pid: `p${i}`, secret: `fixture-${code}-${i}` }));
   return { code, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 3, savedAt: Date.now(), wayfarerMode: "on", victoryTarget: 10, numberTokens: "official", fog: "on", revealedHexIds: {} };
 }
 const room = fogRoom("FOGB", "main");
-// p0 sees its own pieces' hexes and their neighbours; the wayfarer goes to a hex it does not see, so he stands on fog.
-const near = (a, b) => Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.q + a.r - b.q - b.r)) <= 1;
-const mine = room.game.vertices.filter((v) => v.building?.playerId === "p0").flatMap((v) => v.hexes).map((id) => room.game.hexes.find((x) => x.id === id));
-const seen = new Set(room.game.hexes.filter((h) => mine.some((m) => near(h, m))).map((h) => h.id));
+// Every seat sees the hexes any piece or path touches; the wayfarer goes to a hex no piece touches, so he stands on fog.
+const seen = new Set(room.game.vertices.filter((v) => v.building).flatMap((v) => v.hexes));
 const far = room.game.hexes.filter((h) => !seen.has(h.id) && h.terrain !== "waste").sort((a, b) => Math.hypot(b.q, b.r) - Math.hypot(a.q, a.r))[0];
 room.game.robberHex = far.id;
+// The same table in the main phase with p0 holding a path's worth of goods, for the mid-game reveal.
+const mid = fogRoom("FOGM", "main");
+mid.game.players.find((p) => p.id === "p0").resources = { timber: 2, clay: 2, wool: 2, grain: 2, ore: 2 };
 // The same table at the wayfarer's move (a list of hexes to move him to).
 const rob = fogRoom("FOGR", "robber");
 
@@ -95,14 +98,15 @@ const readBoard = () => Promise.all([import("/src/lib/game/board.ts"), import("/
     revealed: state.hexes.filter((h) => !h.veiled).map((h) => ({ id: h.id, pip: h.pip, ground: ground(h.id) })),
     veiledGround: veiled.map((id) => ground(id)),
     robber: { id: robber.id, veiled: !!robber.veiled, dx: Math.hypot(at.x - w.x, at.z - w.z), visible, attached: !!iso.wayfarer.parent },
-    onFog: state.vertices.filter((v) => v.building && v.building.playerId !== state.you && v.hexes.every((id) => veiled.includes(id))).length,
+    onLand: state.vertices.filter((v) => v.building && v.building.playerId !== state.you && v.hexes.every((id) => !veiled.includes(id))).length,
+    oppOnFog: state.vertices.filter((v) => v.building && v.building.playerId !== state.you && v.hexes.some((id) => veiled.includes(id))).length,
     pieces: iso.pieces.children.length,
   };
 });
 
 try {
   mkdirSync(shots, { recursive: true });
-  for (const r of [room, rob]) writeFileSync(path.join(dir, `${r.code}.json`), JSON.stringify(r));
+  for (const r of [room, rob, mid]) writeFileSync(path.join(dir, `${r.code}.json`), JSON.stringify(r));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
     env: { ...process.env, PORT: "0", ROOMS_DIR: dir, PROFILES_DIR: path.join(dir, "profiles"), RESULTS_DIR: path.join(dir, "results"), SAVE_MS: "20", GRACE_MS: "600000", HOLD_MS: "600000", LOBBY_HOLD_MS: "600000", TURN_MS: "600000", ACT_CAP: "1000", ACT_RATE: "1000" },
@@ -115,14 +119,14 @@ try {
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
   // Rejoins p0 at a fixture table, as a reload does (the seat is saved in the page's storage).
-  const sit = async (code, width, height, touch) => {
+  const sit = async (code, width, height, touch, seatNo = 0) => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, reducedMotion: "reduce" });
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(`${code} ${width}x${height}: ${e.message}`));
     await page.addInitScript(([hostUrl, c, secret]) => {
       localStorage.setItem("emberisle-seat", JSON.stringify({ host: new URL(hostUrl).href, code: c, secret }));
       localStorage.setItem("emberisle-jelly", "full");
-    }, [`ws://127.0.0.1:${hostPort}`, code, `fixture-${code}-0`]);
+    }, [`ws://127.0.0.1:${hostPort}`, code, `fixture-${code}-${seatNo}`]);
     await page.goto(url());
     await page.waitForFunction(() => window.__emberisle?.getState().state?.hexes?.some((h) => h.veiled) && window.__isle?.landReady, null, { timeout: 90000 });
     await page.waitForTimeout(1500);
@@ -141,7 +145,7 @@ try {
     check(`${t}: no number disc on a veiled hex`, b.tokens.every((id) => !b.veiled.includes(id)), `${b.tokens.length} discs`);
     const numbered = b.revealed.filter((h) => h.pip != null);
     check(`${t}: every revealed hex with a number has its disc and its ground`, numbered.length > 0 && b.tokens.length === numbered.length && numbered.every((h) => b.tokens.includes(h.id) && Number.isFinite(h.ground)), `${numbered.length} of ${b.revealed.length} revealed`);
-    check(`${t}: an opponent's outpost stands on fog, and is drawn`, b.onFog > 0 && b.pieces > 0, `${b.onFog} on fog, ${b.pieces} pieces`);
+    check(`${t}: an opponent's outpost stands on revealed land, and is drawn`, b.onLand > 0 && b.oppOnFog === 0 && b.pieces > 0, `${b.onLand} on revealed land, ${b.oppOnFog} touching fog, ${b.pieces} pieces`);
     check(`${t}: the wayfarer stands on a veiled hex, in view`, b.robber.veiled && b.robber.dx < 0.01 && b.robber.visible && b.robber.attached, JSON.stringify(b.robber));
     const dull = Object.fromEntries(b.colours.map(([id, v]) => [id, v])), others = b.colours.filter(([id]) => id !== b.robber.id).map(([, v]) => v);
     check(`${t}: the fog under the wayfarer is dulled`, others.length > 0 && dull[b.robber.id] < Math.min(...others) - 0.01, `${dull[b.robber.id]?.toFixed(2)} against ${Math.min(...others).toFixed(2)}`);
@@ -207,10 +211,50 @@ try {
     const hexItems = names.filter((n) => /^(Unknown land|Wastes|\d+ )/.test(n));
     const unknown = hexItems.filter((n) => n.startsWith("Unknown land"));
     const state = await page.evaluate(() => window.__emberisle.getState().state.hexes.filter((h) => h.veiled).length);
+    // The list leaves out the hex the wayfarer stands on. Everything else veiled must read Unknown land, and every other
+    // revealed waste must read Wastes: a veiled waste named Wastes would give its terrain away.
+    const truth = await page.evaluate(() => { const s = window.__emberisle.getState().state; const rest = s.hexes.filter((h) => h.id !== s.robberHex); return { veiled: rest.filter((h) => h.veiled).length, wastes: rest.filter((h) => !h.veiled && h.terrain === "waste").length, listed: rest.length }; });
     check("the wayfarer list has hexes to move him to", hexItems.length > 0, `${hexItems.length} named, ${state} veiled on the board`);
     check("a veiled hex is named Unknown land", unknown.length > 0, unknown.slice(0, 3).join(" | "));
     check("the veiled hexes are the only ones named Unknown land, and none is named Wastes", unknown.length === state - 0 || unknown.length <= state, `${unknown.length} unknown, ${hexItems.filter((n) => n.startsWith("Wastes")).length} wastes`);
+    // Supersedes the always-true check above (#2127): it compared the count against `state` itself, so it could not fail.
+    check("exactly the veiled hexes are named Unknown land, and only revealed wastes are named Wastes (#2127)", hexItems.length === truth.listed && unknown.length === truth.veiled && hexItems.filter((n) => n.startsWith("Wastes")).length === truth.wastes, `${unknown.length} unknown of ${truth.veiled} veiled, ${hexItems.filter((n) => n.startsWith("Wastes")).length} wastes of ${truth.wastes} revealed, ${hexItems.length} of ${truth.listed} listed`);
     await context.close();
+  }
+
+  // A piece placed mid-game lifts the veil for every seat. p0 and p1 sit at the table in two pages; p0 builds a path over a
+  // socket on the hexes no piece touches yet. Both boards must drop the veil on exactly the hexes the path touches.
+  {
+    const a = await sit("FOGM", 1280, 720, false, 0), b = await sit("FOGM", 1280, 720, false, 1);
+    // The page's own store holds p0's seat and the legal paths; its dispatch sends the build to the host like a tap would.
+    const seat = await a.page.evaluate(() => { const g = window.__emberisle.getState(); return { state: { game: g.state, legal: g.legal } }; });
+    const view = seat.state.game, veiledBefore = new Set(view.hexes.filter((h) => h.veiled).map((h) => h.id));
+    const corner = new Map(view.vertices.map((v) => [v.id, v]));
+    const reveals = (e) => (corner.get(e.va).hexes).filter((h) => corner.get(e.vb).hexes.includes(h));
+    const pick = (seat.state.legal.path ?? []).map((id) => view.edges.find((e) => e.id === id)).find((e) => e && reveals(e).some((h) => veiledBefore.has(h)));
+    check("a legal path would touch a veiled hex", !!pick, `${(seat.state.legal.path ?? []).length} legal paths`);
+    if (pick) {
+      const lifts = reveals(pick).filter((h) => veiledBefore.has(h));
+      const stay = [...veiledBefore].filter((h) => !lifts.includes(h));
+      const veilOf = (page) => page.evaluate(() => { const iso = window.__isle, s = window.__emberisle.getState().state, slab = iso.land.children.find((o) => o.isInstancedMesh && o.userData.fog && o.userData.ids); return { veiled: s.hexes.filter((h) => h.veiled).map((h) => h.id), fog: slab ? [...slab.userData.ids] : [], tokens: iso.land.children.filter((o) => o.userData?.token != null).map((o) => o.userData.hex), pips: Object.fromEntries(s.hexes.map((h) => [h.id, h.pip ?? null])) }; });
+      const before = await Promise.all([veilOf(a.page), veilOf(b.page)]);
+      check("before the build, the hexes the path will touch are veiled on both boards", before.every((v) => lifts.every((h) => v.veiled.includes(h) && v.fog.includes(h) && !v.tokens.includes(h))), `${lifts.join(", ")}`);
+      const sent = await a.page.evaluate((id) => window.__emberisle.getState().dispatch({ type: "buildPath", edgeId: id }).ok, pick.id);
+      check("p0's build is accepted", sent);
+      const settle = (page) => page.waitForFunction((ids) => { const s = window.__emberisle.getState().state; return ids.every((id) => !s.hexes.find((h) => h.id === id)?.veiled); }, lifts, { timeout: 15000 }).then(() => true, () => false);
+      const settled = await Promise.all([settle(a.page), settle(b.page)]);
+      await a.page.waitForTimeout(1500);
+      const after = await Promise.all([veilOf(a.page), veilOf(b.page)]);
+      for (const [i, who] of ["p0", "p1"].entries()) {
+        const v = after[i];
+        check(`${who}: the hexes the path touches lose their veil (${lifts.length})`, settled[i] && lifts.every((h) => !v.veiled.includes(h)), `still veiled: ${lifts.filter((h) => v.veiled.includes(h)).join(", ") || "none"}`);
+        check(`${who}: the fog is gone from those hexes on the board`, lifts.every((h) => !v.fog.includes(h)), `fog on ${v.fog.length} hexes, was ${veiledBefore.size}`);
+        check(`${who}: a revealed hex with a number gets its disc`, lifts.filter((h) => v.pips[h] != null).every((h) => v.tokens.includes(h)), `${lifts.filter((h) => v.pips[h] != null).length} numbered`);
+        check(`${who}: every other veiled hex stays veiled, under fog`, stay.every((h) => v.veiled.includes(h) && v.fog.includes(h)) && v.veiled.length === stay.length, `${v.veiled.length} veiled, expected ${stay.length}`);
+      }
+      check("both boards show the same veil", [...after[0].veiled].sort() + "" === [...after[1].veiled].sort() + "");
+    }
+    await a.context.close(); await b.context.close();
   }
 
   // The lobby caption of a fog table, from a guest browser, at the phone's size.
