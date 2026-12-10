@@ -26,7 +26,7 @@ export function NumberChoice() {
   </>;
 }
 
-// #2120: fog of war for an online table opened here (docs/design/fog-of-war.md, Option A). Fixed when the table opens.
+// #2120: fog of war for an online table opened here; #2124: one shared veil. Fixed when the table opens.
 // Practice and Pass and play are always Off.
 export function FogChoice() {
   const value = useGame((s) => s.fogChoice);
@@ -36,6 +36,6 @@ export function FogChoice() {
         <option value="off">Off</option><option value="on">On</option>
       </select>
     </label>
-    <p id="fog-help" className="py-2 text-xs text-muted">{value === "on" ? "Each seat unveils land as it builds. Hidden tiles never leave the host." : "Full island for every seat."}</p>
+    <p id="fog-help" className="py-2 text-xs text-muted">{value === "on" ? "Land unveils for all where anyone builds. Hidden tiles never leave the host." : "Full island for every seat."}</p>
   </>;
 }

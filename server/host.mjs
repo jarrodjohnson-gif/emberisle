@@ -19,7 +19,7 @@ import { cue } from "./cue.mjs";
 import { PROFILE_TYPES, profileGate, profileHandler, seatCredential, seatProfile, tableCard, watchRefusal } from "./profile-protocol.mjs";
 import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, redactText, UUID } from "./profiles.mjs";
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
-import { FOG, fogOn, revealedFor, syncReveals, veil, wayfarerMoved } from "./fog.mjs";
+import { FOG, fogOn, revealedFor, revealedLoad, syncReveals, veil, wayfarerMoved } from "./fog.mjs";
 import { getOpenTables, maybeReleaseOpenSlot, registerOpenTable, unregisterOpenTable } from "./open-table.mjs";
 import { OUTCOME_V, isTime, openJournal, validOutcome, writeDurable } from "./result-journal.mjs";
 import { playbackOf, readPlayback } from "./outcome-playback.mjs";
@@ -415,8 +415,8 @@ function snapshot(room, over = {}) {
     // A room from before the setting has none and stays as it was saved: no field reads as Random.
     ...(room.numberTokens ? { numberTokens: tokensOf(room) } : {}),
     ...expandedTag(room),
-    // #2120: each seat's revealed hexes, saved with the room. The full map is in `game`, which never leaves the host whole.
-    ...(fogOn(room) ? { fog: "on", revealedHexIds: room.revealedHexIds ?? {} } : {}),
+    // #2124: the table's one shared set of revealed hexes, saved with the room. The full map is in `game`, which never leaves the host whole.
+    ...(fogOn(room) ? { fog: "on", revealedHexIds: room.revealedHexIds ?? [] } : {}),
     seats: room.seats.map(({ id, name, color, ready, pid, secret, bot, turnDeadline, turnStartedAt, needs, extension, profileId }) => ({ id, name, color, ready, pid, secret, ...(bot ? { bot: true } : {}), ...(needs ? { needs } : {}), turnDeadline: turnDeadline ?? null, turnStartedAt: turnStartedAt ?? null, extension, ...(profileId ? { profileId } : {}) })),
     // Optional versioned metadata (#764): no ROOM_SHAPE bump, so a legacy room loads with no roster and is not tracked.
     roster: room.roster ?? null,
@@ -887,18 +887,10 @@ export function legalFor(game, you) {
 }
 
 // Hidden fortunes and the deck order stay on the host until the game ends.
-// `seen` is the seat's revealed hexes at a fog table (#2120), or none at an Off table; the rest are veiled until the win.
+// `seen` is the table's revealed hexes at a fog table (#2124), or none at an Off table; the rest are veiled until the win.
 export function viewFor(game, you, seen = null) {
   if (game.phase === "over") return { ...game, deckLeft: game.deck.length, players: game.players.map(revealLoss) };
   return veil(closedView(game, you), seen);
-}
-
-// A saved reveal set keeps only string hex ids; anything else loads empty.
-function revealedLoad(sets) {
-  const out = {};
-  if (!sets || typeof sets !== "object") return out;
-  for (const [pid, ids] of Object.entries(sets)) if (Array.isArray(ids)) out[pid] = ids.filter((id) => typeof id === "string");
-  return out;
 }
 
 // Goods lost to successful steals (#550) stay on the host until the win: no view carries them, not even the seat's own.
@@ -913,7 +905,7 @@ function revealLoss(p) {
 }
 
 // A watcher gets the opponent view, and at the win the same reveal as the seats minus the seed and rng (#347).
-// At a fog table a watcher has revealed nothing: every hex is veiled until the win (#2120).
+// At a fog table a watcher sees the same shared reveals as every seat until the win (#2124).
 function watchView(game, seen = null) {
   if (game.phase !== "over") return veil(closedView(game, null), seen);
   const { seed, rng, ...open } = game;
@@ -978,7 +970,7 @@ function runBots(room) {
     } else {
       const seatName = room.seats.find((s) => s.pid === waiting.id)?.name ?? waiting.name.replace(/ \(bot\)$/i, "");
       room.game = logBotAction(g, next.state, action, waiting.id, seatName);
-      wayfarerMoved(room, g, waiting.id);
+      wayfarerMoved(room, g);
     }
     if (advanceRoomNeeds(room, g, room.game, action?.type === "bankTrade")) publish(room);
   }
@@ -1127,7 +1119,7 @@ function pushState(room) {
     send(seat.ws, {
       type: "state",
       you: seat.pid,
-      game: viewFor(room.game, seat.pid, revealedFor(room, seat.pid)),
+      game: viewFor(room.game, seat.pid, revealedFor(room)),
       legal: legalFor(room.game, seat.pid),
       actionStamp: actionStamp(room, seat.ws),
       turnExtension: extensions(room).state(),
@@ -1139,7 +1131,7 @@ function pushState(room) {
     });
   }
   if (!room.watchers.size) return;
-  const raw = JSON.stringify({ type: "state", you: null, game: watchView(room.game, revealedFor(room, null)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result, outcome });
+  const raw = JSON.stringify({ type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result, outcome });
   for (const ws of room.watchers) if (ws.readyState === ws.OPEN) ws.send(raw);
 }
 
@@ -1270,7 +1262,7 @@ function freshAction(ws, room, msg) {
     // Resync this seat only. Refusing an intent must not rearm any clock, run bots, or write a room.
     const soonest = room.seats.reduce((d, s) => (s.turnDeadline && (!d || s.turnDeadline < d.turnDeadline) ? s : d), null);
     send(ws, {
-      type: "state", you: ws.seat.pid, game: viewFor(room.game, ws.seat.pid, revealedFor(room, ws.seat.pid)),
+      type: "state", you: ws.seat.pid, game: viewFor(room.game, ws.seat.pid, revealedFor(room)),
       legal: legalFor(room.game, ws.seat.pid), actionStamp: stamp,
       turnExtension: extensions(room).state(), turnDeadline: soonest?.turnDeadline ?? null, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(),
     });
@@ -1536,7 +1528,7 @@ function openTable(ws, msg) {
     return send(ws, { type: "error", message: "Too many new tables right now. Try again in a minute." });
   }
   const visibility = msg.visibility === "open" ? "open" : "private";
-  const room = { victoryTarget: 10, wayfarerMode: msg.wayfarerMode ?? "on", numberTokens: msg.numberTokens ?? "official", variant: msg.variant ?? "classic", ...(msg.fog === "on" ? { fog: "on", revealedHexIds: {} } : {}), visibility, code: code(), seats: [], game: null, host: null, next: 0, offer: null, offerTimer: null, botDeclined: {}, chat: [], chatSeq: 0, watchers: new Set() };
+  const room = { victoryTarget: 10, wayfarerMode: msg.wayfarerMode ?? "on", numberTokens: msg.numberTokens ?? "official", variant: msg.variant ?? "classic", ...(msg.fog === "on" ? { fog: "on", revealedHexIds: [] } : {}), visibility, code: code(), seats: [], game: null, host: null, next: 0, offer: null, offerTimer: null, botDeclined: {}, chat: [], chatSeq: 0, watchers: new Set() };
   rooms.set(room.code, room);
   const seat = {
     id: `s${room.next++}`,
@@ -1610,7 +1602,7 @@ function watch(ws, msg) {
   // A finished game still being saved reaches this watcher with everyone else, through the terminal gate (#889).
   if (unsettled(room)) return;
   const soonest = room.seats.reduce((d, s) => (s.turnDeadline && (!d || s.turnDeadline < d.turnDeadline) ? s : d), null);
-  send(ws, { type: "state", you: null, game: watchView(room.game, revealedFor(room, null)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline: deadlineOf(room), turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result: resultOf(room), outcome: playbackOf(room) });
+  send(ws, { type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline: deadlineOf(room), turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result: resultOf(room), outcome: playbackOf(room) });
 }
 
 // The durable start write (#889, profiles.md "Exactly-once recording"): the new game, its UUID, start time and frozen
@@ -1625,7 +1617,7 @@ async function durableStart(ws, room, order, game, unchanged, variant = room.var
   const before = room.game;
   room.busy = true;
   try {
-    await commitRoom(room, "start", { game, roster, outcome: null, assisted: [], botDeclined: {}, recoveryPids: [], seats, variant, ...(fogOn(room) ? { revealedHexIds: {} } : {}) });
+    await commitRoom(room, "start", { game, roster, outcome: null, assisted: [], botDeclined: {}, recoveryPids: [], seats, variant, ...(fogOn(room) ? { revealedHexIds: [] } : {}) });
   } catch (err) {
     console.error("start save failed:", err.message);
     save(room);
@@ -1650,7 +1642,7 @@ async function durableStart(ws, room, order, game, unchanged, variant = room.var
   room.assisted = [];
   room.botDeclined = {};
   room.recoveryPids = [];
-  if (fogOn(room)) room.revealedHexIds = {};
+  if (fogOn(room)) room.revealedHexIds = [];
   return true;
 }
 
@@ -2163,7 +2155,7 @@ function play(ws, room, msg, automated = false) {
   room.game = automated
     ? logBotAction(before, next.state, action, ws.seat.pid, room.seats.find((s) => s.pid === ws.seat.pid)?.name ?? ws.seat.name)
     : next.state;
-  wayfarerMoved(room, before, ws.seat.pid);
+  wayfarerMoved(room, before);
   if (advanceRoomNeeds(room, before, room.game, action.type === "bankTrade")) publish(room);
   disarmTurn(ws.seat);
   hear(msg.type === "place" ? `${msg.kind}_place` : SOUND[msg.type]);
