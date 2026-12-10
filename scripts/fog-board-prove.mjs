@@ -48,9 +48,10 @@ function fogRoom(code, phase) {
   const corners = game.vertices.filter((v) => v.hexes.length === 3 && Math.hypot(v.x, v.z) > 1.5)
     .sort((a, b) => Math.atan2(a.z, a.x) - Math.atan2(b.z, b.x));
   const picks = [];
-  for (const v of corners) if (picks.length < 3 && picks.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > 2.9)) picks.push(v);
-  assert.equal(picks.length, 3, "three well-spaced corners");
-  picks.forEach((v, i) => {
+  for (const v of corners) if (picks.length < 6 && picks.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > 2.9)) picks.push(v);
+  assert.equal(picks.length, 6, "six well-spaced corners");
+  // Six corners are found; one shared veil means only three seats' pieces go down, or no hex would stay veiled.
+  picks.slice(0, 3).forEach((v, i) => {
     v.building = { playerId: `p${i}`, kind: "outpost" };
     game.edges.find((x) => (x.va === v.id || x.vb === v.id) && !x.path).path = `p${i}`;
   });
@@ -99,6 +100,8 @@ const readBoard = () => Promise.all([import("/src/lib/game/board.ts"), import("/
     veiledGround: veiled.map((id) => ground(id)),
     robber: { id: robber.id, veiled: !!robber.veiled, dx: Math.hypot(at.x - w.x, at.z - w.z), visible, attached: !!iso.wayfarer.parent },
     onLand: state.vertices.filter((v) => v.building && v.building.playerId !== state.you && v.hexes.every((id) => !veiled.includes(id))).length,
+    // Under the shared veil a piece reveals its own hexes, so "on fog" now means standing beside it: a neighbouring hex is veiled.
+    onFog: state.vertices.filter((v) => v.building && v.building.playerId !== state.you && v.hexes.some((id) => { const h = state.hexes.find((x) => x.id === id); return state.hexes.some((n) => n.veiled && Math.max(Math.abs(n.q - h.q), Math.abs(n.r - h.r), Math.abs(n.q + n.r - h.q - h.r)) <= 1); })).length,
     oppOnFog: state.vertices.filter((v) => v.building && v.building.playerId !== state.you && v.hexes.some((id) => veiled.includes(id))).length,
     pieces: iso.pieces.children.length,
   };
@@ -145,6 +148,7 @@ try {
     check(`${t}: no number disc on a veiled hex`, b.tokens.every((id) => !b.veiled.includes(id)), `${b.tokens.length} discs`);
     const numbered = b.revealed.filter((h) => h.pip != null);
     check(`${t}: every revealed hex with a number has its disc and its ground`, numbered.length > 0 && b.tokens.length === numbered.length && numbered.every((h) => b.tokens.includes(h.id) && Number.isFinite(h.ground)), `${numbered.length} of ${b.revealed.length} revealed`);
+    check(`${t}: an opponent's outpost stands on fog, and is drawn`, b.onFog > 0 && b.pieces > 0, `${b.onFog} on fog, ${b.pieces} pieces`);
     check(`${t}: an opponent's outpost stands on revealed land, and is drawn`, b.onLand > 0 && b.oppOnFog === 0 && b.pieces > 0, `${b.onLand} on revealed land, ${b.oppOnFog} touching fog, ${b.pieces} pieces`);
     check(`${t}: the wayfarer stands on a veiled hex, in view`, b.robber.veiled && b.robber.dx < 0.01 && b.robber.visible && b.robber.attached, JSON.stringify(b.robber));
     const dull = Object.fromEntries(b.colours.map(([id, v]) => [id, v])), others = b.colours.filter(([id]) => id !== b.robber.id).map(([, v]) => v);
