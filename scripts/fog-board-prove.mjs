@@ -241,13 +241,14 @@ try {
       check("before the build, the hexes the path will touch are veiled on both boards", before.every((v) => lifts.every((h) => v.veiled.includes(h) && v.fog.includes(h) && !v.tokens.includes(h))), `${lifts.join(", ")}`);
       const sent = await a.page.evaluate((id) => window.__emberisle.getState().dispatch({ type: "buildPath", edgeId: id }).ok, pick.id);
       check("p0's build is accepted", sent);
-      const settle = (page) => page.waitForFunction((ids) => { const s = window.__emberisle.getState().state; return ids.every((id) => !s.hexes.find((h) => h.id === id)?.veiled); }, lifts, { timeout: 15000 }).then(() => true, () => false);
+      // Poll on a timer, not on animation frames: a page busy drawing under software GL starves the default rAF polling.
+      const settle = (page) => page.waitForFunction((ids) => { const s = window.__emberisle.getState().state; return ids.every((id) => !s.hexes.find((h) => h.id === id)?.veiled); }, lifts, { polling: 250, timeout: 60000 }).then(() => true, () => false);
       const settled = await Promise.all([settle(a.page), settle(b.page)]);
       await a.page.waitForTimeout(1500);
       const after = await Promise.all([veilOf(a.page), veilOf(b.page)]);
       for (const [i, who] of ["p0", "p1"].entries()) {
         const v = after[i];
-        check(`${who}: the hexes the path touches lose their veil (${lifts.length})`, settled[i] && lifts.every((h) => !v.veiled.includes(h)), `still veiled: ${lifts.filter((h) => v.veiled.includes(h)).join(", ") || "none"}`);
+        check(`${who}: the hexes the path touches lose their veil (${lifts.length})`, settled[i] && lifts.every((h) => !v.veiled.includes(h)), `${settled[i] ? "" : "the reveal did not reach the page in 60 s; "}still veiled: ${lifts.filter((h) => v.veiled.includes(h)).join(", ") || "none"}`);
         check(`${who}: the fog is gone from those hexes on the board`, lifts.every((h) => !v.fog.includes(h)), `fog on ${v.fog.length} hexes, was ${veiledBefore.size}`);
         check(`${who}: a revealed hex with a number gets its disc`, lifts.filter((h) => v.pips[h] != null).every((h) => v.tokens.includes(h)), `${lifts.filter((h) => v.pips[h] != null).length} numbered`);
         check(`${who}: every other veiled hex stays veiled, under fog`, stay.every((h) => v.veiled.includes(h) && v.fog.includes(h)) && v.veiled.length === stay.length, `${v.veiled.length} veiled, expected ${stay.length}`);
