@@ -101,6 +101,15 @@ function expected(full, view, pid, extra = []) {
   }
   return out;
 }
+// The proof's own shared rule (#2124), written from the owner's words and not from fog.mjs: every hex that any seat's
+// building or path touches, plus any hex the wayfarer was moved onto (`extra`). Neighbours are not revealed.
+function shared(view, extra = []) {
+  const corner = new Map(view.vertices.map((v) => [v.id, v]));
+  const out = new Set(extra);
+  for (const v of view.vertices) if (v.building) v.hexes.forEach((h) => out.add(h));
+  for (const e of view.edges) if (e.path) corner.get(e.va).hexes.filter((h) => corner.get(e.vb).hexes.includes(h)).forEach((h) => out.add(h));
+  return out;
+}
 // One state as a seat got it: every hex outside `seen` carries no terrain and no pip; every hex inside it is the truth.
 let checked = 0;
 function check(tag, view, full, seen) {
@@ -189,17 +198,17 @@ try {
     lastA = aSeen;
   }
   assert.ok(!a.state.game.phase.startsWith("setup"), "setup finished");
-  for (const p of seats) for (const [i, s] of p.states.entries()) check(`${pidOf(p)} state ${i}`, s.game, full, expected(full, s.game, s.you));
-  for (const [i, s] of watcher.states.entries()) check(`watcher state ${i}`, s.game, full, new Set());
+  for (const p of seats) for (const [i, s] of p.states.entries()) check(`${pidOf(p)} state ${i}`, s.game, full, shared(s.game));
+  for (const [i, s] of watcher.states.entries()) check(`watcher state ${i}`, s.game, full, shared(s.game));
   const seenBy = (p) => new Set(p.state.game.hexes.filter((h) => !h.veiled).map((h) => h.id));
   const onlyB = [...seenBy(b)].filter((id) => !seenBy(a).has(id));
-  assert.ok(onlyB.length > 0, "B has revealed hexes A has not");
+  assert.deepEqual(onlyB, [], "A sees every hex B revealed");
   for (const id of onlyB) assert.ok(a.state.game.hexes.find((h) => h.id === id).veiled, `A gets ${id}, revealed only by B, veiled`);
   assert.ok(aGrew >= 2, `A's builds grew its reveal set (${aGrew} times)`);
-  const afterSetup = await saved(code, (s) => s.game?.phase === a.state.game.phase && (s.revealedHexIds?.[pidOf(a)] ?? []).length === seenBy(a).size);
-  assert.deepEqual(new Set(afterSetup.revealedHexIds[pidOf(a)]), seenBy(a), "A's saved reveal set is what A sees");
+  const afterSetup = await saved(code, (s) => s.game?.phase === a.state.game.phase && (s.revealedHexIds ?? []).length === seenBy(a).size);
+  assert.deepEqual(new Set(afterSetup.revealedHexIds), seenBy(a), "the table's saved reveal set is what A sees");
   const sizes = seats.map((p) => `${pidOf(p)} ${seenBy(p).size}/${full.hexes.length}`).join(", ");
-  console.log(`setup: ${checked} states checked; revealed ${sizes}; A's set grew ${aGrew} times; ${onlyB.length} hexes only B revealed reach A veiled; a watcher saw every hex veiled`);
+  console.log(`setup: ${checked} states checked; revealed ${sizes}; A's set grew ${aGrew} times; ${onlyB.length} hexes only B revealed reach A veiled; a watcher saw the same shared reveals`);
 
   // 3. A grant from a veiled hex.
   const grants = { hexes: [{ id: "0,0", q: 0, r: 0, terrain: "ore", pip: 8, blocked: false }, { id: "1,0", q: 1, r: 0, terrain: "wool", pip: 5, blocked: false }], lastProduction: [{ hex: "0,0", player: "p1", res: "ore", n: 1, vertex: "v1" }, { hex: "1,0", player: "p0", res: "wool", n: 2, vertex: "v2" }] };
@@ -225,10 +234,10 @@ try {
   const moved = w[0].state.game.hexes.find((h) => h.id === far.id);
   assert.equal(moved.terrain, far.terrain, "p0 now sees the hex it moved onto");
   assert.equal(moved.pip, far.pip);
-  for (const p of w.slice(1)) assert.ok(p.state.game.hexes.find((h) => h.id === far.id).veiled, `${p.state.you} still gets it veiled`);
-  check("p0 after the move", w[0].state.game, room.game, expected(room.game, w[0].state.game, "p0", [far.id]));
-  for (const p of w.slice(1)) check(`${p.state.you} after the move`, p.state.game, room.game, expected(room.game, p.state.game, p.state.you));
-  await saved("WAYF", (s) => s.revealedHexIds?.p0?.includes(far.id));
+  for (const p of w.slice(1)) assert.equal(p.state.game.hexes.find((h) => h.id === far.id).terrain, far.terrain, `${p.state.you} sees it too`);
+  check("p0 after the move", w[0].state.game, room.game, shared(w[0].state.game, [far.id]));
+  for (const p of w.slice(1)) check(`${p.state.you} after the move`, p.state.game, room.game, shared(p.state.game, [far.id]));
+  await saved("WAYF", (s) => s.revealedHexIds?.includes(far.id));
   await stop();
   port = await start();
   const back = await rejoin(port, "WAYF", 0);
@@ -236,7 +245,7 @@ try {
   assert.equal(back.state.game.hexes.find((h) => h.id === far.id).terrain, far.terrain, "a restart keeps the wayfarer reveal");
   const tooOld = await client(port, { code: "WAYF", secret: "fixture-WAYF-1", caps: ["expanded", "counter"] });
   assert.equal((await tooOld.next("error")).message, UPDATE, "an old page cannot rejoin a fog table");
-  console.log(`wayfarer: p0 moved onto veiled ${far.id} and sees it; p1 and p2 still get it veiled; a restart keeps it`);
+  console.log(`wayfarer: p0 moved onto veiled ${far.id} and every seat sees it; a restart keeps it`);
 
   // 5. Rematch and legacy rooms.
   fogRoom("REFG", "over");
