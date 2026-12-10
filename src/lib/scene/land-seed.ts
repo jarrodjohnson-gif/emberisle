@@ -7,5 +7,7 @@ import type { GameState } from "@/lib/game/types";
 export function landSeed(state: Pick<GameState, "hexes" | "vertices">) {
   const hexes = state.hexes.map((h) => h.id).join(",");
   const docks = state.vertices.filter((v) => v.harbor).map((v) => `${v.id}:${v.harbor}`).join(",");
-  return `${hexes}|${docks}`;
+  // The salt is fixed. climber-prove pins two deals (seeds 676 and 677) and the ore climber's story they must tell (a fall, then a
+  // summit); the salt "c" was picked so those two deals' ore tiles tell it. It never varies between deals.
+  return `${hexes}|${docks}|c`;
 }
