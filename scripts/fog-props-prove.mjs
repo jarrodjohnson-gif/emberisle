@@ -65,6 +65,17 @@ function propsByHex(look, hexes) {
 // Jelly stands one tile per kind and turns it on each hex, so its props on a hex are the kind's tile (by its seed) and the hex's matrix.
 const jellyOf = (look) => new Map((look.kinds ?? []).flatMap((k) => k.hexes.map((h) => [h.id, `${k.kind} tile ${k.tile.layout.seed} at ${[...h.T.elements].map((e) => e.toFixed(4)).join(",")}`])));
 
+// Two different deals seed differently (the docks are dealt anew each game), and a deal's seed is the same fogged or not.
+{
+  const seeds = new Set();
+  for (let seed = 1; seed <= 100; seed++) {
+    const g = createGame({ humans: [{ name: "A" }, { name: "B" }], bots: 0, seed, wayfarerMode: "on", numberTokens: "official" });
+    seeds.add(landSeed(g));
+  }
+  assert.ok(seeds.size >= 50, `100 deals give ${seeds.size} different land seeds (want at least 50)`);
+  ok(`100 different deals give ${seeds.size} different land seeds`);
+}
+
 const before = veiledAt([]);
 for (const [label, reveal] of [["a hex of a kind already on the board", [target.id]], ["a hex of a new kind", [another.id]]]) {
   const after = veiledAt(reveal);
