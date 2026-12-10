@@ -37,11 +37,13 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { worldOfHex } from "@/lib/game/board";
 import { HEX_SIZE, SQRT3, hexCorners, hexesInRadius, vertexId } from "@/lib/game/hex";
+import { mulberry32 } from "@/lib/game/random";
+import { hashStr } from "@/lib/utils";
 import { LAND_MS } from "@/lib/scene/landing";
 import { LandingDust } from "@/lib/scene/landing-dust";
 import { BotCues, type CueTarget } from "@/lib/scene/bot-cues";
 import { boot, chunk } from "@/lib/lazy";
-import { PAINT, RIM } from "@/lib/scene/palette";
+import { LIGHT, PAINT, RIM } from "@/lib/scene/palette";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim, TILE_Y } from "@/lib/scene/jelly-dims";
 export { ROBBER_HEX_DIM, robberHexDim };
 import type { JellyBoard, JellyStats } from "@/lib/scene/jelly-board";
@@ -98,6 +100,19 @@ const PICK_MAT = new THREE.MeshBasicMaterial({ visible: false });
 PICK_MAT.userData.shared = true;
 const _slab = new THREE.Matrix4();
 const _slabColor = new THREE.Color();
+// #2121: fog, in the palette's own colours: the pale aqua sky for the slab and white puffs, both lit by a glow of the sky. `lit` halves
+// the slab's own colour so the warm key light cannot tan it. An instance's colour is a grey: 1, or `dull` under the wayfarer.
+const FOG = { top: LIGHT.sky, puff: "#ffffff", dull: 0.35, lit: 0.3 } as const;
+const FOG_PUFFS = 5;
+const FOG_PUFF = new THREE.SphereGeometry(1, 16, 8);
+// The glow follows the instance colour too, so the wayfarer's fog dims in its light as well as its diffuse.
+function fogMaterial(p: THREE.MeshStandardMaterialParameters) {
+  const m = new THREE.MeshStandardMaterial(p);
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif");
+  };
+  return m;
+}
 type Highlights = { vertices: string[]; edges: string[]; hexes: string[] };
 // The paying-hex flash (docs/design/dice.md): the hex glows in over --duration-base, then fades linearly out by 600 ms.
 const FLASH_IN_S = 0.22;
@@ -252,6 +267,10 @@ export class IsleRenderer {
   software = false;
   lite = false;
   private slabs: THREE.InstancedMesh | null = null;
+  // #2121: the fog on the hexes this seat has not revealed, drawn by the renderer itself (a look never builds them).
+  private fog: THREE.InstancedMesh | null = null;
+  private fogPuffs: THREE.InstancedMesh | null = null;
+  private fogIds: string[] = [];
   private landGen = 0;
   private boardGen = 0; // bumped per board build; the dock marks drop on a rebuild, not on a look switch
   // The scenes' clock as last advanced (they hold at it under reduced motion).
@@ -842,8 +861,9 @@ export class IsleRenderer {
 
   // #826: blocked terrain/token with readable light ink (waste / missing → restore).
   private shadeRobber(rh?: HexCell) {
-    const id = rh && rh.terrain !== "waste" ? rh.id : null;
+    const id = rh && rh.terrain !== "waste" && !rh.veiled ? rh.id : null;
     this.appearance?.robber(id);
+    this.dullFog(rh?.veiled ? rh.id : null);
     for (const t of this.tokens) {
       const blocked = id === t.userData.hex;
       for (const c of t.children as THREE.Mesh[]) {
@@ -868,6 +888,19 @@ export class IsleRenderer {
         }
       }
     }
+  }
+
+  // #2121: the wayfarer's hex dulls like any other; the fog under him does too (a veiled hex has no scene to dull).
+  private dullFog(id: string | null) {
+    const { fog, fogPuffs: puffs } = this;
+    if (!fog || !puffs) return;
+    // Mist under him goes to dusk, a fixed step: robberHexDim suits a textured scene and turns a flat slab black.
+    this.fogIds.forEach((h, i) => {
+      const k = h === id ? FOG.dull : 1;
+      fog.setColorAt(i, _slabColor.setScalar(k));
+      for (let p = 0; p < FOG_PUFFS; p++) puffs.setColorAt(i * FOG_PUFFS + p, _slabColor.setScalar(k));
+    });
+    for (const m of [fog, puffs]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
   setRobberHexDim(dim: number) {
@@ -1967,7 +2000,7 @@ export class IsleRenderer {
     this.landState.loading = this.landState.displayed !== this.landState.requested;
     this.reportLand();
     if (!this.landState.loading) return;
-    const hexes = state.hexes.map((h) => Object.freeze({ id: h.id, terrain: h.terrain, q: h.q, r: h.r, ...worldOfHex(h), y: TILE_Y }));
+    const hexes = state.hexes.map((h) => Object.freeze({ id: h.id, terrain: h.terrain, q: h.q, r: h.r, ...worldOfHex(h), y: TILE_Y, ...(h.veiled && { veiled: true as const }) }));
     this.growScenes(this.landGen, key, Object.freeze(hexes), this.landState.requested);
   }
 
@@ -2033,6 +2066,35 @@ export class IsleRenderer {
     this.refitDue = true;
   }
 
+  // #2121: a veiled hex (a fog table, a hex this seat has not revealed) is a pale slab with a few low puffs round its rim, in the
+  // sky and light of the palette. Opaque, so nothing of the land shows through; the middle stays clear for the wayfarer.
+  private buildFog(veiled: HexCell[]) {
+    if (!veiled.length) return;
+    const fog = (this.fog = new THREE.InstancedMesh(SLAB_GEO, fogMaterial({ color: new THREE.Color(FOG.top).multiplyScalar(FOG.lit), roughness: 0.95, emissive: LIGHT.sky, emissiveIntensity: 0.6 }), veiled.length));
+    fog.castShadow = fog.receiveShadow = true;
+    fog.userData.fog = true;
+    // For the proofs: instance i is this hex.
+    fog.userData.ids = this.fogIds;
+    const puffs = (this.fogPuffs = new THREE.InstancedMesh(FOG_PUFF, fogMaterial({ color: new THREE.Color(FOG.puff).multiplyScalar(FOG.lit), emissive: LIGHT.sky, emissiveIntensity: 0.7, roughness: 1, transparent: true, opacity: 0.9 }), veiled.length * FOG_PUFFS));
+    puffs.receiveShadow = true;
+    puffs.userData.fog = true;
+    const at = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    veiled.forEach((h, i) => {
+      const { x, z } = worldOfHex(h);
+      this.fogIds.push(h.id);
+      fog.setMatrixAt(i, _slab.makeTranslation(x, TILE_Y, z));
+      fog.setColorAt(i, _slabColor.setScalar(1));
+      // The same puffs every time for the same hex.
+      const rng = mulberry32(hashStr(`fog|${h.id}`));
+      for (let k = 0; k < FOG_PUFFS; k++) {
+        const a = ((k + rng() * 0.6) / FOG_PUFFS) * Math.PI * 2, d = HEX_SIZE * (0.5 + rng() * 0.18), s = 0.2 + rng() * 0.1;
+        puffs.setMatrixAt(i * FOG_PUFFS + k, at.compose(_p.set(x + Math.cos(a) * d, topOf("waste") + 0.02, z + Math.sin(a) * d), q, sc.set(s * 1.5, s * 0.5, s * 1.5)));
+      }
+    });
+    this.land.add(fog, puffs);
+    this.dullFog(null);
+  }
+
   private buildLand(state: GameState) {
     const boardGen = ++this.boardGen;
     this.setIsle(state);
@@ -2041,6 +2103,8 @@ export class IsleRenderer {
     this.appearance = null;
     this.landState.displayed = null;
     this.slabs = null;
+    this.fog = this.fogPuffs = null;
+    this.fogIds = [];
     disposeGroup(this.land);
     disposeGroup(this.living);
     this.shore?.dispose();
@@ -2075,10 +2139,11 @@ export class IsleRenderer {
       pick.userData = { kind: "hex", id: h.id, land: true };
       this.land.add(pick);
       this.pickables.push(pick);
-      slabs.setMatrixAt(i, _slab.makeTranslation(x, TILE_Y, z));
+      // A veiled hex has no terrain to show: fog stands there, and no number disc.
+      slabs.setMatrixAt(i, h.veiled ? _slab.makeScale(0, 0, 0) : _slab.makeTranslation(x, TILE_Y, z));
       slabs.setColorAt(i, _slabColor.set(PAINT[h.terrain][0]));
       this.caps.set(h.id, { emissiveIntensity: 0 });
-      if (h.pip != null) {
+      if (h.pip != null && !h.veiled) {
         const tok = numberToken(h.pip);
         tok.userData.token = h.pip;
         tok.userData.hex = h.id;
@@ -2090,6 +2155,7 @@ export class IsleRenderer {
       }
     });
     this.land.add(slabs);
+    this.buildFog(state.hexes.filter((h) => h.veiled));
 
     // The scenes: loaded and built a kind per task after the first draw (#543 restore budget), so no one task holds the page;
     // then the island swaps in whole. A rebuild or a dispose before then drops them.
@@ -2524,7 +2590,7 @@ function edgeTop(tops: Map<string, number>, a: Vertex, b: Vertex) {
 
 // Everything buildLand draws: each hex's terrain and token, and the corners that hold a dock.
 function landKey(state: GameState) {
-  const hexes = state.hexes.map((h) => `${h.id}:${h.terrain}:${h.pip ?? ""}`).join(",");
+  const hexes = state.hexes.map((h) => `${h.id}:${h.veiled ? "fog" : h.terrain}:${h.pip ?? ""}`).join(",");
   const docks = state.vertices.filter((v) => v.harbor).map((v) => v.id).join(",");
   return `${hexes}|${docks}`;
 }

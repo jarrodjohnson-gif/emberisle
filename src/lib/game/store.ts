@@ -1547,8 +1547,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     // They hold piece 6's deal token: leaving, another table or a local game meanwhile drops them unapplied.
     // #1612: a held state keeps the host clock offset it arrived with; read after the wait, the countdown ran late by it.
     state: (msg) => {
-      // #2120: a fog table's veiled hex comes with no terrain and no pip. Until the board paints fog (#2121), it draws as
-      // wastes with no number, and keeps `veiled`.
+      // #2120: a fog table's veiled hex comes with no terrain and no pip. The placeholder only fills the type; the board
+      // paints fog on every `veiled` hex (#2121) and never reads its terrain.
       if (msg.game.hexes.some((h) => h.veiled)) msg = { ...msg, game: { ...msg.game, hexes: msg.game.hexes.map((h) => (h.veiled ? { ...h, terrain: "waste", pip: null } : h)) } };
       const wait = { ...msg, serverNow: msg.serverNow && msg.serverNow - Date.now() };
       if (held) return void held.push(wait);

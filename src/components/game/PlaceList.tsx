@@ -16,7 +16,8 @@ function compass(dx: number, dz: number) {
 const weight = (h: HexCell) => (h.pip ? 6 - Math.abs(7 - h.pip) : -1);
 
 function hexWords(h: HexCell) {
-  return h.terrain === "waste" ? "wastes" : `${h.pip} ${TERRAIN_LABEL[h.terrain].toLowerCase()}`;
+  // #2121: a veiled hex shows no terrain, so it is never named wastes.
+  return h.veiled ? "unknown land" : h.terrain === "waste" ? "wastes" : `${h.pip} ${TERRAIN_LABEL[h.terrain].toLowerCase()}`;
 }
 
 function list(words: string[]) {
@@ -62,7 +63,7 @@ function cornerNames(state: GameState, actor: string) {
 }
 
 function hexNames(state: GameState) {
-  const base = (h: HexCell) => (h.terrain === "waste" ? "Wastes" : `${h.pip} ${TERRAIN_LABEL[h.terrain]}`);
+  const base = (h: HexCell) => (h.veiled ? "Unknown land" : h.terrain === "waste" ? "Wastes" : `${h.pip} ${TERRAIN_LABEL[h.terrain]}`);
   const point = (h: HexCell) => {
     const { x, z } = hexToWorld(h.q, h.r);
     return x === 0 && z === 0 ? "center" : compass(x, z);

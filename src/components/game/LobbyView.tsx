@@ -65,7 +65,10 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
   const g = useGame.getState();
   const wayfarer = useGame(s => s.tableWayfarerMode);
   // #2120: a fog table says so beside the wayfarer, for the host and every guest.
-  const rule = useGame(s => s.tableFog) === "on" ? `${wayfarer} · Fog on` : wayfarer;
+  const fog = useGame(s => s.tableFog) === "on";
+  const rule = fog ? `${wayfarer} · Fog on` : wayfarer;
+  // A fog caption has one place to break, after the dot, whatever the font: every other space in it is a no-break space.
+  const word = fog ? "Wayfarer " : "Wayfarer ";
   const code = useGame(s => s.code);
   const seats = useGame(s => s.seats);
   const seatId = useGame(s => s.seatId);
@@ -136,7 +139,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
             </div>
             <Button variant="outline" className="px-2" onPointerEnter={prefetchRules} onFocus={prefetchRules} onClick={e => g.setHowTo(true, e.currentTarget)}>How to play</Button>
             <div className="lobby-rule-status">
-              <span data-testid="lobby-caption" className="max-w-full truncate">Wayfarer {rule}</span>
+              <span data-testid="lobby-caption" data-fog={fog || undefined} className="max-w-full truncate">{word}{rule}</span>
               <ConnectionStatus />
             </div>
           </div>

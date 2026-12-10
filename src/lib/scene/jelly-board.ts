@@ -1106,7 +1106,7 @@ export class JellyBoard implements LandAppearance {
 // #759: the uniform lazy boundary. The renderer hands this to the shared build-and-swap (appearance-controller.ts), with no
 // need to know Jelly's seed or quality conventions.
 export const create: CreateLook = (hexes, key, pause, lite, holdAge) =>
-  JellyBoard.create([...hexes], (kind) => hashStr(`${key}|${kind}`), pause, lite, holdAge);
+  JellyBoard.create(hexes.filter((h) => !h.veiled), (kind) => hashStr(`${key}|${kind}`), pause, lite, holdAge);
 
 // What a group's direct children own: meshes, and their distinct geometries and materials.
 function ownedBy(group: THREE.Group) {

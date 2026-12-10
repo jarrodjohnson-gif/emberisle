@@ -96,6 +96,8 @@ export class ClassicBoard implements LandAppearance {
     const kit = full ? (this.kit = new PropKit(this.living, this.cache)) : null;
     const decorations: (() => void)[] = [];
     for (const h of hexes) {
+      // #2121: a veiled hex is fog (the renderer's own); it still counts as land for its neighbours' coasts.
+      if (h.veiled) continue;
       const cell: Pick<HexCell, "id" | "terrain"> = { id: h.id, terrain: h.terrain };
       const rng = mulberry32(hashStr(`${seed}|${h.id}|${h.terrain}`));
       const coast = coastOf(h, (q, r) => land.has(`${q},${r}`));
