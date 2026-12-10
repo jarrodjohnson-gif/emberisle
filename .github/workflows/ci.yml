@@ -430,6 +430,7 @@ jobs:
             run_named server-play-again-prove 60 npm run server-play-again-prove || status=$?
             run_named expanded-persist-prove 60 npm run expanded-persist-prove || status=$?
             run_named number-tokens-host-prove 60 npm run number-tokens-host-prove || status=$?
+            run_named fog-prove 60 npm run fog-prove || status=$?
             run_named expanded-lobby-prove 90 npm run expanded-lobby-prove || status=$?
             run_named expanded-timers-prove 120 npm run expanded-timers-prove || status=$?
             run_named rolloff-extension-prove 60 npm run rolloff-extension-prove || status=$?
