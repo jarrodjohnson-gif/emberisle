@@ -1,12 +1,14 @@
-// #2120: fog of war, Option A "Neighbour veil" (docs/design/fog-of-war.md), over real sockets to a real host.
+// #2120: fog of war, over real sockets to a real host. #2124: one shared veil (owner rule 2026-12-10, "foggy until you
+// or someone places there"): any seat's building or path reveals the hexes it touches for every seat and watcher.
 // 1. A table opens with Fog On only when its creator asks and its page can draw veiled hexes. Bad values open nothing.
 //    Every seat and a watcher hear `fog: "on"`. A page without the `fog` cap is refused at a fog table.
-// 2. Through the roll-off and setup, every state a seat receives veils every hex its own pieces have not revealed: no
-//    `terrain` and no `pip` on the wire. Seat A never receives a hex that only B revealed. A build grows A's reveal set,
-//    and the set is saved with the room. A watcher sees every hex veiled.
+// 2. Through the roll-off and setup, every state a seat or watcher receives veils every hex no piece touches: no
+//    `terrain` and no `pip` on the wire. Every hex A's pieces touch reaches B, C and a watcher revealed. A neighbour no
+//    piece touches stays veiled for all. The one shared set is saved with the room.
 // 3. A grant from a veiled hex keeps its seat and goods, and drops the hex and corner.
-// 4. A wayfarer move onto a veiled hex reveals it for the mover only, and a restart keeps it.
-// 5. A rematch keeps Fog On and starts with empty reveal sets. A room saved without the field plays Off.
+// 4. A wayfarer move onto a veiled hex reveals it for every seat and a watcher, and a restart keeps it.
+// 5. A rematch keeps Fog On and starts with an empty set. A room saved without the field plays Off. A room saved with
+//    one set per seat (#2122) loads as their union.
 // 6. At an expanded five-seat fog table, no seat and no watcher gets the variant's wastes or token spiral, which name the
 //    waste hexes and rebuild every pip.
 import assert from "node:assert/strict";
@@ -207,6 +209,22 @@ try {
   assert.ok(aGrew >= 2, `A's builds grew its reveal set (${aGrew} times)`);
   const afterSetup = await saved(code, (s) => s.game?.phase === a.state.game.phase && (s.revealedHexIds ?? []).length === seenBy(a).size);
   assert.deepEqual(new Set(afterSetup.revealedHexIds), seenBy(a), "the table's saved reveal set is what A sees");
+  // #2124: what A's pieces touch, and no other seat's, reaches B, C and a watcher revealed.
+  const touchedBy = (view, pid) => shared({ vertices: view.vertices.map((v) => (v.building?.playerId === pid ? v : { ...v, building: null })), edges: view.edges.filter((e) => e.path === pid) });
+  const wNow = (await watcher.next("state", (m) => m.game.seq >= a.state.game.seq)).game;
+  const aOnly = [...touchedBy(a.state.game, pidOf(a))].filter((id) => !touchedBy(a.state.game, pidOf(b)).has(id) && !touchedBy(a.state.game, pidOf(c)).has(id));
+  assert.ok(aOnly.length > 0, "A's pieces touch hexes no other seat's touch");
+  for (const [who, view] of [["B", b.state.game], ["C", c.state.game], ["watcher", wNow]]) for (const id of aOnly) {
+    const h = view.hexes.find((x) => x.id === id), f = full.hexes.find((x) => x.id === id);
+    assert.ok(!h.veiled && h.terrain === f.terrain && h.pip === f.pip, `${who} sees ${id}, which only A's pieces touch`);
+  }
+  // #2124: a neighbour of a touched hex that no piece touches stays veiled for every seat and the watcher.
+  const touchedNow = shared(a.state.game);
+  const adjacent = (x, y) => Math.max(Math.abs(x.q - y.q), Math.abs(x.r - y.r), Math.abs(x.q + x.r - y.q - y.r)) === 1;
+  const near = full.hexes.filter((h) => !touchedNow.has(h.id) && full.hexes.some((t) => touchedNow.has(t.id) && adjacent(t, h)));
+  assert.ok(near.length > 0, "some neighbours of touched hexes are untouched");
+  for (const [who, view] of [...seats.map((p) => [pidOf(p), p.state.game]), ["watcher", wNow]]) for (const h of near) assert.ok(view.hexes.find((x) => x.id === h.id).veiled, `${who} gets untouched neighbour ${h.id} veiled`);
+  console.log(`shared: ${aOnly.length} hexes only A's pieces touch reach B, C and a watcher revealed; ${near.length} untouched neighbours stay veiled for all`);
   const sizes = seats.map((p) => `${pidOf(p)} ${seenBy(p).size}/${full.hexes.length}`).join(", ");
   console.log(`setup: ${checked} states checked; revealed ${sizes}; A's set grew ${aGrew} times; ${onlyB.length} hexes only B revealed reach A veiled; a watcher saw the same shared reveals`);
 
@@ -228,6 +246,8 @@ try {
   port = await start();
   const w = await Promise.all([0, 1, 2].map((i) => rejoin(port, "WAYF", i)));
   for (const p of w) await p.next("state");
+  const ww = await seated(port, { code: "WAYF", watch: true, caps: CAPS });
+  assert.ok((await ww.next("state")).game.hexes.find((h) => h.id === far.id).veiled, "the target starts veiled for a watcher");
   assert.ok(w[0].state.game.hexes.find((h) => h.id === far.id).veiled, "the target starts veiled for p0");
   w[0].send({ type: "rob", hexId: far.id, stealFrom: null });
   for (const p of w) await p.next("state", (m) => m.game.robberHex === far.id);
@@ -238,11 +258,16 @@ try {
   check("p0 after the move", w[0].state.game, room.game, shared(w[0].state.game, [far.id]));
   for (const p of w.slice(1)) check(`${p.state.you} after the move`, p.state.game, room.game, shared(p.state.game, [far.id]));
   await saved("WAYF", (s) => s.revealedHexIds?.includes(far.id));
+  const wwMoved = (await ww.next("state", (m) => m.game.robberHex === far.id)).game.hexes.find((h) => h.id === far.id);
+  assert.ok(wwMoved.terrain === far.terrain && wwMoved.pip === far.pip, "a watcher sees the wayfarer reveal too");
+  assert.ok(Array.isArray(JSON.parse(readFileSync(roomFile("WAYF"), "utf8")).revealedHexIds), "the room saves one shared set");
   await stop();
   port = await start();
   const back = await rejoin(port, "WAYF", 0);
   await back.next("state");
   assert.equal(back.state.game.hexes.find((h) => h.id === far.id).terrain, far.terrain, "a restart keeps the wayfarer reveal");
+  const back2 = await rejoin(port, "WAYF", 2);
+  assert.equal((await back2.next("state")).game.hexes.find((h) => h.id === far.id).terrain, far.terrain, "after a restart p2 sees the wayfarer reveal too");
   const tooOld = await client(port, { code: "WAYF", secret: "fixture-WAYF-1", caps: ["expanded", "counter"] });
   assert.equal((await tooOld.next("error")).message, UPDATE, "an old page cannot rejoin a fog table");
   console.log(`wayfarer: p0 moved onto veiled ${far.id} and every seat sees it; a restart keeps it`);
@@ -250,6 +275,9 @@ try {
   // 5. Rematch and legacy rooms.
   fogRoom("REFG", "over");
   fogRoom("LEGF", "main", { fog: null });
+  const mig = fogRoom("MIGF", "main");
+  const [mx, my] = mig.game.hexes.filter((h) => h.id !== mig.game.robberHex).map((h) => h.id);
+  writeFileSync(roomFile("MIGF"), JSON.stringify({ ...mig, revealedHexIds: { p0: [mx], p1: [my, 7], p2: "bad" } }));
   await stop();
   port = await start();
   const r = await Promise.all([0, 1, 2].map((i) => rejoin(port, "REFG", i)));
@@ -259,6 +287,7 @@ try {
   const next = await saved("REFG", (s) => s.game.phase !== "over" && s.game.seed !== 91);
   assert.equal(next.fog, "on", "a rematch keeps Fog On");
   assert.ok(Object.values(next.revealedHexIds).every((ids) => ids.length === 0), "a rematch starts with empty reveal sets");
+  assert.deepEqual(next.revealedHexIds, [], "a rematch starts with an empty shared set");
   for (const p of r) check(`${p.state.you} rematch`, p.state.game, next.game, new Set());
   const legacy = await Promise.all([0, 1, 2].map((i) => rejoin(port, "LEGF", i, [])));
   for (const p of legacy) {
@@ -268,6 +297,10 @@ try {
   }
   await wait(100);
   assert.ok(!("fog" in JSON.parse(readFileSync(roomFile("LEGF"), "utf8"))), "a legacy room is saved with no fog field");
+  const m2 = (await (await rejoin(port, "MIGF", 2)).next("state")).game;
+  for (const id of [mx, my]) assert.equal(m2.hexes.find((h) => h.id === id).terrain, mig.game.hexes.find((h) => h.id === id).terrain, `p2 sees ${id} from a per-seat save`);
+  assert.deepEqual((await saved("MIGF", (s) => Array.isArray(s.revealedHexIds))).revealedHexIds, [mx, my].sort(), "a per-seat save loads as the union of its string ids");
+  console.log(`migrate: a room saved with one set per seat loads as their union (${mx}, ${my}) for every seat`);
   console.log("rematch: Fog On is kept and every seat starts all veiled; a room saved without the field plays Off for a page with no fog cap");
   // 6. An expanded fog table.
   const xs = [await seated(port, { name: "Ember", fog: "on", variant: "expanded", caps: CAPS })];
