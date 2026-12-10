@@ -48,6 +48,9 @@ export const POINTS = { outpost: 1, stronghold: 2, longestPath: 2, largestArmy: 
 export const LONGEST_PATH_MIN = 5;
 export const LARGEST_ARMY_MIN = 3;
 
+// #2120: fog of war (Option A, Neighbour veil) for an online table. Off is the default.
+export type FogMode = "off" | "on";
+
 export interface HexCell {
   id: string;
   q: number;
@@ -55,6 +58,8 @@ export interface HexCell {
   terrain: Terrain;
   pip: number | null;
   blocked: boolean;
+  // #2120: online at a fog table, a hex this seat has not revealed. The host sends no terrain or pip for it.
+  veiled?: true;
 }
 
 export interface Vertex {

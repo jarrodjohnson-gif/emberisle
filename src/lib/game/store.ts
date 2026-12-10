@@ -50,12 +50,15 @@ function soundsFor(before: GameState | null, after: GameState, mine: boolean, vi
   else if (after.playedCard && !before.playedCard) out.push(["card_play", 1]);
   // A new game moves the wayfarer back to the desert: only a move within the same game is a sound. The host strips the seed
   // from pushed states, so the same game is "not over before, same island, the turn count never fell".
-  const sameGame = before.phase !== "over" && after.turn >= before.turn && after.hexes.every((h, i) => h.terrain === before.hexes[i]?.terrain);
+  const sameGame = before.phase !== "over" && after.turn >= before.turn && after.hexes.every((h, i) => sameLand(h, before.hexes[i]));
   // The one set against (a piece on the new hex) hears robbed_fah in its place; everyone else keeps the usual cue.
   // One point from the target, by public points only (a held point fortune is never counted, so it cannot leak). Once per player.
   if (sameGame && after.robberHex !== before.robberHex) out.push(victim ? ["robbed_fah", 1] : ["wayfarer_move", 1]);
   return out;
 }
+
+// #2120: a hex a seat reveals at a fog table changes its terrain on the same island, so a veiled side never counts.
+const sameLand = (h: GameState["hexes"][number], b: GameState["hexes"][number] | undefined) => h.veiled || b?.veiled || h.terrain === b?.terrain;
 
 // A board's identity for "this game": the host strips the seed, and a new island lays its hexes differently.
 const gameSig = (g: GameState) => g.hexes.map((h) => `${h.terrain}${h.pip ?? ""}`).join();
@@ -152,7 +155,7 @@ export function hear(before: GameState | null, after: GameState, me: string, mod
     playForeground("game_start", "start");
   }
   matchLine = null;
-  if (before && before.phase !== "over" && after.turn >= before.turn && after.hexes.every((h, i) => h.terrain === before.hexes[i]?.terrain)) {
+  if (before && before.phase !== "over" && after.turn >= before.turn && after.hexes.every((h, i) => sameLand(h, before.hexes[i]))) {
     const reached = claimMatchPoints(before, after);
     if (reached[0]) {
       playForeground("match_point", "match");
@@ -241,7 +244,7 @@ function withPaths(state: GameState, edgeIds: string[], pid: string): GameState 
   return { ...state, edges: state.edges.map((e) => (edgeIds.includes(e.id) ? { ...e, path: pid } : e)) };
 }
 import { chooseBotAction, chooseTradeAsk, shouldAcceptTrade } from "./ai";
-import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, type NumberTokens, type Resource, type VictoryTarget, type WayfarerMode } from "./types";
+import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, type FogMode, type NumberTokens, type Resource, type VictoryTarget, type WayfarerMode } from "./types";
 import type { Bag, ChatLine, Legal, Me, ProfileCardReply, Reaction, Rematch, Seat, TableClient, TableEvents, TttMsg } from "@/lib/net/table";
 import type { ProfileAttachment } from "@/lib/net/profiles";
 import { chunk } from "@/lib/lazy";
@@ -440,6 +443,10 @@ interface GameStore {
   numberTokensChoice: NumberTokens;
   setNumberTokensChoice: (value: NumberTokens) => void;
   tableNumberTokens: NumberTokens;
+  // #2120: fog of war for an online table this tab opens (Game options), and the joined table's setting.
+  fogChoice: FogMode;
+  setFogChoice: (value: FogMode) => void;
+  tableFog: FogMode;
   // #1609: the seats Play with bots and Pass and play deal, set from Game options (SeatChoice); absent is four.
   seatCount?: number;
   startAi: () => void;
@@ -800,6 +807,11 @@ export const useGame = create<GameStore>((set, get) => ({
   tableWayfarerMode: "on",
   numberTokensChoice: "official",
   tableNumberTokens: "official",
+  fogChoice: "off",
+  tableFog: "off",
+  setFogChoice: (value) => {
+    if (get().screen === "title" && (value === "off" || value === "on")) set({ fogChoice: value });
+  },
   setNumberTokensChoice: (value) => {
     if (get().screen === "title" && (value === "official" || value === "random")) set({ numberTokensChoice: value });
   },
@@ -898,7 +910,7 @@ export const useGame = create<GameStore>((set, get) => ({
     botAsked = "";
     botDeclined.clear();
     get().net?.close();
-    set({ ...clearTable(), wayfarerChoices: {}, numberTokensChoice: "official" });
+    set({ ...clearTable(), wayfarerChoices: {}, numberTokensChoice: "official", fogChoice: "off" });
   },
   dispatch: (action, asId, automated = false) => {
     const { state, localId, mode, net, spectator } = get();
@@ -1103,10 +1115,11 @@ export const useGame = create<GameStore>((set, get) => ({
     get().commitName();
     const wayfarerMode = get().wayfarerChoices.online ?? "on";
     const numberTokens = get().numberTokensChoice;
+    const fog = get().fogChoice === "on" ? "on" : undefined;
     // #1611: five or six on the Play page's Seats choice open an expanded table.
     const variant = (get().seatCount ?? 4) > 4 ? "expanded" : undefined;
     // The host tags ride on the hello beside the options, so a second table of this browser's is refused (#944).
-    connect(set, get, (t, me, url) => t.open(me, { wayfarerMode, numberTokens, visibility, variant, hostTags: hostTags(url) } as Parameters<TableClient["open"]>[1]));
+    connect(set, get, (t, me, url) => t.open(me, { wayfarerMode, numberTokens, visibility, variant, fog, hostTags: hostTags(url) } as Parameters<TableClient["open"]>[1]));
   },
   joinTable: (code) => {
     get().commitName();
@@ -1446,7 +1459,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     },
     welcome: (w) => {
       bankRest = null;
-      const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant } = w;
+      const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant, fog } = w;
       hostTags(url, (w as { hostTag?: unknown }).hostTag);
       pending = false;
       // An expanded table's island needs expanded.ts: it starts loading now, so its first state rarely waits (#1611).
@@ -1456,7 +1469,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       // G2: a host on a newer wire protocol than this page says so where errors go, and keeps saying it after every state.
       outdated = (proto ?? 0) > PROTO ? "This page is out of date. Reload to update." : null;
       clearOfferTimers();
-      set({ serverSha: typeof serverSha === "string" && /^(?:[a-f0-9]{7,40}|dev)$/.test(serverSha) ? serverSha : null, resync: true, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, offer: null, declined: [], tradeOutcome: null, tradeTaker: null });
+      set({ serverSha: typeof serverSha === "string" && /^(?:[a-f0-9]{7,40}|dev)$/.test(serverSha) ? serverSha : null, resync: true, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", offer: null, declined: [], tradeOutcome: null, tradeTaker: null });
       if (secret) rememberSeat({ host: here(url), code, secret });
       // A page-load rejoin has no state yet, so it passes through the lobby until the host's state push moves it to play.
       // A mid-game reconnect already holds the game: stay on the board so the HUD keeps its local state.
@@ -1520,12 +1533,12 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       setTimeout(() => set({ reactions: get().reactions.filter((x) => x !== r) }), 2000);
     },
     // A peek answers id/color/ready only (G10); the lobby is not shown until the full broadcast after sitting replaces it.
-    seats: ({ code, seats, watching, victoryTarget, wayfarerMode, numberTokens, variant, choose }) => {
+    seats: ({ code, seats, watching, victoryTarget, wayfarerMode, numberTokens, variant, fog, choose }) => {
       const before = get().seats;
       const after = seats as Seat[];
       const me = get().localId;
       void tradeSounds.then((m) => m?.diggerBell(play, before, after, me));
-      set({ code, seats: seats as Seat[], watching: watching ?? 0, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, rematchChoice: choose });
+      set({ code, seats: seats as Seat[], watching: watching ?? 0, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", rematchChoice: choose });
     },
     // Dice and gain floats present the roll; its words live only in the persistent log.
     rolled: () => {},
@@ -1534,6 +1547,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     // They hold piece 6's deal token: leaving, another table or a local game meanwhile drops them unapplied.
     // #1612: a held state keeps the host clock offset it arrived with; read after the wait, the countdown ran late by it.
     state: (msg) => {
+      // #2120: a fog table's veiled hex comes with no terrain and no pip. Until the board paints fog (#2121), it draws as
+      // wastes with no number, and keeps `veiled`.
+      if (msg.game.hexes.some((h) => h.veiled)) msg = { ...msg, game: { ...msg.game, hexes: msg.game.hexes.map((h) => (h.veiled ? { ...h, terrain: "waste", pip: null } : h)) } };
       const wait = { ...msg, serverNow: msg.serverNow && msg.serverNow - Date.now() };
       if (held) return void held.push(wait);
       const load = msg.game.variant && expanded.load();
