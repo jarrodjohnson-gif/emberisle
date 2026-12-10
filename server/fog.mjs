@@ -59,11 +59,18 @@ export function revealedFor(room, pid) {
 
 // Masks a view for a seat that has seen `seen`. A veiled hex loses its terrain and pip. A grant from a veiled hex keeps
 // its seat and goods (public goods counts) but not the hex or corner that paid. Vertices and docks are untouched.
+// The expanded island's `variant` names both wastes and the token spiral's start and direction, which rebuild every pip:
+// a fogged view keeps only its kind, version and turn rule. Nothing in the client reads the two fields.
 export function veil(view, seen) {
   if (!seen) return view;
   return {
     ...view,
+    ...(view.variant ? { variant: withoutLayout(view.variant) } : {}),
     hexes: view.hexes.map(({ terrain, pip, ...rest }) => (seen.has(rest.id) ? { ...rest, terrain, pip } : { ...rest, veiled: true })),
     ...(view.lastProduction ? { lastProduction: view.lastProduction.map((g) => (seen.has(g.hex) ? g : { player: g.player, res: g.res, n: g.n })) } : {}),
   };
+}
+
+function withoutLayout({ wastes, spiral, ...rest }) {
+  return rest;
 }

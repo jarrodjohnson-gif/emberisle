@@ -7,6 +7,8 @@
 // 3. A grant from a veiled hex keeps its seat and goods, and drops the hex and corner.
 // 4. A wayfarer move onto a veiled hex reveals it for the mover only, and a restart keeps it.
 // 5. A rematch keeps Fog On and starts with empty reveal sets. A room saved without the field plays Off.
+// 6. At an expanded five-seat fog table, no seat and no watcher gets the variant's wastes or token spiral, which name the
+//    waste hexes and rebuild every pip.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -258,6 +260,24 @@ try {
   await wait(100);
   assert.ok(!("fog" in JSON.parse(readFileSync(roomFile("LEGF"), "utf8"))), "a legacy room is saved with no fog field");
   console.log("rematch: Fog On is kept and every seat starts all veiled; a room saved without the field plays Off for a page with no fog cap");
+  // 6. An expanded fog table.
+  const xs = [await seated(port, { name: "Ember", fog: "on", variant: "expanded", caps: CAPS })];
+  const xcode = xs[0].welcome.code;
+  for (const name of ["Tide", "Pine", "Moss", "Flint"]) xs.push(await seated(port, { code: xcode, name, caps: CAPS }));
+  for (const p of xs) p.send({ type: "ready", value: true });
+  await xs[0].next("seats", (m) => m.seats.length === 5 && m.seats.every((s) => s.ready));
+  xs[0].send({ type: "start" });
+  for (const p of xs) await p.next("state");
+  const xfull = (await saved(xcode, (s) => s.game)).game;
+  assert.ok(xfull.variant.wastes.length === 2 && xfull.variant.spiral, "the host's expanded game has wastes and a spiral");
+  const xwatch = await seated(port, { code: xcode, watch: true, caps: CAPS });
+  await xwatch.next("state");
+  for (const [who, view] of [...xs.map((p) => [p.state.you, p.state.game]), ["watcher", xwatch.state.game]]) {
+    assert.ok(view.variant?.kind === "expanded", `${who}: the view is still the expanded island`);
+    assert.ok(!("wastes" in view.variant) && !("spiral" in view.variant), `${who}: no wastes or spiral reach the seat: ${JSON.stringify(view.variant)}`);
+    check(`expanded ${who}`, view, xfull, who === "watcher" ? new Set() : expected(xfull, view, who));
+  }
+  console.log(`expanded: ${xs.length} seats and a watcher at ${xcode} get the variant without wastes or spiral, every hex veiled`);
   console.log(`fog-prove: ok (${checked} states checked)`);
 } finally {
   await stop();
