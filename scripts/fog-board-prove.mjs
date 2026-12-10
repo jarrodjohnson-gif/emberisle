@@ -243,6 +243,26 @@ try {
     check("the lobby caption reads whole at 440x956", caps.length === 1 && !caps[0].cut && /Wayfarer on/.test(caps[0].text) && /Fog on/.test(caps[0].text) && !caps[0].text.includes("\u2026"), JSON.stringify(caps));
     check("the caption breaks at the dot: Wayfarer on \u00b7 over Fog on", caps.length === 1 && caps[0].lines.length === 2 && caps[0].lines[0].endsWith("\u00b7") && caps[0].lines[1] === "Fog on", JSON.stringify(caps[0]?.lines));
     await page.screenshot({ path: path.join(shots, `lobby-caption-440x956-${tag}.png`) });
+    // The break must not depend on the font: widen and narrow every glyph and the break is still after the dot.
+    for (const spacing of ["-0.5px", "0.3px", "0.6px", "1px"]) {
+      const lines = await page.evaluate((ls) => {
+        const el = [...document.querySelectorAll('[data-testid="lobby-caption"]')].find((e) => e.offsetParent !== null);
+        el.style.letterSpacing = ls;
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (let i = 0; i < node.length; i++) {
+            const r = document.createRange();
+            r.setStart(node, i); r.setEnd(node, i + 1);
+            const top = Math.round(r.getBoundingClientRect().top);
+            if (!out.length || out.at(-1).top !== top) out.push({ top, text: "" });
+            out.at(-1).text += node.data[i];
+          }
+        }
+        el.style.letterSpacing = "";
+        return out.map((l) => l.text.replace(/\u00a0/g, " ").trim());
+      }, spacing);
+      check(`the caption still breaks at the dot with letter-spacing ${spacing}`, lines.length === 2 && lines[0].endsWith("\u00b7") && lines[1] === "Fog on", JSON.stringify(lines));
+    }
     await context.close();
   }
 
