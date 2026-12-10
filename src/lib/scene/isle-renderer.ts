@@ -101,9 +101,9 @@ PICK_MAT.userData.shared = true;
 const _slab = new THREE.Matrix4();
 const _slabColor = new THREE.Color();
 // #2121: fog, in the palette's own colours: the pale aqua sky for the slab and the cream rim light for the puffs.
-const FOG = { top: LIGHT.sky, puff: RIM.light } as const;
+const FOG = { top: LIGHT.sky, puff: "#ffffff", dull: 0.55, lit: 0.5 } as const;
 const FOG_PUFFS = 5;
-const FOG_PUFF = new THREE.SphereGeometry(1, 10, 6);
+const FOG_PUFF = new THREE.SphereGeometry(1, 16, 8);
 type Highlights = { vertices: string[]; edges: string[]; hexes: string[] };
 // The paying-hex flash (docs/design/dice.md): the hex glows in over --duration-base, then fades linearly out by 600 ms.
 const FLASH_IN_S = 0.22;
@@ -883,10 +883,15 @@ export class IsleRenderer {
 
   // #2121: the wayfarer's hex dulls like any other; the fog under him does too (a veiled hex has no scene to dull).
   private dullFog(id: string | null) {
-    const fog = this.fog;
-    if (!fog) return;
-    this.fogIds.forEach((h, i) => fog.setColorAt(i, _slabColor.set(FOG.top).multiplyScalar(h === id ? 1 - robberHexDim : 1)));
-    if (fog.instanceColor) fog.instanceColor.needsUpdate = true;
+    const { fog, fogPuffs: puffs } = this;
+    if (!fog || !puffs) return;
+    // Mist under him goes to dusk, a fixed step: robberHexDim suits a textured scene and turns a flat slab black.
+    this.fogIds.forEach((h, i) => {
+      const k = (h === id ? FOG.dull : 1) * FOG.lit;
+      fog.setColorAt(i, _slabColor.set(FOG.top).multiplyScalar(k));
+      for (let p = 0; p < FOG_PUFFS; p++) puffs.setColorAt(i * FOG_PUFFS + p, _slabColor.set(FOG.puff).multiplyScalar(k));
+    });
+    for (const m of [fog, puffs]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
   setRobberHexDim(dim: number) {
@@ -2056,13 +2061,13 @@ export class IsleRenderer {
   // sky and light of the palette. Opaque, so nothing of the land shows through; the middle stays clear for the wayfarer.
   private buildFog(veiled: HexCell[]) {
     if (!veiled.length) return;
-    const fog = (this.fog = new THREE.InstancedMesh(SLAB_GEO, new THREE.MeshStandardMaterial({ roughness: 0.95 }), veiled.length));
+    const fog = (this.fog = new THREE.InstancedMesh(SLAB_GEO, new THREE.MeshStandardMaterial({ roughness: 0.95, emissive: LIGHT.sky, emissiveIntensity: 0.8 }), veiled.length));
     fog.castShadow = fog.receiveShadow = true;
     fog.userData.fog = true;
     // For the proofs: instance i is this hex.
     fog.userData.ids = this.fogIds;
-    const puffs = (this.fogPuffs = new THREE.InstancedMesh(FOG_PUFF, new THREE.MeshStandardMaterial({ color: FOG.puff, roughness: 1 }), veiled.length * FOG_PUFFS));
-    puffs.castShadow = puffs.receiveShadow = true;
+    const puffs = (this.fogPuffs = new THREE.InstancedMesh(FOG_PUFF, new THREE.MeshStandardMaterial({ color: FOG.puff, emissive: LIGHT.sky, emissiveIntensity: 0.9, roughness: 1, transparent: true, opacity: 0.9 }), veiled.length * FOG_PUFFS));
+    puffs.receiveShadow = true;
     puffs.userData.fog = true;
     const at = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
     veiled.forEach((h, i) => {

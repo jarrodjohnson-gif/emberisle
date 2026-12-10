@@ -91,7 +91,7 @@ const readBoard = () => Promise.all([import("/src/lib/game/board.ts"), import("/
   for (let o = iso.wayfarer; o; o = o.parent) visible = visible && o.visible;
   const ground = (id) => iso.landAppearance?.groundAt(id, 0, 0) ?? NaN;
   return {
-    ids, veiled, tokens, sky: LIGHT.sky.slice(1), colours,
+    ids, veiled, tokens, sky: LIGHT.sky.slice(1), colours, glow: slab ? [slab.material.emissive.getHexString(), iso.land.children.find((o) => o.isInstancedMesh && o.userData.fog && !o.userData.ids)?.material.emissive.getHexString()] : [],
     revealed: state.hexes.filter((h) => !h.veiled).map((h) => ({ id: h.id, pip: h.pip, ground: ground(h.id) })),
     veiledGround: veiled.map((id) => ground(id)),
     robber: { id: robber.id, veiled: !!robber.veiled, dx: Math.hypot(at.x - w.x, at.z - w.z), visible, attached: !!iso.wayfarer.parent },
@@ -136,7 +136,7 @@ try {
     check(`${t}: some hexes are veiled and some are not`, b.veiled.length > 0 && b.revealed.length > 0, `${b.veiled.length} veiled, ${b.revealed.length} revealed`);
     check(`${t}: fog stands on exactly the veiled hexes`, [...b.ids].sort() + "" === [...b.veiled].sort() + "", `fog ${b.ids.length}, veiled ${b.veiled.length}`);
     const plain = b.colours.find(([id]) => id !== b.robber.id);
-    check(`${t}: fog is the palette's sky colour`, plain?.[2] === b.sky, `${plain?.[2]} against ${b.sky}`);
+    check(`${t}: fog glows in the palette's sky colour`, b.glow.length === 2 && b.glow.every((c) => c === b.sky) && !!plain, `${b.glow} against ${b.sky}`);
     check(`${t}: the look builds no ground under fog`, b.veiledGround.length > 0 && b.veiledGround.every((g) => Number.isNaN(g)));
     check(`${t}: no number disc on a veiled hex`, b.tokens.every((id) => !b.veiled.includes(id)), `${b.tokens.length} discs`);
     const numbered = b.revealed.filter((h) => h.pip != null);
@@ -145,7 +145,50 @@ try {
     check(`${t}: the wayfarer stands on a veiled hex, in view`, b.robber.veiled && b.robber.dx < 0.01 && b.robber.visible && b.robber.attached, JSON.stringify(b.robber));
     const dull = Object.fromEntries(b.colours.map(([id, v]) => [id, v])), others = b.colours.filter(([id]) => id !== b.robber.id).map(([, v]) => v);
     check(`${t}: the fog under the wayfarer is dulled`, others.length > 0 && dull[b.robber.id] < Math.min(...others) - 0.01, `${dull[b.robber.id]?.toFixed(2)} against ${Math.min(...others).toFixed(2)}`);
-    await page.screenshot({ path: path.join(shots, `fog-table-${t}-${tag}.png`) });
+    const png = await page.screenshot({ path: path.join(shots, `fog-table-${t}-${tag}.png`) });
+    // The rendered colour, not the material's: sample the picture where the slabs and the puffs are.
+    const px = await page.evaluate(async ([data, robberId]) => {
+      const iso = window.__isle, { topOf } = await import("/src/lib/scene/isle-renderer.ts"), { worldOfHex } = await import("/src/lib/game/board.ts");
+      const state = window.__emberisle.getState().state;
+      const slab = iso.land.children.find((o) => o.isInstancedMesh && o.userData.fog && o.userData.ids);
+      const puffs = iso.land.children.find((o) => o.isInstancedMesh && o.userData.fog && !o.userData.ids);
+      if (!slab || !puffs) return null;
+      const img = new Image();
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      const cv = document.createElement("canvas");
+      cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      const k = img.width / innerWidth;
+      const at = (p) => {
+        const s = iso.screenAt(p.x, p.y, p.z), d = g.getImageData(Math.round(s.x * k) - 1, Math.round(s.y * k) - 1, 3, 3).data;
+        let r = 0, gr = 0, b = 0;
+        for (let i = 0; i < 9; i++) { r += d[i * 4]; gr += d[i * 4 + 1]; b += d[i * 4 + 2]; }
+        return { r: r / 9, g: gr / 9, b: b / 9 };
+      };
+      const ids = slab.userData.ids, slabs = [], pf = [];
+      ids.forEach((id, i) => {
+        if (id === robberId) return;
+        const w = worldOfHex(state.hexes.find((h) => h.id === id));
+        slabs.push(at({ x: w.x, y: topOf("waste"), z: w.z }));
+        for (let j = 0; j < 5; j++) {
+          const e = new (iso.land.matrix.constructor)(); puffs.getMatrixAt(i * 5 + j, e);
+          const m = e.elements;
+          pf.push(at({ x: m[12], y: m[13] + m[5] * 0.6, z: m[14] }));
+        }
+      });
+      const med = (a, f) => [...a].map(f).sort((x, y) => x - y)[Math.floor(a.length / 2)];
+      const avg = (a) => ({ r: med(a, (c) => c.r), g: med(a, (c) => c.g), b: med(a, (c) => c.b) });
+      return { slab: avg(slabs), puff: avg(pf), n: [slabs.length, pf.length] };
+    }, [png.toString("base64"), b.robber.id]);
+    if (!px) { check(`${t}: there is fog to sample`, false); await context.close(); continue; }
+    const luma = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b, SEA = { r: 0xb4, g: 0xda, b: 0xd4 };
+    const rgb = (c) => `rgb(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)})`;
+    console.log(`     ${t}: rendered slab ${rgb(px.slab)}, puff ${rgb(px.puff)} (medians of ${px.n[0]} slabs and ${px.n[1]} puffs), sea ${rgb(SEA)}`);
+    check(`${t}: rendered fog is cool, not sand (blue >= red)`, px.slab.b >= px.slab.r && px.puff.b >= px.puff.r, `slab ${rgb(px.slab)}, puff ${rgb(px.puff)}`);
+    check(`${t}: the puffs are lighter than the slab`, luma(px.puff) > luma(px.slab), `${luma(px.puff).toFixed(0)} against ${luma(px.slab).toFixed(0)}`);
+    check(`${t}: the slab is paler than the sea`, luma(px.slab) > luma(SEA), `${luma(px.slab).toFixed(0)} against ${luma(SEA).toFixed(0)}`);
     await context.close();
   }
 
@@ -171,11 +214,25 @@ try {
     await page.goto(`${url()}&code=${seat.code}`);
     await page.getByRole("button", { name: `Join table ${seat.code}`, exact: true }).click();
     await page.getByTestId("lobby-card").waitFor();
-    await page.waitForFunction(() => /Fog on/.test(document.body.innerText));
+    await page.waitForFunction(() => /Fog\son/.test(document.body.innerText));
     await page.waitForTimeout(500);
-    const caps = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lobby-caption"], .lobby-head-rule')].filter((el) => el.offsetParent !== null).map((el) => ({ text: el.innerText, cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 })));
+    const caps = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lobby-caption"], .lobby-head-rule')].filter((el) => el.offsetParent !== null).map((el) => {
+      // The words as laid out: the text of each line, from the range of every character.
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), lines = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (let i = 0; i < node.length; i++) {
+          const r = document.createRange();
+          r.setStart(node, i); r.setEnd(node, i + 1);
+          const top = Math.round(r.getBoundingClientRect().top);
+          if (!lines.length || lines.at(-1).top !== top) lines.push({ top, text: "" });
+          lines.at(-1).text += node.data[i];
+        }
+      }
+      return { text: el.innerText.replace(/\u00a0/g, " "), lines: lines.map((l) => l.text.replace(/\u00a0/g, " ").trim()), cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 };
+    }));
     check("the lobby caption is shown", caps.length === 1, JSON.stringify(caps));
-    check("the lobby caption reads whole at 440x956", caps.length === 1 && !caps[0].cut && /Wayfarer on/.test(caps[0].text) && /Fog on/.test(caps[0].text) && !caps[0].text.includes("…"), JSON.stringify(caps));
+    check("the lobby caption reads whole at 440x956", caps.length === 1 && !caps[0].cut && /Wayfarer on/.test(caps[0].text) && /Fog on/.test(caps[0].text) && !caps[0].text.includes("\u2026"), JSON.stringify(caps));
+    check("the caption breaks at the dot: Wayfarer on \u00b7 over Fog on", caps.length === 1 && caps[0].lines.length === 2 && caps[0].lines[0].endsWith("\u00b7") && caps[0].lines[1] === "Fog on", JSON.stringify(caps[0]?.lines));
     await page.screenshot({ path: path.join(shots, `lobby-caption-440x956-${tag}.png`) });
     await context.close();
   }
@@ -183,11 +240,9 @@ try {
   check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {
   for (const ws of sockets) ws.terminate();
-  await browser?.close();
-  await vite?.close();
+  await Promise.race([Promise.allSettled([browser?.close(), vite?.close()]), wait(10000)]);
 }
-if (fails.length) {
-  console.log(`fog-board-prove: ${fails.length} failed: ${fails.join("; ")}`);
-  process.exit(1);
-}
-console.log("fog-board-prove: ok");
+// The host child, vite's watchers and the sockets can keep the loop alive (CI sat on this until its 30 minute limit): leave now.
+const done = fails.length ? 1 : 0;
+console.log(done ? `fog-board-prove: ${fails.length} failed: ${fails.join("; ")}` : "fog-board-prove: ok");
+process.exit(done);
