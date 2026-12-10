@@ -66,7 +66,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
   const wayfarer = useGame(s => s.tableWayfarerMode);
   // #2120: a fog table says so beside the wayfarer, for the host and every guest.
   const fog = useGame(s => s.tableFog) === "on";
-  const rule = fog ? `${wayfarer} · Fog on` : wayfarer;
+  const rule = fog ? `${wayfarer} · Fog on` : wayfarer;
   const code = useGame(s => s.code);
   const seats = useGame(s => s.seats);
   const seatId = useGame(s => s.seatId);
