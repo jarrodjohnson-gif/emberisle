@@ -11,3 +11,16 @@ export function landSeed(state: Pick<GameState, "hexes" | "vertices">) {
   // summit); the salt "c" was picked so those two deals' ore tiles tell it. It never varies between deals.
   return `${hexes}|${docks}|c`;
 }
+
+// What the props and shore are seeded from, for a renderer that sees one state after another. A table with no fog seeds from its
+// land key, exactly as it did before fog (a given deal draws the same scenes it always drew). A fog table seeds from landSeed,
+// and holds it for the whole deal: the reveal that lifts the last veil must not swap back to the land key and reshuffle.
+export function dealSeeder() {
+  let deal: string | null = null, fogged = false;
+  return (state: Pick<GameState, "hexes" | "vertices">, landKey: string) => {
+    const now = landSeed(state);
+    const veiled = state.hexes.some((h) => h.veiled);
+    if (now !== deal) { deal = now; fogged = veiled; } else if (veiled) fogged = true;
+    return fogged ? now : landKey;
+  };
+}

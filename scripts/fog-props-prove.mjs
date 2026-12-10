@@ -15,7 +15,7 @@ globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}
 const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
 const load = (p) => vite.ssrLoadModule(p);
 const { createGame, worldOfHex } = await load("/src/lib/game/board.ts");
-const { landSeed } = await load("/src/lib/scene/land-seed.ts");
+const { landSeed, dealSeeder } = await load("/src/lib/scene/land-seed.ts");
 const { create: classic } = await load("/src/lib/scene/classic-board.ts");
 const { create: jelly } = await load("/src/lib/scene/jelly-board.ts");
 
@@ -93,6 +93,18 @@ for (const [label, reveal] of [["a hex of a kind already on the board", [target.
     ok(`${label}: ${name} props on ${same} unchanged hexes stayed put, the revealed hex got its own`);
     a.dispose(); b.dispose();
   }
+}
+
+// The renderer's seed: a fog table holds one seed through every reveal, the last one included; a table with no fog keeps its land key.
+{
+  const seeder = dealSeeder();
+  const open = { hexes: game.hexes, vertices: game.vertices }; // nothing veiled
+  assert.equal(seeder(open, landKey(open)), landKey(open), "a table with no fog seeds from its land key, as before fog");
+  const seeds = new Set(), s0 = dealSeeder();
+  const steps = game.hexes.filter((h) => !veiledAt([]).hexes.find((x) => x.id === h.id && !x.veiled)).map((h) => h.id);
+  for (let i = 0; i <= steps.length; i++) { const st = veiledAt(steps.slice(0, i)); seeds.add(s0(st, landKey(st))); }
+  assert.equal(seeds.size, 1, `every reveal, down to the last veil, keeps one seed (got ${seeds.size})`);
+  ok("a fog table keeps one seed through every reveal to the last; a table with no fog keeps its land key");
 }
 
 await vite.close();
