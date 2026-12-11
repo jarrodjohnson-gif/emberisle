@@ -198,7 +198,9 @@ const ALLOWANCE = {
   // with more room, caps its height at a part-cut row so it shows it scrolls, and gets a shadow edge (+274 B over main 4012d35;
   // trimming the sizing maths saved 0 B). Size is Claude's call (Jarrod, project chat 2026-11-30: "you have full control over game size").
   online: 274,
-  IslandCanvas: 600, // #2121, fog of war board paint (owner-approved feature): +580 B over main 3b915f5. Claude's call (Jarrod, 2026-11-30 15:17 UTC: "you have full control over game size").
+  // #1926, for this change only: Bruno's rat runs to a robbery's victim and back with a plain card (rat-robbery.ts and its
+  // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
+  IslandCanvas: 1300,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;
