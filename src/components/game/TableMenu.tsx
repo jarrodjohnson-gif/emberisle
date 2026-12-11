@@ -39,7 +39,6 @@ export function TableMenu() {
   const setBoardLook = useGame((s) => s.setBoardLook);
   const boardFail = useGame((s) => s.boardFail);
   const side = useGame((s) => s.controlsSide);
-  const headOver = useGame((s) => s.headOverColumn);
   const setSide = useGame((s) => s.setControlsSide);
   // Only a sideways phone has the control column whose side this picks.
   const { phone, portrait } = useViewport();
@@ -164,8 +163,7 @@ export function TableMenu() {
           role="dialog"
           aria-label={sound ? "Sound" : "Table menu"}
           data-testid="table-menu"
-          style={sound && headOver && side !== "right" ? { left: "calc(100% - min(260px, 42vw))" } : undefined}
-          className={`absolute ${sound && headOver && side !== "right" ? "" : "right-0 "}top-full z-20 mt-2 flex max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col ${sound ? "ss" : "w-64 overflow-y-auto rounded-sheet bg-surface p-2 shadow-[0_8px_32px_rgb(28_25_21_/_0.18)]"}`}
+          className={`absolute right-0 top-full z-20 mt-2 flex max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col ${sound ? "ss" : "w-64 overflow-y-auto rounded-sheet bg-surface p-2 shadow-[0_8px_32px_rgb(28_25_21_/_0.18)]"}`}
           onBlur={(e) => {
             const to = e.relatedTarget as Node | null;
             if (to && !sheet.current?.contains(to) && !trigger.current?.contains(to)) close(false);
