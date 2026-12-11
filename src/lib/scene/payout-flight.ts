@@ -26,7 +26,6 @@ const ARC_PX = 32;
 const OUT = 0.58; // world units from the hex centre toward the paying corner
 const LIFT = 0.2; // above the cap
 
-export type Grant = NonNullable<GameState["lastProduction"]>[number];
 export type Group = { hex: string; player: string; res: Resource; n: number; vertex?: string; local: boolean };
 export type Origin = { x: number; y: number; z: number };
 export type Good = { id: string; group: number; res: Resource; origin: Origin; delay: number };
