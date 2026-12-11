@@ -583,6 +583,7 @@ input, select, textarea { border-color: var(--control-line); }
    out what is inside. White cards on the mist ground, one ink fill for "on", 44 px targets, 8 px gaps. Phone upright is the default;
    phone sideways is landscape up to 480 px tall; desktop is 1000 px wide and up. */
 .ss { display: flex; flex-direction: column; gap: 8px; padding: 8px; box-sizing: border-box; width: min(366px, calc(100vw - 1.5rem)); background: var(--ground); color: var(--ink); border-radius: var(--radius-sheet); box-shadow: var(--shadow-sheet); font-size: var(--text-body); line-height: var(--text-body--line-height); font-weight: var(--text-body--font-weight); }
+:root:not([data-controls="right"]) [data-head="column"] #table-menu.ss { right: auto; left: calc(100% - min(260px, 42vw)); }
 .ss *, .ss *::before, .ss *::after { box-sizing: border-box; }
 .ss button { cursor: pointer; }
 .ss button:focus-visible, .ss input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
