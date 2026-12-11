@@ -180,6 +180,10 @@ const CEILINGS = [
   // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
   // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
   { name: "payout-flight", gzipBytes: 4100 },
+  // #1761, 2026-12-11: practice counter-offers (src/lib/game/practice-counter.ts), loaded on the first counter action;
+  // measured 1,445 B gzip after merging main. New chunk only; the dispatcher set this ceiling (about 10% over) under
+  // Jarrod's size delegation ("you have full control over game size", 2026-11-30), PR #1872 answer 7630455788.
+  { name: "practice-counter", gzipBytes: 1600 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
