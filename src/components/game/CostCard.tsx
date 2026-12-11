@@ -5,7 +5,8 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CostChips, PRICE_NAME, priceLabel, type Price } from "@/components/game/BuildCost";
+import { PRICE_NAME, priceLabel, type Price } from "@/components/game/BuildCost";
+import { CostChips } from "@/components/game/CostChips";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { victoryTarget } from "@/lib/game/rules";

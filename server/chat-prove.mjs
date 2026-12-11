@@ -27,6 +27,12 @@ for (let i = 1; i < 60; i++) remember(kept, { n: i });
 assert.equal(kept.length, 50);
 assert.equal(kept[0].n, 10);
 assert.equal(kept[49].n, 59);
+// The host passes 30 at both talk() call sites. The default above stays 50.
+const capped = remember([], { n: 0 }, 30);
+for (let i = 1; i < 60; i++) remember(capped, { n: i }, 30);
+assert.equal(capped.length, 30);
+assert.equal(capped[0].n, 30);
+assert.equal(capped[29].n, 59);
 
 {
   const bucket = { tokens: 5, at: 0 };

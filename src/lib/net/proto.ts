@@ -12,5 +12,6 @@ export const JOIN_CODE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/;
 // so the counter-offer additions keep the lazy `table` chunk under its 2,300 B ceiling (#1760).
 // Every hello says this page can show the expanded island; a host refuses a page without it at an expanded table (#1611).
 // `counter` says this page can show counter-offers, so the host marks this seat's offers `counter: true` (#1760).
-export const TABLE_CAPS = ["expanded", "counter"];
+// `fog` says this page can take veiled hexes; a host refuses a page without it at a fog table (#2120).
+export const TABLE_CAPS = ["expanded", "counter", "fog"];
 export const TABLE_EVENTS = ["seats", "rolled", "chat", "react", "tradeOffer", "tradeCounter", "tradeCounterClosed", "tradeDeclined", "tradeClosed", "ttt", "profileError", "tableProfileCard"];

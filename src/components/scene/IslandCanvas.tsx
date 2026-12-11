@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IsleRenderer } from "@/lib/scene/isle-renderer";
 import { useGame } from "@/lib/game/store";
+import { useMomentUp } from "@/components/game/Dice";
 import { demoBoard } from "@/lib/game/board";
 import type { GameState } from "@/lib/game/types";
 import type { DockTarget } from "@/components/scene/DockInspection";
@@ -10,6 +11,8 @@ const DockInspection = chunk(() => import("@/components/scene/DockInspection")).
 
 // One dealt island for the life of the page, shown behind the title and the lobby. It is never in the store.
 let demo: GameState | null = null;
+// Shared across mounts. A useRef would reset on the new instance, so the old clear could not see it.
+let boardEpoch = 0;
 
 export default function IslandCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -42,6 +45,12 @@ export default function IslandCanvas() {
       gaveUp();
       return;
     }
+    const epoch = ++boardEpoch;
+    // The clear is a microtask, so a remount's effect can take the next epoch first. A stale clear must not wipe that load.
+    const publishFail = (error: string | null) => {
+      if (epoch !== boardEpoch) return;
+      if (error || useGame.getState().boardFail) useGame.setState({ boardFail: error ? { text: error, retry: () => renderer.retryLandLook() } : null });
+    };
     renderer.onDocks = setDocks;
     renderer.onDock = (id) => {
       const s = useGame.getState();
@@ -53,6 +62,9 @@ export default function IslandCanvas() {
     // Reported from inside sync (and later by the probe), so the store update waits for sync to finish.
     renderer.onWater = (water) => queueMicrotask(() => useGame.setState({ water }));
     renderer.onView = (playView) => queueMicrotask(() => useGame.setState({ playView }));
+    // Only a change of the failure reaches the store; a land report with none leaves the store, and so the sync, alone.
+    renderer.onLand = ({ error }) => queueMicrotask(() => publishFail(error));
+    let look: "jelly" | "classic" = "jelly";
     let action = "";
     let chrome = "";
     let failed = false;
@@ -72,6 +84,9 @@ export default function IslandCanvas() {
       const s = useGame.getState();
       renderer.setWaterChoice(s.waterChoice);
       renderer.setPlayView(s.viewChoice);
+      renderer.setControlsSide(s.controlsSide);
+      renderer.setHeadOverColumn(s.headOverColumn);
+      if (s.boardLook !== look) renderer.setLandLook((look = s.boardLook));
       // The GPU probe waits for a settled client: the title with nothing dialling, or play with its first state.
       renderer.setSettled(!s.restoring && ((s.screen === "title" && !s.net) || (s.screen === "play" && !!s.state)));
       renderer.setTitleMode(s.screen !== "play");
@@ -93,6 +108,8 @@ export default function IslandCanvas() {
         s.setPendingPlace(null);
         return;
       }
+      // #1923: the payout flights' session; a change cancels them and makes the next roll state a silent baseline.
+      renderer.setFlightSession(`${s.screen}|${s.mode}|${s.spectator}|${s.synced}|${s.mode === "hotseat" ? s.state?.current : s.localId}`);
       if (s.state) {
         const actor =
           s.mode === "hotseat" ? s.state.current : s.localId;
@@ -109,16 +126,23 @@ export default function IslandCanvas() {
       fail(e);
       return;
     }
-    unsub = useGame.subscribe(() => {
+    const unsubGame = useGame.subscribe(() => {
       try {
         sync();
       } catch (e) {
         fail(e);
       }
     });
+    renderer.setMomentUp(useMomentUp.getState().up);
+    const unsubMoment = useMomentUp.subscribe((m) => renderer.setMomentUp(m.up));
+    unsub = () => {
+      unsubGame();
+      unsubMoment();
+    };
     return () => {
       unsub();
       if (!failed) renderer.dispose();
+      queueMicrotask(() => publishFail(null));
     };
   }, []);
 

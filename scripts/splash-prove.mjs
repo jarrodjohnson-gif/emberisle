@@ -403,7 +403,11 @@ try {
     assert.ok(twin.radii[0] < twin.radii[1] && twin.radii[1] < twin.radii[2] && twin.radii[2] - twin.radii[0] > 0.5, `${tag}: the rings expand over the next second (${twin.radii.map((r) => r.toFixed(2))})`);
     assert.ok(twin.twinDelta < -0.04, `${tag}: makeSwell (the boats' sea) carries the splash (${twin.twinDelta.toFixed(3)})`);
     // Drain queued GPU work before the observation deadline, without driving the native animation loop or its clock.
-    await page.evaluate(() => window.__isle.renderer.getContext().finish());
+    // #2078: a one-pixel readPixels, since Chrome's gl.finish() only flushes and drained nothing.
+    await page.evaluate(() => {
+      const gl = window.__isle.renderer.getContext();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    });
     // The GPU clock runs it: the loop holds full rate for its life, so the drawn age passes 1 s.
     await page.waitForFunction((t0) => window.__isle.splash.uniforms.uSplashNow.value - t0 > 1, made.t0, { timeout: 15_000 });
     console.log(`${tag}: open water splashes on pointerdown; twin dips ${twin.dip.toFixed(3)}, lifts ${twin.lift.toFixed(3)}, rings at ${twin.radii.map((r) => r.toFixed(2)).join(" / ")} after 0.3 / 0.6 / 0.9 s`);

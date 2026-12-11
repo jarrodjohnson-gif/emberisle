@@ -811,6 +811,36 @@ try {
   check(true, "mute: blocked-storage preference can be cleared in the current tab");
   await a.page.getByRole("button", { name: "Close chat" }).click();
 
+  // #520: a press outside the Mute list closes it and returns focus to the toggle. Escape does the same when the
+  // key is outside the chat panel, and leaves an armed build armed. The next Escape is inside the dock, so it
+  // closes the dock; the one after that disarms.
+  await a.page.getByRole("button", { name: "Open chat" }).click();
+  await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
+  await a.page.getByTestId("chat-mute-panel").waitFor();
+  // A real mouse press on the board, which moves focus after pointerdown; a lone pointerdown event would not.
+  const board = await a.page.evaluate(() => {
+    for (let y = 10; y < innerHeight; y += 10) for (let x = 10; x < innerWidth; x += 10) if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return { x, y };
+  });
+  await a.page.mouse.click(board.x, board.y);
+  await a.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  check((await a.page.getByTestId("chat-mute-panel").count()) === 0, "mute panel: a real mouse press on the board closes it");
+  check(await a.page.getByTestId("chat-mute-toggle").evaluate((el) => document.activeElement === el), "mute panel: a real mouse press on the board returns focus to the toggle");
+  await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
+  await a.page.getByTestId("chat-mute-panel").waitFor();
+  await a.page.evaluate(() => {
+    window.__emberisle.getState().setBuildMode("path");
+    document.activeElement?.blur();
+  });
+  await a.page.keyboard.press("Escape");
+  await a.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  check(await store(a, () => window.__emberisle.getState().buildMode === "path" && window.__emberisle.getState().chatOpen), "mute panel: Escape outside the chat closes the list and leaves the armed build");
+  check(await a.page.getByTestId("chat-mute-toggle").evaluate((el) => document.activeElement === el), "mute panel: Escape outside the chat returns focus to the toggle");
+  await a.page.keyboard.press("Escape");
+  await a.page.getByRole("button", { name: /^Open chat/ }).waitFor();
+  check(await store(a, () => window.__emberisle.getState().buildMode === "path" && !window.__emberisle.getState().chatOpen), "mute panel: the next Escape closes chat and leaves the build armed");
+  await a.page.keyboard.press("Escape");
+  check(await store(a, () => window.__emberisle.getState().buildMode === "none"), "mute panel: the following Escape disarms the build");
+
   // #232: roll off for first place; whichever seat is up rolls, until setup starts.
   await until(async () => {
     for (const t of [...tabs, phone]) {
@@ -1165,6 +1195,50 @@ try {
     shortLandscape.minimize.top >= shortLandscape.header.top && shortLandscape.minimize.bottom <= shortLandscape.header.bottom &&
     shortLandscape.minimize.left >= shortLandscape.mute.right && shortLandscape.minimize.left - shortLandscape.mute.right <= 8;
   check(actionsInHeader, "phone 667x375: Mute sits beside Minimize in the header");
+  // #2023: with three other seats, every Mute players row (and Sound) is 44 px tall and inside the viewport, above the bottom safe
+  // inset, at the phone sizes, and the list never starts above y 0. The list opens on the side of the toggle with room, and scrolls
+  // inside itself if short: then a row is cut part way (the cue), each focused row's whole ring is inside the list's visible box,
+  // and the list has a shadow edge over the white sheet.
+  const muteCdp = await phone.page.context().newCDPSession(phone.page);
+  for (const [w, h, inset] of [[844, 390, 0], [844, 390, 21], [667, 375, 21], [390, 844, 34], [440, 956, 34], [956, 440, 21]]) {
+    const tag = `${w}x${h}${inset ? ` inset ${inset}` : ""}`;
+    await phone.page.setViewportSize({ width: w, height: h });
+    await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: inset ? 47 : 0, bottom: inset, left: inset ? 47 : 0 } });
+    const toggle = phone.page.getByTestId("chat-mute-toggle");
+    await toggle.tap();
+    const rows = await phone.page.evaluate(() => {
+      const list = document.querySelector('[data-testid="chat-mute-panel"]');
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      const buttons = [...list.querySelectorAll("button")];
+      const panel = box(list);
+      const scrolls = list.scrollHeight > list.clientHeight;
+      const first = buttons.map((b) => ({ id: b.dataset.testid, ...box(b) }));
+      // A cut row must show at least 12 px and hide at least 12 px past the list's 8 px padding, so a 6 px overflow does not pass.
+      const cut = scrolls && first.some((r) => r.bottom - (panel.bottom - 8) >= 12 && panel.bottom - 8 - r.top >= 12);
+      // Focus each row, as the keyboard does: the browser scrolls it into view, and its 2 px ring and 2 px offset need 4 px around it.
+      const reached = buttons.map((b) => {
+        b.focus();
+        const r = box(b);
+        const v = box(list);
+        return { id: b.dataset.testid, ...r, ringInList: r.top - 4 >= v.top - 0.5 && r.bottom + 4 <= v.bottom + 0.5 };
+      });
+      list.scrollTop = 0;
+      return { vw: innerWidth, vh: innerHeight, panel, scrolls, cut, shadow: getComputedStyle(list).boxShadow, rows: first, reached };
+    });
+    const limit = rows.vh - inset;
+    const inView = (r) => r.top >= -0.5 && r.bottom <= limit + 0.5 && r.left >= -0.5 && r.right <= rows.vw + 0.5;
+    check(rows.rows.length >= 4, `mute list ${tag}: three other seats and Sound are listed (${rows.rows.length} rows)`);
+    check(rows.rows.every((r) => Math.abs(r.bottom - r.top - 44) <= 0.5), `mute list ${tag}: every row is 44 px tall`);
+    check(inView(rows.panel), `mute list ${tag}: the list is inside the viewport and above the bottom inset (y ${rows.panel.top.toFixed(0)}-${rows.panel.bottom.toFixed(0)} of ${rows.vh})`);
+    check((rows.scrolls ? rows.reached : rows.rows).every(inView), `mute list ${tag}: every mute row is inside the viewport above the bottom inset${rows.scrolls ? " once scrolled into view" : ""} (${rows.rows.map((r) => `${r.top.toFixed(0)}-${r.bottom.toFixed(0)}`).join(", ")}; scrolls: ${rows.scrolls})`);
+    check(rows.reached.every((r) => r.ringInList), `mute list ${tag}: each focused row's whole focus ring is inside the list's visible box`);
+    if (rows.scrolls) check(rows.cut, `mute list ${tag}: the list scrolls and a cut row shows there is more`);
+    check(rows.shadow !== "none", `mute list ${tag}: the list has a shadow edge`);
+    await toggle.tap();
+    await phone.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  }
+  await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+  await phone.page.setViewportSize({ width: 667, height: 375 });
   check(
     shortLandscape.inputBottom <= shortLandscape.sheetBottom - shortLandscape.paddingBottom + 1 && shortLandscape.inputBottom <= shortLandscape.height - shortLandscape.paddingBottom + 1,
     `phone 667x375: chat input clears the bottom safe padding (${shortLandscape.paddingBottom}px)`,
@@ -1215,19 +1289,22 @@ try {
   await b.page.reload();
   await b.page.waitForFunction(({ seat, texts }) => {
     const s = window.__emberisle.getState();
-    return s.seatId === seat && s.state?.phase === "roll" && texts.every((text) => s.chat.some((line) => line.text === text));
+    return s.seatId === seat && s.state?.phase === "roll" && texts.every((text) => s.chat.filter((line) => line.text === text).length === 1);
   }, { seat: bSeat, texts: historyLines });
   if (!(await store(b, () => window.__emberisle.getState().chatOpen))) {
     await b.page.getByRole("button", { name: /^Open chat/ }).click();
   }
   for (const line of historyLines) await b.page.getByTestId("chat-log").locator("li", { hasText: line }).waitFor();
   check(true, "chat history: Tide reloads mid-game in the same seat and sees earlier chat lines");
+  check(await b.page.evaluate((texts) => texts.every((text) => window.__emberisle.getState().chat.filter((line) => line.text === text).length === 1), historyLines), "chat history: each restored line appears exactly once");
 
   // #477, #899: Open chat, the one chat button, sits in the top row beside the Table menu, a place that depends on neither the turn nor the
   // HUD stack. At each phone size, with the notch insets emulated over CDP as hud-safe-area-prove does, on your own Roll turn and
   // another seat's turn: it is 44 px, whole and inside the safe area, clear of the Table menu, the seat strip and the
   // status line, at least 12 px from every on-screen vertex, edge and hex, and at the same y on both turns. The board is read
   // with the camera settled (no glide, no refit due) and the projection unchanged between two reads.
+  // #520: the turn can belong to a desktop tab. Resizing that tab to 844x390 leaves a fine pointer, so the header stays the
+  // desktop rail and the strip never mounts. Touch emulation makes the pointer coarse, and the strip must sit inside the header.
   const DOCK_SIZES = [
     { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
     { width: 360, height: 640, insets: { top: 24, right: 0, bottom: 24, left: 0 } },
@@ -1283,15 +1360,28 @@ try {
     const roll = t.page.getByRole("button", { name: "Roll", exact: true });
     const turn = ownTurn ? "own Roll turn" : "another seat's turn";
     const cdp = await t.page.context().newCDPSession(t.page);
+    // Read before any size: enabling touch below would make a later read look like the page started coarse.
+    const hadCoarse = await t.page.evaluate(() => matchMedia("(pointer: coarse)").matches);
     for (const size of DOCK_SIZES) {
       const tag = `${size.width}x${size.height}, ${turn}`;
+      const bad = (what) => dockFailures.push(`${tag}: ${what}`);
       await t.page.setViewportSize({ width: size.width, height: size.height });
+      if (!hadCoarse) await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
       await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets });
+      const stripInHeader = await t.page.waitForFunction(() => {
+        const strip = document.querySelector('[data-testid="seat-strip"]');
+        const header = document.querySelector("header");
+        if (!matchMedia("(pointer: coarse)").matches || !strip || !header?.contains(strip)) return null;
+        const s = strip.getBoundingClientRect();
+        const h = header.getBoundingClientRect();
+        const inside = s.top >= h.top - 0.5 && s.bottom <= h.bottom + 0.5 && s.left >= h.left - 0.5 && s.right <= h.right + 0.5;
+        return inside ? true : null;
+      }, null, { timeout: 5000 }).then(() => true, () => false);
+      if (!stripInHeader) bad("touch emulation did not put the seat strip inside the header");
       if (ownTurn) await roll.waitFor({ state: "visible" });
       else if (await roll.count()) dockFailures.push(`${tag}: Roll is showing on another seat's turn`);
       const m = await dockLayout(t);
       const want = [size.insets.top, size.insets.right, size.insets.bottom, size.insets.left];
-      const bad = (what) => dockFailures.push(`${tag}: ${what}`);
       if (m.vw !== size.width || m.vh !== size.height || m.env.some((v, i) => v !== want[i])) bad(`the viewport or inset emulation did not take (${m.vw}x${m.vh}, env ${m.env})`);
       const safe = { left: size.insets.left, top: size.insets.top, right: size.width - size.insets.right, bottom: size.height - size.insets.bottom };
       const hit = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
@@ -1334,6 +1424,10 @@ try {
       }
     }
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+    if (!hadCoarse) {
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await t.page.waitForFunction(() => !matchMedia("(pointer: coarse)").matches);
+    }
   };
   const ownTab = await tabForTurn(true);
   const otherTab = await tabForTurn(false);

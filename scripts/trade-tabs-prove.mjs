@@ -1,4 +1,5 @@
 // #831 B: one shared draft exposes exact table and bank quotes; each action settles its own receipt.
+// #1925: a counted bank pile (k times the rate, Get totaling k) is one tap, one bankTrade per wanted kind.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -695,6 +696,91 @@ async function ratesAndRejections(page, tag) {
   console.log(`${tag}: live 4/3/2:1 quotes, invalid exchanges refused, real bank conservation, V1 signed tabs, gains lift/losses dip, 2500ms hold + 500ms fade, no island text (reduced motion static)`);
 }
 
+// #1925: 6 grain for 2 wool, and 6 grain for 1 wool plus 1 ore, at a 3:1 dock. Mixed give and a non-multiple do nothing.
+async function multiples(page, tag) {
+  const read = () => page.evaluate(() => {
+    const s = window.__emberisle.getState();
+    const me = s.state.players.find((p) => p.id === "p0");
+    return { hand: { ...me.resources }, bank: { ...s.state.bank }, log: s.state.log.slice(), seq: s.state.seq, sent: window.__tradeTabsSent, name: me.name, open: s.tradeOpen };
+  });
+  const pile = async (give, want) => {
+    for (const [resource, n] of Object.entries(give)) for (let i = 0; i < n; i++) await more(page, resource, "give").click();
+    for (const [resource, n] of Object.entries(want)) for (let i = 0; i < n; i++) await more(page, resource, "want").click();
+  };
+  const prepare = async () => {
+    await load(page);
+    await change(page, { rate: 3, hand: { timber: 2, clay: 0, wool: 0, grain: 8, ore: 0 } });
+    await open(page);
+  };
+  const exactHint = async (text) => {
+    await hint(page, text);
+    assert.equal(await panelFor(page).getByTestId("trade-hint").textContent(), text, `${tag}: ${text}`);
+  };
+  const refused = async (why) => {
+    const before = await snapshot(page);
+    await bankFor(page).click({ force: true });
+    assert.equal(await snapshot(page), before, `${tag}: ${why} changes nothing`);
+    assert.deepEqual(await sent(page), [], `${tag}: ${why} sends nothing`);
+    assert.equal(await panelFor(page).count(), 1, `${tag}: ${why} leaves the sheet open`);
+  };
+
+  await prepare();
+  await pile({ grain: 6 }, { wool: 2 });
+  await exactHint("Give 6 wheat, get 2 sheep.");
+  assert.equal((await bankFor(page).textContent()).trim(), "Dock 3:1", `${tag}: 6 for 2 keeps the dock label`);
+  assert.equal(await bankFor(page).isEnabled(), true, `${tag}: 6 for 2 is one tap`);
+  const six = await read();
+  await bankFor(page).click();
+  await panelFor(page).waitFor({ state: "detached" });
+  const sixAfter = await read();
+  assert.deepEqual(sixAfter.sent, [{ kind: "dispatch", action: { type: "bankTrade", give: "grain", want: "wool", count: 2 } }], `${tag}: 6 for 2 is one bankTrade`);
+  assert.deepEqual(sixAfter.log.slice(six.log.length), [`${six.name} traded 6 wheat to a dock for 2 sheep.`], `${tag}: 6 for 2 is one log line`);
+  assert.equal(sixAfter.seq, six.seq + 1, `${tag}: 6 for 2 settles once`);
+  assert.equal(sixAfter.open, false, `${tag}: 6 for 2 closes the sheet`);
+  assert.deepEqual(sixAfter.hand, { ...six.hand, grain: six.hand.grain - 6, wool: six.hand.wool + 2 }, `${tag}: 6 grain leaves and 2 wool arrives`);
+  console.log(`${tag}: 6 grain for 2 wool in one tap — ${sixAfter.log.at(-1)}`);
+
+  await prepare();
+  await pile({ grain: 6 }, { wool: 1, ore: 1 });
+  await exactHint("Give 6 wheat, get 1 sheep, 1 stone.");
+  assert.equal((await bankFor(page).textContent()).trim(), "Dock 3:1", `${tag}: a mixed Get keeps the dock label`);
+  const mix = await read();
+  await bankFor(page).click();
+  await panelFor(page).waitFor({ state: "detached" });
+  const mixAfter = await read();
+  assert.deepEqual(mixAfter.sent, [
+    { kind: "dispatch", action: { type: "bankTrade", give: "grain", want: "wool" } },
+    { kind: "dispatch", action: { type: "bankTrade", give: "grain", want: "ore" } },
+  ], `${tag}: a mixed Get sends one bankTrade per kind`);
+  assert.deepEqual(mixAfter.log.slice(mix.log.length), [
+    `${mix.name} traded 3 wheat to a dock for 1 sheep.`,
+    `${mix.name} traded 3 wheat to a dock for 1 stone.`,
+  ], `${tag}: a mixed Get writes one log line per kind`);
+  assert.equal(mixAfter.seq, mix.seq + 2, `${tag}: the two kinds settle as two actions`);
+  assert.deepEqual(mixAfter.hand, { ...mix.hand, grain: mix.hand.grain - 6, wool: mix.hand.wool + 1, ore: mix.hand.ore + 1 }, `${tag}: 6 grain buys 1 wool and 1 ore`);
+  console.log(`${tag}: 6 grain for 1 wool and 1 ore in one tap — ${mixAfter.log.slice(-2).join(" | ")}`);
+
+  await prepare();
+  await pile({ timber: 1, grain: 6 }, { wool: 2 });
+  await exactHint("Pick one kind to give and one to get.");
+  assert.equal(await bankFor(page).isDisabled(), true, `${tag}: mixed give stays refused`);
+  await refused("mixed give");
+  console.log(`${tag}: mixed give stays refused and changes nothing`);
+
+  await prepare();
+  await pile({ grain: 5 }, { wool: 1 });
+  await exactHint("Need 3 wheat for the dock.");
+  assert.equal(await bankFor(page).isDisabled(), true, `${tag}: 5 grain is not a multiple of 3`);
+  await refused("5 grain");
+  await fewer(page, "grain", "give").click();
+  await more(page, "grain", "give").click();
+  await more(page, "grain", "give").click();
+  await exactHint("Need 3 wheat for the dock.");
+  assert.equal((await bankFor(page).textContent()).trim(), "Dock needs 3", `${tag}: 6 for 1 names the dock amount`);
+  await refused("6 grain for 1 wool");
+  console.log(`${tag}: a non-multiple stays refused and changes nothing`);
+}
+
 async function modes(page, tag) {
   await load(page, base, "online");
   await open(page);
@@ -802,6 +888,7 @@ try {
         await liveDrafts(page, tag);
         await accessibility(page, tag);
         await ratesAndRejections(page, tag);
+        await multiples(page, tag);
         await modes(page, tag);
       } finally {
         await context.close();

@@ -20,9 +20,64 @@ process.on("exit", () => {
 });
 const errors = [];
 const results = [];
+const clients = [];
+// Evidence only: retain the last sound lifecycle events without recording names, chat or URLs.
+function observeSounds() {
+  const events = [];
+  const record = (event) => {
+    events.push({ event, ms: Math.round(performance.now()) });
+    if (events.length > 32) events.shift();
+  };
+  window.__lobbySoundTrace = { events, record };
+  const NativeSocket = window.WebSocket;
+  window.WebSocket = new Proxy(NativeSocket, {
+    construct(target, args) {
+      const socket = Reflect.construct(target, args);
+      const send = socket.send;
+      socket.send = function (data) {
+        try { if (JSON.parse(data).type === "sound") record("send"); } catch {}
+        return send.call(this, data);
+      };
+      socket.addEventListener("message", ({ data }) => {
+        try { const msg = JSON.parse(data); if (msg.type === "chat" && msg.sound) record("arrival"); } catch {}
+      });
+      return socket;
+    },
+  });
+  let mounted = new Set();
+  new MutationObserver(() => {
+    const next = new Set(document.querySelectorAll('[data-testid="sound-bubble"]'));
+    for (const node of next) if (!mounted.has(node)) record("mount");
+    for (const node of mounted) if (!next.has(node)) record("unmount");
+    mounted = next;
+  }).observe(document, { childList: true, subtree: true });
+}
+async function soundFailure(kind, stage) {
+  const snapshots = Promise.all(clients.map(async (page, client) => {
+    try {
+      return await page.evaluate(({ client, kind, stage }) => ({
+        client, kind, stage, ms: Math.round(performance.now()),
+        events: window.__lobbySoundTrace?.events ?? [],
+        bubbles: document.querySelectorAll('[data-testid="sound-bubble"]').length,
+        soundLines: window.__emberisle?.getState().chat.filter(line => !!line.sound).length ?? 0,
+        screen: window.__emberisle?.getState().screen ?? null,
+        visible: document.visibilityState,
+      }), { client, kind, stage });
+    } catch { return { client, unavailable: true }; }
+  }));
+  let timer;
+  try {
+    const data = await Promise.race([snapshots, new Promise(resolve => {
+      timer = setTimeout(() => resolve({ unavailable: "diagnostic deadline" }), 1000);
+    })]);
+    console.error(`lobby-bubble-failure: ${JSON.stringify(data)}`);
+  } finally { clearTimeout(timer); }
+}
 async function client(name, viewport, touch) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
+  clients.push(page);
+  await page.addInitScript(observeSounds);
   page.on("pageerror", e => errors.push(String(e)));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   await page.addInitScript(n => {
@@ -35,7 +90,43 @@ async function client(name, viewport, touch) {
   await page.waitForFunction(() => !!window.__emberisle);
   return page;
 }
+// #1917: the 38fr column and the one-line Play games tab come from a style container query, a frame
+// after the first layout. A gap read in that frame can see Numbers wrapped over Play games.
+async function layoutSettled(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const queryApplied = () => {
+      const root = document.querySelector(".lobby-layout");
+      const play = document.querySelector(".lm button:last-child");
+      const rules = document.querySelector(".lobby-rules");
+      if (!root || !play || !rules) return false;
+      const shortWide = innerWidth >= 701 && innerHeight <= 600 && innerWidth > innerHeight;
+      const big = getComputedStyle(root).getPropertyValue("--lobby-big").trim() === "1";
+      if (!shortWide || big) return true;
+      return getComputedStyle(play).whiteSpace === "nowrap" && getComputedStyle(rules).flexWrap === "wrap";
+    };
+    const codeFitted = () => {
+      const code = document.querySelector('[data-testid="table-code"]');
+      return !code || code.scrollWidth <= code.clientWidth + 1;
+    };
+    const stamp = () => {
+      const el = document.querySelector('[data-testid="lobby-numbers"]') || document.querySelector(".lm");
+      const r = el.getBoundingClientRect();
+      return `${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.width.toFixed(2)} ${r.height.toFixed(2)}`;
+    };
+    const deadline = performance.now() + 5000;
+    let prev = "";
+    for (;;) {
+      if (performance.now() > deadline) throw new Error("lobby layout did not settle");
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const next = stamp();
+      if (queryApplied() && codeFitted() && next === prev) return;
+      prev = next;
+    }
+  });
+}
 async function geometry(page, minimum) {
+  await layoutSettled(page);
   const data = await page.evaluate(() => {
     const rect = el => {
       const r = el.getBoundingClientRect();
@@ -82,8 +173,11 @@ async function geometry(page, minimum) {
   return { ...data, share };
 }
 async function clearOfName(page, kind) {
+  let stage = "wait";
+  try {
   const bubble = page.locator(`[data-testid="${kind}"] > div`).first();
   await bubble.waitFor();
+  stage = "geometry";
   const bounds = await bubble.evaluate(el => {
     const seat = el.closest("li");
     const name = seat.querySelector('[data-testid="lobby-name"]');
@@ -99,6 +193,10 @@ async function clearOfName(page, kind) {
   });
   assert.ok(bounds.clearStatus, `${kind}: bubble clear of the seat status ${JSON.stringify(bounds)}`);
   assert.ok(bounds.clear && bounds.inside, `${kind}: whole bubble stays inside its seat and clear of the name`);
+  } catch (error) {
+    await soundFailure(kind, stage);
+    throw error;
+  }
 }
 async function emptySeatsFit(page, label) {
   const bad = await page.evaluate(() => [...document.querySelectorAll(".lobby-player")].filter(li => li.querySelector('[data-testid="add-bot"]')).map(li => li.querySelector('[data-testid="lobby-name"] > span')).filter(el => el.scrollWidth > el.clientWidth || el.getBoundingClientRect().width < 8).length);
@@ -158,7 +256,9 @@ async function centred(page, label) {
     return {
       labels, seats,
       emoji: { left: emoji[0].left - row.left, right: row.right - emoji.at(-1).right, gaps: emoji.slice(1).map((r, i) => r.left - emoji[i].right), centres: emoji.map(r => (r.top + r.bottom) / 2), rowLeft: row.left - chat.left, rowRight: chat.right - row.right },
-      codeDy: (ct.t + ct.b) / 2 - (header.top + header.bottom) / 2,
+      // #1750, owner answer A: Numbers may wrap to a second header row. The code's row runs from the header's top to the
+      // lowest bottom of the header items on the code's line; with one row that is the whole header, as before.
+      codeDy: (() => { const btn = box(code.closest("button")); const row = Math.max(...[...card.querySelector(".lobby-header").children].map(box).filter(b => b.height && b.top < btn.bottom).map(b => b.bottom)); return (ct.t + ct.b) / 2 - (header.top + row) / 2; })(),
       headerDiagnostic: { code: code.textContent, font: getComputedStyle(code).font, header: header.toJSON(), codeBox: box(code).toJSON(), buttons: [...card.querySelectorAll('.lobby-header button')].map(el => ({ text: el.textContent, font: getComputedStyle(el).font, box: box(el).toJSON() })) },
       foot, inputDy: (input.top + input.bottom) / 2 - (send.top + send.bottom) / 2,
     };
@@ -183,12 +283,31 @@ async function centred(page, label) {
   assert.ok(Math.abs(m.inputDy) <= 1, `${label}: chat input and Send share a centre line`);
 }
 // #1220 rows 20 and 21: the card clears notch-sized insets (emulated over CDP; plain Chromium reports 0).
-async function safeArea(page, label, expected) {
-  const insets = { top: 47, right: 21, bottom: 34, left: 59 };
+// #2106: optional insets. When passed, the card and every visible button, link and field in it stay inside that rect.
+async function safeArea(page, label, expected, insets) {
+  const custom = insets != null;
+  insets = insets ?? { top: 47, right: 21, bottom: 34, left: 59 };
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (custom) {
+      const miss = await page.getByTestId("lobby-card").evaluate((el, insets) => {
+        const c = el.getBoundingClientRect();
+        const box = { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom };
+        const outside = (r) => r.left < box.l - 0.5 || r.top < box.t - 0.5 || r.right > box.r + 0.5 || r.bottom > box.b + 0.5;
+        const miss = [];
+        if (outside(c)) miss.push(`card ${Math.round(c.left)},${Math.round(c.top)}-${Math.round(c.right)},${Math.round(c.bottom)} safe ${box.l},${box.t}-${box.r},${box.b}`);
+        for (const n of el.querySelectorAll("button, a, input")) {
+          if (n.checkVisibility && !n.checkVisibility()) continue;
+          const r = n.getBoundingClientRect();
+          if (r.width < 1 || r.height < 1 || !outside(r)) continue;
+          miss.push((n.getAttribute("aria-label") || n.textContent.trim() || n.tagName).slice(0, 40));
+        }
+        return miss;
+      }, insets);
+      assert.deepEqual(miss, [], `${label}: lobby card or a control is outside the safe rect (${miss.join("; ")})`);
+    }
     const edges = await page.getByTestId("lobby-card").evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, right: innerWidth - r.right, bottom: innerHeight - r.bottom, left: r.left }; });
     for (const [side, value] of Object.entries(expected)) assert.ok(Math.abs(edges[side] - value) <= .5, `${label}: card ${side} edge at ${value} px with a ${insets[side]} px safe area (${edges[side]})`);
     console.log(`${label}: card clears the safe area (${Object.keys(expected).join(", ")})`);
@@ -302,6 +421,25 @@ async function startState(page, disabled, reason) {
   assert.equal(await start.evaluate(el => document.getElementById(el.getAttribute("aria-describedby"))?.textContent), reason, "the reason resolves to the live status");
 }
 
+// #1709, look decision C (PR #1905): at 844x390 "Wayfarer on" reads whole on its own line under the tabs, and Table, Play games
+// and How to play are one line each, all the same height.
+async function wayfarerLineFits(page, label) {
+  await page.evaluate(() => document.fonts.ready);
+  const m = await page.evaluate(() => {
+    const lines = el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size; };
+    const caption = document.querySelector('[data-testid="lobby-caption"]');
+    const c = caption.getBoundingClientRect();
+    const tabs = [...document.querySelectorAll('.lobby-rules [role="tab"], .lobby-rules > button')].map(el => ({ name: el.textContent.trim(), height: el.getBoundingClientRect().height, bottom: el.getBoundingClientRect().bottom, lines: lines(el) }));
+    return { text: caption.textContent, width: c.width, scrollWidth: caption.scrollWidth, clientWidth: caption.clientWidth, top: c.top, tabs };
+  });
+  assert.ok(/^Wayfarer (on|off)$/.test(m.text) && m.width > 0 && m.scrollWidth <= m.clientWidth, `${label}: the Wayfarer caption reads whole ${JSON.stringify(m)}`);
+  assert.equal(m.tabs.length, 3, `${label}: three buttons in the tab row`);
+  assert.ok(m.tabs.every(t => t.lines === 1), `${label}: Table, Play games and How to play are one line each ${JSON.stringify(m.tabs)}`);
+  assert.ok(Math.max(...m.tabs.map(t => t.height)) - Math.min(...m.tabs.map(t => t.height)) <= .5, `${label}: the three tabs are the same height ${JSON.stringify(m.tabs)}`);
+  assert.ok(m.tabs.every(t => m.top >= t.bottom - .5), `${label}: the caption sits on its own line under the tabs ${JSON.stringify(m)}`);
+  console.log(`${label}: "${m.text}" reads whole under the tabs; three one-line tabs, ${m.tabs[0].height}px each`);
+}
+
 async function howToPlayFits(page, label) {
   await page.evaluate(() => document.fonts.ready);
   const m = await page.getByRole("button", { name: "How to play", exact: true }).evaluate(el => {
@@ -381,7 +519,17 @@ try {
     await renameTappable(page, `${width}x${height}`);
     await centred(page, `${width}x${height}`);
     if (width === 1280) await safeArea(page, `${width}x${height}`, { top: 47, bottom: 34, left: 59 });
+    if (width === 390) {
+      await page.setViewportSize({ width: 466, height: 678 });
+      try {
+        await layoutSettled(page);
+        await safeArea(page, "466x678", { top: 16, right: 44, bottom: 20, left: 16 }, { top: 0, right: 44, bottom: 20, left: 0 });
+      } finally {
+        await page.setViewportSize({ width, height });
+      }
+    }
     if (width === 844) {
+      await wayfarerLineFits(page, `${width}x${height}`);
       await page.setViewportSize({ width: 667, height: 375 });
       try {
         await safeArea(page, "667x375", { top: 47, right: 21, bottom: 34, left: 59 });

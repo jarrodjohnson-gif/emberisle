@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin } from "vite";
+// Plain JS plugin. The build throws if a Three shader key it blanks has moved.
+// @ts-expect-error scripts/trim-island-shaders.mjs has no declaration file.
+import { trimIslandShaders } from "./scripts/trim-island-shaders.mjs";
 
 // #543: the island is dynamic-imported, so the browser learns its file only once the index has run. The built page names it
 // up front instead (the island sits behind every screen), and, for a reload with a held seat, the online chunk too: they
@@ -22,10 +25,13 @@ function preloadChunks(): Plugin {
         const file = (name: string) => Object.keys(ctx.bundle ?? {}).find((f) => new RegExp(`^assets/${name}-[\\w-]+\\.js$`).test(f));
         const island = file("IslandCanvas");
         const online = file("online");
+        // #1857: three.js sits in its own chunk now that the lazy soft-shadow chunk shares it; fetch it beside the island, not after it.
+        const three = file("three.core");
         const loading = file("LoadingScreen");
         if (!island || !online || !loading) throw new Error("emberisle-preload-chunks: the IslandCanvas, online or LoadingScreen chunk is missing from the build");
         return [
           { tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `${base}${island}` }, injectTo: "head" },
+          ...(three ? [{ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `${base}${three}` }, injectTo: "head" as const }] : []),
           // #1281: the loading screen is the first thing a fresh visit shows.
           { tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `${base}${loading}` }, injectTo: "head" },
           {
@@ -89,7 +95,8 @@ function minigames(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), preloadChunks(), minigames()],
+  // #1877: drop built-in Three shader programs the island never compiles. See scripts/trim-island-shaders.mjs.
+  plugins: [react(), tailwindcss(), preloadChunks(), minigames(), trimIslandShaders()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   define: {
     __BUILD_SHA__: JSON.stringify(buildSha()),

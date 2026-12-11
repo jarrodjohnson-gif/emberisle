@@ -12,7 +12,10 @@ export type LandQuality = "full" | "lite";
 // One hex as a look is given it: the canonical id and terrain, its axial coordinates (a look finds its coast from them), and its
 // world centre. `y` is the world height of the hex's base; the look's top surface stands the block height above it, the same on
 // every terrain.
-export type LandHex = { readonly id: string; readonly terrain: Terrain; readonly q: number; readonly r: number; readonly x: number; readonly z: number; readonly y: number };
+export type LandHex = { readonly id: string; readonly terrain: Terrain; readonly q: number; readonly r: number; readonly x: number; readonly z: number; readonly y: number;
+  // #2121: a hex this seat has not revealed. The renderer draws its fog; a look builds no ground for it, though its coast counts it as land.
+  readonly veiled?: true;
+};
 
 // What a look reports of itself: the quality it was built at, what a frame of it draws, and what it owns right now.
 export type LandStats = {

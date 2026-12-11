@@ -6,7 +6,7 @@
 // the game ends, with nothing saved); Stay, Escape or 5 s cancels.
 // #669: Sound opens the Sound panel (SoundSheet.tsx) in the same place, with every level showing; Back and Escape return to the rows.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Box, Bug, Copy, Ellipsis, Eye, Hammer, History, LogOut, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Box, Bug, Copy, Ellipsis, Eye, Hammer, History, LogOut, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConnectionOverlay, GameLog, gameLog as logSheet, SoundSheet, soundSheet } from "@/components/game/chunks";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -16,6 +16,7 @@ import { haptics, play, useMuted } from "@/lib/sound";
 import { OPEN_SOUND_EVENT, useSoundMix } from "@/lib/sound-settings";
 import { LazyBoundary } from "@/lib/lazy";
 import { bugReportUrl } from "@/lib/bug-report";
+import { useViewport } from "@/lib/viewport";
 
 const ROW = "h-11 w-full justify-start px-3 text-body";
 const ICON = "size-4 shrink-0 text-muted";
@@ -34,6 +35,13 @@ export function TableMenu() {
   const setWaterChoice = useGame((s) => s.setWaterChoice);
   const view = useGame((s) => s.playView);
   const setViewChoice = useGame((s) => s.setViewChoice);
+  const boardLook = useGame((s) => s.boardLook);
+  const setBoardLook = useGame((s) => s.setBoardLook);
+  const boardFail = useGame((s) => s.boardFail);
+  const side = useGame((s) => s.controlsSide);
+  const setSide = useGame((s) => s.setControlsSide);
+  // Only a sideways phone has the control column whose side this picks.
+  const { phone, portrait } = useViewport();
   const muted = useMuted();
   const master = useSoundMix().master;
   const { state: copied, copy, reset } = useCopy<"code" | "log">();
@@ -245,37 +253,38 @@ export function TableMenu() {
               <div className="grid grid-cols-[max-content_minmax(0,1fr)_minmax(0,1fr)] gap-x-1 px-3">
               {/* The sea's look; the choice is remembered and overrides the GPU probe (docs/design/crystal-water.md).
                   The label sits under the icon, same as View, so the choices share the row (#1501). */}
-              <div role="group" aria-label="Water" data-testid="water-toggle" className="-mx-3 grid grid-cols-subgrid col-span-3 items-center px-3 py-1 text-body">
-                <span className="flex flex-col items-center leading-none">
-                  <Waves className={ICON} />
-                  Water
-                </span>
-                <span className="contents">
-                  {(["crystal", "simple"] as const).map((p) => (
-                    <Button key={p} size="sm" variant={water === p ? "default" : "ghost"} aria-pressed={water === p} className="min-w-11 px-1.5" onClick={() => setWaterChoice(p)}>
-                      {p === "crystal" ? "Crystal" : "Simple"}
-                    </Button>
-                  ))}
-                </span>
-              </div>
-              {/* The camera in play (#597): the tilted diorama or the overhead board; remembered like the water. Unchosen, it shows
-                  the renderer's default for the screen's shape. #1501: the label sits under the icon so the two choices share
-                  the row and stay inside the panel at phone width. The row keeps the px-3 inset of every other row. Text stays
-                  15 px; each choice stays at least 44 px. Owner q1503-menu-fit D: py-1 on both rows leaves an 8 px gap
-                  between the Water and View choice boxes, so a selected box never touches the one below it. */}
-              <div role="group" aria-label="View" data-testid="view-toggle" className="-mx-3 grid grid-cols-subgrid col-span-3 items-center px-3 py-1 text-body">
-                <span className="flex flex-col items-center leading-none">
-                  <Box className={ICON} />
-                  View
-                </span>
-                <span className="contents">
-                  {(["diorama", "overhead"] as const).map((v) => (
-                    <Button key={v} size="sm" variant={view === v ? "default" : "ghost"} aria-pressed={view === v} className="min-w-11 px-1.5" onClick={() => setViewChoice(v)}>
-                      {v === "diorama" ? "Diorama" : "Overhead"}
-                    </Button>
-                  ))}
-                </span>
-              </div>
+              {/* One row shape for the three local choices. Water: the sea's look, remembered over the GPU probe (docs/design/crystal-water.md).
+                  View (#597): the tilted diorama or the overhead board; unchosen, the renderer's default for the screen's shape. Board
+                  (#760): Jelly or Classic land; a load failure says so under the row, with Retry. #1501: the label sits under the icon so
+                  the choices share the row and stay inside the panel at phone width; text stays 15 px, each choice at least 44 px.
+                  Owner q1503-menu-fit D: py-1 leaves an 8 px gap between the rows' choice boxes. */}
+              {([
+                ["Water", Waves, water, setWaterChoice, [["crystal", "Crystal"], ["simple", "Simple"]]],
+                ["View", Box, view, setViewChoice, [["diorama", "Diorama"], ["overhead", "Overhead"]]],
+                ["Board", Eye, boardLook, setBoardLook, [["jelly", "Jelly"], ["classic", "Classic"]]],
+                // Owner 2026-12-01 ("Buttons should be on right side"): the sideways column's side. "Side", not "Buttons": a wider label squeezes Overhead past the 844x390 menu (button-system-prove).
+                ...(phone && !portrait ? [["Side", ArrowLeftRight, side, setSide, [["left", "Left"], ["right", "Right"]]] as const] : []),
+              ] as const).map(([name, Icon, now, choose, choices]) => (
+                <div key={name} role="group" aria-label={name} data-testid={`${name.toLowerCase()}-toggle`} className="-mx-3 grid grid-cols-subgrid col-span-3 items-center px-3 py-1 text-body">
+                  <span className="flex flex-col items-center leading-none">
+                    <Icon className={ICON} />
+                    {name}
+                  </span>
+                  <span className="contents">
+                    {choices.map(([value, label]) => (
+                      <Button key={value} size="sm" variant={now === value ? "default" : "ghost"} aria-pressed={now === value} className="min-w-11 px-1.5" onClick={() => (choose as (v: string) => void)(value)}>
+                        {label}
+                      </Button>
+                    ))}
+                  </span>
+                  {name === "Board" && boardFail && (
+                    <>
+                      <span role="alert" className="col-span-2 mt-2 text-caption text-danger">{boardFail.text}</span>
+                      <Button size="sm" variant="ghost" className="mt-2 min-w-11 px-1.5" onClick={boardFail.retry}>Retry</Button>
+                    </>
+                  )}
+                </div>
+              ))}
               </div>
               {mode === "online" && code ? (
                 <Button variant="ghost" className={ROW} onClick={() => copy("code", code)}>

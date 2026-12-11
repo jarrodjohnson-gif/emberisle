@@ -12,7 +12,7 @@
 // Run: npm run profiles-ui-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -29,8 +29,31 @@ let browser, vite, legacyServer;
 const legacySockets = new Set();
 const ok = (message) => console.log(`ok ${message}`);
 
+// A key-aware walk over the seats (as #2024 did for the client proof). A bare PIN can turn up by chance inside a random id:
+// a seat has only two id keys, `id` (s1, s2) and `profile.profileId` (a UUID), and no time key.
+const idKeys = new Set(["id", "profileId"]);
+function seatLeaks(value, logins, pins, key = "") {
+  if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => [...(logins.some((l) => k.includes(l)) || pins.includes(k) ? [`key ${k}`] : []), ...seatLeaks(v, logins, pins, k)]);
+  const text = String(value);
+  return logins.some((l) => text.includes(l)) || pins.includes(text) || (!idKeys.has(key) && pins.some((p) => text.includes(p))) ? [`value ${key}`] : [];
+}
+assert.deepEqual(seatLeaks([{ id: "s2468", profile: { profileId: "24681357-aaaa-4bbb-8ccc-135724681357", displayName: "Ember" } }], ["reef-user"], ["2468", "1357"]), [], "PIN digits inside id and profileId are not a leak");
+assert.deepEqual(seatLeaks([{ profile: { displayName: "x" }, note: "login reef-user" }], ["reef-user"], ["2468"]), ["value note"], "a planted login is caught");
+assert.deepEqual(seatLeaks([{ id: "coral-user" }], ["coral-user"], ["2468"]), ["value id"], "a login under an id key is caught");
+assert.deepEqual(seatLeaks([{ pin: "2468" }], ["reef-user"], ["2468"]), ["value pin"], "a planted PIN value is caught");
+assert.deepEqual(seatLeaks([{ profile: { profileId: "2468" } }], ["reef-user"], ["2468"]), ["value profileId"], "a bare PIN under an id key is caught");
+assert.deepEqual(seatLeaks([{ name: "x2468x" }], ["reef-user"], ["2468"]), ["value name"], "a PIN inside another value is caught outside id keys");
+assert.deepEqual(seatLeaks([{ profile: { "2468": true } }], ["reef-user"], ["2468"]), ["key 2468"], "a planted PIN key is caught");
+assert.deepEqual(seatLeaks([{ profile: { "reef-user": 1 } }], ["reef-user"], ["2468"]), ["key reef-user"], "a planted login key is caught");
+ok("the seats leak check catches a planted login, PIN value and PIN key, and skips PIN digits inside id values");
+
 async function host(name) {
-  const proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+  // A UUID (profileId in seats) can hold a PIN's digits by chance and trip the substring checks on seats: never mint one that does (#2032).
+  const noPinIds = path.join(dir, "no-pin-ids.cjs");
+  writeFileSync(noPinIds, `const c = require("node:crypto"), real = c.randomUUID, pins = /2468|1357|4821/;
+c.randomUUID = (...a) => { let id = real(...a); for (let i = 0; i < 20 && pins.test(id); i++) id = real(...a); while (pins.test(id)) id = id.replace(pins, (m) => "a" + m.slice(1)); return id; };
+require("node:module").syncBuiltinESMExports();`);
+  const proc = spawn(process.execPath, ["--require", noPinIds, "--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
     env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: "", SAVE_MS: "20" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -142,6 +165,14 @@ try {
     { name: "440x956", opts: { viewport: { width: 440, height: 956 }, isMobile: true, hasTouch: true } },
     { name: "956x440", opts: { viewport: { width: 956, height: 440 }, isMobile: true, hasTouch: true } },
     { name: "1280x720", opts: { viewport: { width: 1280, height: 720 } } },
+    { name: "667x375", opts: { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+    { name: "852x393", opts: { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+    { name: "874x402", opts: { viewport: { width: 874, height: 402 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+    { name: "890x626", opts: { viewport: { width: 890, height: 626 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { name: "678x466", opts: { viewport: { width: 678, height: 466 }, isMobile: true, hasTouch: true }, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { name: "466x678", opts: { viewport: { width: 466, height: 678 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { name: "568x320", opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { name: "320x568", opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   ];
   const fits = async (page, label) => {
     const bad = await page.evaluate(() => {
@@ -161,8 +192,19 @@ try {
     });
     assert.deepEqual(bad, [], `${label}: sheet on screen and every control at least 44 px`);
   };
+  const inSafeRect = async (page, insets, label) => {
+    const outside = await page.evaluate((insets) => {
+      const r = document.querySelector('[data-testid="profile-sheet"]').getBoundingClientRect();
+      const safe = { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom };
+      return r.left < safe.l - 0.5 || r.top < safe.t - 0.5 || r.right > safe.r + 0.5 || r.bottom > safe.b + 0.5
+        ? [`sheet ${r.left},${r.top},${r.right},${r.bottom} outside safe ${safe.l},${safe.t},${safe.r},${safe.b}`]
+        : [];
+    }, insets);
+    assert.deepEqual(outside, [], `${label}: sheet inside the safe rect`);
+  };
   for (const size of sizes) {
     const page = await open(size.opts);
+    if (size.insets) await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets });
     await goto(page, A);
     await reveal(page);
     const profile = page.getByRole("button", { name: "Profile", exact: true });
@@ -174,6 +216,7 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Close", `${size.name}: focus starts on Close`);
     assert.match(await page.getByTestId("profile-host").innerText(), new RegExp(`Host: ${A.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `${size.name}: the host shows before any credential`);
     await fits(page, `${size.name} sign in`);
+    if (size.insets) await inSafeRect(page, size.insets, `${size.name} sign in`);
     for (let i = 0; i < 12; i++) {
       await page.keyboard.press("Tab");
       assert.ok(await page.evaluate(() => document.querySelector('[data-testid="profile-sheet"]').contains(document.activeElement)), `${size.name}: Tab stays in the sheet`);
@@ -199,6 +242,10 @@ try {
     await sheet(page).getByRole("button", { name: "Create profile" }).click();
     await sheet(page).getByRole("form", { name: "Create profile" }).waitFor();
     await fits(page, `${size.name} create`);
+    if (size.insets) {
+      await inSafeRect(page, size.insets, `${size.name} create`);
+      ok(`${size.name}: sheet inside safe rect in sign-in and create views`);
+    }
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Profile", `${size.name}: Escape returns focus to Profile`);
@@ -323,6 +370,7 @@ try {
   assert.equal(seat.profile.displayName, "Ember");
   assert.equal(seat.profile.profileId, session.m.profile.profileId);
   assert.equal(await one.evaluate(() => /ember-user|4821/.test(JSON.stringify(window.__emberisle.getState().seats))), false, "no login or PIN in seats");
+  assert.deepEqual(seatLeaks(await one.evaluate(() => window.__emberisle.getState().seats), ["ember-user"], ["4821"]), [], "no login or PIN in seats");
   ok("a remembered profile resumes only after a press; Host a table attaches it once and the seat shows the profile");
 
   // Private values stay in their own frames on every page.
@@ -492,6 +540,42 @@ try {
   await sheet(coral).getByText("Login: reef-user").waitFor();
   ok("the old login is refused after a rename; edits persist across a resume");
 
+  // #1351: the win-song selector starts on Default (null); only an explicit pick sets a catalogue ID, an edit that leaves it
+  // alone sends no song, and Default clears it. A rename (above) kept it null, and the pick survives a later rename-free edit.
+  const songLabel = "Win song (optional)";
+  const songBox = () => editForm.getByLabel(songLabel);
+  const editSongs = async () => (await sent(coral, "profileEdit")).map((f) => f.m);
+  await sheet(coral).getByRole("button", { name: "Edit profile" }).click();
+  await editForm.waitFor();
+  assert.equal(await songBox().inputValue(), "", "a profile that never chose a song shows Default");
+  assert.deepEqual(await songBox().locator("option").allInnerTexts(), ["Default", "Isaac win music"], "the selector lists Default and the shared catalogue only");
+  assert.ok((await songBox().boundingBox()).height >= 44, "the selector is at least 44 px tall");
+  await shots(coral, "win-song-default");
+  await songBox().selectOption("isaac-win");
+  await shots(coral, "win-song-chosen");
+  await editForm.getByRole("button", { name: "Save" }).click();
+  await sheet(coral).getByText("Login: reef-user").waitFor();
+  await returned(coral, "edit", "saving a song returns the focus to Edit profile");
+  assert.equal((await editSongs()).at(-1).winSongId, "isaac-win", "an explicit pick sends the catalogue ID");
+  await sheet(coral).getByRole("button", { name: "Edit profile" }).click();
+  assert.equal(await songBox().inputValue(), "isaac-win", "the host's saved choice is shown again");
+  await editForm.getByLabel("Catchphrase (optional)").fill("Still here.");
+  await editForm.getByRole("button", { name: "Save" }).click();
+  await sheet(coral).getByText("“Still here.”").waitFor();
+  assert.ok(!Object.hasOwn((await editSongs()).at(-1), "winSongId"), "an edit that leaves the song alone sends none");
+  await sheet(coral).getByRole("button", { name: "Edit profile" }).click();
+  assert.equal(await songBox().inputValue(), "isaac-win", "the song survives an edit that did not touch it");
+  await songBox().selectOption("");
+  await editForm.getByRole("button", { name: "Save" }).click();
+  await sheet(coral).getByText("“Still here.”").waitFor();
+  await returned(coral, "edit", "clearing a song returns the focus to Edit profile");
+  assert.strictEqual((await editSongs()).at(-1).winSongId, null, "Default sends null");
+  await sheet(coral).getByRole("button", { name: "Edit profile" }).click();
+  assert.equal(await songBox().inputValue(), "", "a cleared song shows Default");
+  await editForm.getByRole("button", { name: "Cancel" }).click();
+  await returned(coral, "edit", "Cancel returns the focus to Edit profile");
+  ok("win song: starts on Default, an explicit pick sends only the catalogue ID with the owner's credential, an untouched song is not sent, Default clears it");
+
   // Change PIN: a mismatch and a wrong current PIN are refused beside their fields; the change keeps this device remembered
   // under a new credential and signs the other device out.
   await sheet(coral).getByRole("button", { name: "Change PIN" }).click();
@@ -541,6 +625,7 @@ try {
   assert.equal(coralHello[0].m.credential, newCredential, "Host a table attaches the new credential");
   assert.equal(await coral.evaluate(() => window.__emberisle.getState().seats[0].profile.displayName), "Coral Reef");
   assert.equal(await coral.evaluate(() => /reef-user|coral-user|2468|1357/.test(JSON.stringify(window.__emberisle.getState().seats))), false, "no login or PIN in seats");
+  assert.deepEqual(seatLeaks(await coral.evaluate(() => window.__emberisle.getState().seats), ["reef-user", "coral-user"], ["2468", "1357"]), [], "no login or PIN in seats");
 
   // Private values stay in their own frames.
   for (const [name, frames] of [["first", [...coralEarly, ...(await wire(coral))]], ["second", await wire(kelpie)]]) {

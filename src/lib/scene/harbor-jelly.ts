@@ -388,7 +388,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
     const p = { x: c.x + c.mx * width[i]!, z: c.z + c.mz * width[i]! };
     return p;
   });
-  const normals = water.map((p, i) => {
+  const normals = water.map((_p, i) => {
     const a = water[(i + m - 1) % m]!;
     const b = water[(i + 1) % m]!;
     let nx = b.z - a.z;

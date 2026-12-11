@@ -33,14 +33,39 @@ const CEILINGS = [
   // #553: shared on-demand table transport, measured 2.08 kB; existing caps stay fixed.
   // #1611: raised from 2,200 B to 2,300 B by the owner (q1656-online-six A, 2026-11-14): the capability in every hello and
   // the rematch choice; measured 2,222 B.
-  { name: "table", gzipBytes: 2300 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
+  // #1939: raised from 2,300 B to 2,325 B under the 2026-11-28 standing delegation (PR #1976, comment 7246687270): a revoked
+  // credential at Host or Join signs the device out; measured 2,312 B.
+  // #2050: raised from 2,325 B to 2,400 B under Jarrod's size delegation (2026-11-30), PR #2063: a dial or rejoin hello
+  // with no answer is cut after 10 s; measured 2,374 B (main 2,319 B).
+  { name: "table", gzipBytes: 2400 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
   { name: "haptics", gzipBytes: 1200 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
   // #1609: raised from 127,000 B to 128,000 B by the owner (q1655-five-six-start A, 2026-11-14): five and six seat games
   // start from the Play page; index measured 127,203 B.
-  { name: "index", gzipBytes: 128000 },
-  { name: "IslandCanvas", gzipBytes: 204500 }, // #1857, 2026-11-22: raised from 203,500 B to 204,500 B (was #1307, 2026-11-04)
+  // #1044, 2026-11-27: raised from 128,000 B to 128,250 B by the owner (q1892-size-limit A): one long clip at a time.
+  // index 128,500 B: Jarrod, project card 2026-11-28 07:39 UTC, for #760 (#1913) and #1045 (#1910)
+  // #1893, 2026-11-28: raised from 128,500 B to 128,750 B under the owner's standing delegation (DECISIONS 2026-11-28, Opus
+  // sets size numbers): roadWitness replaces roadLength's search in rules.ts so the board and the award agree on one trail.
+  // Measured with #1893 on main at 8557274: 128,516 B, 16 B over the old ceiling.
+  // #1924, 2026-11-29: raised from 128,750 B to 128,800 B by the owner (Jarrod, project card, 2026-11-29 12:38 UTC):
+  // the robbery capture in the local dispatch path; CI measured index at 128.78 kB, +209 B inside the 400 B allowance.
+  // 2026-11-30: raised from 128,800 B to 129,000 B by the owner (Jarrod, project card, 2026-11-30 15:17 UTC, "Raise limit
+  // to 129,000 B"): main measured index 27 B over 128,800 B after #1979.
+  // index 129,500 B: the sideways controls' Left/Right choice (Jarrod, 2026-12-01, "Buttons should be on right side") measured
+  // 129.19 kB after a trim (129.31 before). Size is Claude's call (Jarrod, project chat 2026-11-30 15:17 UTC: "you have full control over game size").
+  // index 130,000 B: the open Duo's seats and menu over the column (Jarrod's card 2026-12-03, "A sideways only", #2030)
+  // measured 129.71 kB merged with main (main 129.44 kB). Size is Claude's call (same 2026-11-30 grant).
+  { name: "index", gzipBytes: 130000 },
+  // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
+  // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
+  { name: "IslandCanvas", gzipBytes: 140000 },
+  // #1857, 2026-11-28: the soft shadows (SSAOPass, SimplexNoise, SSAOShader) load after the first frame; measured 5,078 B gzip.
+  // New chunk only; ceiling is measured plus about 10%. Owner chose A (shadows may arrive a moment later) on #1857.
+  { name: "ssao-attach", gzipBytes: 5600 },
+  // #1857, 2026-11-28: three.js, split out of IslandCanvas because ssao-attach shares it; measured 69,569 B gzip and preloaded
+  // beside the island. New chunk only; ceiling is measured plus about 10%. Island plus three.core is no bigger in raw bytes.
+  { name: "three.core", gzipBytes: 76500 },
   // #759: lazy Classic land builder; measured 18,015 B (7f3fa6f). Opus per owner delegation 2026-11-06.
   { name: "classic-board", gzipBytes: 19500 },
   // #759, 2026-11-17: the land look's build-and-swap and the shore hand-off, split out of IslandCanvas (desk answer A on #1341)
@@ -58,10 +83,15 @@ const CEILINGS = [
   { name: "trade-sound", gzipBytes: 600 },
   // #1107: sticker URLs load when a sticker is shown or the Sounds & stickers tab opens.
   { name: "emotes", gzipBytes: 600 },
-  { name: "sheets", gzipBytes: 7800 },
+  { name: "sheets", gzipBytes: 8000 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
   { name: "moments", gzipBytes: 5700 },
+  // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
+  // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
+  // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
+  { name: "BotMoment", gzipBytes: 3600 },
+  { name: "stage", gzipBytes: 950 },
   { name: "VictoryTargetSelect", gzipBytes: 1000 },
   // #538: coast inspection UI loads separately; measured 1030 B.
   { name: "DockInspection", gzipBytes: 1200 },
@@ -122,6 +152,8 @@ const CEILINGS = [
   // New chunk only; proposed, the desk sets this ceiling. Raised to 1,750 B by the owner on 2026-11-13 (q1617-gamelog-ceiling,
   // A): it sat at its 1,550 B ceiling and builds flipped on a byte of gzip variation.
   { name: "GameLog", gzipBytes: 1750 },
+  // #2018: the log grouped into turns, split out of GameLog so the log card over a tall sideways column shares it.
+  { name: "log-turns", gzipBytes: 700 },
   // #1609: the five and six seat island and paired turns (src/lib/game/expanded.ts), loaded only for those games; measured
   // 2,952 B gzip. New chunk; the desk set this ceiling (PR #1655, 2026-11-14, with q1655-five-six-start A).
   { name: "expanded", gzipBytes: 3300 },
@@ -141,15 +173,32 @@ const CEILINGS = [
   // #1593, 2026-11-17: the dock-mark atlas (painted-board white symbols/pips and lite planks), shared by harbor-jelly and the
   // lite board; measured 1,090 B gzip. Desk set this 1,200 B ceiling on 2026-11-17 under q-size-standing A.
   { name: "dock-marks", gzipBytes: 1200 },
+  // #743 (#642), 2026-11-27: the board's path banner and army flag, loaded the first time a game has a holder; measured
+  // 1,964 B gzip. New chunk only; proposed, the desk sets this ceiling.
+  { name: "award-markers", gzipBytes: 2100 },
+  // #1923 (#642), 2026-12-05: the payout goods' flights (planner, five goods, overlay pass and the hand-card anchors), loaded
+  // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
+  // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
+  { name: "payout-flight", gzipBytes: 4100 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
 const ALLOWANCE = {
+  // index is 400 B. #1892 (q1892-size-limit, A) had 420 B for that change only; it merged 2026-11-28, so this is back to 400 B.
   index: 400,
   // hex-jelly is 600 B per owner decision card q1255-size (2026-11-12).
   "hex-jelly": 600,
   // #1595, 2026-11-13: the tray polish may grow losses by up to 300 B, for this change only (owner, q1597-losses-size, A).
   losses: 300,
+  // #2018 (owner card 2026-12-01, B online, A with bots), for this change only: the room over a tall sideways column and its log
+  // card ride with the moments (GapLog.tsx), so the first load stays inside its ceiling. Size is Claude's call (Jarrod, project
+  // chat 2026-11-30 15:17 UTC: "you have full control over game size").
+  moments: 700,
+  // #2023, for this change only: the chat Mute players list measures its toggle and the sheet's bottom padding, opens on the side
+  // with more room, caps its height at a part-cut row so it shows it scrolls, and gets a shadow edge (+274 B over main 4012d35;
+  // trimming the sizing maths saved 0 B). Size is Claude's call (Jarrod, project chat 2026-11-30: "you have full control over game size").
+  online: 274,
+  IslandCanvas: 600, // #2121, fog of war board paint (owner-approved feature): +580 B over main 3b915f5. Claude's call (Jarrod, 2026-11-30 15:17 UTC: "you have full control over game size").
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;

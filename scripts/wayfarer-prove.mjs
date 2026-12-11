@@ -105,8 +105,12 @@ try {
     const ys = [];
     // Virtual frames must complete real GPU work and yield so WebGL can expose its fence status. Pause the automatic
     // callback while we supply frames, as the old synchronous fixture implicitly did; keep the native fence check.
+    // #2078: Chrome's gl.finish() only flushes, so the 3000 ms bound timed the GPU's own work. A one-pixel readPixels
+    // waits for every queued draw, however long the GPU takes; the bound then covers only how long WebGL takes to report
+    // a fence it has already passed (#2077's fix in payout-flight-prove).
     const frame = async () => {
-      isle.renderer.getContext().finish();
+      const gl = isle.renderer.getContext();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       const until = performance.now() + 3000;
       while (isle.gpuBehind()) {
         if (performance.now() > until) throw new Error("virtual wayfarer GPU fence did not complete");
@@ -117,6 +121,7 @@ try {
       isle.tick();
       if (isle.renders !== before + 1) throw new Error("virtual wayfarer frame did not draw after real GPU completion");
     };
+    window.__wayfarerFrame = frame;
     isle.renderer.setAnimationLoop(null);
     let rises = 0;
     try {
@@ -167,6 +172,42 @@ try {
   });
   check("3 a ring on every legal hex, none on the wayfarer's", rings.legal > 0 && rings.rings === rings.legal && !rings.hasOwn, { legal: rings.legal, rings: rings.rings, hasOwn: rings.hasOwn });
   check("4 every ring 0.012 above its cap", rings.offsets.length > 0 && rings.offsets.every((o) => Math.abs(o - 0.012) <= 0.0005), rings.offsets.map((o) => +o.toFixed(4)));
+
+  // #2078: a virtual frame whose GPU work outlasts the 3000 ms fence wait. In Chrome gl.finish() only flushes, so the wait
+  // timed the GPU itself. One render's GPU time sizes a queue of about 6 s, the frame fence goes behind it, and the next
+  // virtual frame must still complete, slower than the fence wait.
+  const slow = await probe(async () => {
+    const isle = window.__isle;
+    const gl = isle.renderer.getContext();
+    const drain = () => {
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      return isle.gpuBehind();
+    };
+    // Off screen, so no canvas commit holds the page's main thread until the GPU catches up.
+    const queue = (n) => {
+      isle.renderer.setRenderTarget(isle.composer.renderTarget1);
+      for (let i = 0; i < n; i++) isle.renderer.render(isle.scene, isle.camera);
+      isle.renderer.setRenderTarget(null);
+    };
+    isle.renderer.setAnimationLoop(null);
+    try {
+      drain();
+      let t = performance.now();
+      queue(20);
+      drain();
+      const per = Math.max(1, (performance.now() - t) / 20);
+      const n = Math.min(2000, Math.ceil(6000 / per));
+      queue(n);
+      isle.fenceFrame();
+      t = performance.now();
+      let stuck = null;
+      await window.__wayfarerFrame().catch((e) => (stuck = String(e?.message ?? e)));
+      return { n, per: Math.round(per), took: Math.round(performance.now() - t), stuck };
+    } finally {
+      isle.renderer.setAnimationLoop(isle.tick);
+    }
+  });
+  check(`5 a virtual frame behind ${slow.n} queued renders (${slow.per} ms each) completes in ${slow.took} ms`, !slow.stuck && slow.took > 3000, slow.stuck ?? undefined);
 
   check("no console errors", errors.length === 0, errors);
 } finally {

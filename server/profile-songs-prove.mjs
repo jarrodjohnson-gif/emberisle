@@ -68,7 +68,9 @@ check("another owner may select the same shared song", (await edit(b, B.credenti
 check("display and login rename preserve selection", (await edit(a, A.credential, { displayName: "Renamed", login: "song-renamed", pin: "4821" })).profile?.winSongId === song.id);
 check("clear restores null", (await edit(b, B.credential, { winSongId: null })).profile?.winSongId === null);
 // Each socket starts with ten burst tokens; separate authenticated connections avoid turning validation checks into rate tests.
-for (const value of ["/audio/isaac_win.mp3", "https://example.test/song.mp3", "../isaac_win.mp3", "removed-song", {}, 42]) {
+// #1351: a per-friend custom ID, even one shaped from the owner's own profile UUID, is not authorized: no binding exists.
+const customIds = [`custom-${A.profile.profileId}`, `custom:${A.profile.profileId}`, `media-${A.profile.profileId}`, "friend-clip"];
+for (const value of ["/audio/isaac_win.mp3", "https://example.test/song.mp3", "../isaac_win.mp3", "removed-song", ...customIds, {}, 42]) {
   const c = await client(port);
   const reply = await edit(c, A.credential, { winSongId: value, displayName: "Must not commit" });
   const unchanged = await c.req({ type: "profileResume", credential: A.credential });
@@ -105,4 +107,9 @@ const fallbackTable = await client(port);
 fallbackTable.ws.send(JSON.stringify({ type: "hello", name: "Fallback", credential: login.credential }));
 check("a removed selection does not block joining a table", (await fallbackTable.next((m) => m.type === "welcome")).type === "welcome");
 await stop();
+const formsText = readFileSync(new URL("../src/components/game/ProfileForms.tsx", import.meta.url), "utf8");
+const winSongSelect = formsText.match(/Win song[^<]*<select\b[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? "";
+const winSongOptions = [...winSongSelect.matchAll(/<option\s+value="([^"]*)">([^<]*)<\/option>/g)].map((m) => ({ value: m[1], label: m[2] }));
+const expectedWinSongOptions = [{ value: "", label: "Default" }, ...PROFILE_SONGS.map((s) => ({ value: s.id, label: s.label }))];
+check("ProfileForms Win song options equal PROFILE_SONGS in order", winSongOptions.length === (winSongSelect.match(/<option\b/g)?.length ?? 0) && winSongOptions.length === expectedWinSongOptions.length && expectedWinSongOptions.every((opt, i) => winSongOptions[i].value === opt.value && winSongOptions[i].label === opt.label));
 console.log(`profile songs prove ok (${passed} checks)`);

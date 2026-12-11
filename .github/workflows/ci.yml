@@ -5,8 +5,10 @@ name: CI
 # flows-a, flows-b, flows-c, presentation, presentation-2, presentation-3, scene-life and scene-water.
 # The four existing required browser-b names stay; checks gates the result of the entire matrix.
 # Heavy scene proofs are isolated from UI proofs; #1034 tracks measured timing and full-green-run acceptance.
-# browser-a is split three ways (a1, a2, a3) by measured step time, about 8-12 minutes each (the whole was ~29);
-# the browser-a job itself only reports whether all three passed, because the ruleset requires that name.
+# browser-a is split three ways (a1, a2, a3) by measured step time, about 8-12 minutes each (the whole was ~29).
+# #1862: a3 had grown to 35 steps and about 25 minutes. Its long steps moved to a1 (countdown, dock-rates)
+# and a2 (trade-prove, trade-tabs, trade-sheet), with a few short steps, so no leg holds 34 steps.
+# the browser-a job itself only reports whether all three passed, or that the run was cancelled, because the ruleset requires that name.
 # `checks` requires every browser suite on pull requests and verifies browsers are skipped on main pushes.
 # The advisory `loosen` job is not required.
 # Docs-only PRs (see changes job) skip the heavy steps but still report success so required checks stay green.
@@ -17,6 +19,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  # auto-merge.yml starts a run on main after a merge made with the workflow token, which fires no push event.
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 # A new push to a PR cancels that PR's older run, so stale commits stop holding runners. Runs on main are never cancelled.
 concurrency:
@@ -187,6 +194,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run size-delta-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run island-normal-shader-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run named-tunnel-test
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run tunnel-reconnect-prove
@@ -244,7 +253,7 @@ jobs:
   server:
     needs: [changes, dependencies]
     runs-on: ubuntu-latest
-    # dice-prove's sampling took 99 s on CI (#926, a349dbf); the whole job took under 6 minutes.
+    # dice-prove runs alone before the side lanes (#1862). Its sampling took 99 s on CI (#926, a349dbf).
     timeout-minutes: 15
     steps:
       # desk-gate-prove uses Node built-ins and runs even for docs-only PRs.
@@ -279,17 +288,25 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run land-layout-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run fog-props-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run classic-geometry-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run proof-host-port-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run roll-off-oracle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run readme-server-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run hud-pure-helpers-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run spiral-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run expanded-board-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run engine-guards-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run board-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run board-math-bounds-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -311,28 +328,79 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run bot-harbor-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run readme-rule-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run bot-action-order-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run bot-moments-event-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run bot-moment-queue-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run robbery-capture-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-view-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run trade-counter-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run hud-helpers-guards-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run dial-deadline-prove
+      # #1862: dice-prove samples for about two minutes. It used to run beside the timing-sensitive
+      # socket proofs (the side host lane and npm test) and made them late. It runs alone, first.
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: timeout -k 10 300 npm run dice-prove
       # #1673, #1682, #1782: run independent Node and host proofs in two bounded side lanes beside npm test.
       # Each lane uses isolated temp dirs and per-proof time limits so hangs fail loudly and logs always print.
+      # #1862: every proof that fails is named at the end. npm test is one script of many files, and a failure used to name none.
       - if: needs.changes.outputs.docs_only != 'true'
         name: npm test, with side Node and standalone host proofs
         run: |
           side1="$RUNNER_TEMP/side-node-proofs.log"
           side2="$RUNNER_TEMP/side-host-proofs.log"
+          failfile="$RUNNER_TEMP/failed-proofs.txt"
+          : > "$failfile"
+          # npm test is one `&&` chain. This shell names the file that stops it. A script with no `&&` runs unchanged.
+          cat > "$RUNNER_TEMP/named-test.sh" << 'EOF'
+          #!/bin/bash
+          script=$2
+          case "$script" in
+            *" && "*) ;;
+            *) exec /bin/bash -c "$script" ;;
+          esac
+          rest=$script
+          while true; do
+            case "$rest" in
+              *" && "*) cmd=${rest%% && *}; rest=${rest#* && } ;;
+              *) cmd=$rest; rest= ;;
+            esac
+            name=$(printf '%s\n' "$cmd" | grep -oE '[A-Za-z0-9._-]+\.mjs' | grep -vx 'register\.mjs' | head -1)
+            [ -n "$name" ] || name=$cmd
+            /bin/bash -c "$cmd" && code=0 || code=$?
+            if [ "$code" -ne 0 ]; then
+              echo "FAILED $name (exit $code)" | tee -a "${FAILED_PROOFS:-/dev/stderr}"
+              exit "$code"
+            fi
+            [ -n "$rest" ] || exit 0
+          done
+          EOF
+          sed -i.bak 's/^          //' "$RUNNER_TEMP/named-test.sh" && rm -f "$RUNNER_TEMP/named-test.sh.bak"
+          chmod +x "$RUNNER_TEMP/named-test.sh"
           mkdir -p "$RUNNER_TEMP/main-host" "$RUNNER_TEMP/side-host"
+          # name is the proof; the npm run line is what registered-prove reads.
+          run_named() {
+            local name=$1 limit=$2 code=0
+            shift 2
+            timeout -k 10 "$limit" "$@" || code=$?
+            if [ "$code" -ne 0 ]; then
+              echo "FAILED $name (exit $code)" | tee -a "$failfile" >&2
+            fi
+            return "$code"
+          }
           (
             status=0
-            timeout -k 10 300 npm run dice-prove || status=$?
-            timeout -k 10 120 npm run expanded-bots-prove || status=$?
-            timeout -k 10 60 npm run expanded-turns-prove || status=$?
+            run_named expanded-bots-prove 120 npm run expanded-bots-prove || status=$?
+            run_named expanded-turns-prove 60 npm run expanded-turns-prove || status=$?
+            run_named award-witness-prove 60 npm run award-witness-prove || status=$?
             exit "$status"
           ) > "$side1" 2>&1 &
           pid1=$!
@@ -341,49 +409,68 @@ jobs:
             export PROFILES_DIR="$RUNNER_TEMP/side-host/profiles"
             export RESULTS_DIR="$RUNNER_TEMP/side-host/results"
             status=0
-            timeout -k 10 60 npm run profile-songs-prove || status=$?
-            timeout -k 10 60 npm run profile-pin-queue-prove || status=$?
-            timeout -k 10 60 npm run profile-unknown-cap-prove || status=$?
-            timeout -k 10 60 npm run profile-reservation-recovery-prove || status=$?
-            timeout -k 10 60 npm run profile-derive-error-prove || status=$?
-            timeout -k 10 60 npm run profile-permissions-prove || status=$?
-            timeout -k 10 60 npm run profile-socket-rate-prove || status=$?
-            timeout -k 10 60 npm run profile-lock-prove || status=$?
-            timeout -k 10 60 npm run profile-expiry-prove || status=$?
-            timeout -k 10 60 npm run profile-pin-race-prove || status=$?
-            timeout -k 10 90 npm run profile-results-prove || status=$?
-            timeout -k 10 60 npm run profile-deletion-prove || status=$?
-            timeout -k 10 60 npm run profile-rename-cap-prove || status=$?
-            timeout -k 10 60 npm run profile-rename-unknown-prove || status=$?
-            timeout -k 10 60 npm run profile-race-guards-prove || status=$?
-            timeout -k 10 120 npm run profile-recovery-prove || status=$?
-            timeout -k 10 60 npm run server-needs-prove || status=$?
-            timeout -k 10 60 npm run submodules-guards-prove || status=$?
-            timeout -k 10 60 npm run server-award-tally-prove || status=$?
-            timeout -k 10 60 npm run results-story-prove || status=$?
-            timeout -k 10 60 npm run server-play-again-prove || status=$?
-            timeout -k 10 60 npm run expanded-persist-prove || status=$?
-            timeout -k 10 90 npm run expanded-lobby-prove || status=$?
-            timeout -k 10 120 npm run expanded-timers-prove || status=$?
-            timeout -k 10 60 npm run rolloff-extension-prove || status=$?
-            timeout -k 10 60 npm run rematch-extension-prove || status=$?
-            timeout -k 10 60 npm run online-sync-reset-prove || status=$?
-            timeout -k 10 60 npm run finish-takeover-prove || status=$?
-            timeout -k 10 90 npm run host-player-prove || status=$?
+            run_named profile-songs-prove 60 npm run profile-songs-prove || status=$?
+            run_named profile-pin-queue-prove 60 npm run profile-pin-queue-prove || status=$?
+            run_named profile-unknown-cap-prove 60 npm run profile-unknown-cap-prove || status=$?
+            run_named profile-reservation-recovery-prove 60 npm run profile-reservation-recovery-prove || status=$?
+            run_named profile-derive-error-prove 60 npm run profile-derive-error-prove || status=$?
+            run_named profile-permissions-prove 60 npm run profile-permissions-prove || status=$?
+            run_named profile-socket-rate-prove 60 npm run profile-socket-rate-prove || status=$?
+            run_named profile-lock-prove 60 npm run profile-lock-prove || status=$?
+            run_named profile-expiry-prove 60 npm run profile-expiry-prove || status=$?
+            run_named profile-pin-race-prove 60 npm run profile-pin-race-prove || status=$?
+            run_named profile-results-prove 90 npm run profile-results-prove || status=$?
+            run_named profile-deletion-prove 60 npm run profile-deletion-prove || status=$?
+            run_named profile-rename-cap-prove 60 npm run profile-rename-cap-prove || status=$?
+            run_named profile-rename-unknown-prove 60 npm run profile-rename-unknown-prove || status=$?
+            run_named profile-race-guards-prove 60 npm run profile-race-guards-prove || status=$?
+            run_named profile-recovery-prove 120 npm run profile-recovery-prove || status=$?
+            run_named server-needs-prove 60 npm run server-needs-prove || status=$?
+            run_named submodules-guards-prove 60 npm run submodules-guards-prove || status=$?
+            run_named server-award-tally-prove 60 npm run server-award-tally-prove || status=$?
+            run_named results-story-prove 60 npm run results-story-prove || status=$?
+            run_named server-play-again-prove 60 npm run server-play-again-prove || status=$?
+            run_named expanded-persist-prove 60 npm run expanded-persist-prove || status=$?
+            run_named number-tokens-host-prove 60 npm run number-tokens-host-prove || status=$?
+            run_named fog-prove 60 npm run fog-prove || status=$?
+            run_named expanded-lobby-prove 90 npm run expanded-lobby-prove || status=$?
+            run_named expanded-timers-prove 120 npm run expanded-timers-prove || status=$?
+            run_named rolloff-extension-prove 60 npm run rolloff-extension-prove || status=$?
+            run_named rematch-extension-prove 60 npm run rematch-extension-prove || status=$?
+            run_named online-sync-reset-prove 60 npm run online-sync-reset-prove || status=$?
+            run_named finish-takeover-prove 60 npm run finish-takeover-prove || status=$?
+            run_named host-player-prove 90 npm run host-player-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
           status=0
+          code=0
+          before=$(wc -l < "$failfile" | tr -d ' ')
           ROOMS_DIR="$RUNNER_TEMP/main-host/rooms" \
           PROFILES_DIR="$RUNNER_TEMP/main-host/profiles" \
           RESULTS_DIR="$RUNNER_TEMP/main-host/results" \
-          npm test || status=$?
+          FAILED_PROOFS="$failfile" \
+          npm_config_script_shell="$RUNNER_TEMP/named-test.sh" \
+          npm test || code=$?
+          after=$(wc -l < "$failfile" | tr -d ' ')
+          if [ "$code" -ne 0 ]; then
+            if [ "$after" -le "$before" ]; then
+              echo "FAILED npm test (exit $code)" | tee -a "$failfile"
+            fi
+            status=$code
+          fi
           wait "$pid1" || status=$?
           wait "$pid2" || status=$?
-          echo "----- dice-prove, expanded-bots-prove and expanded-turns-prove -----"
+          echo "----- expanded-bots-prove, expanded-turns-prove and award-witness-prove -----"
           cat "$side1"
           echo "----- standalone server, profile and expanded proofs -----"
           cat "$side2"
+          echo "----- failed proofs -----"
+          if [ -s "$failfile" ]; then
+            cat "$failfile"
+          else
+            echo none
+          fi
           exit "$status"
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run sound-lifecycle-prove
@@ -402,8 +489,6 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run desk-board-prove
       - if: needs.changes.outputs.docs_only != 'true'
-        run: npm run review-desk-inbox-prove
-      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run ffmpeg-install-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run flake-rerun-prove
@@ -415,6 +500,8 @@ jobs:
         run: npm run pr-signal-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run label-commands-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run claude-observe-prove
       - name: Desk gate proof
         run: npm run desk-gate-prove
 
@@ -512,6 +599,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run client-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run seat-host-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run dock-rates-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run dpr-prove
@@ -521,29 +610,33 @@ jobs:
         run: npm run hotseat-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run tabs-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run countdown-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run turn-extension-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run vote-and-bubble-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run announcer-a11y-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run steal-picker-push-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run steal-picker-lifecycle-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run trade-map-test
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run needs-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-tabs-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-sheet-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run trade-bank-stock-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run trade-bank-online-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-backdrop-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run trade-contrast-prove
@@ -553,25 +646,35 @@ jobs:
         run: npm run lazy-hud-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run hud-safe-area-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run hud-safe-area-right-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run tray-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run tray-event-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run tray-offers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run game-log-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run health-clock-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run connection-health-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run verify-play
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run turn-panel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run profiles-client-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run profiles-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run profile-recovery-ui-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run profile-recovery-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run profile-records-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run lobby-records-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run first-game-coach-prove
@@ -585,9 +688,11 @@ jobs:
         run: npm run fortune-count-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run fortune-tray-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run dock-text-floor-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run fortune-cue-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run lobby-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run lobby-wait-box-prove
@@ -595,9 +700,9 @@ jobs:
         run: npm run lobby-tictactoe-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run secondary-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run sheets-focus-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run turn-timer-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run my-numbers-prove
@@ -614,16 +719,44 @@ jobs:
           name: client-prove-screenshot-${{ matrix.suite }}
           path: test-results/
           if-no-files-found: ignore
+          retention-days: 3
 
   # The ruleset requires a check named exactly "browser-a"; it passes only when all three suites pass.
   # A draft skips it (grey), like every other job; ready_for_review starts the run that must pass.
+  # #1862: a push cancels the older run. always() still starts this job, and a failing test would mark it failed.
+  # The runner reports the job cancelled only when its own cancellation token fires. A normal cancel does not
+  # fire that token on an always() job that already started, so a cancelled suite asks for a force-cancel and waits.
+  # actions: write on this job is only for that call. A real suite failure still fails the check.
   browser-a:
     needs: browser-a-suites
     if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft
+    permissions:
+      actions: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: test '${{ needs.browser-a-suites.result }}' = success
+      # Status functions are valid only in if:, so the cancelled branch is its own step.
+      - if: cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ '${{ needs.browser-a-suites.result }}' = cancelled ]; then
+            echo "browser-a suites were cancelled. Cancelling this check instead of failing it."
+            gh api --method POST -H "Accept: application/vnd.github+json" \
+              "/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/force-cancel"
+            sleep 90
+            echo "force-cancel did not mark this job cancelled"
+            exit 1
+          fi
+      - if: always()
+        run: |
+          result='${{ needs.browser-a-suites.result }}'
+          echo "browser-a-suites=$result"
+          if [ "$result" = failure ]; then
+            echo "browser-a suites failed"
+            exit 1
+          fi
+          test "$result" = success
 
   browser-b:
     needs: [changes, build]
@@ -677,6 +810,8 @@ jobs:
         run: npm run hand-cards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run hand-offer-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run build-cost-preview-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run served-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
@@ -701,6 +836,8 @@ jobs:
         run: npm run sticker-motion-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run quick-react-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run quick-react-integration-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run react-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
@@ -717,6 +854,10 @@ jobs:
         run: npm run audio-recovery-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run sound-mixer-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run foreground-clip-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run outcome-playback-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run sound-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
@@ -739,12 +880,22 @@ jobs:
         run: npm run legal-edge-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run bot-cues-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run award-markers-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run payout-flight-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run payout-flight-cancel-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run payout-flight-life-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run landing-dust-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-builder-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run classic-switch-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run classic-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run idle-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
@@ -783,6 +934,8 @@ jobs:
         run: npm run board-touch-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run hole-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run keyboard-fit-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run banner-stable-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
@@ -811,6 +964,10 @@ jobs:
         run: npm run wayfarer-setup-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run victory-target-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run number-tokens-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run fog-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run watch-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
@@ -835,6 +992,8 @@ jobs:
         run: npm run turn-gain-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run your-turn-stay-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run bot-moment-centre-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run win-action-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
@@ -849,6 +1008,8 @@ jobs:
         run: npm run lobby-overflow-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run lobby-layout-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+        run: npm run lobby-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run lobby-code-copy-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
@@ -922,19 +1083,72 @@ jobs:
           name: browser-b-${{ matrix.suite }}-test-results
           path: test-results/
           if-no-files-found: ignore
+          retention-days: 3
 
-  # always() so a failed or cancelled required job fails this check instead of skipping it (a skipped required check passes).
+  # always() so a failed required job fails this check instead of skipping it (a skipped required check passes).
+  # #1862: a run cancelled by a push used to fail this check, because a cancelled needed job is not success.
+  # When the workflow itself is cancelled and no needed job failed, this job force-cancels so its conclusion
+  # is cancelled, not failed. A real failure still fails. actions: write on this job is only for that call.
   # A draft skips it (grey): GitHub never merges a draft, and marking it ready starts a fresh run on the same head SHA,
   # whose checks must each pass. Main pushes require build/server success and skipped browser jobs.
   # Every other run keeps always() and the explicit tests below.
   checks:
     needs: [changes, dependencies, build, server, browser-a, browser-b]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    permissions:
+      actions: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: |
+      # Status functions are valid only in if:, so the cancelled branch is its own step.
+      # It force-cancels only when no needed job failed; otherwise the next step fails the check.
+      - if: cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          failed=0
+          cancelled=0
+          consider() {
+            case "$1" in
+              failure) failed=1 ;;
+              cancelled) cancelled=1 ;;
+            esac
+          }
+          consider '${{ needs.dependencies.result }}'
+          consider '${{ needs.build.result }}'
+          consider '${{ needs.server.result }}'
+          if [ '${{ github.event_name }}' = 'pull_request' ]; then
+            consider '${{ needs.browser-a.result }}'
+            consider '${{ needs.browser-b.result }}'
+          fi
+          if [ "$failed" = 0 ] && [ "$cancelled" = 1 ]; then
+            echo "A needed job was cancelled. Cancelling this check instead of failing it."
+            gh api --method POST -H "Accept: application/vnd.github+json" \
+              "/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/force-cancel"
+            sleep 90
+            echo "force-cancel did not mark this job cancelled"
+            exit 1
+          fi
+      - if: always()
+        run: |
           echo 'dependencies=${{ needs.dependencies.result }} build=${{ needs.build.result }} server=${{ needs.server.result }} browser-a=${{ needs.browser-a.result }} browser-b=${{ needs.browser-b.result }}'
+          failed=0
+          consider() {
+            case "$1" in
+              failure) failed=1 ;;
+            esac
+          }
+          consider '${{ needs.dependencies.result }}'
+          consider '${{ needs.build.result }}'
+          consider '${{ needs.server.result }}'
+          if [ '${{ github.event_name }}' = 'pull_request' ]; then
+            consider '${{ needs.browser-a.result }}'
+            consider '${{ needs.browser-b.result }}'
+          fi
+          if [ "$failed" = 1 ]; then
+            echo "A needed job failed."
+            exit 1
+          fi
           test '${{ needs.dependencies.result }}' = success
           test '${{ needs.build.result }}' = success
           test '${{ needs.server.result }}' = success

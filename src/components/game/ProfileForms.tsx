@@ -19,10 +19,12 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   // The sheet renders this only while signed in.
   const { host, profile } = c.getSnapshot() as { host: string; profile: ProfileOwner };
   const ref = useRef<HTMLFormElement>(null);
+  const login = form.login.trim().toLowerCase();
+  const renamed = login !== profile.login;
   // Opening a form fills it from the profile, clears every PIN and puts the focus in its first field. Closing it hands the
   // focus back to the summary button that opened it, once the summary is drawn (gone if the sheet closed or signed out).
   useEffect(() => {
-    setForm((f) => ({ ...f, displayName: profile.displayName, login: profile.login, catchphrase: profile.catchphrase, color: profile.color, backupColor: profile.backupColor ?? "", pin: "", newPin: "", pinConfirm: "" }));
+    setForm((f) => ({ ...f, displayName: profile.displayName, login: profile.login, catchphrase: profile.catchphrase, color: profile.color, backupColor: profile.backupColor ?? "", winSongId: profile.winSongId ?? "", pin: "", newPin: "", pinConfirm: "" }));
     ref.current?.querySelector("input")?.focus();
     return () => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${kind}"]`)?.focus());
   }, [kind, profile, setForm]);
@@ -51,8 +53,6 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const login = form.login.trim().toLowerCase();
-    const renamed = login !== profile.login;
     const bad: Errors = {};
     const pinOk = (k: "pin" | "newPin") => { if (!PIN.test(form[k])) bad[k] = "Enter four digits."; };
     if (kind === "pin") {
@@ -70,6 +70,8 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
     const fields: Partial<ProfileFields> & { pin?: string } = { displayName: form.displayName.trim(), login, catchphrase: form.catchphrase.trim(), color: form.color };
     if (form.backupColor) fields.backupColor = form.backupColor;
     if (renamed) fields.pin = form.pin;
+    // Only a changed choice is sent: an explicit pick sets the song and Default clears it (null).
+    if (form.winSongId !== (profile.winSongId ?? "")) fields.winSongId = form.winSongId || null;
     void send(() => c.edit(fields));
   };
 
@@ -98,10 +100,9 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   );
   const formError = errors.form ? <p role="alert" className="text-sm text-accent-ink">{errors.form}</p> : null;
   // Picking the backup as favourite swaps the two, so they never match; the favourite can't also be the backup.
-  const colours = (k: "color" | "backupColor", label: string) => (
-    <>
-      <p className="text-sm font-medium text-fg">{label}</p>
-      <div role="radiogroup" aria-label={label} className="flex gap-2">
+  const colours = (k: "color" | "backupColor", label: string) => [
+    <p key={k} className="text-sm font-medium text-fg">{label}</p>,
+    <div key={k + k} role="radiogroup" aria-label={label} className="flex gap-2">
         {PLAYER_COLORS.map((col, i) => (
           <button
             key={col}
@@ -118,9 +119,8 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
             <SeatDot color={col} className="size-7" />
           </button>
         ))}
-      </div>
-    </>
-  );
+    </div>,
+  ];
   // The sheet's sticky action row. A temporary PIN offers Sign out where the other forms offer Cancel.
   const save = (label: string) => (
     <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3">
@@ -153,7 +153,6 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
       </form>
     );
   }
-  const renamed = form.login.trim().toLowerCase() !== profile.login;
   return (
     <form ref={ref} noValidate aria-label="Edit profile" className="flex flex-col gap-3" onSubmit={submit}>
       {input("displayName", "Display name", { maxLength: 16, autoComplete: "nickname" })}
@@ -163,6 +162,13 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
       {input("catchphrase", "Catchphrase (optional)", { maxLength: 80 })}
       {colours("color", "Favourite colour")}
       {colours("backupColor", "Backup colour")}
+      <label className="flex flex-col gap-1 text-sm font-medium text-fg">
+        Win song (optional)
+        <select value={form.winSongId} onChange={(e) => setForm((f) => ({ ...f, winSongId: e.target.value }))} className={field}>
+          <option value="">Default</option>
+          <option value="isaac-win">Isaac win music</option>
+        </select>
+      </label>
       {formError}
       {save("Save")}
     </form>

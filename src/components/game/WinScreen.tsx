@@ -8,6 +8,7 @@ import { useViewport } from "@/lib/viewport";
 import { LazyBoundary } from "@/lib/lazy";
 import { Award, DiceStrip, playAgain, resultsStory, WantAgain, WantCount, WinList, winList } from "@/components/game/chunks";
 import { useFocusTrap } from "@/lib/focus-trap";
+import { cancelForeground } from "@/lib/sound";
 import type { PlayerState } from "@/lib/game/types";
 import type { Seat } from "@/lib/net/table";
 import "./win-screen.css";
@@ -106,6 +107,8 @@ function Panel({ wait }: { wait: Wait }) {
   useFocusTrap(dialog, !hidden, '[data-testid="win-menu"]');
   useEffect(() => {
     if (hidden) {
+      // Hiding the results ends the outcome sting and the end music for good (docs/design/profiles.md, #1044).
+      cancelForeground();
       chip.current?.querySelector<HTMLElement>('[data-testid="win-show"]')?.focus();
       return;
     }
@@ -203,7 +206,7 @@ function Panel({ wait }: { wait: Wait }) {
       data-testid="win-screen"
       className="win-screen absolute inset-0 z-40 flex items-end justify-center"
     >
-      <div className="tray-sheet win-sheet flex w-full max-w-[520px] flex-col short:max-w-2xl">
+      <div className="tray-sheet win-sheet flex w-full max-w-[520px] portrait:max-w-[640px] flex-col short:max-w-2xl">
         {/* #748: 480 px tall or less, the list needs room for four 44 px rows under the host's two-line actions (667x375 with insets). */}
         <div className="short:flex short:items-baseline short:gap-3">
           <div className="flex items-center gap-2.5">
@@ -241,7 +244,7 @@ function Panel({ wait }: { wait: Wait }) {
                 window.setTimeout(() => setResting(false), 3000);
               }}
             >
-              React
+              GG! 🔊
             </Button>
           ) : null}
           <Button variant="secondary" className="min-w-fit flex-1 whitespace-nowrap" data-testid="win-look" onClick={() => setHidden(true)}>

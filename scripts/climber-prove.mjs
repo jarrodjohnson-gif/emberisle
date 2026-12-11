@@ -104,7 +104,8 @@ const screenshotAge = async (age, viewport) => {
     isle.renderer.setAnimationLoop(null);
     isle.jellyBoard.setAge(age);
     isle.draw();
-    isle.renderer.getContext().finish();
+    const gl = isle.renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   }, age);
   try {
     const actual = await climberAt();

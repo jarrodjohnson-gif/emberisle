@@ -46,6 +46,8 @@ export const FortuneTray = sheets.pick((m) => m.FortuneTray);
 export const HowTo = sheets.pick((m) => m.HowTo);
 // #1609: the Seats choice in the title's Game options rides with the sheets the title fetches on idle.
 export const SeatChoice = sheets.pick((m) => m.SeatChoice);
+export const NumberChoice = sheets.pick((m) => m.NumberChoice);
+export const FogChoice = sheets.pick((m) => m.FogChoice);
 export const TradePanel = sheets.pick((m) => m.TradePanel);
 export const WinScreen = sheets.pick((m) => m.WinScreen);
 // #1539: the Build list opens from the tray's Build button; fetched on idle with the sheets.
@@ -77,7 +79,10 @@ export const moments = chunk(() => import("@/components/game/moments"));
 export const TurnMoment = moments.pick((m) => m.TurnMoment);
 export const MyNumbers = moments.pick((m) => m.MyNumbers);
 export const FirstGameCoach = moments.pick((m) => m.FirstGameCoach);
+export const GapRoom = moments.pick((m) => m.GapRoom);
 export const SetupPipHints = moments.pick((m) => m.SetupPipHints);
+// #721: a bot's line in the centre, with its feed and queue; asked for when the table first renders it.
+export const BotMoment = chunk(() => import("@/components/game/BotMoment")).pick((m) => m.BotMoment);
 
 // #1285: trade toast and loss bars (discard, steal) moved out of initial index chunk.
 export const tradeToast = chunk(() => import("@/components/game/TradeToast"));

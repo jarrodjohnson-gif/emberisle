@@ -423,8 +423,7 @@ export class JellyBoard implements LandAppearance {
       const r = rng32(seedOf(kind));
       const ha = tile.layout.hillAt;
       const pool = [0, 1, 2, 3, 4, 5].filter(s => Math.sin(ha + s * Math.PI / 3) < -0.25);
-      const rots = kindHexes.map((_, i) => pool[i % pool.length]!);
-      for (let i = rots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [rots[i], rots[j]] = [rots[j]!, rots[i]!]; }
+      const rots = turnsOf(seedOf(kind), kindHexes.map((h) => h.id), pool, r);
       const hx = kindHexes.map((h, i): Hx => {
         const angle = rots[i]! * Math.PI / 3;
         const T = new THREE.Matrix4().makeRotationY(angle).setPosition(h.x, h.y, h.z);
@@ -1103,10 +1102,38 @@ export class JellyBoard implements LandAppearance {
   }
 }
 
+// #2126: the turn (in 60 degree steps) each hex of a kind was dealt, by the kind's seed. A fog reveal rebuilds the board with one
+// more hex of a kind; the hexes already dealt keep their turn, and the new one takes the least used, so the deal stays even
+// (hex-variety-prove) and no other hex's props swing round. A new seed (a new deal) starts clean; a few seeds are kept.
+const dealt = new Map<number, Map<string, number>>();
+function turnsOf(seed: number, ids: string[], pool: number[], r: () => number) {
+  let held = dealt.get(seed);
+  if (!held) {
+    // First time for this deal: dealt evenly, in a seeded shuffle.
+    const rots = ids.map((_, i) => pool[i % pool.length]!);
+    for (let i = rots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [rots[i], rots[j]] = [rots[j]!, rots[i]!]; }
+    held = new Map(ids.map((id, i) => [id, rots[i]!]));
+    if (dealt.size >= 8) dealt.delete(dealt.keys().next().value!);
+    dealt.set(seed, held);
+    return rots;
+  }
+  const count = new Map(pool.map((t) => [t, 0]));
+  for (const id of ids) if (held.has(id)) count.set(held.get(id)!, (count.get(held.get(id)!) ?? 0) + 1);
+  return ids.map((id) => {
+    let t = held!.get(id);
+    if (t === undefined) {
+      t = pool.reduce((a, b) => (count.get(b)! < count.get(a)! ? b : a), pool[0]!);
+      count.set(t, count.get(t)! + 1);
+      held!.set(id, t);
+    }
+    return t;
+  });
+}
+
 // #759: the uniform lazy boundary. The renderer hands this to the shared build-and-swap (appearance-controller.ts), with no
 // need to know Jelly's seed or quality conventions.
 export const create: CreateLook = (hexes, key, pause, lite, holdAge) =>
-  JellyBoard.create([...hexes], (kind) => hashStr(`${key}|${kind}`), pause, lite, holdAge);
+  JellyBoard.create(hexes.filter((h) => !h.veiled), (kind) => hashStr(`${key}|${kind}`), pause, lite, holdAge);
 
 // What a group's direct children own: meshes, and their distinct geometries and materials.
 function ownedBy(group: THREE.Group) {

@@ -32,23 +32,27 @@ import { readViewport } from "../viewport";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
+import type { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { worldOfHex } from "@/lib/game/board";
 import { HEX_SIZE, SQRT3, hexCorners, hexesInRadius, vertexId } from "@/lib/game/hex";
+import { mulberry32 } from "@/lib/game/random";
+import { hashStr } from "@/lib/utils";
+import { dealSeeder } from "./land-seed";
 import { LAND_MS } from "@/lib/scene/landing";
 import { LandingDust } from "@/lib/scene/landing-dust";
 import { BotCues, type CueTarget } from "@/lib/scene/bot-cues";
-import { hashStr } from "@/lib/utils";
 import { boot, chunk } from "@/lib/lazy";
-import { PAINT, RIM } from "@/lib/scene/palette";
+import { LIGHT, PAINT, RIM } from "@/lib/scene/palette";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim, TILE_Y } from "@/lib/scene/jelly-dims";
 export { ROBBER_HEX_DIM, robberHexDim };
 import type { JellyBoard, JellyStats } from "@/lib/scene/jelly-board";
 import type { LandAppearance, LandHex, LandLook, LandStatus } from "@/lib/scene/land-appearance";
 import type { AppearanceHost } from "@/lib/scene/appearance-controller";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
+import type { AwardMarkers } from "@/lib/scene/award-markers";
+import type { PayoutFlights } from "@/lib/scene/payout-flight";
 import { OceanLife } from "@/lib/scene/ocean-life";
 import { makeBruno, type Bruno } from "@/lib/scene/bruno";
 import { makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
@@ -73,6 +77,10 @@ const landModules = {
 };
 // #1341: the shared build-and-swap is its own entry, so a failed fetch of it retries under its own fresh query.
 const controller = chunk(() => import("@/lib/scene/appearance-controller"), /\/appearance-controller-[\w-]+\.js$/);
+// #743: the path banner and army flag load the first time a game has a holder.
+const awardModule = chunk(() => import("@/lib/scene/award-markers"), /\/award-markers-[\w-]+\.js$/);
+// #1923: the payout goods' flights, loaded once a table is in play (docs/design/payout-flight.md).
+const flightModule = chunk(() => import("@/lib/scene/payout-flight"), /\/payout-flight-[\w-]+\.js$/);
 const loadLand = (look: LandLook) => Promise.all([landModules[look].load(), controller.load()]);
 const JELLY_RETRY_MS = 4000;
 // The jelly pieces (#638, pieces-jelly-prompt.md); ?pieces=slab keeps the slab pieces (for the classic look, #641).
@@ -93,6 +101,19 @@ const PICK_MAT = new THREE.MeshBasicMaterial({ visible: false });
 PICK_MAT.userData.shared = true;
 const _slab = new THREE.Matrix4();
 const _slabColor = new THREE.Color();
+// #2121: fog, in the palette's own colours: the pale aqua sky for the slab and white puffs, both lit by a glow of the sky. `lit` halves
+// the slab's own colour so the warm key light cannot tan it. An instance's colour is a grey: 1, or `dull` under the wayfarer.
+const FOG = { top: LIGHT.sky, puff: "#ffffff", dull: 0.35, lit: 0.3 } as const;
+const FOG_PUFFS = 5;
+const FOG_PUFF = new THREE.SphereGeometry(1, 16, 8);
+// The glow follows the instance colour too, so the wayfarer's fog dims in its light as well as its diffuse.
+function fogMaterial(p: THREE.MeshStandardMaterialParameters) {
+  const m = new THREE.MeshStandardMaterial(p);
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif");
+  };
+  return m;
+}
 type Highlights = { vertices: string[]; edges: string[]; hexes: string[] };
 // The paying-hex flash (docs/design/dice.md): the hex glows in over --duration-base, then fades linearly out by 600 ms.
 const FLASH_IN_S = 0.22;
@@ -198,6 +219,12 @@ export class IsleRenderer {
   private relayout = 0;
   private sizeW = 0;
   private sizeH = 0;
+  private keyboardShrunk = false;
+  private keyboardSettle = 0;
+  private unshrunkH = 0;
+  private unshrunkTop = 0;
+  private unshrunkWorldH = 0;
+  private unshrunkDiorama: DioramaFit | null = null;
   private parent: HTMLElement | null = null;
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -207,7 +234,8 @@ export class IsleRenderer {
   private living = new THREE.Group();
   private pickables: THREE.Object3D[] = [];
   private composer!: EffectComposer;
-  private ssao!: SSAOPass;
+  // #1857: null until the lazy ssao-attach chunk arrives, a moment after the first frame.
+  private ssao: SSAOPass | null = null;
   private renderPass!: RenderPass;
   private wayfarer: THREE.Group;
   // The wayfarer's figure (bruno.ts): his idle peeking and his scurry.
@@ -240,15 +268,21 @@ export class IsleRenderer {
   software = false;
   lite = false;
   private slabs: THREE.InstancedMesh | null = null;
+  // #2121: the fog on the hexes this seat has not revealed, drawn by the renderer itself (a look never builds them).
+  private fog: THREE.InstancedMesh | null = null;
+  private fogPuffs: THREE.InstancedMesh | null = null;
+  private fogIds: string[] = [];
   private landGen = 0;
   private boardGen = 0; // bumped per board build; the dock marks drop on a rebuild, not on a look switch
   // The scenes' clock as last advanced (they hold at it under reduced motion).
   private jellyT = 0;
   private lastLand: string | null = null;
+  private seedOf = dealSeeder();
   private lastSeq = -1;
   private lastState: GameState | null = null;
-  private lastHi: Highlights = { vertices: [], edges: [], hexes: [] };
-  private lastInteractive = false;
+  // Scene proofs read these by property (pieces-land, landing-dust, tokens, watch-ui).
+  lastHi: Highlights = { vertices: [], edges: [], hexes: [] };
+  lastInteractive = false;
   // #438: each piece on the board by key ("e:<edge>" / "v:<vertex>") and its kind, and when the ones still landing were
   // placed (performance.now()), so a rebuild mid-fall carries the fall over to the new mesh instead of restarting it.
   private placed = new Map<string, PieceKind>();
@@ -258,6 +292,9 @@ export class IsleRenderer {
   // #722: the decorative cue under a bot's line. Its own group: never in marks or pickables.
   private cues = new BotCues();
   private legalIds = new Set<string>();
+  // #743: the award markers once their chunk is in, and the hole the play view is fitted to.
+  private awards: AwardMarkers | null = null;
+  private awardHole: Insets | null = null;
   // An armed Upgrade: only the player's own outposts are legal, so a touch tap on one raises it at once, with no Place chip.
   private oneTap = false;
   // A build is armed (#667): a tap on a hex is aimed at a placement, so it makes no touch sound.
@@ -272,6 +309,12 @@ export class IsleRenderer {
   caps = new Map<string, { emissiveIntensity: number }>();
   private payingPieces: { key: string; owner: string; age: number; delay: number; sounded: boolean }[] = [];
   private payerSeat: string | true | undefined;
+  // #1923: the payout flights once their chunk is in; the roll moment's hold on the centre; the session they belong to (a
+  // change cancels them and the next state is a silent baseline).
+  private flights: PayoutFlights | null = null;
+  private momentUp = false;
+  private flightKey = "";
+  private flightFresh = false;
   private flashes: { mat: { emissiveIntensity: number }; id: string; age: number }[] = [];
   private clock = new THREE.Timer();
   private water = makeWater();
@@ -321,8 +364,9 @@ export class IsleRenderer {
   renders = 0;
   // #1385: run once the next frame is drawn. New materials link their shaders on their first draw, which in software GL
   // holds the main thread; the loading screen's steps finish after that frame, so Start never opens onto it.
+  // appearance-controller calls this through AppearanceHost; the grow cast hides that read.
   private afterDraw: (() => void)[] = [];
-  private whenDrawn(done: () => void) {
+  whenDrawn(done: () => void) {
     this.afterDraw.push(done);
     this.wake();
   }
@@ -481,21 +525,20 @@ export class IsleRenderer {
     window.addEventListener("keydown", this.onKey);
     // Focus moving into or out of the chrome (the keyboard PlaceList shows while focused) changes the hole.
     this.parent?.addEventListener("focusin", this.remeasure);
+    this.parent?.addEventListener("focusout", this.onFocusOut);
     this.parent?.addEventListener("focusout", this.remeasure);
     this.resize();
     this.clock.connect(document);
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
-    this.ssao = new SSAOPass(this.scene, this.camera, 1, 1);
-    this.ssao.kernelRadius = 10;
-    this.ssao.minDistance = 0.001;
-    this.ssao.maxDistance = 0.08;
-    this.composer.addPass(this.ssao);
     this.composer.addPass(new OutputPass());
-    // addPass sizes SSAO to the full composer. Resize again so the first frame uses the free-view half size (#330).
     this.resize();
     this.renderer.setAnimationLoop(this.tick);
+    // #1857: the soft shadows join the composer after the first frame (owner, 2026-11-28, A).
+    // It waits out the loading screen's push (boot.intro): building the pass and resizing there would land in the fade (#1385).
+    const attach = () => (boot.intro && !this.stopped ? void this.afterDraw.push(attach) : void this.attachSsao());
+    this.afterDraw.push(attach);
     } catch (err) {
       this.dispose();
       // In dev, forceContextLoss followed by a new WebGLRenderer on the same canvas throws
@@ -507,20 +550,60 @@ export class IsleRenderer {
     }
   }
 
+  // #1857: build the soft shadows in their own chunk and slot them between the scene pass and the output pass.
+  // addPass-style sizing: setSize below gives them the free-view half size (#330) before their first frame.
+  private async attachSsao() {
+    const { makeSsao } = await import("./ssao-attach.ts");
+    if (this.stopped) return;
+    // As on main: built on the perspective camera (its near and far), then pointed at the current view's camera, as setView does.
+    const ssao = makeSsao(this.scene, this.camera);
+    ssao.camera = this.cam();
+    ssao.enabled = !this.titleMode && !this.play();
+    this.composer.insertPass(ssao, 1);
+    this.ssao = ssao;
+    this.resize();
+    this.wake();
+  }
+
   // Off the table (title and lobby) the island is a backdrop under a card: the slow orbit, no SSAO, 30 frames a second.
   // In play it is the board fitted to the HUD hole, which the player may orbit and zoom and snap home again.
   setTitleMode(v: boolean) {
     if (v !== this.titleMode) this.onCameraChange();
     this.titleMode = v;
     if (v) this.clearPayers();
-    this.ssao.enabled = !v && !this.play();
-    this.setView(v ? "free" : this.playView());
+    if (this.lastState) this.syncAwards(this.lastState);
+    if (this.ssao) this.ssao.enabled = !v && !this.play();
+    if (v || !this.keyboardShrunk) this.setView(v ? "free" : this.playView());
+  }
+
+  // The sideways column's side, from the table menu: the hole mirrors, and the board refits to it.
+  private side: "left" | "right" = "left";
+  setControlsSide(side: "left" | "right") {
+    if (side === this.side) return;
+    this.side = side;
+    this.refitDue = true;
+    this.resize();
+    this.wake();
+  }
+
+  // #2030: the seat strip and the menu sit over the column (Hud.tsx), so the island's side has no header above it.
+  private headOver = false;
+  private wantHead = false;
+  setHeadOverColumn(v: boolean) {
+    this.wantHead = v;
+    // A keyboard that shortens the page also drops the header out of the column: hold the typing crop (#627), resize applies it after.
+    if (v === this.headOver || this.keyboardShrunk || document.activeElement?.matches("input, textarea")) return;
+    this.headOver = v;
+    this.refitDue = true;
+    this.resize();
+    this.wake();
   }
 
   // The player's view in play, from the table menu: the tilted diorama (the default) or the overhead board.
   setPlayView(v: PlayView | null) {
     this.viewChoice = v;
-    if (this.play()) this.setView(this.playView());
+    // Every store change lands here: one while typing must not re-pick the view from the keyboard-cropped canvas (#627).
+    if (this.play() && !this.keyboardShrunk) this.setView(this.playView());
   }
 
   private playView(): PlayView {
@@ -565,7 +648,7 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false));
+    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver);
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.
@@ -588,10 +671,12 @@ export class IsleRenderer {
     this.orbit.object = view === "diorama" ? this.persp : this.ortho;
     // The diorama's dolly limits (applyPose) would clamp the overhead eye's orbit radius; overhead zooms by the frustum.
     if (view !== "diorama") [this.orbit.minDistance, this.orbit.maxDistance] = [0, Infinity];
-    this.ssao.enabled = !play && !this.titleMode;
     const cam = this.cam();
     this.renderPass.camera = cam;
-    this.ssao.camera = cam;
+    if (this.ssao) {
+      this.ssao.enabled = !play && !this.titleMode;
+      this.ssao.camera = cam;
+    }
     // Each entry to the table starts from home.
     this.fit = null;
     this.glide = null;
@@ -754,6 +839,7 @@ export class IsleRenderer {
       this.lastSeq = state.seq;
     }
     this.buildMarks(state, highlights, interactive);
+    this.syncAwards(state);
     // #722: the same ids, placed on the board as it is now; a target that is gone drops out. Only while a cue is up.
     this.cues.resync(this.cueAt);
     if (landChanged) this.payingPieces = [];
@@ -761,6 +847,7 @@ export class IsleRenderer {
       this.flashHexes(payingHexes(state));
       this.pulsePayers(state);
     }
+    this.syncFlights(state, !!rolled && !landChanged);
     // #826: blacken the blocked hex and its token; skip the Wastes.
     const rh = state.hexes.find((h) => h.id === state.robberHex);
     this.shadeRobber(rh);
@@ -776,8 +863,9 @@ export class IsleRenderer {
 
   // #826: blocked terrain/token with readable light ink (waste / missing → restore).
   private shadeRobber(rh?: HexCell) {
-    const id = rh && rh.terrain !== "waste" ? rh.id : null;
+    const id = rh && rh.terrain !== "waste" && !rh.veiled ? rh.id : null;
     this.appearance?.robber(id);
+    this.dullFog(rh?.veiled ? rh.id : null);
     for (const t of this.tokens) {
       const blocked = id === t.userData.hex;
       for (const c of t.children as THREE.Mesh[]) {
@@ -802,6 +890,19 @@ export class IsleRenderer {
         }
       }
     }
+  }
+
+  // #2121: the wayfarer's hex dulls like any other; the fog under him does too (a veiled hex has no scene to dull).
+  private dullFog(id: string | null) {
+    const { fog, fogPuffs: puffs } = this;
+    if (!fog || !puffs) return;
+    // Mist under him goes to dusk, a fixed step: robberHexDim suits a textured scene and turns a flat slab black.
+    this.fogIds.forEach((h, i) => {
+      const k = h === id ? FOG.dull : 1;
+      fog.setColorAt(i, _slabColor.setScalar(k));
+      for (let p = 0; p < FOG_PUFFS; p++) puffs.setColorAt(i * FOG_PUFFS + p, _slabColor.setScalar(k));
+    });
+    for (const m of [fog, puffs]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
   setRobberHexDim(dim: number) {
@@ -872,7 +973,52 @@ export class IsleRenderer {
     return Math.hypot(b.x - a.x, b.y - a.y);
   }
 
+  // The active camera's frustum aspect ratio. Keyboard proofs read it to verify no squashing.
+  frustumAspect(): number {
+    if (this.view === "overhead") {
+      const w = this.ortho.right - this.ortho.left;
+      const h = this.ortho.top - this.ortho.bottom;
+      return h === 0 ? 0 : w / h;
+    }
+    if (this.view === "diorama") {
+      const vo = this.persp.view;
+      if (vo && vo.enabled && vo.height > 0) return vo.width / vo.height;
+      return this.persp.aspect;
+    }
+    return this.camera.aspect;
+  }
+
+  get isKeyboardShrunk(): boolean {
+    return this.keyboardShrunk;
+  }
+
+  private onFocusOut = (event: FocusEvent) => {
+    const nextInput = event.relatedTarget instanceof Element && event.relatedTarget.matches("input, textarea");
+    // A header change held while typing (setHeadOverColumn) also lands on blur.
+    if (!nextInput && (this.keyboardShrunk ? !this.play() || this.renderer.domElement.clientHeight >= this.unshrunkH : this.headOver !== this.wantHead)) {
+      this.resize();
+    }
+    this.settleKeyboard();
+  };
+
+  // A blurred close may settle below the saved height (browser chrome changed). Wait for resize to go quiet.
+  private settleKeyboard() {
+    clearTimeout(this.keyboardSettle);
+    if (!this.keyboardShrunk) return;
+    this.keyboardSettle = window.setTimeout(() => {
+      if (!this.keyboardShrunk || document.activeElement?.matches("input, textarea")) return;
+      this.keyboardShrunk = false;
+      this.refit(true, true);
+      this.resize();
+    }, 600);
+  }
+
   dispose() {
+    clearTimeout(this.keyboardSettle);
+    this.awards?.dispose();
+    this.awards = null;
+    this.flights?.dispose();
+    this.flights = null;
     this.cues.dispose();
     this.cancelPlop();
     this.clearPayers();
@@ -897,6 +1043,7 @@ export class IsleRenderer {
     window.removeEventListener("keydown", this.onKey);
     if (this.parent) {
       this.parent.removeEventListener("focusin", this.remeasure);
+      this.parent.removeEventListener("focusout", this.onFocusOut);
       this.parent.removeEventListener("focusout", this.remeasure);
       for (const t of GATE_EVENTS) this.parent.removeEventListener(t, this.gate, true);
       this.parent = null;
@@ -935,11 +1082,46 @@ export class IsleRenderer {
 
   private resize = () => {
     this.onCameraChange();
+    // #1923: a new layout would sweep the goods across it; the batch ends.
+    this.cancelFlights();
     const c = this.renderer.domElement;
+    const prevW = this.sizeW;
+    const prevH = this.sizeH;
     const w = (this.sizeW = c.clientWidth || 1);
     const h = (this.sizeH = c.clientHeight || 1);
+    // On browsers where the on-screen keyboard shrinks the layout viewport, keep the previous fit and skip both refit
+    // and default-view re-evaluation so typing never moves the map (#627).
+    const hasFocus = Boolean(document.activeElement?.matches("input, textarea"));
+    const wasKeyboardShrunk = this.keyboardShrunk;
+    // Blur can arrive before the keyboard close animation restores the canvas: keep the crop until it really returns.
+    if (this.keyboardShrunk && (!this.play() || w !== prevW)) {
+      this.keyboardShrunk = false;
+    }
+    const keyboardShrink =
+      this.play() &&
+      this.coarse() &&
+      hasFocus &&
+      prevW > 0 &&
+      w === prevW &&
+      h < prevH;
+    if (keyboardShrink) {
+      if (!this.keyboardShrunk) {
+        this.keyboardShrunk = true;
+        this.unshrunkH = prevH;
+        this.unshrunkTop = this.ortho.top;
+        this.unshrunkWorldH = this.ortho.top - this.ortho.bottom;
+        this.unshrunkDiorama = { ...this.lens };
+      }
+    } else if (this.keyboardShrunk && h >= this.unshrunkH) {
+      this.keyboardShrunk = false;
+    }
+    this.settleKeyboard();
+    if (!this.keyboardShrunk && !hasFocus && this.headOver !== this.wantHead) {
+      this.headOver = this.wantHead;
+      this.refitDue = true;
+    }
     // A phone turned upright or on its side changes the default view (setView resizes again, in the new view).
-    if (this.play() && this.view !== this.playView()) return this.setView(this.playView());
+    if (!this.keyboardShrunk && this.play() && this.view !== this.playView()) return this.setView(this.playView());
     this.camera.aspect = w / h;
     // Dolly limit: OrbitControls.update() clamps the current distance to the new max on the next frame.
     this.controls.maxDistance = freeMaxDistance(h, hudInsets(w, h, this.coarse(), this.safe()), this.coarse(), this.isle);
@@ -951,10 +1133,30 @@ export class IsleRenderer {
     // #330: free view (title, lobby, and the free camera) runs SSAO at half the CSS size. Play views keep the full CSS size.
     const half = this.view === "free";
     this.ssao?.setSize(half ? Math.ceil(w / 2) : w, half ? Math.ceil(h / 2) : h);
-    this.refit(true);
-    // The HUD re-lays out for the new size after this event (a rotation swaps its columns and rails), so the hole just
-    // measured is the old one: measure again on each of the next frames.
-    this.relayout = RELAYOUT_FRAMES;
+    if (this.keyboardShrunk) {
+      // #627: keep world-per-pixel scale and crop to top of hole so the island never squashes while typing.
+      if (this.view === "overhead") {
+        const scale = h / this.unshrunkH;
+        const worldH = this.unshrunkWorldH * scale;
+        this.ortho.top = this.unshrunkTop;
+        this.ortho.bottom = this.unshrunkTop - worldH;
+        this.ortho.updateProjectionMatrix();
+      } else if (this.view === "diorama") {
+        const p = this.unshrunkDiorama ?? this.lens;
+        const fullW = 2 * Math.max(p.cx, w - p.cx, 1);
+        const fullH = 2 * Math.max(p.cy, this.unshrunkH - p.cy, 1);
+        this.persp.fov = (2 * Math.atan(fullH / 2 / p.focal) * 180) / Math.PI;
+        this.persp.aspect = fullW / fullH;
+        this.persp.setViewOffset(fullW, fullH, fullW / 2 - p.cx, fullH / 2 - p.cy, w, h);
+        this.orbit.panSpeed = h / fullH;
+        this.persp.updateProjectionMatrix();
+      }
+    } else {
+      this.refit(true, wasKeyboardShrunk);
+      // The HUD re-lays out for the new size after this event (a rotation swaps its columns and rails), so the hole just
+      // measured is the old one: measure again on each of the next frames.
+      this.relayout = RELAYOUT_FRAMES;
+    }
   };
 
   // Recheck the declared hole on the next frame. HUD events may call this, but they do not define the hole.
@@ -965,17 +1167,20 @@ export class IsleRenderer {
 
   // Fit the play view to the hole the HUD leaves now. The first fit of a view lands at home; a later change of hole
   // (the phase bar grew with the state) glides the frustum and the look-at point and keeps the eye the player set.
-  private refit(instant: boolean) {
+  private refit(instant: boolean, restoreProjection = false) {
     this.refitDue = false;
     if (!this.play()) return;
     const c = this.renderer.domElement;
     const base = this.insets();
+    this.awardHole = base;
     // The hole's edges on the shell, so the HUD can centre a moment on the island (TurnMoment): the one the map is fitted to.
     for (const k of ["top", "right", "bottom", "left"] as const) c.parentElement?.style.setProperty(`--hole-${k}`, `${base[k]}px`);
+    if (this.keyboardShrunk) return;
     const [w, h] = [c.clientWidth || 1, c.clientHeight || 1];
     const f = this.view === "diorama" ? fitDiorama(w, h, base, DIORAMA_POLAR, DIORAMA_AZIMUTH, this.isle) : playOrtho(w, h, base, readViewport().phone, this.isle);
     const was = this.fit;
-    if (was && FIT_KEYS.every((k) => Math.abs(this.fitPose(f)[k] - this.fitPose(was)[k]) < 1e-6)) return;
+    // A keyboard crop changes the live projection without changing the saved fit signature.
+    if (!restoreProjection && was && FIT_KEYS.every((k) => Math.abs(this.fitPose(f)[k] - this.fitPose(was)[k]) < 1e-6)) return;
     this.fit = f;
     const upright = h > w;
     const carry = upright === this.fitUpright;
@@ -985,8 +1190,8 @@ export class IsleRenderer {
       this.orbit.update();
       return;
     }
-    // The pan survives any refit but a turn of the phone (a view toggle starts from home anyway): a Safari toolbar or a
-    // keyboard resizing the canvas keeps the player's offset from home.
+    // The pan survives any refit but a turn of the phone (a view toggle starts from home anyway): a Safari toolbar
+    // resizing the canvas keeps the player's offset from home (an on-screen keyboard skips refit).
     const to = this.fitPose(f);
     if (carry) {
       const from = this.fitPose(was);
@@ -1115,11 +1320,6 @@ export class IsleRenderer {
     return hits;
   }
 
-  // How far the token on a hex is lifted off the cap: tilted in the diorama view, it rests on its near edge.
-  private liftOf(hexId: string) {
-    return (this.tokens.find((t) => t.userData.hex === hexId)?.userData.lift as number | undefined) ?? 0;
-  }
-
   // Tokens face the diorama camera (TOKEN_TILT toward it, turned to its azimuth); in the other views they lie flat. Always
   // their own size. The wayfarer keeps standing on his.
   private poseTokens() {
@@ -1139,7 +1339,8 @@ export class IsleRenderer {
   panLimit(): number {
     const f = this.fit;
     if (!f) return 0;
-    const half = "focal" in f ? (f.dist * Math.min(this.sizeW, this.sizeH)) / 2 / f.focal : Math.min(f.right - f.left, f.top - f.bottom) / 2;
+    const h = this.keyboardShrunk ? this.unshrunkH : this.sizeH;
+    const half = "focal" in f ? (f.dist * Math.min(this.sizeW, h)) / 2 / f.focal : Math.min(f.right - f.left, f.top - f.bottom) / 2;
     return calcPanLimit(half, this.isle.grow);
   }
 
@@ -1160,7 +1361,7 @@ export class IsleRenderer {
 
   // Back to the fitted view, zoom 1, over the hole's centre.
   goHome() {
-    if (!this.play() || !this.fit) return;
+    if (!this.play() || !this.fit || this.keyboardShrunk) return;
     this.moveTo(this.fitPose(this.fit), [...FIT_KEYS, ...EYE_KEYS], false);
   }
 
@@ -1422,6 +1623,11 @@ export class IsleRenderer {
     // Reading `matches` here can swallow the change event, so a flip seen on this frame wakes the loop itself.
     if (calm !== this.wasCalm) this.wake();
     this.stepLandings(now, calm);
+    this.stepAwards();
+    // #1923: reduced motion draws no flights, and turning it on ends any in the air. Waiting goods need no frames of their
+    // own: the idle 12 fps notices the fallback, and the moment's release wakes the loop (setMomentUp).
+    if (calm) this.cancelFlights();
+    const flying = !!this.flights?.busy && this.flights.step(now, this.momentUp, this.renderer.domElement, this.cam());
     // A cue's end lands even when reduced motion runs no frames; with motion, each new pulse step keeps frames coming.
     if (this.cues.step(now, calm)) this.wake();
     if (this.relayout > 0) {
@@ -1433,7 +1639,7 @@ export class IsleRenderer {
       this.walk = null;
       this.startWalk();
     }
-    const busy = now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
+    const busy = flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
     const gap = calm ? (busy ? 0 : Infinity) : this.titleMode ? (boot.lift ? 0 : 1000 / 30) : this.walk || pulsing || busy ? 0 : 1000 / 12;
     if (now - this.lastFrame < gap - 2) return;
     // Camera constraints and glides are input state: process them even when the next draw waits on the GPU.
@@ -1664,6 +1870,7 @@ export class IsleRenderer {
     try {
       this.fps?.begin(t0);
       this.composer.render();
+      this.flights?.render(this.renderer);
       this.fenceFrame();
       this.fps?.end(this.jelly?.stats() ?? null, this.lite);
     } finally {
@@ -1795,27 +2002,27 @@ export class IsleRenderer {
     this.landState.loading = this.landState.displayed !== this.landState.requested;
     this.reportLand();
     if (!this.landState.loading) return;
-    const hexes = state.hexes.map((h) => Object.freeze({ id: h.id, terrain: h.terrain, q: h.q, r: h.r, ...worldOfHex(h), y: TILE_Y }));
-    this.growScenes(this.landGen, key, Object.freeze(hexes), this.landState.requested);
+    const hexes = state.hexes.map((h) => Object.freeze({ id: h.id, terrain: h.terrain, q: h.q, r: h.r, ...worldOfHex(h), y: TILE_Y, ...(h.veiled && { veiled: true as const }) }));
+    this.growScenes(this.landGen, key, this.seedOf(state, key), Object.freeze(hexes), this.landState.requested);
   }
 
-  private growScenes(gen: number, key: string, hexes: readonly LandHex[], look: LandLook, tries = 0) {
+  private growScenes(gen: number, key: string, seed: string, hexes: readonly LandHex[], look: LandLook, tries = 0) {
     const alive = () => gen === this.landGen && !this.stopped;
     if (!alive()) return;
     // Wait for the first playable stand-in frame before importing either builder.
     if (this.renders === 0) {
-      requestAnimationFrame(() => alive() && this.growScenes(gen, key, hexes, look, tries));
+      requestAnimationFrame(() => alive() && this.growScenes(gen, key, seed, hexes, look, tries));
       return;
     }
     performance.mark("props-start");
     // The build and swap live in their own chunk (appearance-controller.ts); a failed import or build retries here.
-    void loadLand(look).then(([m, c]) => { if (alive()) return c.growWith(m.create, this as unknown as AppearanceHost, { key, hexes, look, alive }); }).catch(() => {
+    void loadLand(look).then(([m, c]) => { if (alive()) return c.growWith(m.create, this as unknown as AppearanceHost, { key, seed, hexes, look, alive }); }).catch(() => {
       if (!alive()) return;
       this.landState.error = `${look === "classic" ? "Classic" : "Jelly"} could not load`;
       this.landState.loading = tries < 5;
       this.reportLand();
       if (tries < 5) this.appearanceRetry = setTimeout(() => {
-        if (alive()) this.growScenes(gen, key, hexes, look, tries + 1);
+        if (alive()) this.growScenes(gen, key, seed, hexes, look, tries + 1);
       }, JELLY_RETRY_MS);
       else boot.scenes = boot.shore = true;
     });
@@ -1861,6 +2068,35 @@ export class IsleRenderer {
     this.refitDue = true;
   }
 
+  // #2121: a veiled hex (a fog table, a hex this seat has not revealed) is a pale slab with a few low puffs round its rim, in the
+  // sky and light of the palette. Opaque, so nothing of the land shows through; the middle stays clear for the wayfarer.
+  private buildFog(veiled: HexCell[]) {
+    if (!veiled.length) return;
+    const fog = (this.fog = new THREE.InstancedMesh(SLAB_GEO, fogMaterial({ color: new THREE.Color(FOG.top).multiplyScalar(FOG.lit), roughness: 0.95, emissive: LIGHT.sky, emissiveIntensity: 0.6 }), veiled.length));
+    fog.castShadow = fog.receiveShadow = true;
+    fog.userData.fog = true;
+    // For the proofs: instance i is this hex.
+    fog.userData.ids = this.fogIds;
+    const puffs = (this.fogPuffs = new THREE.InstancedMesh(FOG_PUFF, fogMaterial({ color: new THREE.Color(FOG.puff).multiplyScalar(FOG.lit), emissive: LIGHT.sky, emissiveIntensity: 0.7, roughness: 1, transparent: true, opacity: 0.9 }), veiled.length * FOG_PUFFS));
+    puffs.receiveShadow = true;
+    puffs.userData.fog = true;
+    const at = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    veiled.forEach((h, i) => {
+      const { x, z } = worldOfHex(h);
+      this.fogIds.push(h.id);
+      fog.setMatrixAt(i, _slab.makeTranslation(x, TILE_Y, z));
+      fog.setColorAt(i, _slabColor.setScalar(1));
+      // The same puffs every time for the same hex.
+      const rng = mulberry32(hashStr(`fog|${h.id}`));
+      for (let k = 0; k < FOG_PUFFS; k++) {
+        const a = ((k + rng() * 0.6) / FOG_PUFFS) * Math.PI * 2, d = HEX_SIZE * (0.5 + rng() * 0.18), s = 0.2 + rng() * 0.1;
+        puffs.setMatrixAt(i * FOG_PUFFS + k, at.compose(_p.set(x + Math.cos(a) * d, topOf("waste") + 0.02, z + Math.sin(a) * d), q, sc.set(s * 1.5, s * 0.5, s * 1.5)));
+      }
+    });
+    this.land.add(fog, puffs);
+    this.dullFog(null);
+  }
+
   private buildLand(state: GameState) {
     const boardGen = ++this.boardGen;
     this.setIsle(state);
@@ -1869,6 +2105,8 @@ export class IsleRenderer {
     this.appearance = null;
     this.landState.displayed = null;
     this.slabs = null;
+    this.fog = this.fogPuffs = null;
+    this.fogIds = [];
     disposeGroup(this.land);
     disposeGroup(this.living);
     this.shore?.dispose();
@@ -1903,10 +2141,11 @@ export class IsleRenderer {
       pick.userData = { kind: "hex", id: h.id, land: true };
       this.land.add(pick);
       this.pickables.push(pick);
-      slabs.setMatrixAt(i, _slab.makeTranslation(x, TILE_Y, z));
+      // A veiled hex has no terrain to show: fog stands there, and no number disc.
+      slabs.setMatrixAt(i, h.veiled ? _slab.makeScale(0, 0, 0) : _slab.makeTranslation(x, TILE_Y, z));
       slabs.setColorAt(i, _slabColor.set(PAINT[h.terrain][0]));
       this.caps.set(h.id, { emissiveIntensity: 0 });
-      if (h.pip != null) {
+      if (h.pip != null && !h.veiled) {
         const tok = numberToken(h.pip);
         tok.userData.token = h.pip;
         tok.userData.hex = h.id;
@@ -1918,6 +2157,7 @@ export class IsleRenderer {
       }
     });
     this.land.add(slabs);
+    this.buildFog(state.hexes.filter((h) => h.veiled));
 
     // The scenes: loaded and built a kind per task after the first draw (#543 restore budget), so no one task holds the page;
     // then the island swaps in whole. A rebuild or a dispose before then drops them.
@@ -1994,7 +2234,7 @@ export class IsleRenderer {
     const calm = this.calm();
     this.placed = new Map();
     this.landings = [];
-    const land = (obj: THREE.Object3D, key: string, kind: PieceKind, seat: string) => {
+    const land = (obj: THREE.Object3D, key: string, kind: PieceKind, _seat: string) => {
       obj.userData = { piece: kind, key, restY: obj.position.y };
       this.placed.set(key, kind);
       const start = !fresh && !calm && before.get(key) !== kind ? now : this.landStart.get(key);
@@ -2062,7 +2302,8 @@ export class IsleRenderer {
   }
 
   // The jelly shore swaps in for the plain beach, piers and boats; its boats take their places on the swell.
-  private swapShore(shore: Shore) {
+  // appearance-controller calls this through AppearanceHost; the grow cast hides that read.
+  swapShore(shore: Shore) {
     for (const p of this.piers) p.visible = false;
     for (const b of this.boats) {
       this.living.remove(b);
@@ -2107,6 +2348,83 @@ export class IsleRenderer {
     }
     this.landings = this.landings.filter((l) => !calm && now - l.start < LAND_MS[LAND_SOUND[l.kind]]);
     for (const [key, start] of this.landStart) if (calm || now - start >= LAND_MAX) this.landStart.delete(key);
+  }
+
+  // #1923: the session the flights belong to: screen, mode, seat, watcher and reconnect. A change cancels them, and the state
+  // that comes with it is a silent baseline (a hotseat handover never hands the last seat's goods to the next).
+  setFlightSession(key: string) {
+    if (key === this.flightKey) return;
+    this.flightKey = key;
+    this.flightFresh = true;
+    this.cancelFlights();
+  }
+
+  // The roll moment's hold on the centre (Dice.tsx useMomentUp). Its release lets the waiting goods go at once.
+  setMomentUp(up: boolean) {
+    this.momentUp = up;
+    if (!up && this.flights?.waiting) this.wake();
+  }
+
+  private cancelFlights() {
+    if (this.flights?.active) this.wake();
+    this.flights?.cancel();
+  }
+
+  // Only a roll seen live, on a table in play, by a seat with a hand: watchers, the title island, a hidden page, reduced
+  // motion and the first state of a session draw nothing. The goods' start points are numbers, so a rebuild never strands them.
+  // The chunk loads with the first table in play, long before its first roll; a roll that beats it simply flies nothing.
+  private syncFlights(state: GameState, rolled: boolean) {
+    const fresh = this.flightFresh;
+    this.flightFresh = false;
+    if (this.titleMode || state.phase === "over") return this.cancelFlights();
+    if (!this.flights && !this.calm()) {
+      flightModule.load().then((m) => {
+        if (!this.stopped) this.flights ??= new m.PayoutFlights();
+      }, () => {});
+    }
+    const seat = this.payerSeat === true ? state.current : this.payerSeat;
+    if (rolled && !fresh && seat && !this.calm() && !document.hidden) this.flights?.plan(`${this.flightKey}|${state.rolls}`, state, seat, topOf("timber"), performance.now());
+  }
+
+  // #743: the banner and flag the canonical holders earn; none off the table (the title's demo island). The chunk loads the
+  // first time a game has a holder; until then nothing is drawn. A failed fetch leaves the board unmarked, and the next
+  // state asks again.
+  private syncAwards(state: GameState) {
+    const want = !this.titleMode && Boolean(state.longestRoad || state.largestArmy);
+    if (!this.awards) {
+      if (want) {
+        awardModule.load().then((m) => {
+          if (this.stopped || this.awards) return;
+          // Only the classes it uses: handing over the namespace would keep all of three in this chunk.
+          this.awards = new m.AwardMarkers({
+            BufferGeometry: THREE.BufferGeometry,
+            Float32BufferAttribute: THREE.Float32BufferAttribute,
+            Group: THREE.Group,
+            Mesh: THREE.Mesh,
+            Color: THREE.Color,
+            CylinderGeometry: THREE.CylinderGeometry,
+            MeshStandardMaterial: THREE.MeshStandardMaterial,
+            DoubleSide: THREE.DoubleSide,
+            Box3: THREE.Box3,
+            Vector3: THREE.Vector3,
+          });
+          this.scene.add(this.awards.group);
+          if (this.lastState) this.syncAwards(this.lastState);
+        }, () => {});
+      }
+      return;
+    }
+    if (this.awards.sync(want ? state : null, this.pieces.children, this.lastLand ?? "")) {
+      this.stepAwards();
+      this.wake();
+    }
+  }
+
+  private stepAwards() {
+    const c = this.renderer.domElement;
+    const view = { cam: this.cam(), w: c.clientWidth || 1, h: c.clientHeight || 1, hole: this.play() ? this.awardHole : null };
+    const busy = new Set(this.landings.map((l) => l.obj.userData.key as string));
+    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view)) this.wake();
   }
 
   private buildMarks(state: GameState, hi: Highlights, interactive: boolean) {
@@ -2274,7 +2592,7 @@ function edgeTop(tops: Map<string, number>, a: Vertex, b: Vertex) {
 
 // Everything buildLand draws: each hex's terrain and token, and the corners that hold a dock.
 function landKey(state: GameState) {
-  const hexes = state.hexes.map((h) => `${h.id}:${h.terrain}:${h.pip ?? ""}`).join(",");
+  const hexes = state.hexes.map((h) => `${h.id}:${h.veiled ? "fog" : h.terrain}:${h.pip ?? ""}`).join(",");
   const docks = state.vertices.filter((v) => v.harbor).map((v) => v.id).join(",");
   return `${hexes}|${docks}`;
 }

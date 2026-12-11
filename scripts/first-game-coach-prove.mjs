@@ -5,6 +5,10 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
+let stage = "start";
+const enter = (next) => { stage = next; console.log(`stage: ${next}`); };
+const watchdog = setTimeout(() => { console.error(`FAIL first-game-coach-prove exceeded 180 seconds at ${stage}`); process.exit(1); }, 180_000);
+
 const port = Number(process.env.VITE_PORT) || 8443;
 const key = "emberisle-first-game-coach";
 const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
@@ -22,6 +26,7 @@ try {
   await page.waitForFunction(() => window.__emberisle);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
   await page.getByTestId("seat-strip").waitFor();
+  enter("roll-off");
   const rollOffStrip = await page.evaluate(() => {
     const slot = document.querySelector("[data-coach-skip-slot]");
     const names = [...document.querySelectorAll('[data-testid="seat-strip"] [data-testid="seat-name"]')]
@@ -76,6 +81,7 @@ try {
     if (s.phase === "rollOff" && s.mine) await page.getByRole("button", { name: "Roll", exact: true }).click();
     await page.waitForTimeout(100);
   }
+  enter("tip 1 pips");
   await step(1, /Place both opening outposts.*compare its pips/i);
   assert.equal(await coach.getAttribute("data-setup-lesson"), "pips");
   // Live pip hint on a legal corner: hover lists exactly adjacent producing pips; illegal ids never appear.
@@ -138,6 +144,7 @@ try {
     await hint.waitFor();
   }
   for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 844, height: 390 }, { width: 390, height: 844 }]) {
+    enter(`header viewport ${viewport.width}x${viewport.height}`);
     await page.setViewportSize(viewport);
     await page.waitForTimeout(500);
     const headerControls = await page.evaluate(() => [...document.querySelectorAll('header [data-menu-trigger], header [aria-label="Table menu"], [data-coach-skip-slot] button')].map((el) => {
@@ -171,6 +178,7 @@ try {
   });
   await tapMark(firstCorner);
   await page.waitForFunction(() => window.__emberisle.getState().state.phase === "setupRoad");
+  enter("second outpost");
   await step(1, /second outpost.*Compare pips/i);
   assert.equal(await coach.getAttribute("data-steps"), "3", "setup lesson stays inside tip 1; no fourth coach step");
   // Finish the human's second outpost (and bots) until the first roll; tip 1 ends only after both outposts.
@@ -189,6 +197,7 @@ try {
     const g = window.__emberisle.getState();
     return g.state.vertices.filter((v) => v.building?.playerId === g.localId).length;
   }), 2, "both opening outposts are placed before the setup tip leaves");
+  enter("first roll");
   await step(2, /You gain goods when your numbers roll/);
   assert.equal(await page.getByTestId("setup-pip-hint").count(), 0, "pip hints end with opening placement");
   // Keep this first roll non-seven: the later contextual case must still be the first seven.
@@ -259,10 +268,11 @@ try {
   await clearBanner();
   assert.equal(await coach.count(), 0, "path and outpost finish within step three");
   // A first seven after both builds still teaches the wayfarer. Discards and off-mode never urge an illegal move.
+  enter("the seven");
   await page.evaluate(() => { const g = window.__emberisle; const s = structuredClone(g.getState().state); s.phase = "discard"; s.dice = [3, 4]; s.discardNeeded = { [s.current]: 1 }; g.setState({ state: s, banner: null }); });
   assert.equal(await coach.count(), 0, "no wayfarer instruction during discards");
   await page.evaluate(() => { const g = window.__emberisle; const s = structuredClone(g.getState().state); s.phase = "robber"; s.discardNeeded = {}; g.setState({ state: s }); });
-  await step(3, /Move the wayfarer to a new hex, then pick a victim if available/);
+  await step(3, /Move the wayfarer, then pick who to take from\./);
   const robberFixture = await page.evaluate(() => structuredClone(window.__emberisle.getState().state));
   await page.evaluate(() => { const g = window.__emberisle; const s = structuredClone(g.getState().state); s.wayfarerMode = "off"; g.setState({ state: s }); });
   assert.equal(await coach.count(), 0);
@@ -281,6 +291,7 @@ try {
   assert.equal(await coach.count(), 0);
   assert.equal(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key), "done", "all three steps and first seven complete permanently");
   // Finish through a legal winning upgrade, then start another practice game.
+  enter("finish");
   const win = await page.evaluate(async () => {
     const { COST } = await import("/src/lib/game/types.ts");
     const g = window.__emberisle; const s = structuredClone(g.getState().state); const p = s.players.find((p) => p.id === s.current);
@@ -290,9 +301,11 @@ try {
   });
   assert.equal(win.ok, true);
   await page.waitForFunction(() => window.__emberisle.getState().state.phase === "over");
+  enter("second game");
   await page.evaluate(() => { window.__emberisle.getState().goTitle(); window.__emberisle.getState().startAi(); });
   await clearBanner();
   assert.equal(await coach.count(), 0, "second practice game has no coach");
+  enter("reload");
   await page.reload();
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(() => window.__emberisle.getState().startAi());
@@ -300,6 +313,7 @@ try {
   await context.close();
 
   // Independent first profile: Skip stays permanent after state changes, a new game and reload.
+  enter("Skip");
   const skipContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const skipPage = await skipContext.newPage();
   await skipPage.goto(`http://127.0.0.1:${port}/`);
@@ -318,5 +332,5 @@ try {
   assert.deepEqual(errors, [], "browser errors");
   console.log("first-game-coach-prove: PASS — three steps, legal canvas taps, affordable path → outpost, contextual seven, completion/finish/second game/reload, permanent Skip");
 } catch (e) { console.error(e); code = 1; }
-finally { await browser.close(); await vite.close(); }
+finally { clearTimeout(watchdog); await browser.close(); await vite.close(); }
 process.exit(code);

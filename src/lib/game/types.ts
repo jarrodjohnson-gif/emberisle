@@ -48,6 +48,9 @@ export const POINTS = { outpost: 1, stronghold: 2, longestPath: 2, largestArmy: 
 export const LONGEST_PATH_MIN = 5;
 export const LARGEST_ARMY_MIN = 3;
 
+// #2120: fog of war (Option A, Neighbour veil) for an online table. Off is the default.
+export type FogMode = "off" | "on";
+
 export interface HexCell {
   id: string;
   q: number;
@@ -55,6 +58,8 @@ export interface HexCell {
   terrain: Terrain;
   pip: number | null;
   blocked: boolean;
+  // #2120: online at a fog table, a hex this seat has not revealed. The host sends no terrain or pip for it.
+  veiled?: true;
 }
 
 export interface Vertex {
@@ -120,6 +125,8 @@ export interface TradeOffer {
 
 export type WayfarerMode = "on" | "off";
 export type VictoryTarget = 7 | 10;
+// How the number tokens are laid (#1141, #1156): the official letter spiral (the default) or a random deal.
+export type NumberTokens = "official" | "random";
 export type WinTrigger = "outpost" | "stronghold" | "longestPath" | "largestArmy" | "pointFortune" | "turnStart" | "points";
 
 // The five and six seat island (#1604, src/lib/game/expanded.ts). Versioned so a later format can be told apart.
@@ -200,7 +207,7 @@ export type Action =
   | { type: "playRoad"; edgeIds: string[] }
   | { type: "playPlenty"; resources: Resource[] }
   | { type: "playMonopoly"; resource: Resource }
-  | { type: "bankTrade"; give: Resource; want: Resource }
+  | { type: "bankTrade"; give: Resource; want: Resource; count?: number }
   | { type: "offerTrade"; to: string; give: Partial<Record<Resource, number>>; want: Partial<Record<Resource, number>> }
   | { type: "respondTrade"; accept: boolean }
   | { type: "endTurn" };

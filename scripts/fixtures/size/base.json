@@ -3,7 +3,7 @@
   "LobbyWaitBox": 1800,
   "LobbyTicTacToe": 1390,
   "index": 122000,
-  "IslandCanvas": 199000,
+  "IslandCanvas": 132485,
   "jelly-board": 7600,
   "classic-board": 18090,
   "appearance-controller": 1370,
@@ -13,6 +13,8 @@
   "Reactions": 2310,
   "sheets": 6800,
   "moments": 4900,
+  "BotMoment": 3300,
+  "stage": 850,
   "VictoryTargetSelect": 690,
   "DockInspection": 1030,
   "HandRates": 640,
@@ -25,6 +27,7 @@
   "sound-extra": 203,
   "trade-sound": 468,
   "emotes": 371,
+  "log-turns": 600,
   "SeatNeeds": 1780,
   "TradeResource": 1430,
   "SeatPublicGains": 1770,
@@ -46,6 +49,7 @@
   "PlayAgain": 412,
   "BuildList": 1439,
   "dock-marks": 950,
+  "award-markers": 1964, "payout-flight": 3689,
   "GameLog": 1369,
   "expanded": 2952,
   "PlayerMenu": 2726,
@@ -53,5 +57,7 @@
   "message-square": 248,
   "tray-focus": 638,
   "OtherProfileCard": 1078,
-  "ambience": 461
+  "ambience": 461,
+  "ssao-attach": 5078,
+  "three.core": 69569
 }

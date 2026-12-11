@@ -6,11 +6,11 @@ import type { Seat } from "@/lib/net/table";
 
 // Only the host starts the next game; this says "count me in", and never starts, blocks or delays it.
 export function WantAgain() {
-  const wanted = useGame((s) => Boolean(s.seats.find((x) => x.id === s.seatId)?.again));
+  const wanted = useGame((s) => s.seats.some((x) => x.id == s.seatId && x.again));
   const wantAgain = useGame((s) => s.wantAgain);
   return (
-    <Button variant={wanted ? "secondary" : "default"} aria-pressed={wanted} className="min-w-fit flex-1 whitespace-nowrap" data-testid="win-want" onClick={() => wantAgain(!wanted)}>
-      {wanted ? <span aria-hidden="true">✓</span> : null}
+    <Button {...(wanted && { variant: "secondary" as const })} aria-pressed={wanted} className="min-w-fit flex-1 whitespace-nowrap" data-testid="win-want" onClick={() => wantAgain(!wanted)}>
+      {wanted && <span aria-hidden={true}>✓</span>}
       I'll play again
     </Button>
   );

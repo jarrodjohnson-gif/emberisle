@@ -19,8 +19,10 @@ import { cue } from "./cue.mjs";
 import { PROFILE_TYPES, profileGate, profileHandler, seatCredential, seatProfile, tableCard, watchRefusal } from "./profile-protocol.mjs";
 import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, redactText, UUID } from "./profiles.mjs";
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
+import { FOG, fogOn, revealedFor, revealedLoad, syncReveals, veil, wayfarerMoved } from "./fog.mjs";
 import { getOpenTables, maybeReleaseOpenSlot, registerOpenTable, unregisterOpenTable } from "./open-table.mjs";
 import { OUTCOME_V, isTime, openJournal, validOutcome, writeDurable } from "./result-journal.mjs";
+import { playbackOf, readPlayback } from "./outcome-playback.mjs";
 import { extensionBudget, turnExtensions } from "./turn-extension.mjs";
 import { closeTtt, resendTtt, tictactoe, TTT_CAP, TTT_RATE, TTT_TYPES } from "./tictactoe.mjs";
 
@@ -341,7 +343,7 @@ function visibleProfiles(room) {
 }
 
 function seatsMsg(room) {
-  return { type: "seats", code: room.code, seats: seatsOf(room), watching: room.watchers.size, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", ...expandedTag(room), ...(room.choose ? { choose: room.choose } : {}) };
+  return { type: "seats", code: room.code, seats: seatsOf(room), watching: room.watchers.size, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room), ...(room.choose ? { choose: room.choose } : {}) };
 }
 
 // A room's variant (#1611; six-players.md, "Lobby and network limits"): fixed when the table opens, before the first seat
@@ -350,6 +352,13 @@ function seatsMsg(room) {
 // all, on the wire or on disk, so they stay byte for byte as before.
 const expandedRoom = (room) => room.variant === "expanded";
 const expandedTag = (room) => (expandedRoom(room) ? { variant: "expanded" } : {});
+// #1156: how the table lays its number tokens, fixed when the table opens: the official spiral (the default) or Random.
+// Anything else reads as Random: a room saved before the setting had its board dealt at random, so it stays Random.
+const NUMBERS_FIXED = "The host chooses the number tokens in the lobby.";
+const NUMBER_TOKENS = ["official", "random"];
+const tokensOf = (room) => (room.numberTokens === "official" ? "official" : "random");
+// #2120: fog of war (Option A) is fixed when the table opens. Off tables carry no field, on the wire or on disk.
+const fogTag = (room) => (fogOn(room) ? { fog: "on" } : {});
 const paletteOf = (room) => (expandedRoom(room) ? EXPANDED_COLORS : PLAYER_COLORS);
 const seatRange = (room) => (expandedRoom(room) ? [5, 6] : [3, 4]);
 // Clients that can show the expanded island say so in every hello (`caps`). Raising PROTO would not do: older protocol
@@ -357,8 +366,10 @@ const seatRange = (room) => (expandedRoom(room) ? [5, 6] : [3, 4]);
 // room reaches it, and a held seat stays held.
 const UPDATE = "Update Emberisle to join this table.";
 const canExpand = (msg) => Array.isArray(msg.caps) && msg.caps.includes("expanded");
+// A page without `fog` cannot draw a veiled hex (#2120): it is refused at a fog table the same way.
+const canFog = (msg) => Array.isArray(msg.caps) && msg.caps.includes("fog");
 function refusesClient(ws, room, msg) {
-  if (!expandedRoom(room) || canExpand(msg)) return false;
+  if ((!expandedRoom(room) || canExpand(msg)) && (!fogOn(room) || canFog(msg))) return false;
   send(ws, { type: "error", update: true, message: UPDATE });
   return true;
 }
@@ -401,7 +412,11 @@ function snapshot(room, over = {}) {
     game: room.game,
     victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10,
     wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on",
+    // A room from before the setting has none and stays as it was saved: no field reads as Random.
+    ...(room.numberTokens ? { numberTokens: tokensOf(room) } : {}),
     ...expandedTag(room),
+    // #2124: the table's one shared set of revealed hexes, saved with the room. The full map is in `game`, which never leaves the host whole.
+    ...(fogOn(room) ? { fog: "on", revealedHexIds: room.revealedHexIds ?? [] } : {}),
     seats: room.seats.map(({ id, name, color, ready, pid, secret, bot, turnDeadline, turnStartedAt, needs, extension, profileId }) => ({ id, name, color, ready, pid, secret, ...(bot ? { bot: true } : {}), ...(needs ? { needs } : {}), turnDeadline: turnDeadline ?? null, turnStartedAt: turnStartedAt ?? null, extension, ...(profileId ? { profileId } : {}) })),
     // Optional versioned metadata (#764): no ROOM_SHAPE bump, so a legacy room loads with no roster and is not tracked.
     roster: room.roster ?? null,
@@ -766,6 +781,10 @@ async function load() {
         botDeclined: saved.botDeclined ?? {},
         visibility: saved.visibility === "open" ? "open" : "private",
         wayfarerMode: saved.wayfarerMode === "off" ? "off" : "on",
+        numberTokens: NUMBER_TOKENS.includes(saved.numberTokens) ? saved.numberTokens : undefined,
+        // A room saved before fog of war has no field and plays Off.
+        fog: saved.fog === "on" ? "on" : undefined,
+        revealedHexIds: saved.fog === "on" ? revealedLoad(saved.revealedHexIds) : undefined,
         variant: saved.variant ?? (g?.variant ? "expanded" : "classic"),
         // Legacy hosted snapshots had no practice-bot seats, so a bot linked to a held seat means takeover.
         recoveryPids: [...new Set([...(Array.isArray(saved.recoveryPids) ? saved.recoveryPids : []), ...legacyRecovery])].slice(-recoveryCap(saved.game)),
@@ -868,9 +887,10 @@ export function legalFor(game, you) {
 }
 
 // Hidden fortunes and the deck order stay on the host until the game ends.
-export function viewFor(game, you) {
+// `seen` is the table's revealed hexes at a fog table (#2124), or none at an Off table; the rest are veiled until the win.
+export function viewFor(game, you, seen = null) {
   if (game.phase === "over") return { ...game, deckLeft: game.deck.length, players: game.players.map(revealLoss) };
-  return closedView(game, you);
+  return veil(closedView(game, you), seen);
 }
 
 // Goods lost to successful steals (#550) stay on the host until the win: no view carries them, not even the seat's own.
@@ -885,8 +905,9 @@ function revealLoss(p) {
 }
 
 // A watcher gets the opponent view, and at the win the same reveal as the seats minus the seed and rng (#347).
-function watchView(game) {
-  if (game.phase !== "over") return closedView(game, null);
+// At a fog table a watcher sees the same shared reveals as every seat until the win (#2124).
+function watchView(game, seen = null) {
+  if (game.phase !== "over") return veil(closedView(game, null), seen);
   const { seed, rng, ...open } = game;
   return { ...open, deckLeft: game.deck.length, players: game.players.map(revealLoss) };
 }
@@ -949,6 +970,7 @@ function runBots(room) {
     } else {
       const seatName = room.seats.find((s) => s.pid === waiting.id)?.name ?? waiting.name.replace(/ \(bot\)$/i, "");
       room.game = logBotAction(g, next.state, action, waiting.id, seatName);
+      wayfarerMoved(room, g);
     }
     if (advanceRoomNeeds(room, g, room.game, action?.type === "bankTrade")) publish(room);
   }
@@ -1078,11 +1100,13 @@ function pushState(room) {
   }
   armTurns(room);
   extensions(room).sync();
+  syncReveals(room);
   // The soonest armed window, and whose it is, so every HUD can count it down (#345). `serverNow` lets a client
   // whose clock is off still land on the host's moment.
   const soonest = room.seats.reduce((d, s) => (s.turnDeadline && (!d || s.turnDeadline < d.turnDeadline) ? s : d), null);
   const turnDeadline = soonest?.turnDeadline ?? null;
   const result = resultOf(room);
+  const outcome = playbackOf(room);
   save(room);
   // The one terminal gate (#889): every route to the win (a move, a timer, a bot, takeover, rejoin) publishes through here,
   // and a finished tracked game goes out only once its final room and its pending outcome are both durable.
@@ -1095,7 +1119,7 @@ function pushState(room) {
     send(seat.ws, {
       type: "state",
       you: seat.pid,
-      game: viewFor(room.game, seat.pid),
+      game: viewFor(room.game, seat.pid, revealedFor(room)),
       legal: legalFor(room.game, seat.pid),
       actionStamp: actionStamp(room, seat.ws),
       turnExtension: extensions(room).state(),
@@ -1103,10 +1127,11 @@ function pushState(room) {
       turnPlayer: soonest?.pid ?? null,
       serverNow: Date.now(),
       result,
+      outcome,
     });
   }
   if (!room.watchers.size) return;
-  const raw = JSON.stringify({ type: "state", you: null, game: watchView(room.game), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result });
+  const raw = JSON.stringify({ type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result, outcome });
   for (const ws of room.watchers) if (ws.readyState === ws.OPEN) ws.send(raw);
 }
 
@@ -1117,6 +1142,9 @@ function pushState(room) {
 async function settle(room) {
   const id = room.roster.gameId;
   if (room.settling === id) return;
+  // The playback projection (#1045) is read once, here, at the first settle of this game; a later profile edit or a retry
+  // below does not change it.
+  if (room.playback?.gameId !== id) room.playback = readPlayback(room.roster, room.game.winner, profiles);
   if (room.outcome?.gameId !== id) {
     // A validation error never goes away by retrying: leave this game untracked and publish it, as for a legacy room.
     try {
@@ -1234,7 +1262,7 @@ function freshAction(ws, room, msg) {
     // Resync this seat only. Refusing an intent must not rearm any clock, run bots, or write a room.
     const soonest = room.seats.reduce((d, s) => (s.turnDeadline && (!d || s.turnDeadline < d.turnDeadline) ? s : d), null);
     send(ws, {
-      type: "state", you: ws.seat.pid, game: viewFor(room.game, ws.seat.pid),
+      type: "state", you: ws.seat.pid, game: viewFor(room.game, ws.seat.pid, revealedFor(room)),
       legal: legalFor(room.game, ws.seat.pid), actionStamp: stamp,
       turnExtension: extensions(room).state(), turnDeadline: soonest?.turnDeadline ?? null, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(),
     });
@@ -1482,6 +1510,9 @@ function hostingAlready(profileId, tags) {
 
 function openTable(ws, msg) {
   if (msg.wayfarerMode !== undefined && !["on", "off"].includes(msg.wayfarerMode)) return send(ws, { type: "error", message: "Choose Wayfarer On or Off." });
+  if (msg.numberTokens !== undefined && !NUMBER_TOKENS.includes(msg.numberTokens)) return send(ws, { type: "error", message: "Choose Official spiral or Random number tokens." });
+  if (msg.fog !== undefined && !FOG.includes(msg.fog)) return send(ws, { type: "error", message: "Choose Fog of war On or Off." });
+  if (msg.fog === "on" && !canFog(msg)) return send(ws, { type: "error", update: true, message: UPDATE });
   if (msg.variant !== undefined && msg.variant !== "classic" && msg.variant !== "expanded") return send(ws, { type: "error", message: "Choose 4, 5 or 6 seats." });
   if (msg.variant === "expanded" && !canExpand(msg)) return send(ws, { type: "error", update: true, message: UPDATE });
   if (rooms.size >= ROOM_MAX) return send(ws, { type: "error", message: "The host is full." });
@@ -1497,7 +1528,7 @@ function openTable(ws, msg) {
     return send(ws, { type: "error", message: "Too many new tables right now. Try again in a minute." });
   }
   const visibility = msg.visibility === "open" ? "open" : "private";
-  const room = { victoryTarget: 10, wayfarerMode: msg.wayfarerMode ?? "on", variant: msg.variant ?? "classic", visibility, code: code(), seats: [], game: null, host: null, next: 0, offer: null, offerTimer: null, botDeclined: {}, chat: [], chatSeq: 0, watchers: new Set() };
+  const room = { victoryTarget: 10, wayfarerMode: msg.wayfarerMode ?? "on", numberTokens: msg.numberTokens ?? "official", variant: msg.variant ?? "classic", ...(msg.fog === "on" ? { fog: "on", revealedHexIds: [] } : {}), visibility, code: code(), seats: [], game: null, host: null, next: 0, offer: null, offerTimer: null, botDeclined: {}, chat: [], chatSeq: 0, watchers: new Set() };
   rooms.set(room.code, room);
   const seat = {
     id: `s${room.next++}`,
@@ -1518,7 +1549,7 @@ function openTable(ws, msg) {
   if (visibility === "open") registerOpenTable(room);
   ws.room = room;
   ws.seat = seat;
-  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: true, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", ...expandedTag(room) });
+  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: true, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
   say(room, `${seat.name} sat down.`);
   publish(room);
 }
@@ -1550,7 +1581,7 @@ function sitDown(ws, msg) {
   room.seats.push(seat);
   ws.room = room;
   ws.seat = seat;
-  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: false, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", ...expandedTag(room) });
+  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: false, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
   say(room, `${seat.name} sat down.`);
   publish(room);
 }
@@ -1566,12 +1597,12 @@ function watch(ws, msg) {
   if (room.watchers.size >= SPECTATOR_MAX) return send(ws, { type: "error", message: "Table is full to watch." });
   room.watchers.add(ws);
   ws.watch = room;
-  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, spectator: true, chat: room.chat, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", ...expandedTag(room) });
+  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, spectator: true, chat: room.chat, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
   watchersChanged(room, "Someone is watching.");
   // A finished game still being saved reaches this watcher with everyone else, through the terminal gate (#889).
   if (unsettled(room)) return;
   const soonest = room.seats.reduce((d, s) => (s.turnDeadline && (!d || s.turnDeadline < d.turnDeadline) ? s : d), null);
-  send(ws, { type: "state", you: null, game: watchView(room.game), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline: deadlineOf(room), turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result: resultOf(room) });
+  send(ws, { type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline: deadlineOf(room), turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result: resultOf(room), outcome: playbackOf(room) });
 }
 
 // The durable start write (#889, profiles.md "Exactly-once recording"): the new game, its UUID, start time and frozen
@@ -1586,7 +1617,7 @@ async function durableStart(ws, room, order, game, unchanged, variant = room.var
   const before = room.game;
   room.busy = true;
   try {
-    await commitRoom(room, "start", { game, roster, outcome: null, assisted: [], botDeclined: {}, recoveryPids: [], seats, variant });
+    await commitRoom(room, "start", { game, roster, outcome: null, assisted: [], botDeclined: {}, recoveryPids: [], seats, variant, ...(fogOn(room) ? { revealedHexIds: [] } : {}) });
   } catch (err) {
     console.error("start save failed:", err.message);
     save(room);
@@ -1606,10 +1637,12 @@ async function durableStart(ws, room, order, game, unchanged, variant = room.var
   room.game = game;
   room.roster = roster;
   room.outcome = null;
+  room.playback = null;
   room.settled = null;
   room.assisted = [];
   room.botDeclined = {};
   room.recoveryPids = [];
+  if (fogOn(room)) room.revealedHexIds = [];
   return true;
 }
 
@@ -1621,7 +1654,7 @@ async function startGame(ws, room) {
   if (n < least || n > most) return send(ws, { type: "error", message: `Need ${least} or ${most} at the table.` });
   if (room.seats.some((s) => !s.ready)) return send(ws, { type: "error", message: "Not everyone is ready." });
   // Exactly the seats at the table: five people are never filled to six. Seat numbers follow the lobby rows.
-  const game = (expandedRoom(room) ? createExpandedGame : createGame)({ humans: room.seats.map((s) => ({ name: s.name })), bots: 0, victoryTarget: room.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? "on" });
+  const game = (expandedRoom(room) ? createExpandedGame : createGame)({ humans: room.seats.map((s) => ({ name: s.name })), bots: 0, victoryTarget: room.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? "on", numberTokens: tokensOf(room) });
   const order = [...room.seats];
   order.forEach((s, i) => {
     s.needs = undefined;
@@ -1741,7 +1774,7 @@ async function replay(ws, room, live, isLive, variant) {
     for (const s of live) if (!colors.has(s)) colors.set(s, PLAYER_COLORS.find((c) => ![...colors.values()].includes(c)));
   }
   const order = [...(winner ? [winner, ...live.filter((s) => s !== winner)] : live), ...bots];
-  const game = (variant === "expanded" ? createExpandedGame : createGame)({ humans: order.map((s) => ({ name: s.name })), bots: 0, winnerFirst: Boolean(winner), victoryTarget: room.victoryTarget ?? old.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? old.wayfarerMode ?? "on" });
+  const game = (variant === "expanded" ? createExpandedGame : createGame)({ humans: order.map((s) => ({ name: s.name })), bots: 0, winnerFirst: Boolean(winner), victoryTarget: room.victoryTarget ?? old.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? old.wayfarerMode ?? "on", numberTokens: tokensOf(room) });
   order.forEach((s, i) => {
     s.needs = undefined;
     game.players[i].color = colors.get(s) ?? s.color;
@@ -1809,7 +1842,8 @@ function toAction(game, msg) {
     case "discard":
       return { type: "discard", resources: msg.cards ?? msg.resources ?? {} };
     case "tradeBank":
-      return { type: "bankTrade", give: msg.give, want: msg.take ?? msg.want };
+      if (msg.count !== undefined && !(Number.isInteger(msg.count) && msg.count > 0)) return null;
+      return { type: "bankTrade", give: msg.give, want: msg.take ?? msg.want, count: msg.count };
     case "pass":
       return { type: "endTurn" };
     default:
@@ -2121,6 +2155,7 @@ function play(ws, room, msg, automated = false) {
   room.game = automated
     ? logBotAction(before, next.state, action, ws.seat.pid, room.seats.find((s) => s.pid === ws.seat.pid)?.name ?? ws.seat.name)
     : next.state;
+  wayfarerMoved(room, before);
   if (advanceRoomNeeds(room, before, room.game, action.type === "bankTrade")) publish(room);
   disarmTurn(ws.seat);
   hear(msg.type === "place" ? `${msg.kind}_place` : SOUND[msg.type]);
@@ -2252,6 +2287,7 @@ function handle(ws, raw) {
     // hello with no code opens a table; hello with a code sits down (build bible 2.3, 10).
     if (msg.type === "create" || (msg.type === "hello" && !msg.code)) return openTable(ws, msg);
     if (msg.wayfarerMode !== undefined) return send(ws, { type: "error", message: "Wayfarer mode is fixed when the table is created." });
+    if (msg.numberTokens !== undefined) return send(ws, { type: "error", message: NUMBERS_FIXED });
     if (msg.type === "hello" && typeof msg.secret === "string") return rejoin(ws, msg);
     if (msg.type === "join" || msg.type === "hello") return sitDown(ws, msg);
     return send(ws, { type: "error", message: "not ready" });
@@ -2259,6 +2295,7 @@ function handle(ws, raw) {
   const room = ws.room;
   if (msg.type === "leave") return leaveOnPurpose(ws, room);
   if (msg.wayfarerMode !== undefined || msg.type === "setWayfarerMode") return send(ws, { type: "error", message: "Wayfarer mode is fixed when the table is created." });
+  if (msg.numberTokens !== undefined) return send(ws, { type: "error", message: NUMBERS_FIXED });
   if (msg.type === "chat" || msg.type === "react" || msg.type === "sound") return talk(ws, room, msg);
   if (TTT_TYPES.has(msg.type)) {
     const now = Date.now();
@@ -2282,6 +2319,14 @@ function handle(ws, raw) {
     if (room.game && room.game.phase !== "over") return send(ws, { type: "error", message: "The target is fixed for this game." });
     if (msg.value !== 7 && msg.value !== 10) return send(ws, { type: "error", message: "Choose 7 or 10 points." });
     room.victoryTarget = msg.value;
+    return publish(room);
+  }
+  // #1156, owner answer B: the host may change the number tokens in the lobby, and between games, like the target.
+  if (msg.type === "setNumberTokens") {
+    if (ws.seat.id !== room.host) return send(ws, { type: "error", message: "Only the host can choose the number tokens." });
+    if (room.game && room.game.phase !== "over") return send(ws, { type: "error", message: "Number tokens are fixed for this game." });
+    if (!NUMBER_TOKENS.includes(msg.value)) return send(ws, { type: "error", message: "Choose Official spiral or Random number tokens." });
+    room.numberTokens = msg.value;
     return publish(room);
   }
   if (msg.type === "ready") {
@@ -2350,7 +2395,7 @@ function rejoin(ws, msg) {
   if (room.visibility === "open" && room.game?.phase !== "over") registerOpenTable(room);
   ws.room = room;
   ws.seat = seat;
-  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: seat.id === room.host, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", ...expandedTag(room) });
+  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: seat.id === room.host, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
   say(room, `${seat.name} is back.`);
   publish(room);
   resendTtt(seat, send);
