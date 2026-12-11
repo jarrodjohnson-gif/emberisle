@@ -323,7 +323,15 @@ try {
       // Practice, a person's theft from Tide.
       await load(fixture());
       await settled();
-      const geos0 = await g(() => window.__isle.renderer.info.memory.geometries);
+      // The rat effect's own objects, geometries and materials, by id, and whether its card's were ever freed. The renderer's
+      // total geometry count would measure the land still loading on a slow GPU (CI read 5 there before the first draw).
+      const ratOwn = () => g(() => {
+        const i = window.__isle, ids = [];
+        i.rat.group.traverse((o) => ids.push(`${o.type}:${o.uuid}:${o.geometry?.uuid ?? ""}:${o.material?.uuid ?? ""}`));
+        return ids.join(",");
+      });
+      const own0 = await ratOwn();
+      await g(() => { const c = window.__isle.rat.card; window.__cardFreed = 0; c.geometry.addEventListener("dispose", () => window.__cardFreed++); c.material.addEventListener("dispose", () => window.__cardFreed++); });
       const look = () => g(() => {
         const i = window.__isle, cam = i.cam();
         cam.updateMatrixWorld();
@@ -523,8 +531,9 @@ try {
       await midRun("reduced motion turned on mid-run", () => page.emulateMedia({ reducedMotion: "reduce" }));
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await settled();
-      const geos1 = await g(() => window.__isle.renderer.info.memory.geometries);
-      check(`${tag}: after every run the renderer holds no more geometry than before them`, geos1 <= geos0 + 2, { before: geos0, after: geos1 });
+      const own1 = await ratOwn();
+      const freedCard = await g(() => window.__cardFreed);
+      check(`${tag}: after every run the rat holds exactly the objects, geometry and materials it had before them`, own1 === own0 && own0.split(",").length === 4 && freedCard === 0, { objects: own0.split(",").length, same: own1 === own0, cardFreed: freedCard });
 
       // Online seats and watchers: today's snapshots carry no robbery, so no rat, even with a local intent.
       for (const spectator of [false, true]) {
