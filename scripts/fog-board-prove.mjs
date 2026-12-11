@@ -115,7 +115,7 @@ try {
     stdio: ["ignore", "pipe", "pipe"],
   });
   hostPort = await waitForHostPort(host);
-  vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: port !== 0 }, logLevel: "error" });
+  vite = await createServer({ ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}), server: { host: "127.0.0.1", port, strictPort: port !== 0 }, logLevel: "error" });
   await vite.listen();
   port = vite.httpServer.address().port;
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
@@ -221,6 +221,46 @@ try {
     check("the veiled hexes are the only ones named Unknown land, and none is named Wastes", unknown.length === state - 0 || unknown.length <= state, `${unknown.length} unknown, ${hexItems.filter((n) => n.startsWith("Wastes")).length} wastes`);
     // Supersedes the always-true check above (#2127): it compared the count against `state` itself, so it could not fail.
     check("exactly the veiled hexes are named Unknown land, and only revealed wastes are named Wastes (#2127)", hexItems.length === truth.listed && unknown.length === truth.veiled && hexItems.filter((n) => n.startsWith("Wastes")).length === truth.wastes, `${unknown.length} unknown of ${truth.veiled} veiled, ${hexItems.filter((n) => n.startsWith("Wastes")).length} wastes of ${truth.wastes} revealed, ${hexItems.length} of ${truth.listed} listed`);
+    // #2138: swapping two names keeps the counts above. Each button must be that hex's name
+    // (veiled, else Wastes, else pip and terrain, then a compass word and a number when two still match).
+    const named = await page.evaluate(async () => {
+      const { TERRAIN_LABEL } = await import("/src/lib/game/types.ts");
+      const { hexToWorld } = await import("/src/lib/game/hex.ts");
+      const COMPASS = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
+      const compass = (dx, dz) => COMPASS[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8];
+      const state = window.__emberisle.getState().state;
+      const base = (h) => (h.veiled ? "Unknown land" : h.terrain === "waste" ? "Wastes" : `${h.pip} ${TERRAIN_LABEL[h.terrain]}`);
+      const point = (h) => {
+        const { x, z } = hexToWorld(h.q, h.r);
+        return x === 0 && z === 0 ? "center" : compass(x, z);
+      };
+      const tally = (words) => words.reduce((m, n) => m.set(n, (m.get(n) ?? 0) + 1), new Map());
+      const bases = state.hexes.map(base);
+      const once = tally(bases);
+      const pointed = state.hexes.map((h, i) => (once.get(bases[i]) > 1 ? `${bases[i]}, ${point(h)}` : bases[i]));
+      const twice = tally(pointed);
+      const seen = new Map();
+      const full = state.hexes.map((_, i) => {
+        const n = pointed[i];
+        if (twice.get(n) < 2) return n;
+        seen.set(n, (seen.get(n) ?? 0) + 1);
+        return `${n} ${seen.get(n)}`;
+      });
+      const byId = new Map(state.hexes.map((h, i) => [h.id, { veiled: !!h.veiled, name: full[i] }]));
+      const ids = state.hexes.filter((h) => h.id !== state.robberHex).map((h) => h.id);
+      const buttons = [...document.querySelectorAll('[data-testid="place-list"] button')].map((b) => b.textContent?.trim() ?? "");
+      let mismatch = "";
+      const n = Math.max(ids.length, buttons.length);
+      for (let i = 0; i < n && !mismatch; i++) {
+        const id = ids[i], got = buttons[i], expect = id ? byId.get(id).name : "";
+        if (got !== expect) mismatch = `${id ?? "extra"} expected ${JSON.stringify(expect)} got ${JSON.stringify(got ?? "")}`;
+      }
+      const words = ["grain", "timber", "clay", "wool", "ore", "Wastes"];
+      const leak = ids.find((id, i) => byId.get(id).veiled && words.some((w) => (buttons[i] ?? "").includes(w)));
+      return { mismatch, leak: leak ? `${leak} reads ${JSON.stringify(buttons[ids.indexOf(leak)] ?? "")}` : "", hexes: ids.length, veiled: ids.filter((id) => byId.get(id).veiled).length };
+    });
+    check("each hex except the wayfarer's button is that hex's own name (#2138)", named.mismatch === "", named.mismatch || `${named.hexes} hexes`);
+    check("no veiled hex's button contains a terrain word (#2138)", named.leak === "", named.leak || `${named.veiled} veiled`);
     await context.close();
   }
 
