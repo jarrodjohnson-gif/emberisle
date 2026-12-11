@@ -90,7 +90,8 @@ const CEILINGS = [
   // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
   // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
   // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
-  { name: "BotMoment", gzipBytes: 3600 },
+  // #725 leaf 2 (PR #2179), 2026-12-11: 3,600 B to 4,350 B, the client bot event feed (measured 3,947 B). Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "BotMoment", gzipBytes: 4350 },
   { name: "stage", gzipBytes: 950 },
   { name: "VictoryTargetSelect", gzipBytes: 1000 },
   // #538: coast inspection UI loads separately; measured 1030 B.
@@ -198,6 +199,7 @@ const ALLOWANCE = {
   // with more room, caps its height at a part-cut row so it shows it scrolls, and gets a shadow edge (+274 B over main 4012d35;
   // trimming the sizing maths saved 0 B). Size is Claude's call (Jarrod, project chat 2026-11-30: "you have full control over game size").
   online: 274,
+  BotMoment: 750, // #725 leaf 2 (PR #2179), for this change only: the client bot event feed, +717 B over main. Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
   IslandCanvas: 600, // #2121, fog of war board paint (owner-approved feature): +580 B over main 3b915f5. Claude's call (Jarrod, 2026-11-30 15:17 UTC: "you have full control over game size").
 };
 const ALLOWANCE_RATE = 0.0033;
