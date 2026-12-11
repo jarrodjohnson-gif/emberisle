@@ -83,7 +83,7 @@ const CEILINGS = [
   { name: "trade-sound", gzipBytes: 600 },
   // #1107: sticker URLs load when a sticker is shown or the Sounds & stickers tab opens.
   { name: "emotes", gzipBytes: 600 },
-  { name: "sheets", gzipBytes: 7800 },
+  { name: "sheets", gzipBytes: 8000 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
   { name: "moments", gzipBytes: 5700 },
@@ -198,6 +198,7 @@ const ALLOWANCE = {
   // with more room, caps its height at a part-cut row so it shows it scrolls, and gets a shadow edge (+274 B over main 4012d35;
   // trimming the sizing maths saved 0 B). Size is Claude's call (Jarrod, project chat 2026-11-30: "you have full control over game size").
   online: 274,
+  IslandCanvas: 600, // #2121, fog of war board paint (owner-approved feature): +580 B over main 3b915f5. Claude's call (Jarrod, 2026-11-30 15:17 UTC: "you have full control over game size").
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;

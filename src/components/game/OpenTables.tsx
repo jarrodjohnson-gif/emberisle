@@ -11,17 +11,13 @@ import { Button } from "@/components/ui/button";
 const Globe = createLucideIcon("g", [["circle", { cx: "12", cy: "12", r: "10", key: "a" }], ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", key: "b" }], ["path", { d: "M2 12h20", key: "c" }]]);
 const Lock = createLucideIcon("l", [["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2", key: "a" }], ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "b" }]]);
 
-// Only the rules host marks its served HTML. Static root builds also support offline play.
-function hostExpected(): boolean {
-  return new URLSearchParams(location.search).has("host") || !!document.querySelector('meta[name="emberisle-host"]');
-}
-
 export function OpenTables() {
   const g = useGame.getState();
   const [openTables, setOpenTables] = useState<OpenTableEntry[]>([]);
 
   useEffect(() => {
-    if (!hostExpected()) return;
+    // Only the rules host marks its served HTML. Static root builds also support offline play.
+    if (!(new URLSearchParams(location.search).has("host") || document.querySelector('meta[name="emberisle-host"]'))) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let client: ReturnType<typeof connectTable>;
@@ -73,9 +69,9 @@ export function OpenTables() {
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium leading-tight">{t.name}</p>
-                <p className="text-xs leading-tight text-muted">{`${t.seated}/${t.total}${t.status === "playing" ? " · in game" : t.status === "over" ? " · game over" : t.seated >= t.total ? " full" : " seated"}`}</p>
+                <p className="text-xs leading-tight text-muted">{`${t.seated}/${t.total}${t.status == "playing" ? " · in game" : t.status == "over" ? " · game over" : t.seated >= t.total ? " full" : " seated"}`}</p>
               </div>
-              {t.status === "lobby" ? (
+              {t.status == "lobby" ? (
                 t.seated >= t.total ? (
                   <span data-testid="open-table-full" className="shrink-0 px-2 text-xs text-muted">
                     Full

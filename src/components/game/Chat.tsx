@@ -336,6 +336,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const mode = useGame((s) => s.mode);
   const { muted, toggle } = useMutedSeats(code);
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const [fit, setFit] = useState<{ above: boolean; maxHeight: number } | null>(null);
   const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
@@ -364,10 +365,42 @@ function MuteMenu({ above = false }: { above?: boolean }) {
     return () => window.removeEventListener("resize", place);
   }, [open, targets.length, above]);
 
+
+  // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
+  useEffect(() => {
+    if (!open) return;
+    const back = () => toggleRef.current?.focus();
+    // The press moves focus after pointerdown (on touch, at its click), so focus goes back once that press clicks,
+    // and only if it left focus nowhere. A press that starts a pan has no click, and the next press drops the wait.
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (root.current?.contains(t)) return;
+      setOpen(false);
+      let live = true;
+      window.addEventListener("pointerdown", () => (live = false), { capture: true, once: true });
+      window.addEventListener("click", () => live && document.activeElement === document.body && back(), { capture: true, once: true });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-chat-panel]")) return;
+      e.stopPropagation();
+      setOpen(false);
+      back();
+    };
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+
   if (!targets.length) return null;
 
   return (
-    <div className="relative">
+    <div className="relative" ref={root}>
       <button
         ref={toggleRef}
         type="button"

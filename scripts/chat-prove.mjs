@@ -811,6 +811,36 @@ try {
   check(true, "mute: blocked-storage preference can be cleared in the current tab");
   await a.page.getByRole("button", { name: "Close chat" }).click();
 
+  // #520: a press outside the Mute list closes it and returns focus to the toggle. Escape does the same when the
+  // key is outside the chat panel, and leaves an armed build armed. The next Escape is inside the dock, so it
+  // closes the dock; the one after that disarms.
+  await a.page.getByRole("button", { name: "Open chat" }).click();
+  await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
+  await a.page.getByTestId("chat-mute-panel").waitFor();
+  // A real mouse press on the board, which moves focus after pointerdown; a lone pointerdown event would not.
+  const board = await a.page.evaluate(() => {
+    for (let y = 10; y < innerHeight; y += 10) for (let x = 10; x < innerWidth; x += 10) if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return { x, y };
+  });
+  await a.page.mouse.click(board.x, board.y);
+  await a.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  check((await a.page.getByTestId("chat-mute-panel").count()) === 0, "mute panel: a real mouse press on the board closes it");
+  check(await a.page.getByTestId("chat-mute-toggle").evaluate((el) => document.activeElement === el), "mute panel: a real mouse press on the board returns focus to the toggle");
+  await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
+  await a.page.getByTestId("chat-mute-panel").waitFor();
+  await a.page.evaluate(() => {
+    window.__emberisle.getState().setBuildMode("path");
+    document.activeElement?.blur();
+  });
+  await a.page.keyboard.press("Escape");
+  await a.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
+  check(await store(a, () => window.__emberisle.getState().buildMode === "path" && window.__emberisle.getState().chatOpen), "mute panel: Escape outside the chat closes the list and leaves the armed build");
+  check(await a.page.getByTestId("chat-mute-toggle").evaluate((el) => document.activeElement === el), "mute panel: Escape outside the chat returns focus to the toggle");
+  await a.page.keyboard.press("Escape");
+  await a.page.getByRole("button", { name: /^Open chat/ }).waitFor();
+  check(await store(a, () => window.__emberisle.getState().buildMode === "path" && !window.__emberisle.getState().chatOpen), "mute panel: the next Escape closes chat and leaves the build armed");
+  await a.page.keyboard.press("Escape");
+  check(await store(a, () => window.__emberisle.getState().buildMode === "none"), "mute panel: the following Escape disarms the build");
+
   // #232: roll off for first place; whichever seat is up rolls, until setup starts.
   await until(async () => {
     for (const t of [...tabs, phone]) {
@@ -1259,13 +1289,14 @@ try {
   await b.page.reload();
   await b.page.waitForFunction(({ seat, texts }) => {
     const s = window.__emberisle.getState();
-    return s.seatId === seat && s.state?.phase === "roll" && texts.every((text) => s.chat.some((line) => line.text === text));
+    return s.seatId === seat && s.state?.phase === "roll" && texts.every((text) => s.chat.filter((line) => line.text === text).length === 1);
   }, { seat: bSeat, texts: historyLines });
   if (!(await store(b, () => window.__emberisle.getState().chatOpen))) {
     await b.page.getByRole("button", { name: /^Open chat/ }).click();
   }
   for (const line of historyLines) await b.page.getByTestId("chat-log").locator("li", { hasText: line }).waitFor();
   check(true, "chat history: Tide reloads mid-game in the same seat and sees earlier chat lines");
+  check(await b.page.evaluate((texts) => texts.every((text) => window.__emberisle.getState().chat.filter((line) => line.text === text).length === 1), historyLines), "chat history: each restored line appears exactly once");
 
   // #477, #899: Open chat, the one chat button, sits in the top row beside the Table menu, a place that depends on neither the turn nor the
   // HUD stack. At each phone size, with the notch insets emulated over CDP as hud-safe-area-prove does, on your own Roll turn and
