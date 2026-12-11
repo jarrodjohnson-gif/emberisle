@@ -140,20 +140,30 @@ try {
       assert.ok(loaded.width >= 44 && loaded.height >= 44, `${tag}: loaded Open table target is 44px`);
       assert.ok(loaded.inside, `${tag}: loaded Open table is inside the card and viewport`);
 
-      // #2109: a wrapped Code row keeps gap-2. The button's parent is the bordered control; the row gap is on the
-      // flex-wrap around it. The button ends about 1 px inside that border, so the field may sit 8 or 9 px under it.
+      // #2109: a wrapped Code row keeps gap-2, while #code-help stays 0 px under the row above and unwrapped card heights stay unchanged.
       const row = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="title-card"]');
         const host = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Host a table");
         const code = document.querySelector('input[aria-label="Join code"]');
+        const help = document.getElementById("code-help");
         const button = host.getBoundingClientRect();
+        const hostBox = host.parentElement.getBoundingClientRect();
+        const formBox = code.parentElement.getBoundingClientRect();
         const field = code.getBoundingClientRect();
+        const helpBox = help.getBoundingClientRect();
         const wrap = host.parentElement.parentElement;
-        return { rowGap: getComputedStyle(wrap).rowGap, buttonGap: field.top - button.bottom };
+        return {
+          rowGap: getComputedStyle(wrap).rowGap,
+          buttonGap: field.top - button.bottom,
+          helpGap: helpBox.top - Math.max(hostBox.bottom, formBox.bottom),
+          cardHeight: card.getBoundingClientRect().height,
+        };
       });
       const below = row.buttonGap > 0.5;
       const shown = Math.abs(row.buttonGap - Math.round(row.buttonGap)) < 0.05 ? String(Math.round(row.buttonGap)) : row.buttonGap.toFixed(1);
       const wrapView = (v.width === 640 && v.height === 360) || (v.width === 568 && v.height === 320) || (v.width === 667 && v.height === 375 && v.insets);
       const besideView = !v.insets && ((v.width === 390 && v.height === 844) || (v.width === 844 && v.height === 390) || (v.width === 667 && v.height === 375) || (v.width === 1280 && v.height === 720));
+      assert.ok(Math.abs(row.helpGap) <= 0.5, `${tag}: code-help is ${row.helpGap.toFixed(1)} px under row above, want 0`);
       if (wrapView || (besideView && below)) {
         assert.ok(below, `${tag}: Code sits beside Host a table`);
         assert.equal(row.rowGap, "8px", `${tag}: row gap is ${row.rowGap}, want 8px`);
@@ -161,7 +171,9 @@ try {
         console.log(`ok   ${tag}: Code is ${shown} px under Host a table`);
       } else if (besideView) {
         assert.ok(!below, `${tag}: Code is ${shown} px under Host a table`);
-        console.log(`ok   ${tag}: Code sits beside Host a table`);
+        const wantHeight = (v.width === 667 || v.width === 844) ? 206 : 360;
+        assert.ok(Math.abs(row.cardHeight - wantHeight) <= 0.5, `${tag}: card height is ${row.cardHeight}, want ${wantHeight}`);
+        console.log(`ok   ${tag}: Code sits beside Host a table (card ${Math.round(row.cardHeight)} px)`);
       }
 
       const watch = page.getByRole("button", { name: "Watch", exact: true });
