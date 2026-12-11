@@ -31,9 +31,11 @@ const sphere = (n: number) => new THREE.SphereGeometry(1, n, Math.max(6, Math.ro
 const cyl = (rt: number, rb: number, n: number) => new THREE.CylinderGeometry(rt, rb, 1, n);
 
 // Board size: about 0.55 tall, as the piece he replaces.
-const SCALE = 5.6;
+export const SCALE = 5.6;
 
-export type Bruno = { g: THREE.Group; lantern: THREE.MeshStandardMaterial; update(t: number, walking: boolean): void; dispose(): void };
+// `rat` is the shoulder rat and `ratBody` its one mesh: the robbery run (rat-robbery.ts) hides the one and borrows the
+// other's geometry and material for its traveller.
+export type Bruno = { g: THREE.Group; lantern: THREE.MeshStandardMaterial; rat: THREE.Group; ratBody: THREE.Mesh; update(t: number, walking: boolean): void; dispose(): void };
 
 export function makeBruno(): Bruno {
   const g = new THREE.Group();
@@ -104,18 +106,17 @@ export function makeBruno(): Bruno {
   // The rat on his shoulder, nose twitching.
   const rat = new THREE.Group();
   rat.position.set(-0.004, 0.072, 0.016);
-  rat.add(
-    mesh(
-      merge([
-        part(sphere(10), "#7a6e66", [0, 0.004, 0], [0, 0, 0], [0.009, 0.005, 0.005]),
-        part(sphere(8), "#7a6e66", [0.009, 0.006, 0], [0, 0, 0], [0.004, 0.0035, 0.0035]),
-        part(sphere(6), "#e8a8a8", [0.007, 0.01, 0.003], [0, 0, 0], [0.002, 0.002, 0.0012]),
-        part(sphere(6), "#e8a8a8", [0.007, 0.01, -0.003], [0, 0, 0], [0.002, 0.002, 0.0012]),
-        part(sphere(6), "#1a1414", [0.012, 0.007, 0.002], [0, 0, 0], [0.0008, 0.0008, 0.0008]),
-        part(cyl(0.0008, 0.0006, 4), "#c8a0a0", [-0.014, 0.003, 0], [0, 0, 1.3], [1, 0.018, 1]),
-      ]),
-    ),
+  const ratBody = mesh(
+    merge([
+      part(sphere(10), "#7a6e66", [0, 0.004, 0], [0, 0, 0], [0.009, 0.005, 0.005]),
+      part(sphere(8), "#7a6e66", [0.009, 0.006, 0], [0, 0, 0], [0.004, 0.0035, 0.0035]),
+      part(sphere(6), "#e8a8a8", [0.007, 0.01, 0.003], [0, 0, 0], [0.002, 0.002, 0.0012]),
+      part(sphere(6), "#e8a8a8", [0.007, 0.01, -0.003], [0, 0, 0], [0.002, 0.002, 0.0012]),
+      part(sphere(6), "#1a1414", [0.012, 0.007, 0.002], [0, 0, 0], [0.0008, 0.0008, 0.0008]),
+      part(cyl(0.0008, 0.0006, 4), "#c8a0a0", [-0.014, 0.003, 0], [0, 0, 1.3], [1, 0.018, 1]),
+    ]),
   );
+  rat.add(ratBody);
   torso.add(rat);
   // The lantern hanging from his hand.
   const lantern = new THREE.Group();
@@ -130,6 +131,8 @@ export function makeBruno(): Bruno {
   return {
     g,
     lantern: lanternMat,
+    rat,
+    ratBody,
     update(t: number, walking: boolean) {
       if (!Number.isFinite(t)) return;
       // Walking he hunches forward and scurries; idle he tiptoes and peeks left, pauses, peeks right.
