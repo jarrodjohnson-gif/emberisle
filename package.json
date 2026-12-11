@@ -37,6 +37,7 @@
     "readme-rule-prove": "node --import ./server/register.mjs server/readme-rule-prove.mjs",
     "bot-action-order-prove": "node --import ./server/register.mjs scripts/bot-action-order-prove.mjs",
     "bot-moments-event-prove": "node scripts/bot-moments-event-prove.mjs",
+    "feed-prove": "node --import ./server/register.mjs server/feed-prove.mjs",
     "bot-moment-queue-prove": "node scripts/bot-moment-queue-prove.mjs",
     "robbery-capture-prove": "node scripts/robbery-capture-prove.mjs",
     "rules-view-helpers-prove": "node --import ./server/register.mjs scripts/rules-view-helpers-prove.mjs",
