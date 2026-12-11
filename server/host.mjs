@@ -9,6 +9,7 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { WebSocketServer } from "ws";
 import { chooseBotAction, chooseRecoveryAction, logBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
+import { createFeed, envelope as feedEnvelope, markAfter, recordAsk, recordCommit } from "../src/lib/game/feed.ts";
 // Also registers the paired turns, so applyAction can play a restored five or six seat game (#1605, #1610).
 import { createExpandedGame, EXPANDED_COLORS, EXPANDED_COORDS, PARTNER_NO_TRADE, pairedAcceptTrade, pairedTradeAsk } from "../src/lib/game/expanded.ts";
 import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable, stealTargets, totalVP, validBag } from "../src/lib/game/rules.ts";
@@ -938,6 +939,19 @@ function withoutHand({ resources, ...rest }) {
   return rest;
 }
 
+// #725 (docs/design/bot-event-feed.md): the public bot event feed. One bounded list per game, in memory only and never in the
+// snapshot. A restored room has none until it is first used, so a host restart always gets a new `gameId`.
+const feedOf = (room) => (room.feed ??= createFeed(randomBytes(16).toString("hex")));
+// A `state` to a socket whose hello listed `feed` carries the events since that socket's last `state`, and moves its mark.
+// Any other socket gets the message unchanged, byte for byte.
+function withFeed(room, ws, caps, msg) {
+  if (!caps?.includes("feed") || ws.readyState !== ws.OPEN) return msg;
+  const feed = feedOf(room);
+  msg.feed = feedEnvelope(feed, ws.feedMark, msg.game.seq);
+  ws.feedMark = markAfter(feed, msg.game.seq);
+  return msg;
+}
+
 // A player who leaves mid-game is played by the practice bot so the table never hangs.
 function runBots(room) {
   for (let i = 0; i < 500 && room.game.phase !== "over"; i++) {
@@ -957,7 +971,12 @@ function runBots(room) {
     if (!recovery && g.phase === "main" && !room.offer && room.botAsked !== asked) {
       room.botAsked = asked;
       const ask = pairedTradeAsk(g, waiting.id, room.botDeclined?.[waiting.id]);
-      if (ask) return openOffer(room, waiting.id, ask.give, ask.want);
+      if (ask) {
+        openOffer(room, waiting.id, ask.give, ask.want);
+        // The ask is the last thing in its slice and makes no commit: its seq is the game's.
+        recordAsk(feedOf(room), g.seq, waiting.id, room.offer.tradeId, ask.give, ask.want);
+        return;
+      }
     }
     const action = recovery ? chooseRecoveryAction(g, waiting.id) : chooseBotAction(g, waiting.id);
     if (recovery && !action) return;
@@ -970,6 +989,7 @@ function runBots(room) {
     } else {
       const seatName = room.seats.find((s) => s.pid === waiting.id)?.name ?? waiting.name.replace(/ \(bot\)$/i, "");
       room.game = logBotAction(g, next.state, action, waiting.id, seatName);
+      recordCommit(feedOf(room), g, room.game, action, waiting.id);
       wayfarerMoved(room, g);
     }
     if (advanceRoomNeeds(room, g, room.game, action?.type === "bankTrade")) publish(room);
@@ -1116,7 +1136,7 @@ function pushState(room) {
   }
   for (const seat of room.seats) {
     if (!seat.ws) continue;
-    send(seat.ws, {
+    send(seat.ws, withFeed(room, seat.ws, seat.caps, {
       type: "state",
       you: seat.pid,
       game: viewFor(room.game, seat.pid, revealedFor(room)),
@@ -1128,11 +1148,25 @@ function pushState(room) {
       serverNow: Date.now(),
       result,
       outcome,
-    });
+    }));
   }
   if (!room.watchers.size) return;
-  const raw = JSON.stringify({ type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result, outcome });
-  for (const ws of room.watchers) if (ws.readyState === ws.OPEN) ws.send(raw);
+  const watched = { type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result, outcome };
+  const raw = JSON.stringify(watched);
+  // Watchers with the feed share one string per mark: every watcher at the same mark gets the same envelope (#725).
+  const byMark = new Map();
+  for (const ws of room.watchers) {
+    if (ws.readyState !== ws.OPEN) continue;
+    if (!ws.caps?.includes("feed")) {
+      ws.send(raw);
+      continue;
+    }
+    const m = ws.feedMark;
+    const key = m ? `${m.game}:${m.seq}:${m.n}` : "";
+    if (!byMark.has(key)) byMark.set(key, JSON.stringify(withFeed(room, ws, ws.caps, { ...watched })));
+    else ws.feedMark = markAfter(feedOf(room), watched.game.seq);
+    ws.send(byMark.get(key));
+  }
 }
 
 // The awaitable terminal transition (#889, profiles.md "Exactly-once recording" steps 1-4). The outcome is frozen once, at
@@ -1261,11 +1295,11 @@ function freshAction(ws, room, msg) {
     if (unsettled(room)) return false;
     // Resync this seat only. Refusing an intent must not rearm any clock, run bots, or write a room.
     const soonest = room.seats.reduce((d, s) => (s.turnDeadline && (!d || s.turnDeadline < d.turnDeadline) ? s : d), null);
-    send(ws, {
+    send(ws, withFeed(room, ws, ws.seat.caps, {
       type: "state", you: ws.seat.pid, game: viewFor(room.game, ws.seat.pid, revealedFor(room)),
       legal: legalFor(room.game, ws.seat.pid), actionStamp: stamp,
       turnExtension: extensions(room).state(), turnDeadline: soonest?.turnDeadline ?? null, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(),
-    });
+    }));
     return false;
   }
   // Consume once before dispatch, including a rules refusal: retrying is a new intent with a new cid.
@@ -1597,12 +1631,14 @@ function watch(ws, msg) {
   if (room.watchers.size >= SPECTATOR_MAX) return send(ws, { type: "error", message: "Table is full to watch." });
   room.watchers.add(ws);
   ws.watch = room;
+  // Stored the way seats store theirs, so a watcher can ask for the bot event feed (#725).
+  ws.caps = Array.isArray(msg.caps) ? msg.caps.filter((c) => typeof c === "string") : [];
   send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, spectator: true, chat: room.chat, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
   watchersChanged(room, "Someone is watching.");
   // A finished game still being saved reaches this watcher with everyone else, through the terminal gate (#889).
   if (unsettled(room)) return;
   const soonest = room.seats.reduce((d, s) => (s.turnDeadline && (!d || s.turnDeadline < d.turnDeadline) ? s : d), null);
-  send(ws, { type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline: deadlineOf(room), turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result: resultOf(room), outcome: playbackOf(room) });
+  send(ws, withFeed(room, ws, ws.caps, { type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline: deadlineOf(room), turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result: resultOf(room), outcome: playbackOf(room) }));
 }
 
 // The durable start write (#889, profiles.md "Exactly-once recording"): the new game, its UUID, start time and frozen
@@ -1635,6 +1671,8 @@ async function durableStart(ws, room, order, game, unchanged, variant = room.var
   seats.forEach((s, i) => Object.assign(order[i], { pid: s.pid, color: s.color }));
   room.variant = variant;
   room.game = game;
+  // Every new game, first deal and rematch alike, starts a feed with a new id: each socket's next state is a baseline.
+  room.feed = createFeed(randomBytes(16).toString("hex"));
   room.roster = roster;
   room.outcome = null;
   room.playback = null;
