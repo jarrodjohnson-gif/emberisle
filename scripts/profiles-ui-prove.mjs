@@ -165,6 +165,14 @@ try {
     { name: "440x956", opts: { viewport: { width: 440, height: 956 }, isMobile: true, hasTouch: true } },
     { name: "956x440", opts: { viewport: { width: 956, height: 440 }, isMobile: true, hasTouch: true } },
     { name: "1280x720", opts: { viewport: { width: 1280, height: 720 } } },
+    { name: "667x375", opts: { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+    { name: "852x393", opts: { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+    { name: "874x402", opts: { viewport: { width: 874, height: 402 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+    { name: "890x626", opts: { viewport: { width: 890, height: 626 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { name: "678x466", opts: { viewport: { width: 678, height: 466 }, isMobile: true, hasTouch: true }, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { name: "466x678", opts: { viewport: { width: 466, height: 678 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { name: "568x320", opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { name: "320x568", opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   ];
   const fits = async (page, label) => {
     const bad = await page.evaluate(() => {
@@ -184,8 +192,19 @@ try {
     });
     assert.deepEqual(bad, [], `${label}: sheet on screen and every control at least 44 px`);
   };
+  const inSafeRect = async (page, insets, label) => {
+    const outside = await page.evaluate((insets) => {
+      const r = document.querySelector('[data-testid="profile-sheet"]').getBoundingClientRect();
+      const safe = { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom };
+      return r.left < safe.l - 0.5 || r.top < safe.t - 0.5 || r.right > safe.r + 0.5 || r.bottom > safe.b + 0.5
+        ? [`sheet ${r.left},${r.top},${r.right},${r.bottom} outside safe ${safe.l},${safe.t},${safe.r},${safe.b}`]
+        : [];
+    }, insets);
+    assert.deepEqual(outside, [], `${label}: sheet inside the safe rect`);
+  };
   for (const size of sizes) {
     const page = await open(size.opts);
+    if (size.insets) await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets });
     await goto(page, A);
     await reveal(page);
     const profile = page.getByRole("button", { name: "Profile", exact: true });
@@ -197,6 +216,7 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Close", `${size.name}: focus starts on Close`);
     assert.match(await page.getByTestId("profile-host").innerText(), new RegExp(`Host: ${A.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `${size.name}: the host shows before any credential`);
     await fits(page, `${size.name} sign in`);
+    if (size.insets) await inSafeRect(page, size.insets, `${size.name} sign in`);
     for (let i = 0; i < 12; i++) {
       await page.keyboard.press("Tab");
       assert.ok(await page.evaluate(() => document.querySelector('[data-testid="profile-sheet"]').contains(document.activeElement)), `${size.name}: Tab stays in the sheet`);
@@ -222,6 +242,10 @@ try {
     await sheet(page).getByRole("button", { name: "Create profile" }).click();
     await sheet(page).getByRole("form", { name: "Create profile" }).waitFor();
     await fits(page, `${size.name} create`);
+    if (size.insets) {
+      await inSafeRect(page, size.insets, `${size.name} create`);
+      ok(`${size.name}: sheet inside safe rect in sign-in and create views`);
+    }
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Profile", `${size.name}: Escape returns focus to Profile`);
