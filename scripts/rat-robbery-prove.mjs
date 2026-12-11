@@ -292,7 +292,12 @@ try {
       const load = (state, extra = {}) => g(({ state, extra }) => { window.__emberisle.setState({ state, pendingSteal: null, error: null, buildMode: "none", ...extra }); window.__taken = 0; window.__ran = 0; window.__clips = []; }, { state, extra });
       const settled = () => page.waitForFunction(() => { const i = window.__isle; return !i.walk && !i.rat.busy && i.landReady && !i.refitDue; }, null, { timeout: STEP_MS });
       const act = (action, actor) => g(({ action, actor }) => window.__emberisle.getState().dispatch(action, actor), { action, actor });
-      const startRun = () => page.waitForFunction(() => window.__isle.rat.running, null, { timeout: STEP_MS });
+      // Wait for the run to leave; with `hold`, hold the clock still in the same moment, so a slow frame cannot end it first.
+      const startRun = (hold = true) => page.waitForFunction((hold) => {
+        if (!window.__isle.rat.running) return false;
+        if (hold) window.__frozen = performance.now();
+        return true;
+      }, hold, { timeout: STEP_MS });
       const idle = (ms = 1600) => page.waitForTimeout(ms);
       const ratState = () => g(() => { const i = window.__isle, r = i.rat; return { busy: r.busy, running: r.running, shown: r.group.visible, card: r.card.visible, shoulder: i.bruno.rat.visible, taken: window.__taken, ran: window.__ran }; });
       const noRun = async (label, fn) => {
@@ -302,7 +307,6 @@ try {
         check(`${tag}: ${label}: no robbery taken, no rat ran, the rat on his shoulder`, s.taken === 0 && s.ran === 0 && !s.busy && !s.shown && s.shoulder, s);
       };
       // Hold the clock still and pose the run at `e` ms after it left; draw two frames.
-      const freeze = () => g(() => { window.__frozen = performance.now(); });
       const thaw = () => g(() => { window.__frozen = null; });
       const poseAt = (e) => g(async (e) => {
         const i = window.__isle;
@@ -342,7 +346,6 @@ try {
       await startRun();
       const left = await g(() => ({ walk: !!window.__isle.walk }));
       check(`${tag}: practice person: the rat leaves only once Bruno's walk is done`, !left.walk);
-      await freeze();
       const lookBefore = await look();
       const at = {};
       for (const e of [0, 180, 359, 360, 439, 440, 620, 799]) at[e] = await poseAt(e);
@@ -386,7 +389,6 @@ try {
       const bot = await g(() => window.__last);
       check(`${tag}: practice bot: its theft is taken after the store holds it, while Bruno walks, before any rat moves`, bot.r.actorId === "p1" && bot.r.victimId === "p2" && bot.r.seq === bot.seq && bot.walk && !bot.running, bot);
       await startRun();
-      await freeze();
       const botAt = await poseAt(360);
       check(`${tag}: practice bot: the rat runs to Dune's corner`, near(flatDist(botAt.to, await cornerAt(duneCorner)), BESIDE, 1e-4));
       check(`${tag}: practice bot: never a cue mesh of its own (#722's layer is apart)`, await g(() => !window.__isle.cues.group.children.some((c) => c === window.__isle.rat.group) && window.__isle.rat.group.parent === window.__isle.scene));
@@ -399,7 +401,6 @@ try {
       await settled();
       await act({ type: "moveRobber", hexId: hex, stealFrom: "p2" });
       await startRun();
-      await freeze();
       const pick = await poseAt(360);
       check(`${tag}: several victims: only the chosen one (Dune) gets the rat, never Tide`, near(flatDist(pick.to, await cornerAt(duneCorner)), BESIDE, 1e-4) && flatDist(pick.to, corner) > BESIDE + 0.1);
       await poseAt(800);
@@ -411,7 +412,6 @@ try {
       await settled();
       const kn = await act({ type: "playKnight", hexId: hex, stealFrom: "p1" });
       await startRun();
-      await freeze();
       const knAt = await poseAt(500);
       const knCard = await g(() => { const m = window.__isle.rat.card.material; return `${m.color.getHexString()}|${m.map}|${m.transparent}|${JSON.stringify(window.__isle.rat.card.geometry.parameters)}`; });
       check(`${tag}: fortune theft: the same run to Tide's corner, carrying the card`, kn.ok && knAt.card && near(flatDist(knAt.to, corner), BESIDE, 1e-4));
@@ -445,7 +445,7 @@ try {
         await load(fixture());
         await settled();
         await act({ type: "moveRobber", hexId: hex, stealFrom: "p1" });
-        if (!wait) await startRun();
+        if (!wait) await startRun(false);
         await change();
         await page.waitForTimeout(150);
         const s = await ratState();
@@ -473,11 +473,8 @@ try {
       await settled();
       await act({ type: "moveRobber", hexId: hex, stealFrom: "p1" });
       await startRun();
-      await freeze();
       await poseAt(200);
-      await thaw();
       await push(`st.vertices.find((v) => v.id === ${JSON.stringify(tideCorner)}).building.kind = "stronghold"; st.edges.find((e) => !e.path).path = "p2";`);
-      await freeze();
       const up = await poseAt(500);
       check(`${tag}: an upgrade and a rebuild mid-run keep the run, the card and the same corner`, up.running && up.card && near(flatDist(up.to, corner), BESIDE, 1e-4) && (await g(() => window.__isle.pieces.children.length)) > 0);
       await poseAt(800);
@@ -547,7 +544,6 @@ try {
       await settled();
       await act({ type: "moveRobber", hexId: hex, stealFrom: "p1" });
       await startRun();
-      await freeze();
       const hotAt = await poseAt(620);
       check(`${tag}: hotseat: a theft sends the rat, carrying the same plain card`, hotAt.card && near(flatDist(hotAt.to, corner), BESIDE, 1e-4) && (await g(() => { const m = window.__isle.rat.card.material; return `${m.color.getHexString()}|${m.map}|${m.transparent}|${JSON.stringify(window.__isle.rat.card.geometry.parameters)}`; })) === cardLook);
       // The PR's frame strip (with --dsf 2): the whole screen, and a close crop round the route.
