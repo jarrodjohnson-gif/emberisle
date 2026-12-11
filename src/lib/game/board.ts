@@ -22,7 +22,7 @@ import type {
   Vertex,
   VictoryTarget,
 } from "./types";
-import { PLAYER_COLORS, PLAYER_NAMES, RESOURCES } from "./types";
+import { PLAYER_COLORS, PLAYER_NAMES } from "./types";
 
 export function shuffle<T>(arr: T[], rand: () => number): T[] {
   const a = arr.slice();

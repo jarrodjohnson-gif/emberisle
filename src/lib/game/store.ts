@@ -254,7 +254,7 @@ import { hostTags } from "@/lib/net/host-tags";
 import { hostUrl } from "@/lib/net/host-url";
 import { readMutedSeats } from "@/lib/muted-seats";
 import { HAPTIC_MS } from "@/lib/haptic-durations";
-import { cancelForeground, foregroundScope, haptics, play, playForeground, resetTradePlease, yourTurn, type SoundName } from "@/lib/sound";
+import { cancelForeground, foregroundScope, haptics, play, playForeground, resetTradePlease, type SoundName } from "@/lib/sound";
 import { calmMotion, LAND_MS } from "@/lib/scene/landing";
 import { captureRobbery, type PublicRobbery } from "./robbery";
 import type { WaterPath, WaterStatus } from "@/lib/scene/crystal-water";
