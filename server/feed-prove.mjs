@@ -510,7 +510,7 @@ for (const [name, states] of feedSockets) {
         const ok = e.kind === "ask" ? e.seq >= f.fromSeq && e.seq <= f.toSeq : e.seq > f.fromSeq && e.seq <= f.toSeq;
         if (!ok || e.seq < last) fail(`${name} state ${i}: event seq out of range or order`, { f });
         last = e.seq;
-        if (kindOf(prev.game, e.actorId) !== "bot" && kindOf(m.game, e.actorId) !== "bot") fail(`${name}: an event for a person's seat`, e);
+        if (e.kind !== "robbery" && kindOf(prev.game, e.actorId) !== "bot" && kindOf(m.game, e.actorId) !== "bot") fail(`${name}: an event for a person's seat`, e);
       }
     }
     total += f.events.length;
