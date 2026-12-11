@@ -39,6 +39,7 @@ import { worldOfHex } from "@/lib/game/board";
 import { HEX_SIZE, SQRT3, hexCorners, hexesInRadius, vertexId } from "@/lib/game/hex";
 import { mulberry32 } from "@/lib/game/random";
 import { hashStr } from "@/lib/utils";
+import { dealSeeder } from "./land-seed";
 import { LAND_MS } from "@/lib/scene/landing";
 import { LandingDust } from "@/lib/scene/landing-dust";
 import { BotCues, type CueTarget } from "@/lib/scene/bot-cues";
@@ -276,6 +277,7 @@ export class IsleRenderer {
   // The scenes' clock as last advanced (they hold at it under reduced motion).
   private jellyT = 0;
   private lastLand: string | null = null;
+  private seedOf = dealSeeder();
   private lastSeq = -1;
   private lastState: GameState | null = null;
   // Scene proofs read these by property (pieces-land, landing-dust, tokens, watch-ui).
@@ -2001,26 +2003,26 @@ export class IsleRenderer {
     this.reportLand();
     if (!this.landState.loading) return;
     const hexes = state.hexes.map((h) => Object.freeze({ id: h.id, terrain: h.terrain, q: h.q, r: h.r, ...worldOfHex(h), y: TILE_Y, ...(h.veiled && { veiled: true as const }) }));
-    this.growScenes(this.landGen, key, Object.freeze(hexes), this.landState.requested);
+    this.growScenes(this.landGen, key, this.seedOf(state, key), Object.freeze(hexes), this.landState.requested);
   }
 
-  private growScenes(gen: number, key: string, hexes: readonly LandHex[], look: LandLook, tries = 0) {
+  private growScenes(gen: number, key: string, seed: string, hexes: readonly LandHex[], look: LandLook, tries = 0) {
     const alive = () => gen === this.landGen && !this.stopped;
     if (!alive()) return;
     // Wait for the first playable stand-in frame before importing either builder.
     if (this.renders === 0) {
-      requestAnimationFrame(() => alive() && this.growScenes(gen, key, hexes, look, tries));
+      requestAnimationFrame(() => alive() && this.growScenes(gen, key, seed, hexes, look, tries));
       return;
     }
     performance.mark("props-start");
     // The build and swap live in their own chunk (appearance-controller.ts); a failed import or build retries here.
-    void loadLand(look).then(([m, c]) => { if (alive()) return c.growWith(m.create, this as unknown as AppearanceHost, { key, hexes, look, alive }); }).catch(() => {
+    void loadLand(look).then(([m, c]) => { if (alive()) return c.growWith(m.create, this as unknown as AppearanceHost, { key, seed, hexes, look, alive }); }).catch(() => {
       if (!alive()) return;
       this.landState.error = `${look === "classic" ? "Classic" : "Jelly"} could not load`;
       this.landState.loading = tries < 5;
       this.reportLand();
       if (tries < 5) this.appearanceRetry = setTimeout(() => {
-        if (alive()) this.growScenes(gen, key, hexes, look, tries + 1);
+        if (alive()) this.growScenes(gen, key, seed, hexes, look, tries + 1);
       }, JELLY_RETRY_MS);
       else boot.scenes = boot.shore = true;
     });

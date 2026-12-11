@@ -52,6 +52,8 @@ export interface AppearanceHost {
 
 export type GrowRequest = {
   key: string;
+  // #2126: the seed for props and shore (land-seed.ts); it holds across a fog reveal, which changes `key`.
+  seed: string;
   hexes: readonly LandHex[];
   look: LandLook;
   alive: () => boolean;
@@ -70,13 +72,13 @@ let shoreFailed = false;
 
 // A look has swapped in. The first one on a board brings the shore, which follows the canonical board, independently from
 // look requests; a shore that fails to load or build leaves the plain beach (said once a page).
-function shown(host: AppearanceHost, key: string, first: boolean, alive: () => boolean) {
+function shown(host: AppearanceHost, key: string, seed: string, first: boolean, alive: () => boolean) {
   host.whenDrawn(() => (boot.scenes = true));
   if (HARBOR_JELLY && !host.lite && first) {
     void import("@/lib/scene/harbor-jelly").then(({ buildShore }) => {
       // A newer board (the generation) or a dispose drops this shore, even when the newer board has the same hexes.
       if (!alive() || host.lastLand !== key) return;
-      host.swapShore(buildShore(host.coast as never, host.docks, hashStr(`${key}|shore`)));
+      host.swapShore(buildShore(host.coast as never, host.docks, hashStr(`${seed}|shore`)));
     }).catch((error: unknown) => {
       if (!shoreFailed) console.warn("The jelly shore did not load; the plain beach stays.", error);
       shoreFailed = true;
@@ -110,11 +112,11 @@ export type CreateLook = (hexes: readonly LandHex[], key: string, pause: () => P
 
 // Builds the look, compiles its shaders where the browser can do it in parallel, and swaps it in whole. Rejects (after
 // disposing its own candidate) if the build fails; the renderer then retries.
-export async function growWith(create: CreateLook, host: AppearanceHost, { key, hexes, look, alive }: GrowRequest) {
+export async function growWith(create: CreateLook, host: AppearanceHost, { key, seed, hexes, look, alive }: GrowRequest) {
   const pause = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(alive()), 0));
   let candidate: LandAppearance | null = null;
   try {
-    candidate = await create(hexes, key, pause, host.lite, () => host.titleMode);
+    candidate = await create(hexes, seed, pause, host.lite, () => host.titleMode);
     if (!candidate) return;
     if (!alive()) return candidate.dispose();
     prepare(host, candidate);
@@ -156,7 +158,7 @@ export async function growWith(create: CreateLook, host: AppearanceHost, { key, 
       if (!host.walk) host.wayfarer.position.copy(host.robberTarget);
     }
     host.reportLand();
-    shown(host, key, !previous, alive);
+    shown(host, key, seed, !previous, alive);
   } catch (error) {
     if (candidate && candidate !== host.appearance) candidate.dispose();
     throw error;

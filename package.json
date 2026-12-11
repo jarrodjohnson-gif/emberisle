@@ -297,6 +297,7 @@
     "victory-target-prove": "node --import ./server/register.mjs scripts/victory-target-prove.mjs",
     "number-tokens-prove": "node --import ./server/register.mjs scripts/number-tokens-prove.mjs",
     "fog-board-prove": "node --import ./server/register.mjs scripts/fog-board-prove.mjs",
+    "fog-props-prove": "node scripts/fog-props-prove.mjs",
     "visual-direction-prove": "node scripts/visual-direction-prove.mjs",
     "turn-copy-prove": "node scripts/turn-copy-prove.mjs",
     "stage-prove": "node scripts/stage-prove.mjs",
