@@ -17,8 +17,8 @@ export const RAT_MS = { out: 360, card: 440, back: 800, wait: 1200 } as const;
 // stronghold's base, so it pauses beside the building, not in it.
 export const SCURRY = 0.03;
 export const BESIDE = 0.32;
-// The card: [width, thickness, length] in world units, about the rat's own length, and its one colour.
-export const CARD = { size: [0.08, 0.008, 0.11], color: "#f6f0e2" } as const;
+// The card: [width, thickness, length] in world units, a little longer than the rat so it reads on a phone, and its one colour.
+export const CARD = { size: [0.12, 0.01, 0.16], color: "#f6f0e2" } as const;
 
 // The corner the rat runs to: the victim's own buildings on the robbed hex, lowest id by code unit (plain sort, never a
 // locale compare). Outposts and strongholds count alike. None means no run.

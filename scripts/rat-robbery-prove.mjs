@@ -358,7 +358,7 @@ try {
       check(`${tag}: practice person: its own scene layer, never pickable`, lookDuring.ownLayer && !lookDuring.ratPickable);
       // Visible on screen: the same frozen frame with and without the traveller.
       await poseAt(620);
-      const box = await g(() => { const i = window.__isle, p = i.rat.traveller.position, s = i.screenAt(p.x, p.y + 0.03, p.z), k = Math.max(14, i.pxPerUnit(p.x, p.y, p.z) * 0.12); return { x: Math.max(0, s.x - k), y: Math.max(0, s.y - k), width: 2 * k, height: 2 * k }; });
+      const { box, ppu } = await g(() => { const i = window.__isle, p = i.rat.traveller.position, s = i.screenAt(p.x, p.y + 0.03, p.z), ppu = i.pxPerUnit(p.x, p.y, p.z), k = Math.max(14, ppu * 0.15); return { ppu, box: { x: Math.max(0, s.x - k), y: Math.max(0, s.y - k), width: 2 * k, height: 2 * k } }; });
       const withRat = await page.screenshot({ clip: box });
       await g(async () => { const i = window.__isle; i.rat.group.visible = false; const r = i.renders; i.wake(); await new Promise((ok) => { const f = () => (i.renders >= r + 2 ? ok() : requestAnimationFrame(f)); f(); }); });
       const without = await page.screenshot({ clip: box });
@@ -370,7 +370,9 @@ try {
         for (let k = 0; k < p.length; k += 4) if (Math.max(Math.abs(p[k] - q[k]), Math.abs(p[k + 1] - q[k + 1]), Math.abs(p[k + 2] - q[k + 2])) >= 40) n++;
         return n;
       }, { a: withRat.toString("base64"), b: without.toString("base64") });
-      check(`${tag}: practice person: the rat and its card show on screen on the way home`, changed >= 20 * DSF * DSF, { changedPixels: changed, box });
+      // The bar scales with the board: at least 30% of the card's own area on screen (the rat adds to it).
+      const cardPx = CARD.size[0] * CARD.size[2] * (ppu * DSF) ** 2;
+      check(`${tag}: practice person: the rat and its card show on screen on the way home`, changed >= 0.3 * cardPx, { changedPixels: changed, cardPx: Math.round(cardPx), ppu: +ppu.toFixed(1), box });
       const end = await poseAt(800);
       check(`${tag}: practice person: at 800 ms the traveller and card are gone and the shoulder rat is back`, !end.running && !end.shown && !end.card && end.shoulder);
       await thaw();
