@@ -11,7 +11,6 @@ import { SeatDot } from "@/components/game/SeatDot";
 import { bagText } from "@/lib/game/trade";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES, RESOURCE_LABEL } from "@/lib/game/types";
-import type { Bag } from "@/lib/net/table";
 import { useTrayFocus } from "@/components/game/tray-focus";
 import "./trade-panel.css";
 
