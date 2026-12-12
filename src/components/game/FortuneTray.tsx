@@ -14,13 +14,7 @@ import { RESOURCES, RESOURCE_LABEL, type DevKind, type PlayerState, type Resourc
 import { play } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
-const CHIP = "h-11 min-w-11 flex-1 border-0 px-0 ring-1 ring-inset ring-black/10 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:active:scale-100";
-
-// "Wood ×2" or "Wood and ore".
-function pickText(picks: Resource[]) {
-  if (picks.length === 2 && picks[0] === picks[1]) return `${RESOURCE_LABEL[picks[0]!]} ×2`;
-  return picks.map((r, i) => (i ? RESOURCE_LABEL[r].toLowerCase() : RESOURCE_LABEL[r])).join(" and ");
-}
+const lower = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
 
 // Plenty's chips count their picks in the label and the caption under them is a live region; Monopoly's are radios.
 function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; picks: Resource[]; bank: Record<Resource, number>; onPick: (r: Resource) => void }) {
@@ -31,8 +25,7 @@ function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; pic
         const n = picks.filter((x) => x === r).length;
         // The bank cannot pay what it has run out of (#360); rules.ts refuses it too. A tap with two picked replaces the oldest,
         // so that one no longer counts. Monopoly takes from the seats, not the bank.
-        const after = n + 1 - (picks.length === 2 && picks[0] === r ? 1 : 0);
-        const short = kind === "plenty" && bank[r] < after;
+        const short = kind === "plenty" && bank[r] <= n - (picks.length === 2 && picks[0] === r ? 1 : 0);
         return (
           <Button
             key={r}
@@ -42,8 +35,12 @@ function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; pic
             aria-label={n ? `${RESOURCE_LABEL[r]}, picked${n > 1 ? ` ${n}` : ""}` : RESOURCE_LABEL[r]}
             aria-checked={kind === "monopoly" ? n > 0 : undefined}
             aria-disabled={short || undefined}
-            aria-description={short ? (bank[r] === 0 ? `The bank has no ${RESOURCE_LABEL[r].toLowerCase()}.` : `The bank has only ${bank[r]} ${RESOURCE_LABEL[r].toLowerCase()}.`) : undefined}
-            className={cn(CHIP, RESOURCE_PAINT[r], n > 0 && "outline-2 outline-offset-2 outline-sea-ink")}
+            aria-description={short ? (bank[r] === 0 ? `The bank has no ${lower(r)}.` : `The bank has only ${bank[r]} ${lower(r)}.`) : undefined}
+            className={cn(
+              "h-11 min-w-11 flex-1 border-0 px-0 ring-1 ring-inset ring-black/10 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:active:scale-100",
+              RESOURCE_PAINT[r],
+              n > 0 && "outline-2 outline-offset-2 outline-sea-ink",
+            )}
             onClick={() => {
               if (!short) onPick(r);
             }}
@@ -59,8 +56,7 @@ function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; pic
 
 export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerState; opener: HTMLElement | null; onClose: () => void; className?: string }) {
   const state = useGame((s) => s.state)!;
-  const dispatch = useGame((s) => s.dispatch);
-  const setBuildMode = useGame((s) => s.setBuildMode);
+  const { dispatch, setBuildMode } = useGame.getState();
   const root = useRef<HTMLElement>(null);
   const [plenty, setPlenty] = useState<Resource[]>([]);
   const [monopoly, setMonopoly] = useState<Resource | null>(null);
@@ -91,20 +87,21 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
   const held = me?.hidden;
   const deckLeft = state.deckLeft ?? state.deck.length;
   const picks = plenty.filter((r, i) => bank[r] > plenty.slice(0, i).filter((x) => x === r).length);
-  const bankEmpty = RESOURCES.every((r) => bank[r] <= 0);
+  const wayfarer = wayfarerMode(state);
+  const rows = FORTUNES.filter(({ kind }) => (held?.[kind] ?? 0) > 0);
 
   // Why a kind cannot be played right now; null when it can. Points are never played: they count at the end.
   const blocked = (kind: DevKind): string | null => {
-    if (!me || state.current !== me.id || !["main", "roll"].includes(state.phase)) return "On your turn";
+    if (!me || state.current !== me.id || (state.phase !== "main" && state.phase !== "roll")) return "On your turn";
     if (playable(me, kind) <= 0) return "Bought this turn";
     if (state.playedCard) return "One fortune a turn";
     if (state.phase !== "main") return kind === "knight" ? null : "After the roll";
     if (kind === "road" && (me.pathsLeft <= 0 || legalRoads(state, me.id, false).length === 0)) return "No path to lay";
-    if (kind === "plenty" && bankEmpty) return "The bank is empty";
+    if (kind === "plenty" && RESOURCES.every((r) => bank[r] <= 0)) return "The bank is empty";
     return null;
   };
   const act = (kind: DevKind) => {
-    if (kind === "knight" && wayfarerMode(state) === "off") {
+    if (kind === "knight" && wayfarer === "off") {
       if (dispatch({ type: "playKnight", hexId: "", stealFrom: null }).ok) onClose();
       return;
     }
@@ -114,9 +111,9 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
     }
     const r =
       kind === "plenty"
-        ? picks.length === 2 && dispatch({ type: "playPlenty", resources: picks })
-        : kind === "monopoly" && monopoly && dispatch({ type: "playMonopoly", resource: monopoly });
-    if (r && r.ok) onClose();
+        ? dispatch({ type: "playPlenty", resources: picks })
+        : dispatch({ type: "playMonopoly", resource: monopoly! });
+    if (r.ok) onClose();
   };
 
   return (
@@ -137,9 +134,9 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
         </Button>
       </div>
       <p data-testid="fortune-deck-count" data-deck-left={deckLeft} className="px-1 text-caption text-muted">{deckLeft} left in deck</p>
-      {me && !Object.values(me.hidden).some(Boolean) ? <p className="px-1 text-body text-muted">None held</p> : null}
+      {me && !rows.length ? <p className="px-1 text-body text-muted">None held</p> : null}
       <ul className="flex flex-col gap-1">
-        {FORTUNES.filter(({ kind }) => (held?.[kind] ?? 0) > 0).map(({ kind, name, effect }) => {
+        {rows.map(({ kind, name, effect }) => {
           const why = kind === "vp" ? null : blocked(kind);
           const open = why === null;
           // Plenty waits for two picks and Monopoly for one; the others play on the press.
@@ -149,9 +146,9 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
               <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-body">
-                    <span className="capitalize">{name}</span> <span className="tabular-nums text-muted">×{held?.[kind]}</span>
+                    <span className="capitalize">{name}</span> <span className="tabular-nums text-muted">×{held![kind]}</span>
                   </p>
-                  <p className="text-caption text-muted">{kind === "knight" ? WAYFARER_EFFECT[wayfarerMode(state)] : effect}</p>
+                  <p className="text-caption text-muted">{kind === "knight" ? WAYFARER_EFFECT[wayfarer] : effect}</p>
                   {why ? (
                     <p data-testid="fortune-blocked" className="text-caption text-danger">
                       {why}
@@ -169,7 +166,7 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
                       if (open && ready) act(kind);
                     }}
                   >
-                    {kind === "knight" && wayfarerMode(state) === "off" ? "Muster" : "Play"}
+                    {kind === "knight" && wayfarer === "off" ? "Muster" : "Play"}
                   </Button>
                 )}
               </div>
@@ -177,7 +174,11 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
                 <>
                   <Chips kind="plenty" picks={picks} bank={bank} onPick={(r) => setPlenty([...picks, r].slice(-2))} />
                   <p data-testid="plenty-picks" aria-live="polite" className="text-caption text-muted">
-                    {picks.length ? pickText(picks) : "Tap two goods"}
+                    {picks.length
+                      ? picks.length === 2 && picks[0] === picks[1]
+                        ? `${RESOURCE_LABEL[picks[0]!]} ×2`
+                        : picks.map((r, i) => (i ? lower(r) : RESOURCE_LABEL[r])).join(" and ")
+                      : "Tap two goods"}
                   </p>
                 </>
               ) : null}
@@ -185,7 +186,7 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
                 <>
                   <Chips kind="monopoly" picks={monopoly ? [monopoly] : []} bank={bank} onPick={setMonopoly} />
                   <p data-testid="monopoly-pick" className="text-caption text-muted">
-                    {monopoly ? `Every other seat's ${RESOURCE_LABEL[monopoly].toLowerCase()}` : "Tap a kind"}
+                    {monopoly ? `Every other seat's ${lower(monopoly)}` : "Tap a kind"}
                   </p>
                 </>
               ) : null}
