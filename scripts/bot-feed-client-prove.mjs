@@ -419,7 +419,7 @@ function until(cond, what, ms = STEP_MS) {
 // A client: a real table.ts socket and its own bot moment feed, fed the way store.ts feeds it. Its hello lists
 // TABLE_CAPS unchanged. `pushes` keeps, per state, the envelope and the lines that state played.
 function client(name) {
-  const c = { name, state: null, legal: null, code: null, secret: null, you: null, seats: null, first: false, offers: [], pending: [], errors: [], pushes: [], lines: [], hold: false };
+  const c = { name, chats: [], state: null, legal: null, code: null, secret: null, you: null, seats: null, first: false, offers: [], pending: [], errors: [], pushes: [], lines: [], hold: false };
   c.feed = createBotMomentFeed((m) => c.lines.push(m));
   return c;
 }
@@ -453,6 +453,7 @@ function connect(c) {
       if (c.you && m.from !== c.you) c.pending.push(m.tradeId);
       decline(c);
     }),
+    chat: on((l) => c.chats.push(l.text)),
     error: on((e) => c.errors.push(e)),
   }, class extends WebSocket {
     constructor(...args) {
@@ -521,6 +522,28 @@ async function play(stop, by = live) {
     if ((await act(p, action)) && p.state.seq === view.seq) await act(p, { type: "endTurn" });
   }
 }
+// A game can end before a stage gets what it waits for: the bots may not ask the table all game, or someone wins first.
+// Then Ember starts a rematch and the stage carries on in the new game, so no stage depends on how long one game lasts.
+async function playOn(stop) {
+  await play(stop);
+  while (!stop()) {
+    await until(() => ember.state.phase === "over", "the end at Ember");
+    const clients = [ember, tide, w1, w2, w3];
+    const at = clients.map((c) => c.pushes.length);
+    ember.t.again();
+    await until(() => clients.every((c, i) => c.pushes.length > at[i] && c.state.phase !== "over"), "a rematch's first state");
+    await play(stop);
+  }
+}
+// Every client has every state the host has sent. The host is idle once it waits on a person, and it sends a chat line to
+// every seat and watcher after the states before it, so each client has them all once that line arrives.
+let syncs = 0;
+async function settle() {
+  await until(() => ref().phase === "over" || !!actor(), "the table waiting on a person");
+  const text = `sync ${++syncs}`;
+  ember.t.say(text);
+  await until(() => [ember, tide, w1, w2, w3].every((c) => c.chats.includes(text)), `every client's ${text}`);
+}
 
 if (!TABLE_CAPS.includes("feed")) fail("TABLE_CAPS lists feed");
 stage = "play to main";
@@ -540,12 +563,29 @@ await play(() => w3.pushes.length > hiddenAt + 1);
 await until(() => w3.pushes.length > hiddenAt + 1, "two pushes after W3's reset");
 if (w3.pushes[hiddenAt].lines.length) fail("after a hidden page the first state plays no catch-up line", w3.pushes[hiddenAt]);
 
+// Early in the game, so the bots have moves left to play while Ember is away.
+stage = "rejoin with bots playing";
+await play(() => ember.state.turn >= 7);
+ember.t.close();
+await until(() => w1.state.players.find((p) => p.id === ember.you)?.kind === "bot", "the bot taking Ember's seat", GRACE + 10_000);
+const awayFrom = w1.state.seq;
+await play(() => w1.state.turn >= ember.state.turn + 3, () => [tide]);
+const rejoinAt = ember.pushes.length;
+connect(ember);
+ember.t.rejoin(ember.code, ember.secret);
+await until(() => ember.pushes.length > rejoinAt, "Ember's rejoin state");
+const rejoined = ember.pushes[rejoinAt];
+if (w1.state.seq - awayFrom < 3) fail("control: the bots played at least three moves while Ember was away", { awayFrom, now: w1.state.seq });
+if (rejoined.lines.length || rejoined.feed.fromSeq !== null) fail("a rejoin after bots played is a silent baseline", rejoined);
+
 stage = "rejoin with a bot's ask open";
-// Both people hold their answer to the next bot ask; Ember drops and comes back while it is open.
+// Both people hold their answer to the next bot ask; Ember drops and comes back while it is open. They start to hold
+// only once the table waits on a person, so no ask that opened before (say, at Ember's rejoin just above) is answered.
+await settle();
 ember.hold = tide.hold = true;
 const asksBefore = ember.offers.length;
 let heldAsk = null;
-await play(() => {
+await playOn(() => {
   heldAsk = ember.offers.slice(asksBefore).find((o) => w1.state.players.find((p) => p.id === o.from)?.kind === "bot") ?? null;
   return !!heldAsk;
 });
@@ -565,21 +605,8 @@ const heldLines = ember.lines.length;
 ember.hold = tide.hold = false;
 decline(ember);
 decline(tide);
-await play(() => ember.lines.length > heldLines);
+await playOn(() => ember.lines.length > heldLines);
 if (ember.lines.length <= heldLines) fail("after the ask closes, the bots' next move makes a line for Ember");
-stage = "rejoin with bots playing";
-await play(() => ember.state.turn >= 7);
-ember.t.close();
-await until(() => w1.state.players.find((p) => p.id === ember.you)?.kind === "bot", "the bot taking Ember's seat", GRACE + 10_000);
-const awayFrom = w1.state.seq;
-await play(() => w1.state.turn >= ember.state.turn + 3, () => [tide]);
-const rejoinAt = ember.pushes.length;
-connect(ember);
-ember.t.rejoin(ember.code, ember.secret);
-await until(() => ember.pushes.length > rejoinAt, "Ember's rejoin state");
-const rejoined = ember.pushes[rejoinAt];
-if (w1.state.seq - awayFrom < 3) fail("control: the bots played at least three moves while Ember was away", { awayFrom, now: w1.state.seq });
-if (rejoined.lines.length || rejoined.feed.fromSeq !== null) fail("a rejoin after bots played is a silent baseline", rejoined);
 
 await play(() => ember.state.phase === "over");
 await until(() => [w1, w2, w3].every((w) => w.state.phase === "over"), "the end at every watcher");
@@ -591,7 +618,9 @@ ember.t.again();
 await until(() => [ember, tide, w1, w2, w3].every((c) => c.pushes.length > marks[c.name] && c.state.phase !== "over"), "the rematch's first state");
 await play(() => ember.state.phase === "main" && ember.state.turn >= 3);
 
-// --- Checks over everything each client played.
+// --- Checks over everything each client played, once every client has every state.
+stage = "settle";
+await settle();
 stage = "checks";
 const kindOf = (state, pid) => state?.players.find((p) => p.id === pid)?.kind;
 const all = [ember, tide, w1, w2, w3];
@@ -635,7 +664,9 @@ if (texts(tide).join("\n") !== texts(w1).join("\n")) fail("Tide, a seat from the
 const w2Lines = texts(w2);
 if (!w2Lines.length || texts(w1).slice(-w2Lines.length).join("\n") !== w2Lines.join("\n")) fail("W2 plays W1's lines from its join on");
 for (const c of all) {
-  const rematch = c.pushes.findIndex((p) => p.feed.gameId !== gameOne);
+  // The explicit rematch's first state: the first push of a new game after the marks, whatever rematches playOn started.
+  const rematch = c.pushes.findIndex((p, i) => i >= marks[c.name] && p.feed.gameId !== gameOne);
+  if (rematch >= 0 && c.pushes[rematch - 1]?.feed.gameId !== gameOne) fail(`${c.name}: the rematch's first state follows a state of the game it replaces`, c.pushes[rematch - 1]?.feed);
   if (rematch < 0 || c.pushes[rematch].lines.length) fail(`${c.name}: the rematch's first state is a silent baseline`, c.pushes[rematch]);
 }
 const asks = w1.lines.filter((m) => m.kind === "ask").length;
