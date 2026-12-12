@@ -378,7 +378,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .trade-answers > button, .take-row > button { flex: 1 1 0; min-width: 0; height: 48px; border: 0; border-radius: 12px; background: #e9f0ee; color: #1f3331; }
 .trade-answers > .trade-yes, .discard-pick > button { background: #1f3d3b; color: #fff; }
 /* #1762: a counter's quiet status ("Waiting for Tide", "1 of 2") leads the action row, so the top line keeps its one row */
-.trade-answers > .trade-wait { align-self: center; text-align: left; }
+/* on the 48 px buttons' centre line, whatever the row's height (on a desktop it is as tall as the hand) */
+.trade-answers > .trade-wait { align-self: flex-start; margin-block: 14px; text-align: left; }
 /* #1762: the asker's Yes to a counter it cannot pay is off, and stays a target like the discard's button */
 .trade-answers > .trade-yes[aria-disabled="true"] { background: #e9f0ee; color: #52625f; cursor: default; }
 /* the offer is the tray's top line; the status, the numbers and the newest event sit out while it is there */
