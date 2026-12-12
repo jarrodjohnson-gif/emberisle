@@ -629,6 +629,23 @@ try {
       check(JSON.stringify(await marks()) === '["+1 grain","−1 timber"]', `${at}: the hand marks follow the counter ${JSON.stringify(await marks())}`);
       await rules(s, at);
       await shot("counter-asker");
+      // Upright, the line keeps one row with the longest seat name (16) in DejaVu Sans, the wide face CI's Chromium falls
+      // back to: the name ends in an ellipsis, so the tray stays the declared height.
+      if (v.touch && v.height > v.width) {
+        const wide = await page.addStyleTag({ content: 'html, body { font-family: "DejaVu Sans", sans-serif !important; }' });
+        const long = "W".repeat(16);
+        await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [{ ...ctr("c1", "p1", { timber: 1 }, { grain: 1 }), name: long }]);
+        await settle();
+        const w = await readStack(page);
+        const fit = await page.evaluate(() => { const l = document.querySelector("[data-hud-stack] .trade-line"); const who = l.querySelector(".trade-who"); return { h: l.getBoundingClientRect().height, cut: !!who && who.scrollWidth > who.clientWidth, shown: who?.clientWidth ?? 0 }; });
+        console.log(`${at}, ${long.length}-letter name in DejaVu Sans: line ${fit.h} px tall, name ${fit.shown} px wide, cut ${fit.cut}`);
+        check(w.line?.text === `${long} counters: give 1 wood, get 1 wheat` && fit.h === 20 && fit.cut && fit.shown > 0, `${at}, long name in DejaVu Sans: the line reads "${w.line?.text}" ${JSON.stringify(fit)}`);
+        await rules(w, `${at}, long name in DejaVu Sans`);
+        await shot("counter-asker-long");
+        await wide.evaluate((el) => el.remove());
+        await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [ctr("c1", "p1", { timber: 1 }, { grain: 1 })]);
+        await settle();
+      }
       // Escape in the tray answers no counter.
       await page.getByTestId("trade-toast").getByRole("button", { name: "No", exact: true }).focus();
       await page.keyboard.press("Escape");
