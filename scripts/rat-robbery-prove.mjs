@@ -297,13 +297,14 @@ try {
       const act = (action, actor) => g(({ action, actor }) => window.__emberisle.getState().dispatch(action, actor), { action, actor });
       // #2185: the rat drops a robbery 1200 ms after it arrives if Bruno's walk has not ended by then. The walk ends only on a
       // drawn frame, and on CI's software GPU those frames came too late. So holdNext() before the theft stops the clock as
-      // the robbery arrives, and startRun moves it to the end of Bruno's walk, still inside the wait. It then waits for the run
-      // to leave, with the clock held still, so a slow frame cannot end the run first.
+      // the robbery arrives, and startRun moves it just past the end of Bruno's walk, still inside the wait. It reads the end
+      // on the renderer's own clock, last read at `lastFrame`, so it checks again until a drawn frame ends the walk. It then
+      // waits for the run to leave, with the clock held still, so a slow frame cannot end the run first.
       const holdNext = () => g(() => (window.__holdNext = true));
       const startRun = () => page.waitForFunction(() => {
-        const i = window.__isle;
+        const i = window.__isle, w = i.walk;
         if (i.rat.running) return true;
-        if (i.walk && window.__heldAt != null) window.__frozen = window.__heldAt + i.walk.dur * 1000 + 1;
+        if (w && window.__heldAt != null) window.__frozen = Math.max(window.__frozen, i.lastFrame + (w.start + w.dur - i.clock.getElapsed()) * 1000 + 1);
         return false;
       }, null, { timeout: STEP_MS });
       const idle = (ms = 1600) => page.waitForTimeout(ms);
