@@ -484,6 +484,9 @@ h1.t.again();
 await until(() => w1.states.length > marks.w1 && w1.states.at(-1).game.phase !== "over" && h1.sessions.at(-1).length > marks.h1 && w2.states.length > marks.w2, "the rematch's first state");
 const rematchFirst = { h1: h1.sessions.at(-1)[marks.h1], w1: w1.states[marks.w1], w2: w2.states[marks.w2] };
 await play(() => h1.state.phase === "main");
+// The host sends each push to the seats before the watchers (#2188): wait until W1 and W2 hold Ember's last push.
+const reached = (w, f) => w.states.some((m) => m.feed.gameId === f.gameId && m.feed.toSeq >= f.toSeq);
+await until(() => [w1, w2].every((w) => reached(w, h1.sessions.at(-1).at(-1).feed)), "W1 and W2 catching up with Ember");
 
 // --- Checks over everything the sockets received.
 stage = "checks";
