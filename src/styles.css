@@ -673,8 +673,10 @@ input, select, textarea { border-color: var(--control-line); }
 }
 /* #1762: upright, "Pine counters: give 1 wood, get 1 wheat" keeps one row, as above, by cutting the name (its bdi) first: a name over
    5 letters keeps its first 3 and an ellipsis, a shorter one stays whole (#2182 look check). When even that does not fit, the get
-   phrase takes a second row and the declared island hole grows with it (TradeToast's --tray-top-height). */
+   phrase takes a second row. Upright, the line's rows are 16 px apart, so two rows fill the 32 px the top line always has
+   (.trade-summary) and the tray keeps its declared height: an offer never moves the map (#625). */
 @media (max-width: 767px) {
+  .hud-tray:not(.hud-col) .trade-line { line-height: 16px; }
   .hud-tray:not(.hud-col) .trade-line:has(> bdi) { display: flex; flex-wrap: wrap; align-items: center; white-space: pre; }
   .hud-tray:not(.hud-col) .trade-line > bdi { flex: 1 1 0; max-width: max-content; }
   /* A name over 5 letters can be cut, to no fewer than its first 3 letters and the ellipsis. Its own width does not count (contain);

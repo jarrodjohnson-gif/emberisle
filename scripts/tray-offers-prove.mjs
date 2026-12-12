@@ -631,7 +631,7 @@ try {
       await shot("counter-asker");
       // #2182: upright, in the system face and in DejaVu Sans (the wide face CI's Chromium falls back to, and a player's may be) at
       // 390x844 and 360x800: a name of 5 letters or fewer shows whole, a longer one at least its first 3 letters; when the
-      // line still does not fit, it takes a second row and the declared bottom inset follows it (within 4 px, as everywhere).
+      // line still does not fit, it takes a second row inside the top line's 32 px, so the tray keeps its declared height (within 4 px).
       if (v.touch && v.height > v.width) {
         const long = "W".repeat(16);
         const cases = [["default", name, { timber: 1 }, { grain: 1 }, "give 1 wood, get 1 wheat"], ["long", long, { timber: 1 }, { grain: 1 }, "give 1 wood, get 1 wheat"], ["long-stone", long, { ore: 1 }, { wool: 1 }, "give 1 stone, get 1 sheep"]];
@@ -650,10 +650,10 @@ try {
                 // A cut name shows its first 3 letters and the ellipsis at least: the floor is that text's width (data-head).
                 const span = b.querySelector("span");
                 const floor = (() => { if (!b.dataset.head) return 0; const c = document.createElement("i"); c.style.cssText = "position:absolute;white-space:pre;visibility:hidden;font-style:normal"; c.textContent = `${b.dataset.head}…`; l.append(c); const w = c.getBoundingClientRect().width; c.remove(); return w; })();
-                return { rows: Math.round(l.getBoundingClientRect().height / 20), whole: span.scrollWidth <= span.clientWidth + 0.5, three: b.dataset.head?.length === 3 && span.clientWidth + 0.5 >= floor, name: Math.round(b.getBoundingClientRect().width) };
+                return { rows: Math.round(l.getBoundingClientRect().height / parseFloat(getComputedStyle(l).lineHeight)), top: l.parentElement.getBoundingClientRect().height, whole: span.scrollWidth <= span.clientWidth + 0.5, three: b.dataset.head?.length === 3 && span.clientWidth + 0.5 >= floor, name: Math.round(b.getBoundingClientRect().width) };
               });
               const at2 = `${width}x${height} counter: the asker, ${who.length}-letter name, ${words}, ${face} face`;
-              console.log(`${at2}: ${n.rows} row(s), name ${n.name} px, ${n.whole ? "whole" : n.three ? "first 3 letters and an ellipsis" : "CUT BELOW 3 LETTERS"}`);
+              console.log(`${at2}: ${n.rows} row(s), top line ${n.top} px, name ${n.name} px, ${n.whole ? "whole" : n.three ? "first 3 letters and an ellipsis" : "CUT BELOW 3 LETTERS"}`);
               check(w.line?.text === `${who} counters: ${words}`, `${at2}: the line reads "${w.line?.text}"`);
               // The hidden copy that sizes a cut name stays out of what a screen reader hears.
               const heard = await page.locator("[data-hud-stack] .trade-line").ariaSnapshot();

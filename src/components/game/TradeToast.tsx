@@ -126,8 +126,6 @@ export function TradeToast() {
       const h = el.getBoundingClientRect().height;
       // Only the card that rides above the phone's open chat takes room from the chat sheet; in the tray it takes none.
       if (aboveChat) root.style.setProperty("--active-offer-height", `${h + 8}px`);
-      // #2182: in the tray, the top line's height; a second row makes the tray taller, and the declared island hole follows it.
-      else root.style.setProperty("--tray-top-height", `${el.querySelector(".trade-summary")?.clientHeight}px`);
       if (h !== lastHeight) { lastHeight = h; useGame.getState().chromeLanded(); }
     };
     measure();
@@ -137,7 +135,7 @@ export function TradeToast() {
       frame = requestAnimationFrame(measure);
     });
     observer.observe(el);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); root.style.removeProperty("--active-offer-height"); root.style.removeProperty("--tray-top-height"); };
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); root.style.removeProperty("--active-offer-height"); };
   }, [shown, aboveChat, leaving]);
 
   // True from the very render after this seat answers, so the card stays mounted and its opacity transition runs (#537).

@@ -93,14 +93,13 @@ export function hudInsets(cssW: number, cssH: number, coarse: boolean, safe: Par
 export const TRAY_WRAP_MAX = 400;
 const RAIL_FROM = 960;
 const RAIL_FULL = 1024;
-// `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors. `trayExtra` (#2182): the px
-// an offer's top line adds to the upright tray when it takes a second row.
-export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false, trayExtra = 0): Insets {
+// `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors.
+export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false): Insets {
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action
   // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above. #2041: under 360 px the newest event can wrap
   // to its own line (styles.css), up to 22 px taller.
-  if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 ? 24 : 0) + trayExtra, left: 12 };
+  if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 ? 24 : 0), left: 12 };
   else if (phone) {
     const top = headOver && cssH >= TALL_COLUMN ? 12 : 68;
     i = right ? { top, right: 284, bottom: 12, left: 12 } : { top, right: 12, bottom: 12, left: 284 };

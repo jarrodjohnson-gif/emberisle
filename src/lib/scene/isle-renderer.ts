@@ -655,10 +655,7 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    // #2182: what an offer's top line adds to the upright tray past its one-row 32 px (styles.css .trade-summary min-height),
-    // from TradeToast; the chrome remeasure refits to it.
-    const extra = Math.max(0, (parseFloat(document.documentElement.style.getPropertyValue("--tray-top-height")) || 0) - 32);
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver, extra);
+    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver);
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.
