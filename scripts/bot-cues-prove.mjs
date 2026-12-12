@@ -27,7 +27,7 @@ let browser;
 try {
   await vite.listen();
   const THREE = await vite.ssrLoadModule("three");
-  const { BotCues, CUE, LIFT, RIM_W, neutralFor } = await vite.ssrLoadModule("/src/lib/scene/bot-cues.ts");
+  const { BotCues, BANDS, CUE, LIFT, RIM_W } = await vite.ssrLoadModule("/src/lib/scene/bot-cues.ts");
   const { RIM } = await vite.ssrLoadModule("/src/lib/scene/palette.ts");
   const { PLAYER_COLORS } = await vite.ssrLoadModule("/src/lib/game/types.ts");
   const { EXPANDED_COLORS } = await vite.ssrLoadModule("/src/lib/game/expanded.ts");
@@ -59,14 +59,14 @@ try {
     const req = (epoch, targets, until = 2000, color = PLAYER_COLORS[1]) => ({ epoch, targets, color, until });
 
     check("layer: a corner, both Path-fortune edges and a hex each draw", cues.show(req(1, ["v1"]), resolve) === 1 && cues.show(req(1, ["a|b", "b|c"]), resolve) === 2 && cues.show(req(1, ["0,0"]), resolve) === 1);
-    check("layer: each target is a neutral edge mesh and an accent mesh above it", kids().length === 2 && kids()[1].position.y - kids()[0].position.y > 0 && kids()[0].renderOrder < kids()[1].renderOrder);
+    check("layer: each target is a dark outline, a light rim and an accent, each above the last", kids().length === 3 && kids().every((m, k) => k === 0 || (m.position.y > kids()[k - 1].position.y && m.renderOrder > kids()[k - 1].renderOrder)));
     const hexGeo = kids().map((m) => m.geometry.parameters);
     check("layer: the hex rim is a 6-sided band, the neutral edge wider on both sides", hexGeo.every((g) => g.thetaSegments === 6) && Math.abs(hexGeo[0].outerRadius - hexGeo[1].outerRadius - RIM_W) < 1e-12 && Math.abs(hexGeo[1].innerRadius - hexGeo[0].innerRadius - RIM_W) < 1e-12, hexGeo);
     check("layer: a hex is turned so its corners sit on the board's", kids().every((m) => Math.abs(m.rotation.z - Math.PI / 6) < 1e-12 && Math.abs(m.rotation.x + Math.PI / 2) < 1e-12));
     cues.show(req(1, ["a|b", "b|c"]), resolve);
     track(cues);
     const plates = kids().map((m) => ({ ...m.geometry.parameters, rot: m.rotation.z }));
-    check("layer: both edges drawn, each a plate turned to its own edge", JSON.stringify(covered()) === '["a|b","b|c"]' && plates.map((p) => p.rot).join() === "0.5,0.5,1.5,1.5" && Math.abs(plates[0].width - plates[1].width - 2 * RIM_W) < 1e-12 && Math.abs(plates[1].height - 2 * CUE.edge[1]) < 1e-12, plates);
+    check("layer: both edges drawn, each a plate turned to its own edge", JSON.stringify(covered()) === '["a|b","b|c"]' && plates.map((p) => p.rot).join() === "0.5,0.5,0.5,1.5,1.5,1.5" && Math.abs(plates[0].width - plates[1].width - 2 * RIM_W) < 1e-12 && Math.abs(plates[1].width - plates[2].width - 2 * RIM_W) < 1e-12 && Math.abs(plates[2].height - 2 * CUE.edge[1]) < 1e-12, plates);
     cues.show(req(1, ["v1"]), resolve);
     const ring = kids().map((m) => m.geometry.parameters);
     check("layer: a corner ring lies outside a built piece's base (0.28) and the home halo's band (0.39)", ring[1].innerRadius > 0.39 && ring[0].innerRadius > 0.28 && ring[1].thetaSegments === 40, ring);
@@ -81,7 +81,7 @@ try {
     const accent = () => kids()[1].material;
     const edge = () => kids()[0].material;
     const ops = [0, 200, 450, 700].map((t) => (cues.step(t, false), accent().opacity));
-    check("layer: with motion the accent pulses between 0.7 and 1", new Set(ops.map((o) => o.toFixed(3))).size > 2 && ops.every((o) => o >= 0.7 - 1e-9 && o <= 1 + 1e-9), ops);
+    check("layer: with motion the light rim pulses between 0.7 and 1", new Set(ops.map((o) => o.toFixed(3))).size > 2 && ops.every((o) => o >= 0.7 - 1e-9 && o <= 1 + 1e-9), ops);
     const calm = [800, 1100, 1400].map((t) => (cues.step(t, true), accent().opacity));
     check("layer: reduced motion holds a steady full outline", calm.every((o) => o === 1), calm);
     check("layer: reduced motion asks for no frame while nothing changes", cues.step(1600, true) === false);
@@ -96,7 +96,7 @@ try {
     // Preemption and epochs.
     cues.show(req(3, ["v1"]), resolve);
     cues.show(req(3, ["0,0"]), resolve);
-    check("layer: a new line replaces the cue that was up", JSON.stringify(covered()) === '["0,0"]' && kids().length === 2);
+    check("layer: a new line replaces the cue that was up", JSON.stringify(covered()) === '["0,0"]' && kids().length === 3);
     check("layer: an older epoch's line is refused and leaves the cue", cues.show(req(2, ["v1"]), resolve) === 0 && JSON.stringify(covered()) === '["0,0"]');
     check("layer: a line with no targets ends the cue", cues.show(req(3, []), resolve) === 0 && !up());
     cues.show(req(4, []), resolve);
@@ -124,12 +124,11 @@ try {
     cues.show(req(4, ["v1", "0,0", "b|c"]), resolve);
     track(cues);
     cues.dispose();
-    check("layer: dispose releases every geometry and material it made", disposed.geo === created.geo.size && disposed.mat === created.mat.size && created.mat.size === 2, { disposed, made: { geo: created.geo.size, mat: created.mat.size } });
+    check("layer: dispose releases every geometry and material it made", disposed.geo === created.geo.size && disposed.mat === created.mat.size && created.mat.size === 3, { disposed, made: { geo: created.geo.size, mat: created.mat.size } });
 
-    // Edge colour choice for every seat colour, four-seat and expanded.
-    const pairs = SEATS.map((c) => ({ seat: c, edge: neutralFor(c), ratio: +contrast(c, neutralFor(c)).toFixed(2), other: +contrast(c, neutralFor(c) === RIM.dark ? RIM.light : RIM.dark).toFixed(2) }));
-    check("layer: each seat gets whichever board neutral stands further from it (WCAG)", pairs.every((p) => p.ratio >= p.other), pairs);
-    check("layer: the ivory seat gets the dark edge, the blue seat the light one", neutralFor("#f3ecd9") === RIM.dark && neutralFor("#2d6ee8") === RIM.light);
+    // Both rims for every seat colour, four-seat and expanded, as the pieces have: the dark outline outside the light rim.
+    const banded = SEATS.map((c) => { const k = new BotCues(); k.show(req(9, ["v1"], 2000, c), resolve); const out = k.group.children.map((m) => `#${m.material.color.getHexString()}`); k.dispose(); return out; });
+    check("layer: every seat gets the dark outline, then the light rim, then its own colour", banded.every((b, i) => b.join() === [RIM.dark, RIM.light, SEATS[i]].join() && BANDS.join() === [RIM.dark, RIM.light].join()), banded);
   }
 
   // ---- Part 2: the real renderer ----
@@ -332,9 +331,9 @@ try {
           // hills) can hide more, so the bar is a visible patch: at least 40 changed pixels at these sizes.
           check(`${tag}: ${line.name}: the ${fp.kind} cue shows on screen`, d.changed >= 40, d);
         }
-        const mat = await page.evaluate(() => { const g = window.__isle.cues.group; return { accent: g.children[1].material.color.getHexString(), edge: g.children[0].material.color.getHexString() }; });
+        const mat = await page.evaluate(() => window.__isle.cues.group.children.slice(0, 3).map((m) => `#${m.material.color.getHexString()}`));
         const seat = f.state.players.find((p) => p.id === line.actor).color;
-        check(`${tag}: ${line.name}: actor-colour accent with its neutral edge`, `#${mat.accent}` === seat && `#${mat.edge}` === neutralFor(seat), mat);
+        check(`${tag}: ${line.name}: dark outline, light rim, then the actor's colour`, mat.join() === [RIM.dark, RIM.light, seat].join(), mat);
       }
 
       // Pulse with motion; a steady outline with reduced motion.
@@ -343,8 +342,8 @@ try {
         await page.waitForTimeout(170);
         ops.push(await page.evaluate(() => window.__isle.cues.group.children[1]?.material.opacity));
       }
-      if (test.reduce) check(`${tag}: reduced motion: the accent holds still at full`, ops.every((o) => o === 1), ops);
-      else check(`${tag}: motion: the accent pulses`, new Set(ops.map((o) => o.toFixed(3))).size > 1, ops);
+      if (test.reduce) check(`${tag}: reduced motion: the light rim holds still at full`, ops.every((o) => o === 1), ops);
+      else check(`${tag}: motion: the light rim pulses`, new Set(ops.map((o) => o.toFixed(3))).size > 1, ops);
 
       // A rebuild: Dune builds a second path, so the board is pushed and the pieces rebuilt; the cue stays on the same ids.
       const geoBefore = await page.evaluate(() => {
@@ -360,7 +359,7 @@ try {
       await page.waitForFunction((seq) => window.__isle.lastSeq === seq, next.seq, { timeout: STEP_MS });
       await drawn();
       const rebuilt = await page.evaluate((cands) => ({ ids: window.__cueIds(cands), meshes: window.__isle.cues.group.children.length, freed: window.__cueFreed ?? 0 }), targets);
-      check(`${tag}: a rebuild keeps the same ids, placed on the new board`, JSON.stringify(rebuilt.ids) === JSON.stringify([f.dune, f.duneEdge]) && rebuilt.meshes === 4, rebuilt);
+      check(`${tag}: a rebuild keeps the same ids, placed on the new board`, JSON.stringify(rebuilt.ids) === JSON.stringify([f.dune, f.duneEdge]) && rebuilt.meshes === 6, rebuilt);
       check(`${tag}: a rebuild frees the old cue meshes`, rebuilt.freed >= geoBefore, { freed: rebuilt.freed, made: geoBefore });
 
       // Preemption and epochs on the real renderer.
@@ -413,7 +412,7 @@ try {
       const r0 = await page.evaluate(() => window.__isle.renders);
       await page.waitForTimeout(300);
       const end = await page.evaluate(() => ({ meshes: window.__isle.cues.group.children.length, geo: window.__isle.renderer.info.memory.geometries, renders: window.__isle.renders, freed: window.__cueEndFreed }));
-      check(`${tag}: a cue is up for its line`, up.meshes === 8 && up.geo > geo0, { up, geo0 });
+      check(`${tag}: a cue is up for its line`, up.meshes === 12 && up.geo > geo0, { up, geo0 });
       check(`${tag}: it ends by itself at its deadline`, end.meshes === 0, end);
       check(`${tag}: every cue geometry is freed when it ends`, end.freed === up.made, { made: up.made, freed: end.freed });
       check(`${tag}: no cue geometry left on the GPU after it ends`, end.geo === geo0, { geo0, up: up.geo, end: end.geo });
@@ -430,7 +429,7 @@ try {
         i.dispose();
         return { freed, made: made.size, meshes: i.cues.group.children.length };
       }, { f });
-      check(`${tag}: renderer disposal frees every cue geometry and material`, disposedOk.freed === disposedOk.made && disposedOk.made === 4 && disposedOk.meshes === 0, disposedOk);
+      check(`${tag}: renderer disposal frees every cue geometry and material`, disposedOk.freed === disposedOk.made && disposedOk.made === 6 && disposedOk.meshes === 0, disposedOk);
       records.push(record);
     } finally {
       await ctx.close();
@@ -439,10 +438,10 @@ try {
     }
   }
   check("zero console errors", errors.length === 0, errors);
-  const seatPairs = SEATS.map((c) => ({ seat: c, edge: neutralFor(c), accentVsEdge: +contrast(c, neutralFor(c)).toFixed(2) }));
+  const seatPairs = SEATS.map((c) => ({ seat: c, accentVsDark: +contrast(c, RIM.dark).toFixed(2), accentVsLight: +contrast(c, RIM.light).toFixed(2) }));
   writeFileSync(join(OUT, "measurements.json"), JSON.stringify({ fixture: { seed: 722, tide: f.tide, tideEdges: f.tideEdges, hex: f.hex, dune: f.dune, duneEdge: f.duneEdge }, seatPairs, records, fails, errors }, null, 2));
   console.log("bot-cues-prove: contrast (measured, no threshold asserted; the design leaves it to the owner)");
-  for (const p of seatPairs) console.log(`  seat ${p.seat}: edge ${p.edge}, accent vs edge ${p.accentVsEdge}:1`);
+  for (const p of seatPairs) console.log(`  seat ${p.seat}: accent vs dark outline ${p.accentVsDark}:1, vs light rim ${p.accentVsLight}:1`);
   for (const r of records) for (const [k, v] of Object.entries(r.kinds)) console.log(`  ${r.width}x${r.height} ${r.reduce ? "reduce" : "motion"} ${k}: ${v.changed} of ${v.area} footprint pixels changed, median contrast against the board before ${v.medianContrastVsBefore}:1`);
   if (fails.length) { console.error(`bot-cues-prove: ${fails.length} of ${checks} checks failed`); process.exitCode = 1; }
   else console.log(`bot-cues-prove: ${checks} checks pass`);
