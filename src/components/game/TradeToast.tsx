@@ -180,7 +180,7 @@ export function TradeToast() {
     const [mineOut, mineIn] = counter ? (asker ? [counter.give, counter.want] : [counter.want, counter.give]) : [offer.want, offer.give];
     const gives = bagText(mineOut);
     const gets = bagText(mineIn);
-    const lead = counter ? (asker ? `${bare(counter.name)} counters` : "You counter") : offer.fromName;
+    const lead = counter ? (asker ? bare(counter.name) + " counters" : "You counter") : offer.fromName;
     const words = counter || (answering && !compact);
     const line = refused && answering && !sent
       ? `${bare(offer.fromName)} said no`
@@ -196,10 +196,10 @@ export function TradeToast() {
       <>
         <div className="trade-summary">
           <p id={lineId} className="trade-line" title={line} data-testid={compact ? "trade-demand" : undefined}>
-            {asker && !counter ? null : sent ? null : <SeatDot color={seat(counter ? counter.by : offer.from)} className="mr-1.5 size-3 shrink-0 align-[-1px]" />}
+            {asker && !counter ? null : sent ? null : <SeatDot color={seat(counter ? counter.by : offer.from)} className="mr-1.5 size-3 align-[-1px]" />}
             {words && !(refused && !sent && answering) ? (
               <>
-                {asker && counter ? <><span className="trade-who">{bare(counter.name)}</span> counters</> : lead}: {gives ? <b className="trade-give-text">give {gives}</b> : null}
+                {asker && counter && <bdi>{bare(counter.name)}</bdi>}{asker && counter ? " counters" : lead}: {gives ? <b className="trade-give-text">give {gives}</b> : null}
                 {gives && gets ? ", " : null}
                 {gets ? <b className="trade-get-text">get {gets}</b> : null}
               </>

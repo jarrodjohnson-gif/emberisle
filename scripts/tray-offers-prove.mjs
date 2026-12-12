@@ -637,7 +637,7 @@ try {
         await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [{ ...ctr("c1", "p1", { timber: 1 }, { grain: 1 }), name: long }]);
         await settle();
         const w = await readStack(page);
-        const fit = await page.evaluate(() => { const l = document.querySelector("[data-hud-stack] .trade-line"); const who = l.querySelector(".trade-who"); return { h: l.getBoundingClientRect().height, cut: !!who && who.scrollWidth > who.clientWidth, shown: who?.clientWidth ?? 0 }; });
+        const fit = await page.evaluate(() => { const l = document.querySelector("[data-hud-stack] .trade-line"); const who = l.querySelector("bdi"); return { h: l.getBoundingClientRect().height, cut: !!who && who.scrollWidth > who.clientWidth, shown: who?.clientWidth ?? 0 }; });
         console.log(`${at}, ${long.length}-letter name in DejaVu Sans: line ${fit.h} px tall, name ${fit.shown} px wide, cut ${fit.cut}`);
         check(w.line?.text === `${long} counters: give 1 wood, get 1 wheat` && fit.h === 20 && fit.cut && fit.shown > 0, `${at}, long name in DejaVu Sans: the line reads "${w.line?.text}" ${JSON.stringify(fit)}`);
         await rules(w, `${at}, long name in DejaVu Sans`);

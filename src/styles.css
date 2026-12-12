@@ -672,8 +672,8 @@ input, select, textarea { border-color: var(--control-line); }
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* #1762: upright, "Pine counters: give 1 wood, get 1 wheat" keeps one row, as above: a long seat name, or a wide face, ends the
-   name in an ellipsis (the dot and the title carry it). Only goods that cannot fit wrap, between the phrases. */
+   name (its bdi) in an ellipsis; the dot and the title carry it. Only goods that cannot fit wrap, between the phrases. */
 @media (max-width: 767px) {
-  .hud-tray:not(.hud-col) .trade-line:has(> .trade-who) { display: flex; flex-wrap: wrap; align-items: center; white-space: pre; }
-  .hud-tray:not(.hud-col) .trade-who { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
+  .hud-tray:not(.hud-col) .trade-line:has(> bdi) { display: flex; flex-wrap: wrap; align-items: center; white-space: pre; }
+  .hud-tray:not(.hud-col) .trade-line > bdi { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
 }
