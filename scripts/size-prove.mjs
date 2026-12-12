@@ -56,7 +56,8 @@ const CEILINGS = [
   // 129.19 kB after a trim (129.31 before). Size is Claude's call (Jarrod, project chat 2026-11-30 15:17 UTC: "you have full control over game size").
   // index 130,000 B: the open Duo's seats and menu over the column (Jarrod's card 2026-12-03, "A sideways only", #2030)
   // measured 129.71 kB merged with main (main 129.44 kB). Size is Claude's call (same 2026-11-30 grant).
-  { name: "index", gzipBytes: 130000 },
+  // index 130,400 B: counter-offer store wiring (#1761, PR #1872), +306 B, measured 130,258 B. Dispatcher's call under the same 2026-11-30 grant.
+  { name: "index", gzipBytes: 130400 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
@@ -90,7 +91,8 @@ const CEILINGS = [
   // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
   // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
   // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
-  { name: "BotMoment", gzipBytes: 3600 },
+  // #725 leaf 2 (PR #2179), 2026-12-11: 3,600 B to 4,350 B, the client bot event feed (measured 3,947 B). Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "BotMoment", gzipBytes: 4350 },
   { name: "stage", gzipBytes: 950 },
   { name: "VictoryTargetSelect", gzipBytes: 1000 },
   // #538: coast inspection UI loads separately; measured 1030 B.
@@ -180,6 +182,10 @@ const CEILINGS = [
   // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
   // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
   { name: "payout-flight", gzipBytes: 4100 },
+  // #1761, 2026-12-11: practice counter-offers (src/lib/game/practice-counter.ts), loaded on the first counter action;
+  // measured 1,445 B gzip after merging main. New chunk only; the dispatcher set this ceiling (about 10% over) under
+  // Jarrod's size delegation ("you have full control over game size", 2026-11-30), PR #1872 answer 7630455788.
+  { name: "practice-counter", gzipBytes: 1600 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
@@ -198,7 +204,10 @@ const ALLOWANCE = {
   // with more room, caps its height at a part-cut row so it shows it scrolls, and gets a shadow edge (+274 B over main 4012d35;
   // trimming the sizing maths saved 0 B). Size is Claude's call (Jarrod, project chat 2026-11-30: "you have full control over game size").
   online: 274,
-  IslandCanvas: 600, // #2121, fog of war board paint (owner-approved feature): +580 B over main 3b915f5. Claude's call (Jarrod, 2026-11-30 15:17 UTC: "you have full control over game size").
+  BotMoment: 750, // #725 leaf 2 (PR #2179), for this change only: the client bot event feed, +717 B over main. Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  // #1926, for this change only: Bruno's rat runs to a robbery's victim and back with a plain card (rat-robbery.ts and its
+  // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
+  IslandCanvas: 1300,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;
