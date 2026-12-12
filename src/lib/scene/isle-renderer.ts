@@ -54,7 +54,9 @@ import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { AwardMarkers } from "@/lib/scene/award-markers";
 import type { PayoutFlights } from "@/lib/scene/payout-flight";
 import { OceanLife } from "@/lib/scene/ocean-life";
-import { makeBruno, type Bruno } from "@/lib/scene/bruno";
+import { makeBruno, SCALE as BRUNO_SCALE, type Bruno } from "@/lib/scene/bruno";
+import { RatRun, type RatScene } from "@/lib/scene/rat-robbery";
+import type { PublicRobbery } from "@/lib/game/robbery";
 import { makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
 import { CAUSTIC_GLSL, PAPER, SPLASH, addSplashRings, makeCrystalSea, makeFloorProps, makeSeaFloor, makeSplashes, makeSwell, makeWash, nearestCoast, type SeaUniforms, type WaterPath, type WaterStatus } from "@/lib/scene/crystal-water";
 import { Wobble } from "@/lib/scene/wobble";
@@ -240,6 +242,8 @@ export class IsleRenderer {
   private wayfarer: THREE.Group;
   // The wayfarer's figure (bruno.ts): his idle peeking and his scurry.
   private bruno: Bruno;
+  // #1926: his rat's run to a robbery's victim and back with a card. Its own group: never in pieces, marks or pickables.
+  private rat: RatRun;
   private oceanLife = new OceanLife();
   // Touch the sea (crystal-water.md): the live splashes, the tiles giving under a tap, and where a drag on the water last stirred.
   private splash = makeSplashes();
@@ -505,7 +509,8 @@ export class IsleRenderer {
     this.wayfarer = this.bruno.g;
     this.lantern = this.bruno.lantern;
     this.living.add(this.wayfarer);
-    this.scene.add(this.land, this.living, this.pieces, this.marks, this.dust.group, this.cues.group);
+    this.rat = new RatRun(this.bruno.rat, this.bruno.ratBody, BRUNO_SCALE);
+    this.scene.add(this.land, this.living, this.pieces, this.marks, this.dust.group, this.cues.group, this.rat.group);
 
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", this.onDown);
@@ -529,6 +534,7 @@ export class IsleRenderer {
     this.parent?.addEventListener("focusout", this.remeasure);
     this.resize();
     this.clock.connect(document);
+    document.addEventListener("visibilitychange", this.onVisibility);
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
@@ -571,6 +577,7 @@ export class IsleRenderer {
     if (v !== this.titleMode) this.onCameraChange();
     this.titleMode = v;
     if (v) this.clearPayers();
+    if (v) this.rat.reset();
     if (this.lastState) this.syncAwards(this.lastState);
     if (this.ssao) this.ssao.enabled = !v && !this.play();
     if (v || !this.keyboardShrunk) this.setView(v ? "free" : this.playView());
@@ -828,6 +835,8 @@ export class IsleRenderer {
     // A new state or an armed build (the marks change with the phase bar) re-measures the hole on the next frame.
     if (landChanged || this.lastSeq !== state.seq || marks !== this.lastMarks) this.refitDue = true;
     this.lastMarks = marks;
+    // #1926: a new island, a new game (its sequence starts again) and the game's end each drop the rat's run.
+    if (landChanged || state.seq < this.lastSeq || state.phase === "over") this.rat.reset();
     if (landChanged) {
       this.buildLand(state);
       this.lastLand = land;
@@ -1020,6 +1029,8 @@ export class IsleRenderer {
     this.flights?.dispose();
     this.flights = null;
     this.cues.dispose();
+    this.rat?.dispose();
+    document.removeEventListener("visibilitychange", this.onVisibility);
     this.cancelPlop();
     this.clearPayers();
     this.stopped = true;
@@ -1639,7 +1650,12 @@ export class IsleRenderer {
       this.walk = null;
       this.startWalk();
     }
-    const busy = flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
+    // #1926: reduced motion keeps the rat on his shoulder; turning it on ends a run at once.
+    if (calm) this.rat.cancel();
+    this.ratScene.state = this.lastState;
+    this.ratScene.still = !this.walk;
+    const ratting = this.rat.busy && this.rat.step(now, this.ratScene);
+    const busy = ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
     const gap = calm ? (busy ? 0 : Infinity) : this.titleMode ? (boot.lift ? 0 : 1000 / 30) : this.walk || pulsing || busy ? 0 : 1000 / 12;
     if (now - this.lastFrame < gap - 2) return;
     // Camera constraints and glides are input state: process them even when the next draw waits on the GPU.
@@ -2357,7 +2373,37 @@ export class IsleRenderer {
     this.flightKey = key;
     this.flightFresh = true;
     this.cancelFlights();
+    // #1926: the same session ends the rat's run too (a hotseat handover, leaving, a reconnect).
+    this.rat.reset();
   }
+
+  // #1926: a robbery just committed (practice and hotseat; the store's robberyTap). Bruno's rat runs to the victim's
+  // building once his own walk is done. Reduced motion, a hidden page, the title island and a finished game run nothing,
+  // and drop any run already going. Returns whether it was taken.
+  robbery(r: PublicRobbery): boolean {
+    if (this.calm() || document.hidden || this.titleMode || !this.lastState || this.lastState.phase === "over") {
+      this.rat.cancel();
+      return false;
+    }
+    const taken = this.rat.queue(r, performance.now());
+    if (taken) this.wake();
+    return taken;
+  }
+
+  private ratScene: RatScene = {
+    state: null,
+    still: false,
+    shoulder: (out) => this.bruno.rat.getWorldPosition(out),
+    ground: (id, out) => {
+      const s = this.lastState;
+      const v = s?.vertices.find((x) => x.id === id);
+      return s && v ? out.set(v.x, vertexTop(hexTops(s), v), v.z) : null;
+    },
+  };
+
+  private onVisibility = () => {
+    if (document.hidden) this.rat.cancel();
+  };
 
   // The roll moment's hold on the centre (Dice.tsx useMomentUp). Its release lets the waiting goods go at once.
   setMomentUp(up: boolean) {

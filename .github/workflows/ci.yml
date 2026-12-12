@@ -883,6 +883,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run bot-cues-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run rat-robbery-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run award-markers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run payout-flight-prove
