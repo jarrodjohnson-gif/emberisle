@@ -245,6 +245,7 @@ function withPaths(state: GameState, edgeIds: string[], pid: string): GameState 
 }
 import { chooseBotAction, chooseTradeAsk, shouldAcceptTrade } from "./ai";
 import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, type FogMode, type NumberTokens, type Resource, type VictoryTarget, type WayfarerMode } from "./types";
+import type { FeedEnvelope } from "./feed";
 import type { Bag, ChatLine, Legal, Me, ProfileCardReply, Reaction, Rematch, Seat, TableClient, TableEvents, TttMsg } from "@/lib/net/table";
 import type { ProfileAttachment } from "@/lib/net/profiles";
 import { chunk } from "@/lib/lazy";
@@ -704,11 +705,12 @@ export const cardReply: { on?: (msg: ProfileCardReply) => void } = {};
 // #720: committed changes for bot moments (src/lib/game/bot-moments.ts sets `on`). A note is sent after the change is in the
 // store; the listener can never dispatch, delay or refuse it, and a throw is swallowed so play goes on. `deal` changes with
 // every new game or table. An action note is practice's own commit; an offer note is a table ask (`automated` is null online,
-// where the host does not say); a state note is an online push, `first` after each welcome.
+// where the host does not say); a state note is an online push, `first` after each welcome, with the host's bot event
+// envelope when it sent one (#725, docs/design/bot-event-feed.md).
 export type CommitNote =
   | { deal: number; before: GameState; after: GameState; action: Action; actor: string; automated: boolean }
   | { deal: number; offer: { tradeId: string; from: string; fromName: string; give: Bag; want: Bag }; automated: boolean | null }
-  | { deal: number; before: GameState | null; after: GameState; first: boolean };
+  | { deal: number; before: GameState | null; after: GameState; first: boolean; feed?: FeedEnvelope };
 export const commitTap: { on?: (note: CommitNote) => void } = {};
 // #1924: a committed local theft's public record (src/lib/game/robbery.ts), sent after the store holds the state. Practice and
 // hotseat only: online seats and watchers get none. `gameId` is the deal, so every new game and rematch has its own.
@@ -1440,14 +1442,14 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   // The best clock estimate: the largest sample since this socket's welcome or the start of the window shown, whichever is later.
   // A redial starts it over (a rejoin may reach a different host clock); a new window does too, so a clock step heals there.
   let bestSkew = -Infinity;
-  const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result, outcome }) => {
+  const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result, outcome, feed }) => {
     set({ gameResult: game.phase === "over" ? gameResult(result) : null });
     // A watcher's `you` is null: "" matches no player, so nothing is ever its turn and the your-turn chime never fires.
     const me = you ?? "";
     const rollOff = rollOffLine(get().state, game);
     // hear first: it is what claims a match point, and the banner line is read off that claim on this same state.
     hear(get().state, game, me, "online", firstState, outcome);
-    tap({ deal: deals, before: get().state, after: game, first: firstState });
+    tap({ deal: deals, before: get().state, after: game, first: firstState, feed });
     const swing = awardLine(get().state, game) ?? takeMatchPointLine();
     // The deadline moves onto this clock by the skew the message shows, so a phone minutes off still counts true.
     // Every push carries the same window, and the skew wobbles by however long this tab took to get to the message:
