@@ -6,12 +6,14 @@
 // (centreHolder). The bot line has it only when none of those does: it reads the same flags, never a free-looking slot.
 // A hide, a leave or the end of the game clears everything; the next deal or welcome starts a new epoch.
 // Reduced motion keeps the 1250 ms but shows the line steady, with no fade (styles.css, .bot-stamp).
+// #723: the board cue under a line's targets (bot-cues.ts) lasts exactly as long as the line. Lines are silent: the store's
+// state sounds still play each move as it lands, in practice and online.
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { useMomentUp } from "@/components/game/Dice";
 import { useStage } from "@/components/game/stage";
 import { listenBotMoments } from "@/lib/game/bot-moments";
-import { centreHolder, createBotMomentQueue, overflowText, type BotLineView } from "@/lib/game/bot-moment-queue";
+import { centreHolder, createBotMomentQueue, LINE_MS, overflowText, type BotLineView } from "@/lib/game/bot-moment-queue";
 import { commitTap, useGame } from "@/lib/game/store";
 import { RESOURCES } from "@/lib/game/types";
 
@@ -71,8 +73,17 @@ export function BotMoment() {
   // Before paint, so a line never shares a frame with the moment that took the centre.
   useLayoutEffect(() => queue.block(centreHolder({ roll, turn, setup, gain, bot: true }) !== "bot"), [queue, roll, turn, setup, gain]);
   useLayoutEffect(() => { if (over) queue.reset(); }, [queue, over]);
+  // #723: the board cue (#722) lives exactly as long as the line on screen, and goes with it however it ends.
+  const shown = view.shown;
+  useLayoutEffect(() => {
+    const isle = (window as unknown as { __isle?: { cueTargets: (epoch: number, actor: string, targets: readonly string[], until: number) => number } }).__isle;
+    if (!shown) return;
+    const { epoch, actor, targets } = shown.line;
+    isle?.cueTargets(epoch, actor, targets, shown.at + LINE_MS);
+    return () => void isle?.cueTargets(epoch, "", [], 0);
+  }, [shown]);
 
-  const line = view.shown?.line;
+  const line = shown?.line;
   const stage = useStage<HTMLParagraphElement>(line?.id);
   const player = players?.find((p) => p.id === line?.actor);
   if (!line || !player) return null;

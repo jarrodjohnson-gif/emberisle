@@ -308,6 +308,7 @@
     "turn-gain-prove": "node scripts/turn-gain-prove.mjs",
     "your-turn-stay-prove": "node scripts/your-turn-stay-prove.mjs",
     "bot-moment-centre-prove": "node scripts/bot-moment-centre-prove.mjs",
+    "bot-moments-prove": "node scripts/bot-moments-prove.mjs",
     "takeover-prove": "node --import ./server/register.mjs server/takeover-prove.mjs",
     "server-needs-prove": "node --import ./server/register.mjs server/needs-prove.mjs",
     "server-award-tally-prove": "node --import ./server/register.mjs server/award-tally-prove.mjs",
