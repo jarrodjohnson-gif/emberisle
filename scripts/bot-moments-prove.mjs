@@ -3,13 +3,15 @@
 //   1. A full round (setup, then a roll and a bot round) at 1280x720, 390x844 and 844x390: lines show one at a time, in the
 //      order the moves were made, never two at once.
 //   2. Synchronized cues: in every sampled frame with a bot line up, the board's cue (bot-cues.ts) names exactly that line's
-//      targets, epoch and seat colour, ends at the line's 1250 ms deadline and draws both rings for each target; with no
+//      targets, epoch and seat colour, ends at the line's 1250 ms deadline and draws all three bands for each target; with no
 //      line up, no cue is drawn. A line with no targets (a fortune, an overflow line) has no cue.
 //   3. Sound counts: the line adds no sound. Through setup, each outpost and path plays its clip once, as it lands.
 //   4. Overflow: past six lines a bot's moves fold into "made N more moves", which shows after its six, with no cue.
 //   5. Lifecycle: a hide, the end of the game and leaving to the title each clear the line and its cue at once. After a hide,
 //      a leave and a new practice game, the new game's lines are cued again (a later feed's epoch is never refused).
-//   6. Reduced motion: the cue is steady (accent opacity 1) for the line's time.
+//   6. Reduced motion: the cue is steady (the light rim, the part that pulses with motion, at opacity 1) for the line's time.
+//   7. Placement: no line's box meets its targets' boxes on screen; at 440x956 a line whose target sits where the line would
+//      goes 12 px above it (or below), inside the island's hole and the viewport.
 // Zero console errors. Run: npm run bot-moments-prove (SHOTS=<dir> writes 2x screenshots of a cued line).
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -28,7 +30,9 @@ const hook = {
     if (!id.split("?")[0].endsWith("/src/components/game/BotMoment.tsx")) return;
     const anchor = "const queue = useMemo(() => createBotMomentQueue(setView), []);";
     if (source.split(anchor).length !== 2) throw new Error("BotMoment proof anchor changed");
-    return { code: source.replace(anchor, `${anchor}\n        window.__botQueue = queue;`), map: null };
+    // __botFreeze (SHOTS only) keeps the line on screen once its time is up, for a screenshot.
+    const frozen = "const queue = useMemo(() => createBotMomentQueue((v) => { if (!window.__botFreeze) setView(v); }), []);";
+    return { code: source.replace(anchor, `${frozen}\n        window.__botQueue = queue;`), map: null };
   },
 };
 const vite = await createServer({ plugins: [hook], server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
@@ -46,7 +50,7 @@ function check(ok, label, data) {
 // plays is logged (HTMLMediaElement.play is stubbed, as sounds-prove does). A frame between the queue's switch and React's
 // commit (the page still shows the old line) is skipped: the cue changes in that same commit.
 function recorder() {
-  const r = (window.__rec = { frames: 0, lines: [], bad: [], stray: [], many: 0, opacity: [], plays: [] });
+  const r = (window.__rec = { frames: 0, lines: [], bad: [], stray: [], many: 0, opacity: [], plays: [], covers: [] });
   HTMLMediaElement.prototype.play = function () {
     r.plays.push({ file: new URL(this.src).pathname.replace("/audio/", "").replace(/\.\w+$/, ""), t: performance.now() });
     return Promise.resolve();
@@ -68,9 +72,15 @@ function recorder() {
       let l = r.lines.at(-1);
       if (l?.id !== dom) r.lines.push((l = { id: dom, epoch: line.epoch, text: all[0].textContent, targets: line.targets, at, frames: 0, cued: 0 }));
       l.frames++;
+      // In its first frames, while the board holds still under it: the line's box against its targets' boxes.
+      if (l.frames <= 3 && line.targets.length) {
+        const b = all[0].getBoundingClientRect();
+        const meets = window.__isle.cueBoxes(line.targets).filter((t) => t.left < b.right && t.right > b.left && t.top < b.bottom && t.bottom > b.top);
+        if (meets.length && !r.covers.some((c) => c.id === dom)) r.covers.push({ id: dom, text: l.text, line: [b.left, b.top, b.right, b.bottom].map(Math.round), target: meets.map((t) => [t.left, t.top, t.right, t.bottom].map(Math.round)), stage: all[0].dataset.stage });
+      }
       const live = now < at + 1250;
       if (line.targets.length) {
-        const ok = req && req.epoch === line.epoch && req.until === at + 1250 && req.color === color && JSON.stringify(req.targets) === JSON.stringify(line.targets) && drawn === 2 * line.targets.length;
+        const ok = req && req.epoch === line.epoch && req.until === at + 1250 && req.color === color && JSON.stringify(req.targets) === JSON.stringify(line.targets) && drawn === 3 * line.targets.length;
         if (ok) l.cued++;
         // Past its deadline the cue is gone from the next board step, while the queue's timer may still be on its way.
         else if (live || req) r.bad.push({ id: dom, text: l.text, req: req && { epoch: req.epoch, targets: req.targets, until: req.until - at }, drawn, color });
@@ -175,6 +185,7 @@ function lines(tag, r) {
     targeted.filter((l) => !l.cued).map((l) => [l.id, l.text, l.targets]));
   check(r.bad.length === 0, `${tag}: in every frame a line is up, its cue is exactly its targets, epoch, seat colour and deadline, or none for a line with no targets`, r.bad.slice(0, 4));
   check(r.stray.length === 0, `${tag}: no cue is drawn in any frame without its line`, r.stray.slice(0, 4));
+  check(r.covers.length === 0, `${tag}: no line's box meets its targets' boxes on screen`, r.covers.slice(0, 4));
 }
 
 async function full(view, more) {
@@ -280,6 +291,56 @@ async function lifecycle(page, tag) {
   check(r.bad.length === 0 && r.stray.length === 0, `${tag}: through the lifecycle every frame's cue matches its line`, { bad: r.bad.slice(0, 3), stray: r.stray.slice(0, 3) });
 }
 
+// At 440x956: a line whose one target is the path nearest the line's own spot moves clear of it, 12 px above or below, and stays
+// inside the island's hole and the viewport.
+async function centre() {
+  const { ctx, page, tag } = await open({ width: 440, height: 956, touch: true });
+  try {
+    await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 2);
+    const got = await page.evaluate(async () => {
+      const g = window.__emberisle, q = window.__botQueue;
+      g.setState({ runBots: () => {} });
+      while (q.view().shown || q.view().waiting.length) await new Promise((r) => setTimeout(r, 50));
+      const st = g.getState().state, i = window.__isle;
+      const bot = st.players.find((p) => p.kind === "bot");
+      const epoch = window.__rec.lines.at(-1)?.epoch ?? 1;
+      const name = bot.name.replace(/ \(bot\)$/i, "");
+      // First a line with no target, to find where a line sits (the middle of its hole, clear of the HUD).
+      q.add({ id: `${epoch}-989`, epoch, actor: bot.id, at: performance.now(), source: "practice-action", kind: "fortune", text: `${name} buys a fortune`, targets: [], ordered: true });
+      let probe;
+      for (let f = 0; f < 120 && !(probe = document.querySelector('[data-testid="bot-moment"]')); f++) await new Promise(requestAnimationFrame);
+      if (!probe) return null;
+      const spot = probe.getBoundingClientRect();
+      const cx = (spot.left + spot.right) / 2, cy = (spot.top + spot.bottom) / 2;
+      while (q.view().shown || q.view().waiting.length) await new Promise((r) => setTimeout(r, 50));
+      await new Promise(requestAnimationFrame);
+      const edge = st.edges.map((e) => ({ e, p: i.screenOf(e.id) })).sort((a, b) => Math.hypot(a.p.x - cx, a.p.y - cy) - Math.hypot(b.p.x - cx, b.p.y - cy))[0];
+      q.add({ id: `${epoch}-990`, epoch, actor: bot.id, at: performance.now(), source: "practice-action", kind: "path", text: `${bot.name.replace(/ \(bot\)$/i, "")} lays a path`, targets: [edge.e.id], ordered: true });
+      let el;
+      for (let f = 0; f < 120 && !(el = document.querySelector('[data-testid="bot-moment"]')); f++) await new Promise(requestAnimationFrame);
+      if (!el) return null;
+      el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
+      await new Promise(requestAnimationFrame);
+      const b = el.getBoundingClientRect(), h = el.parentElement.getBoundingClientRect(), t = i.cueBoxes([edge.e.id])[0];
+      const box = (r) => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
+      return { line: box(b), hole: box(h), target: box(t), spot: box(spot), stage: el.dataset.stage, centreWouldMeet: t.top - 8 < spot.bottom && t.bottom + 8 > spot.top && t.left - 8 < spot.right && t.right + 8 > spot.left, vw: innerWidth, vh: innerHeight,
+        gap: Math.max(t.top - b.bottom, b.top - t.bottom), cue: !!i.cues.req, ink: getComputedStyle(el).color, chip: getComputedStyle(el).backgroundColor };
+    });
+    check(!!got && got.centreWouldMeet && got.cue, `${tag}: control: the line's centre spot would meet the target's box, and the cue is drawn`, got);
+    const meets = got.target.left - 8 < got.line.right && got.target.right + 8 > got.line.left && got.target.top - 8 < got.line.bottom && got.target.bottom + 8 > got.line.top;
+    check(!meets && got.gap >= 11 && ["above", "below"].includes(got.stage), `${tag}: the line moves clear of a centre target: no meeting within 8 px, ${got.gap} px apart (${got.stage})`, got);
+    const lum = (css) => css.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, k) => n + v * [0.2126, 0.7152, 0.0722][k], 0);
+    const text = (Math.max(lum(got.ink), lum(got.chip)) + 0.05) / (Math.min(lum(got.ink), lum(got.chip)) + 0.05);
+    check(text >= 4.5, `${tag}: the line's text stands ${text.toFixed(1)}:1 against its chip (at least 4.5:1)`, { ink: got.ink, chip: got.chip });
+    check(got.line.top >= got.hole.top - 0.5 && got.line.bottom <= got.hole.bottom + 0.5 && got.line.top >= 0 && got.line.bottom <= got.vh, `${tag}: the moved line stays inside the island's hole and the viewport`, got);
+  } catch (e) {
+    console.error(`${tag}:`, e);
+    failures++;
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function reduced() {
   const { ctx, page, tag } = await open({ width: 1280, height: 720 }, { reduced: true });
   try {
@@ -287,7 +348,7 @@ async function reduced() {
     await page.waitForTimeout(1500);
     const r = await rec(page);
     check(r.lines.some((l) => l.cued > 0) && r.bad.length === 0 && r.stray.length === 0, `${tag}: cues follow their lines`, { lines: r.lines.length, bad: r.bad.slice(0, 3) });
-    check(r.opacity.length > 10 && r.opacity.every((o) => o === 1), `${tag}: the cue is steady (accent opacity 1) in every sampled frame`, { frames: r.opacity.length, values: [...new Set(r.opacity)].slice(0, 5) });
+    check(r.opacity.length > 10 && r.opacity.every((o) => o === 1), `${tag}: the cue is steady (light rim opacity 1) in every sampled frame`, { frames: r.opacity.length, values: [...new Set(r.opacity)].slice(0, 5) });
   } catch (e) {
     console.error(`${tag}:`, e);
     failures++;
@@ -297,7 +358,7 @@ async function reduced() {
 }
 
 // A cued line, held still at mid-hold for a 2x screenshot. Only for SHOTS; it changes nothing the checks read.
-async function shot(view, name) {
+async function shot(view, name, who = "") {
   const { ctx, page, tag } = await open(view, { scale: 2 });
   try {
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 1);
@@ -306,18 +367,19 @@ async function shot(view, name) {
     await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "endTurn" }));
     let held = false;
     for (let i = 0; i < 8 && !held; i++) {
-      await playUntil(page, () => !!window.__botQueue?.view().shown?.line.targets.length && !!document.querySelector('[data-testid="bot-moment"]') && !document.querySelector('[data-testid="roll-moment"], [data-testid="turn-moment"]'));
-      held = await page.evaluate(() => {
+      await page.evaluate((who) => (window.__who = who), who);
+      await playUntil(page, () => !!window.__botQueue?.view().shown?.line.targets.length && document.querySelector('[data-testid="bot-moment"]')?.textContent.startsWith(window.__who) && !document.querySelector('[data-testid="roll-moment"], [data-testid="turn-moment"]'));
+      held = await page.evaluate((who) => {
         const el = document.querySelector('[data-testid="bot-moment"]');
         const line = window.__botQueue.view().shown?.line;
-        if (!el || !line?.targets.length) return false;
+        if (!el || !line?.targets.length || !el.textContent.startsWith(who)) return false;
         window.__emberisle.setState({ runBots: () => {} });
-        window.setTimeout = () => 0;
+        window.__botFreeze = true;
         el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
         // Hold the cue the line already has (none on a build without #723) for the screenshot's length.
         if (window.__isle.cues.req) window.__isle.cueTargets(line.epoch, line.actor, line.targets, performance.now() + 60_000);
         return true;
-      });
+      }, who);
     }
     if (!held) throw new Error("no bot line with targets to hold");
     await page.waitForTimeout(300);
@@ -333,17 +395,18 @@ async function shot(view, name) {
 
 try {
   if (SHOTS) {
-    for (const [v, name] of [
+    for (const [v, name, who] of [
       [{ width: 1280, height: 720 }, "1280x720"],
       [{ width: 390, height: 844, touch: true }, "390x844"],
       [{ width: 844, height: 390, touch: true }, "844x390"],
       [{ width: 440, height: 956, touch: true }, "440x956"],
-      [{ width: 956, height: 440, touch: true }, "956x440"],
-    ]) await shot(v, name);
+      [{ width: 956, height: 440, touch: true }, "956x440", "Dune"],
+    ]) await shot(v, name, who);
   } else {
     await full({ width: 1280, height: 720 }, lifecycle);
     await full({ width: 390, height: 844, touch: true });
     await full({ width: 844, height: 390, touch: true });
+    await centre();
     await reduced();
   }
   check(errors.length === 0, "zero console errors", errors.slice(0, 5));

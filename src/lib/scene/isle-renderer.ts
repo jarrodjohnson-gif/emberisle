@@ -42,7 +42,7 @@ import { hashStr } from "@/lib/utils";
 import { dealSeeder } from "./land-seed";
 import { LAND_MS } from "@/lib/scene/landing";
 import { LandingDust } from "@/lib/scene/landing-dust";
-import { BotCues, type CueTarget } from "@/lib/scene/bot-cues";
+import { BotCues, footprint, type CueTarget } from "@/lib/scene/bot-cues";
 import { boot, chunk } from "@/lib/lazy";
 import { LIGHT, PAINT, RIM } from "@/lib/scene/palette";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim, TILE_Y } from "@/lib/scene/jelly-dims";
@@ -796,6 +796,17 @@ export class IsleRenderer {
     this.wake();
     const color = this.lastState?.players.find((p) => p.id === actor)?.color;
     return this.cues.show({ epoch, targets, color, until }, this.cueAt);
+  }
+
+  // #723: the screen box, in page pixels, of each target's cue and a corner's piece: the bot line keeps clear of them.
+  cueBoxes(targets: readonly string[]) {
+    return targets.flatMap((id) => {
+      const t = this.cueAt(id);
+      if (!t) return [];
+      const ps = footprint(t).map(([x, y, z]) => this.screenAt(x, y, z));
+      const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+      return [{ left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }];
+    });
   }
 
   // Where a corner, path or hex id sits on the board last set. The cues and `screenOf` read it.
