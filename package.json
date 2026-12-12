@@ -38,6 +38,7 @@
     "bot-action-order-prove": "node --import ./server/register.mjs scripts/bot-action-order-prove.mjs",
     "bot-moments-event-prove": "node scripts/bot-moments-event-prove.mjs",
     "feed-prove": "node --import ./server/register.mjs server/feed-prove.mjs",
+    "robbery-prove": "node --import ./server/register.mjs server/robbery-prove.mjs",
     "bot-feed-client-prove": "node --import ./server/register.mjs scripts/bot-feed-client-prove.mjs",
     "bot-moment-queue-prove": "node scripts/bot-moment-queue-prove.mjs",
     "robbery-capture-prove": "node scripts/robbery-capture-prove.mjs",

@@ -15,7 +15,8 @@ The rat never reveals a resource, private hand, fortune identity or random choic
 No animation delays rules, bots, input, state delivery or another player's turn.
 
 Practice and hotseat can capture individual committed actions today.
-Online seats and watchers omit the rat until the public-event prerequisite below ships.
+Online, the host now sends each committed theft as a public record in the bot event feed ([#725](https://github.com/jarrodjohnson-gif/emberisle/issues/725), leaf 3).
+Online seats and watchers still omit the rat until a client consumes those records.
 A sequence increment alone does not prove one atomic action.
 Public narration stays available when decorative travel is omitted.
 
@@ -83,34 +84,45 @@ Do not represent an attempted theft as a successful one.
 
 ## Online prerequisite and coalescing
 
-Current snapshots lack a typed atomic robbery record.
+The host delivers `PublicRobbery` records in the bot event feed's envelope.
+[bot-event-feed.md](bot-event-feed.md) owns the transport: section 1 (envelope), section 2 (baselines) and section 3 (client admission).
+[#725](https://github.com/jarrodjohnson-gif/emberisle/issues/725) leaf 3 builds it. [server/robbery-prove.mjs](../../server/robbery-prove.mjs) proves it.
+
 Do not infer theft from local intent, resource-hand changes, adjacency, log text or the final robber hex.
 Do not infer intermediate routes from a sequence gap, even when the final geometry looks plausible.
-Online seats and watchers therefore omit rat travel with today's protocol.
-This safe omission does not block the local animation implementation.
+A client that does not ask for the `feed` capability gets no records, and omits rat travel.
 
-A separate protocol leaf may deliver `PublicRobbery` records for all committed robberies.
-It must capture each human, bot and recovery action at its actual commit boundary.
-Centralize trusted capture rather than duplicating theft inference in each host action path.
-Project the same public record to every seat and watcher.
-Do not serialize raw before/after states into the event channel.
+### Host capture
 
-The proposed delivery contract attaches records to the state push they describe:
+- `recordRobbery` in [feed.ts](../../src/lib/game/feed.ts) is the one capture helper. It calls `captureRobbery` ([robbery.ts](../../src/lib/game/robbery.ts)).
+- The host calls it at both commit sites that can move the wayfarer: `runBots` and `play` in [host.mjs](../../server/host.mjs).
+- `runBots` covers bot, taken-over and recovery moves. `play` covers a person's move and a timed-out person's automatic move.
+- A trade commit cannot steal, so it records nothing.
+- The record's `gameId` is the feed's `gameId`. It changes on every new game, every rematch and every host restart.
+- A bot's theft makes two events with one `seq`: the bot's `wayfarer` or `wayfarerFortune` event, then the robbery record.
+- Every seat and watcher with the capability gets the same record from the room's one list.
+- The host never serializes before or after states into the feed.
 
-- Include opaque `gameId`, exclusive `fromSeq`, inclusive `toSeq`, `complete`, and `robberies`.
-- Define `fromSeq` as the recipient's previously delivered state sequence, excluding that sequence.
-- Require `toSeq` to equal the attached state's sequence.
-- Set `complete` only when the envelope covers every commit in that interval.
-- Bound retained pending robbery records to eight per recipient.
-- On overflow, send `complete: false` and an empty list; establish the attached state as baseline.
-- Send initial, resumed, restarted and rematch states as silent baselines without historical records.
-- Keep records ephemeral. Never persist or replay them across host restarts or socket replacement.
-- Validate integer bounds, known IDs, destination membership and unique sequence keys before presentation.
-- Reject the entire envelope on duplicates, disorder, wrong incarnation or interval mismatch.
-- Treat absent envelopes and unsupported protocol versions as silent baselines.
+### Delivery contract
 
-This envelope is proposed prerequisite work, not a description of today's wire format.
-It needs protocol compatibility and projection tests before client consumption.
+The envelope is `{ gameId, fromSeq, toSeq, complete, events }` ([bot-event-feed.md](bot-event-feed.md), section 1).
+A robbery entry in `events` is the `PublicRobbery` record unchanged.
+
+- `fromSeq` is the recipient's previous state seq, excluded. It is `null` on a socket's first state of a game.
+- `toSeq` equals the attached state's seq.
+- `complete` is true only when the envelope carries every event recorded since that socket's last state.
+- The room keeps at most 64 events of every kind. On overflow, the host sends `complete: false` and an empty list.
+- Initial, resumed, restarted, rematch and watcher-join states are silent baselines without historical records.
+- Records stay in memory. The host never saves or replays them across a restart or a socket replacement.
+- An absent envelope means an old host: the client keeps today's behaviour and shows no rat.
+
+### Client rules
+
+- Validate integer bounds, known IDs, destination membership and unique keys before presentation.
+- Key a robbery by `(gameId, seq, kind)`. A bot's `wayfarer` event shares its `seq`, so the key must include `kind`.
+- Reject the whole envelope on duplicates, disorder, wrong `gameId` or interval mismatch.
+- Send robbery records to the rat consumer, never to the #721 line queue.
+
 A live envelope containing exactly one robbery can support one route only when `robbery.seq === toSeq`.
 Its covered interval is `(fromSeq, toSeq]`.
 Require its destination to equal the attached state's robber hex.
@@ -121,11 +133,8 @@ The renderer cannot truthfully reconstruct those intermediate scenes from one se
 Consume omitted events so later snapshots cannot replay them.
 Never use event delivery to rewind Bruno or replay rules.
 
-[#725](https://github.com/jarrodjohnson-gif/emberisle/issues/725) owns optional exact online bot ordering.
-This prerequisite covers successful robberies by every actor, including humans.
-Reuse a compatible committed-event transport if #725 provides one.
+This transport is the one compatible committed-event stream from #725.
 Do not add a second general event stream, bot observer, action scheduler or bot target pulse.
-Future leaves require fresh dependency and file checks before claiming shared transport files.
 
 ## Deterministic victim building
 
@@ -226,9 +235,9 @@ Clear that watermark at the explicit baseline boundary.
 | Practice human theft | Capture after commit; one outward trip, one generic card return, one deterministic anchor. |
 | Practice bot theft | Same capture boundary and route; bot processing never waits. No duplicate #722 target effect. |
 | Hotseat theft and device handover | Show only public rat/card information. Preserve existing audio; handover cancels pending travel. |
-| Online seat with today's snapshots | No rat, even with a matching local intent, private loss or sequence increment. |
-| Watcher with today's snapshots | No rat and no invented hand. Existing public board and narration remain. |
-| Online seat or watcher with complete single-event envelope | Same public route and card, provided destination and victim anchor still match. |
+| Online seat without the `feed` capability, or an old host | No rat, even with a matching local intent, private loss or sequence increment. |
+| Watcher without the `feed` capability | No rat and no invented hand. Existing public board and narration remain. |
+| Online seat or watcher with complete single-event envelope | Same public route and card, provided destination and victim anchor still match. The host sends every seat and watcher the same record (`robbery-prove`). |
 | Multiple victims | Only the actually captured victim qualifies. An unselected possible victim never receives a route. |
 | Multiple victim buildings | Ascending vertex ID selects identically across seat, watcher, redraw and camera angle. |
 | Empty victim, no targets, declined selection | No card and no route. Preserve existing move/audio behavior. |
@@ -262,7 +271,8 @@ Keep protocol delivery separate from client presentation and optional bot orderi
 | --- | --- | --- |
 | Local capture and public type | `src/lib/game/robbery.ts`, `src/lib/game/store.ts`, `scripts/robbery-capture-prove.mjs` | Transaction fixtures, rejection/no-theft cases, privacy allowlist, incarnation and consumption tests. |
 | Rat geometry and renderer integration | `src/lib/scene/bruno.ts`, `src/lib/scene/rat-robbery.ts`, `src/lib/scene/isle-renderer.ts`, `src/components/scene/IslandCanvas.tsx`, `scripts/rat-robbery-prove.mjs` | Virtual-clock phases plus browser geometry, static reduced motion, picking, audio ownership and cleanup fixtures. |
-| Optional public-event prerequisite | `server/host.mjs`, `src/lib/net/table.ts`, `src/lib/game/robbery.ts`, `src/lib/game/store.ts`, `server/robbery-prove.mjs` | All commit paths, recipient projection equality, coalescing, overflow, compatibility and recovery baselines. |
+| Public-event prerequisite (host, built in #725 leaf 3) | `src/lib/game/feed.ts`, `server/host.mjs`, `server/robbery-prove.mjs` | All commit paths, recipient projection equality, coalescing, overflow, compatibility and recovery baselines. |
+| Online rat (client) | The #725 leaf 2 consumer, then the renderer | Admission rules above; robbery records reach the rat, never the line queue. |
 | Proof registration | `package.json`, `.github/workflows/ci.yml` | Register the focused proofs after fresh shared-file reservations. |
 
 Future runtime PRs run typecheck, build and their registered focused proofs from a fresh clone.
