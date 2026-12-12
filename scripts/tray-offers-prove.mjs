@@ -29,7 +29,7 @@ import { RESOURCES } from "../src/lib/game/types.ts";
 
 const STEP_MS = 30_000;
 const SHOTS = process.env.SHOTS === "1";
-const SHOT_DIR = "docs/proofs/1546";
+const SHOT_DIR = process.env.SHOT_DIR || "docs/proofs/1546";
 const VIEWS = [
   { tag: "390x844", width: 390, height: 844, touch: true, full: true, inset: true },
   { tag: "844x390", width: 844, height: 390, touch: true, full: true },
@@ -392,6 +392,334 @@ try {
       const cancelFocus = await activeName();
       check(cancelFocus === "Trade" || cancelFocus === "End turn", `${at}: after Cancel focused "${cancelFocus}", want Trade or End turn`);
       console.log(`${tag} focus: Cancel->${cancelFocus}`);
+    }
+
+    // 7. #1762 counter-offers (docs/design/counter-offers.md, slice 3), at 390x844, 844x390 and 1280x720. Tide is a person
+    // here (no bot answers the counter), so each state holds while it is read.
+    if (v.full) {
+      const seatName = (g, id) => g.players.find((p) => p.id === id).name;
+      const tide = (g) => { const p = g.players.find((p) => p.id === "p1"); p.kind = "human"; return p.name.replace(/ \(bot\)$/, ""); };
+      const counterOffer = (give, want, g) => ({ ...offer("p1", give, want, g), counter: true });
+      const marks = () => page.evaluate(() => [...document.querySelectorAll("[data-hud-stack] [data-offer]")].map((s) => `${s.querySelector('[data-testid="offer-delta"]').textContent.trim()} ${s.querySelector('[data-testid^="resource-"]').dataset.testid.slice(9)}`).sort());
+      // A give or get phrase never breaks in the middle: each is one box on its line.
+      const whole = () => page.evaluate(() => [...document.querySelectorAll("[data-hud-stack] .trade-line > b")].map((b) => ({ text: b.textContent, lines: new Set([...b.getClientRects()].map((r) => Math.round(r.top))).size })));
+      const row = (s) => JSON.stringify(s.answers.map((b) => b.text));
+      const sheet = () => page.evaluate(() => {
+        const d = document.querySelector('[data-testid="counter-panel"]');
+        if (!d) return null;
+        const send = [...d.querySelectorAll("button")].find((b) => b.textContent.trim() === "Send counter");
+        const why = d.querySelector('[data-testid="counter-why"]');
+        const foot = d.querySelector("footer").getBoundingClientRect();
+        const badges = (side) => [...d.querySelectorAll(`[data-testid="trade-${side}-row"] [data-testid="trade-badge"]`)].map((b) => `${b.textContent} ${b.closest(".trade-resource").dataset.testid.split("-").at(-1)}`).sort();
+        return {
+          title: d.querySelector("h2").textContent, height: Math.round(d.getBoundingClientRect().height * 10) / 10,
+          sentence: d.querySelector('[data-testid="counter-preview"]').textContent.replace(/\s+/g, " ").trim(),
+          send: send ? { disabled: send.disabled, w: send.getBoundingClientRect().width, h: send.getBoundingClientRect().height, described: send.getAttribute("aria-describedby") === why.id } : null,
+          footWidth: foot.width - parseFloat(getComputedStyle(d.querySelector("footer")).paddingLeft) - parseFloat(getComputedStyle(d.querySelector("footer")).paddingRight),
+          why: why.textContent, whyHeight: why.getBoundingClientRect().height,
+          buttons: [...d.querySelectorAll("footer button")].map((b) => b.textContent.trim()),
+          give: badges("give"), want: badges("want"),
+          small: [...d.querySelectorAll("*")].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && el.getBoundingClientRect().height > 1 && !el.closest(".sr-only") && parseFloat(getComputedStyle(el).fontSize) < 12).map((el) => el.textContent.trim()),
+          targets: [...d.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height > 1).map((b) => { const r = b.getBoundingClientRect(); return { name: b.getAttribute("aria-label") ?? b.textContent.trim(), w: r.width, h: r.height }; }).filter((b) => b.w < 44 || b.h < 44),
+          focus: d.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent.trim() : null,
+        };
+      });
+      // The quiet status in the action row sits on the buttons' centre line.
+      const level = async (at) => {
+        const m = await page.evaluate(() => {
+          const row = document.querySelector("[data-hud-stack] .trade-answers");
+          const mid = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+          const wait = row?.querySelector(".trade-wait");
+          return wait ? { wait: mid(wait), buttons: [...row.querySelectorAll("button")].map(mid) } : null;
+        });
+        check(m && m.buttons.every((b) => Math.abs(b - m.wait) <= 1), `${at}: the status is off the buttons' centre line ${JSON.stringify(m)}`);
+      };
+      const sheetRules = (c, at) => {
+        check(c.small.length === 0, `${at}: sheet text under 12 px: ${c.small.join("; ")}`);
+        check(c.targets.length === 0, `${at}: sheet buttons under 44 px ${JSON.stringify(c.targets)}`);
+        check(Math.abs(c.whyHeight - 20) <= 0.5, `${at}: the reason line is ${c.whyHeight} px, want 20`);
+      };
+
+      // 7a. An offer I can pay: No, Counter and Yes; Yes stays the primary button.
+      const fresh = { mode: "ai", counters: [], counterUsed: [], counterClosed: null };
+      g = game({ current: "p1" });
+      let name = tide(g);
+      await load(g, fresh);
+      await page.evaluate((o) => window.__emberisle.setState({ offer: o, declined: [] }), counterOffer({ clay: 1 }, { timber: 1 }, g));
+      await page.getByTestId("trade-counter").waitFor();
+      await settle();
+      s = await readStack(page);
+      at = `${tag} counter: an offer I can pay`;
+      check(s.line?.text === `${seatName(g, "p1")}: give 1 wood, get 1 brick`, `${at}: the top line reads "${s.line?.text}"`);
+      check(row(s) === '["No","Counter","Yes"]', `${at}: the action row is ${row(s)}, want No, Counter, Yes`);
+      // The picture shows Counter at rest, not under the pointer.
+      if (!v.touch) await page.mouse.move(Math.round(v.width / 2), 4);
+      check(s.answers[2]?.primary && !s.answers[0]?.primary && !s.answers[1]?.primary, `${at}: Yes is not the one primary button ${JSON.stringify(s.answers)}`);
+      oneRow(s.answers, at);
+      check(JSON.stringify(await marks()) === '["+1 clay","−1 timber"]', `${at}: the hand marks ${JSON.stringify(await marks())}`);
+      await rules(s, at);
+      console.log(`${at}: No, Counter, Yes are ${s.answers.map((b) => `${b.w}x${b.h}`).join(", ")}`);
+      await shot("counter-offer");
+      // Over a phone's open chat the card rides above the sheet: No, Counter and Yes drop under the line at full width.
+      if (tag === "390x844") {
+        await page.evaluate(async () => {
+          const { online } = await import("/src/components/game/chunks.ts");
+          await online.prefetch();
+          window.__emberisle.setState({ mode: "online" });
+        });
+        const chatButton = page.getByRole("button", { name: /^Open chat/ });
+        await chatButton.waitFor({ state: "visible" });
+        await press(chatButton);
+        await page.locator(".trade-above-chat .trade-answers").waitFor();
+        await settle();
+        const card = await page.evaluate(() => {
+          const c = document.querySelector(".trade-above-chat");
+          const line = c.querySelector(".trade-line").getBoundingClientRect();
+          return { line: { bottom: line.bottom }, buttons: [...c.querySelectorAll(".trade-answers button")].map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent.trim(), w: r.width, h: r.height, top: r.top, whole: b.scrollWidth <= b.clientWidth }; }) };
+        });
+        const cat = `${tag} counter: an offer over the open chat`;
+        check(card.buttons.map((b) => b.text).join() === "No,Counter,Yes" && card.buttons.every((b) => b.w >= 44 && b.h >= 44 && b.whole && b.top >= card.line.bottom), `${cat}: ${JSON.stringify(card)}`);
+        console.log(`${cat}: No, Counter, Yes are ${card.buttons.map((b) => `${Math.round(b.w * 10) / 10}x${b.h}`).join(", ")}, under the line`);
+        await shot("counter-offer-chat");
+        await page.evaluate(() => { document.activeElement?.blur(); window.__emberisle.setState({ mode: "ai", chatOpen: false }); });
+        await page.locator(".trade-above-chat").waitFor({ state: "detached" });
+      }
+
+      // 7b. The counter sheet starts with the offer's terms; Send counter is off until something changes.
+      const counterButton = page.getByTestId("trade-counter");
+      await press(counterButton);
+      await page.getByTestId("counter-panel").waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
+      await settle();
+      at = `${tag} counter sheet`;
+      let c = await sheet();
+      check(c.title === "Counter", `${at}: the title reads "${c.title}"`);
+      check(c.focus === "Close", `${at}: focus is on "${c.focus}", want the sheet's Close`);
+      check(JSON.stringify(c.give) === '["−1 timber"]' && JSON.stringify(c.want) === '["+1 clay"]', `${at}: the sheet starts at Give ${JSON.stringify(c.give)}, Get ${JSON.stringify(c.want)}`);
+      check(c.sentence === `To ${name}: Give 1 wood · Get 1 brick`, `${at}: the sentence reads "${c.sentence}"`);
+      check(c.send?.disabled && c.why === "Change something first." && c.send.described, `${at}: Send counter ${JSON.stringify(c.send)}, reason "${c.why}"`);
+      check(JSON.stringify(c.buttons) === '["Send counter"]' && Math.abs(c.send.w - c.footWidth) <= 1 && Math.abs(c.send.h - 48) <= 0.5, `${at}: the footer is ${JSON.stringify(c.buttons)}, Send counter ${c.send?.w} of ${c.footWidth} px wide`);
+      sheetRules(c, at);
+      const tall = c.height;
+      await shot("counter-sheet");
+      // An empty side.
+      await press(page.getByTestId("trade-minus-give-timber"));
+      await settle();
+      c = await sheet();
+      check(c.send.disabled && c.why === "Pick what to give and what to get." && c.height === tall, `${at}, Give empty: reason "${c.why}", off ${c.send.disabled}, height ${c.height} (was ${tall})`);
+      check(c.sentence === `To ${name}: Get 1 brick`, `${at}, Give empty: the sentence reads "${c.sentence}"`);
+      // Close sends nothing and answers nothing; focus goes back to Counter in the tray.
+      await page.keyboard.press("Escape");
+      await page.getByTestId("counter-panel").waitFor({ state: "detached" });
+      await page.waitForFunction(() => document.activeElement?.dataset?.testid === "trade-counter");
+      let st = await store(() => { const s = window.__emberisle.getState(); return { counters: s.counters.length, declined: s.declined, offer: !!s.offer }; });
+      check(st.counters === 0 && st.declined.length === 0 && st.offer, `${at}: closing the sheet sent or answered something ${JSON.stringify(st)}`);
+      // Again, from the start: give 1 wheat in place of 1 wood, and send.
+      await press(counterButton);
+      await page.getByTestId("counter-panel").waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
+      check((await sheet()).give.join() === "−1 timber", `${at}: the sheet did not start again from the offer`);
+      await press(page.getByTestId("trade-minus-give-timber"));
+      await press(page.getByTestId("counter-panel").getByRole("button", { name: "More Wheat to give" }));
+      await settle();
+      c = await sheet();
+      check(!c.send.disabled && c.why === "" && c.height === tall, `${at}, 1 wheat: Send counter is ${c.send.disabled ? "off" : "on"}, reason "${c.why}", height ${c.height} (was ${tall})`);
+      check(c.sentence === `To ${name}: Give 1 wheat · Get 1 brick`, `${at}, 1 wheat: the sentence reads "${c.sentence}"`);
+      await shot("counter-sheet-changed");
+      await press(page.getByTestId("counter-panel").getByRole("button", { name: "Send counter" }));
+      await page.getByTestId("counter-panel").waitFor({ state: "detached" });
+
+      // 7c. My counter is out: "You counter", "Waiting for Tide", Take back.
+      await page.getByTestId("trade-take-back").waitFor();
+      await settle();
+      s = await readStack(page);
+      at = `${tag} counter: mine is out`;
+      check(s.line?.text === "You counter: give 1 wheat, get 1 brick", `${at}: the top line reads "${s.line?.text}"`);
+      check(s.give?.color === GIVE && s.give.text === "give 1 wheat" && s.get?.color === GET && s.get.text === "get 1 brick", `${at}: the give and get words ${JSON.stringify([s.give, s.get])}`);
+      check(s.wait === `Waiting for ${name}`, `${at}: the status reads "${s.wait}"`);
+      check(row(s) === '["Take back"]' && !s.answers[0].primary, `${at}: the action row is ${row(s)}`);
+      await level(at);
+      oneRow(s.answers, at);
+      check(JSON.stringify(await marks()) === '["+1 clay","−1 grain"]', `${at}: the hand marks follow the counter ${JSON.stringify(await marks())}`);
+      check(JSON.stringify(await whole()) === JSON.stringify([{ text: "give 1 wheat", lines: 1 }, { text: "get 1 brick", lines: 1 }]), `${at}: a phrase breaks ${JSON.stringify(await whole())}`);
+      await page.waitForFunction(() => document.activeElement?.dataset?.testid === "trade-take-back");
+      st = await store(() => { const s = window.__emberisle.getState(); return { c: s.counters.map((c) => ({ by: c.by, give: c.give, want: c.want })), log: s.gameLog.at(-1)?.text }; });
+      check(JSON.stringify(st.c) === JSON.stringify([{ by: "p0", give: { clay: 1 }, want: { grain: 1 } }]), `${at}: the store holds ${JSON.stringify(st.c)}`);
+      check(st.log === `Ember counters ${name}: 1 wheat for 1 brick.`, `${at}: the game log reads "${st.log}"`);
+      await rules(s, at);
+      await shot("counter-sent");
+      // Escape in the tray answers no counter.
+      await page.keyboard.press("Escape");
+      await settle();
+      st = await store(() => ({ c: window.__emberisle.getState().counters.length, declined: window.__emberisle.getState().declined }));
+      check(st.c === 1 && st.declined.length === 0, `${at}: Escape answered something ${JSON.stringify(st)}`);
+      // 7d. Take back: the first offer again, with No and Yes. Counter is gone.
+      await press(page.getByTestId("trade-take-back"));
+      await page.waitForFunction(() => window.__emberisle.getState().counters.length === 0);
+      await settle();
+      s = await readStack(page);
+      at = `${tag} counter: taken back`;
+      check(s.line?.text === `${seatName(g, "p1")}: give 1 wood, get 1 brick` && row(s) === '["No","Yes"]', `${at}: the tray reads "${s.line?.text}" ${row(s)}`);
+      check(JSON.stringify(await marks()) === '["+1 clay","−1 timber"]', `${at}: the hand marks ${JSON.stringify(await marks())}`);
+      check((await store(() => window.__emberisle.getState().gameLog.at(-1)?.text)) === `Ember counters ${name}: 1 wheat for 1 brick.`, `${at}: Take back added a log line`);
+      await rules(s, at);
+      await shot("counter-taken-back");
+
+      // 7e. Tide said no: "Tide said no" for 2.5 s, then the first offer with No and Yes.
+      await page.evaluate(() => { const s = window.__emberisle.getState(); window.__emberisle.setState({ counterClosed: { tradeId: s.offer.tradeId, counterId: "proof-c9", by: "p0", why: "no" } }); });
+      await settle();
+      s = await readStack(page);
+      at = `${tag} counter: refused`;
+      check(s.line?.text === `${name} said no` && row(s) === '["No","Yes"]', `${at}: the tray reads "${s.line?.text}" ${row(s)}`);
+      await rules(s, at);
+      await shot("counter-refused");
+      await page.waitForTimeout(2600);
+      s = await readStack(page);
+      check(s.line?.text === `${seatName(g, "p1")}: give 1 wood, get 1 brick` && row(s) === '["No","Yes"]', `${at}, after 2.5 s: the tray reads "${s.line?.text}" ${row(s)}`);
+
+      // 7f. An offer I cannot pay: Dismiss and Counter. The sheet names what I lack.
+      g = game({ current: "p1" });
+      name = tide(g);
+      await load(g, fresh);
+      await page.evaluate((o) => window.__emberisle.setState({ offer: o, declined: [] }), counterOffer({ clay: 1 }, { ore: 2 }, g));
+      await page.getByTestId("trade-dismiss").waitFor();
+      await settle();
+      s = await readStack(page);
+      at = `${tag} counter: an offer I cannot pay`;
+      check(s.line?.text === `${seatName(g, "p1")} is looking for 2 stone` && row(s) === '["Dismiss","Counter"]', `${at}: the tray reads "${s.line?.text}" ${row(s)}`);
+      check(s.answers.every((b) => !b.primary), `${at}: a primary button ${JSON.stringify(s.answers)}`);
+      oneRow(s.answers, at);
+      await rules(s, at);
+      await shot("counter-offer-short");
+      await press(page.getByTestId("trade-counter"));
+      await page.getByTestId("counter-panel").waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
+      await press(page.getByTestId("counter-panel").getByRole("button", { name: "More Brick to want" }));
+      await settle();
+      c = await sheet();
+      at = `${tag} counter sheet, short`;
+      check(c.send.disabled && c.why === "You need 2 more stone." && c.height === tall, `${at}: reason "${c.why}", off ${c.send.disabled}, height ${c.height} (was ${tall})`);
+      check(c.sentence === `To ${name}: Give 2 stone · Get 2 brick`, `${at}: the sentence reads "${c.sentence}"`);
+      sheetRules(c, at);
+      await shot("counter-sheet-short");
+      // 7g. The offer closes while the sheet is open: the sheet closes and the tray shows the outcome line.
+      await page.evaluate(() => window.__emberisle.setState({ offer: null, tradeOutcome: "Nobody took it.", tradeTaker: null }));
+      await page.getByTestId("counter-panel").waitFor({ state: "detached" });
+      await page.getByTestId("trade-outcome").waitFor();
+      check((await readStack(page)).outcome?.text === "Nobody took it.", `${tag} counter: the outcome line is missing after the offer closed under the sheet`);
+
+      // 7h. The asker: "Tide counters: give 1 wood, get 1 wheat" with Tide's dot, No and Yes.
+      g = game();
+      name = tide(g);
+      await load(g, { ...fresh, counterUsed: ["p1"] });
+      const mineOffer = { ...offer("p0", { timber: 1 }, { ore: 1 }, g), counter: true };
+      const ctr = (id, by, give, want) => ({ tradeId: mineOffer.tradeId, counterId: id, by, name: g.players.find((p) => p.id === by).name.replace(/ \(bot\)$/, ""), give, want });
+      await page.evaluate(([o, cs]) => window.__emberisle.setState({ offer: o, declined: [], counters: cs }), [mineOffer, [ctr("c1", "p1", { timber: 1 }, { grain: 1 })]]);
+      await page.getByTestId("trade-toast").getByRole("button", { name: "Yes", exact: true }).waitFor();
+      await settle();
+      s = await readStack(page);
+      at = `${tag} counter: the asker`;
+      check(s.line?.text === `${name} counters: give 1 wood, get 1 wheat`, `${at}: the top line reads "${s.line?.text}"`);
+      check(s.give?.color === GIVE && s.get?.color === GET, `${at}: the give and get colours ${JSON.stringify([s.give, s.get])}`);
+      const dot = await page.evaluate(() => { const d = document.querySelector("[data-hud-stack] .trade-line > span[aria-hidden]"); return d ? getComputedStyle(d).backgroundColor : null; });
+      const tideDot = await page.evaluate(() => { const p = document.createElement("i"); p.style.color = window.__emberisle.getState().state.players.find((p) => p.id === "p1").color; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+      check(dot === tideDot, `${at}: the line's dot is ${dot}, want ${name}'s ${tideDot}`);
+      check(row(s) === '["No","Yes"]' && s.answers[1].primary && s.wait === null, `${at}: the action row is ${row(s)}, status "${s.wait}"`);
+      oneRow(s.answers, at);
+      check(JSON.stringify(await marks()) === '["+1 grain","−1 timber"]', `${at}: the hand marks follow the counter ${JSON.stringify(await marks())}`);
+      await rules(s, at);
+      await shot("counter-asker");
+      // #2182: upright, in the system face and in DejaVu Sans (the wide face CI's Chromium falls back to, and a player's may be) at
+      // 390x844 and 360x800: a name of 5 letters or fewer shows whole, a longer one at least its first 3 letters; when the
+      // line still does not fit, it takes a second row inside the top line's 32 px, so the tray keeps its declared height (within 4 px).
+      if (v.touch && v.height > v.width) {
+        const long = "W".repeat(16);
+        const cases = [["default", name, { timber: 1 }, { grain: 1 }, "give 1 wood, get 1 wheat"], ["long", long, { timber: 1 }, { grain: 1 }, "give 1 wood, get 1 wheat"], ["long-stone", long, { ore: 1 }, { wool: 1 }, "give 1 stone, get 1 sheep"]];
+        for (const face of ["system", "DejaVu Sans"]) {
+          const wide = face === "system" ? null : await page.addStyleTag({ content: 'html, body, #root { font-family: "DejaVu Sans", sans-serif !important; }' });
+          for (const [width, height] of [[390, 844], [360, 800]]) {
+            await page.setViewportSize({ width, height });
+            for (const [pic, who, give, want, words] of cases) {
+              await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [{ ...ctr("c1", "p1", give, want), name: who }]);
+              await settle();
+              await settle();
+              const w = await readStack(page);
+              const n = await page.evaluate(() => {
+                const l = document.querySelector("[data-hud-stack] .trade-line");
+                const b = l.querySelector("bdi");
+                // A cut name shows its first 3 letters and the ellipsis at least: the floor is that text's width (data-head).
+                const span = b.querySelector("span");
+                const floor = (() => { if (!b.dataset.head) return 0; const c = document.createElement("i"); c.style.cssText = "position:absolute;white-space:pre;visibility:hidden;font-style:normal"; c.textContent = `${b.dataset.head}…`; l.append(c); const w = c.getBoundingClientRect().width; c.remove(); return w; })();
+                return { rows: Math.round(l.getBoundingClientRect().height / parseFloat(getComputedStyle(l).lineHeight)), top: l.parentElement.getBoundingClientRect().height, whole: span.scrollWidth <= span.clientWidth + 0.5, three: b.dataset.head?.length === 3 && span.clientWidth + 0.5 >= floor, name: Math.round(b.getBoundingClientRect().width) };
+              });
+              const at2 = `${width}x${height} counter: the asker, ${who.length}-letter name, ${words}, ${face} face`;
+              console.log(`${at2}: ${n.rows} row(s), top line ${n.top} px, name ${n.name} px, ${n.whole ? "whole" : n.three ? "first 3 letters and an ellipsis" : "CUT BELOW 3 LETTERS"}`);
+              check(w.line?.text === `${who} counters: ${words}`, `${at2}: the line reads "${w.line?.text}"`);
+              // The hidden copy that sizes a cut name stays out of what a screen reader hears.
+              const heard = await page.locator("[data-hud-stack] .trade-line").ariaSnapshot();
+              // The line's parts are flex items, so the snapshot sets a space before the comma; the name is heard once and whole.
+              check(heard.replace(" ,", ",") === `- paragraph: "${who} counters: ${words}"`, `${at2}: the line is heard as ${JSON.stringify(heard)}`);
+              check(who.length <= 5 ? n.whole : n.whole || n.three, `${at2}: the name shows under 3 letters ${JSON.stringify(n)}`);
+              check(w.rect.right <= width && w.rect.bottom <= height, `${at2}: the stack ${JSON.stringify(w.rect)} leaves the viewport`);
+              await rules(w, at2);
+              if (SHOTS) await page.screenshot({ path: `${SHOT_DIR}/counter-asker-${pic}-${wide ? "dejavu" : "system"}-${width}x${height}.png` });
+            }
+          }
+          await wide?.evaluate((el) => el.remove());
+        }
+        await page.setViewportSize({ width: v.width, height: v.height });
+        await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [ctr("c1", "p1", { timber: 1 }, { grain: 1 })]);
+        await settle();
+      }
+      // Escape in the tray answers no counter.
+      await page.getByTestId("trade-toast").getByRole("button", { name: "No", exact: true }).focus();
+      await page.keyboard.press("Escape");
+      await settle();
+      check((await store(() => window.__emberisle.getState().counters.length)) === 1, `${at}: Escape answered the counter`);
+      // Two counters: the oldest, and "1 of 2".
+      await page.evaluate((cs) => window.__emberisle.setState({ counters: cs, counterUsed: ["p1", "p2"] }), [ctr("c1", "p1", { timber: 1 }, { grain: 1 }), ctr("c2", "p2", { clay: 1 }, { wool: 1 })]);
+      await settle();
+      s = await readStack(page);
+      at = `${tag} counter: two waiting`;
+      check(s.line?.text === `${name} counters: give 1 wood, get 1 wheat` && s.wait === "1 of 2" && row(s) === '["No","Yes"]', `${at}: the tray reads "${s.line?.text}", "${s.wait}" ${row(s)}`);
+      await level(at);
+      await rules(s, at);
+      await shot("counter-asker-two");
+      // No: the next counter.
+      await press(page.getByTestId("trade-toast").getByRole("button", { name: "No", exact: true }));
+      await page.waitForFunction(() => window.__emberisle.getState().counters.length === 1);
+      await settle();
+      s = await readStack(page);
+      const dune = seatName(g, "p2").replace(/ \(bot\)$/, "");
+      check(s.line?.text === `${dune} counters: give 1 brick, get 1 sheep` && s.wait === null, `${at}, after No: the tray reads "${s.line?.text}", "${s.wait}"`);
+      check(JSON.stringify(await marks()) === '["+1 wool","−1 clay"]', `${at}, after No: the hand marks ${JSON.stringify(await marks())}`);
+      // A counter I cannot pay: Yes is off, with the reason for screen readers.
+      await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [ctr("c3", "p3", { ore: 3 }, { wool: 1 })]);
+      await settle();
+      s = await readStack(page);
+      at = `${tag} counter: the asker cannot pay`;
+      const yes = await page.evaluate(() => { const b = [...document.querySelectorAll("[data-hud-stack] .trade-answers button")].at(-1); return { off: b.getAttribute("aria-disabled"), why: document.getElementById(b.getAttribute("aria-describedby"))?.textContent }; });
+      check(yes.off === "true" && yes.why === "You need 3 more stone" && !s.answers[1].primary, `${at}: Yes is ${JSON.stringify(yes)} ${JSON.stringify(s.answers[1])}`);
+      await press(page.getByTestId("trade-toast").getByRole("button", { name: "Yes", exact: true }));
+      await settle();
+      check((await store(() => window.__emberisle.getState().counters.length)) === 1, `${at}: the off Yes answered`);
+      await rules(s, at);
+      await shot("counter-asker-short");
+      // No on the last counter: my offer again with Cancel.
+      await press(page.getByTestId("trade-toast").getByRole("button", { name: "No", exact: true }));
+      await page.getByTestId("trade-cancel").waitFor();
+      s = await readStack(page);
+      check(s.line?.text === "You offer 1 wood for 1 stone" && row(s) === '["Cancel"]', `${tag} counter: after the last No the tray reads "${s.line?.text}" ${row(s)}`);
+      // Yes: the counter's goods move, and "Tide takes it."
+      await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [ctr("c4", "p1", { timber: 1 }, { grain: 1 })]);
+      await press(page.getByTestId("trade-toast").getByRole("button", { name: "Yes", exact: true }));
+      await page.getByTestId("trade-outcome").waitFor();
+      s = await readStack(page);
+      // The outcome line lasts 2.5 s, so this picture does not wait for the hand's +1 and −1 flash to clear.
+      if (SHOTS) await page.screenshot({ path: `${SHOT_DIR}/counter-asker-taken-${tag}.png` });
+      const hand = await store(() => window.__emberisle.getState().state.players.find((p) => p.id === "p0").resources);
+      check(hand.timber === HAND.timber - 1 && hand.grain === HAND.grain + 1 && hand.ore === HAND.ore && s.outcome?.text === `${seatName(g, "p1")} takes it.`, `${tag} counter: Yes left ${JSON.stringify(hand)}, "${s.outcome?.text}"`);
+      console.log(`${tag}: counter states (offer, sheet, out, taken back, refused, cannot pay, asker, two, asker short, Yes) read as designed`);
     }
 
     // 4. A discard: 4 of 8.

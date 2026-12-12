@@ -108,7 +108,7 @@ try {
   const buttons = await dialog.getByRole("button").allTextContents();
   const want = `${bot}: give 1 ${RESOURCE_LABEL[Object.keys(askC.want)[0]].toLowerCase()}, get 1 ${RESOURCE_LABEL[Object.keys(askC.give)[0]].toLowerCase()}`;
   console.log(`bot asks: "${line}" [${buttons.join(" / ")}]`);
-  if (line !== want || buttons.join(",") !== "No,Yes") throw new Error(`the bot's ask reads ${JSON.stringify({ line, buttons })}, wanted "${want}" + No/Yes`);
+  if (line !== want || buttons.join(",") !== "No,Counter,Yes") throw new Error(`the bot's ask reads ${JSON.stringify({ line, buttons })}, wanted "${want}" + No/Counter/Yes`);
   const waiting = await page.evaluate(() => {
     const s = window.__emberisle.getState();
     return { current: s.state.current, phase: s.state.phase, seq: s.state.seq };
