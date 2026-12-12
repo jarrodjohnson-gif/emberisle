@@ -327,7 +327,7 @@ function until(cond, what, ms = STEP_MS) {
   return new Promise((resolve) => waiters.add({ cond, resolve, timer: setTimeout(() => fail(`timed out: ${typeof what === "function" ? what() : what}`), ms) }));
 }
 
-// A table.ts seat. With `feed`, its hello lists the capability (leaf 2 adds it to TABLE_CAPS).
+// A table.ts seat. With `feed`, its hello lists the capability; without it, the hello leaves it out.
 function player(name, feed) {
   const p = { name, feed, state: null, legal: null, code: null, secret: null, you: null, seats: null, sessions: [], offers: [], pending: [], errors: [] };
   attach(p);
@@ -371,9 +371,11 @@ function attach(p) {
       p.socket = this;
     }
     send(data) {
-      if (p.feed && typeof data === "string" && data.includes('"hello"')) {
+      if (typeof data === "string" && data.includes('"hello"')) {
         const m = JSON.parse(data);
-        if (m.type === "hello") data = JSON.stringify({ ...m, caps: [...(m.caps ?? []), "feed"] });
+        // TABLE_CAPS lists `feed` since leaf 2: a seat without it takes it out again.
+        const caps = (m.caps ?? []).filter((c) => c !== "feed");
+        if (m.type === "hello") data = JSON.stringify({ ...m, caps: p.feed ? [...caps, "feed"] : caps });
       }
       super.send(data);
     }

@@ -2,10 +2,13 @@
 // "Capture and public projection". This module only describes what a bot did. It keeps no raw action or full state, never
 // dispatches, and never touches GameState, saves or messages. Showing and sounding the events is #721 to #723.
 //
-// Two sources:
+// Three sources:
 // - practice-action: practice's own commit, with the action, the actor and the `automated` flag from store.ts. Exact.
-// - online-observation: two host pushes compared. The host sends settled views, not an ordered action stream, so a
-//   batch of changes is never given an order (npm run bot-action-order-prove). Only changes with one clear bot owner count.
+// - host-event: the host's bot event feed on a `state` (#725, docs/design/bot-event-feed.md). Exact and in host order.
+// - online-observation: two host pushes compared, when no feed vouches for them (an old host, a gap). The host sends
+//   settled views, so a batch of changes is never given an order (npm run bot-action-order-prove). Only changes with one
+//   clear bot owner count.
+import { EVENT_KEYS, FEED_MAX, type BotEvent, type FeedEnvelope } from "./feed";
 import type { CommitNote } from "./store";
 import { RESOURCES, RESOURCE_LABEL, type Action, type GameState, type PlayerState, type Resource } from "./types";
 
@@ -31,7 +34,7 @@ export interface BotMoment {
   actor: string;
   // When it was captured, on the monotonic clock.
   at: number;
-  source: "practice-action" | "online-observation";
+  source: "practice-action" | "online-observation" | "host-event";
   kind: BotMomentKind;
   // The public line, in the game's own words.
   text: string;
@@ -49,11 +52,11 @@ type Draft = Omit<BotMoment, "id" | "epoch" | "at">;
 type Bag = Partial<Record<Resource, number>>;
 
 const seatName = (p: PlayerState | undefined, id: string) => p?.name.replace(/ \(bot\)$/i, "") ?? id;
-const total = (p: PlayerState | undefined) => (p ? RESOURCES.reduce((n, r) => n + p.resources[r], 0) : 0);
 const goods = (bag: Bag) =>
   RESOURCES.filter((r) => (bag[r] ?? 0) > 0)
     .map((r) => `${bag[r]} ${RESOURCE_LABEL[r]}`)
     .join(" and ");
+const total = (p: PlayerState | undefined) => (p ? RESOURCES.reduce((n, r) => n + p.resources[r], 0) : 0);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 function hexPlace(state: GameState, hexId: string) {
   const pip = state.hexes.find((h) => h.id === hexId)?.pip;
@@ -62,77 +65,114 @@ function hexPlace(state: GameState, hexId: string) {
 const newPaths = (before: GameState, after: GameState, owner: string) =>
   after.edges.filter((e) => e.path === owner && before.edges.find((b) => b.id === e.id)?.path !== owner).map((e) => e.id);
 
-// The public line for one successful practice commit by `actor`, or null for an action with no bot line of its own: a roll
-// and an end of turn keep their own moments, and a reply to a table offer belongs to that offer. A rejected or no-op action
-// never commits (store.ts sends no note), and a commit that changed nothing is dropped here too.
-export function projectAction(before: GameState, after: GameState, action: Action, actor: string): Draft | null {
-  if (after === before || after.seq <= before.seq) return null;
-  const was = before.players.find((p) => p.id === actor);
-  const me = after.players.find((p) => p.id === actor);
-  const name = seatName(me ?? was, actor);
-  const line = (kind: BotMomentKind, text: string, targets: string[] = [], count?: number): Draft => ({
-    actor,
-    source: "practice-action",
-    kind,
+// The public line for one public event, in the same words in practice and online (docs/design/bot-event-feed.md, section 3,
+// "Words and source"). Names and the wayfarer's number come from `state`, the board after the event.
+function eventLine(e: BotEvent, state: GameState, source: BotMoment["source"]): Draft {
+  const name = seatName(state.players.find((p) => p.id === e.actorId), e.actorId);
+  const line = (text: string, targets: string[] = [], count?: number): Draft => ({
+    actor: e.actorId,
+    source,
+    kind: e.kind,
     text,
     targets,
     ordered: true,
     ...(count === undefined ? {} : { count }),
   });
+  // The actual victim is whoever lost a good, which can differ from the request. Which good stays private.
+  const to = (hexId: string, victimId: string | null) =>
+    `to ${hexPlace(state, hexId)}${victimId ? ` and takes from ${seatName(state.players.find((p) => p.id === victimId), victimId)}` : ""}`;
+  switch (e.kind) {
+    case "path":
+      return line(`${name} lays a path`, [e.edgeId]);
+    case "outpost":
+      return line(`${name} builds an outpost`, [e.vertexId]);
+    case "stronghold":
+      return line(`${name} raises a stronghold`, [e.vertexId]);
+    case "fortune":
+      // Which fortune came off the deck stays private.
+      return line(`${name} buys a fortune`);
+    case "pathFortune":
+      // What committed, not what was asked: the fortune can place one path or two.
+      return line(`${name} places ${plural(e.edgeIds.length, "path", "paths")}`, e.edgeIds, e.edgeIds.length);
+    case "wayfarer":
+      return line(`${name} moves the wayfarer ${to(e.hexId, e.victimId)}`, [e.hexId]);
+    case "wayfarerFortune":
+      // Wayfarer off: the fortune only musters, nothing moves.
+      return e.hexId ? line(`${name} plays Wayfarer, moves it ${to(e.hexId, e.victimId)}`, [e.hexId]) : line(`${name} plays Wayfarer and musters`);
+    case "plenty": {
+      const n = RESOURCES.reduce((sum, r) => sum + (e.gains[r] ?? 0), 0);
+      return line(`${name} plays Plenty and takes ${goods(e.gains)}`, [], n);
+    }
+    case "monopoly":
+      return line(`${name} plays Monopoly and takes ${e.count} ${RESOURCE_LABEL[e.resource]}`, [], e.count);
+    case "discard":
+      // How many is public; which goods is not.
+      return line(`${name} discards ${plural(e.count, "good", "goods")}`, [], e.count);
+    case "bankTrade":
+      return line(`${name} trades ${e.rate} ${RESOURCE_LABEL[e.give]} for 1 ${RESOURCE_LABEL[e.want]} ${e.rate < 4 ? "at a dock" : "with the bank"}`);
+    case "ask":
+      return { ...line(askText(name, e.give, e.want)), tradeId: e.tradeId };
+  }
+}
+const askText = (name: string, give: Bag, want: Bag) => `${name} offers ${goods(give) || "nothing"} for ${goods(want) || "nothing"}`;
+
+// The public line for one successful practice commit by `actor`, or null for an action with no bot line of its own: a roll
+// and an end of turn keep their own moments, and a reply to a table offer belongs to that offer. A rejected or no-op action
+// never commits (store.ts sends no note), and a commit that changed nothing is dropped here too. It is told as the event the
+// host would record for the same commit (feed.ts), so practice and online read the same.
+export function projectAction(before: GameState, after: GameState, action: Action, actor: string): Draft | null {
+  if (after === before || after.seq <= before.seq) return null;
+  const was = before.players.find((p) => p.id === actor);
+  const me = after.players.find((p) => p.id === actor);
+  const at = { seq: after.seq, actorId: actor };
+  let e: BotEvent | null = null;
   switch (action.type) {
     case "setupRoad":
     case "buildPath":
-      return line("path", `${name} lays a path`, [action.edgeId]);
+      e = { ...at, kind: "path", edgeId: action.edgeId };
+      break;
     case "setupSettle":
     case "buildOutpost":
-      return line("outpost", `${name} builds an outpost`, [action.vertexId]);
+      e = { ...at, kind: "outpost", vertexId: action.vertexId };
+      break;
     case "buildStronghold":
-      return line("stronghold", `${name} raises a stronghold`, [action.vertexId]);
+      e = { ...at, kind: "stronghold", vertexId: action.vertexId };
+      break;
     case "buyCard":
-      // Which fortune came off the deck stays private.
-      return line("fortune", `${name} buys a fortune`);
-    case "playRoad": {
-      // What committed, not what was asked: the fortune can place one path or two.
-      const edges = newPaths(before, after, actor);
-      return line("pathFortune", `${name} places ${plural(edges.length, "path", "paths")}`, edges, edges.length);
-    }
+      e = { ...at, kind: "fortune" };
+      break;
+    case "playRoad":
+      e = { ...at, kind: "pathFortune", edgeIds: newPaths(before, after, actor) };
+      break;
     case "moveRobber":
     case "playKnight": {
-      const played = action.type === "playKnight";
-      // Wayfarer off: the fortune only musters, nothing moves.
-      if (played && !action.hexId) return line("wayfarerFortune", `${name} plays Wayfarer and musters`);
-      // The actual victim is whoever lost a good, which can differ from the request. Which good stays private.
-      const victim = after.players.find((p) => p.id !== actor && total(p) < total(before.players.find((b) => b.id === p.id)));
-      const take = victim ? ` and takes from ${seatName(victim, victim.id)}` : "";
-      const to = `to ${hexPlace(after, after.robberHex)}${take}`;
-      const text = played ? `${name} plays Wayfarer, moves it ${to}` : `${name} moves the wayfarer ${to}`;
-      return line(played ? "wayfarerFortune" : "wayfarer", text, [after.robberHex]);
+      // Wayfarer off: the fortune only musters, nothing moves. Otherwise the victim is whoever lost a good.
+      const hexId = action.type === "playKnight" && !action.hexId ? null : after.robberHex;
+      const victimId = (hexId && after.players.find((p) => p.id !== actor && total(p) < total(before.players.find((b) => b.id === p.id)))?.id) || null;
+      e = { ...at, kind: action.type === "playKnight" ? "wayfarerFortune" : "wayfarer", hexId: hexId!, victimId };
+      break;
     }
     case "playPlenty":
     case "playMonopoly": {
-      const gain: Bag = {};
+      const gains: Bag = {};
       for (const r of RESOURCES) {
         const d = (me?.resources[r] ?? 0) - (was?.resources[r] ?? 0);
-        if (d > 0) gain[r] = d;
+        if (d > 0) gains[r] = d;
       }
-      const n = RESOURCES.reduce((sum, r) => sum + (gain[r] ?? 0), 0);
-      if (action.type === "playPlenty") return line("plenty", `${name} plays Plenty and takes ${goods(gain)}`, [], n);
-      return line("monopoly", `${name} plays Monopoly and takes ${n} ${RESOURCE_LABEL[action.resource]}`, [], n);
+      e = action.type === "playPlenty" ? { ...at, kind: "plenty", gains } : { ...at, kind: "monopoly", resource: action.resource, count: gains[action.resource] ?? 0 };
+      break;
     }
     case "discard": {
-      // How many is public; which goods is not.
-      const n = total(was) - total(me);
-      return n > 0 ? line("discard", `${name} discards ${plural(n, "good", "goods")}`, [], n) : null;
+      const count = total(was) - total(me);
+      if (count > 0) e = { ...at, kind: "discard", count };
+      break;
     }
     case "bankTrade": {
       const rate = (was?.resources[action.give] ?? 0) - (me?.resources[action.give] ?? 0);
-      if (rate <= 0) return null;
-      const where = rate < 4 ? "at a dock" : "with the bank";
-      return line("bankTrade", `${name} trades ${rate} ${RESOURCE_LABEL[action.give]} for 1 ${RESOURCE_LABEL[action.want]} ${where}`);
+      if (rate > 0) e = { ...at, kind: "bankTrade", give: action.give, want: action.want, rate };
     }
-    default:
-      return null;
   }
+  return e && eventLine(e, after, "practice-action");
 }
 
 // What one bot seat visibly did between two online pushes of the same game. Each seat is judged alone: one change is told
@@ -182,6 +222,38 @@ export function observeSnapshot(before: GameState, after: GameState): Draft[] {
   return out;
 }
 
+// An envelope's events when it continues the last one exactly and every event is well formed, otherwise null: the whole
+// envelope then falls back to the summary (docs/design/bot-event-feed.md, section 3, steps 5 to 7). An event must have
+// exactly its kind's keys (feed.ts), name only seats, edges, vertices and hexes on this board, and never step back in seq.
+function admit({ fromSeq, toSeq, complete, events }: FeedEnvelope, last: number, state: GameState): BotEvent[] | null {
+  const on = (list: { id: string }[]) => (id: unknown) => list.some((x) => x.id === id);
+  const edge = on(state.edges);
+  const player = on(state.players);
+  const ids: Record<string, (v: never) => unknown> = {
+    actorId: player,
+    edgeId: edge,
+    edgeIds: (v: string[]) => v.length && v.length < 3 && v.every(edge),
+    vertexId: on(state.vertices),
+    hexId: (v) => v === null || on(state.hexes)(v),
+    victimId: (v) => v === null || player(v),
+  };
+  const keys = new Set<string>();
+  let seq = fromSeq!;
+  const fine = (e: BotEvent) => {
+    const allowed = EVENT_KEYS[e.kind] ?? [];
+    const ask = e.kind === "ask";
+    const key = ask ? `t${e.tradeId}` : `a${e.seq}`;
+    const ok =
+      allowed.length === Object.keys(e).length &&
+      allowed.every((k) => k in e && (ids[k]?.(e[k as keyof BotEvent] as never) ?? true)) &&
+      e.seq >= seq && e.seq <= toSeq && (ask || e.seq > fromSeq!) && !keys.has(key);
+    keys.add(key);
+    seq = e.seq;
+    return ok;
+  };
+  return fromSeq === last && toSeq === state.seq && complete && events.length <= FEED_MAX && events.every(fine) ? events : null;
+}
+
 const SEEN_MAX = 64;
 const clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
@@ -195,18 +267,23 @@ export interface BotMomentFeed {
 // Turns store.ts's commit notes into bot moments. Every new deal, every welcome (a join, a reconnect) and every rematch
 // starts a new epoch: ids, the seen keys and the baseline start over, and nothing from before is replayed. Within an
 // epoch a commit, a push and a trade id each make at most one moment, and a push that is not newer than the last is ignored.
+// A push with the host's feed (#725) plays each bot event in host order; one the feed cannot vouch for falls back to the
+// summary. The feed keeps one game id, one watermark, one base state and the seen keys: never an event list.
 export function createBotMomentFeed(emit: (moment: BotMoment) => void, now: () => number = clock): BotMomentFeed {
   let epoch = 0;
   let deal: number | null = null;
   let n = 0;
   let lastSeq = -Infinity;
   let base: GameState | null = null;
+  // The feed's game id once this epoch has had an envelope; null before, or from a host without the feed.
+  let game: string | null = null;
   const seen = new Set<string>();
   const fresh = () => {
     epoch++;
     n = 0;
     lastSeq = -Infinity;
     base = null;
+    game = null;
     seen.clear();
   };
   const once = (key: string) => {
@@ -240,34 +317,45 @@ export function createBotMomentFeed(emit: (moment: BotMoment) => void, now: () =
       }
       if ("offer" in c) {
         const { tradeId, from, fromName, give, want } = c.offer;
-        // Online the host does not say who is playing a seat: only a bot seat's ask is a bot's.
-        const bot = c.automated ?? base?.players.find((p) => p.id === from)?.kind === "bot";
+        // Online the host does not say who is playing a seat: only a bot seat's ask is a bot's. Once this epoch has had an
+        // envelope, the envelope's ask owns the line, so a resent offer after a rejoin announces nothing.
+        const bot = c.automated ?? (!game && base?.players.find((p) => p.id === from)?.kind === "bot");
         if (!bot || !once(`t${tradeId}`)) return;
-        const name = fromName.replace(/ \(bot\)$/i, "");
         push({
           actor: from,
           source: c.automated === null ? "online-observation" : "practice-action",
           kind: "ask",
-          text: `${name} offers ${goods(give) || "nothing"} for ${goods(want) || "nothing"}`,
+          text: askText(fromName.replace(/ \(bot\)$/i, ""), give, want),
           targets: [],
           ordered: true,
           tradeId,
         });
         return;
       }
-      const { before, after, first } = c;
-      // A welcome, a first push, a rematch or an older game: a silent baseline in a new epoch.
+      const { before, after, first, feed } = c;
+      // A welcome, a first push, a rematch, an older game, or the feed's own baseline (a new game id, or the socket's first
+      // state of this game): a silent baseline in a new epoch.
       const rematch = before?.phase === "over" && after.phase !== "over";
-      if (first || !before || !base || rematch || after.seq < lastSeq) {
-        if (base || rematch || after.seq < lastSeq) fresh();
+      const restart = !!feed && (feed.gameId !== game || feed.fromSeq === null);
+      // Without a feed an older seq is an older game; with one, the game id says so, and an older seq is only stale.
+      const older = !feed && after.seq < lastSeq;
+      if (first || !before || !base || rematch || restart || older) {
+        if (base || rematch || older) fresh();
         base = after;
         lastSeq = after.seq;
+        if (feed) game = feed.gameId;
         return;
       }
-      if (after.seq <= lastSeq) return;
+      // Stale, or the same push again with nothing new. A bot ask opens with no commit, so it can come at the same seq.
+      if ((feed ? feed.toSeq : after.seq) < lastSeq || (after.seq === lastSeq && !feed?.events?.length)) return;
       const from = base;
+      const events = feed && admit(feed, lastSeq, after);
       base = after;
       lastSeq = after.seq;
+      if (events) {
+        for (const e of events) if (once(e.kind === "ask" ? `t${e.tradeId}` : `a${e.seq}`)) push(eventLine(e, after, "host-event"));
+        return;
+      }
       if (!once(`s${after.seq}`)) return;
       for (const draft of observeSnapshot(from, after)) push(draft);
     },
