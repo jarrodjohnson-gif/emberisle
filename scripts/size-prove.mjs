@@ -56,7 +56,8 @@ const CEILINGS = [
   // 129.19 kB after a trim (129.31 before). Size is Claude's call (Jarrod, project chat 2026-11-30 15:17 UTC: "you have full control over game size").
   // index 130,000 B: the open Duo's seats and menu over the column (Jarrod's card 2026-12-03, "A sideways only", #2030)
   // measured 129.71 kB merged with main (main 129.44 kB). Size is Claude's call (same 2026-11-30 grant).
-  { name: "index", gzipBytes: 130000 },
+  // index 130,400 B: counter-offer store wiring (#1761, PR #1872), +306 B, measured 130,258 B. Dispatcher's call under the same 2026-11-30 grant.
+  { name: "index", gzipBytes: 130400 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
@@ -180,6 +181,10 @@ const CEILINGS = [
   // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
   // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
   { name: "payout-flight", gzipBytes: 4100 },
+  // #1761, 2026-12-11: practice counter-offers (src/lib/game/practice-counter.ts), loaded on the first counter action;
+  // measured 1,445 B gzip after merging main. New chunk only; the dispatcher set this ceiling (about 10% over) under
+  // Jarrod's size delegation ("you have full control over game size", 2026-11-30), PR #1872 answer 7630455788.
+  { name: "practice-counter", gzipBytes: 1600 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
