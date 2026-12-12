@@ -370,12 +370,18 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .trade-dock, .hud-tray { --give: #b3261e; --give-bg: #fdecea; --get: #1e7a46; --get-bg: #e4f4ea; }
 .trade-summary { display: flex; flex-wrap: wrap; min-width: 0; min-height: 32px; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .trade-line { min-width: 0; color: #1f3331; font-size: 15px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
-.trade-line > b { font-weight: 600; }
+/* #1762: a give or a get phrase never breaks in the middle; a long line wraps after the comma. */
+.trade-line > b { font-weight: 600; white-space: nowrap; }
 .trade-wait, .trade-result { flex-shrink: 0; color: #52625f; font-size: 13px; line-height: 20px; text-align: right; }
 .trade-result { display: flex; min-width: 0; flex-shrink: 1; align-items: center; gap: 4px; margin-left: auto; }
 .trade-answers, .take-row { display: flex; gap: 8px; }
 .trade-answers > button, .take-row > button { flex: 1 1 0; min-width: 0; height: 48px; border: 0; border-radius: 12px; background: #e9f0ee; color: #1f3331; }
 .trade-answers > .trade-yes, .discard-pick > button { background: #1f3d3b; color: #fff; }
+/* #1762: a counter's quiet status ("Waiting for Tide", "1 of 2") leads the action row, so the top line keeps its one row */
+/* on the 48 px buttons' centre line, whatever the row's height (on a desktop it is as tall as the hand) */
+.trade-answers > .trade-wait { align-self: flex-start; margin-block: 14px; text-align: left; }
+/* #1762: the asker's Yes to a counter it cannot pay is off, and stays a target like the discard's button */
+.trade-answers > .trade-yes[aria-disabled="true"] { background: #e9f0ee; color: #52625f; cursor: default; }
 /* the offer is the tray's top line; the status, the numbers and the newest event sit out while it is there */
 .tray-top:has(.trade-dock) { display: contents; }
 .tray-top:has(.trade-dock) > :not(.trade-dock) { display: none; }
@@ -400,6 +406,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }
 .trade-above-chat { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
 .trade-above-chat .trade-answers { min-width: 132px; }
+/* #1762: No, Counter and Yes take the card's full width, under the line, so each keeps 44 px and its word */
+.trade-above-chat:has(.trade-answers > :nth-child(3)) { grid-template-columns: minmax(0, 1fr); }
 .take-over { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + var(--active-offer-height, 0px) + 8px); align-items: center; }
 .take-over > span { flex: 1 0 100%; color: #1f3331; font-size: 15px; line-height: 20px; font-weight: 500; }
 /* take-from: one button per seat, wrapping by their names */
@@ -662,4 +670,21 @@ input, select, textarea { border-color: var(--control-line); }
    ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */
 @media (min-width: 360px) and (max-width: 767px) {
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* #1762: upright, "Pine counters: give 1 wood, get 1 wheat" keeps one row, as above, by cutting the name (its bdi) first: a name over
+   5 letters keeps its first 3 and an ellipsis, a shorter one stays whole (#2182 look check). When even that does not fit, the get
+   phrase takes a second row. Upright, the line's rows are 16 px apart, so two rows fill the 32 px the top line always has
+   (.trade-summary) and the tray keeps its declared height: an offer never moves the map (#625). */
+@media (max-width: 767px) {
+  .hud-tray:not(.hud-col) .trade-line { line-height: 16px; }
+  .hud-tray:not(.hud-col) .trade-line:has(> bdi) { display: flex; flex-wrap: wrap; align-items: center; white-space: pre; }
+  .hud-tray:not(.hud-col) .trade-line > bdi { flex: 1 1 0; max-width: max-content; }
+  /* A name over 5 letters can be cut, to no fewer than its first 3 letters and the ellipsis. Its own width does not count (contain);
+     two hidden copies size its column instead: data-head with the ellipsis as the floor, data-name (breaking anywhere) as the cap. */
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head] { display: grid; }
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head] > span { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; contain: inline-size; }
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::before { content: attr(data-head) "…"; }
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::after { content: attr(data-name); overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* the floor keeps its overflow visible: a clipped grid item would have no minimum width */
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::before, .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::after { grid-area: 1 / 1; height: 0; visibility: hidden; }
 }
