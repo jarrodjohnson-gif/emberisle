@@ -662,7 +662,9 @@ if (texts(tide).join("\n") !== texts(w1).join("\n")) fail("Tide, a seat from the
 const w2Lines = texts(w2);
 if (!w2Lines.length || texts(w1).slice(-w2Lines.length).join("\n") !== w2Lines.join("\n")) fail("W2 plays W1's lines from its join on");
 for (const c of all) {
-  const rematch = c.pushes.findIndex((p) => p.feed.gameId !== gameOne);
+  // The explicit rematch's first state: the first push of a new game after the marks, whatever rematches playOn started.
+  const rematch = c.pushes.findIndex((p, i) => i >= marks[c.name] && p.feed.gameId !== gameOne);
+  if (rematch >= 0 && c.pushes[rematch - 1]?.feed.gameId !== gameOne) fail(`${c.name}: the rematch's first state follows a state of the game it replaces`, c.pushes[rematch - 1]?.feed);
   if (rematch < 0 || c.pushes[rematch].lines.length) fail(`${c.name}: the rematch's first state is a silent baseline`, c.pushes[rematch]);
 }
 const asks = w1.lines.filter((m) => m.kind === "ask").length;
