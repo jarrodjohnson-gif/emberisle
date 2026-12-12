@@ -259,6 +259,7 @@ try {
         // A clock the proof can hold still; null is the real one.
         const real = performance.now.bind(performance);
         window.__frozen = null;
+        window.__realNow = real;
         performance.now = () => window.__frozen ?? real();
         // Every clip started, by file.
         window.__clips = [];
@@ -282,6 +283,8 @@ try {
           const at = { r, running: i.rat.running, walk: !!i.walk, seq: window.__emberisle.getState().state?.seq };
           const ok = queue(r, now);
           if (ok) { window.__taken++; window.__last = at; }
+          // #2185: after holdNext(), the clock stops at the robbery's arrival; startRun moves it on.
+          if (ok && window.__holdNext) { window.__holdNext = false; window.__frozen = window.__heldAt = now; }
           return ok;
         };
         window.__ran = 0;
@@ -292,12 +295,18 @@ try {
       const load = (state, extra = {}) => g(({ state, extra }) => { window.__emberisle.setState({ state, pendingSteal: null, error: null, buildMode: "none", ...extra }); window.__taken = 0; window.__ran = 0; window.__clips = []; }, { state, extra });
       const settled = () => page.waitForFunction(() => { const i = window.__isle; return !i.walk && !i.rat.busy && i.landReady && !i.refitDue; }, null, { timeout: STEP_MS });
       const act = (action, actor) => g(({ action, actor }) => window.__emberisle.getState().dispatch(action, actor), { action, actor });
-      // Wait for the run to leave; with `hold`, hold the clock still in the same moment, so a slow frame cannot end it first.
-      const startRun = (hold = true) => page.waitForFunction((hold) => {
-        if (!window.__isle.rat.running) return false;
-        if (hold) window.__frozen = performance.now();
-        return true;
-      }, hold, { timeout: STEP_MS });
+      // #2185: the rat drops a robbery 1200 ms after it arrives if Bruno's walk has not ended by then. The walk ends only on a
+      // drawn frame, and on CI's software GPU those frames came too late. So holdNext() before the theft stops the clock as
+      // the robbery arrives, and startRun moves it just past the end of Bruno's walk, still inside the wait. It reads the end
+      // on the renderer's own clock, last read at `lastFrame`, so it checks again until a drawn frame ends the walk. It then
+      // waits for the run to leave, with the clock held still, so a slow frame cannot end the run first.
+      const holdNext = () => g(() => (window.__holdNext = true));
+      const startRun = () => page.waitForFunction(() => {
+        const i = window.__isle, w = i.walk;
+        if (i.rat.running) return true;
+        if (w && window.__heldAt != null) window.__frozen = Math.max(window.__frozen, i.lastFrame + (w.start + w.dur - i.clock.getElapsed()) * 1000 + 1);
+        return false;
+      }, null, { timeout: STEP_MS });
       const idle = (ms = 1600) => page.waitForTimeout(ms);
       const ratState = () => g(() => { const i = window.__isle, r = i.rat; return { busy: r.busy, running: r.running, shown: r.group.visible, card: r.card.visible, shoulder: i.bruno.rat.visible, taken: window.__taken, ran: window.__ran }; });
       const noRun = async (label, fn) => {
@@ -307,7 +316,7 @@ try {
         check(`${tag}: ${label}: no robbery taken, no rat ran, the rat on his shoulder`, s.taken === 0 && s.ran === 0 && !s.busy && !s.shown && s.shoulder, s);
       };
       // Hold the clock still and pose the run at `e` ms after it left; draw two frames.
-      const thaw = () => g(() => { window.__frozen = null; });
+      const thaw = () => g(() => { window.__frozen = window.__heldAt = null; });
       const poseAt = (e) => g(async (e) => {
         const i = window.__isle;
         if (i.rat.run) i.rat.run.start = window.__frozen - e;
@@ -347,6 +356,7 @@ try {
       });
       check(`${tag}: control: the wayfarer phase, Bruno elsewhere, the rat on his shoulder`, await g((hex) => window.__isle.lastState.robberHex !== hex && window.__isle.bruno.rat.visible, hex));
       await g(() => (window.__clips = []));
+      await holdNext();
       const res = await act({ type: "moveRobber", hexId: hex, stealFrom: "p1" });
       const right = await g(() => ({ walk: !!window.__isle.walk, ...{ busy: window.__isle.rat.busy, running: window.__isle.rat.running }, r: window.__isle.rat.pending?.r }));
       check(`${tag}: practice person: the theft commits and its robbery is taken at once`, res.ok && right.busy && right.r?.victimId === "p1" && right.r?.hexId === hex, right);
@@ -390,8 +400,23 @@ try {
       const cardLook = (await g(() => { const m = window.__isle.rat.card.material; return `${m.color.getHexString()}|${m.map}|${m.transparent}|${JSON.stringify(window.__isle.rat.card.geometry.parameters)}`; }));
       await settled();
 
+      // #2185: a GPU slower than CI's. Every frame takes 700 ms, so on the real clock the 1200 ms wait ran out before a frame
+      // ended Bruno's walk, and the rat never left. With the clock held at the theft, it leaves once his walk is done.
+      await load(fixture());
+      await settled();
+      await g(() => { const r = window.__isle.renderer, render = r.render; window.__render = render; r.render = (...a) => { const t = window.__realNow(); while (window.__realNow() - t < 700); return render.apply(r, a); }; });
+      await holdNext();
+      await act({ type: "moveRobber", hexId: hex, stealFrom: "p1" });
+      await startRun();
+      const slow = await g(() => { const i = window.__isle; i.renderer.render = window.__render; return { walk: !!i.walk, running: i.rat.running, at: performance.now() - window.__heldAt }; });
+      check(`${tag}: 700 ms frames: the rat still leaves, once Bruno's walk is done`, slow.running && !slow.walk && slow.at < RAT_MS.wait, slow);
+      await poseAt(800);
+      await thaw();
+      await settled();
+
       // Practice, a bot's theft (Tide robs Dune), through the bots' own turn: the record comes before any rat moves. Only
       // Dune holds a building and cards, so the bot's best hex is Dune's.
+      await holdNext();
       await load(fixture({ current: "p1", hands: { p2: { wool: 3 } }, tide: false }));
       await page.waitForFunction(() => window.__taken > 0, null, { timeout: STEP_MS });
       const bot = await g(() => window.__last);
@@ -407,6 +432,7 @@ try {
       // The chosen victim among several.
       await load(fixture());
       await settled();
+      await holdNext();
       await act({ type: "moveRobber", hexId: hex, stealFrom: "p2" });
       await startRun();
       const pick = await poseAt(360);
@@ -418,6 +444,7 @@ try {
       // A Wayfarer fortune's theft: the same run and the same card as a theft of grain.
       { const f = fixture({ phase: "main", hands: { p1: { ore: 1 } } }); f.players[0].hidden.knight = 1; await load(f); }
       await settled();
+      await holdNext();
       const kn = await act({ type: "playKnight", hexId: hex, stealFrom: "p1" });
       await startRun();
       const knAt = await poseAt(500);
@@ -452,8 +479,9 @@ try {
       const midRun = async (label, change, wait = false) => {
         await load(fixture());
         await settled();
+        if (!wait) await holdNext();
         await act({ type: "moveRobber", hexId: hex, stealFrom: "p1" });
-        if (!wait) await startRun(false);
+        if (!wait) await startRun();
         await change();
         await page.waitForTimeout(150);
         const s = await ratState();
@@ -479,6 +507,7 @@ try {
       // A rebuild and an upgrade mid-run keep it, on the same corner.
       await load(fixture());
       await settled();
+      await holdNext();
       await act({ type: "moveRobber", hexId: hex, stealFrom: "p1" });
       await startRun();
       await poseAt(200);
@@ -551,6 +580,7 @@ try {
       const hot = (f) => load(f, { localId: f.current });
       await hot(fixture({ kinds: { p1: "human", p2: "human", p3: "human" } }));
       await settled();
+      await holdNext();
       await act({ type: "moveRobber", hexId: hex, stealFrom: "p1" });
       await startRun();
       const hotAt = await poseAt(620);
