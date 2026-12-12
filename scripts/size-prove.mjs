@@ -211,7 +211,9 @@ const ALLOWANCE = {
   // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
   IslandCanvas: 1300,
   // #1762, for this change only: the tray's counter states for all three seats (+730 B); dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
-  TradeToast: 750,
+  // #2182, for this change only: the counter name's 3-letter floor and the tray top line's height for the island hole (+830 B in
+  // all); dispatch size call 2026-12-12 under Jarrod's size delegation.
+  TradeToast: 900,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;
