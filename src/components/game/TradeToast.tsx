@@ -126,6 +126,8 @@ export function TradeToast() {
       const h = el.getBoundingClientRect().height;
       // Only the card that rides above the phone's open chat takes room from the chat sheet; in the tray it takes none.
       if (aboveChat) root.style.setProperty("--active-offer-height", `${h + 8}px`);
+      // #2182: in the tray, the top line's height; a second row makes the tray taller, and the declared island hole follows it.
+      else root.style.setProperty("--tray-top-height", `${el.querySelector(".trade-summary")?.clientHeight}px`);
       if (h !== lastHeight) { lastHeight = h; useGame.getState().chromeLanded(); }
     };
     measure();
@@ -135,7 +137,7 @@ export function TradeToast() {
       frame = requestAnimationFrame(measure);
     });
     observer.observe(el);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); root.style.removeProperty("--active-offer-height"); };
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); root.style.removeProperty("--active-offer-height"); root.style.removeProperty("--tray-top-height"); };
   }, [shown, aboveChat, leaving]);
 
   // True from the very render after this seat answers, so the card stays mounted and its opacity transition runs (#537).
@@ -181,6 +183,8 @@ export function TradeToast() {
     const gives = bagText(mineOut);
     const gets = bagText(mineIn);
     const lead = counter ? (asker ? bare(counter.name) + " counters" : "You counter") : offer.fromName;
+    // #2182: upright, a name over 5 letters keeps its first 3 and cuts the rest; a shorter one is never cut (styles.css).
+    const who = asker && counter ? bare(counter.name) : "";
     const words = counter || (answering && !compact);
     const line = refused && answering && !sent
       ? `${bare(offer.fromName)} said no`
@@ -199,7 +203,7 @@ export function TradeToast() {
             {asker && !counter ? null : sent ? null : <SeatDot color={seat(counter ? counter.by : offer.from)} className="mr-1.5 size-3 align-[-1px]" />}
             {words && !(refused && !sent && answering) ? (
               <>
-                {asker && counter && <bdi>{bare(counter.name)}</bdi>}{asker && counter ? " counters" : lead}: {gives ? <b className="trade-give-text">give {gives}</b> : null}
+                {who && <bdi data-name={who} data-head={who.length > 5 ? who.slice(0, 3) : undefined}><span>{who}</span></bdi>}{who ? " counters" : lead}: {gives ? <b className="trade-give-text">give {gives}</b> : null}
                 {gives && gets ? ", " : null}
                 {gets ? <b className="trade-get-text">get {gets}</b> : null}
               </>

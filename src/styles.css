@@ -671,9 +671,18 @@ input, select, textarea { border-color: var(--control-line); }
 @media (min-width: 360px) and (max-width: 767px) {
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-/* #1762: upright, "Pine counters: give 1 wood, get 1 wheat" keeps one row, as above: a long seat name, or a wide face, ends the
-   name (its bdi) in an ellipsis; the dot and the title carry it. Only goods that cannot fit wrap, between the phrases. */
+/* #1762: upright, "Pine counters: give 1 wood, get 1 wheat" keeps one row, as above, by cutting the name (its bdi) first: a name over
+   5 letters keeps its first 3 and an ellipsis, a shorter one stays whole (#2182 look check). When even that does not fit, the get
+   phrase takes a second row and the declared island hole grows with it (TradeToast's --tray-top-height). */
 @media (max-width: 767px) {
   .hud-tray:not(.hud-col) .trade-line:has(> bdi) { display: flex; flex-wrap: wrap; align-items: center; white-space: pre; }
-  .hud-tray:not(.hud-col) .trade-line > bdi { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
+  .hud-tray:not(.hud-col) .trade-line > bdi { flex: 1 1 0; max-width: max-content; }
+  /* A name over 5 letters can be cut, to no fewer than its first 3 letters and the ellipsis. Its own width does not count (contain);
+     two hidden copies size its column instead: data-head with the ellipsis as the floor, data-name (breaking anywhere) as the cap. */
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head] { display: grid; }
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head] > span { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; contain: inline-size; }
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::before { content: attr(data-head) "…"; }
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::after { content: attr(data-name); overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* the floor keeps its overflow visible: a clipped grid item would have no minimum width */
+  .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::before, .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::after { grid-area: 1 / 1; height: 0; visibility: hidden; }
 }

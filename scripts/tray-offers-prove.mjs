@@ -629,20 +629,45 @@ try {
       check(JSON.stringify(await marks()) === '["+1 grain","−1 timber"]', `${at}: the hand marks follow the counter ${JSON.stringify(await marks())}`);
       await rules(s, at);
       await shot("counter-asker");
-      // Upright, the line keeps one row with the longest seat name (16) in DejaVu Sans, the wide face CI's Chromium falls
-      // back to: the name ends in an ellipsis, so the tray stays the declared height.
+      // #2182: upright, in the system face and in DejaVu Sans (the wide face CI's Chromium falls back to, and a player's may be) at
+      // 390x844 and 360x800: a name of 5 letters or fewer shows whole, a longer one at least its first 3 letters; when the
+      // line still does not fit, it takes a second row and the declared bottom inset follows it (within 4 px, as everywhere).
       if (v.touch && v.height > v.width) {
-        const wide = await page.addStyleTag({ content: 'html, body { font-family: "DejaVu Sans", sans-serif !important; }' });
         const long = "W".repeat(16);
-        await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [{ ...ctr("c1", "p1", { timber: 1 }, { grain: 1 }), name: long }]);
-        await settle();
-        const w = await readStack(page);
-        const fit = await page.evaluate(() => { const l = document.querySelector("[data-hud-stack] .trade-line"); const who = l.querySelector("bdi"); return { h: l.getBoundingClientRect().height, cut: !!who && who.scrollWidth > who.clientWidth, shown: who?.clientWidth ?? 0 }; });
-        console.log(`${at}, ${long.length}-letter name in DejaVu Sans: line ${fit.h} px tall, name ${fit.shown} px wide, cut ${fit.cut}`);
-        check(w.line?.text === `${long} counters: give 1 wood, get 1 wheat` && fit.h === 20 && fit.cut && fit.shown > 0, `${at}, long name in DejaVu Sans: the line reads "${w.line?.text}" ${JSON.stringify(fit)}`);
-        await rules(w, `${at}, long name in DejaVu Sans`);
-        await shot("counter-asker-long");
-        await wide.evaluate((el) => el.remove());
+        const cases = [["default", name, { timber: 1 }, { grain: 1 }, "give 1 wood, get 1 wheat"], ["long", long, { timber: 1 }, { grain: 1 }, "give 1 wood, get 1 wheat"], ["long-stone", long, { ore: 1 }, { wool: 1 }, "give 1 stone, get 1 sheep"]];
+        for (const face of ["system", "DejaVu Sans"]) {
+          const wide = face === "system" ? null : await page.addStyleTag({ content: 'html, body, #root { font-family: "DejaVu Sans", sans-serif !important; }' });
+          for (const [width, height] of [[390, 844], [360, 800]]) {
+            await page.setViewportSize({ width, height });
+            for (const [pic, who, give, want, words] of cases) {
+              await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [{ ...ctr("c1", "p1", give, want), name: who }]);
+              await settle();
+              await settle();
+              const w = await readStack(page);
+              const n = await page.evaluate(() => {
+                const l = document.querySelector("[data-hud-stack] .trade-line");
+                const b = l.querySelector("bdi");
+                // A cut name shows its first 3 letters and the ellipsis at least: the floor is that text's width (data-head).
+                const span = b.querySelector("span");
+                const floor = (() => { if (!b.dataset.head) return 0; const c = document.createElement("i"); c.style.cssText = "position:absolute;white-space:pre;visibility:hidden;font-style:normal"; c.textContent = `${b.dataset.head}…`; l.append(c); const w = c.getBoundingClientRect().width; c.remove(); return w; })();
+                return { rows: Math.round(l.getBoundingClientRect().height / 20), whole: span.scrollWidth <= span.clientWidth + 0.5, three: b.dataset.head?.length === 3 && span.clientWidth + 0.5 >= floor, name: Math.round(b.getBoundingClientRect().width) };
+              });
+              const at2 = `${width}x${height} counter: the asker, ${who.length}-letter name, ${words}, ${face} face`;
+              console.log(`${at2}: ${n.rows} row(s), name ${n.name} px, ${n.whole ? "whole" : n.three ? "first 3 letters and an ellipsis" : "CUT BELOW 3 LETTERS"}`);
+              check(w.line?.text === `${who} counters: ${words}`, `${at2}: the line reads "${w.line?.text}"`);
+              // The hidden copy that sizes a cut name stays out of what a screen reader hears.
+              const heard = await page.locator("[data-hud-stack] .trade-line").ariaSnapshot();
+              // The line's parts are flex items, so the snapshot sets a space before the comma; the name is heard once and whole.
+              check(heard.replace(" ,", ",") === `- paragraph: "${who} counters: ${words}"`, `${at2}: the line is heard as ${JSON.stringify(heard)}`);
+              check(who.length <= 5 ? n.whole : n.whole || n.three, `${at2}: the name shows under 3 letters ${JSON.stringify(n)}`);
+              check(w.rect.right <= width && w.rect.bottom <= height, `${at2}: the stack ${JSON.stringify(w.rect)} leaves the viewport`);
+              await rules(w, at2);
+              if (SHOTS) await page.screenshot({ path: `${SHOT_DIR}/counter-asker-${pic}-${wide ? "dejavu" : "system"}-${width}x${height}.png` });
+            }
+          }
+          await wide?.evaluate((el) => el.remove());
+        }
+        await page.setViewportSize({ width: v.width, height: v.height });
         await page.evaluate((cs) => window.__emberisle.setState({ counters: cs }), [ctr("c1", "p1", { timber: 1 }, { grain: 1 })]);
         await settle();
       }
