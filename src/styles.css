@@ -370,12 +370,17 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .trade-dock, .hud-tray { --give: #b3261e; --give-bg: #fdecea; --get: #1e7a46; --get-bg: #e4f4ea; }
 .trade-summary { display: flex; flex-wrap: wrap; min-width: 0; min-height: 32px; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .trade-line { min-width: 0; color: #1f3331; font-size: 15px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
-.trade-line > b { font-weight: 600; }
+/* #1762: a give or a get phrase never breaks in the middle; a long line wraps after the comma. */
+.trade-line > b { font-weight: 600; white-space: nowrap; }
 .trade-wait, .trade-result { flex-shrink: 0; color: #52625f; font-size: 13px; line-height: 20px; text-align: right; }
 .trade-result { display: flex; min-width: 0; flex-shrink: 1; align-items: center; gap: 4px; margin-left: auto; }
 .trade-answers, .take-row { display: flex; gap: 8px; }
 .trade-answers > button, .take-row > button { flex: 1 1 0; min-width: 0; height: 48px; border: 0; border-radius: 12px; background: #e9f0ee; color: #1f3331; }
 .trade-answers > .trade-yes, .discard-pick > button { background: #1f3d3b; color: #fff; }
+/* #1762: a counter's quiet status ("Waiting for Tide", "1 of 2") leads the action row, so the top line keeps its one row */
+.trade-answers > .trade-wait { align-self: center; text-align: left; }
+/* #1762: the asker's Yes to a counter it cannot pay is off, and stays a target like the discard's button */
+.trade-answers > .trade-yes[aria-disabled="true"] { background: #e9f0ee; color: #52625f; cursor: default; }
 /* the offer is the tray's top line; the status, the numbers and the newest event sit out while it is there */
 .tray-top:has(.trade-dock) { display: contents; }
 .tray-top:has(.trade-dock) > :not(.trade-dock) { display: none; }
@@ -400,6 +405,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }
 .trade-above-chat { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
 .trade-above-chat .trade-answers { min-width: 132px; }
+/* #1762: No, Counter and Yes take the card's full width, under the line, so each keeps 44 px and its word */
+.trade-above-chat:has(.trade-answers > :nth-child(3)) { grid-template-columns: minmax(0, 1fr); }
 .take-over { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + var(--active-offer-height, 0px) + 8px); align-items: center; }
 .take-over > span { flex: 1 0 100%; color: #1f3331; font-size: 15px; line-height: 20px; font-weight: 500; }
 /* take-from: one button per seat, wrapping by their names */
