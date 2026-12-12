@@ -2,6 +2,8 @@
 // The host keeps one bounded list of public events per game, in memory only, and each `state` to a socket with the `feed`
 // capability carries the events since that socket's last `state`. This module is pure: it never touches a socket, a save
 // or the game. An event carries only what the public log already shows: no hand, deck, fortune identity or stolen good.
+// Leaf 3 adds any actor's committed theft as the #1924 robbery record (docs/design/rat-robbery.md), unchanged.
+import { captureRobbery, type PublicRobbery } from "./robbery";
 import { RESOURCES, type Action, type GameState, type Resource } from "./types";
 
 // One list of 64 events per room (section 1, "The bound", A). The largest slice measured needs at most 54.
@@ -23,11 +25,10 @@ export type BotEvent =
   | (Base & { kind: "bankTrade"; give: Resource; want: Resource; rate: number })
   | (Base & { kind: "ask"; tradeId: string; give: Bag; want: Bag });
 
-// Leaf 3 adds the robbery record (rat-robbery.md) to this union.
-export type FeedEvent = BotEvent;
+export type FeedEvent = BotEvent | PublicRobbery;
 
 // The exact keys each kind may carry (section 4). Nothing else is allowed.
-export const EVENT_KEYS: Record<BotEvent["kind"], readonly string[]> = {
+export const EVENT_KEYS: Record<FeedEvent["kind"], readonly string[]> = {
   path: ["kind", "seq", "actorId", "edgeId"],
   outpost: ["kind", "seq", "actorId", "vertexId"],
   stronghold: ["kind", "seq", "actorId", "vertexId"],
@@ -40,6 +41,7 @@ export const EVENT_KEYS: Record<BotEvent["kind"], readonly string[]> = {
   discard: ["kind", "seq", "actorId", "count"],
   bankTrade: ["kind", "seq", "actorId", "give", "want", "rate"],
   ask: ["kind", "seq", "actorId", "tradeId", "give", "want"],
+  robbery: ["kind", "gameId", "seq", "actorId", "victimId", "hexId", "quantity"],
 };
 
 export interface FeedEnvelope {
@@ -149,6 +151,14 @@ export function botEvent(before: GameState, after: GameState, action: Action, ac
 export function recordCommit(feed: Feed, before: GameState, after: GameState, action: Action, actorId: string): void {
   const event = botEvent(before, after, action, actorId);
   if (event) record(feed, event);
+}
+
+// Any actor's committed theft, a person's, a timed-out person's or a bot's (leaf 3): the PublicRobbery record under the
+// feed's own gameId, so it matches its envelope. Called after every successful action, never for a rejected one; a move
+// with no theft makes no record. A bot's theft comes after that move's own event, with the same seq.
+export function recordRobbery(feed: Feed, before: GameState, after: GameState, action: Action, actorId: string): void {
+  const robbery = captureRobbery(feed.gameId, before, after, actorId, action);
+  if (robbery) record(feed, robbery);
 }
 
 // A bot's table ask makes no commit: its seq is the game's seq when it opens.

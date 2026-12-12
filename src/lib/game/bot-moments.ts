@@ -8,7 +8,7 @@
 // - online-observation: two host pushes compared, when no feed vouches for them (an old host, a gap). The host sends
 //   settled views, so a batch of changes is never given an order (npm run bot-action-order-prove). Only changes with one
 //   clear bot owner count.
-import { EVENT_KEYS, FEED_MAX, type BotEvent, type FeedEnvelope } from "./feed";
+import { EVENT_KEYS, FEED_MAX, type BotEvent, type FeedEnvelope, type FeedEvent } from "./feed";
 import type { CommitNote } from "./store";
 import { RESOURCES, RESOURCE_LABEL, type Action, type GameState, type PlayerState, type Resource } from "./types";
 
@@ -222,10 +222,14 @@ export function observeSnapshot(before: GameState, after: GameState): Draft[] {
   return out;
 }
 
+// The seen-set key of one envelope event. A bot's theft shares its seq with its wayfarer event, so a robbery has its own.
+const keyOf = (e: FeedEvent) => (e.kind === "ask" ? `t${e.tradeId}` : e.kind === "robbery" ? `r${e.seq}` : `a${e.seq}`);
+
 // An envelope's events when it continues the last one exactly and every event is well formed, otherwise null: the whole
 // envelope then falls back to the summary (docs/design/bot-event-feed.md, section 3, steps 5 to 7). An event must have
 // exactly its kind's keys (feed.ts), name only seats, edges, vertices and hexes on this board, and never step back in seq.
-function admit({ fromSeq, toSeq, complete, events }: FeedEnvelope, last: number, state: GameState): BotEvent[] | null {
+// A robbery record must carry the envelope's gameId and one card (#725, leaf 3).
+function admit({ gameId, fromSeq, toSeq, complete, events }: FeedEnvelope, last: number, state: GameState): FeedEvent[] | null {
   const on = (list: { id: string }[]) => (id: unknown) => list.some((x) => x.id === id);
   const edge = on(state.edges);
   const player = on(state.players);
@@ -239,13 +243,14 @@ function admit({ fromSeq, toSeq, complete, events }: FeedEnvelope, last: number,
   };
   const keys = new Set<string>();
   let seq = fromSeq!;
-  const fine = (e: BotEvent) => {
+  const fine = (e: FeedEvent) => {
     const allowed = EVENT_KEYS[e.kind] ?? [];
     const ask = e.kind === "ask";
-    const key = ask ? `t${e.tradeId}` : `a${e.seq}`;
+    const key = keyOf(e);
     const ok =
       allowed.length === Object.keys(e).length &&
-      allowed.every((k) => k in e && (ids[k]?.(e[k as keyof BotEvent] as never) ?? true)) &&
+      allowed.every((k) => k in e && (ids[k]?.(e[k as keyof FeedEvent] as never) ?? true)) &&
+      (e.kind !== "robbery" || (e.gameId === gameId && e.quantity === 1 && e.victimId !== null)) &&
       e.seq >= seq && e.seq <= toSeq && (ask || e.seq > fromSeq!) && !keys.has(key);
     keys.add(key);
     seq = e.seq;
@@ -353,7 +358,8 @@ export function createBotMomentFeed(emit: (moment: BotMoment) => void, now: () =
       base = after;
       lastSeq = after.seq;
       if (events) {
-        for (const e of events) if (once(e.kind === "ask" ? `t${e.tradeId}` : `a${e.seq}`)) push(eventLine(e, after, "host-event"));
+        // A robbery record is for the rat, never a line (section 3, step 8).
+        for (const e of events) if (e.kind !== "robbery" && once(keyOf(e))) push(eventLine(e, after, "host-event"));
         return;
       }
       if (!once(`s${after.seq}`)) return;

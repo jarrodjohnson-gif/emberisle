@@ -9,7 +9,7 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { WebSocketServer } from "ws";
 import { chooseBotAction, chooseRecoveryAction, logBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
-import { createFeed, envelope as feedEnvelope, markAfter, recordAsk, recordCommit } from "../src/lib/game/feed.ts";
+import { createFeed, envelope as feedEnvelope, markAfter, recordAsk, recordCommit, recordRobbery } from "../src/lib/game/feed.ts";
 // Also registers the paired turns, so applyAction can play a restored five or six seat game (#1605, #1610).
 import { createExpandedGame, EXPANDED_COLORS, EXPANDED_COORDS, PARTNER_NO_TRADE, pairedAcceptTrade, pairedTradeAsk } from "../src/lib/game/expanded.ts";
 import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable, stealTargets, totalVP, validBag } from "../src/lib/game/rules.ts";
@@ -990,6 +990,7 @@ function runBots(room) {
       const seatName = room.seats.find((s) => s.pid === waiting.id)?.name ?? waiting.name.replace(/ \(bot\)$/i, "");
       room.game = logBotAction(g, next.state, action, waiting.id, seatName);
       recordCommit(feedOf(room), g, room.game, action, waiting.id);
+      recordRobbery(feedOf(room), g, room.game, action, waiting.id);
       wayfarerMoved(room, g);
     }
     if (advanceRoomNeeds(room, g, room.game, action?.type === "bankTrade")) publish(room);
@@ -2193,6 +2194,8 @@ function play(ws, room, msg, automated = false) {
   room.game = automated
     ? logBotAction(before, next.state, action, ws.seat.pid, room.seats.find((s) => s.pid === ws.seat.pid)?.name ?? ws.seat.name)
     : next.state;
+  // A person's theft, or a timed-out person's, is public too: the robbery record rides the feed (#725, leaf 3).
+  recordRobbery(feedOf(room), before, room.game, action, ws.seat.pid);
   wayfarerMoved(room, before);
   if (advanceRoomNeeds(room, before, room.game, action.type === "bankTrade")) publish(room);
   disarmTurn(ws.seat);
