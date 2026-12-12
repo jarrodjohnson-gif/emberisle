@@ -186,6 +186,8 @@ const CEILINGS = [
   // measured 1,445 B gzip after merging main. New chunk only; the dispatcher set this ceiling (about 10% over) under
   // Jarrod's size delegation ("you have full control over game size", 2026-11-30), PR #1872 answer 7630455788.
   { name: "practice-counter", gzipBytes: 1600 },
+  // #1762, 2026-12-12: the counter sheet (CounterSheet.tsx), loaded with the first counter offer; measured 1,730 B; dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "CounterSheet", gzipBytes: 1900 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
@@ -208,6 +210,8 @@ const ALLOWANCE = {
   // #1926, for this change only: Bruno's rat runs to a robbery's victim and back with a plain card (rat-robbery.ts and its
   // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
   IslandCanvas: 1300,
+  // #1762, for this change only: the tray's counter states for all three seats (+730 B); dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  TradeToast: 750,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;
