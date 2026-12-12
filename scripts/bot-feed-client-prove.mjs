@@ -86,7 +86,7 @@ try {
   const { createGame } = await vite.ssrLoadModule("/src/lib/game/board.ts");
   const { applyAction, legalRoads, legalSettle } = await vite.ssrLoadModule("/src/lib/game/rules.ts");
   const { createBotMomentFeed, listenBotMoments } = await vite.ssrLoadModule("/src/lib/game/bot-moments.ts");
-  const { createFeed, envelope, markAfter, recordAsk, recordCommit } = await vite.ssrLoadModule("/src/lib/game/feed.ts");
+  const { createFeed, envelope, markAfter, recordAsk, recordCommit, recordRobbery } = await vite.ssrLoadModule("/src/lib/game/feed.ts");
   const { PROTO, TABLE_CAPS } = await vite.ssrLoadModule("/src/lib/net/proto.ts");
 
   ok(TABLE_CAPS.includes("feed"), "every table hello lists the feed capability");
@@ -231,6 +231,56 @@ try {
   fallback("events out of order", (env) => ((env.events = env.events.reverse()), env));
   fallback("toSeq not the state's seq", (env) => ((env.toSeq -= 1), env));
   fallback("more than 64 events", (env) => ((env.events = Array.from({ length: 65 }, (_, i) => ({ kind: "fortune", seq: env.fromSeq + 1 + i, actorId: "p1" }))), env));
+  // Robbery records (#725, leaf 3): they ride the envelope for the rat and never become a line or a fallback.
+  // `thief` sets up a wayfarer move for `actor` onto a land beside a building of `victim`, who holds goods.
+  const thief = (actor, victim) => {
+    const g = midGame(725);
+    const hexId = g.vertices.find((v) => v.building?.playerId === victim && v.hexes.some((h) => h !== g.robberHex && g.hexes.find((x) => x.id === h)?.terrain !== "waste"))
+      .hexes.find((h) => h !== g.robberHex && g.hexes.find((x) => x.id === h)?.terrain !== "waste");
+    g.phase = "robber";
+    g.current = actor;
+    g.players.find((p) => p.id === victim).resources.grain += 2;
+    return { g, move: { type: "moveRobber", hexId, stealFrom: victim } };
+  };
+  {
+    // A bot's theft: its wayfarer event and its robbery record share one seq. One wayfarer line, no robbery line.
+    const { g, move } = thief("p1", "p0");
+    const host = session(g);
+    const before = host.game;
+    host.commit(move, "p1");
+    recordRobbery(host.feed, before, host.game, move, "p1");
+    const from = moments.length;
+    const env = host.send();
+    eq(env.events.map((e) => [e.kind, e.seq]), [["wayfarer", host.game.seq], ["robbery", host.game.seq]], "control: a bot's theft is a wayfarer event, then a robbery record, at one seq");
+    eq(lines(from).map((l) => l.slice(0, 2)), [["host-event", "wayfarer"]], "a bot's theft: one wayfarer line, no robbery line, no fallback");
+    const n = moments.length;
+    tableEvents.state(msg(host.game, env));
+    eq(moments.length, n, "a bot's theft: the same envelope twice adds nothing");
+  }
+  const personTheft = (edit) => {
+    // A person's theft, then a bot's path in the same push. The robbery makes no line; the path plays as a host event.
+    const { g, move } = thief("p0", "p1");
+    const host = session(g);
+    const before = host.game;
+    host.game = apply(before, "p0", move);
+    recordRobbery(host.feed, before, host.game, move, "p0");
+    host.game = { ...structuredClone(host.game), phase: "main", current: "p1" };
+    const edgeId = legalRoads(host.game, "p1", false)[0];
+    host.commit({ type: "buildPath", edgeId });
+    const from = moments.length;
+    const env = host.send(host.game, edit);
+    return { env, edgeId, got: lines(from) };
+  };
+  {
+    const { env, edgeId, got } = personTheft();
+    eq(env.events.map((e) => [e.kind, e.actorId]), [["robbery", "p0"], ["path", "p1"]], "control: a person's theft is a robbery record before the bot's path");
+    eq(got, [["host-event", "path", "Tide lays a path", [edgeId]]], "a person's theft: no robbery line and no fallback; the bot's path plays");
+  }
+  {
+    // A robbery record under another gameId is malformed: the whole envelope falls back.
+    const { got } = personTheft((env) => ((env.events[0].gameId = "elsewhere"), env));
+    ok(got.length > 0 && got.every((l) => l[0] === "online-observation"), `a robbery under another gameId falls back: ${JSON.stringify(got)}`);
+  }
   {
     // A state with no feed, from an old host: today's summary, unchanged.
     const g0 = midGame(725);
@@ -360,7 +410,7 @@ try {
 } finally {
   await vite.close();
 }
-console.log(`store: ${partOne} checks pass (baseline, two-path order, 10 fallbacks, no feed, stale, ask, rejoin, hidden page, rematch, bound)`);
+console.log(`store: ${partOne} checks pass (baseline, two-path order, 10 fallbacks, a bot's and a person's theft, a robbery under another game, no feed, stale, ask, rejoin, hidden page, rematch, bound)`);
 
 // --- Part 2: leaf 1's real host.
 const { createBotMomentFeed } = await import("../src/lib/game/bot-moments.ts");
@@ -596,6 +646,7 @@ stage = "checks";
 const kindOf = (state, pid) => state?.players.find((p) => p.id === pid)?.kind;
 const all = [ember, tide, w1, w2, w3];
 let pushes = 0;
+let robberies = 0;
 for (const c of all) {
   for (const [i, p] of c.pushes.entries()) {
     pushes++;
@@ -607,8 +658,9 @@ for (const c of all) {
       if (p.lines.length) fail(`${c.name} push ${i} is a baseline and plays nothing`, p.lines);
       continue;
     }
-    // One line per event, in host order, and the line's own words.
-    const want = p.feed.events.map((e) => `${e.kind}:${e.actorId}:${e.kind === "ask" ? e.tradeId : e.seq}`);
+    // One line per event, in host order, and the line's own words. A robbery record (leaf 3) is for the rat: it makes no line.
+    robberies += p.feed.events.filter((e) => e.kind === "robbery").length;
+    const want = p.feed.events.filter((e) => e.kind !== "robbery").map((e) => `${e.kind}:${e.actorId}:${e.kind === "ask" ? e.tradeId : e.seq}`);
     const got = p.lines.map((m) => `${m.kind}:${m.actor}:${m.kind === "ask" ? m.tradeId : ""}`);
     if (got.length !== want.length || got.some((g, j) => g !== want[j].replace(/:\d+$/, ":"))) fail(`${c.name} push ${i}: one line per event in host order`, { want, got });
     // The board agrees: the pieces bot seats gained are the lines' targets, in the lines' order.
@@ -643,6 +695,7 @@ const botAsks = w1.offers.filter((o) => kindOf(w1.pushes[o.at - 1]?.game, o.from
 if (w1.offers.some((o) => o.lines)) fail("with the feed a tradeOffer itself never plays a line");
 if (asks !== botAsks.length || !asks) fail("one ask line per bot ask", { asks, botAsks: botAsks.length });
 console.log(`host: ${pushes} states over 5 clients; W1 played ${w1.lines.length} lines (kinds ${lineKinds.join(", ")}), every one a host event matching its envelope and the board`);
+console.log(`host: ${robberies} robbery records across the clients, none played as a line and none made a fallback`);
 console.log(`host: Tide and W1 played the same ${tide.lines.length} lines in the same order; W2 played W1's from its join on; ${asks} ask lines for ${botAsks.length} bot asks, none from tradeOffer`);
 console.log(`baselines: W2's join, W3's hidden page, Ember's rejoin after ${rejoined.game.seq - awayFrom} commits without her, her rejoin with ${heldAsk.tradeId} open (offer resent, no line), and the rematch for all 5 clients played nothing`);
 
