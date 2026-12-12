@@ -304,16 +304,22 @@ async function shot(view, name) {
     await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
     await playUntil(page, (s) => s.state.phase === "main" && s.state.current === s.localId);
     await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "endTurn" }));
-    await playUntil(page, () => !!window.__botQueue?.view().shown?.line.targets.length && !!document.querySelector('[data-testid="bot-moment"]') && !document.querySelector('[data-testid="roll-moment"], [data-testid="turn-moment"]'));
-    await page.evaluate(() => {
-      const g = window.__emberisle;
-      g.setState({ runBots: () => {} });
-      window.setTimeout = () => 0;
-      document.querySelector('[data-testid="bot-moment"]').getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
-      const { line } = window.__botQueue.view().shown;
-      // Hold the cue the line already has (none on a build without #723) for the screenshot's length.
-      if (window.__isle.cues.req) window.__isle.cueTargets(line.epoch, line.actor, line.targets, performance.now() + 60_000);
-    });
+    let held = false;
+    for (let i = 0; i < 8 && !held; i++) {
+      await playUntil(page, () => !!window.__botQueue?.view().shown?.line.targets.length && !!document.querySelector('[data-testid="bot-moment"]') && !document.querySelector('[data-testid="roll-moment"], [data-testid="turn-moment"]'));
+      held = await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="bot-moment"]');
+        const line = window.__botQueue.view().shown?.line;
+        if (!el || !line?.targets.length) return false;
+        window.__emberisle.setState({ runBots: () => {} });
+        window.setTimeout = () => 0;
+        el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
+        // Hold the cue the line already has (none on a build without #723) for the screenshot's length.
+        if (window.__isle.cues.req) window.__isle.cueTargets(line.epoch, line.actor, line.targets, performance.now() + 60_000);
+        return true;
+      });
+    }
+    if (!held) throw new Error("no bot line with targets to hold");
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/bot-moment-${name}.png` });
     console.log(`shot ${tag}: ${SHOTS}/bot-moment-${name}.png`);
