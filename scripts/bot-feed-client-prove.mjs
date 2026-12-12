@@ -579,7 +579,9 @@ if (w1.state.seq - awayFrom < 3) fail("control: the bots played at least three m
 if (rejoined.lines.length || rejoined.feed.fromSeq !== null) fail("a rejoin after bots played is a silent baseline", rejoined);
 
 stage = "rejoin with a bot's ask open";
-// Both people hold their answer to the next bot ask; Ember drops and comes back while it is open.
+// Both people hold their answer to the next bot ask; Ember drops and comes back while it is open. They start to hold
+// only once the table waits on a person, so no ask that opened before (say, at Ember's rejoin just above) is answered.
+await settle();
 ember.hold = tide.hold = true;
 const asksBefore = ember.offers.length;
 let heldAsk = null;
