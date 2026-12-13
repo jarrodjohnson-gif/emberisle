@@ -383,8 +383,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col .trade-answers { grid-row: 4; }
 /* #2257: at large text the tray scrolls, so an offer's answers pin to its foot on the tray's ground, as End turn does in the
    column (#491). Without an offer the More time row pins there instead; in the column it sits over End turn (48 px, 8 px gap).
-   The shadow fills the tray's bottom padding under the row, and the "more below" shade moves up to the row's top edge. */
-.hud-tray .trade-answers, .hud-stack:not(:has(.trade-answers)) > div:has(> [data-testid^="turn-extension-"]) { position: sticky; bottom: 0; z-index: 2; background: #fbfdfc; box-shadow: 0 14px #fbfdfc; }
+   While rows scroll under it (the "more below" shade is up), the row takes the tray's ground, and its shadow fills the tray's
+   bottom padding under it; the shade moves up to the row's top edge. A tray that does not scroll shows no second surface. */
+.hud-tray .trade-answers, .hud-stack:not(:has(.trade-answers)) > div:has(> [data-testid^="turn-extension-"]) { position: sticky; bottom: 0; z-index: 2; }
+.hud-stack:has(~ [data-testid="hud-more-below"]) .trade-answers, .hud-stack:not(:has(.trade-answers)):has(~ [data-testid="hud-more-below"]) > div:has(> [data-testid^="turn-extension-"]) { background: #fbfdfc; box-shadow: 0 14px #fbfdfc; }
 .hud-col:has(> .end-footer) > div:has(> [data-testid^="turn-extension-"]) { bottom: 56px; }
 .hud-stack:has(.trade-answers) ~ [data-testid="hud-more-below"] { bottom: 62px; }
 .hud-stack:not(:has(.trade-answers)):has(> div > [data-testid^="turn-extension-"]) ~ [data-testid="hud-more-below"] { bottom: calc(2.75rem + 14px); }
