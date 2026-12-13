@@ -92,11 +92,11 @@ try {
     }
     return calls;
   };
-  const weights = { dependencies: 1, build: 1, server: 1, "browser-a-suites": 3, "browser-b": 8 };
+  const weights = { dependencies: 1, build: 1, server: 1, "browser-a-suites": 3, "browser-b": 11 };
   for (const [scenario, docs, seedHit, consumerHit, expected] of [
     ["cold", "false", "false", "true", 2],
     ["warm", "false", "true", "true", 0],
-    ["unavailable", "false", "", "", 28],
+    ["unavailable", "false", "", "", 34],
     ["docs", "true", "", "", 0],
   ]) {
     const log = path.join(dir, scenario);
@@ -104,7 +104,7 @@ try {
     for (const name of names) for (let i = 0; i < weights[name]; i++) calls += execute(name, docs, name === "dependencies" ? seedHit : consumerHit, log);
     assert.equal(calls, expected, `${scenario}: exact clean-install count`);
     if (calls) assert.equal(readFileSync(log, "utf8").trim().split("\n").length, calls);
-    console.log(`ok ${scenario}: ${calls} npm ci calls across 14 dependency jobs (PR size baseline adds 1)`);
+    console.log(`ok ${scenario}: ${calls} npm ci calls across 17 dependency jobs (PR size baseline adds 1)`);
   }
   assert.equal(execute("build", "false", "false", path.join(dir, "failure"), 31), 1, "a failed first install stops the job");
   console.log("ok failed install exits 31; exact cache identity and all required suites retained");

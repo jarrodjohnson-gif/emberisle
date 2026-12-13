@@ -144,7 +144,7 @@ function inspect(text, log = () => {}) {
   assert.deepEqual([...pairs].sort(), ["false,false", "false,true", "true,false"], "the script gives exactly three output pairs");
 
   const jobs = jobsOf(text);
-  for (const [name, suites] of [["browser-a-suites", ["a1", "a2", "a3"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water"]]]) {
+  for (const [name, suites] of [["browser-a-suites", ["a1", "a2", "a3"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"]]]) {
     const job = jobs[name];
     assert.ok(job, `${name}: job exists`);
     assert.match(job, new RegExp(`suite: \\[${suites.join(", ")}\\]`), `${name}: matrix legs unchanged`);
@@ -205,4 +205,4 @@ for (const [name, change, failure] of MUTATIONS) {
   assert.throws(() => inspect(broken), failure, `${name}: rejected`);
   console.log(`ok   negative control: ${name}`);
 }
-console.log(`ci-changes-prove: ${CASES.length} file lists, 11 browser legs, ${MUTATIONS.length} negative controls`);
+console.log(`ci-changes-prove: ${CASES.length} file lists, 14 browser legs, ${MUTATIONS.length} negative controls`);
