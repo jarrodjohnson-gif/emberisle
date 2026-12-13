@@ -684,8 +684,13 @@ function useHeadOverColumn(column: boolean, seats: number) {
   }, [column, seats, setOver]);
   useLayoutEffect(fit);
   useEffect(() => {
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    addEventListener("resize", fit);
+    const obs = new MutationObserver(fit);
+    if (row.current) obs.observe(row.current, { childList: true, subtree: true });
+    return () => {
+      removeEventListener("resize", fit);
+      obs.disconnect();
+    };
   }, [fit]);
   useEffect(() => () => setOver(false), [setOver]);
   return [row, over] as const;
