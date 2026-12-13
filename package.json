@@ -211,6 +211,7 @@
     "polish-tokens-prove": "node scripts/polish-tokens-prove.mjs",
     "roll-moment-prove": "node scripts/roll-moment-prove.mjs",
     "table-menu-prove": "node scripts/table-menu-prove.mjs",
+    "table-menu-text-prove": "node scripts/table-menu-text-prove.mjs",
     "bug-report-prove": "node scripts/bug-report-prove.mjs",
     "lib-helpers-prove": "node scripts/lib-helpers-prove.mjs",
     "client-haptics-guards-prove": "node scripts/client-haptics-guards-prove.mjs",

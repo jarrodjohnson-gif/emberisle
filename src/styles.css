@@ -587,6 +587,14 @@ input, select, textarea { border-color: var(--control-line); }
 .fortune-cue-glow[data-done] { animation: none; }
 @media (prefers-reduced-motion: reduce) { .fortune-cue-glow { animation: none; box-shadow: 0 0 0 2px var(--color-accent); } }
 
+/* #2165: the Table menu panel held under its 16rem (15rem inside its padding) by a narrow screen at large text puts each
+   Water/View/Board label on its own line, icon beside the word like the other rows, above its two choices. The choices then
+   take the panel's full inner width, so none runs past the side. Here, not in TableMenu.tsx, to keep index's JS small. */
+@container (width < 15rem) {
+  #table-menu [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; padding-inline: 0; }
+  #table-menu [role="group"] > span:first-child { grid-column: span 2; flex-direction: row; gap: 0.5rem; padding-inline: 0.75rem; }
+}
+
 /* #669 Sound sheet, option A (docs/design/sound-sheet-1276). It takes the Table menu's place: TableMenu positions it, this lays
    out what is inside. White cards on the mist ground, one ink fill for "on", 44 px targets, 8 px gaps. Phone upright is the default;
    phone sideways is landscape up to 480 px tall; desktop is 1000 px wide and up. */
