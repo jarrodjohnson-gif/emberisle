@@ -160,7 +160,7 @@ for (const [w, h, touch] of [
     while (g.getState().state.phase === "rollOff") g.getState().dispatch({ type: "roll" });
   });
   const settled = () =>
-    page.waitForFunction(() => window.__isle.lastSeq === window.__emberisle.getState().state.seq && !window.__isle.refitDue && !window.__isle.glide, null, { timeout: STEP_MS });
+    page.waitForFunction(() => window.__isle.lastSeq === window.__emberisle.getState().state.seq && window.__isle.landReady && !window.__isle.refitDue && !window.__isle.glide, null, { timeout: STEP_MS });
   await settled();
   await drawn(page, 3);
 
