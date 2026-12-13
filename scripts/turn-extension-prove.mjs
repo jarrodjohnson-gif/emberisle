@@ -195,9 +195,8 @@ try {
       });
       const label = `${width}x${height} ${scale * 100}%`;
       console.log(`vote ${label}: ${JSON.stringify(row)}`);
-      // 100% is main's layout: Yes stays on the row with No, and the name is no wider than on main (the seconds' digits and the runner's font move edges by a few px; 568x320 is the midpoint of 263.6 local and 270.7 CI, where main already overflows the tray).
-      const main = { "375x667": [55, 337], "667x375": [0, 266.6], "320x568": [0, 282], "568x320": [0, 267.1] }[`${width}x${height}`];
-      if (scale == 1) assert(row.name.clientWidth <= main[0] + 3 && Math.abs(row.buttons[1].right - main[1]) <= 5 && row.buttons[0].top == row.buttons[1].top, `${label}: 100% matches main: ${JSON.stringify(row)}`);
+      // #2291: at 100% too the asker's name is readable and No and Yes sit inside the tray (main shrank the name to 0 px and ran Yes past the tray at 568x320).
+      if (scale == 1) assert(row.name.clientWidth > 0 && row.name.scrollWidth <= row.name.clientWidth && row.buttons.every((r) => r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5), `${label}: 100% name readable, No and Yes inside the tray: ${JSON.stringify(row)}`);
       if (scale > 1) assert(row.name.clientWidth > 0 && row.name.scrollWidth <= row.name.clientWidth, `${label}: asker name is fully readable: ${JSON.stringify(row)}`);
       for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
     }
