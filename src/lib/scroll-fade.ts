@@ -15,8 +15,8 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
       setMore(more);
       // #2257: an answer row held at the tray's foot (styles.css) lifts the shade onto its top edge; one in its own place leaves it.
       // Held: its bottom within the tray's bottom padding (14 px, 10 in the column) of where its sticky bottom holds it.
-      const row = el.querySelector(".trade-answers,:scope>div:has(>[data-testid^=turn-ext])");
-      el.toggleAttribute("data-pin-held", more && !!row && row.getBoundingClientRect().bottom + parseFloat(getComputedStyle(row).bottom) > el.getBoundingClientRect().bottom - 15);
+      const row = el.querySelector?.(".trade-answers,:scope>div:has(>[data-testid^=turn-ext])");
+      el.toggleAttribute?.("data-pin-held", more && !!row && row.getBoundingClientRect().bottom + parseFloat(getComputedStyle(row).bottom) > el.getBoundingClientRect().bottom - 15);
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
