@@ -419,6 +419,9 @@ await until(() => humans.every((p) => p.state), "start");
 // W0 has no capability and joins first, so every push W1 gets, W0 gets too.
 const w0 = await watcher("w0", ["expanded", "counter", "fog"]);
 const w1 = await watcher("w1", ["expanded", "counter", "fog", "feed"]);
+// W3 joins before any push, so W1 and W3 hold one mark and the host serializes their states once (#2204).
+const w3 = await watcher("w3", ["expanded", "counter", "fog", "feed"]);
+const w3From = w1.states.length - 1;
 const live = () => humans.filter((p) => p.socket?.readyState === WebSocket.OPEN);
 // The newest state any connected seat holds.
 const ref = () => live().reduce((g, p) => (!g || p.state.seq > g.seq ? p.state : g), null) ?? h1.state;
@@ -475,7 +478,7 @@ h1.t.rejoin(h1.code, h1.secret);
 await until(() => h1.sessions.at(-1).length >= 1, "Ember's rejoin state");
 stage = "play to the win";
 await play(() => h1.state.phase === "over");
-await until(() => [w0, w1, w2].every((w) => w.states.at(-1).game.phase === "over"), "the end at every watcher");
+await until(() => [w0, w1, w2, w3].every((w) => w.states.at(-1).game.phase === "over"), "the end at every watcher");
 const firstGame = w1.states.at(-1).feed.gameId;
 
 stage = "rematch";
@@ -484,13 +487,13 @@ h1.t.again();
 await until(() => w1.states.length > marks.w1 && w1.states.at(-1).game.phase !== "over" && h1.sessions.at(-1).length > marks.h1 && w2.states.length > marks.w2, "the rematch's first state");
 const rematchFirst = { h1: h1.sessions.at(-1)[marks.h1], w1: w1.states[marks.w1], w2: w2.states[marks.w2] };
 await play(() => h1.state.phase === "main");
-// The host sends each push to the seats before the watchers (#2188): wait until W1 and W2 hold Ember's last push.
+// The host sends each push to the seats before the watchers (#2188): wait until W1, W2 and W3 hold Ember's last push.
 const reached = (w, f) => w.states.some((m) => m.feed.gameId === f.gameId && m.feed.toSeq >= f.toSeq);
-await until(() => [w1, w2].every((w) => reached(w, h1.sessions.at(-1).at(-1).feed)), "W1 and W2 catching up with Ember");
+await until(() => [w1, w2, w3].every((w) => reached(w, h1.sessions.at(-1).at(-1).feed)), "W1, W2 and W3 catching up with Ember");
 
 // --- Checks over everything the sockets received.
 stage = "checks";
-const feedSockets = [["w1", w1.states], ["w2", w2.states], ...h1.sessions.map((s, i) => [`h1#${i}`, s])];
+const feedSockets = [["w1", w1.states], ["w3", w3.states], ["w2", w2.states], ...h1.sessions.map((s, i) => [`h1#${i}`, s])];
 const kindOf = (state, pid) => state.players.find((p) => p.id === pid)?.kind;
 const keyOf = (gameId, e) => `${gameId}:${e.seq}:${e.kind}:${e.tradeId ?? ""}`;
 let total = 0;
@@ -541,6 +544,13 @@ const w2Keys = w2.states.flatMap((m) => m.feed.events.map((e) => keyOf(m.feed.ga
 const w2From = ordered.indexOf(w2Keys[0]);
 if (w2From < 0 || ordered.slice(w2From).join() !== w2Keys.join()) fail("W2's events are W1's from its join on");
 
+// W1 and W3 held one mark from their baselines on, so every push gave them the same bytes (design section 1, host rule 10).
+const [w1Base, w3Base] = [w1.states[w3From].feed, w3.states[0].feed];
+if (w1Base.gameId !== w3Base.gameId || w1Base.toSeq !== w3Base.toSeq || w1Base.fromSeq !== null || w3Base.fromSeq !== null) fail("W1 and W3 start at one mark", { w1Base, w3Base });
+const shared = Math.min(w3.raws.length, w1.raws.length - w3From);
+if (shared < 20) fail("too few pushes at one mark to mean anything", shared);
+for (let i = 1; i < shared; i++) if (w3.raws[i] !== w1.raws[w3From + i]) fail(`W3 push ${i} is not W1's bytes at one mark`, { w1: w1.raws[w3From + i].slice(0, 300), w3: w3.raws[i].slice(0, 300) });
+
 // The board agrees: per W1 push, the pieces bot seats gained are exactly the events' targets.
 let piecesChecked = 0;
 for (let i = 1; i < w1.states.length; i++) {
@@ -582,6 +592,7 @@ const rejoinFirst = h1.sessions[1][0].feed;
 console.log(`host: ${w1.states.length} W1 states, ${total} events across ${feedSockets.length} feed sockets; kinds ${kinds.join(", ")}`);
 console.log(`host: every feed socket chains fromSeq to its last toSeq, events in range and order, only bot seats; W2 and both of Ember's sessions saw W1's events in W1's order`);
 console.log(`host: ${piecesChecked} bot pieces matched to events push by push; ${asks} bot asks each one ask event; W0 bytes equal W1's without feed; Tide got no feed`);
+console.log(`shared mark: W1 and W3 joined at seq ${w3.states[0].game.seq}; ${shared - 1} pushes gave them byte-identical states`);
 console.log(`baselines: W2 joined at seq ${w2.states[0].game.seq} (fromSeq ${w2.states[0].feed.fromSeq}); Ember rejoined at seq ${h1.sessions[1][0].game.seq} (fromSeq ${rejoinFirst.fromSeq}, ${rejoinFirst.events.length} events)`);
 if (!kinds.includes("path") || !kinds.includes("outpost") || ordered.length < 20) fail("too few events to mean anything", { kinds, n: ordered.length });
 for (const [k, m] of Object.entries(rematchFirst)) {
@@ -593,7 +604,7 @@ console.log(`rematch: a new gameId, and the first state is a baseline for Ember,
 stage = "restart";
 const beforeRestart = h1.sessions.at(-1).at(-1).feed.gameId;
 for (const p of humans) p.t.close();
-for (const w of [w0, w1, w2]) w.ws.close();
+for (const w of [w0, w1, w2, w3]) w.ws.close();
 await new Promise((r) => setTimeout(r, 1000));
 host.removeAllListeners("exit");
 host.kill("SIGKILL");
