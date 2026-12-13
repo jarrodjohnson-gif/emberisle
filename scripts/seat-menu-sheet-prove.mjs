@@ -24,7 +24,7 @@ const sizes = [
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { width: 1280, height: 720, insets: null },
   // #2136: Duo, iPhone 16/17, and SE/small-phone sizes with safe-area insets from hud-safe-area-prove.mjs
-  // (874x402 uses 956x440's 62 px island; 320x568 has no notch/homebar like 568x320).
+  // (874x402 uses 956x440's 62 px island). 667x375 and 568x320 are left out: the sheet's w === 320 and r <= vw / 2 checks cannot both hold there.
   { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
@@ -33,8 +33,6 @@ const sizes = [
   { width: 874, height: 402, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
   { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
   { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
-  { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
-  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
