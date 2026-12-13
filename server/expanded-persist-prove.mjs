@@ -93,6 +93,7 @@ async function client(port, hello, label = hello.secret ?? hello.name) {
   ws.on("message", (raw) => {
     const msg = JSON.parse(String(raw));
     if (msg.type === "state") c.state = msg;
+    if (msg.type === "seats") c.seats = msg;
     if (msg.type === "log") c.logs.push(msg.text);
     c.inbox.push(msg);
     for (const w of c.waiters.splice(0)) w();
@@ -258,7 +259,7 @@ async function makeFixtures(cwd) {
 
   const three = await sit(["Ember", "Tide", "Pine"]);
   for (const c of three.all) c.send({ type: "ready", value: true });
-  await sleep(200);
+  await three.all[0].until(() => three.all[0].seats?.seats.length === 3 && three.all[0].seats.seats.every((s) => s.ready), "three seats ready");
   three.all[0].send({ type: "start" });
   await three.all[0].next("state");
   await play(three.all, humanTurn([]));
@@ -268,7 +269,7 @@ async function makeFixtures(cwd) {
   four.all[0].send({ type: "addBot" });
   four.all[0].send({ type: "addBot" });
   for (const c of four.all) c.send({ type: "ready", value: true });
-  await sleep(200);
+  await four.all[0].until(() => four.all[0].seats?.seats.length === 4 && four.all[0].seats.seats.filter((s) => !s.bot).every((s) => s.ready), "two humans ready at four seats");
   four.all[0].send({ type: "start" });
   await four.all[0].next("state");
   await play(four.all, humanTurn(["p2", "p3"]));
@@ -277,7 +278,7 @@ async function makeFixtures(cwd) {
   const lobby = await sit(["Fern", "Gale", "Hail"]);
   lobby.all[0].send({ type: "ready", value: true });
   lobby.all[2].send({ type: "ready", value: true });
-  await sleep(300);
+  await lobby.all[0].until(() => lobby.all[0].seats?.seats.length === 3 && lobby.all[0].seats.seats.map((s) => s.ready).join() === "true,false,true", "Fern and Hail ready, Gale not");
   await term(h);
   mkdirSync(FIXTURES, { recursive: true });
   for (const [code, name] of [[three.code, CLASSIC[0]], [four.code, CLASSIC[1]], [lobby.code, CLASSIC[2]]]) {
