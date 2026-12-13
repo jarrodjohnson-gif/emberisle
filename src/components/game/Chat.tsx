@@ -529,6 +529,9 @@ export function ChatDock() {
   const open = useGame((s) => s.chatOpen);
   const setOpen = useGame((s) => s.setChatOpen);
   const { phone } = useViewport();
+  // #2255: the sheet scrolls only while its content is taller than it (large text). At other times nothing clips the Mute list.
+  const [spill, setSpill] = useState(false);
+  const tab = useTalk((s) => s.tab);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -558,6 +561,7 @@ export function ChatDock() {
     if (!phone || !open || !el) return;
     let settled: ReturnType<typeof setTimeout>;
     const fit = () => {
+      setSpill(el.scrollHeight > el.clientHeight + 1);
       clearTimeout(settled);
       // Rotation and keyboard resize land in several frames. Only a stable, unusable height minimizes chat.
       settled = setTimeout(() => {
@@ -568,12 +572,13 @@ export function ChatDock() {
     window.addEventListener("resize", fit);
     const observer = new ResizeObserver(fit);
     observer.observe(el);
+    observer.observe(el.firstElementChild!.firstElementChild!);
     return () => {
       window.removeEventListener("resize", fit);
       observer.disconnect();
       clearTimeout(settled);
     };
-  }, [phone, open, setOpen]);
+  }, [phone, open, setOpen, tab]);
 
   // #899: the sheet normally leaves a 40 px band for the seat bubbles under the strip (styles.css --chat-sheet-height). While
   // the keyboard is up, or an offer or a steal prompt shares the screen, it gives that band back so the input and the choice
@@ -646,19 +651,19 @@ export function ChatDock() {
           data-testid="chat-sheet"
           data-keyboard-open={keyboardInset > 0 || undefined}
           data-choice-open={choiceOpen || undefined}
-          className="fixed inset-x-0 bottom-0 z-30 flex flex-col gap-2 overflow-y-auto rounded-t-sheet bg-glass px-safe pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md"
-          style={{ height: "var(--chat-sheet-height)", bottom: "var(--keyboard-inset, 0px)" }}
+          className="fixed inset-x-0 bottom-0 z-30 flex flex-col gap-2 rounded-t-sheet bg-glass px-safe pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md"
+          style={{ height: "var(--chat-sheet-height)", overflowY: spill ? "auto" : undefined, bottom: "var(--keyboard-inset, 0px)" }}
         >
           <ChatBox
             className="flex-1"
             rows={4}
-            minRows={2}
+            minRows={tight ? 0 : 2}
             game
             onEscape={close}
             headerTestId="chat-sheet-header"
             actions={
               <div className="flex shrink-0 items-center gap-1">
-                <MuteMenu above={phone} />
+                <MuteMenu above={!spill} />
                 {minimize}
               </div>
             }
