@@ -559,7 +559,7 @@ try {
       const give = (n) => g.vertices.slice(0, n).forEach((v) => (v.building = { playerId: "p1", kind: "outpost" }));
       give(4);
       const before = structuredClone(g);
-      const slot = before.hexes[3];
+      const slot = before.hexes[g.hexes.findIndex((h) => h.terrain !== "waste")];
       slot.terrain = "waste";
       slot.pip = null;
       if (veiled) slot.veiled = true;
