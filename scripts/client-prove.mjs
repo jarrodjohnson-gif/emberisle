@@ -3,7 +3,7 @@ import { mkdirSync, statfsSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
-const PORT = 8091;
+const PORT = Number(process.env.VITE_PORT || 8091);
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 

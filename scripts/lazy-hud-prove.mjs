@@ -17,7 +17,7 @@ import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { applyAction } from "../src/lib/game/rules.ts";
 
-const PORT = 8138;
+const PORT = Number(process.env.VITE_PORT || 8138);
 const STEP_MS = 15_000;
 
 function mainGame(seed = 11) {
