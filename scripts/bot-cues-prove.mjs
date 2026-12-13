@@ -3,7 +3,8 @@
 // replaced targets, rebuilds and disposal. Part 2 runs the real renderer in the real game at 1280x720 and 390x844, with
 // motion and with reduced motion: each target kind, both edges of a Path fortune, legal marks, pick hits and camera matrices
 // unchanged, the cue visible on screen, a steady outline under reduced motion, a rebuild, a new island, expiry with no
-// input, and no leaked geometry. Contrast is measured and printed; the design leaves its threshold to the owner.
+// input, and no leaked geometry. #723: the cue's strongest part stands 3:1 from every ground for every seat, and the accent
+// shows the seat's own colour (the accepted standard, docs/design/bot-action-moments.md, "Decorative targets").
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +28,7 @@ let browser;
 try {
   await vite.listen();
   const THREE = await vite.ssrLoadModule("three");
-  const { BotCues, CUE, LIFT, RIM_W, neutralFor } = await vite.ssrLoadModule("/src/lib/scene/bot-cues.ts");
+  const { BotCues, BANDS, CUE, LIFT, RIM_W } = await vite.ssrLoadModule("/src/lib/scene/bot-cues.ts");
   const { RIM } = await vite.ssrLoadModule("/src/lib/scene/palette.ts");
   const { PLAYER_COLORS } = await vite.ssrLoadModule("/src/lib/game/types.ts");
   const { EXPANDED_COLORS } = await vite.ssrLoadModule("/src/lib/game/expanded.ts");
@@ -35,6 +36,19 @@ try {
   const lumHex = (hex) => { const n = parseInt(hex.slice(1), 16); const l = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * l(n >> 16) + 0.7152 * l((n >> 8) & 255) + 0.0722 * l(n & 255); };
   const contrast = (a, b) => { const x = lumHex(a), y = lumHex(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const SEATS = [...new Set([...PLAYER_COLORS, ...EXPANDED_COLORS])];
+  // #723: what a solid unlit colour shows as on screen. The frame goes through the composer's OutputPass, which applies
+  // three's ACESFilmicToneMapping (tonemapping_pars_fragment) at the renderer's exposure, then sRGB. Linear in, #rrggbb out.
+  const linOf = (hex) => [1, 3, 5].map((k) => { const v = parseInt(hex.slice(k, k + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const aces = (rgb, exposure) => {
+    const mul = (m, v) => m.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+    const fit = (v) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+    const into = [[0.59719, 0.35458, 0.04823], [0.076, 0.90834, 0.01566], [0.0284, 0.13383, 0.83777]];
+    const out = [[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]];
+    const enc = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+    return "#" + mul(out, mul(into, rgb.map((v) => (v * exposure) / 0.6)).map(fit)).map((v) => enc(Math.min(1, Math.max(0, v))).toString(16).padStart(2, "0")).join("");
+  };
+  // Light rim at opacity `o` over the dark outline, blended in the linear frame before the tone map.
+  const rimAt = (o) => linOf(RIM.light).map((v, k) => o * v + (1 - o) * linOf(RIM.dark)[k]);
 
   // ---- Part 1: the layer alone ----
   {
@@ -59,14 +73,14 @@ try {
     const req = (epoch, targets, until = 2000, color = PLAYER_COLORS[1]) => ({ epoch, targets, color, until });
 
     check("layer: a corner, both Path-fortune edges and a hex each draw", cues.show(req(1, ["v1"]), resolve) === 1 && cues.show(req(1, ["a|b", "b|c"]), resolve) === 2 && cues.show(req(1, ["0,0"]), resolve) === 1);
-    check("layer: each target is a neutral edge mesh and an accent mesh above it", kids().length === 2 && kids()[1].position.y - kids()[0].position.y > 0 && kids()[0].renderOrder < kids()[1].renderOrder);
+    check("layer: each target is a dark outline, a light rim and an accent, each above the last", kids().length === 3 && kids().every((m, k) => k === 0 || (m.position.y > kids()[k - 1].position.y && m.renderOrder > kids()[k - 1].renderOrder)));
     const hexGeo = kids().map((m) => m.geometry.parameters);
     check("layer: the hex rim is a 6-sided band, the neutral edge wider on both sides", hexGeo.every((g) => g.thetaSegments === 6) && Math.abs(hexGeo[0].outerRadius - hexGeo[1].outerRadius - RIM_W) < 1e-12 && Math.abs(hexGeo[1].innerRadius - hexGeo[0].innerRadius - RIM_W) < 1e-12, hexGeo);
     check("layer: a hex is turned so its corners sit on the board's", kids().every((m) => Math.abs(m.rotation.z - Math.PI / 6) < 1e-12 && Math.abs(m.rotation.x + Math.PI / 2) < 1e-12));
     cues.show(req(1, ["a|b", "b|c"]), resolve);
     track(cues);
     const plates = kids().map((m) => ({ ...m.geometry.parameters, rot: m.rotation.z }));
-    check("layer: both edges drawn, each a plate turned to its own edge", JSON.stringify(covered()) === '["a|b","b|c"]' && plates.map((p) => p.rot).join() === "0.5,0.5,1.5,1.5" && Math.abs(plates[0].width - plates[1].width - 2 * RIM_W) < 1e-12 && Math.abs(plates[1].height - 2 * CUE.edge[1]) < 1e-12, plates);
+    check("layer: both edges drawn, each a plate turned to its own edge", JSON.stringify(covered()) === '["a|b","b|c"]' && plates.map((p) => p.rot).join() === "0.5,0.5,0.5,1.5,1.5,1.5" && Math.abs(plates[0].width - plates[1].width - 2 * RIM_W) < 1e-12 && Math.abs(plates[1].width - plates[2].width - 2 * RIM_W) < 1e-12 && Math.abs(plates[2].height - 2 * CUE.edge[1]) < 1e-12, plates);
     cues.show(req(1, ["v1"]), resolve);
     const ring = kids().map((m) => m.geometry.parameters);
     check("layer: a corner ring lies outside a built piece's base (0.28) and the home halo's band (0.39)", ring[1].innerRadius > 0.39 && ring[0].innerRadius > 0.28 && ring[1].thetaSegments === 40, ring);
@@ -81,7 +95,8 @@ try {
     const accent = () => kids()[1].material;
     const edge = () => kids()[0].material;
     const ops = [0, 200, 450, 700].map((t) => (cues.step(t, false), accent().opacity));
-    check("layer: with motion the accent pulses between 0.7 and 1", new Set(ops.map((o) => o.toFixed(3))).size > 2 && ops.every((o) => o >= 0.7 - 1e-9 && o <= 1 + 1e-9), ops);
+    check("layer: with motion the light rim pulses between 0.7 and 1", new Set(ops.map((o) => o.toFixed(3))).size > 2 && ops.every((o) => o >= 0.7 - 1e-9 && o <= 1 + 1e-9), ops);
+    check("layer: the accent stays solid, so it shows the seat's own colour", kids()[2].material.opacity === 1);
     const calm = [800, 1100, 1400].map((t) => (cues.step(t, true), accent().opacity));
     check("layer: reduced motion holds a steady full outline", calm.every((o) => o === 1), calm);
     check("layer: reduced motion asks for no frame while nothing changes", cues.step(1600, true) === false);
@@ -96,7 +111,7 @@ try {
     // Preemption and epochs.
     cues.show(req(3, ["v1"]), resolve);
     cues.show(req(3, ["0,0"]), resolve);
-    check("layer: a new line replaces the cue that was up", JSON.stringify(covered()) === '["0,0"]' && kids().length === 2);
+    check("layer: a new line replaces the cue that was up", JSON.stringify(covered()) === '["0,0"]' && kids().length === 3);
     check("layer: an older epoch's line is refused and leaves the cue", cues.show(req(2, ["v1"]), resolve) === 0 && JSON.stringify(covered()) === '["0,0"]');
     check("layer: a line with no targets ends the cue", cues.show(req(3, []), resolve) === 0 && !up());
     cues.show(req(4, []), resolve);
@@ -124,12 +139,11 @@ try {
     cues.show(req(4, ["v1", "0,0", "b|c"]), resolve);
     track(cues);
     cues.dispose();
-    check("layer: dispose releases every geometry and material it made", disposed.geo === created.geo.size && disposed.mat === created.mat.size && created.mat.size === 2, { disposed, made: { geo: created.geo.size, mat: created.mat.size } });
+    check("layer: dispose releases every geometry and material it made", disposed.geo === created.geo.size && disposed.mat === created.mat.size && created.mat.size === 3, { disposed, made: { geo: created.geo.size, mat: created.mat.size } });
 
-    // Edge colour choice for every seat colour, four-seat and expanded.
-    const pairs = SEATS.map((c) => ({ seat: c, edge: neutralFor(c), ratio: +contrast(c, neutralFor(c)).toFixed(2), other: +contrast(c, neutralFor(c) === RIM.dark ? RIM.light : RIM.dark).toFixed(2) }));
-    check("layer: each seat gets whichever board neutral stands further from it (WCAG)", pairs.every((p) => p.ratio >= p.other), pairs);
-    check("layer: the ivory seat gets the dark edge, the blue seat the light one", neutralFor("#f3ecd9") === RIM.dark && neutralFor("#2d6ee8") === RIM.light);
+    // Both rims for every seat colour, four-seat and expanded, as the pieces have: the dark outline outside the light rim.
+    const banded = SEATS.map((c) => { const k = new BotCues(); k.show(req(9, ["v1"], 2000, c), resolve); const out = k.group.children.map((m) => `#${m.material.color.getHexString()}`); k.dispose(); return out; });
+    check("layer: every seat gets the dark outline, then the light rim, then its own colour", banded.every((b, i) => b.join() === [RIM.dark, RIM.light, SEATS[i]].join() && BANDS.join() === [RIM.dark, RIM.light].join()), banded);
   }
 
   // ---- Part 2: the real renderer ----
@@ -277,6 +291,52 @@ try {
         const clip = await clipOf(fp.box);
         baseShots.set(fp.id, { clip, png: await page.screenshot({ clip }) });
       }
+      // #723: the ground the cue lies on, before any cue: a 7x7 patch on each terrain off its token, the wayfarer's (dulled)
+      // hex, and the water past the coast. Each is the patch's median colour.
+      const patch = async (p) => {
+        const png = await page.screenshot({ clip: { x: Math.round(p.x) - 3, y: Math.round(p.y) - 3, width: 7, height: 7 } });
+        return page.evaluate(async (b64) => {
+          const img = new Image();
+          await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = `data:image/png;base64,${b64}`; });
+          const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+          const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+          const d = x.getImageData(0, 0, img.width, img.height).data, ch = [[], [], []];
+          for (let k = 0; k < d.length; k += 4) for (let j = 0; j < 3; j++) ch[j].push(d[k + j]);
+          return "#" + ch.map((v) => v.sort((a, b) => a - b)[v.length >> 1].toString(16).padStart(2, "0")).join("");
+        }, png.toString("base64"));
+      };
+      const groundSpots = await page.evaluate(({ hex }) => {
+        const i = window.__isle, st = window.__emberisle.getState().state, out = {};
+        // Water: past the outermost hex whose far side is on screen.
+        const seaAt = (t) => { const d = Math.hypot(t.x, t.z), k = (d + 1.6) / d; return i.screenAt(t.x * k, 0, t.z * k); };
+        const far = st.hexes.map((h) => ({ h, t: i.cueAt(h.id) })).sort((a, b) => Math.hypot(b.t.x, b.t.z) - Math.hypot(a.t.x, a.t.z))
+          .find(({ t }) => { const p = seaAt(t); return p.x > 8 && p.y > 8 && p.x < innerWidth - 8 && p.y < innerHeight - 8; });
+        for (const h of st.hexes) {
+          const key = h.id === hex ? "wayfarer hex" : h.terrain;
+          if (out[key]) continue;
+          const t = i.cueAt(h.id);
+          // Toward the camera from the centre, clear of the number token and of any piece on the far corners.
+          out[key] = i.screenAt(t.x, t.y, t.z + 0.55);
+        }
+        out.water = seaAt(far.t);
+        return { spots: out, exposure: i.renderer.toneMappingExposure };
+      }, { hex: f.hex });
+      const grounds = {};
+      for (const [k, p] of Object.entries(groundSpots.spots)) grounds[k] = await patch(p);
+      const exposure = groundSpots.exposure;
+      // The cue's strongest part against each ground, for every seat: the dark outline, the light rim at its faintest
+      // (0.7 with motion, 1 with reduced motion) and the solid accent, as they show after the tone map. Accepted standard
+      // (Fable look check 7660826942, under the 2026-11-28 delegation): at least 3:1 on every terrain, on water, every seat.
+      const shown = { dark: aces(linOf(RIM.dark), exposure), light: aces(rimAt(test.reduce ? 1 : 0.7), exposure) };
+      const worst = [];
+      for (const seat of SEATS) for (const [ground, g] of Object.entries(grounds)) {
+        const parts = { ...shown, accent: aces(linOf(seat), exposure) };
+        const best = Math.max(...Object.values(parts).map((c) => contrast(c, g)));
+        worst.push({ seat, ground, g, best: +best.toFixed(2) });
+      }
+      worst.sort((a, b) => a.best - b.best);
+      check(`${tag}: the cue's strongest part stands at least 3:1 from the ground on ${Object.keys(grounds).join(", ")}, for all ${SEATS.length} seats`, worst.length > 30 && worst[0].best >= 3 && Object.keys(grounds).length >= 8, { lowest: worst.slice(0, 3), shown, grounds });
+
       // Pixels that differ between two captures of the same box by 40 or more on some channel, and each one's WCAG contrast
       // against what was there before.
       const diffBox = (a, b) => page.evaluate(async ({ a, b }) => {
@@ -332,9 +392,22 @@ try {
           // hills) can hide more, so the bar is a visible patch: at least 40 changed pixels at these sizes.
           check(`${tag}: ${line.name}: the ${fp.kind} cue shows on screen`, d.changed >= 40, d);
         }
-        const mat = await page.evaluate(() => { const g = window.__isle.cues.group; return { accent: g.children[1].material.color.getHexString(), edge: g.children[0].material.color.getHexString() }; });
+        const mat = await page.evaluate(() => window.__isle.cues.group.children.slice(0, 3).map((m) => `#${m.material.color.getHexString()}`));
         const seat = f.state.players.find((p) => p.id === line.actor).color;
-        check(`${tag}: ${line.name}: actor-colour accent with its neutral edge`, `#${mat.accent}` === seat && `#${mat.edge}` === neutralFor(seat), mat);
+        check(`${tag}: ${line.name}: dark outline, light rim, then the actor's colour`, mat.join() === [RIM.dark, RIM.light, seat].join(), mat);
+        if (line.targets[0] === f.tide || line.targets[0] === f.dune) {
+          // The accent shows the seat's own colour, not a tint: the corner ring's middle, where it is not behind the piece,
+          // is within 12 per channel of the seat colour through the tone map.
+          const spots = await page.evaluate(({ id, mid, LIFT }) => {
+            const i = window.__isle, t = i.cueAt(id);
+            return Array.from({ length: 16 }, (_, k) => i.screenAt(t.x + Math.cos((k * Math.PI) / 8) * mid, t.y + LIFT, t.z + Math.sin((k * Math.PI) / 8) * mid));
+          }, { id: line.targets[0], mid: (CUE.vertex[0] + CUE.vertex[1]) / 2, LIFT });
+          const want = aces(linOf(seat), exposure), rgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+          const near = [];
+          for (const p of spots) { const got = await patch({ x: p.x, y: p.y }); near.push({ got, off: Math.max(...rgb(got).map((v, k) => Math.abs(v - rgb(want)[k]))) }); }
+          const hits = near.filter((n) => n.off <= 12);
+          check(`${tag}: ${line.name}: the accent shows as the seat colour ${seat} (${want} through the tone map), not a pale tint`, hits.length >= 3, { want, samples: near.map((n) => n.got) });
+        }
       }
 
       // Pulse with motion; a steady outline with reduced motion.
@@ -343,8 +416,8 @@ try {
         await page.waitForTimeout(170);
         ops.push(await page.evaluate(() => window.__isle.cues.group.children[1]?.material.opacity));
       }
-      if (test.reduce) check(`${tag}: reduced motion: the accent holds still at full`, ops.every((o) => o === 1), ops);
-      else check(`${tag}: motion: the accent pulses`, new Set(ops.map((o) => o.toFixed(3))).size > 1, ops);
+      if (test.reduce) check(`${tag}: reduced motion: the light rim holds still at full`, ops.every((o) => o === 1), ops);
+      else check(`${tag}: motion: the light rim pulses`, new Set(ops.map((o) => o.toFixed(3))).size > 1, ops);
 
       // A rebuild: Dune builds a second path, so the board is pushed and the pieces rebuilt; the cue stays on the same ids.
       const geoBefore = await page.evaluate(() => {
@@ -360,7 +433,7 @@ try {
       await page.waitForFunction((seq) => window.__isle.lastSeq === seq, next.seq, { timeout: STEP_MS });
       await drawn();
       const rebuilt = await page.evaluate((cands) => ({ ids: window.__cueIds(cands), meshes: window.__isle.cues.group.children.length, freed: window.__cueFreed ?? 0 }), targets);
-      check(`${tag}: a rebuild keeps the same ids, placed on the new board`, JSON.stringify(rebuilt.ids) === JSON.stringify([f.dune, f.duneEdge]) && rebuilt.meshes === 4, rebuilt);
+      check(`${tag}: a rebuild keeps the same ids, placed on the new board`, JSON.stringify(rebuilt.ids) === JSON.stringify([f.dune, f.duneEdge]) && rebuilt.meshes === 6, rebuilt);
       check(`${tag}: a rebuild frees the old cue meshes`, rebuilt.freed >= geoBefore, { freed: rebuilt.freed, made: geoBefore });
 
       // Preemption and epochs on the real renderer.
@@ -413,7 +486,7 @@ try {
       const r0 = await page.evaluate(() => window.__isle.renders);
       await page.waitForTimeout(300);
       const end = await page.evaluate(() => ({ meshes: window.__isle.cues.group.children.length, geo: window.__isle.renderer.info.memory.geometries, renders: window.__isle.renders, freed: window.__cueEndFreed }));
-      check(`${tag}: a cue is up for its line`, up.meshes === 8 && up.geo > geo0, { up, geo0 });
+      check(`${tag}: a cue is up for its line`, up.meshes === 12 && up.geo > geo0, { up, geo0 });
       check(`${tag}: it ends by itself at its deadline`, end.meshes === 0, end);
       check(`${tag}: every cue geometry is freed when it ends`, end.freed === up.made, { made: up.made, freed: end.freed });
       check(`${tag}: no cue geometry left on the GPU after it ends`, end.geo === geo0, { geo0, up: up.geo, end: end.geo });
@@ -430,7 +503,7 @@ try {
         i.dispose();
         return { freed, made: made.size, meshes: i.cues.group.children.length };
       }, { f });
-      check(`${tag}: renderer disposal frees every cue geometry and material`, disposedOk.freed === disposedOk.made && disposedOk.made === 4 && disposedOk.meshes === 0, disposedOk);
+      check(`${tag}: renderer disposal frees every cue geometry and material`, disposedOk.freed === disposedOk.made && disposedOk.made === 6 && disposedOk.meshes === 0, disposedOk);
       records.push(record);
     } finally {
       await ctx.close();
@@ -439,10 +512,10 @@ try {
     }
   }
   check("zero console errors", errors.length === 0, errors);
-  const seatPairs = SEATS.map((c) => ({ seat: c, edge: neutralFor(c), accentVsEdge: +contrast(c, neutralFor(c)).toFixed(2) }));
+  const seatPairs = SEATS.map((c) => ({ seat: c, accentVsDark: +contrast(c, RIM.dark).toFixed(2), accentVsLight: +contrast(c, RIM.light).toFixed(2) }));
   writeFileSync(join(OUT, "measurements.json"), JSON.stringify({ fixture: { seed: 722, tide: f.tide, tideEdges: f.tideEdges, hex: f.hex, dune: f.dune, duneEdge: f.duneEdge }, seatPairs, records, fails, errors }, null, 2));
-  console.log("bot-cues-prove: contrast (measured, no threshold asserted; the design leaves it to the owner)");
-  for (const p of seatPairs) console.log(`  seat ${p.seat}: edge ${p.edge}, accent vs edge ${p.accentVsEdge}:1`);
+  console.log("bot-cues-prove: contrast of each seat's accent against the two rims (the 3:1 ground check is above)");
+  for (const p of seatPairs) console.log(`  seat ${p.seat}: accent vs dark outline ${p.accentVsDark}:1, vs light rim ${p.accentVsLight}:1`);
   for (const r of records) for (const [k, v] of Object.entries(r.kinds)) console.log(`  ${r.width}x${r.height} ${r.reduce ? "reduce" : "motion"} ${k}: ${v.changed} of ${v.area} footprint pixels changed, median contrast against the board before ${v.medianContrastVsBefore}:1`);
   if (fails.length) { console.error(`bot-cues-prove: ${fails.length} of ${checks} checks failed`); process.exitCode = 1; }
   else console.log(`bot-cues-prove: ${checks} checks pass`);

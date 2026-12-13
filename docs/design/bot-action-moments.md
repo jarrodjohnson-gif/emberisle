@@ -162,6 +162,7 @@ portrait and landscape sizes. **Unaccepted recommendation for desk/owner approva
 at least 4.5:1 and decorative target contrast at least 3:1 against its immediate surroundings,
 including pale seats. These numbers are not an owner-approved #608 requirement.
 Acceptance is still needed after owner answer 6533773479.
+**Accepted under the 2026-11-28 look delegation** ([Fable look check 7660826942](https://github.com/jarrodjohnson-gif/emberisle/pull/2187#issuecomment-7660826942)): line text at least 4.5:1 against its chip; the board cue's strongest part (rim or accent) at least 3:1 against the ground beside it, on every terrain and on water, for every seat.
 The canonical game log remains the accessible history; do not create a second live
 announcement for the same event.
 
