@@ -259,6 +259,52 @@ try {
       });
     }
 
+    // #2235: the 190 px rail menu at 1280x720 with all five kinds and one "(1 new)": each pair stays whole, no line of the value
+    // starts with "×", "·" or "new)", and the value stays inside its column.
+    if (tag === "1280x720") {
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = { knight: 1, road: 2, plenty: 2, monopoly: 2, vp: 5 };
+        st.players[0].boughtThisTurn = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+        g.setState({ state: st });
+      });
+      await page.locator('[data-menu-trigger="p0"]').click();
+      await menu.waitFor();
+      await page.waitForTimeout(250);
+      const rail = await page.evaluate(() => {
+        const menuEl = document.querySelector('[data-testid="player-menu"]');
+        const dd = [...menuEl.querySelectorAll('[data-testid="menu-facts"] dt')].find((dt) => dt.textContent === "Your fortunes").nextElementSibling;
+        const starts = [];
+        const walk = document.createTreeWalker(dd, NodeFilter.SHOW_TEXT);
+        for (let node; (node = walk.nextNode()); ) {
+          for (let i = 0; i < node.length; i++) {
+            if (node.data[i] === " ") continue;
+            const r = document.createRange();
+            r.setStart(node, i);
+            r.setEnd(node, i + 1);
+            const top = Math.round(r.getBoundingClientRect().top);
+            if (r.getBoundingClientRect().height && !starts.some((l) => Math.abs(l.top - top) < 4)) starts.push({ top, word: node.data.slice(i, i + 4) });
+          }
+        }
+        const ddBox = dd.getBoundingClientRect(), menuBox = menuEl.getBoundingClientRect();
+        let right = 0;
+        for (const span of dd.querySelectorAll("span")) right = Math.max(right, span.getBoundingClientRect().right);
+        return { text: dd.textContent, starts: starts.map((l) => l.word), menuW: menuBox.width, ddRight: ddBox.right, contentRight: right, scrollW: dd.scrollWidth, clientW: dd.clientWidth };
+      });
+      assert.ok(rail.text.includes("(1 new)"), `${tag} five kinds: one pair is new (${rail.text})`);
+      assert.ok(rail.menuW <= 192, `${tag} five kinds: the rail menu stays 190 px wide (${rail.menuW})`);
+      assert.deepEqual(rail.starts.filter((w) => /^[×·]|^new\)/.test(w)), [], `${tag} five kinds: no line starts with "×", "·" or "new)" (${rail.starts.join(" | ")})`);
+      assert.ok(rail.contentRight <= rail.ddRight + 0.5 && rail.scrollW <= rail.clientW, `${tag} five kinds: the value stays inside its column ${JSON.stringify(rail)}`);
+      await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-five-kinds.png` });
+      await shut("Escape", "p0", "five kinds");
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 1 };
+        st.players[0].boughtThisTurn = { knight: 0, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+        g.setState({ state: st });
+      });
+    }
+
     // An opponent offline has no rows: on a phone Close takes focus.
     const opponent = await open("p2", "opponent");
     assert.equal(opponent.focus, phone ? "Close" : null, `${tag} opponent: focus on open`);
