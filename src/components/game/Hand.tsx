@@ -177,7 +177,7 @@ function ResourceCard({ resource, count, flash, offer, showRates, buildMode, own
     <div
       data-testid={`offer-slot-${resource}`}
       data-offer={offer ? (offer < 0 ? "give" : "get") : undefined}
-      className="hand-resource-card-slot relative min-w-0 flex-1"
+      className="hand-resource-card-slot relative min-w-[44px] flex-1"
     >
       <div
         ref={card}
@@ -286,8 +286,9 @@ function ResourceHand({ me, flashes }: { me: PlayerState; flashes: ReturnType<ty
   useEffect(() => setHint(null), [buildMode, me.id]);
   return (
     <>
-      {/* Not a scroller: the five cards always fit, and a scroller would clip the +N tab and the lift at its edge. */}
-      <div className="goods-tray flex shrink-0 gap-1 rounded-chip p-2 short:p-1">
+      {/* Not a scroller: the five cards always fit, and a scroller would clip the +N tab and the lift at its edge. The gap and
+          padding are px, not rem, so large text does not take the width the 44 px cards need (#2166). */}
+      <div className="goods-tray flex shrink-0 gap-[4px] rounded-chip p-[8px] short:p-[4px]">
         {RESOURCES.map((r) => (
           <ResourceCard key={r} resource={r} count={me.resources[r]} flash={flashes[r]} offer={offer[r]} showRates={showRates} buildMode={buildMode} owner={me.id} />
         ))}
