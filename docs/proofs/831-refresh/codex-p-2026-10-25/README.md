@@ -8,7 +8,7 @@ Separate assertion-only commitfdac0ab changes the obsolete bank-settlement cue h
 
 Independent fresh clone /workspace/emberisle/work/p-verify883, frozen root/server installs, exactfdac0ab: all14 required checks pass. Eight browser proofs run strictly serially: trade-tabs, trade-map, trade, practice-trade, hand-cards, client, rotate-overlays and howto (Tab/Shift+Tab trap, Escape/Close return focus). Typecheck, registered146, size-delta, default local loosen, build and size also pass. The original global focus-trap change deliberately excludes negative tab indices in all dialogs, covered by the trade/accessibility, win/client and howto checks. Fresh commands, timings, actual tested commit, exits and raw output are in fresh/.
 
-Trade-tabs proves all three viewports with both motion settings, all real4/3/2:1 settlements, separate drafts, one footer,44px controls, keyboard routes, exact same-card/tab pairing,2500ms cue timing and no island text. The lazy-load failure/reopen test reports two intentional isolated errors; there are zero unexpected browser errors. Six screenshots from the successful exactfdac run (before controls) are in screens/, with individual hashes/provenance in screens/SHA256.json. They are the existing proof's captures; no separate visual task was added.
+Trade-tabs proves all three viewports with both motion settings, all real4/3/2:1 settlements, separate drafts, one footer,44px controls, keyboard routes, exact same-card/tab pairing,2500ms cue timing and no island text. The lazy-load failure/reopen test reports two intentional isolated errors; there are zero unexpected browser errors. Six screenshots were captured from the successful exactfdac run (before controls). The images are not kept in the repo; only their individual hashes/provenance are, in screens/SHA256.json. They were the existing proof's captures; no separate visual task was added.
 
 Default local loosen against current mainb90290ab passes:3 changed proofs, none loosened. The explicit pre-replacement feature-merge716c5f3 audit intentionally exits1 and flags exactly three approved replacement lines: hold, duration, center-sign colors. All are in the old/new table; the detector is unchanged. This explicit audit exposes the equivalents even though trade-tabs is a new file versus main. CI does its own synthetic-merge comparison.
 
@@ -22,6 +22,6 @@ Overlap: #873's independent NeedPicker import/mount must be kept when those bran
 
 | View | Table | Bank |
 |---|---|---|
-|390x844|[Table](screens/trade-tabs-390x844-no-preference-table.png)|[Bank](screens/trade-tabs-390x844-no-preference-bank.png)|
-|844x390|[Table](screens/trade-tabs-844x390-no-preference-table.png)|[Bank](screens/trade-tabs-844x390-no-preference-bank.png)|
-|1280x720|[Table](screens/trade-tabs-1280x720-no-preference-table.png)|[Bank](screens/trade-tabs-1280x720-no-preference-bank.png)|
+|390x844|not kept; sha256 in screens/SHA256.json|not kept; sha256 in screens/SHA256.json|
+|844x390|not kept; sha256 in screens/SHA256.json|not kept; sha256 in screens/SHA256.json|
+|1280x720|not kept; sha256 in screens/SHA256.json|not kept; sha256 in screens/SHA256.json|
