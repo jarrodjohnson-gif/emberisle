@@ -1,7 +1,8 @@
-// #2041 and #2061: the tray's last-event line stays inside the tray when a build is armed. At 390x844 and 320x568 (touch),
+// #2041, #2061 and #2202: the tray's last-event line stays inside the tray when a build is armed. At 320x568 and 390x844 (touch),
+// and at the device sizes with safe-area insets (375x667, 430x932, 440x956, 626x890, 466x678, 568x320, 667x375, 844x390, 852x393, 890x626, 678x466),
 // with Outpost and then Upgrade armed on my main turn, the line lies within the tray's edges. At 390x844 (#2061) it also
 // stays one line (an ellipsis, not a wrap); at 320x568 (#2041) it may drop to its own line, so the height check is for
-// 390 only. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes the four pictures at device scale 2.
+// 390 only. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes a picture per size and mode at device scale 2.
 // Run: npm run tray-event-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -14,6 +15,17 @@ const SHOT_DIR = process.env.SHOT_DIR;
 const VIEWS = [
   { width: 320, height: 568 },
   { width: 390, height: 844, oneLine: true },
+  { width: 375, height: 667, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 430, height: 932, insets: { top: 59, right: 0, bottom: 34, left: 0 } },
+  { width: 440, height: 956, insets: { top: 62, right: 0, bottom: 34, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
+  { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
 ];
 const MODES = ["outpost", "stronghold"];
 
@@ -35,9 +47,10 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 const failures = [];
 try {
   for (const v of VIEWS) {
-    const ctx = await browser.newContext({ viewport: v, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT_DIR ? 2 : 1 });
+    const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOT_DIR ? 2 : 1 });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.on("pageerror", (e) => failures.push(`${v.width}: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
     await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
@@ -82,4 +95,4 @@ try {
 }
 for (const f of failures) console.log(`FAIL ${f}`);
 if (failures.length) process.exit(1);
-console.log("tray-event-prove: the last-event line stays inside the tray at 320x568 and 390x844");
+console.log("tray-event-prove: the last-event line stays inside the tray at 320x568, 390x844 and the 11 device sizes with safe-area insets");
