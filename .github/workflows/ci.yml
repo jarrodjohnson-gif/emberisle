@@ -294,6 +294,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run proof-host-port-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run clock-pause-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run roll-off-oracle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run readme-server-prove
@@ -309,6 +311,8 @@ jobs:
         run: npm run board-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run board-math-bounds-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run host-url-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run paired-needs-guards-prove
       - if: needs.changes.outputs.docs_only != 'true'

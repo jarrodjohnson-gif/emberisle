@@ -17,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { chromium } from "./proof-browser.mjs";
+import { pauseHealthClock } from "./health-clock.mjs";
 import { hostPort as waitForHostPort } from "./proof-host-port.mjs";
 import { createServer } from "vite";
 
@@ -265,7 +266,9 @@ try {
     await page.evaluate(decodeAll);
     // Reading every file took a while and the tray may have rested meanwhile: pause time, then open the tray afresh.
     await page.getByRole("tab", { name: "Chat", exact: true }).click();
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    // #2266: fix the wall clock before pausing, so a slow round trip cannot put the pause in the past. Date then moves only
+    // with runFor, as it did after the old pauseAt.
+    await pauseHealthClock(page);
     await page.getByRole("tab", { name: "Sounds & stickers", exact: true }).click();
     const img = page.locator(trayImg(TEST));
     await img.scrollIntoViewIfNeeded();

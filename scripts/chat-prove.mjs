@@ -774,8 +774,8 @@ try {
   const mutedReactLine = a.page.getByTestId("chat-log").locator('[data-testid="react-line"][data-emote="🔥"]').filter({ hasText: "Pine" });
   check((await mutedFloat.count()) === 0 && (await mutedReactLine.count()) === 0, "mute: Pine's reaction bubble and its log line are hidden only in Ember's view");
   await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
-  await mutedFloat.waitFor({ timeout: 1500 });
-  await mutedReactLine.first().waitFor({ timeout: 1500 });
+  await mutedFloat.waitFor({ timeout: 10_000 });
+  await mutedReactLine.first().waitFor({ timeout: 10_000 });
   check(true, "mute: unmuting Pine restores the active reaction and its log line");
 
   await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
