@@ -1034,6 +1034,8 @@ jobs:
         run: npm run version-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run build-ready-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+        run: npm run close-reach-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run board-look-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
