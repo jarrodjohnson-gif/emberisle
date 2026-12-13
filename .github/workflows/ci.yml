@@ -416,6 +416,7 @@ jobs:
             export RESULTS_DIR="$RUNNER_TEMP/side-host/results"
             status=0
             run_named profile-songs-prove 60 npm run profile-songs-prove || status=$?
+            run_named playback-projection-prove 60 npm run playback-projection-prove || status=$?
             run_named profile-pin-queue-prove 60 npm run profile-pin-queue-prove || status=$?
             run_named profile-unknown-cap-prove 60 npm run profile-unknown-cap-prove || status=$?
             run_named profile-reservation-recovery-prove 60 npm run profile-reservation-recovery-prove || status=$?
