@@ -34,9 +34,11 @@ export function TurnExtensionVote() {
     const seconds = Math.max(0, Math.ceil((vote.until - skew - now) / 1000));
     const target = name(vote.target);
     const mine = vote.target == localId;
+    // #2258: above a 16 px root size the name takes its own line; at 100% the row is as it was.
+    const big = getComputedStyle(document.documentElement).fontSize > "16px";
     return (
-      <section data-testid="turn-extension-vote" aria-label="More time vote" className="flex min-w-0 flex-1 basis-[clamp(0px,calc((1rem_-_16px)*100),100%)] flex-wrap items-center gap-x-1 rounded-[16px] bg-glass px-2 text-xs text-zinc-900 backdrop-blur-md">
-        <p role="status" className="min-w-0 flex-1 basis-[clamp(0px,calc((1rem_-_16px)*100),100%)] truncate" title={`Give ${target} 60 seconds more?`}>{target} +60s?</p>
+      <section data-testid="turn-extension-vote" aria-label="More time vote" data-big={big || undefined} className="flex min-w-0 flex-1 items-center gap-1 rounded-[16px] bg-glass px-2 text-xs text-zinc-900 backdrop-blur-md">
+        <p role="status" className="min-w-0 flex-1 truncate" title={`Give ${target} 60 seconds more?`}>{target} +60s?</p>
         <span className="shrink-0 tabular-nums">{seconds}s</span>
         {canVote ? [
           <button key={0} className={button} disabled={!seconds} onClick={() => net.answerTurnExtension(vote.id, false)}>No</button>,

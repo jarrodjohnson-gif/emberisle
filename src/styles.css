@@ -240,6 +240,9 @@ aside:has(> div > .seat-card .seat-no) { top: 4.25rem; left: 0; width: 26rem; ma
 body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> div > .seat-card .seat-no) { max-height: calc(100dvh - 17.25rem); }
 .hud-header > div > div > button[aria-label='Table menu'] { background: var(--table); color: var(--table-ink); border: 1px solid var(--table-line); }
 .hud-stack { scrollbar-width: thin; scrollbar-color: var(--table-line) var(--table); }
+/* #2258: above a 16 px root size the More time vote puts the asker's name on its own line. */
+[data-testid="turn-extension-vote"][data-big] { flex-wrap: wrap; flex-basis: 100%; row-gap: 0; }
+[data-testid="turn-extension-vote"][data-big] > p { flex-basis: 100%; }
 .turn-instruction, .table-log { background: var(--table); color: var(--table-muted); }
 .turn-instruction { min-height: 32px; line-height: 20px; }
 .turn-instruction-own { color: var(--table-ink); }

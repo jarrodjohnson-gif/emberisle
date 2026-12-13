@@ -188,10 +188,13 @@ try {
         const name = el.querySelector("p");
         const tray = el.getBoundingClientRect();
         const buttons = [...el.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
-        return { name: { scrollWidth: name.scrollWidth, clientWidth: name.clientWidth }, tray: { left: tray.left, right: tray.right, width: tray.width }, buttons: buttons.map((r) => ({ left: r.left, right: r.right })) };
+        return { name: { scrollWidth: name.scrollWidth, clientWidth: name.clientWidth }, tray: { left: tray.left, right: tray.right, width: tray.width }, buttons: buttons.map((r) => ({ left: r.left, right: r.right, top: r.top })) };
       });
       const label = `${width}x${height} ${scale * 100}%`;
       console.log(`vote ${label}: ${JSON.stringify(row)}`);
+      // 100% is main's layout: Yes stays on the row with No, and the name is no wider than on main (the seconds' digits move edges by a few px).
+      const main = { "375x667": [55, 337], "667x375": [0, 266.6], "320x568": [0, 282], "568x320": [0, 263.6] }[`${width}x${height}`];
+      if (scale == 1) assert(row.name.clientWidth <= main[0] + 3 && Math.abs(row.buttons[1].right - main[1]) <= 5 && row.buttons[0].top == row.buttons[1].top, `${label}: 100% matches main: ${JSON.stringify(row)}`);
       if (scale > 1) assert(row.name.clientWidth > 0 && row.name.scrollWidth <= row.name.clientWidth, `${label}: asker name is fully readable: ${JSON.stringify(row)}`);
       for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
     }
