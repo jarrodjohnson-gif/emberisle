@@ -439,6 +439,14 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
 @container style(--lobby-big: 1) {
   html .lobby-layout-cover:not(:has(> .ly)) > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; }
 }
+/* #2215: on an upright phone under 440 px the tab row leaves the caption less room than its widest line. At 100% text too, the
+   caption then takes its own line under the tabs, uncut; where its widest line fits beside them, the row is as before. */
+@media (orientation: portrait) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout-cover:not(:has(> .ly)) > .lobby-rules { flex-wrap: wrap; row-gap: 4px; }
+    html .lobby-layout-cover:not(:has(> .ly)) > .lobby-rules > .lobby-rule-status { flex: 1 0 min-content; min-height: 0; }
+  }
+}
 /* #1709, look decision C (PR #1905, 2026-11-28): on a short landscape screen the tab row can't hold "Wayfarer on" beside a
    one-line "Play games", so the caption takes its own line under the tabs, uncut, on both tabs. At 100% text only; above it
    #1750's wrap already does this. Portrait and desktop are untouched. */
