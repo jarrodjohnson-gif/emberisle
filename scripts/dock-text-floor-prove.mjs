@@ -1,4 +1,4 @@
-// #1512: the dock's text obeys the 12 px floor (docs/design/polish.md). In hotseat `main` at 1280x720, 440x956 and 956x440,
+// #1512: the dock's text obeys the 12 px floor (docs/design/polish.md). In hotseat `main` at 1280x720, 440x956 and 956x440 plus the Duo, iPhone SE and small-phone sizes with safe-area insets (890x626, 626x890, 678x466, 466x678, 667x375, 568x320, 320x568),
 // with a hand that is short of an Upgrade and a Fortune (so a shortfall cue could show), every visible text node in the dock
 // tray (`.hud-tray`) and in the open Build list is at least 12 px, and no shortfall number badge hangs off a build chip.
 // The 10 px hand names are the one agreed exception and are not in the tray. Zero console errors.
@@ -15,6 +15,13 @@ const VIEWS = [
   { tag: "1280x720", width: 1280, height: 720 },
   { tag: "440x956", width: 440, height: 956, touch: true },
   { tag: "956x440", width: 956, height: 440, touch: true },
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "667x375", width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 // Every element in the root that owns visible text, with its computed font size.
@@ -45,6 +52,7 @@ try {
   for (const v of VIEWS) {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch });
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
     page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
