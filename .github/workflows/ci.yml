@@ -294,6 +294,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run proof-host-port-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run clock-pause-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run roll-off-oracle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run readme-server-prove

@@ -14,7 +14,7 @@ import { RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 
 // CI renders the island with software GL, where one frame can take seconds; a step gets this long to show.
 const STEP_MS = 15_000;
-const PORT = 8098;
+const PORT = Number(process.env.VITE_PORT || 8098);
 
 // A practice game past setup and into `main` for `current`, with these hands (as server/practice-trade-prove.mjs).
 function game(current, hands, seed) {
