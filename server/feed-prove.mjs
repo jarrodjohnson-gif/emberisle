@@ -296,10 +296,10 @@ process.on("exit", () => {
   rmSync(ROOMS_DIR, { recursive: true, force: true });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
-async function startHost() {
+async function startHost(env = {}) {
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL(".", import.meta.url),
-    env: { ...process.env, PORT: "0", ACT_RATE: "1000", ACT_CAP: "1000", TURN_MS: "60000", GRACE_MS: String(GRACE), HOLD_MS: "60000", BOT_ANSWER_MS: "5", PEOPLE_FIRST_MS: "5", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
+    env: { ...process.env, PORT: "0", ACT_RATE: "1000", ACT_CAP: "1000", TURN_MS: "60000", GRACE_MS: String(GRACE), HOLD_MS: "60000", BOT_ANSWER_MS: "5", PEOPLE_FIRST_MS: "5", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, ...env },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const port = await new Promise((resolve, reject) => {
@@ -382,10 +382,10 @@ function attach(p) {
   });
 }
 
-// A raw watcher socket that keeps every message and its exact bytes.
-async function watcher(name, caps) {
+// A raw watcher socket that keeps every message and its exact bytes. With `first` false it waits for the welcome only.
+async function watcher(name, caps, first = true) {
   const ws = new WebSocket(url);
-  const w = { name, ws, raws: [], states: [], offers: [] };
+  const w = { name, ws, raws: [], states: [], offers: [], logs: [], welcome: null };
   ws.on("message", (raw) => {
     const text = String(raw);
     const msg = JSON.parse(text);
@@ -394,11 +394,13 @@ async function watcher(name, caps) {
       w.states.push(msg);
     }
     if (msg.type === "tradeOffer") w.offers.push({ msg, after: w.states.length });
+    if (msg.type === "log") w.logs.push(msg.text);
+    if (msg.type === "welcome") w.welcome = msg;
     wake();
   });
   await new Promise((r) => ws.on("open", r));
   ws.send(JSON.stringify({ type: "hello", code: h1.code, watch: true, caps }));
-  await until(() => w.states.length >= 1, `${name}'s first state`);
+  await until(() => (first ? w.states.length >= 1 : w.welcome), `${name}'s ${first ? "first state" : "welcome"}`);
   return w;
 }
 
@@ -605,5 +607,73 @@ await until(() => h1.sessions.at(-1).length >= 1, "Ember's state after the resta
 const restarted = h1.sessions.at(-1)[0].feed;
 if (restarted.gameId === beforeRestart || restarted.fromSeq !== null || restarted.events.length || restarted.complete) fail("a restart is a baseline with a new gameId", restarted);
 console.log(`restart: Ember rejoined at seq ${restarted.toSeq} with a new gameId and a silent baseline`);
+
+// --- A held final state moves no mark (design section 1, host rule 8). The result's room write fails twice, so the terminal
+// gate (#889) holds the final state back for two retries. Ember, two bots and W1 play to the win; W4 joins while it is held.
+stage = "held final state";
+h1.t.close();
+host.removeAllListeners("exit");
+host.kill("SIGKILL");
+await new Promise((r) => host.once("exit", r));
+url = await startHost({ RESULT_FAULT: "room-before:fail:2", ROOMS_DIR: `${ROOMS_DIR}/held`, RESULTS_DIR: `${ROOMS_DIR}/held/results` });
+Object.assign(h1, { code: null, secret: null, state: null, seats: null, pending: [] });
+attach(h1);
+h1.t.open({ name: "Ember" });
+await until(() => h1.code, "the held table's welcome");
+h1.t.addBot();
+h1.t.addBot();
+await until(() => h1.seats?.length === 3, "two bots at the held table");
+h1.t.ready(true);
+await until(() => h1.seats.every((s) => s.ready), "the held table ready");
+h1.t.start();
+await until(() => h1.state, "the held table's start");
+const w4Caps = ["expanded", "counter", "fog", "feed"];
+const hw1 = await watcher("w1", w4Caps);
+const ember = h1.sessions.at(-1);
+const NOTICE = "Couldn't save the result. Retrying…";
+actions = 0;
+const toWin = play(() => h1.state.phase === "over");
+await until(() => hw1.logs.includes(NOTICE), "the retry notice");
+const heldAt = Date.now();
+const heldMarks = { ember: ember.length, w1: hw1.states.length };
+if (ember.at(-1).game.phase === "over" || hw1.states.at(-1).game.phase === "over") fail("the final state went out before it was durable");
+const w4 = await watcher("w4", w4Caps, false);
+if (w4.states.length || ember.length !== heldMarks.ember || hw1.states.length !== heldMarks.w1) fail("a state went out while the final state was held", { w4: w4.states.length, ember: ember.length, w1: hw1.states.length, heldMarks });
+await toWin;
+await until(() => hw1.states.at(-1).game.phase === "over" && w4.states.length >= 1, "the final state at W1 and W4");
+const heldMs = Date.now() - heldAt;
+// The held time saw no state at all: the one state after the notice is the final one, at Ember and at W1.
+for (const [name, states, at] of [["Ember", ember, heldMarks.ember], ["W1", hw1.states, heldMarks.w1]]) {
+  if (states.length !== at + 1) fail(`${name} got ${states.length - at} states after the notice, not one`);
+  const [prev, last] = [states[at - 1], states[at]];
+  const f = last.feed;
+  if (last.game.phase !== "over" || f.fromSeq !== prev.feed.toSeq || f.toSeq !== last.game.seq || f.complete !== true) fail(`${name}'s final envelope chains from its last toSeq`, { prev: prev.feed.toSeq, f });
+  const earlier = new Set(states.slice(0, at).flatMap((m) => m.feed.events.map((e) => keyOf(m.feed.gameId, e))));
+  const keys = f.events.map((e) => keyOf(f.gameId, e));
+  let lastSeq = -1;
+  for (const e of f.events) {
+    const ok = e.kind === "ask" ? e.seq >= f.fromSeq && e.seq <= f.toSeq : e.seq > f.fromSeq && e.seq <= f.toSeq;
+    if (!ok || e.seq < lastSeq) fail(`${name}'s final events are out of range or order`, f);
+    lastSeq = e.seq;
+  }
+  if (new Set(keys).size !== keys.length || keys.some((k) => earlier.has(k))) fail(`${name}'s final events are each sent once`, f);
+  // The board agrees: the pieces the bots gained since the last state are exactly the final events' targets.
+  const bots = new Set(last.game.players.filter((p) => p.kind === "bot" && kindOf(prev.game, p.id) === "bot").map((p) => p.id));
+  const edges = last.game.edges.filter((e) => bots.has(e.path) && prev.game.edges.find((x) => x.id === e.id).path !== e.path).map((e) => e.id).sort();
+  const verts = last.game.vertices.filter((v) => bots.has(v.building?.playerId) && JSON.stringify(prev.game.vertices.find((x) => x.id === v.id).building) !== JSON.stringify(v.building)).map((v) => v.id).sort();
+  const evs = f.events.filter((e) => bots.has(e.actorId));
+  const evEdges = evs.flatMap((e) => (e.kind === "path" ? [e.edgeId] : e.kind === "pathFortune" ? e.edgeIds : [])).sort();
+  const evVerts = [...new Set(evs.flatMap((e) => (e.kind === "outpost" || e.kind === "stronghold" ? [e.vertexId] : [])))].sort();
+  if (edges.join() !== evEdges.join() || verts.join() !== evVerts.join()) fail(`${name}'s final push: board and events differ`, { edges, evEdges, verts, evVerts });
+}
+const [emberFinal, w1Final] = [ember.at(-1).feed, hw1.states.at(-1)];
+if (JSON.stringify(emberFinal.events) !== JSON.stringify(w1Final.feed.events) || emberFinal.fromSeq !== w1Final.feed.fromSeq) fail("Ember and W1 got one final envelope", { emberFinal, w1: w1Final.feed });
+// W4 joined while the state was held: a welcome, and its first state is the gate's final push, a silent baseline.
+const w4First = w4.states[0];
+if (!(w4.welcome.serverNow < w1Final.serverNow) || w4First.serverNow !== w1Final.serverNow || w4First.game.seq !== w1Final.game.seq) fail("W4's first state is the final push it was held for", { welcome: w4.welcome.serverNow, w4: w4First.serverNow, w1: w1Final.serverNow });
+if (w4First.feed.fromSeq !== null || w4First.feed.complete !== false || w4First.feed.events.length) fail("W4's first state is a baseline", w4First.feed);
+console.log(`held final state: held about ${heldMs} ms after the retry notice; Ember and W1 got no state meanwhile`);
+console.log(`held final state: the final state reached Ember and W1 once, fromSeq ${emberFinal.fromSeq} (their last toSeq), toSeq ${emberFinal.toSeq}, complete, ${emberFinal.events.length} events each sent once and matching the board`);
+console.log(`held final state: W4 joined while held, got a welcome and no state, then the final state as a baseline (fromSeq ${w4First.feed.fromSeq}, ${w4First.feed.events.length} events)`);
 console.log("feed-prove: all checks passed");
 process.exit(0);
