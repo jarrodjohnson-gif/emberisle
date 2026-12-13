@@ -1,9 +1,10 @@
 // #2170: the phone seat sheet stays on the screen at large text. The root size is set to 100%, 150% and 200% of 16 px, as
 // lobby-text-prove does. A practice game in the main phase on your turn, opened by tapping a seat chip:
 // - at 320x568 and 568x320, every size: the sheet's left >= 0 and right <= innerWidth, it does not scroll sideways, every
-//   fact and the ledger sit inside its sides, and each button, scrolled into view, is fully inside the screen;
+//   fact, each unbreakable piece of "Your fortunes" and the ledger sit inside its sides, and each button, scrolled into
+//   view, is fully inside the screen;
 // - at 100% the facts keep two columns (each value beside its label) here and at 390x844 and 852x393.
-// Run: npm run seat-menu-text-prove. Screenshots (the own seat, its facts scrolled to the top) to test-results/seat-menu-text-*.png.
+// Run: npm run seat-menu-text-prove. Screenshots of the own seat, its facts and then "Your fortunes" scrolled to the top, to test-results/seat-menu-text-*.png.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -24,7 +25,7 @@ const errors = [];
 const failures = [];
 const check = (ok, message) => { if (!ok) { failures.push(message); console.error(`FAIL ${message}`); } };
 
-// You (on turn, a wayfarer and a point fortune, so "Your fortunes" shows) against three bots.
+// You (on turn, holding all five fortune kinds, the monopoly new this turn, so "Your fortunes" is at its longest) against three bots.
 async function practice(page) {
   await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
   await page.waitForFunction(() => window.__emberisle.getState().state);
@@ -32,7 +33,8 @@ async function practice(page) {
     const game = window.__emberisle;
     const { createGame } = await import("/src/lib/game/board.ts");
     const st = createGame({ seed: 20261107, humans: [{ name: "Jarrod" }], bots: 3 });
-    st.players[0].hidden = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 1 };
+    st.players[0].hidden = { knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 1 };
+    st.players[0].boughtThisTurn = { knight: 0, road: 0, plenty: 0, monopoly: 1, vp: 0 };
     st.phase = "main";
     st.rollOff = null;
     st.current = st.players[0].id;
@@ -49,7 +51,7 @@ const measure = (page) =>
     const name = (el) => (el.getAttribute("aria-label") ?? el.textContent).trim();
     const m = r(menu);
     const inner = { l: m.l + menu.clientLeft, r: m.l + menu.clientLeft + menu.clientWidth };
-    const pastSides = [...menu.querySelectorAll('[data-testid="menu-facts"] dt, [data-testid="menu-facts"] dd, [data-testid="score-breakdown"] dt, [data-testid="score-breakdown"] dd')]
+    const pastSides = [...menu.querySelectorAll('[data-testid="menu-facts"] dt, [data-testid="menu-facts"] dd, [data-testid="menu-facts"] dd span, [data-testid="score-breakdown"] dt, [data-testid="score-breakdown"] dd')]
       .map((el) => ({ el, b: r(el) }))
       .filter(({ b }) => b.l < inner.l - 0.5 || b.r > inner.r + 0.5)
       .map(({ el, b }) => `${name(el)}@${b.l}..${b.r}`);
@@ -62,7 +64,11 @@ const measure = (page) =>
       return { name: name(el), ...b, inside: b.l >= 0 && b.r <= innerWidth && b.t >= 0 && b.b <= innerHeight };
     });
     menu.scrollTop = 0;
-    return { vw: innerWidth, menu: m, sideways: menu.scrollWidth - menu.clientWidth, pastSides, besideLabel, buttons };
+    // The widest piece of "Your fortunes" that cannot wrap, against the room its value has.
+    const fortunes = [...menu.querySelectorAll('[data-testid="menu-facts"] dt')].find((dt) => dt.textContent === "Your fortunes")?.nextElementSibling;
+    const pieces = fortunes ? [...fortunes.querySelectorAll("span")].map((el) => `${el.textContent} ${Math.round(el.getBoundingClientRect().width)}`) : [];
+    const room = fortunes ? Math.round(fortunes.getBoundingClientRect().width) : null;
+    return { vw: innerWidth, menu: m, sideways: menu.scrollWidth - menu.clientWidth, pastSides, besideLabel, buttons, pieces, room };
   });
 
 try {
@@ -91,10 +97,14 @@ try {
       check(m.buttons.length > 0 && m.buttons.every((b) => b.inside), `${at}: every button inside the screen: ${JSON.stringify(m.buttons)}`);
       if (scale === 1) check(m.besideLabel, `${at}: at 100% each fact's value sits beside its label`);
       if (id === "p0") {
-        await page.getByTestId("menu-facts").evaluate((el) => el.scrollIntoView({ block: "start" }));
+        // The sheet only: scrollIntoView would also scroll the page once the sheet reaches its end.
+        const toTop = (el) => { const menu = el.closest('[data-testid="player-menu"]'); menu.scrollTop += el.getBoundingClientRect().top - menu.getBoundingClientRect().top - menu.clientTop; };
+        await page.getByTestId("menu-facts").evaluate(toTop);
         await page.screenshot({ path: `test-results/seat-menu-text-${file}.png` });
+        await page.locator('[data-testid="menu-facts"] dt', { hasText: "Your fortunes" }).evaluate(toTop);
+        await page.screenshot({ path: `test-results/seat-menu-text-${file}-fortunes.png` });
       }
-      console.log(`${at}: sheet ${m.menu.l}..${m.menu.r} of ${m.vw}, sideways ${m.sideways}, values ${m.besideLabel ? "beside" : "under"} labels; ${m.buttons.map((b) => `${b.name} ${b.l}..${b.r}`).join(", ")}`);
+      console.log(`${at}: sheet ${m.menu.l}..${m.menu.r} of ${m.vw}, sideways ${m.sideways}, values ${m.besideLabel ? "beside" : "under"} labels; ${m.buttons.map((b) => `${b.name} ${b.l}..${b.r}`).join(", ")}${m.room === null ? "" : `; fortunes in ${m.room} px: ${m.pieces.join(" | ")}`}`);
       await page.keyboard.press("Escape");
       await page.getByTestId("player-menu").waitFor({ state: "detached" });
     }
