@@ -142,7 +142,7 @@ function Gone({ then }: { then: () => void }) {
 
 function SeatColors({ taken, color }: { taken: string[]; color: string | null }) {
   return (
-    <div role="radiogroup" aria-label="Your color" className="mt-3 flex gap-2">
+    <div role="radiogroup" aria-label="Your color" className="mt-3 flex flex-wrap gap-2">
       {PLAYER_COLORS.map((c, i) => (
         <button
           key={c}
@@ -348,7 +348,7 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between">
               <Button ref={backButton} variant="ghost" back className="-ml-2 px-3" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 Back
               </Button>
