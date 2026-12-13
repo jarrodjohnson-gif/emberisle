@@ -308,12 +308,23 @@ async function play(stop) {
 
 // At least two games and up to GAMES, until a person, a timed-out person and a bot have each robbed. Ember rejoins once
 // in the first; every rematch's first state is checked as a baseline.
-const thieves = new Set();
+// Seat ids change between games, so each robbery stays with its game (its gameId) and its thief is found by id in that
+// game's own players, never by the last state's `you`. `thieves` maps each gameId to its thieves' names and kinds.
+const thieves = new Map();
 const robbedBy = () => {
-  for (const m of w1.states) for (const e of m.feed?.events ?? []) if (e.kind === "robbery") thieves.add(e.actorId);
-  const bots = new Set(w1.states.at(-1).game.players.filter((p) => p.kind === "bot").map((p) => p.id));
-  return { person: thieves.has(ember.you), timedOut: thieves.has(tide.you), bot: [...thieves].some((id) => bots.has(id)) };
+  thieves.clear();
+  for (const m of w1.states) {
+    for (const e of m.feed?.events ?? []) {
+      if (e.kind !== "robbery") continue;
+      const p = m.game.players.find((q) => q.id === e.actorId);
+      if (!thieves.has(e.gameId)) thieves.set(e.gameId, new Map());
+      thieves.get(e.gameId).set(p?.name ?? e.actorId, p?.kind);
+    }
+  }
+  const all = [...thieves.values()].flatMap((t) => [...t]);
+  return { person: all.some(([n, k]) => n === "Ember" && k === "human"), timedOut: all.some(([n, k]) => n === "Tide" && k === "human"), bot: all.some(([, k]) => k === "bot") };
 };
+const thievesIn = (gameId) => [...(thieves.get(gameId) ?? [])].map(([n, k]) => (k === "bot" ? `${n} (bot)` : n)).join(", ") || "nobody";
 const rematchFirsts = [];
 let games = 0;
 for (;;) {
@@ -332,7 +343,7 @@ for (;;) {
   await play(() => ember.state.phase === "over");
   await until(() => [w0, w1].every((w) => w.states.at(-1).game.phase === "over"), "the end at both watchers");
   const seen = robbedBy();
-  console.log(`game ${games}: robberies by ${[...thieves].sort().join(", ")} (person ${seen.person}, timed-out person ${seen.timedOut}, bot ${seen.bot})`);
+  console.log(`game ${games}: robberies by ${thievesIn(w1.states.at(-1).feed.gameId)} (person ${seen.person}, timed-out person ${seen.timedOut}, bot ${seen.bot})`);
   if ((seen.person && seen.timedOut && seen.bot && games >= 2) || games >= GAMES) break;
   stage = `rematch ${games}`;
   const marks = { ember: ember.sessions.at(-1).length, w1: w1.states.length };
@@ -441,7 +452,7 @@ if (tide.sessions.flat().some((m) => "feed" in m || JSON.stringify(m).includes('
 
 const seen = robbedBy();
 console.log(`host: ${games} games, ${w1.states.length} W1 states; ${thefts} theft lines in the public log, each one robbery record in the same push, same thief and victim, in order`);
-console.log(`host: thieves ${[...thieves].sort().join(", ")}: Ember (a person) ${seen.person}, Tide (time-out moves) ${seen.timedOut}, a bot ${seen.bot}; ${botPairs} bot thefts each after their own wayfarer event`);
+console.log(`host: thieves ${[...new Set(w1.states.map((m) => m.feed.gameId))].map((id, i) => `game ${i + 1}: ${thievesIn(id)}`).join("; ")}: Ember (a person) ${seen.person}, Tide (time-out moves) ${seen.timedOut}, a bot ${seen.bot}; ${botPairs} bot thefts each after their own wayfarer event`);
 console.log(`host: ${routes} W1 envelopes end in one theft that names the board's wayfarer hex; Ember's ${ember.sessions.length} sessions got W1's records byte for byte`);
 console.log(`baselines: Ember's rejoin at seq ${ember.sessions[1][0].game.seq} and ${rematchFirsts.length} rematch first states carry no record; W0 and Tide got no feed and no record`);
 console.log(`host: Tide's time-out moves: ${tideSetup} setup pieces, ${tideWayfarer} wayfarer moves; no feed event but a robbery names Tide`);
