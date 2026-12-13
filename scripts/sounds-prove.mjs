@@ -352,6 +352,42 @@ try {
   assert.deepEqual(await names(p2), [], "muted: robbed_fah is silent");
   await mute(p2, false);
   ok("wayfarer: elsewhere or by me, the usual wayfarer_move; muted, nothing");
+  // #2208: at a fog table a push that reveals the target hex (placeholder waste + veiled -> real terrain) is the same game;
+  // a real terrain change with no veiled flag on either side is a new island and plays nothing.
+  const fogMove = (me, mover, onHex, veiled) =>
+    p2.evaluate(
+      async ({ me, mover, onHex, veiled }) => {
+        const { hear } = await import("/src/lib/game/store.ts");
+        const real = structuredClone(window.__emberisle.getState().state);
+        real.current = mover;
+        real.phase = "robber";
+        const mine = real.vertices.filter((v) => v.building?.playerId === "p0");
+        const target = real.hexes.find((h) => h.id !== real.robberHex && h.terrain !== "waste" && mine.some((v) => v.hexes.includes(h.id)) === onHex);
+        const before = structuredClone(real);
+        const slot = before.hexes.find((h) => h.id === target.id);
+        slot.terrain = "waste";
+        slot.pip = null;
+        if (veiled) slot.veiled = true;
+        const after = { ...structuredClone(real), robberHex: target.id, phase: "main" };
+        hear(before, after, me, "online");
+      },
+      { me, mover, onHex, veiled },
+    );
+  await clear(p2);
+  await fogMove("p1", "p0", false, true);
+  await until(async () => (await names(p2)).length, "wayfarer_move on a revealed hex");
+  await sleep(200);
+  assert.deepEqual(await names(p2), ["wayfarer_move"], "a push that reveals the target hex plays wayfarer_move once");
+  await clear(p2);
+  await fogMove("p0", "p1", true, true);
+  await until(async () => (await heard(p2)).length, "robbed_fah on a revealed hex");
+  await sleep(200);
+  assert.deepEqual((await heard(p2)).map((x) => [x.file, x.volume]), [["robbed_fah.mp3", 1]], "a seat with a piece on the revealed hex hears robbed_fah once");
+  await clear(p2);
+  await fogMove("p1", "p0", false, false);
+  await sleep(500);
+  assert.deepEqual(await names(p2), [], "control: the same terrain change with no veiled flag is a new game and plays nothing");
+  ok("wayfarer: a fog reveal keeps wayfarer_move / robbed_fah once; the same change without veiled is a new game, silent");
   await p2.close();
 
   // ---- The owner's music stings (game_start, match_point, game_lose): the right seats, once each, muted = silent.
@@ -511,6 +547,32 @@ try {
   assert.match(regain[0], /reached 9 points/);
   assert.deepEqual(regain.slice(1), [null, null], "regaining the points in the same game says nothing");
   assert.deepEqual((await heardNow()).filter((f) => f === "match_point.mp3"), ["match_point.mp3"], "and plays the sting only once");
+  // #2208: a push that reveals a veiled hex and brings a player to target-1 is the same game: the sting plays once.
+  const fogMp = (pip, veiled) =>
+    probe(({ hear, takeMatchPointLine }, g, { pip, veiled }) => {
+      g.hexes[1].pip = pip; // a board of its own, so each case is its own game
+      for (const v of g.vertices) v.building = null;
+      for (const p of g.players) p.hidden.vp = 0;
+      g.victoryTarget = 10;
+      g.longestRoad = "p1";
+      g.largestArmy = "p1";
+      const give = (n) => g.vertices.slice(0, n).forEach((v) => (v.building = { playerId: "p1", kind: "outpost" }));
+      give(4);
+      const before = structuredClone(g);
+      const slot = before.hexes[g.hexes.findIndex((h) => h.terrain !== "waste")];
+      slot.terrain = "waste";
+      slot.pip = null;
+      if (veiled) slot.veiled = true;
+      give(5);
+      hear(before, g, "p0", "online");
+      return takeMatchPointLine();
+    }, { pip, veiled });
+  const fogLine = await fogMp(80, true);
+  assert.deepEqual((await heardNow()).filter((f) => f === "match_point.mp3"), ["match_point.mp3"], "a reveal that also reaches 9 of 10 plays match_point once");
+  assert.match(fogLine, /^.+ reached 9 points \u2014 one to win$/);
+  assert.equal(await fogMp(81, false), null, "control: the same change with no veiled flag is a new game: no banner");
+  assert.deepEqual((await heardNow()).filter((f) => f === "match_point.mp3"), [], "and no sting");
+  ok("match_point: a fog reveal that reaches target-1 plays it once; the same change without veiled is a new game, silent");
   ok(`match_point: once per player at target-1 public points (banner "${line}"); hidden points play nothing`);
   await p3.close();
 

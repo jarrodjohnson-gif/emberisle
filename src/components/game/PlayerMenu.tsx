@@ -2,7 +2,7 @@
 // "The player action menu". Illegal rows are hidden, not greyed out. Closes on Esc, a pointerdown outside the menu and
 // its trigger, the same card again (the trigger toggles `openMenu`), or the phone sheet's Close. Both trade rows open the
 // trade panel (#163). On a phone it is a bottom sheet (#1420, docs/design/seat-details-1274).
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { MessageSquare, Landmark, AtSign, Handshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
@@ -86,7 +86,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   }, [p.id, openMenu]);
 
   // #443: your own fortunes by kind and a dropped seat's state are facts here, one tap from the seat line.
-  const facts: [string, number | string][] = [
+  const facts: [string, ReactNode][] = [
     ["Goods", cards(p)],
     ["Fortunes", p.fortunes ?? hiddenCount(p)],
     ["Points", publicVP(state, p.id)],
@@ -94,7 +94,15 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   ];
   // #1509: the phone strip has no tallies, so the sheet carries the path length too, and names an award its seat holds.
   if (sheet) facts.splice(3, 0, [state.longestRoad === p.id ? "Longest path" : "Path length", roadLength(state, p.id)]);
-  if (own && hiddenCount(p) > 0) facts.push(["Your fortunes", fortuneBreakdown(p)]);
+  if (own && hiddenCount(p) > 0) facts.push(["Your fortunes", fortuneBreakdown(p).split(" · ").map((pair, i, all) => {
+    // #2225: on the sheet a kind and its count stay together, and each "·" stays with the word before it; " (n new)" may wrap.
+    const [kind, fresh] = pair.split(" (");
+    const dot = i < all.length - 1 ? " ·" : "";
+    const nowrap = sheet ? "whitespace-nowrap" : undefined;
+    return (
+      <Fragment key={pair}>{i > 0 ? " " : ""}<span className={nowrap}>{fresh ? kind : kind + dot}</span>{fresh ? <> <span className={nowrap}>{`(${fresh}${dot}`}</span></> : null}</Fragment>
+    );
+  })]);
   if (seatAway(seats, p)) facts.push(["Connection", "Away"]);
 
   return (
