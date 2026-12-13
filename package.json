@@ -167,6 +167,7 @@
     "ci-install-prove": "node scripts/ci-install-prove.mjs",
     "ci-changes-prove": "node scripts/ci-changes-prove.mjs",
     "proof-host-port-prove": "node scripts/proof-host-port-prove.mjs",
+    "clock-pause-prove": "node scripts/clock-pause-prove.mjs",
     "registered-prove": "node scripts/registered-prove.mjs",
     "hud-pure-helpers-prove": "node --import ./server/register.mjs scripts/hud-pure-helpers-prove.mjs",
     "readme-server-prove": "node scripts/readme-server-prove.mjs",
