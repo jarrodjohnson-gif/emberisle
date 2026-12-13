@@ -429,7 +429,7 @@ export function Hud() {
         </div>
       ) : null}
       {/* #1420: a bottom sheet, so the trade rows sit under the thumb. Upright it spans the screen and its top edge stays in
-          the bottom half; sideways it is 320 px on the column's side (left, or right with Buttons: Right), over the dock column and clear of the island. */}
+          the bottom half; sideways it is 320 px (less on a short phone, so it stays in its half) on the column's side (left, or right with Buttons: Right), over the dock column and clear of the island. */}
       {phone && menuPlayer ? (
         <LazyBoundary failed={<TrayFailed close={() => openMenu(null)} />}>
           <PlayerMenu
@@ -438,7 +438,7 @@ export function Hud() {
             className={cn(
               // The bottom room is a border, not padding: a border is outside the scrollport, so rows that scroll never pass under the home bar.
               "absolute bottom-0 z-30 rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))] border-b-surface p-4 pb-0 shadow-[var(--shadow-sheet)]",
-              portrait ? "inset-x-0 max-h-[50dvh] border-x-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh] w-80"),
+              portrait ? "inset-x-0 max-h-[50dvh] border-x-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh]", right ? "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-right))))]" : "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-left))))]"),
             )}
           />
         </LazyBoundary>
