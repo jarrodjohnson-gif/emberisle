@@ -14,7 +14,7 @@ export function CostChips({ kind }: { kind: Price }) {
         const Icon = RESOURCE_ICON[r];
         return (
           <span key={r} data-testid={`cost-${kind}-${r}`} className="relative inline-flex">
-            <span className={`inline-flex h-5 items-center gap-0.5 rounded-[6px] px-1 text-caption tabular-nums ring-1 ring-inset ring-black/10 ${RESOURCE_PAINT[r]}`}>
+            <span className={`inline-flex h-5 items-center gap-0.5 rounded-[6px] px-1 tabular-nums ring-1 ring-inset ring-black/10 ${RESOURCE_PAINT[r]}`}>
               <Icon className="size-3" />
               {cost[r]! > 1 ? cost[r] : null}
             </span>
