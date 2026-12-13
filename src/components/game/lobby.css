@@ -443,8 +443,9 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
 /* #2215, look check (Fable 5.2, issue comment 7669520406): on an upright phone the tab row can leave the caption less room
    than its widest line (17 px of 85 at 320x568). At 100% text too, the caption then takes its own line 4 px under the tabs,
    flush with the Table tab, uncut, on both tabs; where its widest line fits beside them, the row is as before. The 4 px that
-   kept it off "How to play" moves to that button's right edge, so it is not an indent on a line of its own. */
-@media (orientation: portrait) {
+   kept it off "How to play" moves to that button's right edge, so it is not an indent on a line of its own. Under 440 px only:
+   at 440 the caption's widest line only just fits beside the tabs, and there it keeps its row and breaks at the dot (#2121). */
+@media (max-width: 439px) and (orientation: portrait) {
   @container not style(--lobby-big: 1) {
     html .lobby-layout .lobby-layout-cover > .lobby-rules { flex-wrap: wrap; height: auto; min-height: 44px; row-gap: 4px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > button:not([role="tab"]) { margin-right: 4px; }
@@ -456,7 +457,7 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
     html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: 44px max-content var(--seats-h, 112px) minmax(0, 1fr) 96px; }
   }
 }
-@media (max-height: 700px) and (orientation: portrait) {
+@media (max-width: 439px) and (max-height: 700px) and (orientation: portrait) {
   @container not style(--lobby-big: 1) {
     html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: 44px max-content var(--seats-h, 96px) minmax(148px, 1fr) 96px; }
   }
@@ -468,7 +469,7 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
 }
 /* At 320x568 the chat log is down to one line and the card is still 8 px short under a 20 px status bar. The chat card's top and
    bottom padding and the gap under its tabs give 4 px each, so the card does not scroll and the chat card shows whole. */
-@media (max-width: 360px) and (max-height: 600px) and (orientation: portrait) {
+@media (max-width: 320px) and (max-height: 600px) and (orientation: portrait) {
   @container not style(--lobby-big: 1) {
     html .lobby-layout .lobby-chat-panel { padding-block: 4px; }
     html .lobby-layout .lobby-chat-panel > div { row-gap: 4px; }
