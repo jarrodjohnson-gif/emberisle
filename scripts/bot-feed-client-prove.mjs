@@ -231,6 +231,33 @@ try {
   fallback("events out of order", (env) => ((env.events = env.events.reverse()), env));
   fallback("toSeq not the state's seq", (env) => ((env.toSeq -= 1), env));
   fallback("more than 64 events", (env) => ((env.events = Array.from({ length: 65 }, (_, i) => ({ kind: "fortune", seq: env.fromSeq + 1 + i, actorId: "p1" }))), env));
+  // #2206: one case for each admission rule the cases above leave out. `fallback` plays on midGame(725), so this board
+  // has the same ids. Each edit puts one bad event first and keeps the second path, which alone would play its line.
+  const board = midGame(725);
+  const hexId = board.hexes.find((h) => h.id !== board.robberHex).id;
+  const first = (event) => (env) => ((env.events[0] = { seq: env.events[0].seq, actorId: "p1", ...event }), env);
+  const robbery = (event) => (env) => (env.events.splice(1, 0, { kind: "robbery", gameId: env.gameId, seq: env.events[0].seq, actorId: "p0", victimId: "p1", hexId, quantity: 1, ...event }), env);
+  fallback("a robbery of 2 cards", robbery({ quantity: 2 }));
+  fallback("a robbery with no victim", robbery({ victimId: null }));
+  fallback("a pathFortune with no edges", first({ kind: "pathFortune", edgeIds: [] }));
+  fallback("a pathFortune with 3 edges", (env) => first({ kind: "pathFortune", edgeIds: [env.events[0].edgeId, env.events[1].edgeId, board.edges.find((e) => !env.events.some((x) => x.edgeId === e.id)).id] })(env));
+  fallback("an outpost on a missing vertex", first({ kind: "outpost", vertexId: "v-nowhere" }));
+  fallback("a stronghold on a missing vertex", first({ kind: "stronghold", vertexId: "v-nowhere" }));
+  fallback("a wayfarer on a missing hex", first({ kind: "wayfarer", hexId: "h-nowhere", victimId: null }));
+  fallback("a wayfarer robbing no player", first({ kind: "wayfarer", hexId, victimId: "p9" }));
+  fallback("an actor that names no player", (env) => ((env.events[0].actorId = "p9"), env));
+  fallback("a commit above toSeq", (env) => ((env.events[1].seq = env.toSeq + 1), env));
+  fallback("an ask below fromSeq", (env) => (env.events.unshift({ kind: "ask", seq: env.fromSeq - 1, actorId: "p1", tradeId: "t-early", give: { grain: 1 }, want: { clay: 1 } }), env));
+  {
+    // An ask at fromSeq, recorded after the last push and before any commit, is admitted and plays one line.
+    const host = session(midGame(725));
+    const tradeId = `t${host.game.seq}-2206`;
+    recordAsk(host.feed, host.game.seq, "p1", tradeId, { grain: 1 }, { clay: 1 });
+    const from = moments.length;
+    const env = host.send();
+    eq(env.events.map((e) => [e.kind, e.seq]), [["ask", env.fromSeq]], "control: the envelope holds one ask at fromSeq");
+    eq(lines(from).map((l) => l.slice(0, 3)), [["host-event", "ask", "Tide offers 1 Wheat for 1 Brick"]], "an ask at fromSeq is admitted and plays one line");
+  }
   // Robbery records (#725, leaf 3): they ride the envelope for the rat and never become a line or a fallback.
   // `thief` sets up a wayfarer move for `actor` onto a land beside a building of `victim`, who holds goods.
   const thief = (actor, victim) => {
@@ -410,7 +437,7 @@ try {
 } finally {
   await vite.close();
 }
-console.log(`store: ${partOne} checks pass (baseline, two-path order, 10 fallbacks, a bot's and a person's theft, a robbery under another game, no feed, stale, ask, rejoin, hidden page, rematch, bound)`);
+console.log(`store: ${partOne} checks pass (baseline, two-path order, 21 fallbacks, an ask at fromSeq, a bot's and a person's theft, a robbery under another game, no feed, stale, ask, rejoin, hidden page, rematch, bound)`);
 
 // --- Part 2: leaf 1's real host.
 const { createBotMomentFeed } = await import("../src/lib/game/bot-moments.ts");
