@@ -102,7 +102,7 @@ export function TurnCountdown({ header }: { header?: HTMLElement | null }) {
   // Keep one cue owner mounted while its DOM moves between the desktop header and the phone stack.
   const content = (
     <>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
       {visible ? <p
         key={at}
         data-testid="turn-countdown"

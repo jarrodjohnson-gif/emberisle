@@ -178,6 +178,27 @@ try {
     assert(geometry.canvas?.width > 200 && geometry.canvas?.height > 200, "board remains visible");
     for (const button of geometry.buttons) assert(button.height >= 44 && button.width >= 44 && button.hit, JSON.stringify(geometry));
   }
+  // #2258: at larger text the asker's name wraps to its own line, so it is never squeezed to nothing and No/Yes stay in the tray.
+  for (const [width, height] of [[375, 667], [667, 375], [320, 568], [568, 320]]) {
+    await b.setViewportSize({ width, height });
+    for (const scale of [1, 1.5, 2]) {
+      await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * scale);
+      await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      const row = await b.getByTestId("turn-extension-vote").evaluate((el) => {
+        const name = el.querySelector("p");
+        const tray = el.getBoundingClientRect();
+        const buttons = [...el.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
+        return { name: { scrollWidth: name.scrollWidth, clientWidth: name.clientWidth }, tray: { left: tray.left, right: tray.right, width: tray.width }, buttons: buttons.map((r) => ({ left: r.left, right: r.right })) };
+      });
+      const label = `${width}x${height} ${scale * 100}%`;
+      console.log(`vote ${label}: ${JSON.stringify(row)}`);
+      if (scale > 1) assert(row.name.clientWidth > 0 && row.name.scrollWidth <= row.name.clientWidth, `${label}: asker name is fully readable: ${JSON.stringify(row)}`);
+      for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
+    }
+  }
+  await b.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await b.setViewportSize({ width: 390, height: 844 });
+  await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
   mkdirSync("test-results", { recursive: true });
   await b.screenshot({ path: "test-results/turn-extension-phone.png" });
   await a.screenshot({ path: "test-results/turn-extension-desktop.png" });
