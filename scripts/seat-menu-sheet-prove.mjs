@@ -4,7 +4,7 @@
 // - the reminder is nowhere on the table with the menu shut, and right after the ledger in every seat's menu, own or not;
 // - opening the phone sheet moves no seat;
 // - the phone sheet rests on the screen's bottom edge: upright it spans the screen with its top edge in the bottom half;
-//   sideways it is 320 px wide at the left safe edge, below the strip, in the left half; every control in it is inside the
+//   sideways it is 320 px wide (less where the left half is narrower) at the left safe edge, below the strip, in the left half; every control in it is inside the
 //   safe area even when the sheet scrolls, rows and Close are at least 44 px, and its bottom room clears the home bar;
 // - keyboard: focus lands on the first row (Close when there is none), Shift+Tab from the first row reaches Close and Tab
 //   comes back; Escape, Close, a tap outside and the same card again all shut it, and the first three hand focus back to the card;
@@ -24,7 +24,7 @@ const sizes = [
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { width: 1280, height: 720, insets: null },
   // #2136: Duo, iPhone 16/17, and SE/small-phone sizes with safe-area insets from hud-safe-area-prove.mjs
-  // (874x402 uses 956x440's 62 px island). 667x375 and 568x320 are left out: the sheet's w === 320 and r <= vw / 2 checks cannot both hold there.
+  // (874x402 uses 956x440's 62 px island).
   { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
@@ -33,6 +33,9 @@ const sizes = [
   { width: 874, height: 402, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
   { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
   { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  // #2195: short sideways phones, where 320 px would pass the screen's middle; the sheet narrows to the left half.
+  { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -162,7 +165,9 @@ try {
           assert.ok(m.box.l === 0 && m.box.r === m.vw, `${tag} ${label}: the sheet spans the screen ${JSON.stringify(m.box)}`);
           assert.ok(m.box.t >= m.vh / 2, `${tag} ${label}: the sheet's top edge ${m.box.t} is in the bottom half of ${m.vh}`);
         } else {
-          assert.ok(m.box.l >= insets.left && m.box.w === 320, `${tag} ${label}: 320 px at the left safe edge ${JSON.stringify(m.box)}`);
+          // #2195: 320 px, or the room left of the screen's middle when that is less (667x375, 568x320).
+          const edge = Math.max(12, insets.left);
+          assert.ok(m.box.l >= insets.left && Math.abs(m.box.l - edge) <= 0.5 && Math.abs(m.box.w - Math.min(320, m.vw / 2 - edge)) <= 0.5, `${tag} ${label}: 320 px (or the left half's room) at the left safe edge ${JSON.stringify(m.box)}`);
           assert.ok(m.box.t >= m.stripBottom && m.box.r <= m.vw / 2, `${tag} ${label}: below the strip, in the left half ${JSON.stringify(m.box)}`);
           assert.ok(m.box.r <= m.vw - insets.right + 0.5, `${tag} ${label}: sheet right ${m.box.r} clears right inset ${insets.right}`);
           assert.ok(m.box.h <= m.vh * 0.7 + 0.5, `${tag} ${label}: at most 70 dvh tall`);

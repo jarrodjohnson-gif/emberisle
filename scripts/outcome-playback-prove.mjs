@@ -256,12 +256,13 @@ const checks = {
   async chosen(page, clean, outcome) {
     await clean();
     const got = await page.evaluate(async (outcome) => {
-      const { store, game } = window.__t;
+      const { store, game, playing } = window.__t;
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const g = game(["Ana", "Ben"]);
       const over = { ...g, phase: "over", winner: "p1" };
       const out = {};
       store.hear({ ...g, phase: "main" }, over, "p0", "online", false, outcome);
+      await playing("isaac_win.mp3");
       await wait(1800);
       out.waiting = [...window.__plays];
       window.__end("isaac_win.mp3");
@@ -271,6 +272,7 @@ const checks = {
       await wait(300);
       window.__plays = [];
       store.hear({ ...g, phase: "main" }, over, "", "online", false, outcome);
+      await playing("isaac_win.mp3");
       await wait(300);
       window.__end("isaac_win.mp3");
       await wait(1800);
@@ -286,11 +288,12 @@ const checks = {
   async fallback(page, clean, outcome) {
     await clean();
     const got = await page.evaluate(async (outcome) => {
-      const { store, game } = window.__t;
+      const { store, game, playing } = window.__t;
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const out = {};
       const g = game(["Ana", "Isaac"]);
       store.hear({ ...g, phase: "main" }, { ...g, phase: "over", winner: "p1" }, "p0", "online", false, outcome);
+      await playing("isaac_win.mp3");
       await wait(300);
       window.__end("isaac_win.mp3");
       await wait(1800);
@@ -300,6 +303,7 @@ const checks = {
       window.__plays = [];
       const h = game(["Ana", "Ben"]);
       store.hear({ ...h, phase: "main" }, { ...h, phase: "over", winner: "p1" }, "p0", "online", false, { gameId: outcome.gameId, song: "catalogue-entry-removed" });
+      await playing("game_lose.mp3");
       await wait(300);
       window.__end("game_lose.mp3");
       await wait(1800);
@@ -322,7 +326,7 @@ const checks = {
   async failed(page, clean, outcome) {
     await clean();
     const got = await page.evaluate(async (outcome) => {
-      const { store, game, S } = window.__t;
+      const { store, game, S, playing } = window.__t;
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const g = game(["Ana", "Ben"]);
       const over = { ...g, phase: "over", winner: "p1" };
@@ -335,6 +339,7 @@ const checks = {
       const out = {};
       window.__fail = { "isaac_win.mp3": 100 };
       hear();
+      await playing("game_lose.mp3");
       await wait(600);
       out.rejected = [...window.__plays];
       window.__end("game_lose.mp3");
@@ -410,9 +415,14 @@ async function run(names, mutant) {
     await page.waitForFunction(() => window.__emberisle);
     await page.keyboard.press("Shift"); // the gesture that unlocks sound
     await page.evaluate(async () => {
-      const [S, store, board] = await Promise.all(["/src/lib/sound.ts", "/src/lib/game/store.ts", "/src/lib/game/board.ts"].map((m) => import(m)));
+      // The store loads trade-sound lazily; load it now so no check's fixed wait races a cold transform (#2213).
+      const [S, store, board] = await Promise.all(["/src/lib/sound.ts", "/src/lib/game/store.ts", "/src/lib/game/board.ts", "/src/lib/trade-sound.ts"].map((m) => import(m)));
       const game = (names) => ({ ...board.createGame({ humans: names.map((name) => ({ name })), bots: 0 }), winner: null });
-      window.__t = { S, store, game };
+      // Wait, up to 4 s, for `file` to be playing, so an `__end` never lands before the clip starts.
+      const playing = async (file) => {
+        for (const t = Date.now(); Date.now() - t < 4000 && !window.__audios.some((a) => a.src === file && !a.paused); ) await new Promise((r) => setTimeout(r, 20));
+      };
+      window.__t = { S, store, game, playing };
     });
     const clean = () => page.evaluate(async () => {
       window.__t.S.cancelForeground();
