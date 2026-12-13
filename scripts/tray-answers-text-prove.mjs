@@ -16,7 +16,7 @@ import { applyAction } from "../src/lib/game/rules.ts";
 
 const SHOTS = process.argv[2] || null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-const VIEWPORTS = [[375, 667], [320, 568], [667, 375], [568, 320]];
+const VIEWPORTS = [[375, 667], [320, 568], [667, 375], [568, 320], [440, 956], [956, 440]];
 const SCALES = [1, 1.5, 2];
 const STEP = 120_000;
 
@@ -35,7 +35,7 @@ game.players[0].resources = { timber: 8, grain: 0, ore: 0, clay: 0, wool: 0 };
 game.players[1].resources = { timber: 0, grain: 2, ore: 0, clay: 0, wool: 3 };
 game.players[2].resources = { timber: 0, grain: 2, ore: 0, clay: 0, wool: 3 };
 const seats = game.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `ta-${p.id}` }));
-const codes = VIEWPORTS.map((_, i) => `XTA${"BCDE"[i]}`);
+const codes = VIEWPORTS.map((_, i) => `XTA${"BCDEFG"[i]}`);
 for (const code of codes) writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now() }));
 
 let host, vite, browser;
@@ -105,6 +105,23 @@ try {
     });
   };
 
+  // The "more below" shade: on the pinned row's top edge only while the row is held at the tray's foot (its bottom on the foot
+  // and rows below it), and at the foot otherwise, as on main. Held is measured here, not read from the page's flag.
+  const shade = () => {
+    const round = (n) => Math.round(n * 10) / 10;
+    const stack = document.querySelector("[data-hud-stack]");
+    const cue = document.querySelector('[data-testid="hud-more-below"]');
+    const row = stack.querySelector('.trade-answers, :scope > div:has(> [data-testid^="turn-extension-"])');
+    const sr = stack.getBoundingClientRect();
+    const more = stack.scrollHeight - stack.scrollTop - stack.clientHeight > 1;
+    const rr = row?.getBoundingClientRect();
+    const held = !!row && more && rr.bottom + parseFloat(getComputedStyle(row).bottom) + parseFloat(getComputedStyle(stack).paddingBottom) > sr.bottom - 1;
+    if (!cue) return { cue: null, held, ok: true };
+    const cr = cue.getBoundingClientRect();
+    const want = held ? rr.top : cue.offsetParent.getBoundingClientRect().bottom;
+    return { cue: [round(cr.top), round(cr.bottom)], row: rr ? [round(rr.top), round(rr.bottom)] : null, held, want: round(want), ok: Math.abs(cr.bottom - want) <= 1 };
+  };
+
   const sweep = async (page, screen, vp, sel, expect) => {
     for (const s of SCALES) {
       await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * s);
@@ -116,6 +133,9 @@ try {
       const tag = `${vp[0]}x${vp[1]}`;
       console.log(`${screen} ${tag} ${s * 100}%: ${JSON.stringify(rows)}`);
       assert.equal(rows.length, expect, `${screen} ${tag} ${s * 100}%: ${expect} buttons`);
+      const sh = await page.evaluate(shade);
+      console.log(`${screen} ${tag} ${s * 100}% shade: ${JSON.stringify(sh)}`);
+      if (!sh.ok) fails.push(`${screen} ${tag} ${s * 100}%: shade ends at ${sh.cue[1]}, wants ${sh.want} (${sh.held ? "on the held row's top edge" : "at the tray's foot"})`);
       for (const r of rows) if (r.share < 99.5 || !r.top) fails.push(`${screen} ${tag} ${s * 100}%: ${r.name} ${r.share}% of its height in view${r.top ? "" : `, covered by ${r.hit}`}`);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${screen}-${tag}-${s * 100}.png`) });
     }
@@ -147,7 +167,7 @@ try {
   }
   assert.deepEqual(errors, [], "no page errors");
   assert.deepEqual(fails, [], "every answer button is whole in the tray's visible box, on top, with no scrolling");
-  console.log("ok   tray-answers-text-prove: offer, More time and vote buttons stay in the tray at 100%, 150% and 200% on 4 phone views");
+  console.log("ok   tray-answers-text-prove: offer, More time and vote buttons stay in the tray at 100%, 150% and 200%, and the shade below them, on 6 phone views");
 } finally {
   await browser?.close();
   await vite?.close();

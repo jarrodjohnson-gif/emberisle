@@ -381,16 +381,20 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col .trade-dock:has(.trade-answers) { grid-row: 1 / span 4; }
 .hud-col .trade-dock:has(.trade-answers) > .trade-summary { min-height: 62px; align-items: flex-start; align-content: flex-start; }
 .hud-col .trade-answers { grid-row: 4; }
-/* #2257: at large text the tray scrolls, so an offer's answers pin to its foot on the tray's ground, as End turn does in the
-   column (#491). Without an offer the More time row pins there instead; in the column it sits over End turn (48 px, 8 px gap).
-   While rows scroll under it (the "more below" shade is up), the row takes the tray's ground, and its shadow fills the tray's
-   bottom padding under it; the shade moves up to the row's top edge. A tray that does not scroll shows no second surface. */
+/* #2257: at large text the tray scrolls, so an offer's answers pin to its foot, as End turn does in the column (#491). Without
+   an offer the More time row pins there instead; in the column it sits over End turn (48 px, 8 px gap). While the row is held
+   at the foot (data-pin-held, scroll-fade.ts) it takes the tray's ground, its shadow fills the padding under it, and a lower
+   shade sits on its top edge. A row in its own place shows no second surface and leaves the shade at the foot. */
 .hud-tray .trade-answers, .hud-stack:not(:has(.trade-answers)) > div:has(> [data-testid^="turn-extension-"]) { position: sticky; bottom: 0; z-index: 2; }
-.hud-stack:has(~ [data-testid="hud-more-below"]) .trade-answers, .hud-stack:not(:has(.trade-answers)):has(~ [data-testid="hud-more-below"]) > div:has(> [data-testid^="turn-extension-"]) { background: #fbfdfc; box-shadow: 0 14px #fbfdfc; }
+.hud-stack[data-pin-held] .trade-answers, .hud-stack[data-pin-held]:not(:has(.trade-answers)) > div:has(> [data-testid^="turn-extension-"]) { background: #fbfdfc; box-shadow: 0 14px #fbfdfc; }
 .hud-col:has(> .end-footer) > div:has(> [data-testid^="turn-extension-"]) { bottom: 56px; }
-.hud-stack:has(.trade-answers) ~ [data-testid="hud-more-below"] { bottom: 62px; }
-.hud-stack:not(:has(.trade-answers)):has(> div > [data-testid^="turn-extension-"]) ~ [data-testid="hud-more-below"] { bottom: calc(2.75rem + 14px); }
-.hud-col:not(:has(.trade-answers)):has(> .end-footer):has(> div > [data-testid^="turn-extension-"]) ~ [data-testid="hud-more-below"] { bottom: calc(2.75rem + 66px); }
+.hud-stack[data-pin-held] ~ [data-testid="hud-more-below"] { height: 1rem; }
+.hud-stack[data-pin-held]:has(.trade-answers) ~ [data-testid="hud-more-below"] { bottom: 62px; }
+.hud-stack[data-pin-held]:not(:has(.trade-answers)) ~ [data-testid="hud-more-below"] { bottom: calc(2.75rem + 14px); }
+/* the column's padding is 10 px, not 14 */
+.hud-col[data-pin-held]:has(.trade-answers) ~ [data-testid="hud-more-below"] { bottom: 58px; }
+.hud-col[data-pin-held]:not(:has(.trade-answers)) ~ [data-testid="hud-more-below"] { bottom: calc(2.75rem + 10px); }
+.hud-col[data-pin-held]:not(:has(.trade-answers)):has(> .end-footer) ~ [data-testid="hud-more-below"] { bottom: calc(2.75rem + 66px); }
 /* Upright on a short phone the tray's cap (100dvh - 16rem) is 56 px at 200%, less than one answer row, so a tray with one keeps
    room for a 48 px row (or the More time row's 2.75rem) and the tray's 26 px of padding. The column keeps its own floor (#1962). */
 .hud-stack:not(.hud-col):has(.trade-answers, > div > [data-testid^="turn-extension-"]) { min-height: calc(3rem + 26px); }
