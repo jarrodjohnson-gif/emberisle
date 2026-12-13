@@ -317,6 +317,20 @@ async function safeArea(page, label, expected, insets) {
     await cdp.detach();
   }
 }
+// #2194: with side safe-area insets on a sideways phone the card itself does not scroll; only the seat list may.
+async function cardFits(page, label, insets) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const over = await page.locator(".lobby-cover").evaluate(el => el.scrollHeight - el.clientHeight);
+    assert.equal(over, 0, `${label}: card scrolls ${over} px with insets ${JSON.stringify(insets)}`);
+    console.log(`${label}: card does not scroll with insets ${JSON.stringify(insets)}`);
+  } finally {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+    await cdp.detach();
+  }
+}
 const fitResults = [];
 async function codeFits(page, label) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -530,10 +544,12 @@ try {
     }
     if (width === 844) {
       await wayfarerLineFits(page, `${width}x${height}`);
+      await cardFits(page, `${width}x${height}`, { top: 0, right: 47, bottom: 21, left: 47 });
       await page.setViewportSize({ width: 667, height: 375 });
       try {
         await safeArea(page, "667x375", { top: 47, right: 21, bottom: 34, left: 59 });
         await howToPlayFits(page, "667x375");
+        await cardFits(page, "667x375", { top: 0, right: 44, bottom: 21, left: 44 });
         await page.screenshot({ path: `${out}/667x375.png` });
         const cdp = await page.context().newCDPSession(page);
         try {

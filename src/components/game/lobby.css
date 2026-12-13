@@ -469,3 +469,24 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
     html .lobby-layout .lm button:last-child span { line-height: normal; }
   }
 }
+/* #2194: side safe-area insets narrow the card on a sideways phone (667x375 and 844x390 with 44-47 px sides). At 100% text the
+   tab row stays one row: where it is narrower than three one-line tabs need with the CI font (DejaVu), "How to play" and then
+   "Play games" take the two-line 76 px box they have on narrower screens. On the Table tab the seat list keeps two seat rows and
+   scrolls past them, so the card itself does not scroll wherever two rows fit (360 px tall and up; 568x320 scrolls the card). */
+@media (max-height: 600px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    @container lobby-rules (max-width: 19rem) {
+      html .lobby-layout .lobby-rules > button:not([role="tab"]) { width: max(76px, 4.75rem); height: auto; white-space: normal; }
+    }
+    @container lobby-rules (max-width: 16.25rem) {
+      html .lobby-layout .lm button:last-child { width: max(76px, 4.75rem); white-space: normal; }
+      html .lobby-layout .lm button:last-child span { max-width: 3.75rem; }
+    }
+  }
+}
+@media (min-height: 360px) and (max-height: 600px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { grid-template-rows: max-content max-content minmax(96px, 1fr) max-content; }
+    html .lobby-layout-cover:not(:has(> .ly)) > .lobby-players { overflow-y: auto; overscroll-behavior: contain; }
+  }
+}
