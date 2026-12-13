@@ -35,7 +35,8 @@ const inspectWorkflow = (workflow) => {
   }
   assert.match(jobs.build, /cd "\$RUNNER_TEMP\/base"\n          npm ci\n          npm run build/, "size baseline retains its own lockfile install");
   assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a, browser-b\]/, "required gate retains every suite");
-  assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3, a4, a5\]/);
+  assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]/);
+  assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]\n\s+include:\n\s+- suite: a4\n\s+- suite: a5\n/, "#2267: browser-a adds legs a4 and a5");
   assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water\]/);
 
   return { installs, jobs };

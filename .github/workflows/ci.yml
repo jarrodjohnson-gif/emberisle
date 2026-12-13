@@ -572,7 +572,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [a1, a2, a3, a4, a5]
+        # #2267: a4 and a5 join through include. ci-install-prove and ci-changes-prove check both lists.
+        suite: [a1, a2, a3]
+        include:
+          - suite: a4
+          - suite: a5
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
