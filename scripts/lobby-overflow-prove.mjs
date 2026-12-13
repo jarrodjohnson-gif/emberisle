@@ -153,7 +153,7 @@ try {
       }
     }
 
-    if (!vp.insets && vp.width === 667 && vp.height === 375) {
+    if (vp.width === 667 && vp.height === 375) {
       assert.equal(data.cover.vOverflow, 0, `667x375 landscape baseline: vertical overflow must be 0 px`);
     }
 
