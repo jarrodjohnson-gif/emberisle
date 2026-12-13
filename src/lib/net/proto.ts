@@ -13,5 +13,6 @@ export const JOIN_CODE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/;
 // Every hello says this page can show the expanded island; a host refuses a page without it at an expanded table (#1611).
 // `counter` says this page can show counter-offers, so the host marks this seat's offers `counter: true` (#1760).
 // `fog` says this page can take veiled hexes; a host refuses a page without it at a fog table (#2120).
-export const TABLE_CAPS = ["expanded", "counter", "fog"];
+// `feed` asks for the host's bot event feed on each state, so online bot lines play in host order (#725).
+export const TABLE_CAPS = ["expanded", "counter", "fog", "feed"];
 export const TABLE_EVENTS = ["seats", "rolled", "chat", "react", "tradeOffer", "tradeCounter", "tradeCounterClosed", "tradeDeclined", "tradeClosed", "ttt", "profileError", "tableProfileCard"];

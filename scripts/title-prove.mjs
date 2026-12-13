@@ -8,6 +8,7 @@
 // - Watch shows only once the field holds four characters, and a polite live region says "Watch available" then (#454).
 // #2089: a view with `insets` (Emulation.setSafeAreaInsetsOverride) keeps the Play page's title card, and every visible
 // button, link and field on it, inside that safe rect.
+// #2109: at 640x360, 568x320 and 667x375 with side insets, Code under Host a table keeps an 8 px row gap.
 // Zero console errors. Run: npm run title-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -19,6 +20,8 @@ const VIEWS = [
   { width: 1280, height: 720 },
   { width: 1280, height: 500 },
   { width: 640, height: 360 },
+  // #2109: short landscape. Code wraps under Host a table.
+  { width: 568, height: 320, touch: true },
   { width: 390, height: 844, touch: true },
   { width: 844, height: 390, touch: true },
   { width: 667, height: 375, touch: true },
@@ -136,6 +139,42 @@ try {
       assert.match(loaded.background, /rgba\(0, 0, 0, 0\)|transparent/, `${tag}: Open table remains a transparent ghost`);
       assert.ok(loaded.width >= 44 && loaded.height >= 44, `${tag}: loaded Open table target is 44px`);
       assert.ok(loaded.inside, `${tag}: loaded Open table is inside the card and viewport`);
+
+      // #2109: a wrapped Code row keeps gap-2, while #code-help stays 0 px under the row above and unwrapped card heights stay unchanged.
+      const row = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="title-card"]');
+        const host = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Host a table");
+        const code = document.querySelector('input[aria-label="Join code"]');
+        const help = document.getElementById("code-help");
+        const button = host.getBoundingClientRect();
+        const hostBox = host.parentElement.getBoundingClientRect();
+        const formBox = code.parentElement.getBoundingClientRect();
+        const field = code.getBoundingClientRect();
+        const helpBox = help.getBoundingClientRect();
+        const wrap = host.parentElement.parentElement;
+        return {
+          rowGap: getComputedStyle(wrap).rowGap,
+          buttonGap: field.top - button.bottom,
+          helpGap: helpBox.top - Math.max(hostBox.bottom, formBox.bottom),
+          cardHeight: card.getBoundingClientRect().height,
+        };
+      });
+      const below = row.buttonGap > 0.5;
+      const shown = Math.abs(row.buttonGap - Math.round(row.buttonGap)) < 0.05 ? String(Math.round(row.buttonGap)) : row.buttonGap.toFixed(1);
+      const wrapView = (v.width === 640 && v.height === 360) || (v.width === 568 && v.height === 320) || (v.width === 667 && v.height === 375 && v.insets);
+      const besideView = !v.insets && ((v.width === 390 && v.height === 844) || (v.width === 844 && v.height === 390) || (v.width === 667 && v.height === 375) || (v.width === 1280 && v.height === 720));
+      assert.ok(Math.abs(row.helpGap) <= 0.5, `${tag}: code-help is ${row.helpGap.toFixed(1)} px under row above, want 0`);
+      if (wrapView || (besideView && below)) {
+        assert.ok(below, `${tag}: Code sits beside Host a table`);
+        assert.equal(row.rowGap, "8px", `${tag}: row gap is ${row.rowGap}, want 8px`);
+        assert.ok(Math.abs(row.buttonGap - 8) <= 0.5 || Math.abs(row.buttonGap - 9) <= 0.5, `${tag}: Code is ${shown} px under Host a table`);
+        console.log(`ok   ${tag}: Code is ${shown} px under Host a table`);
+      } else if (besideView) {
+        assert.ok(!below, `${tag}: Code is ${shown} px under Host a table`);
+        const wantHeight = (v.width === 667 || v.width === 844) ? 206 : 360;
+        assert.ok(Math.abs(row.cardHeight - wantHeight) <= 0.5, `${tag}: card height is ${row.cardHeight}, want ${wantHeight}`);
+        console.log(`ok   ${tag}: Code sits beside Host a table (card ${Math.round(row.cardHeight)} px)`);
+      }
 
       const watch = page.getByRole("button", { name: "Watch", exact: true });
       assert.equal(await watch.count(), 0, `${tag}: Watch before a code`);

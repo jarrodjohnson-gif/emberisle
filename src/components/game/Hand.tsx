@@ -96,8 +96,10 @@ function useResourceFlashes(me: PlayerState) {
 
 // While an offer is open for this seat, the goods it would move: negative for what the seat gives, positive for what it
 // gets (#820). The asker gives `give`; everyone else gives `want`. Answering it, or its closing, clears the lot.
+// #1762: the marks follow the tray's top line, so a counter there (the asker's oldest, or this seat's own) shows its goods.
 function useOfferDeltas(me: PlayerState) {
   const offer = useGame((s) => s.offer);
+  const counter = useGame((s) => s.offer?.from === me.id ? s.counters[0] : s.counters.find((c) => c.by === me.id));
   const answered = useGame((s) => s.declined.includes(me.id));
   const mode = useGame((s) => s.buildMode);
   const turn = useGame((s) => s.state?.current === me.id);
@@ -107,7 +109,8 @@ function useOfferDeltas(me: PlayerState) {
     for (const r of RESOURCES) if (COST[mode][r]) deltas[r] = -COST[mode][r]!;
   }
   if (!offer || answered) return deltas;
-  const [gives, gets] = offer.from === me.id ? [offer.give, offer.want] : [offer.want, offer.give];
+  const deal = counter ?? offer;
+  const [gives, gets] = offer.from === me.id ? [deal.give, deal.want] : [deal.want, deal.give];
   for (const r of RESOURCES) {
     if (gives[r]) deltas[r] = -gives[r]!;
     else if (gets[r]) deltas[r] = gets[r];

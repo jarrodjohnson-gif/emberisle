@@ -31,10 +31,19 @@ try {
     { name: "phone portrait 390x844", opts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } },
     { name: "phone landscape 844x390", opts: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } },
     { name: "desktop 1280x720", opts: { viewport: { width: 1280, height: 720 } } },
+    { name: "phone landscape 667x375", opts: { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, insets: { top: 0, right: 44, bottom: 21, left: 44 }, checkSafe: true },
+    { name: "phone landscape 852x393", opts: { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, insets: { top: 0, right: 59, bottom: 21, left: 59 }, checkSafe: true },
+    { name: "phone landscape 874x402", opts: { viewport: { width: 874, height: 402 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, checkSafe: true },
+    { name: "duo inner 890x626", opts: { viewport: { width: 890, height: 626 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, insets: { top: 0, right: 0, bottom: 20, left: 0 }, checkSafe: true },
+    { name: "duo outer 678x466", opts: { viewport: { width: 678, height: 466 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, insets: { top: 44, right: 0, bottom: 20, left: 0 }, checkSafe: true },
+    { name: "small phone landscape 568x320", opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, insets: { top: 0, right: 0, bottom: 0, left: 0 }, checkSafe: true },
+    { name: "small phone portrait 320x568", opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, checkSafe: true },
+    { name: "phone portrait 430x932", opts: { viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, checkSafe: true },
   ];
   for (const c of cases) {
     const ctx = await browser.newContext(c.opts);
     const page = await ctx.newPage();
+    if (c.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: c.insets });
     page.on("console", (m) => m.type() === "error" && errors.push(`${c.name}: ${m.text()}`));
     page.on("pageerror", (e) => errors.push(`${c.name}: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -60,10 +69,12 @@ try {
       const dialog = document.querySelector('[role="dialog"][aria-labelledby="howto-title"]');
       const close = dialog.querySelector('button[aria-label="Close"]');
       const d = dialog.getBoundingClientRect();
+      const p = dialog.firstElementChild.getBoundingClientRect();
       const r = close.getBoundingClientRect();
       const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       return {
         backdrop: { x: Math.round(d.x), y: Math.round(d.y), w: Math.round(d.width), h: Math.round(d.height) },
+        panel: { left: p.left, top: p.top, right: p.right, bottom: p.bottom },
         close: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) },
         closeTakesTheTap: close === hit || close.contains(hit),
         vw: innerWidth,
@@ -73,6 +84,10 @@ try {
     assert.deepEqual(got.backdrop, { x: 0, y: 0, w: got.vw, h: got.vh }, `${c.name}: the backdrop covers the viewport`);
     assert.ok(got.close.top >= 0 && got.close.bottom <= got.vh && got.close.left >= 0 && got.close.right <= got.vw, `${c.name}: Close is on screen ${JSON.stringify(got.close)}`);
     assert.ok(got.closeTakesTheTap, `${c.name}: Close takes the tap at its centre`);
+    if (c.checkSafe) {
+      const ins = c.insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+      assert.ok(got.panel.left >= ins.left - 0.5 && got.panel.top >= ins.top - 0.5 && got.panel.right <= got.vw - ins.right + 0.5 && got.panel.bottom <= got.vh - ins.bottom + 0.5, `${c.name}: dialog lies inside the safe rect ${JSON.stringify(got.panel)}`);
+    }
     await dialog.getByRole("button", { name: "Close" }).click();
     await page.waitForFunction(() => !window.__emberisle.getState().howTo);
     assert.equal(await dialog.count(), 0, `${c.name}: Close closes the dialog`);

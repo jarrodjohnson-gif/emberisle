@@ -361,47 +361,49 @@ function Title({ arrive }: { arrive: boolean }) {
               <Button size="lg" variant="secondary" className="w-full" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
                 Pass and play
               </Button>
-              {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
-              <div className="flex flex-wrap gap-x-2" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
-                <div className="relative flex min-w-max flex-1 overflow-hidden rounded-control border border-control-line">
-                  <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-2"
-                    onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
-                    Host a table
-                  </Button>
-                  <LazyBoundary failed={null}>
-                    {discoveryReady ? <OpenModeToggle openMode={openMode} setOpenMode={setOpenMode} /> : null}
-                  </LazyBoundary>
-                </div>
-                <form
-                  aria-label="Join code"
-                  className="flex flex-1 gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (join.length !== 4) return setShortCode(true);
-                    // Enter does what the primary button does.
-                    if (watchLink) watchTable(join);
-                    else useGame.getState().joinTable(join);
-                  }}
-                >
-                  <input
-                    value={join}
-                    onChange={(e) => {
-                      setJoin(e.target.value.toUpperCase());
-                      setShortCode(false);
-                    }}
-                    placeholder="Code"
+              <div>
+                {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
+                <div className="flex flex-wrap gap-2" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
+                  <div className="relative flex min-w-max flex-1 overflow-hidden rounded-control border border-control-line">
+                    <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-2"
+                      onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
+                      Host a table
+                    </Button>
+                    <LazyBoundary failed={null}>
+                      {discoveryReady ? <OpenModeToggle openMode={openMode} setOpenMode={setOpenMode} /> : null}
+                    </LazyBoundary>
+                  </div>
+                  <form
                     aria-label="Join code"
-                    aria-describedby="code-help"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    maxLength={4}
-                    className="h-12 w-0 min-w-[4.5rem] flex-1 rounded-[12px] border border-border bg-surface px-3 tracking-[0.3em]"
-                  />
-                  <Button size="lg" variant="secondary" type="submit" className="px-2">
-                    Join
-                  </Button>
-                </form>
-                <p id="code-help" className="w-full text-xs text-muted">Code for private tables</p>
+                    className="flex flex-1 gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (join.length !== 4) return setShortCode(true);
+                      // Enter does what the primary button does.
+                      if (watchLink) watchTable(join);
+                      else useGame.getState().joinTable(join);
+                    }}
+                  >
+                    <input
+                      value={join}
+                      onChange={(e) => {
+                        setJoin(e.target.value.toUpperCase());
+                        setShortCode(false);
+                      }}
+                      placeholder="Code"
+                      aria-label="Join code"
+                      aria-describedby="code-help"
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      maxLength={4}
+                      className="h-12 w-0 min-w-[4.5rem] flex-1 rounded-[12px] border border-border bg-surface px-3 tracking-[0.3em]"
+                    />
+                    <Button size="lg" variant="secondary" type="submit" className="px-2">
+                      Join
+                    </Button>
+                  </form>
+                </div>
+                <p id="code-help" className="text-xs text-muted">Code for private tables</p>
               </div>
               {showWatch ? (
                 <Button

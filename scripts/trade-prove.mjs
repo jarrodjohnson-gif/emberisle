@@ -400,7 +400,7 @@ try {
   await spyAnswers(B);
   // #1449 item 8: the confirming answer is last, as in the more-time vote.
   const order = await B.page.getByTestId("trade-toast").locator(".trade-answers button").allTextContents();
-  if (!same(order, ["No", "Yes"])) throw new Error(`${B.name}'s answers read ${JSON.stringify(order)}, not No then Yes`);
+  if (!same(order, ["No", "Counter", "Yes"])) throw new Error(`${B.name}'s answers read ${JSON.stringify(order)}, not No, Counter, Yes`);
   await B.page.getByTestId("trade-toast").getByRole("button", { name: "Yes", exact: true }).focus();
   await B.page.keyboard.press("Enter");
   const yesSent = await B.page.evaluate(() => window.__answers);
@@ -423,6 +423,56 @@ try {
   if (!vs[i].toast?.includes(`${B.name} takes it.`)) throw new Error(`asker outcome: "${vs[i].toast}"`);
   await until(async () => (await views(tabs)).every((v) => v.toast === null) || null, "toasts gone after the yes");
   console.log(`${B.name} took it: 1 ${give} -> ${B.name}, 1 ${want} -> ${A.name}, hands and goods counts agree on all 3 tabs`);
+
+  // 3b. #1762: a counter through the real host. A asks 1 `g` for 1 `w`; B taps Counter, the sheet starts at A's terms from
+  // B's side, B gives 1 `h` in place of the `w` and sends it. A's tray reads "B counters: give 1 g, get 1 h" with No and
+  // Yes, B's reads "You counter: give 1 h, get 1 g" with Take back, and C's tray keeps the offer (one game log line). A's
+  // Yes moves exactly the counter's goods and closes the offer on every tab.
+  {
+    const now = await views(tabs);
+    const low = (r) => RESOURCE_LABEL[r].toLowerCase();
+    const g = RES.find((r) => r !== want && now[i].mine[r] > 0);
+    const h = RES.find((r) => r !== g && now[j].mine[r] > 0);
+    const w = RES.find((r) => r !== g && r !== h);
+    if (!g || !h || now[0].current !== now[i].you) throw new Error(`#1762: no counter to try (asker ${JSON.stringify(now[i].mine)}, ${B.name} ${JSON.stringify(now[j].mine)})`);
+    const offered = await ask(g, w);
+    const counterId = offered[0].offer.tradeId;
+    const row = (t) => t.page.getByTestId("trade-toast").locator(".trade-answers button").allTextContents();
+    await B.page.getByTestId("trade-counter").waitFor();
+    if (!same(await row(B), ["No", "Counter", "Yes"]) && !same(await row(B), ["Dismiss", "Counter"])) throw new Error(`#1762: ${B.name}'s row reads ${JSON.stringify(await row(B))}`);
+    await B.page.getByTestId("trade-counter").click();
+    const sheet = B.page.getByTestId("counter-panel");
+    await sheet.waitFor();
+    if ((await sheet.locator("h2").textContent()) !== "Counter") throw new Error("#1762: the sheet is not titled Counter");
+    const start = await sheet.getByTestId("counter-preview").textContent();
+    if (start.replace(/\s+/g, " ").trim() !== `To ${A.name}: Give 1 ${low(w)} · Get 1 ${low(g)}`) throw new Error(`#1762: the sheet starts at "${start}"`);
+    if (!(await sheet.getByRole("button", { name: "Send counter" }).isDisabled())) throw new Error("#1762: Send counter is on before anything changed");
+    await B.page.getByTestId(`trade-minus-give-${w}`).click();
+    await sheet.getByRole("button", { name: `More ${RESOURCE_LABEL[h]} to give` }).click();
+    await sheet.getByRole("button", { name: "Send counter" }).click();
+    await sheet.waitFor({ state: "detached" });
+    const askerLine = `${B.name} counters: give 1 ${low(g)}, get 1 ${low(h)}`;
+    await until(async () => (await A.page.getByTestId("trade-toast").locator(".trade-line").textContent())?.trim() === askerLine || null, `#1762: ${A.name} reads "${askerLine}"`);
+    if (!same(await row(A), ["No", "Yes"])) throw new Error(`#1762: the asker's row reads ${JSON.stringify(await row(A))}`);
+    const senderLine = (await B.page.getByTestId("trade-toast").locator(".trade-line").textContent()).trim();
+    if (senderLine !== `You counter: give 1 ${low(h)}, get 1 ${low(g)}`) throw new Error(`#1762: ${B.name} reads "${senderLine}"`);
+    if (!same(await row(B), ["Take back"])) throw new Error(`#1762: ${B.name}'s row reads ${JSON.stringify(await row(B))}`);
+    const cLine = (await C.page.getByTestId("trade-toast").locator(".trade-line").textContent()).trim();
+    if (/counter/i.test(cLine)) throw new Error(`#1762: ${C.name}'s tray shows the counter: "${cLine}"`);
+    const logged = await C.page.evaluate(() => window.__emberisle.getState().gameLog.map((l) => l.text).filter((t) => / counters /.test(t)));
+    console.log(`#1762: ${A.name} reads "${askerLine}" [No, Yes]; ${B.name} reads "${senderLine}" [Take back]; ${C.name} keeps "${cLine}", log ${JSON.stringify(logged.slice(-1))}`);
+    await A.page.getByTestId("trade-toast").getByRole("button", { name: "Yes", exact: true }).click();
+    const after = await synced(tabs, offered[0].seq, "#1762: the counter's deal lands");
+    await until(async () => (await views(tabs)).every((v) => !v.offer) || null, "#1762: the offer closes on every tab");
+    const moved = (n, r) => after[n].mine[r] - now[n].mine[r];
+    if (moved(i, g) !== -1 || moved(i, h) !== 1 || moved(j, g) !== 1 || moved(j, h) !== -1 || !same(after[k].mine, now[k].mine) || RES.some((r) => r !== g && r !== h && (moved(i, r) || moved(j, r)))) {
+      throw new Error(`#1762: the counter moved ${JSON.stringify({ before: [now[i].mine, now[j].mine, now[k].mine], after: [after[i].mine, after[j].mine, after[k].mine] })}`);
+    }
+    if (counterId !== offered[0].offer.tradeId) throw new Error("#1762: the offer changed under the counter");
+    await until(async () => (await views(tabs)).every((v) => v.toast === null) || null, "#1762: toasts gone after the counter's Yes");
+    console.log(`#1762: ${A.name}'s Yes moved 1 ${g} to ${B.name} and 1 ${h} to ${A.name}, once; ${C.name}'s hand unchanged`);
+    vs = after;
+  }
 
   // 4. #1245: the hold lifecycle, with #537's compact seats. Ask again, the other way round (the asker now holds the card
   // it got), for one more than either other tab holds, so both are short and see compact demand: Dismiss, no Yes. C

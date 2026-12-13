@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IsleRenderer } from "@/lib/scene/isle-renderer";
-import { useGame } from "@/lib/game/store";
+import { robberyTap, useGame } from "@/lib/game/store";
+import type { PublicRobbery } from "@/lib/game/robbery";
 import { useMomentUp } from "@/components/game/Dice";
 import { demoBoard } from "@/lib/game/board";
 import type { GameState } from "@/lib/game/types";
@@ -135,9 +136,13 @@ export default function IslandCanvas() {
     });
     renderer.setMomentUp(useMomentUp.getState().up);
     const unsubMoment = useMomentUp.subscribe((m) => renderer.setMomentUp(m.up));
+    // #1926: a committed local theft sends Bruno's rat (practice and hotseat only; the store sends none online).
+    const onRobbery = (r: PublicRobbery) => void renderer.robbery(r);
+    robberyTap.on = onRobbery;
     unsub = () => {
       unsubGame();
       unsubMoment();
+      if (robberyTap.on === onRobbery) robberyTap.on = undefined;
     };
     return () => {
       unsub();

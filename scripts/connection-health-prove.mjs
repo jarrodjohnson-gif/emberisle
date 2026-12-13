@@ -433,14 +433,16 @@ if (process.argv.includes("--host-fixture")) {
       await observeErrors(p, `production/${seed ? "seeded" : "fresh"}/${fail ? "failed-load" : "held-load"}`);
       p.on("console", message => { if (message.text().startsWith("COLD preload")) console.log(message.text()); });
       const intents = [], requests = [], held = [];
-      let open = false, failNext = fail;
+      let open = false;
       p.on("websocket", ws => ws.on("framesent", ({ payload }) => {
         const m = JSON.parse(String(payload));
         if (["hello", "peek"].includes(m.type)) intents.push({ type: m.type, watch: !!m.watch, secret: !!m.secret, code: m.code, url: ws.url(), ...(typeof m.name === "string" ? { name: m.name } : {}), ...(typeof m.color === "string" ? { color: m.color } : {}), ...(typeof m.wayfarerMode === "string" ? { wayfarerMode: m.wayfarerMode } : {}) });
       }));
       await context.route(/\/assets\/table-[^/]+\.js(?:\?.*)?$/, route => {
         requests.push(route.request().url());
-        if (failNext) { failNext = false; return route.abort("failed"); }
+        // #2190: a failed load fails every fetch of the client until release, as one dead network would. The title's optional
+        // discovery parent imports the client, and it asks again after the first failure whenever the title mounts late.
+        if (fail && !open) return route.abort("failed");
         if (open) return route.continue();
         return new Promise(resolve => held.push({ route, resolve }));
       });
@@ -535,6 +537,9 @@ if (process.argv.includes("--host-fixture")) {
       assert.equal(await failed.p.evaluate(() => localStorage.getItem("emberisle-seat")), savedSeatRecord, "failed fetch never erases the saved credential");
       assert.equal(await failed.p.evaluate(() => window.__emberisle.getState().restoring), false);
       assert.deepEqual(failed.intents, [], "failed fetch opens no seated connection");
+      // #2190: the parent's load starts as the title mounts; read the errors once the title has asked for it and it has settled.
+      await until(() => failed.p.evaluate(url => performance.getEntriesByName(url).length > 0, discoveryUrl), "title asks for the optional parent");
+      await failed.p.evaluate(url => import(url).catch(() => {}), discoveryUrl);
       const failedUrls = await failed.p.evaluate(() => window.__coldPreloads.map(error => error.slice(error.lastIndexOf("http"))).sort());
       assert.deepEqual(failedUrls, [moduleUrl, discoveryUrl].sort(), "only the failed client and optional parent use their spent reload budgets");
       await failed.release();
