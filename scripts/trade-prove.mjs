@@ -211,8 +211,13 @@ try {
     } else if (phase === "main") {
       for (const give of RES.filter((r) => vs[i].mine[r] >= 1)) {
         for (const j of [0, 1, 2].filter((j) => j !== i)) {
-          const want = RES.find((r) => r !== give && vs[j].mine[r] >= 1);
-          if (want) pair ??= { i, j, k: [0, 1, 2].find((k) => k !== i && k !== j), give, want };
+          for (const want of RES.filter((r) => r !== give && vs[j].mine[r] >= 1)) {
+            // #2228: 3b's counter needs, after this trade, a `g` the asker holds besides `want` and an `h` the taker holds besides `g`.
+            const a1 = { ...vs[i].mine, [give]: vs[i].mine[give] - 1, [want]: vs[i].mine[want] + 1 };
+            const b1 = { ...vs[j].mine, [give]: vs[j].mine[give] + 1, [want]: vs[j].mine[want] - 1 };
+            const g = RES.find((r) => r !== want && a1[r] > 0);
+            if (g && RES.some((r) => r !== g && b1[r] > 0)) pair ??= { i, j, k: [0, 1, 2].find((k) => k !== i && k !== j), give, want };
+          }
         }
       }
       if (!pair) await act(tabs[i], "dispatch", [{ type: "endTurn" }]);
