@@ -194,6 +194,7 @@
     "duo-layout-options-prove": "node scripts/duo-layout-options-prove.mjs",
     "title-prove": "node scripts/title-prove.mjs",
     "first-minute-prove": "node scripts/first-minute-prove.mjs",
+    "options-select-fit-prove": "node scripts/options-select-fit-prove.mjs",
     "join-link-prove": "node scripts/join-link-prove.mjs",
     "storage-blocked-prove": "node scripts/storage-blocked-prove.mjs",
     "howto-prove": "node scripts/howto-prove.mjs",
