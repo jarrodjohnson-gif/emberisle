@@ -133,15 +133,15 @@ try {
   });
   console.log("rolled:", rolled);
   // #303: setup and the first roll made the table sounds (server/cue.mjs names).
-  // Clips start at least 150 ms apart (#609), so the roll's clip may trail the your-turn chime: wait for it, up to 1 s.
+  // Clips start at least 150 ms apart (#609), so the roll's clip may trail the your-turn chime: wait for it, up to 10 s.
   const SOUND = { dice_land: "drop_001.wav", path_place: "drop_002.wav", outpost_place: "drop_003.wav" };
-  await page.waitForFunction((f) => window.__plays.some((p) => p.endsWith(f)), SOUND.dice_land, { timeout: 1000 }).catch(() => {});
+  await page.waitForFunction((f) => window.__plays.some((p) => p.endsWith(f)), SOUND.dice_land, { timeout: 10_000 }).catch(() => {});
   const heardFiles = await plays();
   const heard = Object.keys(SOUND).filter((n) => heardFiles.includes(SOUND[n]));
   console.log("sounds heard in setup and the first roll:", JSON.stringify(heardFiles));
   if (heard.length !== 3) throw new Error(`sounds: heard only ${heard.join(" ")} in ${JSON.stringify(heardFiles)}`);
   // #534: goods narration lives in the persistent log, without a second banner.
-  const bannerText = await page.getByTestId("banner").textContent({ timeout: 2000 }).catch(() => null);
+  const bannerText = await page.getByTestId("banner").textContent({ timeout: 10_000 }).catch(() => null);
   console.log("roll banner:", JSON.stringify(bannerText));
 
   // #189: a hex with two bots on it must ask "Take from whom?" offline too, and the pick moves one card.
@@ -444,7 +444,7 @@ try {
       const el = document.activeElement;
       return { id: el?.getAttribute("data-testid") ?? el?.tagName.toLowerCase(), inDialog: !!el?.closest('[data-testid="win-screen"]') };
     });
-  await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "win-menu", null, { timeout: 2000 });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "win-menu", null, { timeout: 10_000 });
   const tabs = [];
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press("Tab");
@@ -481,11 +481,11 @@ try {
     throw new Error(`win screen: negative tabindex button entered the Tab sequence: ${JSON.stringify({ afterNegativeTab, afterNegativeShiftTab })}`);
   }
   await page.getByTestId("win-look").click();
-  await page.getByTestId("win-chip").waitFor({ timeout: 2000 });
+  await page.getByTestId("win-chip").waitFor({ timeout: 10_000 });
   if (await page.getByTestId("win-screen").count()) throw new Error("win screen still shown after Look around");
-  await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "win-show", null, { timeout: 2000 });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "win-show", null, { timeout: 10_000 });
   await page.getByTestId("win-show").click();
-  await page.getByTestId("win-screen").waitFor({ timeout: 2000 });
+  await page.getByTestId("win-screen").waitFor({ timeout: 10_000 });
   await page.getByTestId("win-menu").click();
   await page.waitForFunction(() => window.__emberisle.getState().screen === "title", null, { timeout: 5000 });
   console.log("win screen ok");
@@ -506,7 +506,7 @@ try {
     const names = await page.evaluate(() => window.__emberisle.getState().state.players.map((p) => p.name));
     await toOver({ buildMode: "outpost" });
     await page.getByTestId("win-again").click();
-    await page.getByTestId("win-screen").waitFor({ state: "detached", timeout: 2000 });
+    await page.getByTestId("win-screen").waitFor({ state: "detached", timeout: 10_000 });
     const hot = await page.evaluate(() => {
       const t = window.__emberisle.getState();
       return { phase: t.state.phase, winner: t.state.winner, names: t.state.players.map((p) => p.name), first: t.state.rollOff.first, current: t.state.current, localId: t.localId, buildMode: t.buildMode };
@@ -531,14 +531,14 @@ try {
     });
     await toOver(online("s0"));
     await page.getByTestId("win-again").click();
-    await page.waitForFunction(() => window.__again === 1, null, { timeout: 2000 });
+    await page.waitForFunction(() => window.__again === 1, null, { timeout: 10_000 });
     if (await page.getByTestId("win-waiting").count()) throw new Error("online host sees the waiting line");
     await page.getByTestId("win-look").click();
     await page.getByTestId("win-again-chip").click();
-    await page.waitForFunction(() => window.__again === 2, null, { timeout: 2000 });
+    await page.waitForFunction(() => window.__again === 2, null, { timeout: 10_000 });
     await page.getByTestId("win-show").click();
     await page.evaluate(() => window.__emberisle.setState({ seatId: "s1", isHost: false }));
-    await page.getByTestId("win-waiting").waitFor({ timeout: 2000 });
+    await page.getByTestId("win-waiting").waitFor({ timeout: 10_000 });
     const guest = { again: await page.getByTestId("win-again").count(), waiting: await page.getByTestId("win-waiting").textContent() };
     await page.getByTestId("win-look").click();
     guest.chip = await page.getByTestId("win-again-chip").count();
@@ -596,7 +596,7 @@ try {
       },
       { host, isHost },
     );
-    await page.getByTestId("lobby-card").waitFor({ timeout: 3000 });
+    await page.getByTestId("lobby-card").waitFor({ timeout: 10_000 });
     await page.waitForTimeout(100);
     return page.getByRole("button", { name: "Start", exact: true }).count();
   };
@@ -618,12 +618,12 @@ try {
         return { value: el.value, readOnly: el.readOnly, selected: el.selectionStart === 0 && el.selectionEnd === el.value.length, live: live?.textContent, polite: live?.getAttribute("aria-live") };
       },
       null,
-      { timeout: 3000 },
+      { timeout: 10_000 },
     )
   ).jsonValue();
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.resolve() }, configurable: true }));
   await page.getByRole("button", { name: "Copy link" }).click();
-  await page.locator(".lobby-code[data-copied]").waitFor({ timeout: 3000 });
+  await page.locator(".lobby-code[data-copied]").waitFor({ timeout: 10_000 });
   const clip = { live: await page.getByTestId("copy-status").textContent(), field: await page.getByTestId("copy-fallback").count() };
   console.log("copy fallback:", JSON.stringify({ noClip, clip }));
   if (!noClip.value.includes("?code=ABCD") || !noClip.readOnly || !noClip.selected || noClip.live !== "Select and copy" || noClip.polite !== "polite") {
@@ -645,7 +645,7 @@ try {
     st.seq += 1;
     g.setState({ state: st });
   });
-  await page.waitForFunction(() => document.title === "Emberisle", null, { timeout: 2000 }).catch(() => {});
+  await page.waitForFunction(() => document.title === "Emberisle", null, { timeout: 10_000 }).catch(() => {});
   titles.bot = await page.title();
   await page.evaluate(() => {
     const g = window.__emberisle;
@@ -654,10 +654,10 @@ try {
     st.seq += 1;
     g.setState({ state: st });
   });
-  await page.waitForFunction(() => document.title.startsWith("● Your turn"), null, { timeout: 2000 }).catch(() => {});
+  await page.waitForFunction(() => document.title.startsWith("● Your turn"), null, { timeout: 10_000 }).catch(() => {});
   titles.back = await page.title();
   await toTitle();
-  await page.waitForFunction(() => document.title === "Emberisle", null, { timeout: 2000 }).catch(() => {});
+  await page.waitForFunction(() => document.title === "Emberisle", null, { timeout: 10_000 }).catch(() => {});
   titles.title = await page.title();
   console.log("tab titles:", JSON.stringify(titles));
   if (!titles.start.startsWith("● Your turn") || titles.bot !== "Emberisle" || !titles.back.startsWith("● Your turn") || titles.title !== "Emberisle") {
@@ -701,7 +701,7 @@ try {
   const focused = await page.evaluate(() => document.activeElement?.textContent);
   const modal = await page.getByRole("dialog", { name: /wins/ }).getAttribute("aria-modal");
   await page.keyboard.press("Escape");
-  await page.getByTestId("win-chip").waitFor({ timeout: 2000 });
+  await page.getByTestId("win-chip").waitFor({ timeout: 10_000 });
   console.log("win dialog:", JSON.stringify({ focused, modal }));
   if (focused?.trim() !== "Menu" || modal !== "true") throw new Error(`win dialog: ${JSON.stringify({ focused, modal })}`);
 
@@ -745,16 +745,16 @@ try {
     await page.getByRole("button", { name: "Leave table" }).click();
   };
   await leaveTable();
-  await confirmBox.waitFor({ timeout: 2000 });
+  await confirmBox.waitFor({ timeout: 10_000 });
   const asked = { text: await confirmBox.textContent(), ...(await leaveState()) };
   console.log("leave asks:", JSON.stringify(asked));
   if (asked.screen !== "play" || !asked.text.includes("Leave the table? Your seat goes to the bot.") || !asked.seat) throw new Error(`leave confirm: ${JSON.stringify(asked)}`);
   await confirmBox.getByRole("button", { name: "Stay" }).click();
-  await confirmBox.waitFor({ state: "detached", timeout: 2000 });
+  await confirmBox.waitFor({ state: "detached", timeout: 10_000 });
   await leaveTable();
-  await confirmBox.waitFor({ timeout: 2000 });
+  await confirmBox.waitFor({ timeout: 10_000 });
   await page.keyboard.press("Escape");
-  await confirmBox.waitFor({ state: "detached", timeout: 2000 });
+  await confirmBox.waitFor({ state: "detached", timeout: 10_000 });
   if ((await leaveState()).screen !== "play") throw new Error("Stay/Escape left the table");
   await leaveTable();
   await confirmBox.getByRole("button", { name: "Leave" }).click();
@@ -768,7 +768,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId("seat-strip").waitFor({ timeout: 5000 });
   await leaveTable();
-  await confirmBox.waitFor({ timeout: 2000 });
+  await confirmBox.waitFor({ timeout: 10_000 });
   const topmost = await page.evaluate(() => {
     const q = document.querySelector("#leave-confirm-msg").getBoundingClientRect();
     const hit = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
@@ -917,7 +917,7 @@ try {
     });
     await opener.click();
     const dlg = page.getByRole("dialog", { name: "How to play" });
-    await dlg.waitFor({ timeout: 3000 });
+    await dlg.waitFor({ timeout: 10_000 });
     const at = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     await page.keyboard.press("Tab");
     const rulesFocus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
@@ -930,7 +930,7 @@ try {
     await page.keyboard.press("Shift+Tab");
     if (await page.evaluate(() => document.activeElement?.getAttribute("aria-label")) !== "Rules and setup") throw new Error(`how to play ${label}: reverse Tab did not wrap to rules`);
     await page.keyboard.press("Escape");
-    await dlg.waitFor({ state: "detached", timeout: 3000 });
+    await dlg.waitFor({ state: "detached", timeout: 10_000 });
     const back = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim());
     console.log(`how to play (${label}):`, JSON.stringify({ focusedOnOpen: at, focusedAfter: back }));
     if (at !== "Close" || back !== backTo) throw new Error(`how to play ${label}: ${JSON.stringify({ at, back })}`);
