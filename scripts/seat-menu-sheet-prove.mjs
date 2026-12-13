@@ -8,6 +8,7 @@
 //   safe area even when the sheet scrolls, rows and Close are at least 44 px, and its bottom room clears the home bar;
 // - keyboard: focus lands on the first row (Close when there is none), Shift+Tab from the first row reaches Close and Tab
 //   comes back; Escape, Close, a tap outside and the same card again all shut it, and the first three hand focus back to the card;
+// - #2225: in "Your fortunes" a kind and its count stay together, so no line of the value starts with "×";
 // - a watcher's sheet holds only Close; online, every trade route is still there.
 // Run: npm run seat-menu-sheet-prove. Screenshots to test-results/seat-menu-sheet-*.png.
 import assert from "node:assert/strict";
@@ -93,7 +94,26 @@ const measure = (page, insets) =>
     const ledger = menu.querySelector('[data-testid="score-breakdown"]');
     const hint = menu.querySelector('[data-testid="hidden-point-hint"]');
     const strip = document.querySelector('[data-testid="seat-strip"]');
+    // The lines of "Your fortunes": each character's top, grouped, then the first character of every line.
+    const fortunes = [...menu.querySelectorAll('[data-testid="menu-facts"] dt')].find((dt) => dt.textContent === "Your fortunes")?.nextElementSibling;
+    let fortuneLines = null;
+    if (fortunes) {
+      const lines = [];
+      const walk = document.createTreeWalker(fortunes, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walk.nextNode()); ) {
+        for (let i = 0; i < node.length; i++) {
+          if (node.data[i] === " ") continue;
+          const r = document.createRange();
+          r.setStart(node, i);
+          r.setEnd(node, i + 1);
+          const top = Math.round(r.getBoundingClientRect().top);
+          if (!lines.some((l) => Math.abs(l.top - top) < 4)) lines.push({ top, first: node.data[i] });
+        }
+      }
+      fortuneLines = { text: fortunes.textContent, firsts: lines.map((l) => l.first) };
+    }
     return {
+      fortuneLines,
       vw: innerWidth,
       vh: innerHeight,
       box: box(menu),
@@ -175,6 +195,12 @@ try {
       } else {
         assert.equal(m.heading, null, `${tag} ${label}: the rail menu has no heading`);
         assert.equal(m.buttons.some((b) => b.name === "Close"), false, `${tag} ${label}: the rail menu has no Close`);
+      }
+      if (id === "p0") {
+        // The sheet only: the 190 px desktop rail menu has no room for a pair on one line.
+        assert.ok(m.fortuneLines, `${tag} ${label}: the own seat lists "Your fortunes"`);
+        assert.equal(m.fortuneLines.text, "wayfarer ×1 · points ×1", `${tag} ${label}: the fortunes read in full`);
+        if (phone) assert.deepEqual(m.fortuneLines.firsts.filter((c) => c === "×"), [], `${tag} ${label}: no line of "Your fortunes" starts with a count (${m.fortuneLines.firsts.join("")})`);
       }
       return m;
     };
