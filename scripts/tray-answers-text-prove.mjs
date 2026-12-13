@@ -1,0 +1,157 @@
+// #2257: at 150% and 200% text size the answer rows stay in the tray's visible box with no scrolling: a trade offer's No,
+// Counter and Yes, the More time link, and the More time vote's No and Yes. A real three-seat table on server/host.mjs (the
+// phone is Tide, p1; Ember, p0, plays; Pine, p2, is the third seat), the root size set as lobby-text-prove does (#2172 audit).
+// Prints each button's rect and the share of its height inside the tray's visible box (clipped by every ancestor that clips) at 100%, 150%
+// and 200%. Pass a folder to save screenshots: node --import ./server/register.mjs scripts/tray-answers-text-prove.mjs [dir]
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createServer } from "vite";
+import { chromium } from "./proof-browser.mjs";
+import { chooseBotAction } from "../src/lib/game/ai.ts";
+import { createGame } from "../src/lib/game/board.ts";
+import { applyAction } from "../src/lib/game/rules.ts";
+
+const SHOTS = process.argv[2] || null;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const VIEWPORTS = [[375, 667], [320, 568], [667, 375], [568, 320]];
+const SCALES = [1, 1.5, 2];
+const STEP = 120_000;
+
+const dir = mkdtempSync(path.join(tmpdir(), "emberisle-2257-"));
+let game = createGame({ humans: [{ name: "Ember" }, { name: "Tide" }, { name: "Pine" }], bots: 0, seed: 11 });
+while (game.phase !== "roll") {
+  const next = applyAction(game, game.current, chooseBotAction(game, game.current));
+  assert.ifError(next.error);
+  game = next.state;
+}
+game.current = "p0";
+game.phase = "main";
+game.turn = 7;
+game.players.sort((a, b) => a.id.localeCompare(b.id));
+game.players[0].resources = { timber: 8, grain: 0, ore: 0, clay: 0, wool: 0 };
+game.players[1].resources = { timber: 0, grain: 2, ore: 0, clay: 0, wool: 3 };
+game.players[2].resources = { timber: 0, grain: 2, ore: 0, clay: 0, wool: 3 };
+const seats = game.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `ta-${p.id}` }));
+const codes = VIEWPORTS.map((_, i) => `XTA${"BCDE"[i]}`);
+for (const code of codes) writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now() }));
+
+let host, vite, browser;
+const errors = [];
+const fails = [];
+try {
+  host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+    cwd: path.resolve("server"),
+    env: { ...process.env, PORT: "0", ROOMS_DIR: dir, RESULTS_DIR: `${dir}/results`, TURN_MS: "900000", TURN_VOTE_MS: "900000", GRACE_MS: "900000", HOLD_MS: "900000", ACT_CAP: "1000", ACT_RATE: "1000" },
+  });
+  const hostPort = await new Promise((resolve, reject) => {
+    host.stdout.on("data", (d) => { const m = String(d).match(/listening (\d+)/); if (m) resolve(Number(m[1])); });
+    host.on("exit", (c) => reject(new Error(`host exited ${c}`)));
+  });
+  vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+  await vite.listen();
+  const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
+  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+
+  const tab = async (code, pid, viewport, phone) => {
+    const ctx = await browser.newContext(phone
+      ? { viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" }
+      : { viewport, reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(STEP);
+    page.on("pageerror", (e) => errors.push(`${pid}: ${e}`));
+    await page.addInitScript(({ code, secret }) => {
+      if (!localStorage.getItem("emberisle-seat")) {
+        localStorage.setItem("emberisle-seat", JSON.stringify({ code, secret }));
+        localStorage.setItem("emberisle-seat-live", code);
+      }
+      HTMLMediaElement.prototype.play = () => Promise.resolve();
+    }, { code, secret: `ta-${pid}` });
+    await page.goto(url);
+    await page.waitForFunction(() => window.__emberisle?.getState().state?.phase === "main", null, { timeout: STEP });
+    return { ctx, page };
+  };
+
+  // Each button's share inside what shows of it: clipped by every ancestor whose overflow is not visible, and its centre not
+  // under another element (a pinned row must not sit under the hand).
+  const measure = (sel) => {
+    const round = (n) => Math.round(n * 10) / 10;
+    return [...document.querySelectorAll(sel)].map((el) => {
+      const r = el.getBoundingClientRect();
+      let l = r.left, t = r.top, rt = r.right, b = r.bottom;
+      for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        const ar = a.getBoundingClientRect();
+        if (cs.overflowX !== "visible") { l = Math.max(l, ar.left); rt = Math.min(rt, ar.right); }
+        if (cs.overflowY !== "visible") { t = Math.max(t, ar.top); b = Math.min(b, ar.bottom); }
+        if (cs.position === "fixed") break;
+      }
+      l = Math.max(l, 0); t = Math.max(t, 0); rt = Math.min(rt, innerWidth); b = Math.min(b, innerHeight);
+      // Up and down only: a vote button that runs past the column's side is #2258's (the vote's name row), not this proof's.
+      const share = Math.max(0, b - t) / r.height;
+      const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      const stack = document.querySelector("[data-hud-stack]");
+      return {
+        name: el.getAttribute("aria-label") || el.textContent.trim().slice(0, 24),
+        rect: [round(r.left), round(r.top), round(r.width), round(r.height)],
+        share: Math.round(share * 1000) / 10,
+        top: !!hit && (el === hit || el.contains(hit)),
+        hit: hit && !el.contains(hit) ? `${hit.tagName} ${hit.getAttribute("data-testid") || ""} ${String(hit.className).slice(0, 40)}` : undefined,
+        scrollTop: stack ? Math.round(stack.scrollTop) : null,
+        tray: stack ? [round(stack.getBoundingClientRect().top), round(stack.clientHeight), stack.scrollHeight] : null,
+      };
+    });
+  };
+
+  const sweep = async (page, screen, vp, sel, expect) => {
+    for (const s of SCALES) {
+      await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * s);
+      await page.waitForTimeout(500);
+      await page.waitForFunction(() => { const i = window.__isle; const st = window.__emberisle.getState().state; return i?.lastState && i.lastSeq === st.seq && !i.refitDue && !i.glide; }, null, { timeout: STEP });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const rows = await page.evaluate(measure, sel);
+      const tag = `${vp[0]}x${vp[1]}`;
+      console.log(`${screen} ${tag} ${s * 100}%: ${JSON.stringify(rows)}`);
+      assert.equal(rows.length, expect, `${screen} ${tag} ${s * 100}%: ${expect} buttons`);
+      for (const r of rows) if (r.share < 99.5 || !r.top) fails.push(`${screen} ${tag} ${s * 100}%: ${r.name} ${r.share}% of its height in view${r.top ? "" : `, covered by ${r.hit}`}`);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${screen}-${tag}-${s * 100}.png`) });
+    }
+    await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  };
+
+  for (const [i, vp] of VIEWPORTS.entries()) {
+    const code = codes[i];
+    const ember = await tab(code, "p0", { width: 360, height: 400 }, false);
+    const pine = await tab(code, "p2", { width: 360, height: 400 }, false);
+    const { ctx, page } = await tab(code, "p1", { width: vp[0], height: vp[1] }, true);
+    await page.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, null, { timeout: STEP });
+    // The offer: Ember asks the table for 1 sheep for 1 wood. Tide can answer No, Counter or Yes.
+    await ember.page.evaluate(() => window.__emberisle.getState().askTable({ timber: 1 }, { wool: 1 }));
+    await page.getByTestId("trade-counter").waitFor();
+    await sweep(page, "offer", vp, '[data-testid="trade-toast"] .trade-answers > button', 3);
+    await ember.page.evaluate(() => window.__emberisle.getState().cancelTrade());
+    await page.getByTestId("trade-toast").waitFor({ state: "detached" }).catch(() => {});
+    await page.waitForTimeout(3500);
+    // The More time link, then the vote Ember asks for.
+    await page.getByTestId("turn-extension-ask").waitFor();
+    await sweep(page, "ask", vp, '[data-testid="turn-extension-ask"]', 1);
+    await ember.page.evaluate(() => { const s = window.__emberisle.getState(); const e = s.net.getTurnExtension(); s.net.requestTurnExtension(e.target, e.key); });
+    await page.getByRole("button", { name: "Yes, more time" }).waitFor();
+    await sweep(page, "vote", vp, '[data-testid="turn-extension-vote"] button', 2);
+    await ctx.close();
+    await ember.ctx.close();
+    await pine.ctx.close();
+  }
+  assert.deepEqual(errors, [], "no page errors");
+  assert.deepEqual(fails, [], "every answer button is whole in the tray's visible box, on top, with no scrolling");
+  console.log("ok   tray-answers-text-prove: offer, More time and vote buttons stay in the tray at 100%, 150% and 200% on 4 phone views");
+} finally {
+  await browser?.close();
+  await vite?.close();
+  host?.kill();
+  rmSync(dir, { recursive: true, force: true });
+}
+process.exit(0);
