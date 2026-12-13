@@ -68,6 +68,3 @@ const need = (short: Partial<Record<Resource, number>>, more: string, sep: strin
 
 // "Need 1 more ore", "Need 3 more wheat and 2 more ore": what a refused tap on a short build says.
 export const needLine = (short: Partial<Record<Resource, number>>) => need(short, "more ", " and ");
-
-// "Need 1 brick", "Need 1 brick, 1 sheep": the chip a tap on a short build shows above it (#535).
-export const hintLine = (short: Partial<Record<Resource, number>>) => need(short, "", ", ");
