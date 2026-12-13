@@ -589,8 +589,11 @@ input, select, textarea { border-color: var(--control-line); }
 
 /* #2165: the Table menu panel held under its 16rem (15rem inside its padding) by a narrow screen at large text puts each
    Water/View/Board label on its own line, icon beside the word like the other rows, above its two choices. The choices then
-   take the panel's full inner width, so none runs past the side. Here, not in TableMenu.tsx, to keep index's JS small. */
+   take the panel's full inner width, so none runs past the side. The Sound row's level wraps under its name, right-aligned,
+   when a wider font leaves no room beside it (DejaVu Sans on CI at 320x568, 200%). Here, not in TableMenu.tsx, to keep
+   index's JS small. */
 @container (width < 15rem) {
+  #table-menu [data-testid="sound-entry"] { flex-wrap: wrap; height: auto; min-height: 2.75rem; padding-block: 0.5rem; }
   #table-menu [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; padding-inline: 0; }
   #table-menu [role="group"] > span:first-child { grid-column: span 2; flex-direction: row; gap: 0.5rem; padding-inline: 0.75rem; }
 }
