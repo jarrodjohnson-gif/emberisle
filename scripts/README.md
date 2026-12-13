@@ -8,12 +8,15 @@ The issue column lists numbers named in each script's opening comment.
 | Script | Command | What it writes or does | CI | Header issues |
 |---|---|---|---|---|
 | `auto-merge-eligible.mjs` | `node scripts/auto-merge-eligible.mjs` | Writes eligibility to `GITHUB_OUTPUT`; requires workflow environment variables. | Yes: `auto-merge.yml` | #923 |
+| `claude-observe.mjs` | `node scripts/claude-observe.mjs`; `node scripts/claude-observe.mjs why` | Builds and posts the one observe comment. The `why` argument prints a short failure warning. Requires workflow environment variables. | Yes: `claude-observe.yml` and `ci.yml` (`npm run claude-observe-prove`) | #1960 |
 | `design-shots.mjs` | `node scripts/design-shots.mjs` | Writes screenshots and `metrics.json` under `SHOTS_OUT`, defaulting to `test-results/design/`; needs the app on port 8080. | No | None |
 | `desk-board.mjs` | `node scripts/desk-board.mjs [--dry-run]` | Updates the #916 board and posts bounded #699 notifications; requires the workflow environment. | No: its workflow was retired in #1862; `classify`, `reviewOf` and `rest` now live in `pr-signal.mjs` | #1180 |
 | `desk-gate.mjs` | `node scripts/desk-gate.mjs` | Posts the head's `desk-gate` status from review footers; requires the workflow environment. | Yes: `desk-gate.yml` | None |
+| `duo-layout-options.mjs` | Imported by `duo-layout-options-prove.mjs`; no standalone command. | Holds CSS layout options for the folded iPhone Duo. The proof injects them at run time. Nothing ships. | Yes: `ci.yml` (`npm run duo-layout-options-prove`) | #1829 |
 | `emberisle-up.sh` | `bash scripts/emberisle-up.sh` | Updates main, starts the host and tunnel, and writes state and logs under `~/.emberisle-up/`. | No | None |
 | `emote.mjs` | `node scripts/emote.mjs <input image> <name>   ->   src/assets/emotes/<name>.webp` | Crops a reaction image and writes a transparent, square 128px WebP. | No | #120 |
 | `flake-rerun.mjs` | `node scripts/flake-rerun.mjs` | Requests one failed-job rerun when every failure matches the allowlist; requires workflow variables. | Yes: `flake-rerun.yml` | None |
+| `health-clock.mjs` | Imported by `health-clock-prove.mjs` and `connection-health-prove.mjs`; no standalone command. | Freezes the browser wall clock around a pause. Restores Date advancement so health elapsed-time checks keep their meaning. | Yes: `ci.yml` (`npm run health-clock-prove`, `npm run connection-health-prove`) | None |
 | `hex-jelly.mjs` | `node scripts/hex-jelly.mjs [timber]` | Writes studio screenshots under `test-results/`; header options appear below. | No | None |
 | `hex-jelly-gif.mjs` | `node scripts/hex-jelly-gif.mjs ore 23` | Writes `test-results/jelly-<kind>-<seed>-roll.gif`; needs Python with Pillow. | No | None |
 | `jelly-showcase.mjs` | `node scripts/jelly-showcase.mjs` | Writes screenshots and video under `test-results/jelly/`; start `npm run dev` first. | No | None |
@@ -37,7 +40,9 @@ The issue column lists numbers named in each script's opening comment.
 | `trade-map.test.mjs` | `npm run trade-map-test` | Checks trade previews and settlement, writing `test-results/trade-map-*.png`. | Yes: `ci.yml` (`npm run trade-map-test`) | #536 |
 | `trade-sheet-prove.mjs` | `npm run trade-sheet-prove` | Verifies one-tray trade sheet tokens, sentence wording, need dots, and bank trade states. | Yes: `ci.yml` (`npm run trade-sheet-prove`) | #1537 |
 | `tray-prove.mjs` | `npm run tray-prove` | Verifies one-tray HUD three parts, BuildList sheet, armed actions, and insets across viewports. | Yes: `ci.yml` (`npm run tray-prove`) | #1539 |
+| `trim-island-shaders.mjs` | Imported by `vite.config.ts`; no standalone command. | Blanks unused three.js shader chunks in the island build. Kept keys make a needed shader fail at compile. | Yes: `ci.yml` (`npm run build`, `npm run island-normal-shader-prove`) | #1877 |
 | `tunnel-reconnect-prove.mjs` | `npm run tunnel-reconnect-prove` | Simulates phone-lock and Wi-Fi switch reconnect flows against real host rules. | Yes: `ci.yml` (`npm run tunnel-reconnect-prove`) | #197 |
+| `verify-play.mjs` | `npm run verify-play` | Runs real practice actions in a browser. Writes screenshots to a temp directory. Uses no state injection, sleeps, or retries. | Yes: `ci.yml` (`npm run verify-play`) | #1883 |
 | Libraries | Imported or loaded by scripts; no standalone command. | `audio-level-lib.mjs`, `proof-browser.mjs`, `proof-host-port.mjs`, `roll-off-oracle.mjs`, `fixtures/`, `hex-jelly.html`, `hex-jelly-lineup.html`, and `jelly-board.html` support scripts and proofs. | Through callers | #1073, #1281, #1286, #1556 |
 
 The `emote.mjs` command copies the header's arrow notation; the arrow describes output, not a shell operator.

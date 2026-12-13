@@ -124,5 +124,3 @@ export function createBotMomentQueue(onChange: (view: BotLineView) => void, cloc
     view: (): BotLineView => ({ shown, waiting }),
   };
 }
-
-export type BotMomentQueue = ReturnType<typeof createBotMomentQueue>;

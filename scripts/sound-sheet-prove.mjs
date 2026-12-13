@@ -23,6 +23,14 @@ const VIEWS = [
   { tag: "1280x720", width: 1280, height: 720 },
   { tag: "440x956", width: 440, height: 956, touch: true },
   { tag: "956x440", width: 956, height: 440, touch: true },
+  { tag: "667x375", width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 }, checkSafe: true },
+  { tag: "852x393", width: 852, height: 393, touch: true, insets: { top: 0, right: 59, bottom: 21, left: 59 }, checkSafe: true },
+  { tag: "874x402", width: 874, height: 402, touch: true, checkSafe: true },
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 }, checkSafe: true },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 }, checkSafe: true },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 }, checkSafe: true },
+  { tag: "320x568", width: 320, height: 568, touch: true, checkSafe: true },
+  { tag: "430x932", width: 430, height: 932, touch: true, checkSafe: true },
 ];
 // One clip per kind, and the file it plays.
 const CLIPS = { game: ["dice_land", "drop_001.wav"], touch: ["tap_forest", "tap_forest.wav"], memes: ["sb_airhorn", "sb_airhorn.mp3"], music: ["game_start", "game_start.mp3"] };
@@ -61,6 +69,7 @@ const stub = () => {
 // A table at this size with a faked online connection and three seats, so Muted players has someone to list.
 async function open(ctx, v) {
   const page = await ctx.newPage();
+  if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
   await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -131,9 +140,13 @@ try {
         return { name: c.getAttribute("aria-label"), w: b.width, h: b.height, range: c.type === "range", step: c.step };
       });
       const body = el.querySelector(".ss-body");
-      return { inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, box: [r.x, r.y, r.width, r.height].map(Math.round), small, scroll: body.scrollHeight - body.clientHeight };
+      return { inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, vw: innerWidth, vh: innerHeight, box: [r.x, r.y, r.width, r.height].map(Math.round), small, scroll: body.scrollHeight - body.clientHeight };
     });
     assert.ok(fit.inside, `${v.tag}: the panel is inside the viewport ${JSON.stringify(fit.box)}`);
+    if (v.checkSafe) {
+      const ins = v.insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+      assert.ok(fit.rect.left >= ins.left - 0.5 && fit.rect.top >= ins.top - 0.5 && fit.rect.right <= fit.vw - ins.right + 0.5 && fit.rect.bottom <= fit.vh - ins.bottom + 0.5, `${v.tag}: the panel is inside the safe rect ${JSON.stringify(fit.rect)}`);
+    }
     assert.ok(fit.small.length >= 14, `${v.tag}: every control is there (${fit.small.length})`);
     for (const c of fit.small) {
       assert.ok(c.h >= 43.5 && (c.range || c.w >= 43.5), `${v.tag}: ${c.name} is ${Math.round(c.w)}x${Math.round(c.h)}, under 44 px`);

@@ -45,8 +45,6 @@ export const EXPANDED_COLORS = ["#e23d2e", "#2d6ee8", "#f3ecd9", "#dd6b20", "#21
 // Two default names past the classic four, so a fifth or sixth bot never reads "undefined (bot)".
 export const EXPANDED_NAMES = [...PLAYER_NAMES, "Moss", "Flint"] as const;
 
-export const EXPANDED_SEATS = [5, 6] as const;
-
 const key = (c: { q: number; r: number }) => axialKey(c.q, c.r);
 
 function neighbours(cells: Set<string>, q: number, r: number): number[] {
