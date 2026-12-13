@@ -706,16 +706,18 @@ export const cardReply: { on?: (msg: ProfileCardReply) => void } = {};
 // store; the listener can never dispatch, delay or refuse it, and a throw is swallowed so play goes on. `deal` changes with
 // every new game or table. An action note is practice's own commit; an offer note is a table ask (`automated` is null online,
 // where the host does not say); a state note is an online push, `first` after each welcome, with the host's bot event
-// envelope when it sent one (#725, docs/design/bot-event-feed.md).
+// envelope when it sent one (#725, docs/design/bot-event-feed.md). `last` keeps the newest state note for a listener that
+// mounts after it: the HUD comes up only after the state that puts a watcher or a rejoin on the board.
 export type CommitNote =
   | { deal: number; before: GameState; after: GameState; action: Action; actor: string; automated: boolean }
   | { deal: number; offer: { tradeId: string; from: string; fromName: string; give: Bag; want: Bag }; automated: boolean | null }
   | { deal: number; before: GameState | null; after: GameState; first: boolean; feed?: FeedEnvelope };
-export const commitTap: { on?: (note: CommitNote) => void } = {};
+export const commitTap: { on?: (note: CommitNote) => void; last?: Extract<CommitNote, { first: boolean }> } = {};
 // #1924: a committed local theft's public record (src/lib/game/robbery.ts), sent after the store holds the state. Practice and
 // hotseat only: online seats and watchers get none. `gameId` is the deal, so every new game and rematch has its own.
 export const robberyTap: { on?: (robbery: PublicRobbery) => void } = {};
 function tap(note: CommitNote) {
+  if ("first" in note) commitTap.last = note;
   try {
     commitTap.on?.(note);
   } catch {
