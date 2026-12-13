@@ -20,7 +20,7 @@ import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { connectTable } from "../src/lib/net/table.ts";
 import { PROTO } from "../src/lib/net/proto.ts";
 
-const PORT = 8102;
+const PORT = Number(process.env.VITE_PORT || 8102);
 
 // Rooms go to a temp folder, dropped on exit, so the real host never restores this proof's tables (#207).
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));

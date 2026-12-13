@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+const PORT = Number(process.env.VITE_PORT || 8113);
+
 // The fixture's registerHooks load hook is rejected by Node 22 before 22.23 (ERR_INVALID_RETURN_PROPERTY_VALUE on a CJS module with no source).
 // CI runs a newer 22; fail here with the reason instead of deep inside the host fixture.
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
@@ -83,7 +85,7 @@ if (process.argv.includes("--host-fixture")) {
       host.stdout.on("data", d => { out += d; const m = out.match(/listening (\d+)/); if (m) { clearTimeout(deadline); resolve(Number(m[1])); } });
       host.once("exit", c => reject(Error(`host exited ${c}`)));
     });
-    vite = await createServer({ server: { host: "127.0.0.1", port: 8113, strictPort: true }, logLevel: "error" });
+    vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
     await vite.listen();
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -127,7 +129,7 @@ if (process.argv.includes("--host-fixture")) {
         forward(raw) { super.send(raw); }
       };
     });
-    await page.goto(`http://127.0.0.1:8113/?host=ws://127.0.0.1:${port}`);
+    await page.goto(`http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${port}`);
     await page.waitForFunction(() => window.__emberisle);
     // Hold Date during setup so pauseAt cannot receive an already-past target (#1493).
     // Then restore Date advancement while timers stay paused; retain a normal monotonic origin.
@@ -339,7 +341,7 @@ if (process.argv.includes("--host-fixture")) {
     await until(() => page.evaluate(() => window.__emberisle.getState().connectionHealth.status === "Offline"), "unseated closed socket is Offline");
     const lobby = await browser.newPage();
     await lobby.addInitScript(() => { localStorage.setItem("emberisle-name", "Lobby"); localStorage.setItem("emberisle-water", "simple"); });
-    await lobby.goto(`http://127.0.0.1:8113/?host=ws://127.0.0.1:${port}`);
+    await lobby.goto(`http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${port}`);
     await lobby.waitForFunction(() => window.__emberisle);
     await lobby.evaluate(() => {
       window.__lobbyNotices = 0;
@@ -358,7 +360,7 @@ if (process.argv.includes("--host-fixture")) {
     // Four ready seats maximize the lobby footer. Status shares the caption's row on short landscapes.
     const layout = await browser.newPage({ viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true });
     await observeErrors(layout, "lobby/layout");
-    await layout.goto("http://127.0.0.1:8113/");
+    await layout.goto(`http://127.0.0.1:${PORT}/`);
     await layout.waitForFunction(() => window.__emberisle);
     await layout.evaluate(() => window.__emberisle.setState({
       screen: "lobby", mode: "online", code: "WWWW", seatId: "s0", isHost: true, error: null,
