@@ -94,6 +94,8 @@ const measure = (page, insets) =>
     const ledger = menu.querySelector('[data-testid="score-breakdown"]');
     const hint = menu.querySelector('[data-testid="hidden-point-hint"]');
     const strip = document.querySelector('[data-testid="seat-strip"]');
+    const ledger0 = menu.querySelector('[data-testid="score-breakdown"] dd');
+    const factsEnd = ledger0 ? { facts: Math.max(...[...menu.querySelectorAll('[data-testid="menu-facts"] dd')].map((d) => d.getBoundingClientRect().right)), ledger: ledger0.getBoundingClientRect().right } : null;
     // The lines of "Your fortunes": each character's top, grouped, then the first character of every line.
     const fortunes = [...menu.querySelectorAll('[data-testid="menu-facts"] dt')].find((dt) => dt.textContent === "Your fortunes")?.nextElementSibling;
     let fortuneLines = null;
@@ -114,6 +116,7 @@ const measure = (page, insets) =>
     }
     return {
       fortuneLines,
+      factsEnd,
       vw: innerWidth,
       vh: innerHeight,
       box: box(menu),
@@ -228,6 +231,33 @@ try {
       assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), "Trade…", `${tag} own seat: Tab from Close comes back to the first row`);
     }
     await shut("Escape", "p0", "own seat");
+
+    // #2225: all five kinds, one of them bought this turn. " (1 new)" may wrap, the facts values keep the ledger's right edge,
+    // and no line of the value starts with "×" or "·".
+    if (tag === "568x320") {
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = { knight: 1, road: 2, plenty: 2, monopoly: 2, vp: 5 };
+        st.players[0].boughtThisTurn = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+        g.setState({ state: st });
+      });
+      await page.locator('[data-menu-trigger="p0"]').click();
+      await menu.waitFor();
+      await page.waitForTimeout(250);
+      const five = await measure(page, insets);
+      assert.ok(five.fortuneLines.text.includes("(1 new)"), `${tag} five kinds: one pair is new (${five.fortuneLines.text})`);
+      assert.deepEqual(five.fortuneLines.firsts.filter((c) => c === "×" || c === "·"), [], `${tag} five kinds: no line starts with "×" or "·" (${five.fortuneLines.firsts.join("")})`);
+      assert.ok(Math.abs(five.factsEnd.facts - five.factsEnd.ledger) <= 1, `${tag} five kinds: facts values end at the ledger's right edge ${JSON.stringify(five.factsEnd)}`);
+      assert.equal(five.sheetOverflowX, null, `${tag} five kinds: no horizontal overflow`);
+      await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-five-kinds.png` });
+      await shut("Escape", "p0", "five kinds");
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 1 };
+        st.players[0].boughtThisTurn = { knight: 0, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+        g.setState({ state: st });
+      });
+    }
 
     // An opponent offline has no rows: on a phone Close takes focus.
     const opponent = await open("p2", "opponent");

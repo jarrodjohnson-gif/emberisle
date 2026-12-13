@@ -94,9 +94,15 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   ];
   // #1509: the phone strip has no tallies, so the sheet carries the path length too, and names an award its seat holds.
   if (sheet) facts.splice(3, 0, [state.longestRoad === p.id ? "Longest path" : "Path length", roadLength(state, p.id)]);
-  if (own && hiddenCount(p) > 0) facts.push(["Your fortunes", fortuneBreakdown(p).split(" · ").map((pair, i) => (
-    <Fragment key={pair}>{i > 0 ? " · " : ""}<span className={sheet ? "whitespace-nowrap" : undefined}>{pair}</span></Fragment>
-  ))]);
+  if (own && hiddenCount(p) > 0) facts.push(["Your fortunes", fortuneBreakdown(p).split(" · ").map((pair, i, all) => {
+    // #2225: on the sheet a kind and its count stay together, and each "·" stays with the word before it; " (n new)" may wrap.
+    const [kind, fresh] = pair.split(" (");
+    const dot = i < all.length - 1 ? " ·" : "";
+    const nowrap = sheet ? "whitespace-nowrap" : undefined;
+    return (
+      <Fragment key={pair}>{i > 0 ? " " : ""}<span className={nowrap}>{fresh ? kind : kind + dot}</span>{fresh ? <> <span className={nowrap}>{`(${fresh}${dot}`}</span></> : null}</Fragment>
+    );
+  })]);
   if (seatAway(seats, p)) facts.push(["Connection", "Away"]);
 
   return (
