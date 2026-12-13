@@ -315,8 +315,8 @@ try {
   }
 
   // #2215: on upright phones under 440 px the tab row left the caption 17-67 px for an 85 px line, and the row's clip cut it.
-  // A fog table's caption and a plain table's ("Wayfarer on") read whole at each size, with the insets of that phone, and every
-  // visible lobby control stays at least 44x44 px and inside the safe rect.
+  // A fog table's caption and a plain table's ("Wayfarer on") read whole on both tabs at each size, with the insets of that phone,
+  // on a line of their own; the card does not scroll, and every visible lobby control stays at least 44x44 px and in the safe rect.
   for (const [w, h, insets] of [[320, 568, { top: 20, right: 0, bottom: 0, left: 0 }], [375, 667, { top: 20, right: 0, bottom: 0, left: 0 }], [390, 844, { top: 47, right: 0, bottom: 34, left: 0 }]]) {
     for (const fog of ["on", "off"]) {
       const seat = await client({ name: "Ember", ...(fog === "on" ? { fog } : {}), caps: ["expanded", "counter", "fog"] });
@@ -330,7 +330,7 @@ try {
       await page.getByTestId("lobby-card").waitFor();
       await page.waitForFunction(() => /Wayfarer\son/.test(document.querySelector('[data-testid="lobby-caption"]')?.innerText ?? ""));
       await page.waitForTimeout(500);
-      const m = await page.evaluate((insets) => {
+      const read = () => page.evaluate((insets) => {
         const el = [...document.querySelectorAll('[data-testid="lobby-caption"], .lobby-head-rule')].filter((e) => e.checkVisibility());
         if (el.length !== 1) return { shown: el.length };
         // Each line as laid out, and whether every character's box lies inside every box that clips it.
@@ -359,13 +359,24 @@ try {
           if (r.width < 44 - 0.5 || r.height < 44 - 0.5) small.push(`${name} ${Math.round(r.width)}x${Math.round(r.height)}`);
           if (v.left < box.l - 0.5 || v.right > box.r + 0.5 || v.top < box.t - 0.5 || v.bottom > box.b + 0.5) outside.push(`${name} ${Math.round(v.left)},${Math.round(v.top)}-${Math.round(v.right)},${Math.round(v.bottom)}`);
         }
-        return { shown: 1, text: el[0].innerText.replace(/\u00a0/g, " "), lines: lines.map((l) => l.text.replace(/\u00a0/g, " ").trim()), cut, small, outside };
+        // Where the caption sits: on its own line it is flush with the Table tab, 4 px under the tab row (look check, Fable 5.2).
+        const c = el[0].getBoundingClientRect(), tab = document.querySelector('.lm [role="tab"]').getBoundingClientRect(), cover = document.querySelector(".lobby-layout-cover");
+        const log = document.querySelector('[data-testid="chat-log"]');
+        const place = { own: c.top >= tab.bottom, left: +(c.left - tab.left).toFixed(1), below: +(c.top - tab.bottom).toFixed(1), height: Math.round(c.height) };
+        return { shown: 1, text: el[0].innerText.replace(/\u00a0/g, " "), lines: lines.map((l) => l.text.replace(/\u00a0/g, " ").trim()), cut, small, outside, place, scroll: cover.scrollHeight - cover.clientHeight, log: log && log.clientHeight };
       }, insets);
-      // On a line of its own a fog caption fits on one line; beside the tabs it breaks at the dot, as at 440x956.
-      const want = fog === "on" ? [["Wayfarer on \u00b7 Fog on"], ["Wayfarer on \u00b7", "Fog on"]] : [["Wayfarer on"]];
-      check(`${w}x${h}, fog ${fog}: the lobby caption reads whole, uncut`, m.shown === 1 && m.cut === 0 && !m.text.includes("\u2026") && want.some((x) => JSON.stringify(m.lines) === JSON.stringify(x)), JSON.stringify(m));
-      check(`${w}x${h}, fog ${fog}: every visible lobby control is at least 44x44 px and inside the safe rect`, m.shown === 1 && !m.small.length && !m.outside.length, JSON.stringify({ small: m.small, outside: m.outside }));
-      if (fog === "on") await page.screenshot({ path: path.join(shots, `lobby-caption-${w}x${h}-${tag}.png`) });
+      for (const tab of ["Table", "Play games"]) {
+        if (tab === "Play games") { await page.getByRole("tab", { name: "Play games", exact: true }).click(); await page.locator(".lobby-layout .ly").waitFor(); await page.waitForTimeout(500); }
+        const m = await read(), at = `${w}x${h}, fog ${fog}, ${tab}`;
+        // On a line of its own a fog caption fits on one line; beside the tabs it breaks at the dot, as at 440x956.
+        const want = fog === "on" ? [["Wayfarer on \u00b7 Fog on"], ["Wayfarer on \u00b7", "Fog on"]] : [["Wayfarer on"]];
+        check(`${at}: the lobby caption reads whole, uncut`, m.shown === 1 && m.cut === 0 && !m.text.includes("\u2026") && want.some((x) => JSON.stringify(m.lines) === JSON.stringify(x)), JSON.stringify(m));
+        check(`${at}: the caption has its own line, flush with the Table tab and 4 px under the tabs`, m.shown === 1 && m.place.own && Math.abs(m.place.left) <= 0.5 && Math.abs(m.place.below - 4) <= 0.5 && m.place.height === 18, JSON.stringify(m.place));
+        check(`${at}: every visible lobby control is at least 44x44 px and inside the safe rect`, m.shown === 1 && !m.small.length && !m.outside.length, JSON.stringify({ small: m.small, outside: m.outside }));
+        check(`${at}: the card does not scroll`, m.scroll === 0, `${m.scroll} px`);
+        if (tab === "Table") check(`${at}: the chat log keeps at least one 22 px line`, m.log >= 22, `${m.log} px`);
+        if (fog === "on") await page.screenshot({ path: path.join(shots, `lobby-caption-${w}x${h}-${tab === "Table" ? "" : "games-"}${tag}.png`) });
+      }
       await context.close();
     }
   }
