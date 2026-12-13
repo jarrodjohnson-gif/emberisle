@@ -184,6 +184,9 @@ try {
     for (const scale of [1, 1.5, 2]) {
       await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * scale);
       await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      // The vote reads the root size on its 250 ms tick; wait for it to follow the change before measuring.
+      await b.waitForFunction((big) => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big") === big, scale > 1);
+      await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
       const row = await b.getByTestId("turn-extension-vote").evaluate((el) => {
         const name = el.querySelector("p");
         const tray = el.getBoundingClientRect();
