@@ -3,6 +3,7 @@
 // - at 320x568 and 568x320, every size: the sheet's left >= 0 and right <= innerWidth, it does not scroll sideways, every
 //   fact, each unbreakable piece of "Your fortunes" and the ledger sit inside its sides, and each button, scrolled into
 //   view, is fully inside the screen;
+// - at 150% and 200% there the facts stack, and each value is nearer its own label than the next label;
 // - at 100% the facts keep two columns (each value beside its label) here and at 390x844 and 852x393.
 // Run: npm run seat-menu-text-prove. Screenshots of the own seat, its facts and then "Your fortunes" scrolled to the top, to test-results/seat-menu-text-*.png.
 import assert from "node:assert/strict";
@@ -58,6 +59,10 @@ const measure = (page) =>
     // A value sits beside its label when it shares the label's top.
     const pairs = [...menu.querySelectorAll('[data-testid="menu-facts"] dt')].map((dt) => [r(dt), r(dt.nextElementSibling)]);
     const besideLabel = pairs.every(([dt, dd]) => dd.t === dt.t && dd.l > dt.r);
+    // Stacked, a fact reads as a pair when its value is nearer its own label than the next label.
+    const stacked = pairs.every(([dt, dd]) => dd.t >= dt.b);
+    const within = pairs.map(([dt, dd]) => dd.t - dt.b);
+    const between = pairs.slice(1).map(([dt], i) => dt.t - pairs[i][1].b);
     const buttons = [...menu.querySelectorAll("button")].map((el) => {
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
       const b = r(el);
@@ -68,7 +73,7 @@ const measure = (page) =>
     const fortunes = [...menu.querySelectorAll('[data-testid="menu-facts"] dt')].find((dt) => dt.textContent === "Your fortunes")?.nextElementSibling;
     const pieces = fortunes ? [...fortunes.querySelectorAll("span")].map((el) => `${el.textContent} ${Math.round(el.getBoundingClientRect().width)}`) : [];
     const room = fortunes ? Math.round(fortunes.getBoundingClientRect().width) : null;
-    return { vw: innerWidth, menu: m, sideways: menu.scrollWidth - menu.clientWidth, pastSides, besideLabel, buttons, pieces, room };
+    return { vw: innerWidth, menu: m, sideways: menu.scrollWidth - menu.clientWidth, pastSides, besideLabel, stacked, within, between, buttons, pieces, room };
   });
 
 try {
@@ -96,6 +101,8 @@ try {
       check(m.pastSides.length === 0, `${at}: facts and ledger inside the sheet's sides: ${m.pastSides.join(" | ")}`);
       check(m.buttons.length > 0 && m.buttons.every((b) => b.inside), `${at}: every button inside the screen: ${JSON.stringify(m.buttons)}`);
       if (scale === 1) check(m.besideLabel, `${at}: at 100% each fact's value sits beside its label`);
+      if (m.stacked) check(Math.min(...m.between) > Math.max(...m.within), `${at}: stacked, each value is nearer its own label (${m.within.join(",")} px) than the next label (${m.between.join(",")} px)`);
+      if (scale > 1 && width < 600) check(m.stacked, `${at}: the facts stack`);
       if (id === "p0") {
         // The sheet only: scrollIntoView would also scroll the page once the sheet reaches its end.
         const toTop = (el) => { const menu = el.closest('[data-testid="player-menu"]'); menu.scrollTop += el.getBoundingClientRect().top - menu.getBoundingClientRect().top - menu.clientTop; };
@@ -104,7 +111,7 @@ try {
         await page.locator('[data-testid="menu-facts"] dt', { hasText: "Your fortunes" }).evaluate(toTop);
         await page.screenshot({ path: `test-results/seat-menu-text-${file}-fortunes.png` });
       }
-      console.log(`${at}: sheet ${m.menu.l}..${m.menu.r} of ${m.vw}, sideways ${m.sideways}, values ${m.besideLabel ? "beside" : "under"} labels; ${m.buttons.map((b) => `${b.name} ${b.l}..${b.r}`).join(", ")}${m.room === null ? "" : `; fortunes in ${m.room} px: ${m.pieces.join(" | ")}`}`);
+      console.log(`${at}: sheet ${m.menu.l}..${m.menu.r} of ${m.vw}, sideways ${m.sideways}, values ${m.besideLabel ? "beside labels" : `under labels (label to value ${m.within.join(",")} px, value to next label ${m.between.join(",")} px)`}; ${m.buttons.map((b) => `${b.name} ${b.l}..${b.r}`).join(", ")}${m.room === null ? "" : `; fortunes in ${m.room} px: ${m.pieces.join(" | ")}`}`);
       await page.keyboard.press("Escape");
       await page.getByTestId("player-menu").waitFor({ state: "detached" });
     }
