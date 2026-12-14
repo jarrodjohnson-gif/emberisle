@@ -238,7 +238,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 [data-testid="turn-extension-vote"][data-big] > p { flex-basis: 100%; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
-  [data-testid="turn-extension-vote"] { flex-basis: 100%; }
+  [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
 }
 .turn-instruction, .table-log { background: var(--table); color: var(--table-muted); }
 .turn-instruction { min-height: 32px; line-height: 20px; }

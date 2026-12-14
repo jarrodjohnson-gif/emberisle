@@ -203,6 +203,12 @@ try {
       for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
     }
   }
+  // #2291: the asker's own row has no buttons, so the sideways line rule leaves it beside the countdown chip and its tray keeps the height it had.
+  await a.setViewportSize({ width: 568, height: 320 });
+  await a.waitForFunction(() => innerWidth === 568 && document.querySelector('[data-testid="turn-extension-vote"]'));
+  assert.equal(await a.getByTestId("turn-extension-vote").locator("button").count(), 0, "asker row has no buttons");
+  assert.notEqual(await a.getByTestId("turn-extension-vote").evaluate((el) => getComputedStyle(el).flexBasis), "100%", "asker row does not take the whole line");
+  await a.setViewportSize({ width: 1280, height: 720 });
   await b.evaluate(() => { document.documentElement.style.fontSize = ""; });
   await b.setViewportSize({ width: 390, height: 844 });
   await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
