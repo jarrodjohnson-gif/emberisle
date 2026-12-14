@@ -63,7 +63,7 @@ async function shortWindow(v) {
   await page.waitForFunction(() => window.__emberisle);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
   await until(() => window.__emberisle.getState().state?.phase === "rollOff");
-  await page.locator(`[data-testid^="${v.seat}-p"]`).first().waitFor();
+  await page.locator('[data-testid^="rail-p"], [data-testid^="seat-p"]').first().waitFor();
   // Every seat against the tray, the tip, the banner, Skip tips and the menu button that show now; then once more under a
   // banner set here.
   const meets = () =>
@@ -85,7 +85,7 @@ async function shortWindow(v) {
           const r = document.querySelector("[data-hud-stack]").getBoundingClientRect();
           return Math.round(Math.abs(r.left - (innerWidth - r.right)));
         })(),
-        hits: mine.flatMap(([id, c]) => others.filter(([, o]) => hit(c, o)).map(([name, o]) => `${id} ${box(c)} is within 8 px of the ${name} ${box(o)}`)),
+        hits: cards.flatMap(([id, c]) => others.filter(([, o]) => hit(c, o)).map(([name, o]) => `${id} ${box(c)} is within 8 px of the ${name} ${box(o)}`)),
       };
     }, v.seat);
   const seen = new Set();
