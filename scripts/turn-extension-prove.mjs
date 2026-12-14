@@ -195,13 +195,20 @@ try {
       });
       const label = `${width}x${height} ${scale * 100}%`;
       console.log(`vote ${label}: ${JSON.stringify(row)}`);
-      // 100% is main's layout: Yes stays on the row with No, and the name is no wider than on main (the seconds' digits and the runner's font move edges by a few px; 568x320 is the midpoint of 263.6 local and 270.7 CI, where main already overflows the tray).
-      const main = { "375x667": [55, 337], "667x375": [0, 266.6], "320x568": [0, 282], "568x320": [0, 267.1] }[`${width}x${height}`];
-      if (scale == 1) assert(row.name.clientWidth <= main[0] + 3 && Math.abs(row.buttons[1].right - main[1]) <= 5 && row.buttons[0].top == row.buttons[1].top, `${label}: 100% matches main: ${JSON.stringify(row)}`);
+      // #2291: at 100% too the asker's name shows a few letters and No and Yes sit inside the tray (main shrank the name to 0 px and ran Yes past the tray at 568x320, where the countdown chip shares the line in the last 30 s).
+      // The upright 320x568 tray still leaves the name 0 px wide at 100% (it needs a taller declared hole); No and Yes are inside it.
+      if (scale == 1 && width == 568) assert(await b.getByTestId("turn-countdown").first().isVisible(), `${label}: the countdown chip shows beside the vote`);
+      if (scale == 1) assert((width == 320 || row.name.clientWidth >= 24) && row.buttons.every((r) => r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5) && row.buttons[0].top == row.buttons[1].top, `${label}: 100% name shows a few letters, No and Yes inside the tray on one row: ${JSON.stringify(row)}`);
       if (scale > 1) assert(row.name.clientWidth > 0 && row.name.scrollWidth <= row.name.clientWidth, `${label}: asker name is fully readable: ${JSON.stringify(row)}`);
       for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
     }
   }
+  // #2291: the asker's own row has no buttons, so the sideways line rule leaves it beside the countdown chip and its tray keeps the height it had.
+  await a.setViewportSize({ width: 568, height: 320 });
+  await a.waitForFunction(() => innerWidth === 568 && document.querySelector('[data-testid="turn-extension-vote"]'));
+  assert.equal(await a.getByTestId("turn-extension-vote").locator("button").count(), 0, "asker row has no buttons");
+  assert.notEqual(await a.getByTestId("turn-extension-vote").evaluate((el) => getComputedStyle(el).flexBasis), "100%", "asker row does not take the whole line");
+  await a.setViewportSize({ width: 1280, height: 720 });
   await b.evaluate(() => { document.documentElement.style.fontSize = ""; });
   await b.setViewportSize({ width: 390, height: 844 });
   await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
