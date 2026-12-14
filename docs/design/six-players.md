@@ -181,7 +181,7 @@ For example: “Tide's partner turn. Trade with the bank or build.”
 Do not add another persistent banner or shrink the current map hole.
 
 Desktop keeps the existing rail width and renders six cards vertically.
-At short heights (#2302: a window under 276 + 54 px per seat tall), the seats move to the strip in the header, left-aligned in 96 px cells, rather than extending over the hand controls.
+At short heights, scroll within the rail rather than extending over the hand controls.
 Test 440×956, 956×440, 390×844, and 1280×720 with safe-area insets.
 Assert six visible, nonoverlapping 44-pixel targets and reachable menus.
 
