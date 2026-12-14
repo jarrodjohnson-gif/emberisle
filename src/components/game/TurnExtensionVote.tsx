@@ -53,7 +53,8 @@ export function TurnExtensionVote() {
   </p>;
   if (!extension.target || !extension.key || extension.used || !game.players.some((p) => p.id != extension.target && p.kind == "human")) return null;
   const label = extension.target == localId ? "Ask for more time" : `Give ${name(extension.target)} more time`;
+  // The last-30-s button shares its line with the countdown chip, so at 100% it wraps to two small lines that stay inside the 44 px row.
   const short = deadline != null && deadline - skew - now <= 30_000;
   const link = "inline-flex min-h-11 min-w-11 items-center justify-center bg-transparent px-2 text-sm font-medium text-zinc-900 underline decoration-zinc-900/40 underline-offset-4 hover:decoration-zinc-900 focus-visible:outline-2 focus-visible:outline-fg";
-  return <button data-testid="turn-extension-ask" data-quiet={short ? undefined : true} className={short ? `${button} min-w-0 flex-1 whitespace-normal text-left` : `${link} min-w-0 max-w-full whitespace-normal text-left`} title={label} onClick={() => net.requestTurnExtension(extension.target!, extension.key!)}>{label}</button>;
+  return <button data-testid="turn-extension-ask" data-quiet={short ? undefined : true} className={short ? `${button.replace(" py-2 text-sm", " py-1 text-xs")} min-w-0 flex-1 whitespace-normal text-left` : `${link} min-w-0 max-w-full whitespace-normal text-left`} title={label} onClick={() => net.requestTurnExtension(extension.target!, extension.key!)}>{label}</button>;
 }

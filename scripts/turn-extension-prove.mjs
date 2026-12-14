@@ -166,6 +166,12 @@ try {
     for (const scale of [1, 1.5, 2]) {
       await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * scale);
       await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      // A state push can refresh the clock skew and cancel the shift, which would show the last-30-s button instead of the quiet link. Re-apply it, then fail clearly if the link still is not quiet.
+      for (let tries = 0; tries < 3 && await b.getByTestId("turn-extension-ask").getAttribute("data-quiet") !== "true"; tries++) {
+        await b.evaluate(() => { window.__shift = -60000; });
+        await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-ask"]')?.getAttribute("data-quiet") === "true", null, { timeout: 1000 }).catch(() => {});
+      }
+      assert.equal(await b.getByTestId("turn-extension-ask").getAttribute("data-quiet"), "true", `${width}x${height} ${scale * 100}%: the quiet link shows before it is measured`);
       const ask = await b.getByTestId("turn-extension-ask").evaluate((el) => { const r = el.getBoundingClientRect(); return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, width: r.width, height: r.height, bottom: r.bottom, innerHeight }; });
       const label = `${width}x${height} ${scale * 100}%`;
       console.log(`ask ${label}: ${JSON.stringify(ask)}`);
@@ -174,6 +180,20 @@ try {
     }
   }
   await b.evaluate(() => { document.documentElement.style.fontSize = ""; window.__shift = 0; });
+  // #2259: at 100% the last-30-s button shares its line with the countdown chip; measure that it does not wrap taller or leave the screen.
+  await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-ask"]')?.getAttribute("data-quiet") !== "true");
+  for (const [width, height] of [[375, 667], [667, 375], [320, 568], [568, 320]]) {
+    await b.setViewportSize({ width, height });
+    await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+    const short = await b.getByTestId("turn-extension-ask").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const row = el.parentElement.getBoundingClientRect();
+      const chip = document.querySelector('[data-testid="turn-countdown"]')?.getBoundingClientRect();
+      return { lines: Math.round(r.height / parseFloat(getComputedStyle(el).lineHeight)), button: { width: r.width, height: r.height, bottom: r.bottom }, row: { height: row.height }, chip: chip && { left: chip.left, right: chip.right }, innerWidth, innerHeight, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+    });
+    console.log(`last-30-s ask ${width}x${height} 100%: ${JSON.stringify(short)}`);
+    assert(short.scrollWidth <= short.clientWidth && short.button.bottom <= short.innerHeight && short.button.width >= 44 && short.button.height >= 44 && short.row.height <= 44.5, `${width}x${height} 100%: last-30-s button fits: ${JSON.stringify(short)}`);
+  }
   await b.setViewportSize({ width: 390, height: 844 });
   await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
   await a.getByTestId("turn-extension-ask").click();
