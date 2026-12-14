@@ -112,7 +112,7 @@ try {
     const round = (n) => Math.round(n * 10) / 10;
     const stack = document.querySelector("[data-hud-stack]");
     const cue = document.querySelector('[data-testid="hud-more-below"]');
-    const row = stack.querySelector('.trade-answers, :scope > div:has(> [data-testid^="turn-extension-"])');
+    const row = stack.querySelector('.trade-answers, :scope > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button)');
     const sr = stack.getBoundingClientRect();
     const more = stack.scrollHeight - stack.scrollTop - stack.clientHeight > 1;
     const rr = row?.getBoundingClientRect();
@@ -127,15 +127,15 @@ try {
     return { cue: cr ? [round(cr.top), round(cr.bottom)] : null, row: rr ? [round(rr.top), round(rr.bottom)] : null, foot: round(sr.bottom), held, flag: stack.hasAttribute("data-pin-held"), own, onEdge, ok };
   };
 
-  const sweep = async (page, screen, vp, sel, expect) => {
+  const sweep = async (page, screen, vp, sel, expect, quiet = []) => {
     for (const s of SCALES) {
       await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * s);
       await page.waitForTimeout(500);
       await page.waitForFunction(() => { const i = window.__isle; const st = window.__emberisle.getState().state; return i?.lastState && i.lastSeq === st.seq && !i.refitDue && !i.glide; }, null, { timeout: STEP });
       await page.waitForTimeout(300);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const rows = await page.evaluate(measure, sel);
       const tag = `${vp[0]}x${vp[1]}`;
+      const rows = await page.evaluate(measure, quiet.includes(`${tag} ${s * 100}%`) ? '[data-testid="turn-banner"]' : sel);
       console.log(`${screen} ${tag} ${s * 100}%: ${JSON.stringify(rows)}`);
       assert.equal(rows.length, expect, `${screen} ${tag} ${s * 100}%: ${expect} buttons`);
       // The page's flag follows the row on its next scroll, resize or DOM change (the vote's seconds tick each second), so give
@@ -144,7 +144,7 @@ try {
       const sh = await page.evaluate(shade);
       console.log(`${screen} ${tag} ${s * 100}% shade: ${JSON.stringify(sh)}`);
       if (!sh.ok) fails.push(`${screen} ${tag} ${s * 100}%: shade ${JSON.stringify(sh)}, wants ${sh.held ? "the row's own shade on its top edge and none at the foot" : "the shade at the tray's foot"}`);
-      for (const r of rows) if (r.share < 99.5 || !r.top) fails.push(`${screen} ${tag} ${s * 100}%: ${r.name} ${r.share}% of its height in view${r.top ? "" : `, covered by ${r.hit}`}`);
+      for (const r of rows) if (r.share < 99.5 || !r.top || r.scrollTop) fails.push(`${screen} ${tag} ${s * 100}%: ${r.name} ${r.share}% of its height in view at scroll ${r.scrollTop}${r.top ? "" : `, covered by ${r.hit}`}`);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${screen}-${tag}-${s * 100}.png`) });
     }
     await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
@@ -165,7 +165,9 @@ try {
     await page.waitForTimeout(3500);
     // The More time link, then the vote Ember asks for.
     await page.getByTestId("turn-extension-ask").waitFor();
-    await sweep(page, "ask", vp, '[data-testid="turn-extension-ask"]', 1);
+    // The quiet link does not pin (look check on 0ea5409): at 200% on the two smallest views it stays in its own place under the
+    // turn line, so there the turn line must be whole in view at scroll 0, with the shade at the tray's foot (checked above).
+    await sweep(page, "ask", vp, '[data-testid="turn-extension-ask"]', 1, ["320x568 200%", "568x320 200%"]);
     await ember.page.evaluate(() => { const s = window.__emberisle.getState(); const e = s.net.getTurnExtension(); s.net.requestTurnExtension(e.target, e.key); });
     await page.getByRole("button", { name: "Yes, more time" }).waitFor();
     await sweep(page, "vote", vp, '[data-testid="turn-extension-vote"] button', 2);
