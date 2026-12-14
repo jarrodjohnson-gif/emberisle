@@ -198,6 +198,7 @@
     "first-minute-prove": "node scripts/first-minute-prove.mjs",
     "join-link-prove": "node scripts/join-link-prove.mjs",
     "storage-blocked-prove": "node scripts/storage-blocked-prove.mjs",
+    "title-card-fit-prove": "node scripts/title-card-fit-prove.mjs",
     "howto-prove": "node scripts/howto-prove.mjs",
     "help-sheets-prove": "node scripts/help-sheets-prove.mjs",
     "backdrop-close-prove": "node scripts/backdrop-close-prove.mjs",

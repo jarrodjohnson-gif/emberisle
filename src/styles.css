@@ -477,6 +477,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .seat-settings > summary::-webkit-details-marker { display: none; }
 .seat-settings > summary::after { content: '+'; margin-left: auto; font-size: 20px; }
 .seat-settings[open] > summary::after { content: '−'; }
+/* #2242: the four colour swatches (2.75rem each, 0.5rem gaps) sit four across, or two by two when four do not fit: never three and one.
+   Under 12.5rem the second swatch's right margin fills the rest of its line, so the third and fourth wrap together. */
+[aria-label="Your color"] > :nth-child(2) { margin-right: clamp(0px, (12.5rem - 100%) * 999, 100% - 6rem - 1px); }
 .lobby-cover { box-shadow: var(--shadow-sheet); background: var(--paper); }
 /* #1452: the award chip at the top of an opened results row, its fact beside it; it wraps under the chip on a narrow phone. */
 .win-award { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 13px; line-height: 20px; color: var(--color-muted); }
