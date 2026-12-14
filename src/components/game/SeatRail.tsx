@@ -16,7 +16,7 @@ import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import type { GameState, PlayerState } from "@/lib/game/types";
 import { cards, hiddenCount, publicVP, roadLength } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
-import { railFits } from "@/lib/scene/mobile-fit";
+import { railFits } from "@/lib/rail-fits";
 import { cn } from "@/lib/utils";
 
 const publicGains = chunk(() => import("@/components/game/SeatPublicGains"));
@@ -196,7 +196,7 @@ function SeatCard({ p, actor, short, className }: { p: PlayerState; actor: strin
   );
 }
 
-// #2302: a desktop window too short for the rail over the tray (mobile-fit.ts, railFits) shows the strip in the header instead.
+// #2302: a desktop window too short for the rail over the tray (src/lib/rail-fits.ts) shows the strip in the header instead.
 export function useRailFits(seats: number) {
   const [fits, setFits] = useState(() => railFits(innerHeight, seats));
   useEffect(() => {

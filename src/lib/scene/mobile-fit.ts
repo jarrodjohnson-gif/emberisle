@@ -2,6 +2,7 @@
 // imports, so scripts/touch-place-prove.mjs can run it directly.
 import { safeAspect, safeDimension, safeInsets } from "./board-fit.ts";
 import { TALL_COLUMN } from "../tall-column.ts";
+import { railFits } from "../rail-fits.ts";
 
 // Half-extent of the island plus its docks, padded for all corners and docks, in world units (HEX_SIZE 1.12).
 export const ISLE_HALF = { x: 5.8, z: 5.4 };
@@ -93,10 +94,6 @@ export function hudInsets(cssW: number, cssH: number, coarse: boolean, safe: Par
 export const TRAY_WRAP_MAX = 400;
 const RAIL_FROM = 960;
 const RAIL_FULL = 1024;
-// #2302: a desktop window too short for the seat rail over the tray shows the seats as the strip in the header (Hud.tsx), so
-// the island's left side is free. The rail starts 80 px down and each seat takes 54 px; under it go a banner or the first-game
-// tip (48 px with its gap) and the tray (144 px with the bottom margin). Four seats need a window 492 px tall.
-export const railFits = (cssH: number, seats: number) => cssH >= 276 + 54 * seats;
 // `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors.
 export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false, seats = 4): Insets {
   let i: Insets;
