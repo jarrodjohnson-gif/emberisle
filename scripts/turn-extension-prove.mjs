@@ -118,7 +118,7 @@ async function headerWithChat(page, label) {
   await page.locator('section[aria-label="Table chat"]').waitFor({ state: "hidden" });
 }
 try {
-  host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: dir, RESULTS_DIR: `${dir}/results`, TURN_MS: "25000", GRACE_MS: "120000", HOLD_MS: "180000", ACT_CAP: "1000", ACT_RATE: "1000" } });
+  host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: dir, RESULTS_DIR: `${dir}/results`, TURN_MS: "25000", TURN_VOTE_MS: "120000", GRACE_MS: "120000", HOLD_MS: "180000", ACT_CAP: "1000", ACT_RATE: "1000" } });
   host.stderr.on("data", (d) => { hostErrors += d; });
   const port = await new Promise((resolve, reject) => {
     host.stdout.on("data", (d) => { const m = String(d).match(/listening (\d+)/); if (m) resolve(Number(m[1])); });
@@ -201,6 +201,9 @@ try {
   await a.getByTestId("turn-extension-ask").click();
   await Promise.all(tabs.map((p) => p.getByTestId("turn-extension-vote").waitFor()));
   assert.equal(await a.getByRole("button", { name: "Yes, more time" }).count(), 0, "target cannot vote");
+  // The default 15 s vote can lapse on a slow runner during the size measurements below, so the vote runs 120 s here and the order is checked while it is fresh.
+  // #1449 item 8: the confirming answer is last, as in the trade offer.
+  assert.deepEqual(await b.getByTestId("turn-extension-vote").locator("button").allTextContents(), ["No", "Yes"], "vote reads No, then Yes");
   await headerWithChat(a, "timed player, vote shown");
   await a.screenshot({ path: "test-results/turn-extension-desktop-vote.png" });
   const pending = await view(b);
@@ -274,8 +277,6 @@ try {
   assert.deepEqual(desktopVoter.overflow, [], `desktop voter fits: ${JSON.stringify(desktopVoter)}`);
   console.log(`desktop voter: ${JSON.stringify(desktopVoter)}`);
   await b.screenshot({ path: "test-results/turn-extension-desktop-voter.png" });
-  // #1449 item 8: the confirming answer is last, as in the trade offer.
-  assert.deepEqual(await b.getByTestId("turn-extension-vote").locator("button").allTextContents(), ["No", "Yes"], "vote reads No, then Yes");
   await b.getByRole("button", { name: "Yes, more time" }).click();
   for (const page of tabs) {
     await page.getByTestId("turn-extension-result").filter({ hasText: "Ember gets 60 seconds more." }).waitFor();
