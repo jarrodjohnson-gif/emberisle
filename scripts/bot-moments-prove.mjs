@@ -193,13 +193,30 @@ function lines(tag, r) {
 async function full(view, more) {
   const { ctx, page, tag } = await open(view);
   try {
+    // #2299: the setup window closes by state, not by time. The bots' first round can lay paths too (a path fortune lays two
+    // in one move, one knock), so the board is counted at the move that ends setup, and only knocks heard before the next
+    // piece lands count. Each setup knock plays at most 320 ms after its move; a bot's next build is two 700 ms steps away.
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      const board = (st) => ({ outposts: st.vertices.filter((v) => v.building).length, paths: st.edges.filter((e) => e.path).length });
+      const sig = (st) => JSON.stringify([st.vertices.map((v) => v.building?.kind ?? ""), st.edges.map((e) => e.path ?? "")]);
+      const off = g.subscribe((s, was) => {
+        const st = s.state, prev = was.state;
+        if (!st || !prev) return;
+        const end = window.__setupEnd;
+        if (!end && prev.phase.startsWith("setup") && !st.phase.startsWith("setup")) window.__setupEnd = { t: performance.now(), seats: st.players.length, ...board(st), sig: sig(st) };
+        else if (end && sig(st) !== end.sig) (end.next = performance.now()), off();
+      });
+    });
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 2);
     // Every setup piece has landed and knocked (the longest fall is 320 ms) before the first roll.
     await page.waitForTimeout(1000);
     const setup = await page.evaluate(() => {
-      const st = window.__emberisle.getState().state;
-      return { outposts: st.vertices.filter((v) => v.building).length, paths: st.edges.filter((e) => e.path).length, plays: window.__rec.plays.map((p) => p.file) };
+      const end = window.__setupEnd;
+      return end && { ...end, sig: undefined, plays: window.__rec.plays.filter((p) => p.t < (end.next ?? Infinity)).map((p) => p.file) };
     });
+    check(!!setup && setup.outposts === 2 * setup.seats && setup.paths === 2 * setup.seats,
+      `${tag}: setup ends with two outposts and two paths per seat`, setup && { seats: setup.seats, outposts: setup.outposts, paths: setup.paths });
     const heard = (f) => setup.plays.filter((p) => p === f).length;
     check(heard("drop_003") === setup.outposts && heard("drop_002") === setup.paths,
       `${tag}: through setup each outpost and path knocks once, the line adds none (${setup.outposts} outposts, ${setup.paths} paths)`, setup.plays);
