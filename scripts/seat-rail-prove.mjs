@@ -27,6 +27,22 @@ const VIEWS = [
   { tag: "844x390", width: 844, height: 390, touch: true, seat: "seat" },
 ];
 
+// #2302: a desktop window (fine pointer, 768 px wide or more) that is short. A real practice game against the bots, through
+// the roll-off, setup, the roll and the main phase (and the wayfarer when a 7 lands): at every step no seat comes within
+// 8 px of the tray (`[data-hud-stack]`), the first-game tip, the turn banner (the game's own, and one set at each step),
+// Skip tips or the Table menu button. A window too short for the rail (four seats: under 492 px tall) shows the seats as
+// the strip in the header, 44 px cells of at most 96 px from the rail's corner, the island's hole free on the left, and a
+// tapped seat opens the menu as a sheet inside the window; 890x626 and 1280x720 keep the rail, its hole and the centred
+// tray. Saves test-results/seat-rail-short-<size>.png in the main phase with the tip showing.
+const SHORT = [
+  { tag: "844x390", width: 844, height: 390, seat: "seat" },
+  { tag: "852x393", width: 852, height: 393, seat: "seat" },
+  { tag: "956x440", width: 956, height: 440, seat: "seat" },
+  { tag: "890x626", width: 890, height: 626, seat: "rail" },
+  { tag: "1280x720", width: 1280, height: 720, seat: "rail" },
+];
+const SHORT_MS = 120_000;
+
 mkdirSync("test-results", { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
@@ -35,6 +51,133 @@ const browser = await chromium.launch({
 });
 const errors = [];
 let code = 0;
+
+async function shortWindow(v) {
+  const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  page.on("console", (m) => m.type() === "error" && errors.push(`short ${v.tag}: ${m.text()}`));
+  page.on("pageerror", (e) => errors.push(`short ${v.tag}: ${e}`));
+  const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: SHORT_MS });
+  const phase = () => page.evaluate(() => window.__emberisle.getState().state.phase);
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.waitForFunction(() => window.__emberisle);
+  await page.getByRole("button", { name: "Play with bots", exact: true }).click();
+  await until(() => window.__emberisle.getState().state?.phase === "rollOff");
+  await page.locator(`[data-testid^="${v.seat}-p"]`).first().waitFor();
+  // Every seat against the tray, the tip, the banner, Skip tips and the menu button that show now; then once more under a
+  // banner set here.
+  const meets = () =>
+    page.evaluate((sel) => {
+      const hit = (a, b) => a.left < b.right + 8 && b.left < a.right + 8 && a.top < b.bottom + 8 && b.top < a.bottom + 8;
+      const box = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(",");
+      const others = [["tray", "[data-hud-stack]"], ["tip", '[data-testid="first-game-coach"]'], ["banner", '[data-testid="banner"]'], ["Skip tips", "[data-coach-skip-slot] > *"], ["menu button", '[aria-label="Table menu"]']]
+        .flatMap(([name, sel]) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length).map((el) => [name, el.getBoundingClientRect()]));
+      const cards = [...document.querySelectorAll('[data-testid^="rail-p"], [data-testid^="seat-p"]')].map((el) => [el.dataset.testid, el.getBoundingClientRect()]);
+      const mine = cards.filter(([id]) => id.startsWith(`${sel}-p`));
+      return {
+        seen: others.map(([name]) => name),
+        seats: mine.length,
+        other: cards.length - mine.length,
+        cells: mine.map(([, r]) => [Math.round(r.width), Math.round(r.height)]),
+        first: mine.length ? Math.round(Math.min(...mine.map(([, r]) => r.left))) : null,
+        hole: window.__isle.insets().left,
+        offCentre: (() => {
+          const r = document.querySelector("[data-hud-stack]").getBoundingClientRect();
+          return Math.round(Math.abs(r.left - (innerWidth - r.right)));
+        })(),
+        hits: mine.flatMap(([id, c]) => others.filter(([, o]) => hit(c, o)).map(([name, o]) => `${id} ${box(c)} is within 8 px of the ${name} ${box(o)}`)),
+      };
+    }, v.seat);
+  const seen = new Set();
+  const check = async (moment) => {
+    await page.waitForTimeout(250);
+    for (const banner of [false, true]) {
+      // The game clears its banner on a timer, which can take the one set here with it: set it until it shows.
+      if (banner) await until(() => !!document.querySelector('[data-testid="banner"]') || void window.__emberisle.setState({ banner: "Ember rolled 9!" }));
+      const m = await meets();
+      m.seen.forEach((n) => seen.add(n));
+      assert.deepEqual(m.hits, [], `short ${v.tag} ${moment}${banner ? " (banner)" : ""}: a seat meets the HUD`);
+      const strip = v.seat === "seat";
+      assert.ok(m.seats === 4 && m.other === 0 && m.first === 12 && m.hole === (strip ? 12 : 216), `short ${v.tag} ${moment}: four seats on the ${strip ? "strip" : "rail"} from x 12, the island's hole ${strip ? 12 : 216} px from the left ${JSON.stringify(m)}`);
+      if (strip) assert.ok(m.cells.every(([w, h]) => h === 44 && w >= 44 && w <= 96), `short ${v.tag} ${moment}: strip cells 44 px tall, 44 to 96 px wide ${JSON.stringify(m.cells)}`);
+      if (!strip) assert.ok(m.offCentre <= 1, `short ${v.tag} ${moment}: the tray is ${m.offCentre} px off centre`);
+      if (banner) await page.evaluate(() => window.__emberisle.setState({ banner: null }));
+    }
+  };
+  const moments = [];
+  const roll = page.getByRole("button", { name: "Roll", exact: true });
+  await roll.waitFor({ timeout: SHORT_MS });
+  await check("roll-off");
+  moments.push("roll-off");
+  while ((await phase()) === "rollOff") {
+    if (await roll.isVisible()) await roll.click().catch(() => {});
+    await page.waitForTimeout(200);
+  }
+  // Setup and the bots' turns by the store, as the board's pick would; every own setup step is checked.
+  const drive = async (stop) => {
+    for (;;) {
+      const s = await page.evaluate(() => {
+        const g = window.__emberisle.getState();
+        return { phase: g.state.phase, mine: g.state.current === g.localId, steal: g.pendingSteal?.targets[0] ?? null, discard: g.state.discardNeeded[g.localId] ?? 0 };
+      });
+      if (s.phase === stop && s.mine) return;
+      if (s.mine && (s.phase === "setupSettle" || s.phase === "setupRoad" || s.phase === "robber")) {
+        const moment = s.phase === "robber" ? "wayfarer" : "setup";
+        if (!moments.includes(`${moment} ${s.phase}`)) {
+          await check(`${moment} (${s.phase})`);
+          moments.push(`${moment} ${s.phase}`);
+        }
+        await page.evaluate((ph) => {
+          const g = window.__emberisle.getState();
+          const hi = g.highlights();
+          if (ph === "setupSettle") g.pickVertex(hi.vertices[0]);
+          else if (ph === "setupRoad") g.pickEdge(hi.edges[0]);
+          else g.pickHex(hi.hexes[0]);
+          if (window.__emberisle.getState().pendingPlace) window.__emberisle.getState().confirmPlace();
+        }, s.phase);
+      } else if (s.steal) await page.evaluate((id) => window.__emberisle.getState().chooseSteal(id), s.steal);
+      else if (s.phase === "discard" && s.discard > 0) {
+        await page.evaluate((n) => {
+          const g = window.__emberisle.getState();
+          const me = g.state.players.find((x) => x.id === g.localId);
+          const give = {};
+          for (const r of Object.keys(me.resources)) {
+            const k = Math.min(me.resources[r], n);
+            if (k) give[r] = k;
+            n -= k;
+          }
+          g.dispatch({ type: "discard", resources: give });
+        }, s.discard);
+      }
+      await page.waitForTimeout(150);
+    }
+  };
+  await drive("roll");
+  await roll.waitFor({ timeout: SHORT_MS });
+  await check("roll");
+  moments.push("roll");
+  await roll.click();
+  await drive("main");
+  await page.getByRole("button", { name: "End turn" }).waitFor({ timeout: SHORT_MS });
+  await check("main");
+  moments.push("main");
+  const step = await page.getByTestId("first-game-coach").getAttribute("data-step").catch(() => null);
+  // The picture waits for the bots' last moves to leave the island, so it shows the table at rest.
+  await until(() => !document.querySelector('[data-testid="bot-moment"], [data-testid="turn-moment"]'));
+  await page.screenshot({ path: `test-results/seat-rail-short-${v.tag}.png` });
+  // A tapped seat opens its menu inside the window (on the strip: the sheet), and Esc closes it.
+  const me = await page.evaluate(() => window.__emberisle.getState().localId);
+  await page.getByTestId(`${v.seat}-${me}`).getByRole("button").click();
+  const menu = page.getByTestId("player-menu");
+  await menu.waitFor();
+  const box = await menu.boundingBox();
+  assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= v.width + 0.5 && box.y + box.height <= v.height + 0.5, `short ${v.tag}: the seat menu is inside the window ${JSON.stringify(box)}`);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "detached" });
+  assert.ok(seen.has("tray") && seen.has("tip") && seen.has("banner"), `short ${v.tag}: the check saw the tray, the tip and the banner ${JSON.stringify([...seen])}`);
+  console.log(`short ${v.tag}: four seats on the ${v.seat === "seat" ? "strip" : "rail"}, none within 8 px of the tray, the tip, the banner, Skip tips or the menu (${moments.join(", ")}; tip ${step ?? "gone"} in the main phase), the menu inside the window${v.seat === "rail" ? ", the tray centred" : ""}`);
+  await ctx.close();
+}
 try {
   for (const v of VIEWS) {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch });
@@ -258,6 +401,7 @@ try {
     console.log(`${v.tag}: four seats (points ${ls[0].vpFont}px/${ls[0].vpWeight}), the white pill follows the turn, die only in the roll-off, counts only when held, facts on tap (fortunes by kind, dropped seat), clear of the menu and the Watching chip`);
     await ctx.close();
   }
+  for (const v of SHORT) await shortWindow(v);
   assert.deepEqual(errors, [], "console errors");
 } catch (e) {
   console.error(e);

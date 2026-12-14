@@ -93,8 +93,12 @@ export function hudInsets(cssW: number, cssH: number, coarse: boolean, safe: Par
 export const TRAY_WRAP_MAX = 400;
 const RAIL_FROM = 960;
 const RAIL_FULL = 1024;
+// #2302: a desktop window too short for the seat rail over the tray shows the seats as the strip in the header (Hud.tsx), so
+// the island's left side is free. The rail starts 80 px down and each seat takes 54 px; under it go a banner or the first-game
+// tip (48 px with its gap) and the tray (144 px with the bottom margin). Four seats need a window 492 px tall.
+export const railFits = (cssH: number, seats: number) => cssH >= 276 + 54 * seats;
 // `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors.
-export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false): Insets {
+export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false, seats = 4): Insets {
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action
   // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above. #2041: under 360 px the newest event can wrap
@@ -107,7 +111,7 @@ export function playHole(cssW: number, cssH: number, phone: boolean, safe: Parti
   else {
     const t = Math.min(1, Math.max(0, (cssW - RAIL_FROM) / (RAIL_FULL - RAIL_FROM)));
     // #1539: the desktop tray is one row, the hand beside the buttons (measured 164 px with its gaps); it was 186, or 226 with the rail.
-    i = { top: 68, right: 12 + 300 * t, bottom: 164 + 4, left: 216 };
+    i = { top: 68, right: 12 + 300 * t, bottom: 164 + 4, left: railFits(cssH, seats) ? 216 : 12 };
   }
   return { top: i.top + Math.max(0, (safe.top ?? 0) - 12), right: i.right + (safe.right ?? 0), bottom: i.bottom + (safe.bottom ?? 0), left: i.left + (safe.left ?? 0) };
 }
