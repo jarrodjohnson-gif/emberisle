@@ -97,9 +97,19 @@ try {
 
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   mkdirSync(path.join(ROOT, "test-results"), { recursive: true });
-  for (const [width, height] of [[390, 844], [844, 390], [1280, 720]]) {
+  for (const [width, height, insets] of [
+    [390, 844], [844, 390], [1280, 720],
+    [890, 626, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [626, 890, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+    [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+    [667, 375, { top: 0, right: 44, bottom: 21, left: 44 }],
+    [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }],
+    [320, 568, { top: 0, right: 0, bottom: 0, left: 0 }],
+  ]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000, timezoneId: "UTC" });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.setDefaultTimeout(60_000);
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
