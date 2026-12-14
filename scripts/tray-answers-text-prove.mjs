@@ -105,8 +105,9 @@ try {
     });
   };
 
-  // The "more below" shade: on the pinned row's top edge only while the row is held at the tray's foot (its bottom on the foot
-  // and rows below it), and at the foot otherwise, as on main. Held is measured here, not read from the page's flag.
+  // The "more below" shade: while the pinned row is held at the tray's foot (its bottom on the foot and rows below it) the
+  // stack's shade is hidden and the row's own ::before shade sits on its top edge; otherwise the stack's shade is at the foot,
+  // as on main. Held is measured here, not read from the page's flag.
   const shade = () => {
     const round = (n) => Math.round(n * 10) / 10;
     const stack = document.querySelector("[data-hud-stack]");
@@ -116,10 +117,14 @@ try {
     const more = stack.scrollHeight - stack.scrollTop - stack.clientHeight > 1;
     const rr = row?.getBoundingClientRect();
     const held = !!row && more && rr.bottom + parseFloat(getComputedStyle(row).bottom) + parseFloat(getComputedStyle(stack).paddingBottom) > sr.bottom - 1;
-    if (!cue) return { cue: null, held, ok: true };
-    const cr = cue.getBoundingClientRect();
-    const want = held ? rr.top : cue.offsetParent.getBoundingClientRect().bottom;
-    return { cue: [round(cr.top), round(cr.bottom)], row: rr ? [round(rr.top), round(rr.bottom)] : null, held, want: round(want), ok: Math.abs(cr.bottom - want) <= 1 };
+    const cueShown = !!cue && getComputedStyle(cue).display !== "none";
+    const cr = cueShown ? cue.getBoundingClientRect() : null;
+    const before = row ? getComputedStyle(row, "::before") : null;
+    const own = !!before && before.content !== "none" && before.position === "absolute" && parseFloat(before.height) > 0;
+    // The row's shade ends on its top edge when its bottom offset is the row's own height.
+    const onEdge = own && Math.abs(parseFloat(before.bottom) - rr.height) <= 1;
+    const ok = held ? !cueShown && onEdge : !own && (!cueShown || Math.abs(cr.bottom - cue.offsetParent.getBoundingClientRect().bottom) <= 1);
+    return { cue: cr ? [round(cr.top), round(cr.bottom)] : null, row: rr ? [round(rr.top), round(rr.bottom)] : null, foot: round(sr.bottom), held, flag: stack.hasAttribute("data-pin-held"), own, onEdge, ok };
   };
 
   const sweep = async (page, screen, vp, sel, expect) => {
@@ -133,9 +138,12 @@ try {
       const tag = `${vp[0]}x${vp[1]}`;
       console.log(`${screen} ${tag} ${s * 100}%: ${JSON.stringify(rows)}`);
       assert.equal(rows.length, expect, `${screen} ${tag} ${s * 100}%: ${expect} buttons`);
+      // The page's flag follows the row on its next scroll, resize or DOM change (the vote's seconds tick each second), so give
+      // it up to 3 s to agree with the measured position; a flag that never agrees fails below.
+      await page.waitForFunction(`(() => { const r = (${shade})(); return r.held === r.flag; })()`, null, { timeout: 3000 }).catch(() => {});
       const sh = await page.evaluate(shade);
       console.log(`${screen} ${tag} ${s * 100}% shade: ${JSON.stringify(sh)}`);
-      if (!sh.ok) fails.push(`${screen} ${tag} ${s * 100}%: shade ends at ${sh.cue[1]}, wants ${sh.want} (${sh.held ? "on the held row's top edge" : "at the tray's foot"})`);
+      if (!sh.ok) fails.push(`${screen} ${tag} ${s * 100}%: shade ${JSON.stringify(sh)}, wants ${sh.held ? "the row's own shade on its top edge and none at the foot" : "the shade at the tray's foot"}`);
       for (const r of rows) if (r.share < 99.5 || !r.top) fails.push(`${screen} ${tag} ${s * 100}%: ${r.name} ${r.share}% of its height in view${r.top ? "" : `, covered by ${r.hit}`}`);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${screen}-${tag}-${s * 100}.png`) });
     }

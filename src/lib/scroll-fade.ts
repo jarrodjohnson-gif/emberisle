@@ -13,10 +13,14 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
     const update = () => {
       const more = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
       setMore(more);
-      // #2257: an answer row held at the tray's foot (styles.css) lifts the shade onto its top edge; one in its own place leaves it.
-      // Held: its bottom within the tray's bottom padding (14 px, 10 in the column) of where its sticky bottom holds it.
-      const row = el.querySelector?.(".trade-answers,:scope>div:has(>[data-testid^=turn-ext])");
-      el.toggleAttribute?.("data-pin-held", more && !!row && row.getBoundingClientRect().bottom + parseFloat(getComputedStyle(row).bottom) > el.getBoundingClientRect().bottom - 15);
+      if (!el.querySelector) return;
+      // #2257: the pinned answer row (styles.css). Upright, the tray keeps room for all of it (the More time vote wraps to three
+      // lines at 200% on a narrow phone); the column keeps its own floor. Held at the foot (its bottom within the bottom padding,
+      // 14 px or 10 in the column, of where its sticky bottom holds it) the row takes the shade; in its own place it leaves it.
+      const row = el.querySelector<HTMLElement>(".trade-answers,:scope>div:has(>[data-testid^=turn-ext])");
+      const floor = row && !el.classList.contains("hud-col") ? row.offsetHeight + 26 + "px" : "";
+      if (el.style.minHeight != floor) el.style.minHeight = floor;
+      el.toggleAttribute("data-pin-held", more && !!row && row.getBoundingClientRect().bottom + parseFloat(getComputedStyle(row).bottom) > el.getBoundingClientRect().bottom - 15);
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
