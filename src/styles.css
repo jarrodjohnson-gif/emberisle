@@ -523,6 +523,8 @@ input, select, textarea { border-color: var(--control-line); }
 /* #1418: one keyboard focus colour, ink, on every button, tab, field, select and section toggle (owner, #1298 option A; #2294). Base layer, so a control's own focus utility still wins. */
 @layer base {
   button:focus-visible, [role="tab"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  input, select, textarea, summary { scroll-margin: 4px; }
+  select:focus-visible { position: relative; z-index: 1; }
 }
 @media (pointer: coarse) {
   input, select, textarea { font-size: 16px !important; }
