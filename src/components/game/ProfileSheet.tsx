@@ -331,13 +331,14 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
           </Button>
         </div>
         {/* #2301: Tab scrolls a field only into the body's box, where the sticky action bar can cover it. A field before the
-            bar that lands under it scrolls up by the overlap, measured on the bar as it is now, so any text size fits. */}
+            bar that lands under it scrolls up by the overlap and 8 px for its focus ring, measured on the bar as it is now, so
+            any text size fits. */}
         <div
           className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5 pt-3"
           aria-busy={busy || snap.status == "connecting"}
           onFocus={({ currentTarget: s, target: t }) => {
             const bar = s.querySelector(".sticky");
-            if (bar && bar.compareDocumentPosition(t) & 2) s.scrollTop += Math.max(0, t.getBoundingClientRect().bottom - bar.getBoundingClientRect().top);
+            if (bar && bar.compareDocumentPosition(t) & 2) s.scrollTop += Math.max(0, t.getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top);
           }}
         >
           {body}
