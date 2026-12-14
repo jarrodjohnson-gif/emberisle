@@ -198,7 +198,7 @@ try {
       // #2291: at 100% too the asker's name shows a few letters and No and Yes sit inside the tray (main shrank the name to 0 px and ran Yes past the tray at 568x320, where the countdown chip shares the line in the last 30 s).
       // The upright 320x568 tray still leaves the name 0 px wide at 100% (it needs a taller declared hole); No and Yes are inside it.
       if (scale == 1 && width == 568) assert(await b.getByTestId("turn-countdown").first().isVisible(), `${label}: the countdown chip shows beside the vote`);
-      if (scale == 1) assert((width == 320 || row.name.clientWidth >= 24) && row.buttons.every((r) => r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5), `${label}: 100% name shows a few letters, No and Yes inside the tray: ${JSON.stringify(row)}`);
+      if (scale == 1) assert((width == 320 || row.name.clientWidth >= 24) && row.buttons.every((r) => r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5) && row.buttons[0].top == row.buttons[1].top, `${label}: 100% name shows a few letters, No and Yes inside the tray on one row: ${JSON.stringify(row)}`);
       if (scale > 1) assert(row.name.clientWidth > 0 && row.name.scrollWidth <= row.name.clientWidth, `${label}: asker name is fully readable: ${JSON.stringify(row)}`);
       for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
     }
