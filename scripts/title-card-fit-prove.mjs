@@ -1,7 +1,8 @@
 // #2242: the title card's header row and colour row stay inside the card at 100%, 150% and 200% of the root size.
-// At 320x568 and 375x667, Your seat open: the card has no horizontal scroll, the Table sounds button and every colour swatch
-// end inside the card's padding, and each swatch keeps its full 44 px (scaled) size. At 100% the header and the colours are
-// still one row each, as before. Game options stays closed here: its selects are #2167's proof (options-select-fit-prove).
+// At 320x568, 375x667 and 440x956, Your seat open: the card has no horizontal scroll, the Table sounds button and every colour
+// swatch end inside the card's padding, and each swatch keeps its full 44 px (scaled) size. Every swatch row holds four or two,
+// never a lone swatch. When the header wraps, Table sounds still ends on the card's inner edge. At 100% the header and the
+// colours are still one row each, as before. Game options stays closed here: its selects are #2167's proof (options-select-fit-prove).
 // Run: npm run title-card-fit-prove. Port from VITE_PORT, default any free port.
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -13,7 +14,7 @@ const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const failures = [], errors = [];
 try {
-  for (const [width, height] of [[320, 568], [375, 667]]) {
+  for (const [width, height] of [[320, 568], [375, 667], [440, 956]]) {
     for (const scale of [1, 1.5, 2]) {
       const tag = `${width}x${height}@${scale * 100}%`;
       const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
@@ -49,6 +50,9 @@ try {
       for (const s of m.swatches) {
         check(s.right <= m.inner + 0.5 && Math.abs(s.width - 2.75 * m.rem) < 0.5, `${s.name} swatch ends at ${s.right}, width ${s.width}`);
       }
+      const rows = Object.values(Object.groupBy(m.swatches, (s) => Math.round(s.top))).map((r) => r.length);
+      check(rows.every((n) => n === 4 || n === 2), `swatch rows of ${rows.join(" + ")}`);
+      check(Math.abs(m.sound.right - m.inner) < 0.5, `Table sounds on the inner edge${Math.abs(m.sound.top - m.backTop) < 1 ? "" : " (header wrapped)"}: ${m.sound.right} vs ${m.inner}`);
       if (scale === 1) {
         check(Math.abs(m.sound.top - m.backTop) < 1, `100%: Table sounds on Back's row (top ${m.sound.top} vs ${m.backTop})`);
         check(m.swatches.every((s) => s.top === m.swatches[0].top), "100%: colours in one row");

@@ -348,7 +348,7 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between">
+            <div className="flex flex-wrap items-center *:last:ml-auto">
               <Button ref={backButton} variant="ghost" back className="-ml-2 px-3" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 Back
               </Button>
