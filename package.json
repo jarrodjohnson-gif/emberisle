@@ -132,6 +132,7 @@
     "chat-prove": "node scripts/chat-prove.mjs",
     "chat-text-prove": "node scripts/chat-text-prove.mjs",
     "hud-chat-guards-prove": "node scripts/hud-chat-guards-prove.mjs",
+    "chat-sheet-reactions-prove": "node scripts/chat-sheet-reactions-prove.mjs",
     "game-helper-guards-prove": "node scripts/game-helper-guards-prove.mjs",
     "dice-resource-guards-prove": "node scripts/dice-resource-guards-prove.mjs",
     "stickers-prove": "node scripts/stickers-prove.mjs",
