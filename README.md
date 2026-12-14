@@ -224,7 +224,7 @@ npm run ssao-prove            # free and play view SSAO pass sizes after load, r
 npm run win-action-prove     # real hosted winning actions -> private pre-win views -> saved/restarted rooms -> browser win screens and reload
 ```
 
-For ready pull requests, CI splits `browser-a` into `a1`, `a2` and `a3`. It splits `browser-b` into `flows-a`, `flows-b`, `flows-c`, `flows-d`, `presentation`, `presentation-2`, `presentation-3`, `presentation-4`, `scene-life`, `scene-water` and `scene-land`. The required `checks` gate covers both matrices, the build and server checks. Docs-only PRs skip heavy steps; main pushes skip the browser jobs. CI installs root and server dependencies and uses `npx playwright install --with-deps chromium` for browser jobs. `client-prove` uses `/opt/pw-browsers/chromium` if present, or Playwright’s browser otherwise. On your own PC, run `npx playwright install chromium` once first. It saves a screenshot to `test-results/client-prove.png`.
+For ready pull requests, CI splits `browser-a` into `a1`, `a2`, `a3`, `a4` and `a5`. It splits `browser-b` into `flows-a`, `flows-b`, `flows-c`, `flows-d`, `presentation`, `presentation-2`, `presentation-3`, `presentation-4`, `scene-life`, `scene-water` and `scene-land`. The required `checks` gate covers both matrices, the build and server checks. Docs-only PRs skip heavy steps; main pushes skip the browser jobs. CI installs root and server dependencies and uses `npx playwright install --with-deps chromium` for browser jobs. `client-prove` uses `/opt/pw-browsers/chromium` if present, or Playwright’s browser otherwise. On your own PC, run `npx playwright install chromium` once first. It saves a screenshot to `test-results/client-prove.png`.
 
 ### Game night
 

@@ -393,7 +393,10 @@ async function shot(view, name) {
     check(p.over.length === 0, `${tag}: over no header, seat strip or bottom stack`, p.over);
     check(LINE.test(p.text), `${tag}: reads as a bot's move`, p.text);
     // The spec's longest line, put into the real element: two lines on a desktop, at most three at phone width (Jarrod,
-    // project card, 2026-11-29 19:54 UTC), inside the hole with a 16 px gutter (law 4).
+    // project card, 2026-11-29 19:54 UTC), inside the hole with a 16 px gutter (law 4), at its centre spot. useStage (#723) set
+    // the line's translate for the short text's box and does not re-measure on a text swap, so that move is taken off for the
+    // read: a short line moved above its targets would otherwise put the longest text up to the hole's top (#2239). The moves
+    // are bot-moments-prove's. The animation is held in the same task, so the box is the steady one.
     let long = null;
     for (let i = 0; i < 5 && !long; i++) {
       await place(page);
@@ -401,13 +404,16 @@ async function shot(view, name) {
         const el = document.querySelector('[data-testid="bot-moment"]');
         const node = el && [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
         if (!node) return null;
-        const was = node.data;
+        el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
+        const was = node.data, moved = el.style.translate;
         node.data = text;
+        el.style.translate = "0 0px";
         const r = el.getBoundingClientRect(), h = el.parentElement.getBoundingClientRect(), cs = getComputedStyle(el);
         const lines = Math.round((el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight));
         node.data = was;
+        el.style.translate = moved;
         const box = (x) => ({ left: x.left, right: x.right, top: x.top, bottom: x.bottom });
-        return { b: box(r), hole: box(h), lines, font: `${cs.fontSize}/${cs.lineHeight} ${cs.fontWeight}`, pad: cs.padding };
+        return { b: box(r), hole: box(h), lines, font: `${cs.fontSize}/${cs.lineHeight} ${cs.fontWeight}`, pad: cs.padding, stage: el.dataset.stage, shift: Number(el.dataset.shift) };
       }, LONGEST);
       await resume(page);
     }

@@ -112,13 +112,6 @@ body {
   50% { opacity: 0.92; transform: scale(0.96); }
 }
 .turn-stay { animation: turn-stay-in var(--duration-base) var(--ease-out) both, turn-pulse 1600ms ease-in-out var(--duration-base) infinite; }
-/* Reduced motion: the same moments as a fade alone, no rise and no scale. */
-@keyframes moment-fade {
-  0% { opacity: 0; }
-  10% { opacity: 1; }
-  75% { opacity: 1; }
-  100% { opacity: 0; }
-}
 
 /* Jelly Ocean tokens (docs/design/jelly-ocean.md). `static` so every token is on :root before a screen adopts it. */
 @theme static {
@@ -240,6 +233,9 @@ aside:has(> div > .seat-card .seat-no) { top: 4.25rem; left: 0; width: 26rem; ma
 body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> div > .seat-card .seat-no) { max-height: calc(100dvh - 17.25rem); }
 .hud-header > div > div > button[aria-label='Table menu'] { background: var(--table); color: var(--table-ink); border: 1px solid var(--table-line); }
 .hud-stack { scrollbar-width: thin; scrollbar-color: var(--table-line) var(--table); }
+/* #2258: above a 16 px root size the More time vote puts the asker's name on its own line. */
+[data-testid="turn-extension-vote"][data-big] { flex-wrap: wrap; flex-basis: 100%; row-gap: 0; }
+[data-testid="turn-extension-vote"][data-big] > p { flex-basis: 100%; }
 .turn-instruction, .table-log { background: var(--table); color: var(--table-muted); }
 .turn-instruction { min-height: 32px; line-height: 20px; }
 .turn-instruction-own { color: var(--table-ink); }
@@ -261,17 +257,6 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .upright-table .hud-actions { background: transparent; padding: 0; }
 .upright-table .hud-stack [data-testid="dice-row"] { background: transparent; }
 .upright-table .goods-tray { padding-left: 0; padding-right: 0; }
-/* #1418: a tile is never narrower than its own caption; while there is room all four stay equal. */
-.build-grid { display: grid; grid-template-columns: repeat(4, minmax(min-content, 1fr)); gap: 4px; flex: 1; min-width: 0; }
-.build-tile { width: 100%; background: var(--table-raised); color: var(--table-ink); border-color: var(--table-line); }
-.build-tile[aria-disabled='true'] { color: var(--table-muted); }
-.build-tile [class*='text-muted'] { color: var(--table-muted); }
-.build-tile[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.build-tile[aria-pressed='true'] [class*='text-muted'] { color: var(--paper); }
-.build-tile .build-icon { display: none; }
-/* #606: Ready is a green paper chip with a 2 px green outline and a corner check; missing goods read plain paper in muted ink. */
-.build-tile[data-build-state='ready']:not([aria-pressed='true']) { background: #e6f4e4; color: var(--ink); border-color: #2f8f5b; box-shadow: inset 0 0 0 1px #2f8f5b; }
-.build-tile[data-build-state='missing'] { color: var(--table-muted); }
 .build-ready-mark { background: #25784a; color: #fff; }
 /* #1539 one tray (docs/design/one-tray): the Build list is a sheet that rises from the tray; only its rows and pills are boxes */
 .build-wash { background: rgba(20, 50, 54, 0.28); }
@@ -479,9 +464,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .seat-settings > summary::-webkit-details-marker { display: none; }
 .seat-settings > summary::after { content: '+'; margin-left: auto; font-size: 20px; }
 .seat-settings[open] > summary::after { content: '−'; }
+/* #2242: the four colour swatches (2.75rem each, 0.5rem gaps) sit four across, or two by two when four do not fit: never three and one.
+   Under 12.5rem the second swatch's right margin fills the rest of its line, so the third and fourth wrap together. */
+[aria-label="Your color"] > :nth-child(2) { margin-right: clamp(0px, (12.5rem - 100%) * 999, 100% - 6rem - 1px); }
 .lobby-cover { box-shadow: var(--shadow-sheet); background: var(--paper); }
-.win-equation { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 12px; font-size: 13px; color: var(--muted); }
-.win-total-hero { font-family: var(--font-numeral); font-size: 56px; line-height: 60px; font-weight: 800; letter-spacing: -2px; }
 /* #1452: the award chip at the top of an opened results row, its fact beside it; it wraps under the chip on a narrow phone. */
 .win-award { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 13px; line-height: 20px; color: var(--color-muted); }
 .win-award-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 10px 2px 7px; border-radius: 999px;
@@ -507,14 +493,9 @@ td > .win-tag { display: flex; width: fit-content; margin: 2px 0 0 18px; }
 @media (max-height: 480px) {
   td > .win-tag { display: inline-flex; height: 16px; margin: 0 0 0 6px; padding: 0 5px; vertical-align: middle; }
 }
-@media (max-height: 480px) {
-  .win-total-hero { font-size: 26px; line-height: 28px; }
-  .win-equation { margin-top: 2px; font-size: 11px; gap: 2px 6px; }
-}
 
 @media (max-width: 767px), (pointer: coarse) {
   .hud-actions { flex-direction: column; align-items: stretch; }
-  .build-grid { flex: none; }
   .action-utilities { justify-content: flex-start; }
 }
 @media (max-height: 480px) and (pointer: coarse) {
@@ -531,9 +512,6 @@ td > .win-tag { display: flex; width: fit-content; margin: 2px 0 0 18px; }
    mobile-fit.ts is the 400 here): up to 400 px wide the end row takes a line of its own while My fortunes is held (#776), and shares Trade's line otherwise; above 400 the row never wraps. */
 @media (orientation: portrait) and (max-width: 400px) { .action-utilities > .tray-end { flex: 1 0 100%; } .action-utilities:not([data-fortunes]) > .tray-end { flex: 0 1 auto; } }
 @media (orientation: portrait) and (min-width: 401px) { .action-utilities { flex-wrap: nowrap; } .action-utilities > * { min-width: 0; } }
-@media (max-height: 480px) {
-  .build-tile > span:first-child { font-size: 10.5px; letter-spacing: -0.2px; }
-}
 /* #1994: the column's End turn row pins to its foot at every height, so a full hand on a taller sideways screen (the iPhone
    Duo's inner display, 626 px) never pushes it off the bottom. */
 .end-footer { bottom: 0; }
@@ -543,8 +521,6 @@ td > .win-tag { display: flex; width: fit-content; margin: 2px 0 0 18px; }
 .hud-stack .action-utilities, .end-footer { flex-shrink: 0; }
 /* #1418: Trade, the dice and End turn share the 260 px column's footer; at 15 px / 600 the buttons take 6 px sides to fit. */
 .end-footer > button { padding-left: 6px; padding-right: 6px; }
-.build-tile [data-testid^='cost-'] > span:first-child { height: 16px; padding-left: 1.5px; padding-right: 1.5px; }
-.build-tile [data-testid^='cost-'] svg { width: 9px; height: 9px; }
 .hud-stack { scroll-padding-bottom: 52px; }
 input, select, textarea { border-color: var(--control-line); }
 /* #1418: one keyboard focus colour, ink, on every button and tab (owner, #1298 option A). Base layer, so a control's own focus utility still wins. */
