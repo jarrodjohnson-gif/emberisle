@@ -185,6 +185,8 @@ try {
   for (const [width, height] of [[375, 667], [667, 375], [320, 568], [568, 320]]) {
     await b.setViewportSize({ width, height });
     await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+    // The sideways column (172 px wide at 375) belongs to landscape only; a slow runner can still show it for a frame after the resize.
+    await b.waitForFunction(() => document.querySelector(".hud-stack")?.classList.contains("hud-col") == innerWidth > innerHeight);
     const short = await b.getByTestId("turn-extension-ask").evaluate((el) => {
       const r = el.getBoundingClientRect();
       const row = el.parentElement.getBoundingClientRect();
