@@ -181,7 +181,8 @@ try {
 } finally {
   await browser?.close();
   await vite?.close();
-  host?.kill();
-  rmSync(dir, { recursive: true, force: true });
+  // The host saves into dir as it shuts down, so wait for it to exit before removing dir.
+  if (host && host.exitCode === null && host.signalCode === null) await new Promise((r) => { host.once("exit", r); host.kill("SIGKILL"); });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 process.exit(0);
