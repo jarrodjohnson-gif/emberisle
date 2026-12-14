@@ -139,6 +139,9 @@ try {
         localStorage.setItem("emberisle-seat-live", code);
       }
       HTMLMediaElement.prototype.play = () => Promise.resolve();
+      // #2259: a test can move this tab's clock back (window.__shift, ms) so the ask shows as the quiet link, not the last-30-s button.
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + (window.__shift ?? 0);
     }, { code, secret: `ui-p${i}` });
     await page.goto(url);
     await page.getByTestId("turn-extension-ask").waitFor({ timeout: 30000 });
@@ -155,6 +158,24 @@ try {
   await boardFit(b, "phone ballot hidden");
   await phoneRow(b, "ballot hidden");
   await b.screenshot({ path: "test-results/turn-extension-phone-hidden.png" });
+  // #2259: at larger text the "Give Ember more time" link wraps instead of being cut, and stays at least 44 x 44.
+  await b.evaluate(() => { window.__shift = -60000; });
+  await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-ask"]')?.getAttribute("data-quiet") === "true");
+  for (const [width, height] of [[375, 667], [667, 375], [320, 568], [568, 320]]) {
+    await b.setViewportSize({ width, height });
+    for (const scale of [1, 1.5, 2]) {
+      await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * scale);
+      await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      const ask = await b.getByTestId("turn-extension-ask").evaluate((el) => { const r = el.getBoundingClientRect(); return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, width: r.width, height: r.height, bottom: r.bottom, innerHeight }; });
+      const label = `${width}x${height} ${scale * 100}%`;
+      console.log(`ask ${label}: ${JSON.stringify(ask)}`);
+      // 320x568 at 200% is off screen (#2257), so only its width fit is asserted there.
+      if (scale > 1) assert(ask.scrollWidth <= ask.clientWidth && ask.width >= 44 && ask.height >= 44, `${label}: ask link is not cut: ${JSON.stringify(ask)}`);
+    }
+  }
+  await b.evaluate(() => { document.documentElement.style.fontSize = ""; window.__shift = 0; });
+  await b.setViewportSize({ width: 390, height: 844 });
+  await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
   await a.getByTestId("turn-extension-ask").click();
   await Promise.all(tabs.map((p) => p.getByTestId("turn-extension-vote").waitFor()));
   assert.equal(await a.getByRole("button", { name: "Yes, more time" }).count(), 0, "target cannot vote");

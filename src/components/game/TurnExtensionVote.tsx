@@ -55,5 +55,5 @@ export function TurnExtensionVote() {
   const label = extension.target == localId ? "Ask for more time" : `Give ${name(extension.target)} more time`;
   const short = deadline != null && deadline - skew - now <= 30_000;
   const link = "inline-flex min-h-11 min-w-11 items-center justify-center bg-transparent px-2 text-sm font-medium text-zinc-900 underline decoration-zinc-900/40 underline-offset-4 hover:decoration-zinc-900 focus-visible:outline-2 focus-visible:outline-fg";
-  return <button data-testid="turn-extension-ask" data-quiet={short ? undefined : true} className={short ? `${button} min-w-0 flex-1 truncate` : `${link} min-w-0 max-w-full truncate`} title={label} onClick={() => net.requestTurnExtension(extension.target!, extension.key!)}>{label}</button>;
+  return <button data-testid="turn-extension-ask" data-quiet={short ? undefined : true} className={short ? `${button} min-w-0 flex-1 whitespace-normal text-left` : `${link} min-w-0 max-w-full whitespace-normal text-left`} title={label} onClick={() => net.requestTurnExtension(extension.target!, extension.key!)}>{label}</button>;
 }
