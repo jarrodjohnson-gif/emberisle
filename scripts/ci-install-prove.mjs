@@ -37,7 +37,7 @@ const inspectWorkflow = (workflow) => {
   assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a, browser-b\]/, "required gate retains every suite");
   assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]/);
   assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]\n\s+include:\n\s+- suite: a4\n\s+- suite: a5\n/, "#2267: browser-a adds legs a4 and a5");
-  assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water, flows-d, presentation-4, scene-land\]/);
+  assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water, flows-d, presentation-4, scene-land\]\n\s+include:\n\s+- suite: presentation-5\n\s+- suite: flows-e\n/);
 
   return { installs, jobs };
 };
