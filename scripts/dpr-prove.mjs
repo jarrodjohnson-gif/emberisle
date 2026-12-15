@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
-const PORT = 8092;
+const PORT = Number(process.env.VITE_PORT || 8092);
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({

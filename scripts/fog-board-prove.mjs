@@ -6,11 +6,12 @@
 // 3. An opponent's outpost is drawn, standing on land its pieces revealed for every seat (one shared veil, #2124).
 // 4. The wayfarer stands on a veiled hex, in view, and the fog under him dulls like any other hex.
 // 5. The wayfarer list never calls a veiled hex "Wastes": it says "Unknown land".
-// 6. The lobby caption of a fog table reads whole ("Wayfarer on · Fog on") at 440x956, not cut with an ellipsis.
+// 6. The lobby caption of a fog table reads whole ("Wayfarer on · Fog on") at 440x956, not cut with an ellipsis; at 320x568,
+//    375x667 and 390x844 (#2215) it and a plain table's "Wayfarer on" read whole, and every lobby control stays 44x44 px in the safe rect.
 // 7. A piece placed mid-game lifts the veil for every seat (#2127): p0 builds a path on a fog table; the hexes it touches lose
 //    their veil, fog and (where numbered) gain a disc on the boards of both p0 and p1; the rest stay veiled.
 // Pictures (device scale factor 2) go to FOG_SHOTS (default test-results): the fog table at 1280x720 and 852x393, and the
-// lobby caption at 440x956. FOG_TAG (default "after") is in each name, so a run on the base branch can be kept beside this one.
+// lobby caption at 440x956, 320x568, 375x667 and 390x844. FOG_TAG (default "after") is in each name, so a run on the base branch can be kept beside this one.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -311,6 +312,76 @@ try {
       check(`the caption still breaks at the dot with letter-spacing ${spacing}`, lines.length === 2 && lines[0].endsWith("\u00b7") && lines[1] === "Fog on", JSON.stringify(lines));
     }
     await context.close();
+  }
+
+  // #2215: on upright phones under 440 px the tab row left the caption 17-67 px for an 85 px line, and the row's clip cut it.
+  // A fog table's caption and a plain table's ("Wayfarer on") read whole on both tabs at each size, with the insets of that phone,
+  // on a line of their own; the card does not scroll, and every visible lobby control stays at least 44x44 px and in the safe rect.
+  for (const [w, h, insets] of [[320, 568, { top: 20, right: 0, bottom: 0, left: 0 }], [375, 667, { top: 20, right: 0, bottom: 0, left: 0 }], [390, 844, { top: 47, right: 0, bottom: 34, left: 0 }]]) {
+    for (const fog of ["on", "off"]) {
+      const seat = await client({ name: "Ember", ...(fog === "on" ? { fog } : {}), caps: ["expanded", "counter", "fog"] });
+      const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      page.on("pageerror", (e) => errors.push(`lobby ${w}x${h}: ${e.message}`));
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+      await page.goto(`${url()}&code=${seat.code}`);
+      await page.getByRole("button", { name: `Join table ${seat.code}`, exact: true }).click();
+      await page.getByTestId("lobby-card").waitFor();
+      await page.waitForFunction(() => /Wayfarer\son/.test(document.querySelector('[data-testid="lobby-caption"]')?.innerText ?? ""));
+      await page.waitForTimeout(500);
+      const read = () => page.evaluate((insets) => {
+        const el = [...document.querySelectorAll('[data-testid="lobby-caption"], .lobby-head-rule')].filter((e) => e.checkVisibility());
+        if (el.length !== 1) return { shown: el.length };
+        // Each line as laid out, and whether every character's box lies inside every box that clips it.
+        const clipsOf = (n) => { const out = []; for (let p = n.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible" || getComputedStyle(p).clipPath !== "none") out.push(p.getBoundingClientRect()); return out; };
+        const clips = clipsOf(el[0]);
+        const walker = document.createTreeWalker(el[0], NodeFilter.SHOW_TEXT), lines = [];
+        let cut = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (let i = 0; i < node.length; i++) {
+            const r = document.createRange();
+            r.setStart(node, i); r.setEnd(node, i + 1);
+            const b = r.getBoundingClientRect();
+            if (clips.some((c) => b.left < c.left - 0.5 || b.right > c.right + 0.5 || b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5)) cut++;
+            if (!lines.length || lines.at(-1).top !== Math.round(b.top)) lines.push({ top: Math.round(b.top), text: "" });
+            lines.at(-1).text += node.data[i];
+          }
+        }
+        const box = { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom }, card = document.querySelector('[data-testid="lobby-card"]');
+        const small = [], outside = [];
+        for (const n of card.querySelectorAll("button, a, input, [role='tab']")) {
+          if (!n.checkVisibility()) continue;
+          const r = n.getBoundingClientRect(), name = (n.getAttribute("aria-label") || n.textContent.trim() || n.tagName).slice(0, 30);
+          // The part a player can see: a scroller (the emoji row, the card itself) clips the rest away.
+          const v = clipsOf(n).reduce((a, c) => ({ left: Math.max(a.left, c.left), top: Math.max(a.top, c.top), right: Math.min(a.right, c.right), bottom: Math.min(a.bottom, c.bottom) }), r);
+          if (v.right - v.left < 1 || v.bottom - v.top < 1) continue;
+          if (r.width < 44 - 0.5 || r.height < 44 - 0.5) small.push(`${name} ${Math.round(r.width)}x${Math.round(r.height)}`);
+          if (v.left < box.l - 0.5 || v.right > box.r + 0.5 || v.top < box.t - 0.5 || v.bottom > box.b + 0.5) outside.push(`${name} ${Math.round(v.left)},${Math.round(v.top)}-${Math.round(v.right)},${Math.round(v.bottom)}`);
+        }
+        // Where the caption sits: on its own line it is flush with the Table tab, 4 px under the tab row (look check, Fable 5.2).
+        const c = el[0].getBoundingClientRect(), tab = document.querySelector('.lm [role="tab"]').getBoundingClientRect(), cover = document.querySelector(".lobby-layout-cover");
+        const log = document.querySelector('[data-testid="chat-log"]');
+        const place = { own: c.top >= tab.bottom, left: +(c.left - tab.left).toFixed(1), below: +(c.top - tab.bottom).toFixed(1), height: Math.round(c.height) };
+        return { shown: 1, text: el[0].innerText.replace(/\u00a0/g, " "), lines: lines.map((l) => l.text.replace(/\u00a0/g, " ").trim()), cut, small, outside, place, scroll: cover.scrollHeight - cover.clientHeight, log: log && log.clientHeight };
+      }, insets);
+      for (const tab of ["Table", "Play games"]) {
+        if (tab === "Play games") { await page.getByRole("tab", { name: "Play games", exact: true }).click(); await page.locator(".lobby-layout .ly").waitFor(); await page.waitForTimeout(500); }
+        const m = await read(), at = `${w}x${h}, fog ${fog}, ${tab}`;
+        // On a line of its own a fog caption fits on one line; beside the tabs it breaks at the dot, as at 440x956.
+        const want = fog === "on" ? [["Wayfarer on \u00b7 Fog on"], ["Wayfarer on \u00b7", "Fog on"]] : [["Wayfarer on"]];
+        check(`${at}: the lobby caption reads whole, uncut`, m.shown === 1 && m.cut === 0 && !m.text.includes("\u2026") && want.some((x) => JSON.stringify(m.lines) === JSON.stringify(x)), JSON.stringify(m));
+        check(`${at}: the caption has its own line, flush with the Table tab and 4 px under the tabs`, m.shown === 1 && m.place.own && Math.abs(m.place.left) <= 0.5 && Math.abs(m.place.below - 4) <= 0.5 && m.place.height === 18, JSON.stringify(m.place));
+        check(`${at}: every visible lobby control is at least 44x44 px and inside the safe rect`, m.shown === 1 && !m.small.length && !m.outside.length, JSON.stringify({ small: m.small, outside: m.outside }));
+        // Play games at 320x568 under a 20 px status bar: main already scrolls the card 8 px there (its games row keeps a 218 px floor
+        // for an open game). The caption's line takes its 22 px from that floor, so the scroll stays main's 8 px and grows no further.
+        const already = tab === "Play games" && w === 320 && insets.top === 20 ? 8 : 0;
+        check(`${at}: the card does not scroll${already ? ` past main's ${already} px` : ""}`, m.scroll <= already, `${m.scroll} px`);
+        if (tab === "Table") check(`${at}: the chat log keeps at least one 22 px line`, m.log >= 22, `${m.log} px`);
+        if (fog === "on") await page.screenshot({ path: path.join(shots, `lobby-caption-${w}x${h}-${tab === "Table" ? "" : "games-"}${tag}.png`) });
+      }
+      await context.close();
+    }
   }
 
   check("no page errors", errors.length === 0, errors.join(" | "));

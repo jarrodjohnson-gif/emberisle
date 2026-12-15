@@ -322,7 +322,8 @@ for (const until = Date.now() + 10000; !Object.keys(mid.pending).length && Date.
 check("the attempt is reserved durably before hashing", Object.keys(mid.pending).length === 1 && mid.lifetime === 1, mid);
 await h.stop("SIGKILL");
 h = await startHost();
-await wait(300);
+for (const until = Date.now() + 10000; Object.keys(byLogin(store(), "dune").guard.pending).length !== 0 && Date.now() < until; await wait(5)) {}
+if (Object.keys(byLogin(store(), "dune").guard.pending).length !== 0) fail("waited for crash recovery to clear the pending attempt");
 const after = byLogin(store(), "dune").guard;
 check("an interrupted attempt is recovered as a failure", Object.keys(after.pending).length === 0 && after.lifetime === 2 && after.times.length === 2, after);
 check("a crashed host's lock is taken over", (await (await client(h, tunnel())).req({ type: "profileHello" })).available === true);
@@ -452,7 +453,12 @@ const g2 = await guestTable(h);
 g2.a.send({ type: "addBot" });
 g2.a.send({ type: "ready", value: true });
 g2.b.send({ type: "ready", value: true });
-await wait(200);
+const g2Ready = () => {
+  const last = g2.a.seen.map((t) => JSON.parse(t)).filter((m) => m.type === "seats").pop();
+  return last?.seats.length === 3 && last.seats.every((x) => x.ready);
+};
+for (const until = Date.now() + 10000; !g2Ready() && Date.now() < until; await wait(5)) {}
+if (!g2Ready()) fail("waited for both g2 seats to be ready");
 g2.a.send({ type: "start" });
 await g2.b.next((m) => m.type === "state", 5000, "game state");
 // Every table frame, leaving out the one profileError the table-socket refusal above earned.

@@ -1,5 +1,7 @@
 // The Game log sheet (docs/design/end-of-game, slice 1). A real practice game, played by the real rules and bots to a
-// mid-game table and on to its end, at 390x844 and 844x390 (touch) and 1280x720:
+// mid-game table and on to its end, at 390x844 and 844x390 (touch) and 1280x720, and (touch, with safe-area insets
+// as scripts/hud-safe-area-prove.mjs sets them) the Duo's 890x626, 626x890, 678x466 and 466x678, the SE's 667x375 and
+// the small phone's 568x320 and 320x568:
 // - the Table menu has a "Game log" row, at least 44 px high; pressing it closes the menu and opens the sheet;
 // - the sheet lies inside the viewport, Close is at least 44 px, and no visible text in it is under 12 px;
 // - the turns are listed oldest first, like the online chat (#1601), and together they hold every line of the store's log: each "<name>'s turn." is a
@@ -43,6 +45,13 @@ const VIEWS = [
   { tag: "390x844", width: 390, height: 844, touch: true, full: true },
   { tag: "844x390", width: 844, height: 390, touch: true, full: true },
   { tag: "1280x720", width: 1280, height: 720, full: true },
+  { tag: "890x626", width: 890, height: 626, touch: true, full: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, full: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, full: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, full: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "667x375", width: 667, height: 375, touch: true, full: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { tag: "430x932", width: 430, height: 932, touch: true },
 ];
 
@@ -174,6 +183,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch, deviceScaleFactor: SHOTS ? 2 : 1 });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.setDefaultTimeout(STEP_MS);
     page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
     page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
