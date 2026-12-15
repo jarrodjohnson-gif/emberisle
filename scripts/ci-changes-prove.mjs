@@ -144,9 +144,10 @@ function inspect(text, log = () => {}) {
   assert.deepEqual([...pairs].sort(), ["false,false", "false,true", "true,false"], "the script gives exactly three output pairs");
 
   const jobs = jobsOf(text);
-  for (const [name, suites, added = []] of [["browser-a-suites", ["a1", "a2", "a3"], ["a4", "a5"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"], ["presentation-5", "flows-e"]]]) {
+  for (const [name, suites, added = []] of [["browser-a-suites", ["a1", "a2", "a3"], ["a4", "a5"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"]]]) {
     const job = jobs[name];
     assert.ok(job, `${name}: job exists`);
+    if (name === "browser-b") added.push("presentation-5", "flows-e"); // the legs the matrix adds under include:
     assert.match(job, new RegExp(`suite: \\[${suites.join(", ")}\\]`), `${name}: matrix legs unchanged`);
     for (const leg of added) assert.match(job, new RegExp(`\\n\\s+include:\\n(\\s+- suite: [\\w-]+\\n)*\\s+- suite: ${leg}\\n`), `${name}: matrix includes leg ${leg}`);
     const steps = stepsOf(job);
@@ -170,6 +171,8 @@ function inspect(text, log = () => {}) {
     assert.deepEqual([...ran].sort(), [...new Set(proofs)].sort(), `${name}: every proof step runs in some leg on a runtime PR`);
     log(`ok   ${name}: ${suites.length + added.length} legs; docs-only runs nothing, non-runtime runs setup only, runtime runs all ${proofs.length} proof steps`);
   }
+
+  for (const leg of ["presentation-5", "flows-e"]) assert.match(jobs["browser-b"], new RegExp(`\\n\\s+include:\\n(\\s+- suite: [\\w-]+\\n)*\\s+- suite: ${leg}\\n`), `browser-b: matrix includes leg ${leg}`);
 
   // The required checks still always report: browser-a always runs and needs its suites, and checks still requires
   // browser-a and browser-b success on pull requests.
