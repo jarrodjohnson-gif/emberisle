@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
-import { SeatRail, SeatStrip } from "@/components/game/SeatRail";
+import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
 import { TurnCountdown } from "@/components/game/TurnCountdown";
 import { Dice, RollMoment } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
@@ -171,6 +171,8 @@ export function Hud() {
   const { phone, portrait } = useViewport();
   // #422: a sideways phone stacks the HUD in a full-height left column, so the island fills the height beside it.
   const column = phone && !portrait;
+  // #2302: a phone, or a desktop window too short for the seat rail, shows the seats as the strip in the header.
+  const strip = !useRailFits(state?.players.length ?? 0) || phone;
   // The column's side (the table menu's Side choice): the banner and tip that fall back beside it sit on its other side.
   const right = useGame((s) => s.controlsSide) === "right";
   const beside = cn(right ? "right-full left-auto mr-3" : "left-full ml-3", "top-0 w-max max-w-[calc(100vw-21.5rem-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]");
@@ -405,7 +407,7 @@ export function Hud() {
           a chip and not a button, so a watcher always sees why it has no controls (docs/design/spectator.md). */}
       <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[#table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
         <div ref={headRow} className={cn("pointer-events-auto flex items-center justify-end gap-1", headOver && cn("w-[260px] max-w-[42vw]", right && "ml-auto"))} data-head={headOver ? "column" : undefined}>
-          {phone ? <SeatStrip actor={actor} className="min-w-0 max-w-[48rem] flex-1" /> : <div className="mr-auto shrink-0" />}
+          {strip ? <SeatStrip actor={actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
           {phone ? null : <div ref={setTimerHeader} className="mx-2 min-w-0 flex-1 empty:hidden" />}
           {spectator && !(phone && portrait) ? (
             <span data-testid="watching-badge" className="flex h-11 items-center rounded-chip bg-glass px-3 text-caption text-fg backdrop-blur-md">
@@ -430,7 +432,7 @@ export function Hud() {
       ) : null}
       {/* #1420: a bottom sheet, so the trade rows sit under the thumb. Upright it spans the screen and its top edge stays in
           the bottom half; sideways it is 320 px (less on a short phone, so it stays in its half) on the column's side (left, or right with Buttons: Right), over the dock column and clear of the island. */}
-      {phone && menuPlayer ? (
+      {strip && menuPlayer ? (
         <LazyBoundary failed={<TrayFailed close={() => openMenu(null)} />}>
           <PlayerMenu
             player={menuPlayer}
@@ -444,7 +446,7 @@ export function Hud() {
         </LazyBoundary>
       ) : null}
 
-      {phone ? null : <SeatRail actor={actor} />}
+      {strip ? null : <SeatRail actor={actor} />}
 
       {/* #488: the dock comes from the online chunk the lobby already loaded, so it is in the HUD's first frame (tabs-prove).
           A watcher or a rejoin can still be loading it; if that fails the table stands without a dock, and it tries again
