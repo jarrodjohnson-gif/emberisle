@@ -615,7 +615,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: needs.changes.outputs.browser != 'false'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       # Give a new proof one suite's condition (the shortest leg in the latest runs); without one it runs in all five.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run client-prove
@@ -827,7 +827,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: needs.changes.outputs.browser != 'false'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       - if: needs.changes.outputs.browser != 'false'
         uses: actions/download-artifact@v4
         with:
