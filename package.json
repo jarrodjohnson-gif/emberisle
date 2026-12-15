@@ -131,6 +131,7 @@
     "orphan-check": "node scripts/orphan-check.mjs",
     "chat-prove": "node scripts/chat-prove.mjs",
     "chat-text-prove": "node scripts/chat-text-prove.mjs",
+    "chat-sheet-text-prove": "node scripts/chat-sheet-text-prove.mjs",
     "hud-chat-guards-prove": "node scripts/hud-chat-guards-prove.mjs",
     "game-helper-guards-prove": "node scripts/game-helper-guards-prove.mjs",
     "dice-resource-guards-prove": "node scripts/dice-resource-guards-prove.mjs",
