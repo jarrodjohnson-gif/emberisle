@@ -321,7 +321,13 @@ try {
     assert.equal(await accessible.evaluate((el) => getComputedStyle(el).opacity), "0", `${view.tag}: unfocused dock target is visually hidden`);
     await page.keyboard.press("Tab");
     await accessible.focus();
-    assert.equal(await accessible.evaluate((el) => el.matches(":focus-visible") && getComputedStyle(el).opacity === "1" && getComputedStyle(el).borderColor !== "rgba(0, 0, 0, 0)"), true, `${view.tag}: keyboard focus shows the dock outline`);
+    assert.equal(await accessible.evaluate((el) => el.matches(":focus-visible") && getComputedStyle(el).opacity === "1" && getComputedStyle(el).outlineStyle === "solid"), true, `${view.tag}: keyboard focus shows the dock outline`);
+    const ring = await accessible.evaluate((el) => { const c = getComputedStyle(el); return [c.outlineWidth, c.outlineStyle, c.outlineColor]; });
+    assert.deepEqual(ring, ["2px", "solid", "rgb(38, 61, 60)"], `${view.tag}: dock focus ring is the app's 2 px ink outline`);
+    const generic = page.locator('[data-testid="dock-rate-target"][data-kind="any"]').first();
+    await generic.focus();
+    assert.deepEqual(await generic.evaluate((el) => { const c = getComputedStyle(el); return [c.outlineWidth, c.outlineStyle, c.outlineColor]; }), ["2px", "solid", "rgb(38, 61, 60)"], `${view.tag}: 3:1 dock focus ring is the app's 2 px ink outline`);
+    await accessible.focus();
     await page.keyboard.press("Enter");
     await page.getByTestId("dock-rate-label").waitFor();
     await page.keyboard.press("Escape");

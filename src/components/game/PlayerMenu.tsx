@@ -141,10 +141,12 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
         </div>
       ) : null}
       <LazyBoundary failed={null}><MenuNeeds player={p.id} /></LazyBoundary>
-      <dl data-testid="menu-facts" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-2 py-1 text-xs text-zinc-600">
-        {facts.map(([label, n, below]) => (
+      {/* #2170: a sheet narrower than 12rem (large text on a small phone) stacks each value under its label, so no fact runs off the side;
+          more room above each label than under it keeps each label with its value. */}
+      <dl data-testid="menu-facts" className={cn("grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-2 py-1 text-xs text-zinc-600", sheet && "@max-[12rem]:grid-cols-1")}>
+        {facts.map(([label, n, below], i) => (
           <div key={label} className="contents">
-            <dt className="whitespace-nowrap">{label}</dt>
+            <dt className={cn("whitespace-nowrap", sheet && "@max-[12rem]:whitespace-normal", sheet && i > 0 && "@max-[12rem]:mt-2")}>{label}</dt>
             <dd className={cn("tabular-nums text-right text-zinc-900", below && "col-span-2")}>{n}</dd>
           </div>
         ))}

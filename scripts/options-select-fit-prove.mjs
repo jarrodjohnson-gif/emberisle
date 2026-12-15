@@ -1,0 +1,55 @@
+// #2167: on the title, every Game options select stays inside the card at 100%, 150% and 200% of the root size.
+// At 320x568 and 375x667, Game options open: each select ends at or before the card's right edge and the screen's, the select's row and the
+// Game options panel have no horizontal scroll (the card's own header and colour row are other issues), the select is still 44 px tall, and at 100% it is 128 px wide (Online number tokens is as wide as "Official spiral", 137 px, as on main).
+// Run: npm run options-select-fit-prove. Port from VITE_PORT, default any free port.
+import assert from "node:assert/strict";
+import { chromium } from "./proof-browser.mjs";
+import { createServer } from "vite";
+
+const vite = await createServer({ server: { host: "127.0.0.1", port: Number(process.env.VITE_PORT) || 0, strictPort: !!process.env.VITE_PORT }, logLevel: "error" });
+await vite.listen();
+const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const failures = [], errors = [];
+try {
+  for (const [width, height] of [[320, 568], [375, 667]]) {
+    for (const scale of [1, 1.5, 2]) {
+      const tag = `${width}x${height}@${scale * 100}%`;
+      const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
+      await page.goto(url);
+      await page.getByRole("button", { name: "Host a table", exact: true }).waitFor();
+      await page.evaluate((s) => { document.documentElement.style.fontSize = 16 * s + "px"; }, scale);
+      await page.locator('[data-testid="wayfarer-setup"] > summary').click();
+      await page.getByLabel("Online number tokens", { exact: true }).waitFor();
+      const rows = await page.evaluate(() => {
+        const out = [];
+        for (const sel of document.querySelectorAll('[data-testid="wayfarer-setup"] select')) {
+          sel.scrollIntoView({ block: "center" });
+          for (let a = sel.parentElement; a; a = a.parentElement) a.scrollLeft = 0;
+          const r = sel.getBoundingClientRect();
+          let card = sel.parentElement;
+          while (card && !(getComputedStyle(card).overflowY !== "visible" && card.scrollWidth >= 0 && card.getBoundingClientRect().width > r.width + 40)) card = card.parentElement;
+          card ??= document.documentElement;
+          const c = card.getBoundingClientRect();
+          out.push({ name: sel.getAttribute("aria-label"), right: Math.round(r.right * 10) / 10, width: r.width, height: r.height, cardRight: c.right, cardOverflow: Math.max(sel.closest("label").scrollWidth - sel.closest("label").clientWidth, sel.closest("details").scrollWidth - sel.closest("details").clientWidth), innerWidth });
+        }
+        return out;
+      });
+      assert.ok(rows.length >= 4, `${tag}: Seats, number tokens, fog and wayfarer selects all found: ${JSON.stringify(rows)}`);
+      for (const r of rows) {
+        const ok = r.right <= r.cardRight + 0.5 && r.right <= r.innerWidth && r.cardOverflow <= 1 && r.height >= 44 && (scale !== 1 || (r.name === "Online number tokens" ? r.width >= 128 : r.width === 128));
+        console.log(`${ok ? "ok  " : "FAIL"} ${tag} ${r.name}: right ${r.right}, card right ${r.cardRight}, width ${r.width}, height ${r.height}, card overflow ${r.cardOverflow}`);
+        if (!ok) failures.push(`${tag} ${r.name}`);
+      }
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+  await vite.close();
+}
+assert.equal(errors.length, 0, `page errors: ${errors.join(" | ")}`);
+assert.equal(failures.length, 0, `${failures.length} selects out of the card: ${failures.join(", ")}`);
+console.log("options-select-fit-prove: PASS");
