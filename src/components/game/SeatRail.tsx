@@ -6,7 +6,7 @@
 // Largest Army holder wears a gold badge on its tally (see Tally). The strip leaves them to the seat sheet (#1509).
 // Your fortunes by kind, a dropped seat's state and "Hidden fortunes may add points." are in the player menu, one tap away.
 // #1608: a five or six seat table numbers its seats (SeatNo, `PlayerState.seat`) beside each dot; a classic seat has no number.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type LucideIcon, Route, Swords } from "lucide-react";
 import { PlayerMenu, SeatBubbles } from "@/components/game/chunks";
 import { chunk, LazyBoundary } from "@/lib/lazy";
@@ -16,6 +16,7 @@ import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import type { GameState, PlayerState } from "@/lib/game/types";
 import { cards, hiddenCount, publicVP, roadLength } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
+import { railFits } from "@/lib/rail-fits";
 import { cn } from "@/lib/utils";
 
 const publicGains = chunk(() => import("@/components/game/SeatPublicGains"));
@@ -195,6 +196,18 @@ function SeatCard({ p, actor, short, className }: { p: PlayerState; actor: strin
   );
 }
 
+// #2302: a desktop window too short for the rail over the tray (src/lib/rail-fits.ts) shows the strip in the header instead.
+export function useRailFits(seats: number) {
+  const [fits, setFits] = useState(() => railFits(innerHeight, seats));
+  useEffect(() => {
+    const check = () => setFits(railFits(innerHeight, seats));
+    check();
+    addEventListener("resize", check);
+    return () => removeEventListener("resize", check);
+  }, [seats]);
+  return fits;
+}
+
 // An open player menu is a popover, so the rail rises over the bottom stack while it shows (they overlap at 800x500).
 export function SeatRail({ actor }: { actor: string }) {
   const players = useGame((s) => s.state!.players);
@@ -233,14 +246,15 @@ function shortNames(players: PlayerState[]) {
   return short.map((s, i) => (short.some((o, j) => j !== i && o === s) ? `${names[i]![0]}${players[i]!.seat ?? i + 1}` : s));
 }
 
-// Phone seat strip (docs/design/mobile-hud.md): 44 px, one cell per seat.
-export function SeatStrip({ actor, className }: { actor: string; className: string }) {
+// Phone seat strip (docs/design/mobile-hud.md): 44 px, one cell per seat. #2302: on a short desktop window (`desk`) it sits
+// at the rail's corner, each cell at most 96 px, so the names stay together instead of spreading across the header.
+export function SeatStrip({ actor, className, desk }: { actor: string; className: string; desk?: boolean }) {
   const players = useGame((s) => s.state!.players);
   const short = shortNames(players);
   return (
     <div data-testid="seat-strip" className={cn("pointer-events-auto flex h-11 gap-1", className)}>
       {players.map((p, i) => (
-        <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className="@container h-11 min-w-11 flex-1 rounded-[14px]" />
+        <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container h-11 min-w-11 flex-1 rounded-[14px]", desk && "w-24 flex-none")} />
       ))}
       <LazyBoundary failed={null}><SeatPublicGains scope="seat" /></LazyBoundary>
       <LazyBoundary failed={null}><SeatNeeds scope="seat" /></LazyBoundary>
