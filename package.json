@@ -272,6 +272,7 @@
     "roll-off-oracle-prove": "node scripts/roll-off-oracle-prove.mjs",
     "public-score-prove": "node --import ./server/register.mjs scripts/public-score-prove.mjs",
     "seat-menu-sheet-prove": "node scripts/seat-menu-sheet-prove.mjs",
+    "seat-menu-text-prove": "node scripts/seat-menu-text-prove.mjs",
     "upright-table-prove": "node scripts/upright-table-prove.mjs",
     "expanded-fit-prove": "node scripts/expanded-fit-prove.mjs",
     "fortune-tray-prove": "node scripts/fortune-tray-prove.mjs",
