@@ -1117,6 +1117,8 @@ jobs:
         run: npm run install-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run hand-placelist-guards-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run code-alphabet-prove
       - if: always()
         uses: actions/upload-artifact@v4
         with:
