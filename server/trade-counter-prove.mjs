@@ -49,7 +49,7 @@ function fixture(code, { bot = false, partner = false, poor = false, monopoly = 
   writeFileSync(path.join(roomDir(code), `${code}.json`), JSON.stringify({ code, host: "s0", next: seats.length, game: g, seats, chat: [], chatSeq: 0, botDeclined: {}, shape: 3, savedAt: Date.now() }));
   fixtures.set(code, { g, seats });
 }
-for (const [code, options] of [["CCAA",{}],["CCAB",{}],["CCAC",{}],["CCAD",{}],["CCAE",{}],["CCAF",{}],["CCAG",{poor:true}],["CCAH",{monopoly:true}],["CCAJ",{}],["CCAK",{}],["CCAL",{partner:true}],["CCAM",{bot:true}],["CCAN",{bot:true}],["CCAP",{bot:true,botAsk:true}],["CCAR",{bot:true,botAsk:true}],["CCAS",{}],["CCAT",{}],["CCAU",{}],["CCAV",{}],["CCAW",{}],["CCAY",{}]]) fixture(code, options);
+for (const [code, options] of [["CCAA",{}],["CCAB",{}],["CCAC",{}],["CCAD",{}],["CCAE",{}],["CCAF",{}],["CCAG",{poor:true}],["CCAH",{monopoly:true}],["CCAJ",{}],["CCAK",{}],["CCAL",{partner:true}],["CCAM",{bot:true}],["CCAN",{bot:true}],["CCAP",{bot:true,botAsk:true}],["CCAR",{bot:true,botAsk:true}],["CCAS",{}],["CCAT",{}],["CCAU",{}],["CCAV",{}],["CCAW",{}],["CCAY",{}],["CCAZ",{}]]) fixture(code, options);
 function startHost(rooms, env = {}) {
   const h = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results`, PROFILES_DIR: `${rooms}/profiles`, TURN_MS: "120000", GRACE_MS: "5000", ACT_RATE: "1000", ACT_CAP: "1000", SAVE_MS: "5", ...env } });
   h.stderr.on("data", (d) => process.stderr.write(d));
@@ -229,6 +229,19 @@ for(const code of ["CCAN"]) {
  console.log("PASS pending counter does not extend 8s PEOPLE_FIRST_MS bot hold");
 }
 await botAnswers;
+// A counter Yes needs the current stamp. An older one is refused and moves no goods.
+{
+ const cs=await table("CCAZ"),o=await offer(cs,{give:{ore:1},want:{wool:1}}),c=await counter(cs,o,{give:{grain:1},want:{clay:1}});
+ const old=cs[0].state.actionStamp,seq=cs[0].state.game.seq;
+ cs[0].send({type:"tradeBank",give:"timber",take:"ore"});await cs[0].next("state",m=>m.game.seq>seq);
+ const before=structuredClone(goods(cs[0],"p0"));
+ await error(cs[0],{type:"tradeCounterAnswer",tradeId:o.tradeId,counterId:c.counterId,yes:true},"The table has updated. Please try again.",old);
+ assert.deepEqual(goods(cs[0],"p0"),before);
+ await fence(cs,"stale yes fence");assert.equal(cs[0].seen.filter(m=>m.type==="tradeClosed").length,0);
+ cs[0].send({type:"tradeCounterAnswer",tradeId:o.tradeId,counterId:c.counterId,yes:true});
+ assert.equal((await cs[0].next("tradeClosed")).taker,"p1");
+ console.log("PASS counter answer needs the current stamp: an old one is refused, the current one settles");
+}
 // Two distinct counters retain their order/terms; takeback with an older stamp remains legal.
 {
  const cs=await table("CCAS"),o=await offer(cs,{give:{grain:1},want:{wool:1}}),one=await counter(cs,o,{give:{grain:2},want:{clay:1}});
