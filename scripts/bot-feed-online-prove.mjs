@@ -25,8 +25,8 @@ import { createServer } from "vite";
 import { chromium } from "./proof-browser.mjs";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { EVENT_KEYS } from "../src/lib/game/feed.ts";
-import { applyAction, legalRoads } from "../src/lib/game/rules.ts";
 import { connectTable } from "../src/lib/net/table.ts";
+import { history, twoPathFixture } from "./bot-feed-online-fixture.mjs";
 
 const STEP_MS = 90_000;
 const PORT = Number(process.env.VITE_PORT) || 8725;
@@ -394,34 +394,11 @@ try {
   await stopHost();
   const file = path.join(ROOMS_DIR, `${code}.json`);
   const room = JSON.parse(readFileSync(file, "utf8"));
-  const g0 = room.game;
-  const botState = g0.players.find((p) => p.id === bot);
-  for (const r of ["timber", "clay"]) {
-    const add = Math.max(0, 2 - botState.resources[r]);
-    botState.resources[r] += add;
-    g0.bank[r] -= add;
-  }
-  const at = (id) => g0.players.findIndex((p) => p.id === id);
-  if (at(bot) !== (at(emberId) + 1) % 3) {
-    const pineAt = g0.players.findIndex((p) => p.id !== bot && p.id !== emberId);
-    [g0.players[at(bot)], g0.players[pineAt]] = [g0.players[pineAt], g0.players[at(bot)]];
-  }
-  const fixture = g0;
-  const nextId = g0.players[(at(bot) + 1) % 3].id;
-  const ended = applyAction(fixture, emberId, { type: "endTurn" });
+  const fixture = room.game;
+  // The bot's roll is forced on the host (rolls use crypto). bot-feed-online-fixture.mjs picks it and A and B, two paths
+  // the bot can lay in either order to the same end by the rules (#2265).
+  const { nextId, ended, dice, A, B } = twoPathFixture(fixture, bot, emberId);
   if (ended.error || ended.state.current !== bot) throw new Error(`the fixture: ${ended.error ?? "the bot is not next"}`);
-  // The bot's roll, forced on the host (rolls use crypto): no 7, and no goods for Ember, whose gain would take the centre
-  // (#721) in the very push that brings the lines.
-  const hand = (st) => Object.values(st.players.find((p) => p.id === emberId).resources).reduce((a, b) => a + b, 0);
-  let dice = null;
-  let A, B;
-  for (let k = 0; k < 500 && !dice; k++) {
-    const rolled = applyAction(ended.state, bot, { type: "roll" });
-    if (rolled.error || rolled.state.phase !== "main" || hand(rolled.state) !== hand(ended.state)) continue;
-    const s = rolled.state;
-    const pair = legalRoads(s, bot, false).flatMap((a) => legalRoads(s, bot, false).map((b) => [a, b])).find(([a, b]) => a !== b && legalRoads(applyAction(s, bot, { type: "buildPath", edgeId: a }).state, bot, false).includes(b) && legalRoads(applyAction(s, bot, { type: "buildPath", edgeId: b }).state, bot, false).includes(a));
-    if (pair) [dice, [A, B]] = [s.dice, pair];
-  }
   if (!dice) throw new Error("no fixture with two paths the bot can lay in either order");
   console.log(`part 2: from seq ${fixture.seq}, the bot ${bot} rolls ${dice.join(" and ")} and can lay A=${A} and B=${B} in either order`);
   const histories = {};
@@ -468,16 +445,26 @@ try {
       out.push(ev);
     }
     check(JSON.stringify(out[0]) === JSON.stringify([x, y]) && JSON.stringify(out[1]) === JSON.stringify([x, y]), `${order}: the seat and the watcher get the same path events, ${order}`, out);
-    histories[order] = await store(ember, () => {
+    histories[order] = history(await store(ember, () => {
       const st = window.__emberisle.getState().state;
-      return { seq: st.seq, edges: st.edges, vertices: st.vertices, players: st.players, log: st.log.map((l) => (typeof l === "string" ? l : l.text)) };
-    });
+      return { seq: st.seq, edges: st.edges, vertices: st.vertices, players: st.players, log: st.log };
+    }));
     // The next run's host starts from the same saved room.
     stopping = true;
     await stopHost();
   }
   const differ = Object.keys(histories.AB).filter((k) => JSON.stringify(histories.AB[k]) !== JSON.stringify(histories.BA[k]));
   check(differ.length === 0, `the two histories end in the same board, hands, seq and log (seq ${histories.AB.seq})`, differ);
+  // #2265: each key that differs, from its first differing entry, up to 5 entries a side.
+  for (const k of differ) {
+    const [ab, ba] = [histories.AB[k], histories.BA[k]];
+    if (!Array.isArray(ab) || !Array.isArray(ba)) console.log(`  ${k}: AB ${JSON.stringify(ab)} | BA ${JSON.stringify(ba)}`);
+    else {
+      let i = 0;
+      while (i < Math.max(ab.length, ba.length) && JSON.stringify(ab[i]) === JSON.stringify(ba[i])) i++;
+      console.log(`  ${k}: first differs at ${i} (AB has ${ab.length}, BA has ${ba.length})\n    AB: ${JSON.stringify(ab.slice(i, i + 5))}\n    BA: ${JSON.stringify(ba.slice(i, i + 5))}`);
+    }
+  }
   stopping = false;
   check(errors.length === 0, "zero console errors", errors.slice(0, 5));
 } catch (e) {
