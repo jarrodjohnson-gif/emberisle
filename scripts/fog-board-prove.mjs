@@ -222,6 +222,46 @@ try {
     check("the veiled hexes are the only ones named Unknown land, and none is named Wastes", unknown.length === state - 0 || unknown.length <= state, `${unknown.length} unknown, ${hexItems.filter((n) => n.startsWith("Wastes")).length} wastes`);
     // Supersedes the always-true check above (#2127): it compared the count against `state` itself, so it could not fail.
     check("exactly the veiled hexes are named Unknown land, and only revealed wastes are named Wastes (#2127)", hexItems.length === truth.listed && unknown.length === truth.veiled && hexItems.filter((n) => n.startsWith("Wastes")).length === truth.wastes, `${unknown.length} unknown of ${truth.veiled} veiled, ${hexItems.filter((n) => n.startsWith("Wastes")).length} wastes of ${truth.wastes} revealed, ${hexItems.length} of ${truth.listed} listed`);
+    // #2138: compare each wayfarer button against its hex in state, and verify veiled hexes never leak terrain words.
+    const perHex = await page.evaluate(async () => {
+      const { TERRAIN_LABEL } = await import("/src/lib/game/types.ts");
+      const g = window.__emberisle.getState(), s = g.state, listed = g.highlights().hexes;
+      const actual = [...document.querySelectorAll('[data-testid="place-list"] button')].map((b) => b.textContent?.trim() ?? "");
+      const byId = new Map(s.hexes.map((h) => [h.id, h]));
+      const expectedHexes = s.hexes.filter((h) => h.id !== s.robberHex);
+      const base = (h) => (h.veiled ? "Unknown land" : h.terrain === "waste" ? "Wastes" : `${h.pip} ${TERRAIN_LABEL[h.terrain]}`);
+      const strip = (t) => t.replace(/, (?:center|south-east|south-west|north-east|north-west|north|south|east|west)(?: \d+)?$/, "");
+      let mismatch = null;
+      if (listed.length !== expectedHexes.length || actual.length !== listed.length) {
+        mismatch = `listed ${listed.length}, buttons ${actual.length}, expected ${expectedHexes.length}`;
+      } else {
+        for (let i = 0; i < listed.length; i++) {
+          const h = byId.get(listed[i]);
+          const exp = h ? base(h) : "missing";
+          if (!h || h.id === s.robberHex || strip(actual[i]) !== exp) {
+            mismatch = `hex ${listed[i]}: got "${actual[i]}", expected "${exp}"`;
+            break;
+          }
+        }
+        if (!mismatch) {
+          const expSorted = expectedHexes.map(base).sort(), actSorted = actual.map(strip).sort();
+          const k = expSorted.findIndex((v, i) => actSorted[i] !== v);
+          if (k !== -1) mismatch = `sorted[${k}]: got "${actSorted[k]}", expected "${expSorted[k]}"`;
+        }
+      }
+      const terrainWord = /\b(grain|timber|clay|wool|ore|forest|hills|pasture|fields|mountains|wastes)\b/i;
+      let leak = null;
+      for (let i = 0; i < listed.length; i++) {
+        const h = byId.get(listed[i]);
+        if (h?.veiled && terrainWord.test(actual[i] ?? "")) {
+          leak = `hex ${h.id}: "${actual[i]}"`;
+          break;
+        }
+      }
+      return { count: listed.length, mismatch, leak };
+    });
+    check("every wayfarer button matches its hex name (#2138)", !perHex.mismatch, perHex.mismatch ?? `${perHex.count} hexes matched`);
+    check("no veiled wayfarer button contains a terrain word (#2138)", !perHex.leak, perHex.leak ?? "none");
     await context.close();
   }
 
