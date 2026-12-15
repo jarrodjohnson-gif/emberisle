@@ -242,6 +242,7 @@
     "lobby-records-guards-prove": "node scripts/lobby-records-guards-prove.mjs",
     "hud-safe-area-prove": "node scripts/hud-safe-area-prove.mjs",
     "hud-safe-area-right-prove": "node scripts/hud-safe-area-prove.mjs --right",
+    "hand-text-prove": "node scripts/hand-text-prove.mjs",
     "tray-prove": "node --import ./server/register.mjs scripts/tray-prove.mjs",
     "tray-event-prove": "node --import ./server/register.mjs scripts/tray-event-prove.mjs",
     "tray-offers-prove": "node --import ./server/register.mjs scripts/tray-offers-prove.mjs",
