@@ -356,6 +356,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-view-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run award-plan-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run trade-counter-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run hud-helpers-guards-prove
