@@ -67,7 +67,8 @@ try {
   const fallback = clientDefine({ ...process.env, PATH: "" });
   assert.equal(JSON.parse(fallback.__BUILD_SHA__), "dev", "client falls back to dev when git is unavailable");
   assert.ok(Number.isFinite(Date.parse(JSON.parse(fallback.__BUILD_TIME__))), "fallback still has a build timestamp");
-  const port = await boot();
+  // The host meters table opens (OPEN_CAP, default 8). This proof opens one table per size plus the socket checks, so give it headroom.
+  const port = await boot({ OPEN_CAP: "100" });
   const owner = await socket(port);
   owner.send({ type: "hello", proto: PROTO, name: "Version host" });
   const opened = await owner.next("welcome");
