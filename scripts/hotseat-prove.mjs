@@ -14,7 +14,7 @@ import { rollOffOrderOk } from "./roll-off-oracle.mjs";
 // CI renders the island with software GL, where one frame can take seconds; a step gets this long to show.
 const STEP_MS = 15_000;
 
-const PORT = 8096;
+const PORT = Number(process.env.VITE_PORT || 8096);
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 

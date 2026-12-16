@@ -64,7 +64,7 @@ export function GameLog({ opener, onClose }: { opener: HTMLElement | null; onClo
       <div ref={root} role="dialog" aria-modal="true" aria-labelledby="game-log-title" data-testid="game-log" className="tray-sheet game-log flex w-full max-w-[520px] portrait:max-w-[640px] flex-col">
         <div className="gl-top">
           <h2 id="game-log-title">Game log</h2>
-          <Button variant="ghost" className="-mr-3 size-11 p-0" onClick={onClose} aria-label="Close" back>
+          <Button variant="ghost" className="-mr-[12px] size-11 p-0" onClick={onClose} aria-label="Close" back>
             <X className="size-5" />
           </Button>
         </div>

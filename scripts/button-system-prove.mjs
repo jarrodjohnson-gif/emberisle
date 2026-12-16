@@ -5,7 +5,8 @@
 //   (its accepted scale, decision 7 of #1274) and the trade window's 12 px need pills (seat-needs.css);
 // - no Button label outside the lobby wraps onto a second line or clips (the title's Host and Join row is the tight one),
 //   and every such Button is at least 44 x 44;
-// - Tab through the screen: every focused button and tab shows a 2 px solid ink (#263d3c) outline.
+// - Tab through the screen: every focused button, tab, field, select and section toggle shows a 2 px solid ink (#263d3c) outline
+//   (#2294: the title is walked again with both its sections open).
 // Zero console errors. Run: npm run button-system-prove
 // `--report <file>` writes the measurements and skips the checks (used to measure main for the before pictures);
 // `--pictures <dir>` writes one JPEG per screen and size.
@@ -28,6 +29,8 @@ const INK = "rgb(38, 61, 60)";
 // the results row sets its own sea-ink focus in WinList() (PR #1415).
 const PENDING_TYPE = new Set(["fortunes-button"]);
 const PENDING_FOCUS = new Set(["win-row"]);
+// #2294: the title's fields, selects and section toggles, read with both sections open.
+const TITLE_FIELDS = ["Join code", "Your seat", "Your name", "Game options", "Seats", "Online number tokens", "Online fog of war", "Practice wayfarer", "Online wayfarer", "Hotseat wayfarer"];
 
 let rooms;
 let host;
@@ -85,7 +88,7 @@ const focusWalk = async (page, steps) => {
     await page.keyboard.press("Tab");
     const f = await page.evaluate(() => {
       const el = document.activeElement;
-      if (!el || !el.matches("button, [role=tab]") || !el.matches(":focus-visible")) return null;
+      if (!el || !el.matches("button, [role=tab], input, select, textarea, summary") || !el.matches(":focus-visible")) return null;
       const cs = getComputedStyle(el);
       return { label: (el.getAttribute("aria-label") || el.textContent.trim()).slice(0, 40), testid: el.dataset.testid ?? "", style: cs.outlineStyle, width: cs.outlineWidth, color: cs.outlineColor, border: cs.borderTopColor };
     });
@@ -193,6 +196,15 @@ try {
     assert.ok(await screen(title, "title", 12) > 3, `${tag}: Tab reaches the title's buttons`);
     const row = await title.evaluate(() => ["Host a table", "Join"].map((n) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === n).getBoundingClientRect().top));
     if (Math.abs(row[0] - row[1]) > 1) problems.push(`${tag} title: Host a table and Join are not on one line (${row.join(", ")})`);
+    await title.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = true; document.activeElement?.blur(); });
+    await title.locator('select[aria-label="Seats"]').waitFor();
+    const fields = await focusWalk(title, 60);
+    for (const name of TITLE_FIELDS) {
+      const f = fields.find((x) => x.label === name);
+      if (!f) problems.push(`${tag} title: Tab never reaches "${name}"`);
+      else if (f.style !== "solid" || f.width !== "2px" || f.color !== INK) problems.push(`${tag} title focus on "${name}": ${f.style} ${f.width} ${f.color}, not 2px solid ink`);
+      else if (tag === "390x844" || tag === "1280x720") console.log(`${tag} title focus on "${name}": ${f.width} ${f.style} ${f.color}`);
+    }
 
     // Lobby: Josh joins, one bot, both ready, so Start shows.
     await title.evaluate(() => window.__emberisle.getState().hostTable());

@@ -6,12 +6,15 @@
 // (centreHolder). The bot line has it only when none of those does: it reads the same flags, never a free-looking slot.
 // A hide, a leave or the end of the game clears everything; the next deal or welcome starts a new epoch.
 // Reduced motion keeps the 1250 ms but shows the line steady, with no fade (styles.css, .bot-stamp).
+// #723: the board cue under a line's targets (bot-cues.ts) lasts exactly as long as the line, and the line moves clear of its
+// targets on screen (stage.ts). Lines are silent: the store's
+// state sounds still play each move as it lands, in practice and online.
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { useMomentUp } from "@/components/game/Dice";
 import { useStage } from "@/components/game/stage";
 import { listenBotMoments } from "@/lib/game/bot-moments";
-import { centreHolder, createBotMomentQueue, overflowText, type BotLineView } from "@/lib/game/bot-moment-queue";
+import { centreHolder, createBotMomentQueue, LINE_MS, overflowText, type BotLineView } from "@/lib/game/bot-moment-queue";
 import { commitTap, useGame } from "@/lib/game/store";
 import { RESOURCES } from "@/lib/game/types";
 
@@ -40,6 +43,22 @@ function useGainUp() {
   }, [until]);
   return until > 0;
 }
+
+type Box = { left: number; right: number; top: number; bottom: number };
+// The board renderer (IslandCanvas.tsx puts it on the window), when there is one: its cue layer and its targets' screen boxes.
+const isleOf = () =>
+  (window as unknown as { __isle?: { cueTargets: (epoch: number, actor: string, targets: readonly string[], until: number) => number; cueBoxes: (targets: readonly string[]) => Box[] } }).__isle;
+
+// #723: a line whose box at top `at` comes within 8 px of its targets' boxes on screen goes 12 px above the topmost target, or
+// 12 px below the lowest when that is not free (useStage's bands: inside the hole, clear of the HUD). Neither free: it stays.
+const clearOf = (targets: readonly string[]) => (at: number, line: DOMRect, fits: (top: number) => boolean): [number, string] | void => {
+  const boxes = isleOf()?.cueBoxes(targets) ?? [];
+  if (!boxes.some((r) => r.left - 8 < line.right && r.right + 8 > line.left && r.top - 8 < at + line.height && r.bottom + 8 > at)) return;
+  const above = Math.min(...boxes.map((r) => r.top)) - 12 - line.height;
+  const below = Math.max(...boxes.map((r) => r.bottom)) + 12;
+  if (fits(above)) return [above, "above"];
+  if (fits(below)) return [below, "below"];
+};
 
 export function BotMoment() {
   const [view, setView] = useState<BotLineView>({ shown: null, waiting: [] });
@@ -71,9 +90,18 @@ export function BotMoment() {
   // Before paint, so a line never shares a frame with the moment that took the centre.
   useLayoutEffect(() => queue.block(centreHolder({ roll, turn, setup, gain, bot: true }) !== "bot"), [queue, roll, turn, setup, gain]);
   useLayoutEffect(() => { if (over) queue.reset(); }, [queue, over]);
+  // #723: the board cue (#722) lives exactly as long as the line on screen, and goes with it however it ends.
+  const shown = view.shown;
+  useLayoutEffect(() => {
+    const isle = isleOf();
+    if (!shown) return;
+    const { epoch, actor, targets } = shown.line;
+    isle?.cueTargets(epoch, actor, targets, shown.at + LINE_MS);
+    return () => void isle?.cueTargets(epoch, "", [], 0);
+  }, [shown]);
 
-  const line = view.shown?.line;
-  const stage = useStage<HTMLParagraphElement>(line?.id);
+  const line = shown?.line;
+  const stage = useStage<HTMLParagraphElement>(line?.id, clearOf(line?.targets ?? []));
   const player = players?.find((p) => p.id === line?.actor);
   if (!line || !player) return null;
   const name = player.name.replace(/ \(bot\)$/i, "");

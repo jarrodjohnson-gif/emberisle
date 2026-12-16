@@ -435,9 +435,45 @@ html .lobby-rules { container-name: lobby-rules; }
 /* On the Table tab the header grows to a second row for Numbers; the clip stays only on Play games, which keeps today's rows. */
 html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-height: 44px; row-gap: 8px; clip-path: none; }
 /* Above the default text size the tab row may wrap, so a caption that can't fit beside the tabs takes its own line, uncut.
-   At 100% it keeps today's single row, cut where it must be ("as today", answer A). */
+   At 100% it took the same line only on short landscape screens (#1709 C) and was cut elsewhere ("as today", answer A); since
+   #2215 it takes that line on upright phones too, so it is cut nowhere. */
 @container style(--lobby-big: 1) {
   html .lobby-layout-cover:not(:has(> .ly)) > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; }
+}
+/* #2215, look check (Fable 5.2, issue comment 7669520406): on an upright phone the tab row can leave the caption less room
+   than its widest line (17 px of 85 at 320x568). At 100% text too, the caption then takes its own line 4 px under the tabs,
+   flush with the Table tab, uncut, on both tabs; where its widest line fits beside them, the row is as before. The 4 px that
+   kept it off "How to play" moves to that button's right edge, so it is not an indent on a line of its own. Under 440 px only:
+   at 440 the caption's widest line only just fits beside the tabs, and there it keeps its row and breaks at the dot (#2121). */
+@media (max-width: 439px) and (orientation: portrait) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout .lobby-layout-cover > .lobby-rules { flex-wrap: wrap; height: auto; min-height: 44px; row-gap: 4px; }
+    html .lobby-layout .lobby-layout-cover > .lobby-rules > button:not([role="tab"]) { margin-right: 4px; }
+    html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status { flex: 1 0 min-content; height: auto; min-height: 0; padding-left: 0; }
+    /* The connection status shares the caption's line, 8 px after it, as #1709 C has. */
+    html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status:has(> [data-testid="connection-status"]) { flex-direction: row; align-items: baseline; justify-content: flex-start; column-gap: 8px; }
+    html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > * { flex: 0 1 auto; }
+    /* Play games keeps its rows except the tab row, which grows to hold the caption's line. */
+    html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: 44px max-content var(--seats-h, 112px) minmax(0, 1fr) 96px; }
+  }
+}
+@media (max-width: 439px) and (max-height: 700px) and (orientation: portrait) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: 44px max-content var(--seats-h, 96px) minmax(148px, 1fr) 96px; }
+  }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: 44px max-content var(--seats-h, 96px) minmax(196px, 1fr) 96px; }
+  }
+}
+/* At 320x568 the chat log is down to one line and the card is still 8 px short under a 20 px status bar. The chat card's top and
+   bottom padding and the gap under its tabs give 4 px each, so the card does not scroll and the chat card shows whole. */
+@media (max-width: 320px) and (max-height: 600px) and (orientation: portrait) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout .lobby-chat-panel { padding-block: 4px; }
+    html .lobby-layout .lobby-chat-panel > div { row-gap: 4px; }
+  }
 }
 /* #1709, look decision C (PR #1905, 2026-11-28): on a short landscape screen the tab row can't hold "Wayfarer on" beside a
    one-line "Play games", so the caption takes its own line under the tabs, uncut, on both tabs. At 100% text only; above it
@@ -469,3 +505,28 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
     html .lobby-layout .lm button:last-child span { line-height: normal; }
   }
 }
+/* #2194: side safe-area insets narrow the card on a sideways phone (667x375 and 844x390 with 44-47 px sides). At 100% text the
+   tab row stays one row: where it is narrower than three one-line tabs need with the CI font (DejaVu), "How to play" and then
+   "Play games" take the two-line 76 px box they have on narrower screens. On the Table tab the seat list asks its row for two
+   seat rows and scrolls past them, so the card itself does not scroll wherever two rows fit (360 px tall and up; 568x320 scrolls
+   the card). The chat still sizes the row, so a long Sounds & stickers tab scrolls the card as before. */
+@media (max-height: 600px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    @container lobby-rules (max-width: 19rem) {
+      html .lobby-layout .lobby-rules > button:not([role="tab"]) { width: max(76px, 4.75rem); height: auto; white-space: normal; }
+    }
+    @container lobby-rules (max-width: 16.25rem) {
+      html .lobby-layout .lm button:last-child { width: max(76px, 4.75rem); white-space: normal; }
+      html .lobby-layout .lm button:last-child span { max-width: 3.75rem; }
+    }
+  }
+}
+@media (min-height: 360px) and (max-height: 600px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout-cover:not(:has(> .ly)) > .lobby-players { contain: size; contain-intrinsic-size: 0 96px; overflow-y: auto; overscroll-behavior: contain; animation: lobby-seats-fade linear both !important; animation-timeline: scroll(self y) !important; }
+  }
+}
+/* #2194 look check: a 16 px bottom fade, as the chat log's top mask, while seats lie below the fold. The list's own scroll timeline
+   is active only while it can scroll, and the last keyframe drops the fade at the end. Not motion, so like lobby-bar-line it is
+   exempt from the reduced-motion reset. A browser without scroll timelines shows no fade. */
+@keyframes lobby-seats-fade { from, 99% { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); } }

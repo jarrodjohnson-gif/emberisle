@@ -211,8 +211,13 @@ try {
     } else if (phase === "main") {
       for (const give of RES.filter((r) => vs[i].mine[r] >= 1)) {
         for (const j of [0, 1, 2].filter((j) => j !== i)) {
-          const want = RES.find((r) => r !== give && vs[j].mine[r] >= 1);
-          if (want) pair ??= { i, j, k: [0, 1, 2].find((k) => k !== i && k !== j), give, want };
+          for (const want of RES.filter((r) => r !== give && vs[j].mine[r] >= 1)) {
+            // #2228: 3b's counter needs, after this trade, a `g` the asker holds besides `want` and an `h` the taker holds besides `g`.
+            const a1 = { ...vs[i].mine, [give]: vs[i].mine[give] - 1, [want]: vs[i].mine[want] + 1 };
+            const b1 = { ...vs[j].mine, [give]: vs[j].mine[give] + 1, [want]: vs[j].mine[want] - 1 };
+            const g = RES.find((r) => r !== want && a1[r] > 0);
+            if (g && RES.some((r) => r !== g && b1[r] > 0)) pair ??= { i, j, k: [0, 1, 2].find((k) => k !== i && k !== j), give, want };
+          }
         }
       }
       if (!pair) await act(tabs[i], "dispatch", [{ type: "endTurn" }]);
@@ -426,8 +431,8 @@ try {
 
   // 3b. #1762: a counter through the real host. A asks 1 `g` for 1 `w`; B taps Counter, the sheet starts at A's terms from
   // B's side, B gives 1 `h` in place of the `w` and sends it. A's tray reads "B counters: give 1 g, get 1 h" with No and
-  // Yes, B's reads "You counter: give 1 h, get 1 g" with Take back, and C's tray keeps the offer (one game log line). A's
-  // Yes moves exactly the counter's goods and closes the offer on every tab.
+  // Yes, B's reads "You counter: give 1 h, get 1 g" with Take back, and C's tray keeps the offer (one game log line). A
+  // hears the offer chime once; B and C hear nothing. A's Yes moves exactly the counter's goods and closes the offer on every tab.
   {
     const now = await views(tabs);
     const low = (r) => RESOURCE_LABEL[r].toLowerCase();
@@ -449,10 +454,24 @@ try {
     if (!(await sheet.getByRole("button", { name: "Send counter" }).isDisabled())) throw new Error("#1762: Send counter is on before anything changed");
     await B.page.getByTestId(`trade-minus-give-${w}`).click();
     await sheet.getByRole("button", { name: `More ${RESOURCE_LABEL[h]} to give` }).click();
+    await forget(tabs);
     await sheet.getByRole("button", { name: "Send counter" }).click();
     await sheet.waitFor({ state: "detached" });
     const askerLine = `${B.name} counters: give 1 ${low(g)}, get 1 ${low(h)}`;
     await until(async () => (await A.page.getByTestId("trade-toast").locator(".trade-line").textContent())?.trim() === askerLine || null, `#1762: ${A.name} reads "${askerLine}"`);
+    // play() paces the chime 150 ms behind the Send counter click, so the line can settle first.
+    const chimeBy = Date.now() + 1_000;
+    let heard = await Promise.all(tabs.map(trades));
+    while (Date.now() < chimeBy && !heard.some((h) => h.length)) {
+      await sleep(50);
+      heard = await Promise.all(tabs.map(trades));
+    }
+    assert.deepEqual(
+      [heard[tabs.indexOf(A)], heard[tabs.indexOf(B)], heard[tabs.indexOf(C)]],
+      [["trade_offer.wav@1"], [], []],
+      "#1762: the asker hears the offer chime once for a counter; the sender and the third seat hear nothing",
+    );
+    console.log("#1762: the asker hears the offer chime once for a counter; the sender and the third seat hear nothing");
     if (!same(await row(A), ["No", "Yes"])) throw new Error(`#1762: the asker's row reads ${JSON.stringify(await row(A))}`);
     const senderLine = (await B.page.getByTestId("trade-toast").locator(".trade-line").textContent()).trim();
     if (senderLine !== `You counter: give 1 ${low(h)}, get 1 ${low(g)}`) throw new Error(`#1762: ${B.name} reads "${senderLine}"`);

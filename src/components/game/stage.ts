@@ -44,7 +44,9 @@ function fit(free: Band[], top: number, h: number) {
 // frame after the HUD changes. Inline hole updates are observed before the next animation frame, too: resize
 // delivery alone comes after RAF readers. This hook owns translate and its matching data attributes synchronously,
 // so a queued React render cannot leave a frame at the previous position. `data-stage` says which it took (proofs).
-export function useStage<T extends HTMLElement>(dep: unknown) {
+// `away` may then move it (a bot line off its own board cue, #723): given the top it would take, its box and whether a top
+// lies in the free bands, it returns a new top and its `data-stage` name, or nothing to leave it.
+export function useStage<T extends HTMLElement>(dep: unknown, away?: (at: number, box: DOMRect, fits: (top: number) => boolean) => [number, string] | void) {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -61,8 +63,10 @@ export function useStage<T extends HTMLElement>(dep: unknown) {
       const largest = hard.reduce<Band | null>((m, f) => (!m || f[1] - f[0] > m[1] - m[0] ? f : m), null);
       const clear = fit(all, top, box.height);
       const soft = clear ?? fit(hard, top, box.height);
-      const at = soft ?? (largest ? (largest[0] + largest[1] - box.height) / 2 : top);
-      const how = clear !== null ? (at === top ? "centre" : "moved") : soft !== null ? "over-status" : "crowded";
+      let at = soft ?? (largest ? (largest[0] + largest[1] - box.height) / 2 : top);
+      let how = clear !== null ? (at === top ? "centre" : "moved") : soft !== null ? "over-status" : "crowded";
+      const moved = away?.(at, box, (y) => fit(all, y, box.height) === y);
+      if (moved) [at, how] = moved;
       const dy = at - top;
       if (!placed || shift !== dy || el.dataset.stage !== how) {
         placed = true;

@@ -4,10 +4,11 @@
 // - the reminder is nowhere on the table with the menu shut, and right after the ledger in every seat's menu, own or not;
 // - opening the phone sheet moves no seat;
 // - the phone sheet rests on the screen's bottom edge: upright it spans the screen with its top edge in the bottom half;
-//   sideways it is 320 px wide at the left safe edge, below the strip, in the left half; every control in it is inside the
+//   sideways it is 320 px wide (less where the left half is narrower) at the left safe edge, below the strip, in the left half; every control in it is inside the
 //   safe area even when the sheet scrolls, rows and Close are at least 44 px, and its bottom room clears the home bar;
 // - keyboard: focus lands on the first row (Close when there is none), Shift+Tab from the first row reaches Close and Tab
 //   comes back; Escape, Close, a tap outside and the same card again all shut it, and the first three hand focus back to the card;
+// - #2225: in "Your fortunes" a kind and its count stay together, so no line of the value starts with "×";
 // - a watcher's sheet holds only Close; online, every trade route is still there.
 // Run: npm run seat-menu-sheet-prove. Screenshots to test-results/seat-menu-sheet-*.png.
 import assert from "node:assert/strict";
@@ -23,6 +24,19 @@ const sizes = [
   { width: 820, height: 1180, insets: { top: 24, right: 0, bottom: 20, left: 0 } },
   { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { width: 1280, height: 720, insets: null },
+  // #2136: Duo, iPhone 16/17, and SE/small-phone sizes with safe-area insets from hud-safe-area-prove.mjs
+  // (874x402 uses 956x440's 62 px island).
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+  { width: 874, height: 402, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+  { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+  { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  // #2195: short sideways phones, where 320 px would pass the screen's middle; the sheet narrows to the left half.
+  { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -64,20 +78,45 @@ const measure = (page, insets) =>
     const safe = insets ? { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom } : { l: 0, t: 0, r: innerWidth, b: innerHeight };
     // A control is checked where it can be seen: clipped by the sheet's scrollport (its padding box), then scrolled to its end too.
     const port = () => { const m = box(menu); const t = m.t + menu.clientTop, l = m.l + menu.clientLeft; return { l, t, r: l + menu.clientWidth, b: t + menu.clientHeight }; };
-    const outside = () => [...menu.querySelectorAll("button")].map((el) => {
+    const outside = (sel = "button") => [...menu.querySelectorAll(sel)].map((el) => {
       const b = box(el), m = port();
       const r = { l: Math.max(b.l, m.l), t: Math.max(b.t, m.t), r: Math.min(b.r, m.r), b: Math.min(b.b, m.b) };
       if (r.r - r.l < 1 || r.b - r.t < 1) return null;
-      return r.l >= safe.l - 0.5 && r.t >= safe.t - 0.5 && r.r <= safe.r + 0.5 && r.b <= safe.b + 0.5 ? null : `${el.getAttribute("aria-label") ?? el.textContent.trim()}@${r.l},${r.t}-${r.r},${r.b}`;
+      return r.l >= safe.l - 0.5 && r.t >= safe.t - 0.5 && r.r <= safe.r + 0.5 && r.b <= safe.b + 0.5 ? null : `${el.dataset.testid ?? el.getAttribute("aria-label") ?? el.textContent.trim()}@${r.l},${r.t}-${r.r},${r.b}`;
     }).filter(Boolean);
+    const CONTENT = '[data-testid="menu-seat"], [data-testid="menu-facts"], [data-testid="score-breakdown"], [data-testid="hidden-point-hint"], button';
     const atRest = outside();
+    const contentAtRest = outside(CONTENT);
     menu.scrollTop = menu.scrollHeight;
     const scrolledEnd = outside();
+    const contentScrolledEnd = outside(CONTENT);
     menu.scrollTop = 0;
     const ledger = menu.querySelector('[data-testid="score-breakdown"]');
     const hint = menu.querySelector('[data-testid="hidden-point-hint"]');
     const strip = document.querySelector('[data-testid="seat-strip"]');
+    const ledger0 = menu.querySelector('[data-testid="score-breakdown"] dd');
+    const factsEnd = ledger0 ? { facts: Math.max(...[...menu.querySelectorAll('[data-testid="menu-facts"] dd')].map((d) => d.getBoundingClientRect().right)), ledger: ledger0.getBoundingClientRect().right } : null;
+    // The lines of "Your fortunes": each character's top, grouped, then the first character of every line.
+    const fortunes = [...menu.querySelectorAll('[data-testid="menu-facts"] dt')].find((dt) => dt.textContent === "Your fortunes")?.nextElementSibling;
+    let fortuneLines = null;
+    if (fortunes) {
+      const lines = [];
+      const walk = document.createTreeWalker(fortunes, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walk.nextNode()); ) {
+        for (let i = 0; i < node.length; i++) {
+          if (node.data[i] === " ") continue;
+          const r = document.createRange();
+          r.setStart(node, i);
+          r.setEnd(node, i + 1);
+          const top = Math.round(r.getBoundingClientRect().top);
+          if (!lines.some((l) => Math.abs(l.top - top) < 4)) lines.push({ top, first: node.data[i] });
+        }
+      }
+      fortuneLines = { text: fortunes.textContent, firsts: lines.map((l) => l.first) };
+    }
     return {
+      fortuneLines,
+      factsEnd,
       vw: innerWidth,
       vh: innerHeight,
       box: box(menu),
@@ -92,6 +131,9 @@ const measure = (page, insets) =>
       buttons: [...menu.querySelectorAll("button")].map((b) => ({ name: b.getAttribute("aria-label") ?? b.textContent.trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height })),
       focus: document.activeElement && menu.contains(document.activeElement) ? (document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent.trim()) : null,
       outside: [...atRest, ...scrolledEnd],
+      contentOutside: [...contentAtRest, ...contentScrolledEnd],
+      sheetOverflowX: menu.scrollWidth > menu.clientWidth + 1 ? `${menu.scrollWidth}>${menu.clientWidth}` : null,
+      docOverflowX: document.documentElement.scrollWidth > innerWidth + 1 ? `${document.documentElement.scrollWidth}>${innerWidth}` : null,
     };
   }, insets);
 
@@ -129,11 +171,16 @@ try {
       assert.ok(m.hintAfterLedger, `${tag} ${label}: the reminder is the ledger's last line`);
       assert.equal(m.hintsInDocument, 1, `${tag} ${label}: one reminder on screen`);
       assert.deepEqual(m.buttons.filter((b) => b.h < 44), [], `${tag} ${label}: every row is at least 44 px`);
+      assert.deepEqual(m.buttons.filter((b) => b.w < 44 || b.h < 44), [], `${tag} ${label}: every control is at least 44x44 px`);
+      assert.equal(m.sheetOverflowX, null, `${tag} ${label}: sheet has no horizontal overflow (${m.sheetOverflowX})`);
+      assert.equal(m.docOverflowX, null, `${tag} ${label}: document has no horizontal overflow (${m.docOverflowX})`);
       if (phone) {
         assert.ok(Math.abs(m.box.b - m.vh) <= 0.5, `${tag} ${label}: the sheet rests on the bottom edge ${JSON.stringify(m.box)}`);
         assert.equal(m.radius, "20px", `${tag} ${label}: 20 px top corners`);
         assert.ok(m.bottomRoom >= Math.max(16, insets.bottom) && m.bottomRoomColour, `${tag} ${label}: the sheet's bottom room ${m.bottomRoom} px, in the sheet's colour, clears the home bar`);
         assert.deepEqual(m.outside, [], `${tag} ${label}: every control inside the safe area`);
+        assert.deepEqual(m.contentOutside, [], `${tag} ${label}: all sheet content inside the safe area`);
+        assert.ok(m.box.t >= insets.top - 0.5, `${tag} ${label}: sheet top ${m.box.t} clears top inset ${insets.top}`);
         const close = m.buttons.find((b) => b.name === "Close");
         assert.ok(close && close.w >= 44 && close.h >= 44, `${tag} ${label}: a 44 px Close ${JSON.stringify(close)}`);
         assert.ok(m.heading?.includes(await page.evaluate((id) => window.__emberisle.getState().state.players.find((p) => p.id === id).name, id)), `${tag} ${label}: the sheet names the seat`);
@@ -141,13 +188,22 @@ try {
           assert.ok(m.box.l === 0 && m.box.r === m.vw, `${tag} ${label}: the sheet spans the screen ${JSON.stringify(m.box)}`);
           assert.ok(m.box.t >= m.vh / 2, `${tag} ${label}: the sheet's top edge ${m.box.t} is in the bottom half of ${m.vh}`);
         } else {
-          assert.ok(m.box.l >= insets.left && m.box.w === 320, `${tag} ${label}: 320 px at the left safe edge ${JSON.stringify(m.box)}`);
+          // #2195: 320 px, or the room left of the screen's middle when that is less (667x375, 568x320).
+          const edge = Math.max(12, insets.left);
+          assert.ok(m.box.l >= insets.left && Math.abs(m.box.l - edge) <= 0.5 && Math.abs(m.box.w - Math.min(320, m.vw / 2 - edge)) <= 0.5, `${tag} ${label}: 320 px (or the left half's room) at the left safe edge ${JSON.stringify(m.box)}`);
           assert.ok(m.box.t >= m.stripBottom && m.box.r <= m.vw / 2, `${tag} ${label}: below the strip, in the left half ${JSON.stringify(m.box)}`);
+          assert.ok(m.box.r <= m.vw - insets.right + 0.5, `${tag} ${label}: sheet right ${m.box.r} clears right inset ${insets.right}`);
           assert.ok(m.box.h <= m.vh * 0.7 + 0.5, `${tag} ${label}: at most 70 dvh tall`);
         }
       } else {
         assert.equal(m.heading, null, `${tag} ${label}: the rail menu has no heading`);
         assert.equal(m.buttons.some((b) => b.name === "Close"), false, `${tag} ${label}: the rail menu has no Close`);
+      }
+      if (id === "p0") {
+        // The sheet only: the 190 px desktop rail menu has no room for a pair on one line.
+        assert.ok(m.fortuneLines, `${tag} ${label}: the own seat lists "Your fortunes"`);
+        assert.equal(m.fortuneLines.text, "wayfarer ×1 · points ×1", `${tag} ${label}: the fortunes read in full`);
+        if (phone) assert.deepEqual(m.fortuneLines.firsts.filter((c) => c === "×"), [], `${tag} ${label}: no line of "Your fortunes" starts with a count (${m.fortuneLines.firsts.join("")})`);
       }
       return m;
     };
@@ -175,6 +231,79 @@ try {
       assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), "Trade…", `${tag} own seat: Tab from Close comes back to the first row`);
     }
     await shut("Escape", "p0", "own seat");
+
+    // #2225: all five kinds, one of them bought this turn. " (1 new)" may wrap, the facts values keep the ledger's right edge,
+    // and no line of the value starts with "×" or "·".
+    if (tag === "568x320") {
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = { knight: 1, road: 2, plenty: 2, monopoly: 2, vp: 5 };
+        st.players[0].boughtThisTurn = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+        g.setState({ state: st });
+      });
+      await page.locator('[data-menu-trigger="p0"]').click();
+      await menu.waitFor();
+      await page.waitForTimeout(250);
+      const five = await measure(page, insets);
+      assert.ok(five.fortuneLines.text.includes("(1 new)"), `${tag} five kinds: one pair is new (${five.fortuneLines.text})`);
+      assert.deepEqual(five.fortuneLines.firsts.filter((c) => c === "×" || c === "·"), [], `${tag} five kinds: no line starts with "×" or "·" (${five.fortuneLines.firsts.join("")})`);
+      assert.ok(Math.abs(five.factsEnd.facts - five.factsEnd.ledger) <= 1, `${tag} five kinds: facts values end at the ledger's right edge ${JSON.stringify(five.factsEnd)}`);
+      assert.equal(five.sheetOverflowX, null, `${tag} five kinds: no horizontal overflow`);
+      await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-five-kinds.png` });
+      await shut("Escape", "p0", "five kinds");
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 1 };
+        st.players[0].boughtThisTurn = { knight: 0, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+        g.setState({ state: st });
+      });
+    }
+
+    // #2235: the 190 px rail menu at 1280x720 with all five kinds and one "(1 new)": each pair stays whole, no line of the value
+    // starts with "×", "·" or "new)", and the value stays inside its column.
+    if (tag === "1280x720") {
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = { knight: 1, road: 2, plenty: 2, monopoly: 2, vp: 5 };
+        st.players[0].boughtThisTurn = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+        g.setState({ state: st });
+      });
+      await page.locator('[data-menu-trigger="p0"]').click();
+      await menu.waitFor();
+      await page.waitForTimeout(250);
+      const rail = await page.evaluate(() => {
+        const menuEl = document.querySelector('[data-testid="player-menu"]');
+        const dd = [...menuEl.querySelectorAll('[data-testid="menu-facts"] dt')].find((dt) => dt.textContent === "Your fortunes").nextElementSibling;
+        const starts = [];
+        const walk = document.createTreeWalker(dd, NodeFilter.SHOW_TEXT);
+        for (let node; (node = walk.nextNode()); ) {
+          for (let i = 0; i < node.length; i++) {
+            if (node.data[i] === " ") continue;
+            const r = document.createRange();
+            r.setStart(node, i);
+            r.setEnd(node, i + 1);
+            const top = Math.round(r.getBoundingClientRect().top);
+            if (r.getBoundingClientRect().height && !starts.some((l) => Math.abs(l.top - top) < 4)) starts.push({ top, word: node.data.slice(i, i + 4) });
+          }
+        }
+        const ddBox = dd.getBoundingClientRect(), menuBox = menuEl.getBoundingClientRect();
+        let right = 0;
+        for (const span of dd.querySelectorAll("span")) right = Math.max(right, span.getBoundingClientRect().right);
+        return { text: dd.textContent, starts: starts.map((l) => l.word), menuW: menuBox.width, ddRight: ddBox.right, contentRight: right, scrollW: dd.scrollWidth, clientW: dd.clientWidth };
+      });
+      assert.ok(rail.text.includes("(1 new)"), `${tag} five kinds: one pair is new (${rail.text})`);
+      assert.ok(rail.menuW <= 192, `${tag} five kinds: the rail menu stays 190 px wide (${rail.menuW})`);
+      assert.deepEqual(rail.starts.filter((w) => /^[×·]|^new\)/.test(w)), [], `${tag} five kinds: no line starts with "×", "·" or "new)" (${rail.starts.join(" | ")})`);
+      assert.ok(rail.contentRight <= rail.ddRight + 0.5 && rail.scrollW <= rail.clientW, `${tag} five kinds: the value stays inside its column ${JSON.stringify(rail)}`);
+      await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-five-kinds.png` });
+      await shut("Escape", "p0", "five kinds");
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = { knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 1 };
+        st.players[0].boughtThisTurn = { knight: 0, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+        g.setState({ state: st });
+      });
+    }
 
     // An opponent offline has no rows: on a phone Close takes focus.
     const opponent = await open("p2", "opponent");
