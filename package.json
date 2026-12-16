@@ -22,6 +22,8 @@
     "nearest-coast-prove": "node --import ./server/register.mjs scripts/nearest-coast-prove.mjs",
     "profiles-lifecycle-prove": "node scripts/profiles-lifecycle-prove.mjs",
     "store-lifecycle-guards-prove": "node scripts/store-lifecycle-guards-prove.mjs",
+    "append-log-prove": "node scripts/append-log-prove.mjs",
+    "saved-seat-prove": "node scripts/saved-seat-prove.mjs",
     "profile-songs-prove": "node --import ./server/register.mjs server/profile-songs-prove.mjs",
     "song-sounds-prove": "node --import ./server/register.mjs server/song-sounds-prove.mjs",
     "playback-projection-prove": "node --import ./server/register.mjs server/playback-projection-prove.mjs",
@@ -47,6 +49,7 @@
     "bot-moment-queue-prove": "node scripts/bot-moment-queue-prove.mjs",
     "robbery-capture-prove": "node scripts/robbery-capture-prove.mjs",
     "rules-view-helpers-prove": "node --import ./server/register.mjs scripts/rules-view-helpers-prove.mjs",
+    "award-plan-prove": "node --import ./server/register.mjs scripts/award-plan-prove.mjs",
     "hud-helpers-guards-prove": "node scripts/hud-helpers-guards-prove.mjs",
     "client-prove": "node scripts/client-prove.mjs",
     "seat-host-prove": "node scripts/seat-host-prove.mjs",
@@ -68,6 +71,7 @@
     "engine-guards-prove": "node --import ./server/register.mjs scripts/engine-guards-prove.mjs",
     "board-helpers-prove": "node --import ./server/register.mjs scripts/board-helpers-prove.mjs",
     "board-math-bounds-prove": "node --import ./server/register.mjs scripts/board-math-bounds-prove.mjs",
+    "hex-math-prove": "node --import ./server/register.mjs scripts/hex-math-prove.mjs",
     "host-url-prove": "node --import ./server/register.mjs scripts/host-url-prove.mjs",
     "paired-needs-guards-prove": "node --import ./server/register.mjs scripts/paired-needs-guards-prove.mjs",
     "wayfarer-modes-prove": "node --import ./server/register.mjs server/wayfarer-modes-prove.mjs",
@@ -136,6 +140,7 @@
     "chat-text-prove": "node scripts/chat-text-prove.mjs",
     "chat-sheet-text-prove": "node scripts/chat-sheet-text-prove.mjs",
     "hud-chat-guards-prove": "node scripts/hud-chat-guards-prove.mjs",
+    "chat-sheet-reactions-prove": "node scripts/chat-sheet-reactions-prove.mjs",
     "game-helper-guards-prove": "node scripts/game-helper-guards-prove.mjs",
     "dice-resource-guards-prove": "node scripts/dice-resource-guards-prove.mjs",
     "stickers-prove": "node scripts/stickers-prove.mjs",
@@ -336,7 +341,8 @@
     "splash-prove": "node scripts/splash-prove.mjs",
     "pages-prove": "node scripts/pages-prove.mjs",
     "invite-night-prove": "node scripts/invite-night-prove.mjs",
-    "hand-placelist-guards-prove": "node --import ./server/register.mjs scripts/hand-placelist-guards-prove.mjs"
+    "hand-placelist-guards-prove": "node --import ./server/register.mjs scripts/hand-placelist-guards-prove.mjs",
+    "code-alphabet-prove": "node --import ./server/register.mjs scripts/code-alphabet-prove.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

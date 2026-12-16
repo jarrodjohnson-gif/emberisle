@@ -107,7 +107,8 @@ const CEILINGS = [
   // #833: the existing closed title settings body loads separately; new chunk only.
   { name: "WayfarerOptions", gzipBytes: 500 },
   // #832: the online-only timer ballot loads separately (2026-10-20; measured 1.20 kB).
-  { name: "TurnExtensionVote", gzipBytes: 1400 },
+  // #2259: wrapping ask link and its last-30-s button classes, ~1.41 kB (2026-12-16, Claude under the size delegation).
+  { name: "TurnExtensionVote", gzipBytes: 1500 },
   // #1285: trade toast, loss bars (discard/steal) and shared trade-panel helper chunk (ceilings per owner/Opus decision 2026-11-06).
   { name: "TradeToast", gzipBytes: 3000 },
   { name: "losses", gzipBytes: 1600 },
@@ -115,7 +116,9 @@ const CEILINGS = [
   { name: "x", gzipBytes: 300 },
   // #766: the title's profile sheet with its profile client, measured 5481 B; focus-trap now shared by it and the sheets,
   // measured 469 B. Ceilings decided by Opus under the owner's 2026-11-06 size-limit delegation (PR #1355 review).
-  { name: "ProfileSheet", gzipBytes: 6000 },
+  // #2301, 2026-12-14: Tab keeps a focused field clear of the sticky action bar, measured 6,022 B; ceiling 6,200 B decided by
+  // Opus under Jarrod's size delegation (2026-11-30, "you have full control over game size").
+  { name: "ProfileSheet", gzipBytes: 6200 },
   { name: "focus-trap", gzipBytes: 550 },
   // #766 slice 2, 2026-11-07. ProfileForms: measured 2,182 B. eye-off (the EyeOff icon the bundler split out): measured
   // 292 B. Ceilings decided by Opus per q-size-standing (PR #1401 review).
