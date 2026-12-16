@@ -38,7 +38,7 @@ const inspectWorkflow = (workflow) => {
   assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]/);
   assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]\n\s+include:\n\s+- suite: a4\n\s+- suite: a5\n/, "#2267: browser-a adds legs a4 and a5");
   assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water, flows-d, presentation-4, scene-land\]/);
-  assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water, flows-d, presentation-4, scene-land\]\n\s+include:\n\s+- suite: presentation-5\n\s+- suite: flows-e\n/, "browser-b adds legs presentation-5 and flows-e");
+  assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water, flows-d, presentation-4, scene-land\]\n\s+include:\n\s+- suite: presentation-5\n\s+- suite: flows-e\n\s+- suite: presentation-6\n/, "#2377: browser-b adds legs presentation-5, flows-e and presentation-6");
 
   return { installs, jobs };
 };
@@ -94,11 +94,11 @@ try {
     }
     return calls;
   };
-  const weights = { dependencies: 1, build: 1, server: 1, "browser-a-suites": 5, "browser-b": 11 };
+  const weights = { dependencies: 1, build: 1, server: 1, "browser-a-suites": 5, "browser-b": 14 };
   for (const [scenario, docs, seedHit, consumerHit, expected] of [
     ["cold", "false", "false", "true", 2],
     ["warm", "false", "true", "true", 0],
-    ["unavailable", "false", "", "", 38],
+    ["unavailable", "false", "", "", 44],
     ["docs", "true", "", "", 0],
   ]) {
     const log = path.join(dir, scenario);
@@ -106,7 +106,7 @@ try {
     for (const name of names) for (let i = 0; i < weights[name]; i++) calls += execute(name, docs, name === "dependencies" ? seedHit : consumerHit, log);
     assert.equal(calls, expected, `${scenario}: exact clean-install count`);
     if (calls) assert.equal(readFileSync(log, "utf8").trim().split("\n").length, calls);
-    console.log(`ok ${scenario}: ${calls} npm ci calls across 19 dependency jobs (PR size baseline adds 1)`);
+    console.log(`ok ${scenario}: ${calls} npm ci calls across 22 dependency jobs (PR size baseline adds 1)`);
   }
   assert.equal(execute("build", "false", "false", path.join(dir, "failure"), 31), 1, "a failed first install stops the job");
   console.log("ok failed install exits 31; exact cache identity and all required suites retained");
