@@ -107,7 +107,8 @@ const CEILINGS = [
   // #833: the existing closed title settings body loads separately; new chunk only.
   { name: "WayfarerOptions", gzipBytes: 500 },
   // #832: the online-only timer ballot loads separately (2026-10-20; measured 1.20 kB).
-  { name: "TurnExtensionVote", gzipBytes: 1400 },
+  // #2259: wrapping ask link and its last-30-s button classes, ~1.41 kB (2026-12-16, Claude under the size delegation).
+  { name: "TurnExtensionVote", gzipBytes: 1500 },
   // #1285: trade toast, loss bars (discard/steal) and shared trade-panel helper chunk (ceilings per owner/Opus decision 2026-11-06).
   { name: "TradeToast", gzipBytes: 3000 },
   { name: "losses", gzipBytes: 1600 },
