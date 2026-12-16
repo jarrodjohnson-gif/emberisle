@@ -51,6 +51,15 @@ export interface RecoveryUi {
   showPin: boolean;
   setShowPin: (show: boolean) => void;
 }
+// #2301: Tab scrolls a control only into the sheet body's box, where the sticky action bar can cover it. The focused control
+// sits clear of the bar if it comes before it, or of the body's bottom edge if not, with 8 px for its focus ring, measured as
+// things are now so any text size fits. #2401: the recovery link can land after the sheet opens and push the focused control
+// down, so this runs on focus and again whenever the body's contents change.
+const clearBar = (s: HTMLElement) => {
+  const t = document.activeElement, bar = s.querySelector(".sticky");
+  if (t && s.contains(t) && !bar?.contains(t))
+    s.scrollTop += Math.max(0, t.getBoundingClientRect().bottom + 8 - (bar && bar.compareDocumentPosition(t) & 2 ? bar.getBoundingClientRect().top : s.getBoundingClientRect().bottom));
+};
 // One client per page: it keeps the session in memory between openings so Host and Join can attach it.
 let client: Client | null = null;
 
@@ -105,6 +114,12 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
     return () => removeEventListener("keydown", onKey, true);
   }, [c]);
 
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const s = scroller.current!, m = new MutationObserver(() => clearBar(s));
+    m.observe(s, { childList: true, subtree: true });
+    return () => m.disconnect();
+  }, []);
   // A refused field takes the focus, so its message beside it is in view and read out.
   useEffect(() => root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [errors]);
 
@@ -330,16 +345,12 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
             <X className="size-4" />
           </Button>
         </div>
-        {/* #2301: Tab scrolls a field only into the body's box, where the sticky action bar can cover it. A field before the
-            bar that lands under it scrolls up by the overlap and 8 px for its focus ring, measured on the bar as it is now, so
-            any text size fits. */}
+        {/* #2301, #2401: the focused control stays clear of the sticky action bar (clearBar). */}
         <div
+          ref={scroller}
           className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5 pt-3"
           aria-busy={busy || snap.status == "connecting"}
-          onFocus={({ currentTarget: s, target: t }) => {
-            const bar = s.querySelector(".sticky");
-            if (bar && bar.compareDocumentPosition(t) & 2) s.scrollTop += Math.max(0, t.getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top);
-          }}
+          onFocus={(e) => clearBar(e.currentTarget)}
         >
           {body}
         </div>
