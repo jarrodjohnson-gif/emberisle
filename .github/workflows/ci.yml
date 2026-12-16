@@ -333,6 +333,10 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run lib-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run rail-fits-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run play-hole-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run client-haptics-guards-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run bot-harbor-prove
@@ -1058,6 +1062,8 @@ jobs:
         run: npm run turn-copy-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run table-menu-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+        run: npm run table-menu-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run version-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
