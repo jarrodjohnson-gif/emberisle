@@ -252,7 +252,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* #1509 (option A, owner card q1508-table-goal): the upright phone table. 16 px gutters (q1274-11); the turn line is plain
    centred ink with no box (another seat's colour is a dot before it; the mover's dark line, #1112, stays); the hand and the
    build row have no tray round them. Hud.tsx puts the class on the header, the bottom stack and the chat button's row. */
-.upright-table { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
+.upright-table { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 .hud-utilities.upright-table { padding: 0; right: max(1rem, env(safe-area-inset-right)); }
 .upright-table .turn-instruction { border-left-width: 0; padding-left: 0; padding-right: 0; text-align: center; }
 .upright-table .turn-instruction:not(.turn-instruction-move) { background: transparent; color: var(--ink); }
@@ -568,6 +568,17 @@ input, select, textarea { border-color: var(--control-line); }
 }
 .fortune-cue-glow[data-done] { animation: none; }
 @media (prefers-reduced-motion: reduce) { .fortune-cue-glow { animation: none; box-shadow: 0 0 0 2px var(--color-accent); } }
+
+/* #2165: the Table menu panel held under its 16rem (15rem inside its padding) by a narrow screen at large text puts each
+   Water/View/Board label on its own line, icon beside the word like the other rows, above its two choices. The choices then
+   take the panel's full inner width, so none runs past the side. The Sound row's level wraps under its name, right-aligned,
+   when a wider font leaves no room beside it (DejaVu Sans on CI at 320x568, 200%). Here, not in TableMenu.tsx, to keep
+   index's JS small. */
+@container (width < 15rem) {
+  #table-menu [data-testid="sound-entry"] { flex-wrap: wrap; height: auto; min-height: 2.75rem; padding-block: 0.5rem; }
+  #table-menu [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; padding-inline: 0; }
+  #table-menu [role="group"] > span:first-child { grid-column: span 2; flex-direction: row; gap: 0.5rem; padding-inline: 0.75rem; }
+}
 
 /* #669 Sound sheet, option A (docs/design/sound-sheet-1276). It takes the Table menu's place: TableMenu positions it, this lays
    out what is inside. White cards on the mist ground, one ink fill for "on", 44 px targets, 8 px gaps. Phone upright is the default;
