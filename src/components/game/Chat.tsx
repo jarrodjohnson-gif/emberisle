@@ -167,6 +167,8 @@ function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
 // The panel: the two tabs, then the Chat tab (the log, the six emoji and the input) or the Sounds & stickers tab.
 // `onEscape` is the dock's minimize; `actions` are the dock's Mute and Minimize, in the tab row.
 // `game` (the in-game dock, not the Lobby) always lists the game log in with the chat (#899: no filter; Copy log is in the Table menu).
+// #2281: with `minRows`, the Sounds & stickers panel keeps its caption and one row of 44 px buttons (in rem, so it grows with the text).
+const SOUNDS_MIN = "5rem";
 // `minRows`: the log keeps at least that many lines, whatever else is squeezed (the page scrolls instead).
 // `bare`: no emoji row (the card over a sideways column, GapChat, which has room only for the lines and the input).
 export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape, actions, headerTestId, className }: { rows: number; minRows?: number; game?: boolean; dense?: boolean; narrow?: boolean; bare?: boolean; onEscape?: () => void; actions?: ReactNode; headerTestId?: string; className?: string }) {
@@ -251,7 +253,7 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
         <Tabs actions={actions} testid={headerTestId} dense={dense} narrow={narrow} />
       )}
       {tab === "sounds" ? (
-        <div id="chat-tabpanel" role="tabpanel" aria-labelledby="chat-tab-sounds" className="flex min-h-0 flex-1 flex-col">
+        <div id="chat-tabpanel" role="tabpanel" aria-labelledby="chat-tab-sounds" className="flex min-h-0 flex-1 flex-col" style={minRows ? { minHeight: SOUNDS_MIN } : undefined}>
           <LazyBoundary failed={null}>
             <SoundsTab dense={dense} />
           </LazyBoundary>
