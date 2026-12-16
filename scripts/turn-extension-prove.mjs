@@ -148,7 +148,7 @@ try {
     tabs.push(page);
   }
   const [a, b] = tabs;
-  const initial = await view(a);
+  let initial = await view(a);
   assert.equal(initial.extension.target, "p0");
   assert.equal(await a.getByTestId("turn-extension-ask").textContent(), "Ask for more time");
   assert.equal(await b.getByTestId("turn-extension-ask").textContent(), "Give Ember more time");
@@ -198,6 +198,14 @@ try {
   }
   await b.setViewportSize({ width: 390, height: 844 });
   await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+  // #2259: the size checks above spend about 10 s of Ember's 25 s window on a slow runner, and the turn then timed out
+  // before the Yes click below. One accepted action restarts the window (checked below as "later actions get the normal
+  // 25-second window"), so the vote runs in a full window as it did before; the baseline is taken after it.
+  await a.evaluate(() => window.__emberisle.getState().net.act({ type: "bankTrade", give: "timber", want: "grain" }));
+  await until(async () => (await view(a)).seq > initial.seq, "accepted bank trade before the vote");
+  await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+  initial = await view(a);
+  assert(initial.deadline > initial.serverNow + 24000, `the vote starts in a fresh 25-second window: ${JSON.stringify(initial)}`);
   await a.getByTestId("turn-extension-ask").click();
   await Promise.all(tabs.map((p) => p.getByTestId("turn-extension-vote").waitFor()));
   assert.equal(await a.getByRole("button", { name: "Yes, more time" }).count(), 0, "target cannot vote");
