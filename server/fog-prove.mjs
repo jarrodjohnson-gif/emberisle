@@ -7,8 +7,9 @@
 //    piece touches stays veiled for all. The one shared set is saved with the room.
 // 3. A grant from a veiled hex keeps its seat and goods, and drops the hex and corner.
 // 4. A wayfarer move onto a veiled hex reveals it for every seat and a watcher, and a restart keeps it.
-// 5. A rematch keeps Fog On and starts with an empty set. A room saved without the field plays Off. A room saved with
-//    one set per seat (#2122) loads as their union.
+// 5. The win lifts the fog: every seat and a watcher see every hex's terrain and pip, with no veil, and a watcher gets
+//    no seed and no rng. A rematch keeps Fog On and starts with an empty set. A room saved without the field plays Off.
+//    A room saved with one set per seat (#2122) loads as their union.
 // 6. At an expanded five-seat fog table, no seat and no watcher gets the variant's wastes or token spiral, which name the
 //    waste hexes and rebuild every pip.
 import assert from "node:assert/strict";
@@ -272,7 +273,7 @@ try {
   assert.equal((await tooOld.next("error")).message, UPDATE, "an old page cannot rejoin a fog table");
   console.log(`wayfarer: p0 moved onto veiled ${far.id} and every seat sees it; a restart keeps it`);
 
-  // 5. Rematch and legacy rooms.
+  // 5. The win lifts the fog, then a rematch and legacy rooms.
   fogRoom("REFG", "over");
   fogRoom("LEGF", "main", { fog: null });
   const mig = fogRoom("MIGF", "main");
@@ -282,6 +283,13 @@ try {
   port = await start();
   const r = await Promise.all([0, 1, 2].map((i) => rejoin(port, "REFG", i)));
   for (const p of r) await p.next("state");
+  const lifted = (hexes) => hexes.length > 0 && hexes.every((h) => typeof h.terrain === "string" && "pip" in h && !("veiled" in h));
+  for (const p of r) assert.ok(lifted(p.state.game.hexes), "the win lifts the fog for a seat");
+  const rw = await seated(port, { code: "REFG", watch: true, caps: CAPS });
+  const won = await rw.next("state");
+  assert.ok(lifted(won.game.hexes), "the win lifts the fog for a watcher");
+  assert.ok(!("seed" in won.game) && !("rng" in won.game), "the win lifts the fog for a watcher");
+  console.log("win: the win lifts the fog for every seat and a watcher");
   r[0].send({ type: "again" });
   for (const p of r) await p.next("state", (m) => m.game.phase !== "over");
   const next = await saved("REFG", (s) => s.game.phase !== "over" && s.game.seed !== 91);

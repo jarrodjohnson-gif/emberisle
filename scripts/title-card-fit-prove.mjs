@@ -1,0 +1,69 @@
+// #2242: the title card's header row and colour row stay inside the card at 100%, 150% and 200% of the root size.
+// At 320x568, 375x667 and 440x956, Your seat open: the card has no horizontal scroll, the Table sounds button and every colour
+// swatch end inside the card's padding, and each swatch keeps its full 44 px (scaled) size. Every swatch row holds four or two,
+// never a lone swatch. When the header wraps, Table sounds still ends on the card's inner edge. At 100% the header and the
+// colours are still one row each, as before. Game options stays closed here: its selects are #2167's proof (options-select-fit-prove).
+// Run: npm run title-card-fit-prove. Port from VITE_PORT, default any free port.
+import assert from "node:assert/strict";
+import { chromium } from "./proof-browser.mjs";
+import { createServer } from "vite";
+
+const vite = await createServer({ server: { host: "127.0.0.1", port: Number(process.env.VITE_PORT) || 0, strictPort: !!process.env.VITE_PORT }, logLevel: "error" });
+await vite.listen();
+const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const failures = [], errors = [];
+try {
+  for (const [width, height] of [[320, 568], [375, 667], [440, 956]]) {
+    for (const scale of [1, 1.5, 2]) {
+      const tag = `${width}x${height}@${scale * 100}%`;
+      const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
+      await page.goto(url);
+      await page.getByRole("button", { name: "Host a table", exact: true }).waitFor();
+      await page.evaluate((s) => { document.documentElement.style.fontSize = 16 * s + "px"; }, scale);
+      await page.locator(".seat-settings > summary").click();
+      await page.getByRole("radiogroup", { name: "Your color" }).waitFor();
+      const m = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="title-card"]');
+        const c = card.getBoundingClientRect();
+        const inner = c.right - parseFloat(getComputedStyle(card).paddingRight);
+        const box = (el) => el.getBoundingClientRect();
+        const back = [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "Back");
+        const sound = box(card.querySelector('[data-testid="sound-toggle"]'));
+        const swatches = [...card.querySelectorAll('[aria-label="Your color"] [role="radio"]')].map((b) => ({ name: b.getAttribute("aria-label"), r: box(b) }));
+        return {
+          scroll: card.scrollWidth, client: card.clientWidth, inner,
+          backTop: box(back).top, sound: { top: sound.top, right: sound.right },
+          swatches: swatches.map((s) => ({ name: s.name, right: s.r.right, top: s.r.top, width: s.r.width })),
+          rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+        };
+      });
+      const check = (ok, what) => {
+        console.log(`${ok ? "ok  " : "FAIL"} ${tag} ${what}`);
+        if (!ok) failures.push(`${tag} ${what}`);
+      };
+      check(m.scroll <= m.client, `card scrollWidth ${m.scroll} <= clientWidth ${m.client}`);
+      check(m.sound.right <= m.inner + 0.5, `Table sounds ends at ${m.sound.right}, card inner edge ${m.inner}`);
+      assert.ok(m.swatches.length >= 4, `${tag}: colour swatches found: ${JSON.stringify(m.swatches)}`);
+      for (const s of m.swatches) {
+        check(s.right <= m.inner + 0.5 && Math.abs(s.width - 2.75 * m.rem) < 0.5, `${s.name} swatch ends at ${s.right}, width ${s.width}`);
+      }
+      const rows = Object.values(Object.groupBy(m.swatches, (s) => Math.round(s.top))).map((r) => r.length);
+      check(rows.every((n) => n === 4 || n === 2), `swatch rows of ${rows.join(" + ")}`);
+      check(Math.abs(m.sound.right - m.inner) < 0.5, `Table sounds on the inner edge${Math.abs(m.sound.top - m.backTop) < 1 ? "" : " (header wrapped)"}: ${m.sound.right} vs ${m.inner}`);
+      if (scale === 1) {
+        check(Math.abs(m.sound.top - m.backTop) < 1, `100%: Table sounds on Back's row (top ${m.sound.top} vs ${m.backTop})`);
+        check(m.swatches.every((s) => s.top === m.swatches[0].top), "100%: colours in one row");
+      }
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+  await vite.close();
+}
+assert.equal(errors.length, 0, `page errors: ${errors.join(" | ")}`);
+assert.equal(failures.length, 0, `${failures.length} checks failed: ${failures.join(", ")}`);
+console.log("title-card-fit-prove: PASS");

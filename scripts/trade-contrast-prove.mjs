@@ -10,6 +10,13 @@ const VIEWS = [
   { width: 1280, height: 720, tag: "1280x720" },
   { width: 390, height: 844, tag: "390x844", touch: true },
   { width: 844, height: 390, tag: "844x390", touch: true },
+  { width: 890, height: 626, tag: "890x626", touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, tag: "626x890", touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, tag: "678x466", touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, tag: "466x678", touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 667, height: 375, tag: "667x375", touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { width: 568, height: 320, tag: "568x320", touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 320, height: 568, tag: "320x568", touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const lum = ([r, g, b]) => {
@@ -39,6 +46,7 @@ try {
       viewport: { width: v.width, height: v.height },
       ...(v.touch ? { isMobile: true, hasTouch: true } : {}),
     });
+    if (v.insets) await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(String(e)));
 
@@ -156,7 +164,7 @@ try {
 
   assert.deepEqual(errors, [], "no console or page errors");
   console.log("Measurements across viewports:\n" + JSON.stringify(measurements, null, 2));
-  console.log("trade-contrast-prove ok: control verified failure < 4.5:1 and production verified >= 4.5:1 across 3 viewports");
+  console.log(`trade-contrast-prove ok: control verified failure < 4.5:1 and production verified >= 4.5:1 across ${VIEWS.length} viewports`);
 } finally {
   await browser.close();
   await vite.close();

@@ -178,6 +178,40 @@ try {
     assert(geometry.canvas?.width > 200 && geometry.canvas?.height > 200, "board remains visible");
     for (const button of geometry.buttons) assert(button.height >= 44 && button.width >= 44 && button.hit, JSON.stringify(geometry));
   }
+  // #2258: at larger text the asker's name wraps to its own line, so it is never squeezed to nothing and No/Yes stay in the tray.
+  for (const [width, height] of [[375, 667], [667, 375], [320, 568], [568, 320]]) {
+    await b.setViewportSize({ width, height });
+    for (const scale of [1, 1.5, 2]) {
+      await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * scale);
+      await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      // The vote reads the root size on its 250 ms tick; wait for it to follow the change before measuring.
+      await b.waitForFunction((big) => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big") === big, scale > 1);
+      await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      const row = await b.getByTestId("turn-extension-vote").evaluate((el) => {
+        const name = el.querySelector("p");
+        const tray = el.getBoundingClientRect();
+        const buttons = [...el.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
+        return { name: { scrollWidth: name.scrollWidth, clientWidth: name.clientWidth }, tray: { left: tray.left, right: tray.right, width: tray.width }, buttons: buttons.map((r) => ({ left: r.left, right: r.right, top: r.top })) };
+      });
+      const label = `${width}x${height} ${scale * 100}%`;
+      console.log(`vote ${label}: ${JSON.stringify(row)}`);
+      // #2291: at 100% too the asker's name shows a few letters and No and Yes sit inside the tray (main shrank the name to 0 px and ran Yes past the tray at 568x320, where the countdown chip shares the line in the last 30 s).
+      // The upright 320x568 tray still leaves the name 0 px wide at 100% (it needs a taller declared hole); No and Yes are inside it.
+      if (scale == 1 && width == 568) assert(await b.getByTestId("turn-countdown").first().isVisible(), `${label}: the countdown chip shows beside the vote`);
+      if (scale == 1) assert((width == 320 || row.name.clientWidth >= 24) && row.buttons.every((r) => r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5) && row.buttons[0].top == row.buttons[1].top, `${label}: 100% name shows a few letters, No and Yes inside the tray on one row: ${JSON.stringify(row)}`);
+      if (scale > 1) assert(row.name.clientWidth > 0 && row.name.scrollWidth <= row.name.clientWidth, `${label}: asker name is fully readable: ${JSON.stringify(row)}`);
+      for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
+    }
+  }
+  // #2291: the asker's own row has no buttons, so the sideways line rule leaves it beside the countdown chip and its tray keeps the height it had.
+  await a.setViewportSize({ width: 568, height: 320 });
+  await a.waitForFunction(() => innerWidth === 568 && document.querySelector('[data-testid="turn-extension-vote"]'));
+  assert.equal(await a.getByTestId("turn-extension-vote").locator("button").count(), 0, "asker row has no buttons");
+  assert.notEqual(await a.getByTestId("turn-extension-vote").evaluate((el) => getComputedStyle(el).flexBasis), "100%", "asker row does not take the whole line");
+  await a.setViewportSize({ width: 1280, height: 720 });
+  await b.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await b.setViewportSize({ width: 390, height: 844 });
+  await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
   mkdirSync("test-results", { recursive: true });
   await b.screenshot({ path: "test-results/turn-extension-phone.png" });
   await a.screenshot({ path: "test-results/turn-extension-desktop.png" });

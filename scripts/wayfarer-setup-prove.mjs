@@ -9,20 +9,28 @@ import WebSocket from '../server/node_modules/ws/wrapper.mjs';
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from 'vite';
 const dir=mkdtempSync(path.join(tmpdir(),'emberisle-wayfarer-setup-'));
-const port=Number(process.env.VITE_PORT||18545),sockets=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const port=Number(process.env.VITE_PORT||18545),sockets=[],peers=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let host,hostPort,browser;
 async function start(){
  let stderr='';host=spawn(process.execPath,['--import','./register.mjs','host.mjs'],{cwd:new URL('../server/',import.meta.url),env:{...process.env,PORT:'0',ROOMS_DIR:dir, RESULTS_DIR: `${dir}/results`,SAVE_MS:'20',GRACE_MS:'600000',HOLD_MS:'600000',LOBBY_HOLD_MS:'600000',TURN_MS:'600000',ACT_CAP:'1000',ACT_RATE:'1000'},stdio:['ignore','pipe','pipe']});
  host.stderr.on('data',d=>stderr+=d);hostPort=await new Promise((resolve,reject)=>{host.stdout.on('data',d=>{const m=String(d).match(/listening (\d+)/);if(m)resolve(Number(m[1]));});host.on('exit',c=>reject(Error(`host ${c}: ${stderr}`)));});
 }
-async function client(hello){
+// #2289: the host frees a dropped seat only once it sees the old socket close. A closed browser context or a terminate()
+// here can reach it well after the call returns on a slow runner, and until then a rejoin hears "Seat is taken.". So a
+// rejoin redials on that answer, as the app does after a drop (src/lib/net/table.ts), instead of waiting a fixed delay;
+// a seat still taken after 200 redials fails as before.
+async function client(hello,refusals=0){
  const ws=new WebSocket(`ws://127.0.0.1:${hostPort}`),messages=[];sockets.push(ws);let state;
  ws.on('message',d=>{const m=JSON.parse(String(d));messages.push(m);if(m.type==='state')state=m;});await new Promise(r=>ws.on('open',r));ws.send(JSON.stringify({type:'hello',...hello}));
  const next=async(type,test=()=>true)=>{for(let i=0;i<400;i++){const m=messages.find(m=>m.type===type&&test(m));if(m)return structuredClone(m);await wait(10);}throw Error(`timeout ${type}: ${JSON.stringify(messages.slice(-3))}`);};
- const welcome=await next('welcome');return{ws,messages,next,welcome,send:m=>ws.send(JSON.stringify({...state?.actionStamp,cid:crypto.randomUUID(),...m}))};
+ for(let i=0;i<400;i++){const m=messages.find(m=>m.type==='welcome'||m.type==='error');if(m?.message==='Seat is taken.'&&hello.secret&&refusals<200){ws.terminate();await wait(20);return client(hello,refusals+1);}if(m)break;await wait(10);}
+ const welcome=messages.find(m=>m.type==='welcome');if(!welcome)throw Error(`timeout welcome: ${JSON.stringify(messages.slice(-3))}`);const peer={ws,messages,next,welcome:structuredClone(welcome),send:m=>ws.send(JSON.stringify({...state?.actionStamp,cid:crypto.randomUUID(),...m}))};peers.push(peer);return peer;
 }
-const restore=async welcome=>{await wait(150);return client({code:welcome.code,secret:welcome.secret});};
-async function close(peer){if(peer.ws.readyState===WebSocket.CLOSED)return;peer.ws.terminate();await new Promise(r=>peer.ws.once('close',r));}
+const restore=welcome=>client({code:welcome.code,secret:welcome.secret});
+// A browser that sits down next makes one rejoin and gives up on "Seat is taken.", so a drop here returns only once the
+// host has freed the seat: a room-mate still connected hears it go away (#2289).
+async function close(peer){if(peer.ws.readyState===WebSocket.CLOSED)return;const mate=peers.find(p=>p!==peer&&p.welcome.code===peer.welcome.code&&p.ws.readyState===WebSocket.OPEN),from=mate?.messages.length;peer.ws.terminate();await new Promise(r=>peer.ws.once('close',r));
+ for(let i=0;mate;i++){if(mate.messages.slice(from).some(m=>m.type==='seats'&&m.seats.some(s=>s.id===peer.welcome.you&&s.away)))break;if(i===400)throw Error(`host never freed seat ${peer.welcome.you}`);await wait(10);}}
 async function saved(code,test){for(let i=0;i<100;i++){try{const s=JSON.parse(readFileSync(path.join(dir,`${code}.json`)));if(test(s))return s;}catch{}await wait(20);}throw Error('save timeout');}
 const vite=await createServer({server:{host:'127.0.0.1',port,strictPort:true},logLevel:'error'});
 const tables=[],errors=[];

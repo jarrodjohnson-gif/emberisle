@@ -169,7 +169,10 @@ try {
   ok("Dice and RollMoment clamp out-of-range or NaN values");
 
   // 5. Dice.tsx: Rematch / roll reset clears RollMoment immediately.
+  // Stretch the moment's own 900 ms timer so it can never fire first: the moment can then only go because the reset cleared it.
   await page.evaluate(() => {
+    const real = window.setTimeout.bind(window);
+    window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 900 ? 600000 : ms, ...rest);
     const s = window.__emberisle.getState();
     window.__emberisle.setState({ state: { ...s.state, rolls: (s.state.rolls ?? 0) + 1, dice: [2, 3] } });
   });
@@ -178,9 +181,9 @@ try {
     const s = window.__emberisle.getState();
     window.__emberisle.setState({ state: { ...s.state, rolls: 0 } });
   });
-  // Reduced motion ends a roll moment by itself after 900 ms, so it must be gone well before that.
-  await page.waitForSelector('[data-testid="roll-moment"]', { state: "detached", timeout: 400 });
-  ok("Rematch or roll reset clears active RollMoment before its own 900 ms timer");
+  // The 900 ms timer is stretched above, so only the reset can remove it; a generous wait cannot hide a missing clear.
+  await page.waitForSelector('[data-testid="roll-moment"]', { state: "detached", timeout: 10000 });
+  ok("Rematch or roll reset clears active RollMoment, not its own 900 ms timer");
 
   await ctx.close();
   assert.deepEqual(unexpectedErrors, [], `unexpected browser errors: ${unexpectedErrors.join(" | ")}`);

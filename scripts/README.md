@@ -8,6 +8,8 @@ The issue column lists numbers named in each script's opening comment.
 | Script | Command | What it writes or does | CI | Header issues |
 |---|---|---|---|---|
 | `auto-merge-eligible.mjs` | `node scripts/auto-merge-eligible.mjs` | Writes eligibility to `GITHUB_OUTPUT`; requires workflow environment variables. | Yes: `auto-merge.yml` | #923 |
+| `bot-feed-online-fixture.mjs` | Imported by `bot-feed-online-prove.mjs` and `bot-feed-online-fixture-prove.mjs`; no standalone command. | Builds the saved-game two-path fixture whose orders end the same by the rules. | Yes: `ci.yml` (`npm run bot-feed-online-prove`, `npm run bot-feed-online-fixture-prove`) | #2265, #721 |
+| `bot-feed-online-hook.mjs` | Loaded by `bot-feed-online-prove.mjs` with `node --import`; no standalone command. | Wraps `rules.ts` and `ai.ts` in the spawned host to force rolls and path order. | Yes: `ci.yml` (`npm run bot-feed-online-prove`) | #725 |
 | `claude-observe.mjs` | `node scripts/claude-observe.mjs`; `node scripts/claude-observe.mjs why` | Builds and posts the one observe comment. The `why` argument prints a short failure warning. Requires workflow environment variables. | Yes: `claude-observe.yml` and `ci.yml` (`npm run claude-observe-prove`) | #1960 |
 | `design-shots.mjs` | `node scripts/design-shots.mjs` | Writes screenshots and `metrics.json` under `SHOTS_OUT`, defaulting to `test-results/design/`; needs the app on port 8080. | No | None |
 | `desk-board.mjs` | `node scripts/desk-board.mjs [--dry-run]` | Updates the #916 board and posts bounded #699 notifications; requires the workflow environment. | No: its workflow was retired in #1862; `classify`, `reviewOf` and `rest` now live in `pr-signal.mjs` | #1180 |
