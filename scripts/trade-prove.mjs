@@ -440,7 +440,15 @@ try {
     const h = RES.find((r) => r !== g && now[j].mine[r] > 0);
     const w = RES.find((r) => r !== g && r !== h);
     if (!g || !h || now[0].current !== now[i].you) throw new Error(`#1762: no counter to try (asker ${JSON.stringify(now[i].mine)}, ${B.name} ${JSON.stringify(now[j].mine)})`);
+    await forget(tabs);
     const offered = await ask(g, w);
+    // The ask's own clip (a please line for one wanted good, on every seat with the asker) reaches each tab on its own
+    // frame. Wait until each seat has heard what it should, so a clip that lands late cannot be read as the counter's sound.
+    for (const t of tabs) {
+      const clip = offerHeard(g, w, t === A);
+      if (clip.length) await until(async () => (await trades(t)).length || null, `#1762: ${t.name} hears the ask's clip`);
+      if (!same(await trades(t), clip)) throw new Error(`#1762: ${t.name} heard ${JSON.stringify(await trades(t))} for the ask`);
+    }
     const counterId = offered[0].offer.tradeId;
     const row = (t) => t.page.getByTestId("trade-toast").locator(".trade-answers button").allTextContents();
     await B.page.getByTestId("trade-counter").waitFor();

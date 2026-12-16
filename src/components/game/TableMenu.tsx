@@ -163,7 +163,7 @@ export function TableMenu() {
           role="dialog"
           aria-label={sound ? "Sound" : "Table menu"}
           data-testid="table-menu"
-          className={`absolute right-0 top-full z-20 mt-2 flex max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col ${sound ? "ss" : "w-64 overflow-y-auto rounded-sheet bg-surface p-2 shadow-[0_8px_32px_rgb(28_25_21_/_0.18)]"}`}
+          className={`absolute right-0 top-full z-20 mt-2 flex max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col ${sound ? "ss" : "@container w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-sheet bg-surface p-2 shadow-[0_8px_32px_rgb(28_25_21_/_0.18)]"}`}
           onBlur={(e) => {
             const to = e.relatedTarget as Node | null;
             if (to && !sheet.current?.contains(to) && !trigger.current?.contains(to)) close(false);
@@ -257,7 +257,8 @@ export function TableMenu() {
                   View (#597): the tilted diorama or the overhead board; unchosen, the renderer's default for the screen's shape. Board
                   (#760): Jelly or Classic land; a load failure says so under the row, with Retry. #1501: the label sits under the icon so
                   the choices share the row and stay inside the panel at phone width; text stays 15 px, each choice at least 44 px.
-                  Owner q1503-menu-fit D: py-1 leaves an 8 px gap between the rows' choice boxes. */}
+                  Owner q1503-menu-fit D: py-1 leaves an 8 px gap between the rows' choice boxes.
+                  #2165: a panel narrower than its 16rem (large text on a small phone) stacks them; see styles.css. */}
               {([
                 ["Water", Waves, water, setWaterChoice, [["crystal", "Crystal"], ["simple", "Simple"]]],
                 ["View", Box, view, setViewChoice, [["diorama", "Diorama"], ["overhead", "Overhead"]]],
