@@ -14,6 +14,14 @@ const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [], requests = [];
+// #2270: the in-page step that was running, the checks that passed and any request still open, printed when the block fails.
+const open = new Set();
+const stalledReport = async (page) => {
+  const state = await page.evaluate(() => ({ step: window.__switchStep, out: window.__switchOut }), null).catch((e) => ({ unreadable: e.message }));
+  console.log(`classic-switch: stalled step ${JSON.stringify(state.step ?? state.unreadable)}`);
+  for (const c of state.out ?? []) console.log(`classic-switch: passed before stall: ${c.name}`);
+  console.log(`classic-switch: requests still open ${JSON.stringify([...open])}`);
+};
 let production;
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -21,7 +29,9 @@ try {
     localStorage.setItem("emberisle-water", "simple");
     localStorage.setItem("emberisle-jelly", "lite");
   });
-  page.on("request", (r) => requests.push(r.url()));
+  page.on("request", (r) => { requests.push(r.url()); open.add(r.url()); });
+  page.on("requestfinished", (r) => open.delete(r.url()));
+  page.on("requestfailed", (r) => open.delete(r.url()));
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); else if (m.text().startsWith("classic-switch:")) console.log(m.text()); });
   await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -45,12 +55,20 @@ try {
   releaseImport(); await imported;
   await page.unroute("**/src/lib/scene/classic-board.ts");
   console.log("ok delayed real import preserves matching land and cancellation retains latest Jelly request");
+  // #2270: every in-page await names its step in window.__switchStep and gives up at 120 s, so a stall names itself.
   const evaluating = page.evaluate(async () => {
     const r = window.__isle;
-    const { ClassicBoard } = await import("/src/lib/scene/classic-board.ts");
-    const { JellyBoard } = await import("/src/lib/scene/jelly-board.ts");
-    const { createGame } = await import("/src/lib/game/board.ts");
-    const out = [];
+    const out = window.__switchOut = [];
+    let stalled;
+    const limit = (promise, name) => {
+      let timer;
+      const late = new Promise((_, reject) => { timer = setTimeout(() => reject(stalled ??= new Error(`timed out: ${name}`)), 120_000); });
+      return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+    };
+    const bounded = (promise, name) => { window.__switchStep = name; return limit(promise, name); };
+    const { ClassicBoard } = await bounded(import("/src/lib/scene/classic-board.ts"), "import classic-board");
+    const { JellyBoard } = await bounded(import("/src/lib/scene/jelly-board.ts"), "import jelly-board");
+    const { createGame } = await bounded(import("/src/lib/game/board.ts"), "import board");
     const check = (name, ok, details) => {
       out.push({ name, ok: !!ok, details });
       console.log(`classic-switch: ${ok ? "ok" : "FAIL"} ${name}`);
@@ -58,7 +76,9 @@ try {
     };
     const until = async (predicate, name) => {
       const start = performance.now();
+      window.__switchStep = name;
       while (!predicate()) {
+        if (stalled) throw stalled;
         if (performance.now() - start > 120_000) throw new Error(`timed out: ${name}`);
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
@@ -69,10 +89,11 @@ try {
     const originalClassic = ClassicBoard.create;
     const originalJelly = JellyBoard.create;
     const originalCompile = r.renderer.compileAsync.bind(r.renderer);
-    const held = () => {
+    // A gate the proof never releases fails the proof by name instead of hanging the build it holds.
+    const held = (name) => {
       let release;
-      const wait = new Promise((resolve) => { release = resolve; });
-      return { wait, release };
+      const gate = new Promise((resolve) => { release = resolve; });
+      return { wait: limit(gate, name), release };
     };
     const shared = () => [r.land, r.pieces, r.marks, r.living, r.wayfarer, r.shore, r.beach, r.oceanLife, r.clock,
       ...r.tokens, ...r.pickables, ...r.boats, ...r.pieces.children, ...r.marks.children];
@@ -88,7 +109,7 @@ try {
     check("initial status distinguishes request, display, quality and readiness", r.landStatus.requested === "jelly" && r.landStatus.displayed === "jelly" && r.landStatus.quality === "lite" && r.landStatus.ready && !r.landStatus.error, r.landStatus);
     check("cancelled import cannot publish Classic", r.landStatus.displayed === "jelly" && r.landStatus.requested === "jelly" && !r.landStatus.loading);
     const oldJelly = r.jellyBoard;
-    const waitBuild = held();
+    const waitBuild = held("held Classic build gate");
     let began = false, cancelledBuilt = null;
     ClassicBoard.create = async (...args) => { began = true; await waitBuild.wait; return originalClassic.apply(ClassicBoard, args); };
     r.setLandLook("classic");
@@ -107,7 +128,7 @@ try {
     check("switch back restores real Jelly diagnostics", r.jellyBoard instanceof JellyBoard && matches());
 
     // A real fully built stale result is disposed, including when its producer ignores cancellation.
-    const staleGate = held(); let staleStarted = false;
+    const staleGate = held("stale candidate gate"); let staleStarted = false;
     ClassicBoard.create = async (...args) => {
       const built = await originalClassic.apply(ClassicBoard, args);
       cancelledBuilt = built; staleStarted = true; await staleGate.wait; return built;
@@ -132,13 +153,13 @@ try {
       return originalHas(name);
     };
     // A compile completion must not publish after selection ownership changed.
-    const compileGate = held(); let compileStarted = false;
+    const compileGate = held("held shader compile gate"); let compileStarted = false;
     r.renderer.compileAsync = async (...args) => { ++realCompileCalls; await originalCompile(...args); compileStarted = true; await compileGate.wait; };
     forceCompileBranch = true;
     r.setLandLook("classic");
     await until(() => compileStarted, "held real shader compile");
     r.setLandLook("jelly"); compileGate.release();
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await bounded(new Promise((resolve) => setTimeout(resolve, 25)), "stale shader settle");
     check("stale shader completion cannot overwrite latest selection", r.landStatus.displayed === "jelly" && r.landAppearance.group.parent === r.living);
     check("controlled compile branch uses real Three compilation and held completion", controlledBranches === 1 && realCompileCalls === 1, { controlledBranches, realCompileCalls });
     r.renderer.compileAsync = originalCompile;
@@ -164,7 +185,7 @@ try {
     // A canonical board change must remove the incompatible appearance before publishing its new tokens/picks.
     const next = createGame({ seed: 20261106, humans: [{ name: "Elm" }], bots: 0 });
     const nextBefore = JSON.stringify(next);
-    const newGate = held(); let newStarted = false;
+    const newGate = held("new board build gate"); let newStarted = false;
     JellyBoard.create = async (...args) => { newStarted = true; await newGate.wait; return originalJelly.apply(JellyBoard, args); };
     r.setBoard(next, { vertices: [], edges: [], hexes: [] }, false);
     check("new deal immediately drops old appearance and publishes current stand-ins", !r.landReady && r.slabs?.count === next.hexes.length && r.landStatus.displayed === null && r.jellyBoard === null);
@@ -206,7 +227,7 @@ try {
     ClassicBoard.create = async () => { attempts.push(performance.now()); throw new Error("injected repeated construction failure"); };
     r.setLandLook("classic");
     await until(() => attempts.length === 6 && !r.landStatus.loading, "six bounded attempts");
-    await new Promise((resolve) => setTimeout(resolve, 4100));
+    await bounded(new Promise((resolve) => setTimeout(resolve, 4100)), "retry spacing wait");
     check("automatic retry stops after exactly six attempts at four-second spacing", attempts.length === 6 && attempts.slice(1).every((time, i) => time - attempts[i] >= 4000), attempts.map((time) => Math.round(time - attempts[0])));
     check("exhausted retries retain matching terrain and expose explicit recovery", r.landReady && r.landStatus.displayed === "jelly" && r.landStatus.requested === "classic" && r.landStatus.error === "Classic could not load");
     ClassicBoard.create = originalClassic;
@@ -222,10 +243,10 @@ try {
     board.update(10, true, true); const still = pose(); board.update(200, true, true);
     check("full Classic reduced motion retains a stable pose", pose() === still);
     // Save the actual renderer before the disposal fixture; no UI preference control is implied.
-    window.__switchPicturesReady = true;
-    await new Promise((resolve) => { window.__continueAfterPictures = resolve; });
+    window.__switchStep = "picture checkpoint"; window.__switchPicturesReady = true;
+    await bounded(new Promise((resolve) => { window.__continueAfterPictures = resolve; }), "pictures taken");
     await choose("jelly"); r.lite = true;
-    const disposalGate = held(); let disposalBuilt;
+    const disposalGate = held("disposal candidate gate"); let disposalBuilt;
     ClassicBoard.create = async (...args) => { disposalBuilt = await originalClassic.apply(ClassicBoard, args); await disposalGate.wait; return disposalBuilt; };
     r.setLandLook("classic"); await until(() => disposalBuilt, "constructed candidate before dispose");
     r.dispose(); disposalGate.release();
@@ -235,7 +256,12 @@ try {
     window.__switchProof = { counts, checks: out.length };
     return out;
   });
-  await Promise.race([page.waitForFunction(() => window.__switchPicturesReady, null, { timeout: 180_000 }), evaluating.then(() => { throw new Error("proof ended before its picture checkpoint"); })]);
+  try {
+    await Promise.race([page.waitForFunction(() => window.__switchPicturesReady, null, { timeout: 180_000 }), evaluating.then(() => { throw new Error("proof ended before its picture checkpoint"); })]);
+  } catch (error) {
+    await stalledReport(page);
+    throw error;
+  }
   mkdirSync("test-results", { recursive: true });
   for (const [width, height] of [[1280, 720], [390, 844], [844, 390]]) {
     await page.setViewportSize({ width, height });
@@ -243,7 +269,7 @@ try {
     await page.screenshot({ path: `test-results/classic-switch-${width}x${height}.png` });
   }
   await page.evaluate(() => window.__continueAfterPictures());
-  const checks = await evaluating;
+  const checks = await evaluating.catch(async (error) => { await stalledReport(page); throw error; });
   for (const c of checks) console.log(`ok ${c.name}${c.details === undefined ? "" : ` ${JSON.stringify(c.details)}`}`);
   mkdirSync("test-results", { recursive: true });
   assert.deepEqual(errors, [], "zero unexpected browser errors");

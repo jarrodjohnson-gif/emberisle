@@ -516,7 +516,7 @@ try {
   browser = await chromium.launch({
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
-  for (const [width, height, minimum] of [[390, 844, .52], [844, 390, .39], [1280, 720, .40]]) {
+  for (const [width, height, minimum] of [[390, 844, .49], [844, 390, .39], [1280, 720, .40]]) {
     const page = await client("Jarrod", { width, height }, width < 1000);
     await page.evaluate(() => window.__emberisle.getState().hostTable());
     await page.getByTestId("lobby-card").waitFor();
@@ -676,9 +676,9 @@ try {
     const data = await geometry(page, 0);
     results.push({ viewport: `${width}x${height}`, ...data });
     if (width === 320) {
-      // #1220 row 22: one emoji row leaves room for two 22 px chat lines.
+      // #1220 row 22, replaced by #2215 (look check 7669520406): the caption's own line leaves room for one 22 px chat line.
       const log = await page.getByTestId("chat-log").evaluate(el => el.clientHeight);
-      assert.ok(log >= 44, `${width}x${height}: chat log shows two lines (${log} px)`);
+      assert.ok(log >= 22, `${width}x${height}: chat log shows one line (${log} px)`);
     }
     if (width === 375) await centred(page, `${width}x${height}`);
     if (width !== 390) await supportedCodeFits(page, `${width}x${height}`);

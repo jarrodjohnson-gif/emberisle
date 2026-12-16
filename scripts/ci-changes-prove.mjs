@@ -144,10 +144,11 @@ function inspect(text, log = () => {}) {
   assert.deepEqual([...pairs].sort(), ["false,false", "false,true", "true,false"], "the script gives exactly three output pairs");
 
   const jobs = jobsOf(text);
-  for (const [name, suites] of [["browser-a-suites", ["a1", "a2", "a3"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water"]]]) {
+  for (const [name, suites, added = []] of [["browser-a-suites", ["a1", "a2", "a3"], ["a4", "a5"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"]]]) {
     const job = jobs[name];
     assert.ok(job, `${name}: job exists`);
     assert.match(job, new RegExp(`suite: \\[${suites.join(", ")}\\]`), `${name}: matrix legs unchanged`);
+    for (const leg of added) assert.match(job, new RegExp(`\\n\\s+include:\\n(\\s+- suite: [\\w-]+\\n)*\\s+- suite: ${leg}\\n`), `${name}: matrix includes leg ${leg}`);
     const steps = stepsOf(job);
     for (const step of steps) {
       if (isSetup(step)) assert.match(step.if ?? "", /^needs\.changes\.outputs\.docs_only != 'true'( && steps\.dependencies\.outputs\.cache-hit != 'true')?$/, `${name}: setup keeps the docs-only gate: ${step.raw.trim().split("\n")[0]}`);
@@ -156,7 +157,7 @@ function inspect(text, log = () => {}) {
     const proofs = steps.map(proofOf).filter(Boolean);
     assert.ok(proofs.length > 0, `${name}: has proof steps`);
     const ran = new Set();
-    for (const suite of suites) {
+    for (const suite of [...suites, ...added]) {
       const docsRun = legRun(steps, suite, "true", "false");
       assert.deepEqual(docsRun.filter((s) => !isAlways(s)), [], `${name} (${suite}): a docs-only PR runs no step`);
       const quiet = legRun(steps, suite, "false", "false").filter((s) => !isAlways(s));
@@ -167,7 +168,7 @@ function inspect(text, log = () => {}) {
       for (const s of full) if (proofOf(s)) ran.add(proofOf(s));
     }
     assert.deepEqual([...ran].sort(), [...new Set(proofs)].sort(), `${name}: every proof step runs in some leg on a runtime PR`);
-    log(`ok   ${name}: ${suites.length} legs; docs-only runs nothing, non-runtime runs setup only, runtime runs all ${proofs.length} proof steps`);
+    log(`ok   ${name}: ${suites.length + added.length} legs; docs-only runs nothing, non-runtime runs setup only, runtime runs all ${proofs.length} proof steps`);
   }
 
   // The required checks still always report: browser-a always runs and needs its suites, and checks still requires
@@ -205,4 +206,4 @@ for (const [name, change, failure] of MUTATIONS) {
   assert.throws(() => inspect(broken), failure, `${name}: rejected`);
   console.log(`ok   negative control: ${name}`);
 }
-console.log(`ci-changes-prove: ${CASES.length} file lists, 11 browser legs, ${MUTATIONS.length} negative controls`);
+console.log(`ci-changes-prove: ${CASES.length} file lists, 16 browser legs, ${MUTATIONS.length} negative controls`);

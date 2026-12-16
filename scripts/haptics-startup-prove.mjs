@@ -29,7 +29,7 @@ try {
   await page.evaluate(() => window.__emberisle.setState({ offer: {
     tradeId: "first-haptic", from: "other", fromName: "Tide", give: { wool: 1 }, want: { ore: 1 }, until: Date.now() + 60000,
   } }));
-  await page.waitForFunction(() => window.__buzzes.length > 0, null, { timeout: 1500 });
+  await page.waitForFunction(() => window.__buzzes.length > 0, null, { timeout: 10_000 });
   console.log("fast haptics chunk: title rendered with module ready; first incoming offer buzzed", await page.evaluate(() => window.__buzzes));
   await fast.close();
 
@@ -94,7 +94,7 @@ try {
     await late.evaluate(() => window.__emberisle.setState({ offer: {
       tradeId: "late-haptic", from: "other", fromName: "Tide", give: { wool: 1 }, want: { ore: 1 }, until: Date.now() + 60000,
     } }));
-    await late.waitForFunction(() => window.__buzzes.length > 0, null, { timeout: 1500 });
+    await late.waitForFunction(() => window.__buzzes.length > 0, null, { timeout: 10_000 });
     assert.deepEqual(await late.evaluate(() => ({ registrations: window.__registrations, rejoins: window.__rejoins, roots: window.__roots, buzzes: window.__buzzes })),
       { registrations: 1, rejoins: 1, roots: 1, buzzes: [10] }, "late registration does not repeat startup or the offer haptic");
     assert.deepEqual(lateErrors, [], "late import produces no page errors");

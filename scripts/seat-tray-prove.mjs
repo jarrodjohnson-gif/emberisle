@@ -1,5 +1,6 @@
 // #1544 one tray, slice D: seats without boxes (docs/design/one-tray, "Seats"). In a practice game past setup, at 390x844
-// and 844x390 (touch, the phone strip) and 1280x720 (the desktop rail):
+// and 844x390 (touch, the phone strip), 1280x720 (the desktop rail), and the Duo, SE and small-phone sizes with safe-area
+// insets (#2203: 890x626, 626x890, 678x466, 466x678, 667x375, 568x320, 320x568):
 // - there are four seats, each one button at least 44x44 px, and every seat lies inside the viewport;
 // - no visible text in a seat is under 12 px;
 // - every seat has a transparent ground and no box-shadow, except exactly one, the seat on turn: the white pill
@@ -24,6 +25,13 @@ const VIEWS = [
   { tag: "390x844", width: 390, height: 844, touch: true, seat: "seat", full: true },
   { tag: "844x390", width: 844, height: 390, touch: true, seat: "seat", full: true },
   { tag: "1280x720", width: 1280, height: 720, seat: "rail", full: true },
+  { tag: "890x626", width: 890, height: 626, touch: true, seat: "seat", full: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, seat: "seat", full: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, seat: "seat", full: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, seat: "seat", full: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "667x375", width: 667, height: 375, touch: true, seat: "seat", full: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, seat: "seat", full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, seat: "seat", full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { tag: "430x932", width: 430, height: 932, touch: true, seat: "seat" },
 ];
 const PILL = "rgb(251, 253, 252)";
@@ -160,6 +168,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch, deviceScaleFactor: dpr });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.setDefaultTimeout(STEP_MS);
     page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
     page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));

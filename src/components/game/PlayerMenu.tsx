@@ -2,7 +2,7 @@
 // "The player action menu". Illegal rows are hidden, not greyed out. Closes on Esc, a pointerdown outside the menu and
 // its trigger, the same card again (the trigger toggles `openMenu`), or the phone sheet's Close. Both trade rows open the
 // trade panel (#163). On a phone it is a bottom sheet (#1420, docs/design/seat-details-1274).
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { MessageSquare, Landmark, AtSign, Handshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
@@ -86,7 +86,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   }, [p.id, openMenu]);
 
   // #443: your own fortunes by kind and a dropped seat's state are facts here, one tap from the seat line.
-  const facts: [string, number | string][] = [
+  const facts: [string, ReactNode, boolean?][] = [
     ["Goods", cards(p)],
     ["Fortunes", p.fortunes ?? hiddenCount(p)],
     ["Points", publicVP(state, p.id)],
@@ -94,7 +94,17 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   ];
   // #1509: the phone strip has no tallies, so the sheet carries the path length too, and names an award its seat holds.
   if (sheet) facts.splice(3, 0, [state.longestRoad === p.id ? "Longest path" : "Path length", roadLength(state, p.id)]);
-  if (own && hiddenCount(p) > 0) facts.push(["Your fortunes", fortuneBreakdown(p)]);
+  if (own && hiddenCount(p) > 0) facts.push(["Your fortunes", fortuneBreakdown(p).split(" · ").map((pair, i, all) => {
+    // #2225: on the sheet a kind and its count stay together, and each "·" stays with the word before it; " (n new)" may wrap.
+    // #2235: the 190 px rail menu stacks one pair per line under its label and hides the "·" (kept in the text).
+    const [kind, fresh] = pair.split(" (");
+    const dot = i < all.length - 1 ? " ·" : "";
+    const tail = sheet ? dot : dot && <span className="hidden">{dot}</span>;
+    const line = sheet ? "whitespace-nowrap" : "block";
+    return (
+      <Fragment key={pair}>{i > 0 ? " " : ""}<span className={line}>{kind}{fresh ? null : tail}</span>{fresh ? <> <span className={line}>{`(${fresh}`}{tail}</span></> : null}</Fragment>
+    );
+  }), !sheet]);
   if (seatAway(seats, p)) facts.push(["Connection", "Away"]);
 
   return (
@@ -131,11 +141,13 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
         </div>
       ) : null}
       <LazyBoundary failed={null}><MenuNeeds player={p.id} /></LazyBoundary>
-      <dl data-testid="menu-facts" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-2 py-1 text-xs text-zinc-600">
-        {facts.map(([label, n]) => (
+      {/* #2170: a sheet narrower than 12rem (large text on a small phone) stacks each value under its label, so no fact runs off the side;
+          more room above each label than under it keeps each label with its value. */}
+      <dl data-testid="menu-facts" className={cn("grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-2 py-1 text-xs text-zinc-600", sheet && "@max-[12rem]:grid-cols-1")}>
+        {facts.map(([label, n, below], i) => (
           <div key={label} className="contents">
-            <dt className="whitespace-nowrap">{label}</dt>
-            <dd className="tabular-nums text-right text-zinc-900">{n}</dd>
+            <dt className={cn("whitespace-nowrap", sheet && "@max-[12rem]:whitespace-normal", sheet && i > 0 && "@max-[12rem]:mt-2")}>{label}</dt>
+            <dd className={cn("tabular-nums text-right text-zinc-900", below && "col-span-2")}>{n}</dd>
           </div>
         ))}
       </dl>

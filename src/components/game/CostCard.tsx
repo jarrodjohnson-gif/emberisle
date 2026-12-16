@@ -28,23 +28,20 @@ const WORTH: [string, number][] = [
 ];
 
 export function CostCard({ onClose }: { onClose: () => void }) {
-  const opener = useGame((s) => s.costsOpener);
   const target = useGame((s) => victoryTarget(s.state ?? {}));
   const root = useRef<HTMLDivElement>(null);
-  useFocusTrap(root, true, undefined, opener);
+  useFocusTrap(root, true, undefined, useGame.getState().costsOpener);
   const backdrop = useBackdropClose(onClose);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
       play("ui_back");
-      onCloseRef.current();
+      onClose();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [onClose]);
   return (
     <div className="help-wash absolute inset-0 z-30 flex items-end justify-center sm:items-center" {...backdrop}>
       <div

@@ -16,6 +16,7 @@
 import { mkdirSync } from "node:fs";
 import { createServer } from "vite";
 import { chromium } from "./proof-browser.mjs";
+import { pauseHealthClock } from "./health-clock.mjs";
 
 const PART_NAMES = ["sizes", "cancel", "life"];
 const PARTS = process.argv[2] ? [process.argv[2]] : PART_NAMES;
@@ -234,7 +235,9 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
   });
   // From here the page runs on Playwright's virtual clock: time moves only when the proof moves it, in 16 ms frames, so a
   // slow software-GL frame never eats into the 1500 ms wait or the 840 ms flight (the design's "virtual clocks").
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000);
+  // #2266: a pauseAt target read from the running page clock lands in the past when the round trip is slow, so fix the wall
+  // clock first (pauseHealthClock). Date still moves with each virtual frame afterwards, as it did after the old pauseAt.
+  await pauseHealthClock(page);
   return page;
 }
 

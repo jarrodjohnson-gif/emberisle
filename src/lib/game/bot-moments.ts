@@ -274,6 +274,8 @@ export interface BotMomentFeed {
 // epoch a commit, a push and a trade id each make at most one moment, and a push that is not newer than the last is ignored.
 // A push with the host's feed (#725) plays each bot event in host order; one the feed cannot vouch for falls back to the
 // summary. The feed keeps one game id, one watermark, one base state and the seen keys: never an event list.
+// Epochs count up across feeds in this tab, so the board's cue layer (#722) never refuses a later feed's line (#723).
+let epochs = 0;
 export function createBotMomentFeed(emit: (moment: BotMoment) => void, now: () => number = clock): BotMomentFeed {
   let epoch = 0;
   let deal: number | null = null;
@@ -284,7 +286,7 @@ export function createBotMomentFeed(emit: (moment: BotMoment) => void, now: () =
   let game: string | null = null;
   const seen = new Set<string>();
   const fresh = () => {
-    epoch++;
+    epoch = ++epochs;
     n = 0;
     lastSeq = -Infinity;
     base = null;
@@ -369,10 +371,12 @@ export function createBotMomentFeed(emit: (moment: BotMoment) => void, now: () =
 }
 
 // Connects a feed to store.ts. Returns the undo, which leaves a newer listener in place.
-export function listenBotMoments(emit: (moment: BotMoment) => void, tap: { on?: (note: CommitNote) => void }, now?: () => number) {
+export function listenBotMoments(emit: (moment: BotMoment) => void, tap: { on?: (note: CommitNote) => void; last?: Extract<CommitNote, { first: boolean }> }, now?: () => number) {
   const feed = createBotMomentFeed(emit, now);
   const on = feed.note;
   tap.on = on;
+  // The state already on the board when this listener mounts is its baseline, so the next push's bot events play (#725).
+  if (tap.last) on({ ...tap.last, first: true });
   return {
     feed,
     stop: () => {

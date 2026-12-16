@@ -275,15 +275,44 @@ try {
         if (reducedMotion === "no-preference" && shots++ < 2) await page.screenshot({ path: `test-results/build-ready-${v.tag}${shots > 1 ? "-b" : ""}.png` });
       }
 
-      // The pulse: from nothing to a path's goods, the Path button alone gets the build-ready class (polled: animationstart is
-      // flaky under software GL); under reduced motion the class is on but no animation runs.
+      // The pulse: from nothing to a path's goods, the Path button alone gets the build-ready class; under reduced motion the
+      // class is on but no animation runs. #2269: the class lasts one 320 ms animation (400 ms under reduced motion), shorter
+      // than two round trips on a slow runner, so a MutationObserver installed before the hand changes records each gain and
+      // loss of the class on every build-* control, with performance.now() and the computed animation at the gain. The checks
+      // read that record, not the live class (animationstart is flaky under software GL).
+      const watchPulse = () => page.evaluate(() => {
+        window.__pulseObs?.disconnect();
+        const log = (window.__pulseLog = []);
+        window.__pulseFrom = performance.now();
+        const note = (el) => {
+          const id = el.dataset?.testid;
+          if (!id?.startsWith("build-")) return;
+          const on = el.classList.contains("build-ready");
+          if ((log.findLast((e) => e.id === id)?.on ?? false) === on) return;
+          log.push({ id, on, t: performance.now(), animation: on ? getComputedStyle(el).animationName : null });
+        };
+        window.__pulseObs = new MutationObserver((ms) => {
+          for (const m of ms) {
+            if (m.type === "attributes") note(m.target);
+            else for (const n of m.addedNodes) if (n.nodeType === 1) [n, ...n.querySelectorAll("[data-testid]")].forEach(note);
+          }
+        });
+        window.__pulseObs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+      });
+      // Up to 3 s for the first recorded gain; with none, the check below names the failure instead of a wait timing out.
+      const awaitPulse = () => page.waitForFunction(() => window.__pulseLog.some((e) => e.on) || performance.now() - window.__pulseFrom > 3000);
+      const pulseLog = () => page.evaluate(() => window.__pulseLog);
+      // Every build-* control that gained the class since watchPulse, as "open" for build-open.
+      const classed = async () => [...new Set((await pulseLog()).filter((e) => e.on).map((e) => e.id.slice("build-".length)))];
       await craft({ hand: NONE, pathsLeft: 5, deckLeft: 5 });
       await page.waitForFunction(() => document.querySelector('[data-testid="build-path"]').dataset.build === "short");
+      await page.waitForFunction(() => !document.querySelector('[data-testid="build-open"]').classList.contains("build-ready"));
+      await watchPulse();
       await craft({ hand: { ...NONE, timber: 1, clay: 1 }, pathsLeft: 5, deckLeft: 5 });
-      await page.waitForFunction(() => document.querySelector('[data-testid="build-open"]').classList.contains("build-ready"));
-      const classed = () => page.evaluate(() => ["open"].filter((k) => document.querySelector(`[data-testid="build-${k}"]`).classList.contains("build-ready")));
+      await awaitPulse();
       if (reducedMotion === "reduce") {
-        const still = await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="build-open"]')).animationName);
+        assert.deepEqual(await classed(), ["open"], `${tag}: under reduced motion the newly payable Path still marks the Build button`);
+        const still = (await pulseLog()).find((e) => e.id === "build-open" && e.on)?.animation;
         assert.equal(still, "none", `${tag}: the pulse is marked but runs no animation (${still})`);
       } else {
         assert.deepEqual(await classed(), ["open"], `${tag}: the newly payable Path pulses the Build button`);
@@ -293,20 +322,24 @@ try {
       await craft({ hand: NONE, pathsLeft: 5, deckLeft: 5, phase: "roll" });
       await page.waitForFunction(() => !document.querySelector('[data-testid="build-open"]') && window.__emberisle.getState().state.phase === "roll");
       await page.waitForTimeout(300);
+      await watchPulse();
       await craft({ hand: { ...NONE, timber: 1, clay: 1 }, pathsLeft: 5, deckLeft: 5, phase: "main" });
-      await page.waitForFunction(() => document.querySelector('[data-testid="build-open"]').classList.contains("build-ready"));
+      await awaitPulse();
+      assert.deepEqual(await classed(), ["open"], `${tag}: the goods a roll brings pulse the Build button`);
       await page.waitForFunction(() => !document.querySelector('[data-testid="build-open"]').classList.contains("build-ready"));
       const pulsed = { animation: reducedMotion === "reduce" ? "none" : "build-ready" };
       // From nothing to everything: Path, Stronghold and Fortune become ready and pulse; Outpost, affordable with no spot, does not.
       await openList();
       await craft({ hand: NONE, pathsLeft: 5, deckLeft: 5 });
       await page.waitForFunction(() => document.querySelector('[data-testid="build-path"]').dataset.build === "short");
+      await page.waitForFunction(() => !document.querySelector('[data-testid="build-open"]').classList.contains("build-ready"));
+      await watchPulse();
       await craft({ hand: { timber: 5, clay: 5, wool: 5, grain: 5, ore: 5 }, pathsLeft: 5, deckLeft: 5 });
-      await page.waitForFunction(() => document.querySelector('[data-testid="build-open"]').classList.contains("build-ready"));
-      const rich = await page.evaluate(() => ({
-        outpost: document.querySelector('[data-testid="build-outpost"]').dataset.build,
-        classes: ["open"].filter((k) => document.querySelector(`[data-testid="build-${k}"]`).classList.contains("build-ready")),
-      }));
+      await awaitPulse();
+      const rich = {
+        outpost: await page.evaluate(() => document.querySelector('[data-testid="build-outpost"]').dataset.build),
+        classes: await classed(),
+      };
       assert.equal(rich.outpost, "blocked", `${tag}: Outpost reads No spot with a full hand`);
       assert.deepEqual(rich.classes, ["open"], `${tag}: the ready builds pulse the Build button`);
       // The pulse clears on its own (reduced motion has no animationend to clear it).
