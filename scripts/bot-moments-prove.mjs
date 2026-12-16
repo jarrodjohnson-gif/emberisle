@@ -11,7 +11,8 @@
 //      a leave and a new practice game, the new game's lines are cued again (a later feed's epoch is never refused).
 //   6. Reduced motion: the cue is steady (the light rim, the part that pulses with motion, at opacity 1) for the line's time.
 //   7. Placement: no line's box meets its targets' boxes on screen; at 440x956 a line whose target sits where the line would
-//      goes 12 px above it (or below), inside the island's hole and the viewport.
+//      goes 12 px above it (or below), inside the island's hole and the viewport; at 667x375 (insets 0, 44, 21, 44), where neither
+//      side fits, the line stays at its centre spot, inside the viewport and the safe rect.
 // Zero console errors. Run: npm run bot-moments-prove (SHOTS=<dir> writes 2x screenshots of a cued line).
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -104,6 +105,7 @@ async function open(view, { reduced = false, scale = 1 } = {}) {
   const tag = `${view.width}x${view.height}${reduced ? " reduced" : ""}`;
   page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+  if (view.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: view.insets });
   await page.addInitScript(recorder);
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.keyboard.press("Shift"); // the gesture that unlocks sound
@@ -191,13 +193,30 @@ function lines(tag, r) {
 async function full(view, more) {
   const { ctx, page, tag } = await open(view);
   try {
+    // #2299: the setup window closes by state, not by time. The bots' first round can lay paths too (a path fortune lays two
+    // in one move, one knock), so the board is counted at the move that ends setup, and only knocks heard before the next
+    // piece lands count. Each setup knock plays at most 320 ms after its move; a bot's next build is two 700 ms steps away.
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      const board = (st) => ({ outposts: st.vertices.filter((v) => v.building).length, paths: st.edges.filter((e) => e.path).length });
+      const sig = (st) => JSON.stringify([st.vertices.map((v) => v.building?.kind ?? ""), st.edges.map((e) => e.path ?? "")]);
+      const off = g.subscribe((s, was) => {
+        const st = s.state, prev = was.state;
+        if (!st || !prev) return;
+        const end = window.__setupEnd;
+        if (!end && prev.phase.startsWith("setup") && !st.phase.startsWith("setup")) window.__setupEnd = { t: performance.now(), seats: st.players.length, ...board(st), sig: sig(st) };
+        else if (end && sig(st) !== end.sig) (end.next = performance.now()), off();
+      });
+    });
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 2);
     // Every setup piece has landed and knocked (the longest fall is 320 ms) before the first roll.
     await page.waitForTimeout(1000);
     const setup = await page.evaluate(() => {
-      const st = window.__emberisle.getState().state;
-      return { outposts: st.vertices.filter((v) => v.building).length, paths: st.edges.filter((e) => e.path).length, plays: window.__rec.plays.map((p) => p.file) };
+      const end = window.__setupEnd;
+      return end && { ...end, sig: undefined, plays: window.__rec.plays.filter((p) => p.t < (end.next ?? Infinity)).map((p) => p.file) };
     });
+    check(!!setup && setup.outposts === 2 * setup.seats && setup.paths === 2 * setup.seats,
+      `${tag}: setup ends with two outposts and two paths per seat`, setup && { seats: setup.seats, outposts: setup.outposts, paths: setup.paths });
     const heard = (f) => setup.plays.filter((p) => p === f).length;
     check(heard("drop_003") === setup.outposts && heard("drop_002") === setup.paths,
       `${tag}: through setup each outpost and path knocks once, the line adds none (${setup.outposts} outposts, ${setup.paths} paths)`, setup.plays);
@@ -305,34 +324,136 @@ async function centre() {
       const bot = st.players.find((p) => p.kind === "bot");
       const epoch = window.__rec.lines.at(-1)?.epoch ?? 1;
       const name = bot.name.replace(/ \(bot\)$/i, "");
-      // First a line with no target, to find where a line sits (the middle of its hole, clear of the HUD).
-      q.add({ id: `${epoch}-989`, epoch, actor: bot.id, at: performance.now(), source: "practice-action", kind: "fortune", text: `${name} buys a fortune`, targets: [], ordered: true });
-      let probe;
-      for (let f = 0; f < 120 && !(probe = document.querySelector('[data-testid="bot-moment"]')); f++) await new Promise(requestAnimationFrame);
-      if (!probe) return null;
-      const spot = probe.getBoundingClientRect();
-      const cx = (spot.left + spot.right) / 2, cy = (spot.top + spot.bottom) / 2;
-      while (q.view().shown || q.view().waiting.length) await new Promise((r) => setTimeout(r, 50));
-      await new Promise(requestAnimationFrame);
-      const edge = st.edges.map((e) => ({ e, p: i.screenOf(e.id) })).sort((a, b) => Math.hypot(a.p.x - cx, a.p.y - cy) - Math.hypot(b.p.x - cx, b.p.y - cy))[0];
-      q.add({ id: `${epoch}-990`, epoch, actor: bot.id, at: performance.now(), source: "practice-action", kind: "path", text: `${bot.name.replace(/ \(bot\)$/i, "")} lays a path`, targets: [edge.e.id], ordered: true });
-      let el;
-      for (let f = 0; f < 120 && !(el = document.querySelector('[data-testid="bot-moment"]')); f++) await new Promise(requestAnimationFrame);
-      if (!el) return null;
-      el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
-      await new Promise(requestAnimationFrame);
-      const b = el.getBoundingClientRect(), h = el.parentElement.getBoundingClientRect(), t = i.cueBoxes([edge.e.id])[0];
-      const box = (r) => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
-      return { line: box(b), hole: box(h), target: box(t), spot: box(spot), stage: el.dataset.stage, centreWouldMeet: t.top - 8 < spot.bottom && t.bottom + 8 > spot.top && t.left - 8 < spot.right && t.right + 8 > spot.left, vw: innerWidth, vh: innerHeight,
-        gap: Math.max(t.top - b.bottom, b.top - t.bottom), cue: !!i.cues.req, ink: getComputedStyle(el).color, chip: getComputedStyle(el).backgroundColor };
+      // #2303: the same guards as stays(). The queue can drop a shown line inside a frame when a roll, turn, setup or gain moment
+      // takes the centre, so a read counts only when the node is the line asked for (by its id), is connected, and two frames in
+      // a row give the same non-empty box. Else the probe and line pair is retried, and each lost try is logged.
+      const same = (x, y) => ["left", "top", "right", "bottom"].every((k) => Math.abs(x[k] - y[k]) < 0.5);
+      const settle = async (id) => {
+        let el;
+        for (let f = 0; f < 120 && !(el = document.querySelector(`[data-testid="bot-moment"][data-line="${id}"]`)); f++) await new Promise(requestAnimationFrame);
+        if (!el) return null;
+        el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
+        let prev = el.getBoundingClientRect();
+        for (let f = 0; f < 30; f++) {
+          await new Promise(requestAnimationFrame);
+          if (!el.isConnected || el.dataset.line !== id || !el.parentElement) return null;
+          const now = el.getBoundingClientRect();
+          if (now.width > 0 && now.height > 0 && same(prev, now)) return { el, rect: now, hole: el.parentElement.getBoundingClientRect() };
+          prev = now;
+        }
+        return null;
+      };
+      const drain = async () => { while (q.view().shown || q.view().waiting.length) await new Promise((r) => setTimeout(r, 50)); await new Promise(requestAnimationFrame); };
+      const log = [];
+      for (let attempt = 0; attempt < 6; attempt++) {
+        await drain();
+        const probeId = `${epoch}-989-${attempt}`, lineId = `${epoch}-990-${attempt}`;
+        // First a line with no target, to find where a line sits (the middle of its hole, clear of the HUD).
+        q.add({ id: probeId, epoch, actor: bot.id, at: performance.now(), source: "practice-action", kind: "fortune", text: `${name} buys a fortune`, targets: [], ordered: true });
+        const probe = await settle(probeId);
+        if (!probe) { log.push(`${attempt}: probe lost`); continue; }
+        const spot = probe.rect;
+        const cx = (spot.left + spot.right) / 2, cy = (spot.top + spot.bottom) / 2;
+        await drain();
+        const edge = st.edges.map((e) => ({ e, p: i.screenOf(e.id) })).sort((a, b) => Math.hypot(a.p.x - cx, a.p.y - cy) - Math.hypot(b.p.x - cx, b.p.y - cy))[0];
+        q.add({ id: lineId, epoch, actor: bot.id, at: performance.now(), source: "practice-action", kind: "path", text: `${name} lays a path`, targets: [edge.e.id], ordered: true });
+        const shown = await settle(lineId);
+        if (!shown) { log.push(`${attempt}: line lost`); continue; }
+        const { el, hole: h } = shown, b = shown.rect, t = i.cueBoxes([edge.e.id])[0];
+        const box = (r) => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
+        if (!el.isConnected || el.dataset.line !== lineId) { log.push(`${attempt}: line dropped before the read`); continue; }
+        return { line: box(b), hole: box(h), target: box(t), spot: box(spot), stage: el.dataset.stage, centreWouldMeet: t.top - 8 < spot.bottom && t.bottom + 8 > spot.top && t.left - 8 < spot.right && t.right + 8 > spot.left, vw: innerWidth, vh: innerHeight,
+          gap: Math.max(t.top - b.bottom, b.top - t.bottom), cue: !!i.cues.req, ink: getComputedStyle(el).color, chip: getComputedStyle(el).backgroundColor, lost: log };
+      }
+      return { lost: log };
     });
+    if (got?.lost?.length) console.log(`${tag}: centre() retried: ${got.lost.join("; ")}`);
     check(!!got && got.centreWouldMeet && got.cue, `${tag}: control: the line's centre spot would meet the target's box, and the cue is drawn`, got);
+    if (!got?.line) return; // every try was lost: the control check above has failed, and the checks below have no read.
     const meets = got.target.left - 8 < got.line.right && got.target.right + 8 > got.line.left && got.target.top - 8 < got.line.bottom && got.target.bottom + 8 > got.line.top;
     check(!meets && got.gap >= 11 && ["above", "below"].includes(got.stage), `${tag}: the line moves clear of a centre target: no meeting within 8 px, ${got.gap} px apart (${got.stage})`, got);
     const lum = (css) => css.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, k) => n + v * [0.2126, 0.7152, 0.0722][k], 0);
     const text = (Math.max(lum(got.ink), lum(got.chip)) + 0.05) / (Math.min(lum(got.ink), lum(got.chip)) + 0.05);
     check(text >= 4.5, `${tag}: the line's text stands ${text.toFixed(1)}:1 against its chip (at least 4.5:1)`, { ink: got.ink, chip: got.chip });
     check(got.line.top >= got.hole.top - 0.5 && got.line.bottom <= got.hole.bottom + 0.5 && got.line.top >= 0 && got.line.bottom <= got.vh, `${tag}: the moved line stays inside the island's hole and the viewport`, got);
+  } catch (e) {
+    console.error(`${tag}:`, e);
+    failures++;
+  } finally {
+    await ctx.close();
+  }
+}
+
+// At 667x375 (safe-area insets 0, 44, 21, 44): the hole is too short for a line 12 px above or below a centre target, so the
+// line stays at its own spot over its cue (clearOf's last case).
+async function stays(width, height) {
+  const { ctx, page, tag } = await open({ width, height, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } });
+  try {
+    await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 2);
+    const got = await page.evaluate(async () => {
+      const g = window.__emberisle, q = window.__botQueue;
+      g.setState({ runBots: () => {} });
+      while (q.view().shown || q.view().waiting.length) await new Promise((r) => setTimeout(r, 50));
+      const st = g.getState().state, i = window.__isle;
+      const bot = st.players.find((p) => p.kind === "bot");
+      const epoch = window.__rec.lines.at(-1)?.epoch ?? 1;
+      const name = bot.name.replace(/ \(bot\)$/i, "");
+      // The queue can drop a shown line inside a frame when a roll, turn, setup or gain moment takes the centre. So a read counts only
+      // when the node is the line asked for, is connected, and two frames in a row give the same non-empty box. Else the pair is retried.
+      const same = (x, y) => ["left", "top", "right", "bottom"].every((k) => Math.abs(x[k] - y[k]) < 0.5);
+      const settle = async (id) => {
+        let el;
+        for (let f = 0; f < 120 && !(el = document.querySelector(`[data-testid="bot-moment"][data-line="${id}"]`)); f++) await new Promise(requestAnimationFrame);
+        if (!el) return null;
+        el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
+        let prev = el.getBoundingClientRect();
+        for (let f = 0; f < 30; f++) {
+          await new Promise(requestAnimationFrame);
+          if (!el.isConnected || el.dataset.line !== id || !el.parentElement) return null;
+          const now = el.getBoundingClientRect();
+          if (now.width > 0 && now.height > 0 && same(prev, now)) return { el, rect: now, hole: el.parentElement.getBoundingClientRect() };
+          prev = now;
+        }
+        return null;
+      };
+      const drain = async () => { while (q.view().shown || q.view().waiting.length) await new Promise((r) => setTimeout(r, 50)); await new Promise(requestAnimationFrame); };
+      const log = [];
+      for (let attempt = 0; attempt < 6; attempt++) {
+        await drain();
+        const probeId = `${epoch}-989-${attempt}`, lineId = `${epoch}-990-${attempt}`;
+        q.add({ id: probeId, epoch, actor: bot.id, at: performance.now(), source: "practice-action", kind: "fortune", text: `${name} places 3 paths`, targets: [], ordered: true });
+        const probe = await settle(probeId);
+        if (!probe) { log.push(`${attempt}: probe lost`); continue; }
+        const spot = probe.rect;
+        const cx = (spot.left + spot.right) / 2, cy = (spot.top + spot.bottom) / 2;
+        await drain();
+        const edge = st.edges.map((e) => ({ e, p: i.screenOf(e.id) })).sort((a, b) => Math.hypot(a.p.x - cx, a.p.y - cy) - Math.hypot(b.p.x - cx, b.p.y - cy))[0];
+        // One edge alone cannot shut both sides on a hole this tall, so the line has three targets, as "places 2 paths" can: the one
+        // under its spot, the highest and the lowest edge on screen (the line goes 12 px past the topmost or the lowest).
+        const inside = st.edges.map((e) => ({ id: e.id, r: i.cueBoxes([e.id])[0] })).filter((x) => x.r && x.r.top >= 0 && x.r.bottom <= innerHeight);
+        const targets = [...new Set([edge.e.id, inside.reduce((m, x) => (x.r.top < m.r.top ? x : m)).id, inside.reduce((m, x) => (x.r.bottom > m.r.bottom ? x : m)).id])];
+        q.add({ id: lineId, epoch, actor: bot.id, at: performance.now(), source: "practice-action", kind: "path", text: `${name} places 3 paths`, targets, ordered: true });
+        const shown = await settle(lineId);
+        if (!shown) { log.push(`${attempt}: line lost`); continue; }
+        const { el, hole: h } = shown, b = shown.rect;
+        const tb = i.cueBoxes(targets), t = { left: Math.min(...tb.map((r) => r.left)), right: Math.max(...tb.map((r) => r.right)), top: Math.min(...tb.map((r) => r.top)), bottom: Math.max(...tb.map((r) => r.bottom)) };
+        const box = (r) => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
+        // useStage's free test for a top: inside the hole and 8 px clear of the HUD that reaches across the line.
+        const hud = [...document.querySelectorAll('header, [data-testid="seat-strip"], [data-hud-stack]')].map((n) => n.getBoundingClientRect()).filter((r) => r.height > 1 && r.left < b.right && r.right > b.left);
+        const free = (top) => top >= h.top && top + b.height <= h.bottom && !hud.some((r) => r.top - 8 < top + b.height && r.bottom + 8 > top);
+        const above = t.top - 12 - b.height, below = t.bottom + 12;
+        if (!el.isConnected || el.dataset.line !== lineId) { log.push(`${attempt}: line dropped before the read`); continue; }
+        return { line: box(b), hole: box(h), target: box(t), spot: box(spot), stage: el.dataset.stage, vw: innerWidth, vh: innerHeight, cue: !!i.cues.req,
+          centreWouldMeet: tb.some((t) => t.top - 8 < spot.bottom && t.bottom + 8 > spot.top && t.left - 8 < spot.right && t.right + 8 > spot.left), targets: targets.length,
+          above: { top: Math.round(above), free: free(above) }, below: { top: Math.round(below), free: free(below) }, hud: hud.map(box),
+          safe: { left: 44, right: innerWidth - 44, top: 0, bottom: innerHeight - 21 }, dx: Math.max(Math.abs(b.left - spot.left), Math.abs(b.right - spot.right)), dy: Math.max(Math.abs(b.top - spot.top), Math.abs(b.bottom - spot.bottom)) };
+      }
+      return { lost: log };
+    });
+    check(!!got && got.centreWouldMeet && got.cue, `${tag}: control: the line's centre spot would meet a target's box, and the cue is drawn`, got);
+    check(!got.above.free && !got.below.free, `${tag}: control: neither 12 px above (${got.above.top}) nor 12 px below (${got.below.top}) the targets fit inside the hole`, { above: got.above, below: got.below, hole: got.hole, hud: got.hud });
+    check(!["above", "below"].includes(got.stage) && got.dx <= 1 && got.dy <= 1, `${tag}: with neither side free the line stays at its centre spot (${got.stage})`, { line: got.line, spot: got.spot, dx: got.dx, dy: got.dy });
+    check(got.line.left >= 0 && got.line.right <= got.vw && got.line.top >= 0 && got.line.bottom <= got.vh && got.line.left >= got.safe.left && got.line.right <= got.safe.right && got.line.bottom <= got.safe.bottom, `${tag}: the line stays inside the viewport and the safe rect`, { line: got.line, safe: got.safe });
   } catch (e) {
     console.error(`${tag}:`, e);
     failures++;
@@ -407,6 +528,7 @@ try {
     await full({ width: 390, height: 844, touch: true });
     await full({ width: 844, height: 390, touch: true });
     await centre();
+    await stays(667, 375);
     await reduced();
   }
   check(errors.length === 0, "zero console errors", errors.slice(0, 5));

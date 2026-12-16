@@ -36,7 +36,8 @@ const inspectWorkflow = (workflow) => {
   assert.match(jobs.build, /cd "\$RUNNER_TEMP\/base"\n          npm ci\n          npm run build/, "size baseline retains its own lockfile install");
   assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a, browser-b\]/, "required gate retains every suite");
   assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]/);
-  assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water\]/);
+  assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]\n\s+include:\n\s+- suite: a4\n\s+- suite: a5\n/, "#2267: browser-a adds legs a4 and a5");
+  assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water, flows-d, presentation-4, scene-land\]/);
 
   return { installs, jobs };
 };
@@ -92,11 +93,11 @@ try {
     }
     return calls;
   };
-  const weights = { dependencies: 1, build: 1, server: 1, "browser-a-suites": 3, "browser-b": 8 };
+  const weights = { dependencies: 1, build: 1, server: 1, "browser-a-suites": 5, "browser-b": 11 };
   for (const [scenario, docs, seedHit, consumerHit, expected] of [
     ["cold", "false", "false", "true", 2],
     ["warm", "false", "true", "true", 0],
-    ["unavailable", "false", "", "", 28],
+    ["unavailable", "false", "", "", 38],
     ["docs", "true", "", "", 0],
   ]) {
     const log = path.join(dir, scenario);
@@ -104,7 +105,7 @@ try {
     for (const name of names) for (let i = 0; i < weights[name]; i++) calls += execute(name, docs, name === "dependencies" ? seedHit : consumerHit, log);
     assert.equal(calls, expected, `${scenario}: exact clean-install count`);
     if (calls) assert.equal(readFileSync(log, "utf8").trim().split("\n").length, calls);
-    console.log(`ok ${scenario}: ${calls} npm ci calls across 14 dependency jobs (PR size baseline adds 1)`);
+    console.log(`ok ${scenario}: ${calls} npm ci calls across 19 dependency jobs (PR size baseline adds 1)`);
   }
   assert.equal(execute("build", "false", "false", path.join(dir, "failure"), 31), 1, "a failed first install stops the job");
   console.log("ok failed install exits 31; exact cache identity and all required suites retained");

@@ -1,6 +1,6 @@
 // #2035 (owner answer on #1512, q1512-shortfall): while Path, Outpost or Upgrade is armed, the hand row shows what the
 // build takes as a red "−N" on each good, in the trade preview's look (data-offer="give" + the offer-delta label). In a
-// hotseat game on `main`, at 430x932, 390x844, 844x390 and 1280x720, with a hand of 5 of each good:
+// hotseat game on `main`, at 430x932, 390x844, 844x390 and 1280x720, plus the Duo (890x626, 626x890, 678x466, 466x678), iPhone SE (667x375, 568x320, 320x568) sizes with their safe-area insets, with a hand of 5 of each good:
 // - Path shows −1 on Wood and Brick and nothing else; Outpost −1 on Wood, Brick, Sheep and Wheat; Upgrade −3 Wheat, −2 Stone;
 //   each label is the trade preview's red (--loss) and each good it takes wears data-offer="give";
 // - Cancel, Escape and a turn change clear it and the counts do not move;
@@ -26,6 +26,14 @@ const VIEWS = [
   { tag: "390x844", width: 390, height: 844, touch: true, shots: true },
   { tag: "844x390", width: 844, height: 390, touch: true, shots: true },
   { tag: "1280x720", width: 1280, height: 720 },
+  // Duo, SE and small phones, with the safe-area insets of scripts/hud-safe-area-prove.mjs.
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "667x375", width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 const HAND = { timber: 5, clay: 5, wool: 5, grain: 5, ore: 5 };
 const KINDS = ["path", "outpost", "stronghold"];
@@ -46,6 +54,7 @@ try {
     const tag = v.tag;
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch, deviceScaleFactor: v.shots ? 2 : 1, reducedMotion: "reduce" });
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.setDefaultTimeout(STEP_MS);
     page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
     page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
