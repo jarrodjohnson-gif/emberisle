@@ -253,6 +253,40 @@ const WORST = "0,-1";
   console.log("own hex: never blocked while another hex blocks an opponent, even with no steal there");
 }
 
+// Discards (#2322): the bot gives up cards from its largest pile, exactly as many as it owes.
+function discardPosition(resources, needed) {
+  const g = createGame({ seed: 7, humans: [], bots: 4 });
+  g.phase = "discard";
+  g.rollOff = null;
+  Object.assign(g.players[1].resources, { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 }, resources);
+  g.discardNeeded = { p1: needed };
+  return g;
+}
+{
+  const g = discardPosition({ timber: 5, clay: 1, wool: 1, grain: 1, ore: 0 }, 4);
+  const a = chooseBotAction(g, "p1");
+  if (a?.type !== "discard" || Object.keys(a.resources).join() !== "timber" || a.resources.timber !== 4) fail("discard: not four from the largest pile", a);
+  console.log("discard: owing 4 with 5 timber, it gives 4 timber");
+}
+{
+  const hand = { timber: 2, clay: 2, wool: 2, grain: 2, ore: 1 };
+  const g = discardPosition(hand, 4);
+  const a = chooseBotAction(g, "p1");
+  if (a?.type !== "discard") fail("discard: not a discard", a);
+  const total = Object.values(a.resources).reduce((n, c) => n + c, 0);
+  if (total !== 4) fail("discard: did not name exactly 4 cards", a);
+  for (const [r, c] of Object.entries(a.resources)) if (c > hand[r]) fail(`discard: more ${r} than held`, a);
+  const r = applyAction(g, "p1", a);
+  if (r.error) fail("discard: applyAction refused it", r.error);
+  console.log("discard: a spread hand owing 4 names exactly 4 cards, none unheld, and applyAction accepts it");
+}
+{
+  const g = discardPosition({ timber: 5, clay: 1, wool: 1, grain: 1, ore: 0 }, 4);
+  g.discardNeeded = { p1: 4, p2: 0 };
+  if (chooseBotAction(g, "p2") !== null) fail("discard: a seat owing nothing acted");
+  console.log("discard: a seat owing 0 returns null while another owes 4");
+}
+
 // Table trades (#363). p0 holds two strongholds and one path to a free corner, so its goal is an
 // outpost (timber, clay, wool, grain). `asker` gets the goods the ask gives, so the trade can go through.
 function tradePosition(resources) {
