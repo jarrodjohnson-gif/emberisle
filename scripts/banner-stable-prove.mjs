@@ -1,6 +1,7 @@
 // #459: the turn banner must not move when the status line (data-testid="banner") appears or clears.
 // Records the turn banner's bounding box with the line set, cleared and set again, at 1280x720, 390x844, 844x390 and
-// 667x375 (touch; the last two put the HUD in a left column, #422), with and without prefers-reduced-motion; every edge
+// 667x375 (touch; the last two put the HUD in a left column, #422), plus the Duo, SE and small-phone sizes (890x626,
+// 626x890, 678x466, 466x678 with insets; 568x320 and 320x568 with none), with and without prefers-reduced-motion; every edge
 // stays within 1 px, and the status line never overlaps the turn banner or the hand. At 667x375 with a 44 px notch each side
 // (and a 21 px home bar), a long roll line stays inside the safe area. Zero console errors.
 // Run: npm run banner-stable-prove
@@ -27,6 +28,12 @@ try {
     { width: 844, height: 390, touch: true },
     { width: 667, height: 375, touch: true },
     { width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+    { width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { width: 568, height: 320, touch: true },
+    { width: 320, height: 568, touch: true },
   ]) {
     for (const reducedMotion of ["no-preference", "reduce"]) {
       const tag = `${viewport.width}x${viewport.height}${viewport.insets ? " notched" : ""} ${reducedMotion === "reduce" ? "reduced motion" : "motion"}`;

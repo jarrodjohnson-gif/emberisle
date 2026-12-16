@@ -213,6 +213,8 @@ jobs:
         run: npm run store-lifecycle-guards-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run append-log-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run saved-seat-prove
       # #1817: apt mirror flakes kept turning main red. Cache a pinned static ffmpeg; the apt step below is the fallback.
       - if: needs.changes.outputs.docs_only != 'true'
         id: ffmpeg-cache
@@ -318,6 +320,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run board-math-bounds-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run hex-math-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run host-url-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run paired-needs-guards-prove
@@ -333,6 +337,10 @@ jobs:
         run: npm run bug-report-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run lib-helpers-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run rail-fits-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run play-hole-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run client-haptics-guards-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -357,6 +365,8 @@ jobs:
         run: npm run robbery-capture-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-view-helpers-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run award-plan-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run trade-counter-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -618,7 +628,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: needs.changes.outputs.browser != 'false'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       # Give a new proof one suite's condition (the shortest leg in the latest runs); without one it runs in all five.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run client-prove
@@ -830,7 +840,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: needs.changes.outputs.browser != 'false'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       - if: needs.changes.outputs.browser != 'false'
         uses: actions/download-artifact@v4
         with:
@@ -858,6 +868,8 @@ jobs:
         run: npm run chat-sheet-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run hud-chat-guards-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run chat-sheet-reactions-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run game-helper-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
@@ -1057,6 +1069,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run table-menu-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+        run: npm run table-menu-text-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run version-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run build-ready-prove
@@ -1119,6 +1133,8 @@ jobs:
         run: npm run install-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run hand-placelist-guards-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run code-alphabet-prove
       - if: always()
         uses: actions/upload-artifact@v4
         with:
