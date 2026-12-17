@@ -284,9 +284,9 @@ assert.equal(savedDeclines(), 1);
 console.log("trade: a helpful offer to a legacy recovery bot was declined with no goods transferred");
 
 const defaults = readFileSync(new URL("./host.mjs", import.meta.url), "utf8");
-assert(defaults.includes("process.env.GRACE_MS ?? 90 * 1000"));
-assert(defaults.includes("process.env.TURN_MS ?? 120 * 1000"));
-assert(defaults.includes("process.env.HOLD_MS ?? 10 * 60 * 1000"));
+assert(defaults.includes(`envMs("GRACE_MS", 90 * 1000)`));
+assert(defaults.includes(`envMs("TURN_MS", 120 * 1000)`));
+assert(defaults.includes(`envMs("HOLD_MS", 10 * 60 * 1000)`));
 console.log(`timers: grace ${GRACE} ms, connected turn ${TURN} ms, hold ${HOLD} ms exercised; source defaults remain 90 s / 120 s / 10 min`);
 await new Promise((r) => setTimeout(r, HOLD + 200));
 const expired = JSON.parse(readFileSync(path.join(dir, "TA06.json"), "utf8"));
