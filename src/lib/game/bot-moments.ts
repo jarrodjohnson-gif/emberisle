@@ -204,7 +204,7 @@ export function observeSnapshot(before: GameState, after: GameState): Draft[] {
       changes.push({ kind: "wayfarer", text: `${name} moves the wayfarer to ${hexPlace(after, after.robberHex)}`, target: after.robberHex });
     }
     if (changes.length === 1) {
-      const [c] = changes;
+      const c = changes[0]!; // length 1
       out.push({ actor: p.id, source: "online-observation", kind: c.kind, text: c.text, targets: c.target ? [c.target] : [], ordered: true });
     } else if (changes.length > 1) {
       out.push({

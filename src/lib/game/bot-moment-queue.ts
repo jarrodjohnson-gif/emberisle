@@ -71,7 +71,7 @@ export function createBotMomentQueue(onChange: (view: BotLineView) => void, cloc
     if (shown || blocked || !waiting.length) return;
     const [line, ...rest] = waiting;
     waiting = rest;
-    shown = { line, at: clock.now() };
+    shown = { line: line!, at: clock.now() }; // waiting is not empty (tested above)
     timer = clock.after(() => {
       timer = null;
       shown = null;

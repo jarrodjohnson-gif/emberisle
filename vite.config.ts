@@ -80,7 +80,7 @@ function minigames(): Plugin {
         let name = "";
         try {
           // A bare "%" in the path throws. That request is not a minigame file.
-          name = decodeURIComponent((req.url ?? "").split("?")[0]).slice(1);
+          name = decodeURIComponent((req.url ?? "").split("?")[0]!).slice(1); // split always returns at least one string
         } catch {
           return next();
         }
