@@ -103,7 +103,8 @@ function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     const i = TABS.findIndex(([id]) => id === tab);
-    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0];
+    // The index is taken modulo TABS.length, so it is always a tab.
+    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]![0];
     setTab(next);
     document.getElementById(`chat-tab-${next}`)?.focus();
   };

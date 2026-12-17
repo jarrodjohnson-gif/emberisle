@@ -18,7 +18,7 @@ export function loopMs(b: Uint8Array) {
   };
   if (tag(0) === "RIFF")
     for (let at = 12; at + 8 <= b.length; at += 8 + ((v.getUint32(at + 4, true) + 1) & ~1)) {
-      if (tag(at) === "ANMF") add(v.getUint16(at + 20, true) + (b[at + 22] << 16));
+      if (tag(at) === "ANMF") add(v.getUint16(at + 20, true) + ((b[at + 22] ?? 0) << 16)); // past the end reads 0, as undefined << 16 did
     }
   else
     for (let at = 8; at + 12 <= b.length; at += 12 + v.getUint32(at)) {
