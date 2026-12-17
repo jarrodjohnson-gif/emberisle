@@ -237,9 +237,10 @@ const paths = [
         const took = (m) => m.type === "log" && m.text === "Ember is played by the bot until they return.";
         await until(() => t.watcher.inbox.some(took), `${label}: the bot takes Ember's seat at ${t.code} after GRACE_MS`, 3000);
         await until(() => t.watcher.closed, `${label}: the watcher at ${t.code} closed`, 3000);
-        const errors = t.watcher.inbox.filter((m) => m.type === "error").map((m) => m.message);
-        if (errors.at(-1) !== "The table closed.") fail(`${label}: the watcher at ${t.code} was closed without "The table closed." (got ${JSON.stringify(errors.at(-1))})`);
+        const last = t.watcher.inbox.filter((m) => m.type === "error").at(-1);
+        if (last?.message !== "The table closed.") fail(`${label}: the watcher at ${t.code} was closed without "The table closed." (got ${JSON.stringify(last?.message)})`);
         // The watcher sent nothing after its hello, so the host had nothing to refuse (#2410).
+        const errors = t.watcher.inbox.filter((m) => m.type === "error").map((m) => m.message);
         if (errors.length !== 1) fail(`${label}: the watcher at ${t.code} was refused ${JSON.stringify(errors.slice(0, -1))} before the table closed`);
       }
       return "the bot took over and the watcher stayed until \"The table closed.\"";
