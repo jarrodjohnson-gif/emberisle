@@ -21,6 +21,7 @@ import { PROFILE_TYPES, profileGate, profileHandler, seatCredential, seatProfile
 import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, redactText, UUID } from "./profiles.mjs";
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
 import { FOG, fogOn, revealedFor, revealedLoad, syncReveals, wayfarerMoved } from "./fog.mjs";
+import { ipKey } from "./ip-key.mjs";
 import { getOpenTables, maybeReleaseOpenSlot, registerOpenTable, unregisterOpenTable } from "./open-table.mjs";
 import { OUTCOME_V, isTime, openJournal, validOutcome, writeDurable } from "./result-journal.mjs";
 import { playbackOf, readPlayback } from "./outcome-playback.mjs";
@@ -78,23 +79,6 @@ const OPEN_REFILL_MS = Math.max(1, envNum("OPEN_REFILL_MS", 30 * 1000));
 const OPEN_IP_CAP = envNum("OPEN_IP_CAP", 3);
 const OPEN_IP_MS = Math.max(1, envNum("OPEN_IP_MS", 60 * 1000));
 const openIps = new Map();
-// One key per client: ::ffff:a.b.c.d is a.b.c.d, and an IPv6 address is its /64 (first four hextets).
-function normIp(raw) {
-  const a = String(raw).toLowerCase().replace(/^::ffff:/, "");
-  if (!a.includes(":")) return a;
-  const [head, tail = ""] = a.split("::");
-  const h = head ? head.split(":") : [];
-  const t = tail ? tail.split(":") : [];
-  const full = a.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
-  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":");
-}
-// Direct clients are keyed on their socket address. Loopback is the tunnel (or local dev): there the address says nothing, so a
-// cf-connecting-ip header is trusted (only a process on this machine can set it) and loopback without one is not metered.
-function ipKey(remote, header) {
-  const r = String(remote ?? "127.0.0.1").toLowerCase().replace(/^::ffff:/, "");
-  if (r !== "127.0.0.1" && r !== "::1") return normIp(r);
-  return typeof header === "string" && header ? normIp(header.slice(0, 64)) : null;
-}
 function ipBucket(key, now) {
   if (openIps.size > 1024) for (const [k, b] of openIps) if (now - b.at > OPEN_IP_CAP * OPEN_IP_MS) openIps.delete(k);
   let b = openIps.get(key);

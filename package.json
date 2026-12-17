@@ -37,6 +37,7 @@
     "profile-lock-prove": "node server/profile-lock-prove.mjs",
     "profile-expiry-prove": "node server/profile-expiry-prove.mjs",
     "profile-pin-race-prove": "node server/profile-pin-race-prove.mjs",
+    "ip-key-prove": "node server/ip-key-prove.mjs",
     "bot-harbor-prove": "node --import ./server/register.mjs server/bot-harbor-prove.mjs",
     "readme-rule-prove": "node --import ./server/register.mjs server/readme-rule-prove.mjs",
     "bot-action-order-prove": "node --import ./server/register.mjs scripts/bot-action-order-prove.mjs",
