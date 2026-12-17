@@ -56,6 +56,8 @@ const ok = (label) => {
 
 refused(run({ id: "r1", profileId: A }, null, false), "slowDown", "r1");
 refused(run({ id: "r1", profileId: 5 }, new Set(), false), "slowDown", "r1");
+refused(run({ id: "r1", profileId: A }, new Set([A]), false), "slowDown", "r1");
+refused(run({ id: "x".repeat(65), profileId: 5 }, null, false), "slowDown", null);
 ok("allowed=false gives slowDown whatever else is wrong");
 
 refused(run({ id: "r2", profileId: A }, null), "notAtTable", "r2");
