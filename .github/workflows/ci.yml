@@ -471,6 +471,7 @@ jobs:
             run_named online-sync-reset-prove 60 npm run online-sync-reset-prove || status=$?
             run_named finish-takeover-prove 60 npm run finish-takeover-prove || status=$?
             run_named host-player-prove 90 npm run host-player-prove || status=$?
+            run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
