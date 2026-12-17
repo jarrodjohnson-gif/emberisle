@@ -37,11 +37,31 @@ try {
         const s = window.__emberisle.getState();
         return s.screen === "play" && s.state && window.__isle?.landReady && window.__isle.lastState === s.state;
       }, null, { timeout: 120_000 });
-      // Two drawn frames, so anything the new board uploads on its first frame is counted.
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const reading = await page.evaluate(() => {
-        const info = window.__isle.renderer.info;
-        return { geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0 };
+      // Read only once the renderer has drawn the new board and its counts hold still: on a slow machine the board
+      // uploads over several drawn frames, so a reading taken two animation frames in can land before it is drawn.
+      // Wait for 3 drawn frames, then take readings 300 ms apart until two in a row match and frames were drawn
+      // between them.
+      const reading = await page.evaluate(async () => {
+        const read = () => {
+          const info = window.__isle.renderer.info;
+          return { geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0, frame: info.render.frame };
+        };
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const start = read().frame;
+        const until = performance.now() + 60_000;
+        while (read().frame < start + 3) {
+          if (performance.now() > until) throw new Error(`renderer drew ${read().frame - start} frames in 60 s`);
+          await wait(50);
+        }
+        let prev = read();
+        for (;;) {
+          await wait(300);
+          const next = read();
+          const same = next.geometries === prev.geometries && next.textures === prev.textures && next.programs === prev.programs;
+          if (same && next.frame > prev.frame) return { geometries: next.geometries, textures: next.textures, programs: next.programs };
+          if (performance.now() > until) throw new Error(`renderer counts never settled: ${JSON.stringify(prev)} then ${JSON.stringify(next)}`);
+          prev = next;
+        }
       });
       readings.push(reading);
       console.log(`${v.tag} game ${game}: geometries ${reading.geometries}, textures ${reading.textures}, programs ${reading.programs}`);
