@@ -100,7 +100,8 @@ function client() {
     c.inbox.push(msg);
     // Ember says No to every table ask, so a bot's offer closes at once instead of waiting out its window. An ask can
     // land before the state that stamps it, so the No goes again with each newer state until the ask is closed.
-    if (msg.type === "tradeOffer" && msg.from !== c.state?.you) c.offer = msg.tradeId;
+    // A watcher has no seat and never answers (#2410): the host refuses any action from it with "Watching only.".
+    if (msg.type === "tradeOffer" && !c.watching && msg.from !== c.state?.you) c.offer = msg.tradeId;
     if ((msg.type === "tradeClosed" && msg.tradeId === c.offer) || (msg.type === "error" && msg.message === "Offer is gone.")) c.offer = null;
     if (c.offer && (msg.type === "tradeOffer" || msg.type === "state")) c.send({ type: "tradeAnswer", tradeId: c.offer, yes: false });
   });
@@ -113,6 +114,7 @@ function client() {
 // A hello, then its welcome; an error instead is the proof's failure, with the host's own words.
 async function hello(c, msg, what) {
   await c.open;
+  c.watching = msg.watch === true;
   c.send({ type: "hello", ...msg });
   await until(() => c.inbox.some((m) => m.type === "welcome" || m.type === "error"), `${what}: a welcome`);
   const err = c.inbox.find((m) => m.type === "error");
@@ -223,6 +225,9 @@ const paths = [
       for (const t of ts) {
         t.watcher = client();
         await hello(t.watcher, { code: t.code, watch: true }, `${label} a watcher at ${t.code}`);
+        // A bot's trade offer reaches watchers too, but only now and then inside this window. Hand the watcher one on
+        // every run, so a watcher that answers it is always refused "Watching only." and fails below (#2410).
+        t.watcher.ws.emit("message", Buffer.from(JSON.stringify({ type: "tradeOffer", tradeId: "proof-offer", from: t.seats[0].state?.you ?? "p0" })));
       }
       for (const t of ts) drop(t.seats[0]);
       return ts;
@@ -234,6 +239,9 @@ const paths = [
         await until(() => t.watcher.closed, `${label}: the watcher at ${t.code} closed`, 3000);
         const last = t.watcher.inbox.filter((m) => m.type === "error").at(-1);
         if (last?.message !== "The table closed.") fail(`${label}: the watcher at ${t.code} was closed without "The table closed." (got ${JSON.stringify(last?.message)})`);
+        // The watcher sent nothing after its hello, so the host had nothing to refuse (#2410).
+        const errors = t.watcher.inbox.filter((m) => m.type === "error").map((m) => m.message);
+        if (errors.length !== 1) fail(`${label}: the watcher at ${t.code} was refused ${JSON.stringify(errors.slice(0, -1))} before the table closed`);
       }
       return "the bot took over and the watcher stayed until \"The table closed.\"";
     },
