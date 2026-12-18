@@ -403,7 +403,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-stack[data-pin-held] .trade-answers, .hud-stack[data-pin-held]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { background: #fbfdfc; box-shadow: 0 14px #fbfdfc, 14px 0 #fbfdfc, -14px 0 #fbfdfc, 14px 14px #fbfdfc, -14px 14px #fbfdfc; }
 .hud-stack[data-pin-held] .trade-answers::before, .hud-stack[data-pin-held]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button)::before { content: ""; position: absolute; left: -14px; right: -14px; bottom: 100%; height: 1rem; background: linear-gradient(to top, rgb(24 24 27 / 0.4), transparent); pointer-events: none; }
 .hud-stack[data-pin-held] ~ [data-testid="hud-more-below"] { display: none; }
-.hud-stack[data-pin-off] .trade-answers, .hud-stack[data-pin-off]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { position: static; }
+.hud-stack[data-pin-off] .trade-answers, .hud-stack[data-pin-off]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { position: static; z-index: auto; }
 .hud-col:has(> .end-footer) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { bottom: 56px; }
 /* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
    this seat only watches, or its result, takes the same room. */

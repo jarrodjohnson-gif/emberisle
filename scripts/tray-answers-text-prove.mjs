@@ -145,7 +145,7 @@ try {
     const cs = getComputedStyle(stack), sr = stack.getBoundingClientRect();
     const end = !row.matches(".trade-answers") && stack.querySelector(":scope > .end-footer");
     const room = (end ? end.getBoundingClientRect().top - 8 : sr.top + stack.clientHeight - parseFloat(cs.paddingBottom)) - sr.top - parseFloat(cs.paddingTop);
-    return { row: true, height: row.offsetHeight, room: Math.round(room), off: stack.hasAttribute("data-pin-off"), position: getComputedStyle(row).position };
+    return { row: true, height: row.offsetHeight, room: Math.round(room), off: stack.hasAttribute("data-pin-off"), position: getComputedStyle(row).position, z: getComputedStyle(row).zIndex };
   };
 
   const sweep = async (page, screen, vp, sel, expect, quiet = [], prep = null) => {
@@ -169,7 +169,10 @@ try {
       const pin = await page.evaluate(pinRoom);
       console.log(`${screen} ${tag} ${s * 100}% pin: ${JSON.stringify(pin)}`);
       const tooTall = pin.row && pin.height > pin.room + 1;
-      if (pin.off !== tooTall || (pin.off && pin.position !== "static")) fails.push(`${screen} ${tag} ${s * 100}%: pin ${JSON.stringify(pin)}, wants data-pin-off only when the row is taller than its room, and then a row in its own place`);
+      // A row in its own place also paints as on main: under the "more below" shade (z-index auto).
+      if (pin.off !== tooTall || (pin.off && (pin.position !== "static" || pin.z !== "auto"))) fails.push(`${screen} ${tag} ${s * 100}%: pin ${JSON.stringify(pin)}, wants data-pin-off only when the row is taller than its room, and then a row in its own place, under the shade`);
+      // Only the wrapped last-30-s button may be too tall to pin; the offer and the vote must always pin whole.
+      if (pin.off && !screen.startsWith("short-")) fails.push(`${screen} ${tag} ${s * 100}%: the row is too tall to pin (${JSON.stringify(pin)})`);
       // A row too tall to pin stays in its own place, as on main, and the shade at the foot (checked above) says there is more.
       if (!pin.off) for (const r of rows) if (r.share < 99.5 || !r.top || r.scrollTop) fails.push(`${screen} ${tag} ${s * 100}%: ${r.name} ${r.share}% of its height in view at scroll ${r.scrollTop}${r.top ? "" : `, covered by ${r.hit}`}`);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${screen}-${tag}-${s * 100}.png`) });
