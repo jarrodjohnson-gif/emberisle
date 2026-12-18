@@ -449,6 +449,7 @@ jobs:
             run_named profile-lock-prove 60 npm run profile-lock-prove || status=$?
             run_named profile-expiry-prove 60 npm run profile-expiry-prove || status=$?
             run_named profile-pin-race-prove 60 npm run profile-pin-race-prove || status=$?
+            run_named ip-key-prove 60 npm run ip-key-prove || status=$?
             run_named profile-results-prove 90 npm run profile-results-prove || status=$?
             run_named profile-deletion-prove 60 npm run profile-deletion-prove || status=$?
             run_named profile-redact-prove 60 npm run profile-redact-prove || status=$?
@@ -465,6 +466,7 @@ jobs:
             run_named expanded-persist-prove 60 npm run expanded-persist-prove || status=$?
             run_named number-tokens-host-prove 60 npm run number-tokens-host-prove || status=$?
             run_named fog-prove 60 npm run fog-prove || status=$?
+            run_named views-prove 60 npm run views-prove || status=$?
             run_named fog-helpers-prove 60 npm run fog-helpers-prove || status=$?
             run_named expanded-lobby-prove 90 npm run expanded-lobby-prove || status=$?
             run_named expanded-timers-prove 120 npm run expanded-timers-prove || status=$?
