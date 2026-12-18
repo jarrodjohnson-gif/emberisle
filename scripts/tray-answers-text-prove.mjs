@@ -36,7 +36,9 @@ game.players[1].resources = { timber: 0, grain: 2, ore: 0, clay: 0, wool: 3 };
 game.players[2].resources = { timber: 0, grain: 2, ore: 0, clay: 0, wool: 3 };
 const seats = game.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `ta-${p.id}` }));
 const codes = VIEWPORTS.map((_, i) => `XTA${"BCDEFG"[i]}`);
-for (const code of codes) writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now() }));
+// A second room per view, where the phone is Ember, p0, on its own turn (the last-30-s "Ask for more time" over End turn).
+const ownCodes = VIEWPORTS.map((_, i) => `XTO${"BCDEFG"[i]}`);
+for (const code of [...codes, ...ownCodes]) writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now() }));
 
 let host, vite, browser;
 const errors = [];
@@ -68,6 +70,10 @@ try {
         localStorage.setItem("emberisle-seat-live", code);
       }
       HTMLMediaElement.prototype.play = () => Promise.resolve();
+      // As turn-extension-prove (#2259): window.__shift (ms) moves this tab's clock, here forward into the turn's last 30 s.
+      const now = Date.now.bind(Date);
+      window.__real = now;
+      Date.now = () => now() + (window.__shift ?? 0);
     }, { code, secret: `ta-${pid}` });
     await page.goto(url);
     await page.waitForFunction(() => window.__emberisle?.getState().state?.phase === "main", null, { timeout: STEP });
@@ -116,19 +122,35 @@ try {
     const sr = stack.getBoundingClientRect();
     const more = stack.scrollHeight - stack.scrollTop - stack.clientHeight > 1;
     const rr = row?.getBoundingClientRect();
-    const held = !!row && more && rr.bottom + parseFloat(getComputedStyle(row).bottom) + parseFloat(getComputedStyle(stack).paddingBottom) > sr.bottom - 1;
+    // A row too tall to pin (data-pin-off, checked against pinRoom below) is in its own place, never held.
+    const held = !!row && more && !stack.hasAttribute("data-pin-off") && rr.bottom + parseFloat(getComputedStyle(row).bottom) + parseFloat(getComputedStyle(stack).paddingBottom) > sr.bottom - 1;
     const cueShown = !!cue && getComputedStyle(cue).display !== "none";
     const cr = cueShown ? cue.getBoundingClientRect() : null;
     const before = row ? getComputedStyle(row, "::before") : null;
     const own = !!before && before.content !== "none" && before.position === "absolute" && parseFloat(before.height) > 0;
     // The row's shade ends on its top edge when its bottom offset is the row's own height.
     const onEdge = own && Math.abs(parseFloat(before.bottom) - rr.height) <= 1;
-    const ok = held ? !cueShown && onEdge : !own && (!cueShown || Math.abs(cr.bottom - cue.offsetParent.getBoundingClientRect().bottom) <= 1);
+    // On your own turn in the column the shade sits over End turn, 58 px up (Hud.tsx), as on main.
+    const lift = stack.querySelector(":scope > .end-footer") ? 58 : 0;
+    const ok = held ? !cueShown && onEdge : !own && (!cueShown || Math.abs(cr.bottom + lift - cue.offsetParent.getBoundingClientRect().bottom) <= 1);
     return { cue: cr ? [round(cr.top), round(cr.bottom)] : null, row: rr ? [round(rr.top), round(rr.bottom)] : null, foot: round(sr.bottom), held, flag: stack.hasAttribute("data-pin-held"), own, onEdge, ok };
   };
 
-  const sweep = async (page, screen, vp, sel, expect, quiet = []) => {
+  // The page's data-pin-off must match what is measured here: the row is taller than the room between the stack's top padding
+  // and its sticky line (End turn's top less 8 px in the column, else the stack's bottom padding).
+  const pinRoom = () => {
+    const stack = document.querySelector("[data-hud-stack]");
+    const row = stack.querySelector('.trade-answers, :scope > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button)');
+    if (!row) return { row: false, off: stack.hasAttribute("data-pin-off") };
+    const cs = getComputedStyle(stack), sr = stack.getBoundingClientRect();
+    const end = !row.matches(".trade-answers") && stack.querySelector(":scope > .end-footer");
+    const room = (end ? end.getBoundingClientRect().top - 8 : sr.top + stack.clientHeight - parseFloat(cs.paddingBottom)) - sr.top - parseFloat(cs.paddingTop);
+    return { row: true, height: row.offsetHeight, room: Math.round(room), off: stack.hasAttribute("data-pin-off"), position: getComputedStyle(row).position };
+  };
+
+  const sweep = async (page, screen, vp, sel, expect, quiet = [], prep = null) => {
     for (const s of SCALES) {
+      if (prep) await prep(page);
       await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * s);
       await page.waitForTimeout(500);
       await page.waitForFunction(() => { const i = window.__isle; const st = window.__emberisle.getState().state; return i?.lastState && i.lastSeq === st.seq && !i.refitDue && !i.glide; }, null, { timeout: STEP });
@@ -144,10 +166,22 @@ try {
       const sh = await page.evaluate(shade);
       console.log(`${screen} ${tag} ${s * 100}% shade: ${JSON.stringify(sh)}`);
       if (!sh.ok) fails.push(`${screen} ${tag} ${s * 100}%: shade ${JSON.stringify(sh)}, wants ${sh.held ? "the row's own shade on its top edge and none at the foot" : "the shade at the tray's foot"}`);
-      for (const r of rows) if (r.share < 99.5 || !r.top || r.scrollTop) fails.push(`${screen} ${tag} ${s * 100}%: ${r.name} ${r.share}% of its height in view at scroll ${r.scrollTop}${r.top ? "" : `, covered by ${r.hit}`}`);
+      const pin = await page.evaluate(pinRoom);
+      console.log(`${screen} ${tag} ${s * 100}% pin: ${JSON.stringify(pin)}`);
+      const tooTall = pin.row && pin.height > pin.room + 1;
+      if (pin.off !== tooTall || (pin.off && pin.position !== "static")) fails.push(`${screen} ${tag} ${s * 100}%: pin ${JSON.stringify(pin)}, wants data-pin-off only when the row is taller than its room, and then a row in its own place`);
+      // A row too tall to pin stays in its own place, as on main, and the shade at the foot (checked above) says there is more.
+      if (!pin.off) for (const r of rows) if (r.share < 99.5 || !r.top || r.scrollTop) fails.push(`${screen} ${tag} ${s * 100}%: ${r.name} ${r.share}% of its height in view at scroll ${r.scrollTop}${r.top ? "" : `, covered by ${r.hit}`}`);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${screen}-${tag}-${s * 100}.png`) });
     }
     await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  };
+
+  // Moves the tab's clock to 28 s before the turn's end, so the ask is the last-30-s button; a state push can refresh the clock
+  // skew, so this runs before each size, and a link that is still quiet fails.
+  const lastThirty = async (page) => {
+    await page.evaluate(() => { const s = window.__emberisle.getState(); window.__shift = s.turnTimer.deadline - s.clockSkew - window.__real() - 28000; });
+    await page.waitForFunction(() => { const a = document.querySelector('[data-testid="turn-extension-ask"]'); return a && a.getAttribute("data-quiet") !== "true"; }, null, { timeout: 5000 });
   };
 
   for (const [i, vp] of VIEWPORTS.entries()) {
@@ -168,16 +202,30 @@ try {
     // The quiet link does not pin (look check on 0ea5409): at 200% on the two smallest views it stays in its own place under the
     // turn line, so there the turn line must be whole in view at scroll 0, with the shade at the tray's foot (checked above).
     await sweep(page, "ask", vp, '[data-testid="turn-extension-ask"]', 1, ["320x568 200%", "568x320 200%"]);
+    // The link in the turn's last 30 s is a button (#2259) and pins; at 200% it wraps (Fable review on dd21cab).
+    await sweep(page, "short-wait", vp, '[data-testid="turn-extension-ask"]', 1, [], lastThirty);
+    await page.evaluate(() => { window.__shift = 0; });
+    await page.waitForFunction(() => document.querySelector('[data-testid="turn-extension-ask"]')?.getAttribute("data-quiet") === "true");
     await ember.page.evaluate(() => { const s = window.__emberisle.getState(); const e = s.net.getTurnExtension(); s.net.requestTurnExtension(e.target, e.key); });
     await page.getByRole("button", { name: "Yes, more time" }).waitFor();
     await sweep(page, "vote", vp, '[data-testid="turn-extension-vote"] button', 2);
     await ctx.close();
     await ember.ctx.close();
     await pine.ctx.close();
+    // Ember's own turn on the phone: "Ask for more time" in its last 30 s, over End turn in the column.
+    const tide = await tab(ownCodes[i], "p1", { width: 360, height: 400 }, false);
+    const pine2 = await tab(ownCodes[i], "p2", { width: 360, height: 400 }, false);
+    const own = await tab(ownCodes[i], "p0", { width: vp[0], height: vp[1] }, true);
+    await own.page.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, null, { timeout: STEP });
+    await own.page.getByTestId("turn-extension-ask").waitFor();
+    await sweep(own.page, "short-own", vp, '[data-testid="turn-extension-ask"]', 1, [], lastThirty);
+    await own.ctx.close();
+    await tide.ctx.close();
+    await pine2.ctx.close();
   }
   assert.deepEqual(errors, [], "no page errors");
   assert.deepEqual(fails, [], "every answer button is whole in the tray's visible box, on top, with no scrolling");
-  console.log("ok   tray-answers-text-prove: offer, More time and vote buttons stay in the tray at 100%, 150% and 200%, and the shade below them, on 6 phone views");
+  console.log("ok   tray-answers-text-prove: offer, More time (quiet and last 30 s, waiting and own turn) and vote buttons stay in the tray at 100%, 150% and 200%, or a row too tall to pin stays in its place, and the shade below them, on 6 phone views");
 } finally {
   await browser?.close();
   await vite?.close();
