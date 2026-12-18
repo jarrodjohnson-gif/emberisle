@@ -102,32 +102,32 @@ const ACT_CAP = Number(process.env.ACT_CAP ?? 20);
 const ACT_RATE = Number(process.env.ACT_RATE ?? 4);
 // A dropped player keeps the seat: the bot takes over after the grace, the seat is let go after the hold
 // (docs/research/rejoin.md). The proofs shorten both through env.
-const GRACE_MS = Number(process.env.GRACE_MS ?? 90 * 1000);
-const HOLD_MS = Number(process.env.HOLD_MS ?? 10 * 60 * 1000);
-const LOBBY_HOLD_MS = Number(process.env.LOBBY_HOLD_MS ?? 90 * 1000);
+const GRACE_MS = envMs("GRACE_MS", 90 * 1000);
+const HOLD_MS = envMs("HOLD_MS", 10 * 60 * 1000);
+const LOBBY_HOLD_MS = envMs("LOBBY_HOLD_MS", 90 * 1000);
 // Both ride on a seat's welcome so the client's redials stop before the hold runs out, never after it (G7, #528).
 const HOLD_INFO = { holdMs: HOLD_MS, lobbyHoldMs: LOBBY_HOLD_MS };
 // A connected player who stops taking their turn: after this long the host's bot makes that one move for the
 // seat and the seat stays human (#344, Jarrod's call on #324). A dropped seat follows GRACE_MS instead, never this.
-const TURN_MS = Number(process.env.TURN_MS ?? 120 * 1000);
-const TURN_TOTAL_MS = Number(process.env.TURN_TOTAL_MS ?? 6 * TURN_MS);
+const TURN_MS = envMs("TURN_MS", 120 * 1000);
+const TURN_TOTAL_MS = envMs("TURN_TOTAL_MS", 6 * TURN_MS);
 const TURN_EXTENSION_MS = envMs("TURN_EXTENSION_MS", 60_000);
 // A bot seat answers a table ask after BOT_ANSWER_MS to twice that, so its Yes or No lands like a person's (#363).
-const BOT_ANSWER_MS = Number(process.env.BOT_ANSWER_MS ?? 1000);
+const BOT_ANSWER_MS = envMs("BOT_ANSWER_MS", 1000);
 // People first (#850): a bot's Yes waits this long, or until every person asked has said No. A bot's No does not wait.
-const PEOPLE_FIRST_MS = Number(process.env.PEOPLE_FIRST_MS ?? 8000);
+const PEOPLE_FIRST_MS = envMs("PEOPLE_FIRST_MS", 8000);
 // A bot's table offer closes after this if nobody takes it (#1245: a person's offer has no run-out).
 const OFFER_MS = 20000;
 // Every socket is pinged this often; one that has not answered the last ping is cut, so a phone that
 // locked or changed Wi-Fi frees its seat for the rejoin instead of holding it half-open (#202, #113).
-const PING_MS = Number(process.env.PING_MS ?? 30 * 1000);
+const PING_MS = envMs("PING_MS", 30 * 1000);
 // Every room is saved to ROOMS/<code>.json after each change and reloaded on boot, so a host PC
 // that sleeps or a Node crash does not end the game. Rooms saved more than a day ago are dropped.
 const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./rooms/", import.meta.url)));
 // A change marks its room dirty and one write goes out SAVE_MS after the first change of a burst, so 50 quick
 // actions are a handful of writes, not 50 (G5). SIGTERM, SIGINT and a normal exit flush every dirty room at once;
 // kill -9 or a power cut can lose at most the last SAVE_MS of changes. The proofs shorten it through env.
-const SAVE_MS = Number(process.env.SAVE_MS ?? 250);
+const SAVE_MS = envMs("SAVE_MS", 250);
 const ROOM_TTL = 24 * 60 * 60 * 1000;
 // Stamped on every saved room. Shape 3 (#1610) adds the five and six seat game: `game.variant` and the paired-turn fields
 // `primary`, `role` and `activation`. load() reads a shape-2 room as classic, unchanged, and rewrites it as shape 3 once it
