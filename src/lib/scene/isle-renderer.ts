@@ -1431,7 +1431,7 @@ export class IsleRenderer {
       this.panOpen = f.size < 2;
     }
     if (f.size !== 2 || this.panOpen) return;
-    const [a, b] = [...f.values()];
+    const [a, b] = [...f.values()] as [{ x: number; y: number }, { x: number; y: number }]; // f.size is 2 (tested above)
     const cur = { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
     const st = (this.pinchStart ??= cur);
     this.panOpen = Math.hypot(cur.mx - st.mx, cur.my - st.my) >= PAN_DEAD;
@@ -2964,7 +2964,7 @@ PIECE_MAT.userData.shared = true; // disposeGroup leaves it alone
 
 function tint(geo: THREE.BufferGeometry, hex: string) {
   const c = new THREE.Color(hex); // sRGB in, linear out: the same conversion material.color gets
-  const a = new Float32Array(geo.attributes.position.count * 3);
+  const a = new Float32Array(geo.attributes.position!.count * 3); // every piece geometry has a position
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
   geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return geo;

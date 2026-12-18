@@ -767,7 +767,8 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
     const stride = Math.min(side ? 0.32 : 0.65, (len - 0.2) / 0.64);
     const gv = side ? v0 + 0.14 : Math.max(v0 + 0.22, v1 - 0.48 * stride);
     const gy = DECK + lift + 0.02 * (lift ? 0 : 1);
-    const goodsStart = pierParts.reduce((count, part) => count + part.attributes.position.count, 0);
+    // Every part K.part builds has a position attribute.
+    const goodsStart = pierParts.reduce((count, part) => count + part.attributes.position!.count, 0);
     const goodsParts: THREE.BufferGeometry[] = [];
     const G = (geometry: THREE.BufferGeometry) => { goodsParts.push(geometry); P(geometry); };
     const good = d.kind;
@@ -858,7 +859,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
       P(skid[0]!);
     }
     (group.userData.goodsPiles ??= []).push({ kind: good, start: goodsStart, skid: lift ? boundsOf(skid) : null, buoy: boundsOf(buoy),
-      count: goodsParts.reduce((count, part) => count + part.attributes.position.count, 0),
+      count: goodsParts.reduce((count, part) => count + part.attributes.position!.count, 0),
       min: goodsBounds.min.toArray(), max: goodsBounds.max.toArray(), frame: frame.toArray(),
       deck: { width: W, from: v0, to: v1 }, scale: S });
 

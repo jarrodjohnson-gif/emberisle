@@ -743,7 +743,7 @@ export function sculptHex(cache: TerrainCache, h: Pick<HexCell, "terrain">, size
     // masks' own flat discs, and nothing changes.
     if (T.r[i]! < TOKEN_FLAT + s || T.dc[i]! < CORNER_FLAT + s || T.dm[i]! < MID_FLAT + s) hs[i] = 0;
     // Under clay's pit the lattice drops out of sight; the pit's own geometry is the ground there.
-    if (t === "clay" && Math.hypot(T.x[i]! - L.feature.x, T.z[i]! - L.feature.z) < PIT_R[0]! + 0.01) hs[i] -= 0.17;
+    if (t === "clay" && Math.hypot(T.x[i]! - L.feature.x, T.z[i]! - L.feature.z) < PIT_R[0]! + 0.01) hs[i] = hs[i]! - 0.17; // i < hs.length
   }
   for (let i = 0; i < T.count; i++) {
     const h0 = hs[i]!;
@@ -1436,7 +1436,8 @@ function roundBale() {
   const side = [[1, H - 0.02], [1, 0.026], [1, 0.024], [1, 0.014], [1, 0.012]] as const;
   const profile = [...ends.map(([r, y]) => [r * R, -y]), ...side.map(([r, y]) => [r * R, -y]), ...[...side].reverse().map(([r, y]) => [r * R, y]), ...[...ends].reverse().map(([r, y]) => [r * R, y])] as [number, number][];
   const g = lathe(profile, 16);
-  const [straw, end, core, ring, twine] = [PROP.straw, PROP.strawEnd, PROP.strawCore, PROP.strawRing, PROP.twine].map(col);
+  // map keeps the length: five colours in, five out.
+  const [straw, end, core, ring, twine] = [PROP.straw, PROP.strawEnd, PROP.strawCore, PROP.strawRing, PROP.twine].map(col) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color, THREE.Color];
   const p = g.attributes.position!;
   const a = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
