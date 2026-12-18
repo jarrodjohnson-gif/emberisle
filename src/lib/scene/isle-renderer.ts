@@ -2923,7 +2923,10 @@ export function numberToken(n: number) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const label = new THREE.Mesh(new THREE.CircleGeometry(TOKEN_FACE, 40), new THREE.MeshBasicMaterial({ map: tex }));
+  const face = new THREE.MeshBasicMaterial({ map: tex });
+  // #2342: a material's dispose leaves its map; the face's numeral goes with it, or each new board keeps the last one's.
+  face.addEventListener("dispose", () => tex.dispose());
+  const label = new THREE.Mesh(new THREE.CircleGeometry(TOKEN_FACE, 40), face);
   label.rotation.x = -Math.PI / 2;
   label.position.y = TOKEN_H / 2 + 0.001;
   g.add(label);
