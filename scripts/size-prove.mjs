@@ -207,10 +207,10 @@ const ALLOWANCE = {
   // card ride with the moments (GapLog.tsx), so the first load stays inside its ceiling. Size is Claude's call (Jarrod, project
   // chat 2026-11-30 15:17 UTC: "you have full control over game size").
   moments: 700,
-  // #2023, for this change only: the chat Mute players list measures its toggle and the sheet's bottom padding, opens on the side
-  // with more room, caps its height at a part-cut row so it shows it scrolls, and gets a shadow edge (+274 B over main 4012d35;
-  // trimming the sizing maths saved 0 B). Size is Claude's call (Jarrod, project chat 2026-11-30: "you have full control over game size").
-  online: 274,
+  // #2318 (PR #2387), 2026-12-18, for this change only: the online-only turn timer moves out of index into online (+977 B
+  // over main a9aa2db, while index drops 919 B, so the first load shrinks). Size is Claude's call (Jarrod, project chat
+  // 2026-11-30: "you have full control over game size"; 2026-12-10: "YOU control size!!!!! always.").
+  online: 1000,
   BotMoment: 750, // #725 leaf 2 (PR #2179), for this change only: the client bot event feed, +717 B over main. Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #1926, for this change only: Bruno's rat runs to a robbery's victim and back with a plain card (rat-robbery.ts and its
   // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
