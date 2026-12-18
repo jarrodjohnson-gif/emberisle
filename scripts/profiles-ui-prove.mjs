@@ -202,6 +202,31 @@ try {
     }, insets);
     assert.deepEqual(outside, [], `${label}: sheet inside the safe rect`);
   };
+  // #2301: Tab never leaves a control hidden under the sheet's sticky action bar. Each focused control in the scrolling body
+  // shows its full height inside the body's box and clear of the bar.
+  const covered = [];
+  const tabClear = async (page, label) => {
+    let worst = null;
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press("Tab");
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const seen = await page.evaluate(() => {
+        const el = document.activeElement;
+        const body = document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto');
+        const bar = body?.querySelector(".sticky");
+        if (!el || !body?.contains(el) || !bar || bar.contains(el)) return null;
+        // The part of the control inside the body's box, less the part the bar covers.
+        const r = el.getBoundingClientRect(), b = body.getBoundingClientRect(), a = bar.getBoundingClientRect();
+        const top = Math.max(r.top, b.top), bottom = Math.min(r.bottom, b.bottom);
+        const under = Math.max(0, Math.min(bottom, a.bottom) - Math.max(top, a.top));
+        return { name: el.getAttribute("aria-label") || el.closest("label")?.textContent.trim() || el.textContent.trim(), visible: Math.max(0, Math.round(bottom - top - under)), height: Math.round(r.height) };
+      });
+      if (seen && (!worst || seen.visible - seen.height < worst.visible - worst.height)) worst = seen;
+    }
+    const clear = !worst || worst.visible >= worst.height;
+    console.log(`${clear ? "ok" : "fail"} ${label}: Tab focus clear of the action bar${worst ? `, worst ${worst.name} ${worst.visible} of ${worst.height} px` : ""}`);
+    if (!clear) covered.push(`${label}: ${worst.name} ${worst.visible} of ${worst.height} px`);
+  };
   for (const size of sizes) {
     const page = await open(size.opts);
     if (size.insets) await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets });
@@ -221,6 +246,7 @@ try {
       await page.keyboard.press("Tab");
       assert.ok(await page.evaluate(() => document.querySelector('[data-testid="profile-sheet"]').contains(document.activeElement)), `${size.name}: Tab stays in the sheet`);
     }
+    await tabClear(page, `${size.name} sign in`);
     if (SHOTS && ["390x844", "844x390", "1280x720"].includes(size.name)) {
       const shot = await open({ ...size.opts, deviceScaleFactor: 2 });
       await goto(shot, A);
@@ -242,6 +268,7 @@ try {
     await sheet(page).getByRole("button", { name: "Create profile" }).click();
     await sheet(page).getByRole("form", { name: "Create profile" }).waitFor();
     await fits(page, `${size.name} create`);
+    await tabClear(page, `${size.name} create`);
     if (size.insets) {
       await inSafeRect(page, size.insets, `${size.name} create`);
       ok(`${size.name}: sheet inside safe rect in sign-in and create views`);
@@ -255,6 +282,7 @@ try {
     assert.equal((await wire(page)).filter((f) => f.dir === "out" && /"profile(?!Hello)/.test(f.raw)).length, 0, `${size.name}: opening and closing sends no credential request`);
     await page.context().close();
   }
+  assert.deepEqual(covered, [], "Tab leaves no focused control under the sticky action bar");
   ok("five sizes: Profile and the sheet fit with 44 px controls; focus starts on Close, stays inside, returns to Profile; guest controls and typed code stay");
 
   // Field errors beside their fields, then a real create on host A, remembered.

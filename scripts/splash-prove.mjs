@@ -2,7 +2,7 @@
 // CPU twin dips and lifts at the point and its rings run outward over the next second, the drawn rings show, and the fish near
 // it dart away. A press on a corner in build mode is the game's, never a splash; a tap on a tile wobbles it. Reduced motion
 // draws the foam patch and no ring; the simple sea draws the ring and no foam; a burst of taps keeps at most 8 splashes.
-// Headless Chromium on SwiftShader at 390x844 (touch) and 1280x720 (mouse). Run: npm run splash-prove
+// Headless Chromium on SwiftShader at 390x844, 890x626, 667x375 and 320x568 (touch, the last three with safe-area insets) and 1280x720 (mouse). Run: npm run splash-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -18,7 +18,7 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 const errors = [];
 mkdirSync("test-results", { recursive: true });
 
-async function open(width, height, touch, water) {
+async function open(width, height, touch, water, insets) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
   await context.addInitScript((w) => localStorage.setItem("emberisle-water", w), water);
   // Each clip sound.ts starts, by file, without making a sound.
@@ -27,6 +27,7 @@ async function open(width, height, touch, water) {
     HTMLMediaElement.prototype.play = function () { window.__played.push(this.src.split("/").pop()); return Promise.resolve(); };
   });
   const page = await context.newPage();
+  if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   if (cpuThrottle > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
   page.on("pageerror", (e) => errors.push(`${width}: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`${width}: ${m.text()}`));
@@ -283,9 +284,15 @@ async function slowOceanFrame(page, tag) {
 }
 
 try {
-  for (const [width, height, touch] of [[390, 844, true], [1280, 720, false]]) {
+  for (const [width, height, touch, insets] of [
+    [390, 844, true],
+    [1280, 720, false],
+    [890, 626, true, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [667, 375, true, { top: 0, right: 44, bottom: 21, left: 44 }],
+    [320, 568, true, { top: 0, right: 0, bottom: 0, left: 0 }],
+  ]) {
     const tag = `${width}x${height}`;
-    const { context, page } = await open(width, height, touch, "crystal");
+    const { context, page } = await open(width, height, touch, "crystal", insets);
     await slowOceanFrame(page, tag);
 
     // 1. Build mode: a press on the water just past a coast corner (inside its pick reach) is the corner's, not a splash.
@@ -549,7 +556,7 @@ try {
     await context.close();
 
     // 6. The simple sea: the ring, no foam (and nothing of the crystal sea is built).
-    const simple = await open(width, height, touch, "simple");
+    const simple = await open(width, height, touch, "simple", insets);
     await craft(simple.page, "main");
     await settle(simple.page);
     const spot2 = await waterNearFish(simple.page);

@@ -118,7 +118,7 @@ async function headerWithChat(page, label) {
   await page.locator('section[aria-label="Table chat"]').waitFor({ state: "hidden" });
 }
 try {
-  host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: dir, RESULTS_DIR: `${dir}/results`, TURN_MS: "25000", GRACE_MS: "120000", HOLD_MS: "180000", ACT_CAP: "1000", ACT_RATE: "1000" } });
+  host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: dir, RESULTS_DIR: `${dir}/results`, TURN_MS: "25000", TURN_VOTE_MS: "120000", GRACE_MS: "120000", HOLD_MS: "180000", ACT_CAP: "1000", ACT_RATE: "1000" } });
   host.stderr.on("data", (d) => { hostErrors += d; });
   const port = await new Promise((resolve, reject) => {
     host.stdout.on("data", (d) => { const m = String(d).match(/listening (\d+)/); if (m) resolve(Number(m[1])); });
@@ -139,13 +139,16 @@ try {
         localStorage.setItem("emberisle-seat-live", code);
       }
       HTMLMediaElement.prototype.play = () => Promise.resolve();
+      // #2259: a test can move this tab's clock back (window.__shift, ms) so the ask shows as the quiet link, not the last-30-s button.
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + (window.__shift ?? 0);
     }, { code, secret: `ui-p${i}` });
     await page.goto(url);
     await page.getByTestId("turn-extension-ask").waitFor({ timeout: 30000 });
     tabs.push(page);
   }
   const [a, b] = tabs;
-  const initial = await view(a);
+  let initial = await view(a);
   assert.equal(initial.extension.target, "p0");
   assert.equal(await a.getByTestId("turn-extension-ask").textContent(), "Ask for more time");
   assert.equal(await b.getByTestId("turn-extension-ask").textContent(), "Give Ember more time");
@@ -155,9 +158,60 @@ try {
   await boardFit(b, "phone ballot hidden");
   await phoneRow(b, "ballot hidden");
   await b.screenshot({ path: "test-results/turn-extension-phone-hidden.png" });
+  // #2259: at larger text the "Give Ember more time" link wraps instead of being cut, and stays at least 44 x 44.
+  await b.evaluate(() => { window.__shift = -60000; });
+  await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-ask"]')?.getAttribute("data-quiet") === "true");
+  for (const [width, height] of [[375, 667], [667, 375], [320, 568], [568, 320]]) {
+    await b.setViewportSize({ width, height });
+    for (const scale of [1, 1.5, 2]) {
+      await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * scale);
+      await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      // A state push can refresh the clock skew and cancel the shift, which would show the last-30-s button instead of the quiet link. Re-apply it, then fail clearly if the link still is not quiet.
+      for (let tries = 0; tries < 3 && await b.getByTestId("turn-extension-ask").getAttribute("data-quiet") !== "true"; tries++) {
+        await b.evaluate(() => { window.__shift = -60000; });
+        await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-ask"]')?.getAttribute("data-quiet") === "true", null, { timeout: 1000 }).catch(() => {});
+      }
+      assert.equal(await b.getByTestId("turn-extension-ask").getAttribute("data-quiet"), "true", `${width}x${height} ${scale * 100}%: the quiet link shows before it is measured`);
+      const ask = await b.getByTestId("turn-extension-ask").evaluate((el) => { const r = el.getBoundingClientRect(); return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, width: r.width, height: r.height, bottom: r.bottom, innerHeight }; });
+      const label = `${width}x${height} ${scale * 100}%`;
+      console.log(`ask ${label}: ${JSON.stringify(ask)}`);
+      // 320x568 at 200% is off screen (#2257), so only its width fit is asserted there.
+      if (scale > 1) assert(ask.scrollWidth <= ask.clientWidth && ask.width >= 44 && ask.height >= 44, `${label}: ask link is not cut: ${JSON.stringify(ask)}`);
+    }
+  }
+  await b.evaluate(() => { document.documentElement.style.fontSize = ""; window.__shift = 0; });
+  // #2259: at 100% the last-30-s button shares its line with the countdown chip; measure that it does not wrap taller or leave the screen.
+  await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-ask"]')?.getAttribute("data-quiet") !== "true");
+  for (const [width, height] of [[375, 667], [667, 375], [320, 568], [568, 320]]) {
+    await b.setViewportSize({ width, height });
+    await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+    // The sideways column (172 px wide at 375) belongs to landscape only; a slow runner can still show it for a frame after the resize.
+    await b.waitForFunction(() => document.querySelector(".hud-stack")?.classList.contains("hud-col") == innerWidth > innerHeight);
+    const short = await b.getByTestId("turn-extension-ask").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const row = el.parentElement.getBoundingClientRect();
+      const chip = document.querySelector('[data-testid="turn-countdown"]')?.getBoundingClientRect();
+      return { lines: Math.round(r.height / parseFloat(getComputedStyle(el).lineHeight)), button: { width: r.width, height: r.height, bottom: r.bottom }, row: { height: row.height }, chip: chip && { left: chip.left, right: chip.right }, innerWidth, innerHeight, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+    });
+    console.log(`last-30-s ask ${width}x${height} 100%: ${JSON.stringify(short)}`);
+    assert(short.scrollWidth <= short.clientWidth && short.button.bottom <= short.innerHeight && short.button.width >= 44 && short.button.height >= 44 && short.row.height <= 44.5, `${width}x${height} 100%: last-30-s button fits: ${JSON.stringify(short)}`);
+  }
+  await b.setViewportSize({ width: 390, height: 844 });
+  await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+  // #2259: the size checks above spend about 10 s of Ember's 25 s window on a slow runner, and the turn then timed out
+  // before the Yes click below. One accepted action restarts the window (checked below as "later actions get the normal
+  // 25-second window"), so the vote runs in a full window as it did before; the baseline is taken after it.
+  await a.evaluate(() => window.__emberisle.getState().net.act({ type: "bankTrade", give: "timber", want: "grain" }));
+  await until(async () => (await view(a)).seq > initial.seq, "accepted bank trade before the vote");
+  await b.waitForFunction(() => window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+  initial = await view(a);
+  assert(initial.deadline > initial.serverNow + 24000, `the vote starts in a fresh 25-second window: ${JSON.stringify(initial)}`);
   await a.getByTestId("turn-extension-ask").click();
   await Promise.all(tabs.map((p) => p.getByTestId("turn-extension-vote").waitFor()));
   assert.equal(await a.getByRole("button", { name: "Yes, more time" }).count(), 0, "target cannot vote");
+  // The default 15 s vote can lapse on a slow runner during the size measurements below, so the vote runs 120 s here and the order is checked while it is fresh.
+  // #1449 item 8: the confirming answer is last, as in the trade offer.
+  assert.deepEqual(await b.getByTestId("turn-extension-vote").locator("button").allTextContents(), ["No", "Yes"], "vote reads No, then Yes");
   await headerWithChat(a, "timed player, vote shown");
   await a.screenshot({ path: "test-results/turn-extension-desktop-vote.png" });
   const pending = await view(b);
@@ -231,8 +285,6 @@ try {
   assert.deepEqual(desktopVoter.overflow, [], `desktop voter fits: ${JSON.stringify(desktopVoter)}`);
   console.log(`desktop voter: ${JSON.stringify(desktopVoter)}`);
   await b.screenshot({ path: "test-results/turn-extension-desktop-voter.png" });
-  // #1449 item 8: the confirming answer is last, as in the trade offer.
-  assert.deepEqual(await b.getByTestId("turn-extension-vote").locator("button").allTextContents(), ["No", "Yes"], "vote reads No, then Yes");
   await b.getByRole("button", { name: "Yes, more time" }).click();
   for (const page of tabs) {
     await page.getByTestId("turn-extension-result").filter({ hasText: "Ember gets 60 seconds more." }).waitFor();

@@ -44,6 +44,11 @@ const TOUCH = [
   [844, 390],
   [440, 956],
   [956, 440],
+  // Tablet portrait, Duo portrait and iPhone sideways, with their safe-area insets (as in scripts/hud-safe-area-prove.mjs).
+  [626, 890, { top: 0, right: 0, bottom: 20, left: 0 }],
+  [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+  [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+  [667, 375, { top: 0, right: 44, bottom: 21, left: 44 }],
 ];
 const STORY_CHUNK = /\/ResultsStory\.tsx/;
 
@@ -57,9 +62,10 @@ try {
   const shot = (page, name) => page.screenshot({ path: `${SHOTS ?? "test-results"}/${SHOTS ? "" : "results-story-"}${name}.png` });
   const errors = [];
 
-  async function open(width, height, touch, game = g, { live = false } = {}) {
+  async function open(width, height, touch, game = g, { live = false, insets } = {}) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1 });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     const tag = `${width}x${height}`;
     page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
     page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
@@ -120,12 +126,14 @@ try {
   };
   const measured = {};
 
-  for (const [width, height] of TOUCH) {
+  for (const [width, height, insets] of TOUCH) {
     const short = height <= 480;
-    const { context, page, tag } = await open(width, height, true);
+    const { context, page, tag } = await open(width, height, true, g, { insets });
     const rows = page.getByTestId("win-row");
     await rows.first().waitFor();
     await page.getByTestId("win-dice").waitFor({ state: short ? "attached" : "visible" });
+    // The awards come from the lazy resultsStory chunk; the plain fallback list also has win-row but no awards. Wait for all four.
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="win-award"]').length === 4);
     let m = await measure(page);
     assert.equal(m.awardsInDom, 4, `${tag}: every player in the pictured game holds a title`);
     assert.deepEqual(m.awardsShown, [], `${tag}: no award shows while every row is closed`);

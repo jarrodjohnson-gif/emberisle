@@ -67,7 +67,8 @@ try {
   const fallback = clientDefine({ ...process.env, PATH: "" });
   assert.equal(JSON.parse(fallback.__BUILD_SHA__), "dev", "client falls back to dev when git is unavailable");
   assert.ok(Number.isFinite(Date.parse(JSON.parse(fallback.__BUILD_TIME__))), "fallback still has a build timestamp");
-  const port = await boot();
+  // The host meters table opens (OPEN_CAP, default 8). This proof opens one table per size plus the socket checks, so give it headroom.
+  const port = await boot({ OPEN_CAP: "100" });
   const owner = await socket(port);
   owner.send({ type: "hello", proto: PROTO, name: "Version host" });
   const opened = await owner.next("welcome");
@@ -97,9 +98,19 @@ try {
 
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   mkdirSync(path.join(ROOT, "test-results"), { recursive: true });
-  for (const [width, height] of [[390, 844], [844, 390], [1280, 720]]) {
+  for (const [width, height, insets] of [
+    [390, 844], [844, 390], [1280, 720],
+    [890, 626, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [626, 890, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+    [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+    [667, 375, { top: 0, right: 44, bottom: 21, left: 44 }],
+    [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }],
+    [320, 568, { top: 0, right: 0, bottom: 0, left: 0 }],
+  ]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000, timezoneId: "UTC" });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.setDefaultTimeout(60_000);
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });

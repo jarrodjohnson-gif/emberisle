@@ -213,6 +213,10 @@ jobs:
         run: npm run profiles-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run store-lifecycle-guards-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run append-log-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run saved-seat-prove
       # #1817: apt mirror flakes kept turning main red. Cache a pinned static ffmpeg; the apt step below is the fallback.
       - if: needs.changes.outputs.docs_only != 'true'
         id: ffmpeg-cache
@@ -318,6 +322,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run board-math-bounds-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run hex-math-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run host-url-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run paired-needs-guards-prove
@@ -361,6 +367,8 @@ jobs:
         run: npm run robbery-capture-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-view-helpers-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run award-plan-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run trade-counter-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -443,12 +451,15 @@ jobs:
             run_named profile-lock-prove 60 npm run profile-lock-prove || status=$?
             run_named profile-expiry-prove 60 npm run profile-expiry-prove || status=$?
             run_named profile-pin-race-prove 60 npm run profile-pin-race-prove || status=$?
+            run_named ip-key-prove 60 npm run ip-key-prove || status=$?
             run_named profile-results-prove 90 npm run profile-results-prove || status=$?
             run_named profile-deletion-prove 60 npm run profile-deletion-prove || status=$?
+            run_named profile-redact-prove 60 npm run profile-redact-prove || status=$?
             run_named profile-rename-cap-prove 60 npm run profile-rename-cap-prove || status=$?
             run_named profile-rename-unknown-prove 60 npm run profile-rename-unknown-prove || status=$?
             run_named profile-race-guards-prove 60 npm run profile-race-guards-prove || status=$?
             run_named profile-recovery-prove 120 npm run profile-recovery-prove || status=$?
+            run_named profile-card-prove 60 npm run profile-card-prove || status=$?
             run_named server-needs-prove 60 npm run server-needs-prove || status=$?
             run_named submodules-guards-prove 60 npm run submodules-guards-prove || status=$?
             run_named server-award-tally-prove 60 npm run server-award-tally-prove || status=$?
@@ -457,6 +468,8 @@ jobs:
             run_named expanded-persist-prove 60 npm run expanded-persist-prove || status=$?
             run_named number-tokens-host-prove 60 npm run number-tokens-host-prove || status=$?
             run_named fog-prove 60 npm run fog-prove || status=$?
+            run_named views-prove 60 npm run views-prove || status=$?
+            run_named fog-helpers-prove 60 npm run fog-helpers-prove || status=$?
             run_named expanded-lobby-prove 90 npm run expanded-lobby-prove || status=$?
             run_named expanded-timers-prove 120 npm run expanded-timers-prove || status=$?
             run_named rolloff-extension-prove 60 npm run rolloff-extension-prove || status=$?
@@ -464,6 +477,7 @@ jobs:
             run_named online-sync-reset-prove 60 npm run online-sync-reset-prove || status=$?
             run_named finish-takeover-prove 60 npm run finish-takeover-prove || status=$?
             run_named host-player-prove 90 npm run host-player-prove || status=$?
+            run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
@@ -502,6 +516,8 @@ jobs:
         run: npm run host-lifecycle-guards-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run server-lifecycle-guards-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run room-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run next-up-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -622,7 +638,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: needs.changes.outputs.browser != 'false'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       # Give a new proof one suite's condition (the shortest leg in the latest runs); without one it runs in all five.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run client-prove
@@ -838,7 +854,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: needs.changes.outputs.browser != 'false'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       - if: needs.changes.outputs.browser != 'false'
         uses: actions/download-artifact@v4
         with:
@@ -866,6 +882,8 @@ jobs:
         run: npm run chat-sheet-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run hud-chat-guards-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run chat-sheet-reactions-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run game-helper-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
@@ -936,6 +954,8 @@ jobs:
         run: npm run classic-builder-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run classic-switch-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run game-cycle-memory-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
@@ -1129,6 +1149,8 @@ jobs:
         run: npm run install-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run hand-placelist-guards-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run code-alphabet-prove
       - if: always()
         uses: actions/upload-artifact@v4
         with:
