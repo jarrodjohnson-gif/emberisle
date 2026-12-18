@@ -145,7 +145,8 @@ export function EmojiRow({ keys, dense }: { keys?: boolean; dense?: boolean }) {
       if (target?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
       if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-6]$/.test(event.key)) return;
       event.preventDefault();
-      sendReaction(QUICK_REACTIONS[Number(event.key) - 1].emoji);
+      // event.key is 1 to 6 (tested above), and QUICK_REACTIONS has 6 entries.
+      sendReaction(QUICK_REACTIONS[Number(event.key) - 1]!.emoji);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

@@ -38,7 +38,7 @@ function trade(line: string, players: PublicState['players']): TradeMatch | null
     tryTo('a dock', null);
     for (const p of players) if (p.id !== from.id) tryTo(p.name, p.id);
   }
-  return matches.length === 1 ? matches[0] : null;
+  return matches.length === 1 ? matches[0]! : null; // length 1: matches[0] is there
 }
 
 function newLines(previous: PublicState, next: PublicState): string[] {

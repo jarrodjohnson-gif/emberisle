@@ -317,6 +317,47 @@ async function safeArea(page, label, expected, insets) {
     await cdp.detach();
   }
 }
+// #2194: with side safe-area insets on a sideways phone the card itself does not scroll; only the seat list may.
+async function cardFits(page, label, insets) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const over = await page.locator(".lobby-cover").evaluate(el => el.scrollHeight - el.clientHeight);
+    assert.equal(over, 0, `${label}: card scrolls ${over} px with insets ${JSON.stringify(insets)}`);
+    console.log(`${label}: card does not scroll with insets ${JSON.stringify(insets)}`);
+  } finally {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+    await cdp.detach();
+  }
+}
+// #2194 look check: the seat list's bottom fade shows while seats lie below the fold, and is off at the end or when all fit.
+async function seatFade(page, label, insets, scrolls) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const mask = async (to) => {
+      await page.getByTestId("lobby-players").evaluate((el, to) => { el.scrollTop = to === "end" ? el.scrollHeight : 0; }, to);
+      await frames();
+      return page.getByTestId("lobby-players").evaluate(el => { const cs = getComputedStyle(el); return { mask: cs.maskImage || cs.webkitMaskImage, scroll: el.scrollHeight - el.clientHeight }; });
+    };
+    await frames();
+    const top = await mask("top");
+    if (scrolls) {
+      assert.ok(top.scroll > 0 && top.mask.startsWith("linear-gradient"), `${label}: seat list fades at the top of its scroll: ${JSON.stringify(top)}`);
+      const end = await mask("end");
+      assert.equal(end.mask, "none", `${label}: seat list fade is off at the end of its scroll`);
+      await mask("top");
+    } else {
+      assert.ok(top.scroll === 0 && top.mask === "none", `${label}: every seat fits and the seat list has no fade: ${JSON.stringify(top)}`);
+    }
+    console.log(`${label}: seat list fade ${scrolls ? "shows at the top and is off at the end" : "is off"} with insets ${JSON.stringify(insets)}`);
+  } finally {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+    await cdp.detach();
+  }
+}
 const fitResults = [];
 async function codeFits(page, label) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -530,10 +571,14 @@ try {
     }
     if (width === 844) {
       await wayfarerLineFits(page, `${width}x${height}`);
+      await cardFits(page, `${width}x${height}`, { top: 0, right: 47, bottom: 21, left: 47 });
+      await seatFade(page, `${width}x${height}`, { top: 0, right: 47, bottom: 21, left: 47 }, false);
       await page.setViewportSize({ width: 667, height: 375 });
       try {
         await safeArea(page, "667x375", { top: 47, right: 21, bottom: 34, left: 59 });
         await howToPlayFits(page, "667x375");
+        await cardFits(page, "667x375", { top: 0, right: 44, bottom: 21, left: 44 });
+        await seatFade(page, "667x375", { top: 0, right: 44, bottom: 21, left: 44 }, true);
         await page.screenshot({ path: `${out}/667x375.png` });
         const cdp = await page.context().newCDPSession(page);
         try {

@@ -103,7 +103,8 @@ function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     const i = TABS.findIndex(([id]) => id === tab);
-    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0];
+    // The index is taken modulo TABS.length, so it is always a tab.
+    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]![0];
     setTab(next);
     document.getElementById(`chat-tab-${next}`)?.focus();
   };
@@ -651,7 +652,7 @@ export function ChatDock() {
           data-testid="chat-sheet"
           data-keyboard-open={keyboardInset > 0 || undefined}
           data-choice-open={choiceOpen || undefined}
-          className="fixed inset-x-0 bottom-0 z-30 flex flex-col gap-2 rounded-t-sheet bg-glass px-safe pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md"
+          className="fixed inset-x-0 bottom-0 z-30 flex flex-col gap-2 rounded-t-sheet bg-glass px-safe pl-[max(12px,env(safe-area-inset-left))]! pr-[max(12px,env(safe-area-inset-right))]! pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md"
           style={{ height: "var(--chat-sheet-height)", overflowY: spill ? "auto" : undefined, bottom: "var(--keyboard-inset, 0px)" }}
         >
           <ChatBox
