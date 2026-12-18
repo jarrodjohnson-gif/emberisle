@@ -15,6 +15,11 @@ const VIEWS = [
   { width: 844, height: 390, touch: true, shot: "join-844x390.jpg" },
   { width: 320, height: 568, touch: true, shot: "join-320x568.jpg" },
   { width: 1280, height: 720, touch: false, shot: "join-1280x720.jpg" },
+  { width: 890, height: 626, touch: true, shot: "join-890x626.jpg", insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, touch: true, shot: "join-626x890.jpg", insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, touch: true, shot: "join-678x466.jpg", insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, touch: true, shot: "join-466x678.jpg", insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 667, height: 375, touch: true, shot: "join-667x375.jpg", insets: { top: 0, right: 44, bottom: 21, left: 44 } },
 ];
 
 mkdirSync(OUT, { recursive: true });
@@ -36,6 +41,7 @@ async function open(path, view) {
     localStorage.setItem("emberisle-color", "#e23d2e");
   });
   const page = await ctx.newPage();
+  if (view.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: view.insets });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.routeWebSocket(/:8787\//, () => {});

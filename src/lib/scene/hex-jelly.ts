@@ -857,7 +857,7 @@ function part(g: THREE.BufferGeometry, hex: string, p: [number, number, number],
   );
   geo.deleteAttribute("uv");
   const c = new THREE.Color(hex);
-  const a = new Float32Array(geo.attributes.position.count * 3);
+  const a = new Float32Array(geo.attributes.position!.count * 3); // toNonIndexed keeps position
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
   geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return geo;

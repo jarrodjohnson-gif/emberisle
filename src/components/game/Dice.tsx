@@ -25,7 +25,8 @@ function Die({ value, big }: { value: number; big?: boolean }) {
         big ? "size-16 rounded-control p-2" : "size-9 rounded-[8px] p-1",
       )}
     >
-      {PIPS[value].map((cell) => (
+      {/* value is a die face, 1 to 6, and PIPS has every face. */}
+      {PIPS[value]!.map((cell) => (
         <span
           key={cell}
           data-pip

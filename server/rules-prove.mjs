@@ -1,7 +1,7 @@
 // Rules-audit fixes (docs/design/rules-fixes.md): longest path as a real trail, ties, cuts, fortune timing, and paths past an outpost.
 // Then one check per README "Rule set" line (#83).
 import { createGame } from "../src/lib/game/board.ts";
-import { applyAction, harborRate, legalRoads, legalSettle, publicVP, roadLength, stealTargets } from "../src/lib/game/rules.ts";
+import { applyAction, harborRate, legalRoads, legalSettle, publicVP, roadLength, stealTargets, validBag } from "../src/lib/game/rules.ts";
 import { RESOURCES } from "../src/lib/game/types.ts";
 import { AXIAL_DIRS } from "../src/lib/game/hex.ts";
 import { rollOffOrderOk } from "../scripts/roll-off-oracle.mjs";
@@ -756,6 +756,15 @@ ok("a path cannot continue past an opponent's building (check 8 above)", true);
     const allowed = applyAction(ready, "p0", action);
     ok(`${action.type} control succeeds after the roll`, !allowed.error, allowed.error);
   }
+}
+
+// #2333: validBag checks every goods bag a client sends (trades, discards, Plenty).
+{
+  const good = [{}, { timber: 0 }, { ore: 3, wool: 1 }];
+  const bad = [null, undefined, [], "timber", { gold: 1 }, { timber: -1 }, { timber: 1.5 }, { timber: "1" }, { timber: NaN }, { timber: Infinity }, JSON.parse('{"__proto__":{"timber":1}}')];
+  const goodMiss = good.filter((b) => validBag(b) !== true).map((b) => JSON.stringify(b));
+  const badMiss = bad.filter((b) => validBag(b) !== false).map((b) => String(JSON.stringify(b)));
+  ok("validBag accepts known goods with whole counts and refuses every other bag", goodMiss.length === 0 && badMiss.length === 0, { goodMiss, badMiss });
 }
 
 // A seven

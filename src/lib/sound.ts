@@ -306,7 +306,7 @@ export const resetTradePlease = () => tradePlease.clear();
 export function playTradePlease(cue: typeof play, from: string, want: Bag) {
   const requested = Object.entries(want).filter(([, count]) => (count ?? 0) > 0);
   if (requested.length !== 1) return false;
-  const resource = requested[0][0];
+  const resource = requested[0]![0]; // length 1 (tested above)
   const clip: SoundName | undefined = resource === "timber" ? "sb_only_wood" : resource === "wool" ? "sb_sheep_please" : resource === "grain" ? "sb_grain_please" : resource === "clay" ? "sb_brick_please" : undefined;
   if (!clip) return false;
   const now = Date.now();

@@ -378,7 +378,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     if (closedByUs) return;
     if (attempt === 0) lostAt = Date.now();
     // Redial until the last call before the host's hold ends; by then the seat is as good as gone.
-    const left = lostAt + hold[+inGame] - LAST_CALL_MS - Date.now();
+    const left = lostAt + hold[+inGame as 0 | 1] - LAST_CALL_MS - Date.now(); // +inGame is 0 or 1, and hold has both
     if (!seat || left <= 0) {
       giveUp(taken);
       return;
@@ -401,7 +401,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
 
   // A dial or a rejoin hello is cut after 10 s, or when the host lets the seat go if that is sooner (#2050). Until a
   // welcome, healthTimer is this deadline: the welcome's probeHealth clears it, and lost() and giveUp() stop it.
-  const cut = () => (healthTimer = setTimeout(drop, Math.min(1e4, lostAt + hold[+inGame] - Date.now())));
+  const cut = () => (healthTimer = setTimeout(drop, Math.min(1e4, lostAt + hold[+inGame as 0 | 1] - Date.now())));
 
   const dial = () => {
     timer = null;
