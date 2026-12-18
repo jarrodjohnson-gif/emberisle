@@ -457,6 +457,7 @@ jobs:
             run_named profile-rename-unknown-prove 60 npm run profile-rename-unknown-prove || status=$?
             run_named profile-race-guards-prove 60 npm run profile-race-guards-prove || status=$?
             run_named profile-recovery-prove 120 npm run profile-recovery-prove || status=$?
+            run_named profile-card-prove 60 npm run profile-card-prove || status=$?
             run_named server-needs-prove 60 npm run server-needs-prove || status=$?
             run_named submodules-guards-prove 60 npm run submodules-guards-prove || status=$?
             run_named server-award-tally-prove 60 npm run server-award-tally-prove || status=$?
