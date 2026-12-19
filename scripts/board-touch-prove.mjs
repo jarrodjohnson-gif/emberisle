@@ -99,10 +99,13 @@ async function drag(pts0, dx, dy, steps = 8) {
   await frames(2);
 }
 // Wait for the expected sound (up to 5 s), then 300 ms more so a second, wrong sound would also be seen (#2313).
-const awaitPlay = async (file, count = 1) => {
-  const end = Date.now() + 5000;
+// `floorMs` keeps the old fixed sleep as a minimum, so the view has settled before the next tap as it did before.
+const awaitPlay = async (file, count = 1, floorMs = 300) => {
+  const start = Date.now();
+  const end = start + 5000;
   while (Date.now() < end && (await plays()).filter((f) => f === file).length < count) await sleep(50);
   await sleep(300);
+  await sleep(Math.max(0, floorMs - (Date.now() - start)));
 };
 const sheep = async () => (await plays()).filter((f) => f === "tap_pasture.mp3").length;
 
@@ -146,7 +149,7 @@ for (const terrain of Object.keys(CLIP)) {
   await clear();
   const id = await tapHex(terrain);
   if (!id) continue;
-  await awaitPlay(CLIP[terrain]);
+  await awaitPlay(CLIP[terrain], 1, 500);
   const got = await page.evaluate(() => window.__plays);
   assert.deepEqual(got.map((p) => p.file), [CLIP[terrain]], `${terrain}: its clip, once`);
   assert.equal(got[0].volume, 1, `${terrain}: at 1`);
@@ -240,7 +243,7 @@ await settle();
 // A plain tap on open water plays plop once.
 await clear();
 await page.touchscreen.tap(60, 200);
-await awaitPlay("plop.wav");
+await awaitPlay("plop.wav", 1, 500);
 assert.deepEqual(await plays(), ["plop.wav"], "a tap on open water plays plop.wav");
 ok("tap on open water: plop.wav once");
 await settle();
