@@ -4,6 +4,7 @@
 // 3. startGame aborts when a seat drops and rejoins unready while the durable start write is in flight.
 // 4. watch() includes the finished game's profile result, matching pushState(), and omits it mid-game.
 // 5. POST /avatars re-checks AVATAR_MAX on request end so concurrent uploads never exceed the store cap.
+// 6. A blank, non-number or negative timer env (TURN_MS=abc GRACE_MS= HOLD_MS=-5) falls back to the default, not NaN or 0 (#2336).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -373,6 +374,27 @@ try {
     for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
     await h5.stop();
     rmSync(d5.root, { recursive: true, force: true });
+  }
+
+  // Scenario 6: a bad timer env falls back to the default (#2336). TURN_MS=abc used to give a NaN deadline, sent as null.
+  const d6 = makeDirs();
+  const h6 = startHost(d6, { TURN_MS: "abc", GRACE_MS: "", HOLD_MS: "-5" });
+  try {
+    const port = await h6.port;
+    await check("bad TURN_MS, GRACE_MS and HOLD_MS fall back to the 120 s turn default", async () => {
+      const { a, b, c } = await openReadyLobby(port);
+      track(a); track(b); track(c);
+      a.send({ type: "start" });
+      await a.until(() => a.state?.game.phase === "rollOff", "game started");
+      const { turnDeadline, serverNow } = a.states[0];
+      assert.equal(typeof turnDeadline, "number", `first state turnDeadline must be a number, got ${turnDeadline}`);
+      const ahead = (turnDeadline - serverNow) / 1000;
+      assert.ok(ahead >= 115 && ahead <= 125, `first turnDeadline must be 115-125 s ahead of serverNow, got ${ahead} s`);
+    });
+  } finally {
+    for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
+    await h6.stop();
+    rmSync(d6.root, { recursive: true, force: true });
   }
 
   assert.equal(failures.length, 0, `${failures.length} check(s) failed:\n- ${failures.join("\n- ")}`);

@@ -14,6 +14,8 @@ export const ChatControls = online.pick((m) => m.ChatControls);
 export const ChatDock = online.pick((m) => m.ChatDock);
 export const SeatBubbles = online.pick((m) => m.SeatBubbles);
 export const ConnectionOverlay = online.pick((m) => m.Health);
+// The host's turn timer is online only, so it rides with the online chunk the HUD already waits on for the chat dock.
+export const TurnCountdown = online.pick((m) => m.TurnCountdown);
 
 // #833: title-only list and mode controls share a lazy load; private Host/Join remain available in the index.
 export const openTables = chunk(() => import("@/components/game/OpenTables"));
