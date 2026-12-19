@@ -98,6 +98,12 @@ async function drag(pts0, dx, dy, steps = 8) {
   await touch("touchEnd", []);
   await frames(2);
 }
+// Wait for the expected sound (up to 5 s), then 300 ms more so a second, wrong sound would also be seen (#2313).
+const awaitPlay = async (file, count = 1) => {
+  const end = Date.now() + 5000;
+  while (Date.now() < end && (await plays()).filter((f) => f === file).length < count) await sleep(50);
+  await sleep(300);
+};
 const sheep = async () => (await plays()).filter((f) => f === "tap_pasture.mp3").length;
 
 await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -140,7 +146,7 @@ for (const terrain of Object.keys(CLIP)) {
   await clear();
   const id = await tapHex(terrain);
   if (!id) continue;
-  await sleep(500);
+  await awaitPlay(CLIP[terrain]);
   const got = await page.evaluate(() => window.__plays);
   assert.deepEqual(got.map((p) => p.file), [CLIP[terrain]], `${terrain}: its clip, once`);
   assert.equal(got[0].volume, 1, `${terrain}: at 1`);
@@ -168,16 +174,16 @@ const span = await page.evaluate((pts) => {
   return performance.now() - t0;
 }, rapid);
 assert.ok(span < 350, `the four taps took ${Math.round(span)} ms, inside the 400 ms gap`);
-await sleep(300);
+await awaitPlay("tap_pasture.mp3");
 assert.deepEqual(await plays(), ["tap_pasture.mp3"], "four Pasture taps inside 400 ms are one sound, the first");
 await sleep(500);
 await settle();
 await tapHex("wool");
-await sleep(300);
+await awaitPlay("tap_pasture.mp3", 2);
 assert.equal(await sheep(), 2, "a tap after the gap baas again");
 await clear();
 await page.evaluate(async () => { const { play } = await import("/src/lib/sound.ts"); for (let i = 0; i < 4; i++) play("sb_plump_sheep"); });
-await sleep(300);
+await awaitPlay("sb_plump_sheep.mp3");
 assert.deepEqual(await plays(), ["sb_plump_sheep.mp3"], "four taps inside 400 ms are one sound, the first");
 ok(`rapid taps: four in ${Math.round(span)} ms are one sound; the next after the gap baas again`);
 
@@ -234,7 +240,7 @@ await settle();
 // A plain tap on open water plays plop once.
 await clear();
 await page.touchscreen.tap(60, 200);
-await sleep(500);
+await awaitPlay("plop.wav");
 assert.deepEqual(await plays(), ["plop.wav"], "a tap on open water plays plop.wav");
 ok("tap on open water: plop.wav once");
 await settle();
