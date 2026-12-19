@@ -144,7 +144,11 @@ try {
   const reveal = async (page) => {
     if (!(await page.evaluate(() => document.querySelector("details.seat-settings").open))) await page.locator("details.seat-settings > summary").click();
   };
+  // #1352: signed in, the chip replaces "Your seat" and opens the sheet in its place.
+  const chipOf = (page) => page.getByTestId("profile-chip");
   const openSheet = async (page) => {
+    const chip = chipOf(page);
+    if (await chip.count()) { await chip.click(); await sheet(page).waitFor(); return; }
     await reveal(page);
     const button = page.getByRole("button", { name: "Profile", exact: true });
     await button.scrollIntoViewIfNeeded();
@@ -321,8 +325,8 @@ try {
     await one.screenshot({ path: `test-results/profile-single-close-${width}x${height}.png` });
     if (width === 390) await close.click(); else await one.keyboard.press("Escape");
     await sheet(one).waitFor({ state: "hidden" });
-    await one.waitForFunction(el => document.activeElement === el, await one.getByRole("button", { name: "Profile", exact: true }).elementHandle());
-    assert.equal(await one.getByRole("button", { name: "Profile", exact: true }).evaluate(el => document.activeElement === el), true, "close returns focus to Profile");
+    await one.waitForFunction(el => document.activeElement === el, await chipOf(one).elementHandle());
+    assert.equal(await chipOf(one).evaluate(el => document.activeElement === el), true, "close returns focus to the chip (#1352)");
     await openSheet(one);
     await sheet(one).getByText("Signed in as").waitFor();
   }
