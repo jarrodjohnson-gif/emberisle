@@ -1,6 +1,6 @@
 // #1112: after a real 7 the mover sees a dark "Move the wayfarer" line in the status slot; the other seats keep
 // "Wait for NAME ..."; it clears when the "Take from whom?" bar opens and after the move; a played Knight shows it too.
-// Sizes 390x844, 844x390, 1280x720. Optional screenshots: SHOTS=docs/proofs/1112 node scripts/robber-prompt-prove.mjs
+// Sizes 390x844, 844x390, 1280x720, plus the Duo (890x626, 626x890, 678x466, 466x678), 667x375, 568x320 and 320x568 with safe-area insets. Optional screenshots: SHOTS=docs/proofs/1112 node scripts/robber-prompt-prove.mjs
 // Run: CHROMIUM_PATH=/usr/bin/chromium node scripts/robber-prompt-prove.mjs (VITE_PORT defaults to 8452).
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -17,10 +17,20 @@ let code = 0;
 const rgb = (css) => css.match(/[\d.]+/g).slice(0, 3).map(Number);
 
 try {
-  for (const [width, height] of [[390, 844], [844, 390], [1280, 720]]) {
+  for (const [width, height, insets] of [
+    [390, 844], [844, 390], [1280, 720],
+    [890, 626, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [626, 890, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+    [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+    [667, 375, { top: 0, right: 44, bottom: 21, left: 44 }],
+    [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }],
+    [320, 568, { top: 0, right: 0, bottom: 0, left: 0 }],
+  ]) {
     const tag = `${width}x${height}`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 900, isMobile: width < 900 });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.setDefaultTimeout(30000);
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
