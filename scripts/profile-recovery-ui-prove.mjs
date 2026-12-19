@@ -111,6 +111,9 @@ try {
   };
   const sheet = (page) => page.getByRole("dialog", { name: "Profile" });
   const openSheet = async (page) => {
+    // #1352: signed in, the chip is the entry in place of Your seat.
+    const chip = page.getByTestId("profile-chip");
+    if (await chip.count()) { await chip.click(); await sheet(page).waitFor(); return; }
     if (!(await page.evaluate(() => document.querySelector("details.seat-settings").open))) await page.locator("details.seat-settings > summary").click();
     const button = page.getByRole("button", { name: "Profile", exact: true });
     await button.scrollIntoViewIfNeeded();
