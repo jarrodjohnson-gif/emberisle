@@ -1,6 +1,6 @@
 // #163: three headless tabs on the rules host trade through the browser's trade panel and toast.
 // Tab 1 asks the table through the panel; tab 3 says No (the offer stays open), tab 2 says Yes, and every tab's state
-// shows the goods moved. A second ask gets a No and holds past the old 20 s run-out until the asker's Cancel: the goods
+// shows the goods moved. A second ask gets a No and holds past the bot run-out (OFFER_MS) until the asker's Cancel: the goods
 // stay put and the toast closes everywhere (#1245: a person's offer holds until answered). Zero console errors.
 // #366 / #537: every non-asker's toast is a named region for the offer (or compact demand) that does not take focus.
 // A seat that can pay sees Yes/No; a seat that cannot (#537) sees only "X is looking for …" with Dismiss — no Accept.
@@ -24,6 +24,8 @@ import { createServer } from "vite";
 import { RESOURCE_LABEL } from "../src/lib/game/types.ts";
 
 let PORT = Number(process.env.VITE_PORT) || 0;
+// Shortens the host's bot-offer run-out (host.mjs OFFER_MS) so the hold step waits seconds, not 25 s.
+const OFFER_MS = "4000";
 const RES = ["timber", "clay", "wool", "grain", "ore"];
 
 let ROOMS_DIR;
@@ -137,6 +139,7 @@ try {
     env: {
       ...process.env,
       PORT: "0",
+      OFFER_MS,
       ROOMS_DIR,
       PROFILES_DIR: path.join(ROOMS_DIR, "profiles"),
       RESULTS_DIR: `${ROOMS_DIR}/results`,
@@ -168,7 +171,7 @@ try {
   }
   await a.page.getByRole("button", { name: "Start" }).click();
   let vs = await synced(tabs, -1, "start", 90_000);
-  // Three islands under software GL starve the HUD, and the host's offer lives 20 s. The board is not under test
+  // Three islands under software GL starve the HUD, and a bot's offer lives OFFER_MS. The board is not under test
   // here (tabs-prove covers it), so each tab stops drawing it and the clicks below land in time.
   for (const t of tabs) await t.page.evaluate(() => window.__isle.renderer.setAnimationLoop(null));
 
@@ -503,7 +506,7 @@ try {
 
   // 4. #1245: the hold lifecycle, with #537's compact seats. Ask again, the other way round (the asker now holds the card
   // it got), for one more than either other tab holds, so both are short and see compact demand: Dismiss, no Yes. C
-  // answers with Escape; nobody else does, so the offer holds past the old 20 s until the asker's Cancel. Nothing moves,
+  // answers with Escape; nobody else does, so the offer holds past the bot run-out (OFFER_MS) until the asker's Cancel. Nothing moves,
   // every toast closes.
   if (vs[0].phase !== "main" || vs[0].current !== vs[i].you) throw new Error("the asker lost the turn");
   const n2 = Math.max(vs[j].mine[give], vs[k].mine[give]) + 1;
@@ -530,11 +533,11 @@ try {
   await until(async () => (await views(tabs)).every((v) => v.declined.includes(again[k].you)) || null, "second decline (Escape)");
   console.log(`#366: Escape in ${C.name}'s compact toast answered No; ${B.name} has no Accept and answers nothing`);
   if (await A.page.getByTestId("trade-countdown").count()) throw new Error("the asker's toast shows a countdown on a person's offer");
-  // Past the old 20 s run-out the offer is still open on every tab.
-  await sleep(25_000);
+  // Past the bot run-out the offer is still open on every tab.
+  await sleep(Number(OFFER_MS) + 5_000);
   const held = await views(tabs);
-  if (!held.every((v) => v.offer?.tradeId === tradeId2)) throw new Error(`the offer did not hold past 20 s: ${JSON.stringify(held.map((v) => v.offer?.tradeId ?? null))}`);
-  console.log("#1245: the second offer is still open on all 3 tabs 25 s after the ask");
+  if (!held.every((v) => v.offer?.tradeId === tradeId2)) throw new Error(`the offer did not hold past the run-out (${OFFER_MS} ms): ${JSON.stringify(held.map((v) => v.offer?.tradeId ?? null))}`);
+  console.log(`#1245: the second offer is still open on all 3 tabs ${(Number(OFFER_MS) + 5_000) / 1000} s after the ask (bot run-out ${OFFER_MS} ms)`);
   await A.page.getByTestId("trade-toast").getByTestId("trade-cancel").click();
   vs = await until(async () => {
     const vs = await views(tabs);
