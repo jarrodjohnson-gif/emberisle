@@ -62,6 +62,17 @@ const clearBar = (s: HTMLElement) => {
 };
 // One client per page: it keeps the session in memory between openings so Host and Join can attach it.
 let client: Client | null = null;
+// #1352: the title chip's name and colour follow the client for the life of the page, whether or not the sheet is open.
+function boot() {
+  if (client) return client;
+  const c = (client = import.meta.env.DEV ? createProfileClient(hostUrl(location), { development: true }) : createProfileClient(hostUrl(location)));
+  c.subscribe(() => {
+    const { profile: p, status } = c.getSnapshot(), o = useGame.getState().profileChip;
+    const n = p ? { displayName: p.displayName, color: p.color, pinMustChange: p.pinMustChange === true, offline: status == "offline" } : null;
+    if (n ? !o || o.displayName != n.displayName || o.color != n.color || o.pinMustChange != n.pinMustChange || o.offline != n.offline : o) useGame.setState({ profileChip: n });
+  });
+  return c;
+}
 
 const FIELD = "h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg aria-[invalid=true]:border-accent-ink";
 const UNAVAILABLE = "Profiles unavailable on this host.";
@@ -80,7 +91,7 @@ type Text = "displayName" | "login" | "pin" | "newPin" | "pinConfirm" | "catchph
 export type Errors = Partial<Record<Text | "form", string>>;
 
 export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener: HTMLElement | null }) {
-  const c = (client ??= import.meta.env.DEV ? createProfileClient(hostUrl(location), { development: true }) : createProfileClient(hostUrl(location)));
+  const c = boot();
   const snap = useSyncExternalStore(c.subscribe, c.getSnapshot);
   const root = useRef<HTMLDivElement>(null);
   useFocusTrap(root, true, '[aria-label="Close"]', opener);
