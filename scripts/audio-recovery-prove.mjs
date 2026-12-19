@@ -15,7 +15,7 @@ const host = spawn(process.execPath, ['--import', './register.mjs', 'host.mjs'],
 });
 let browser, vite;
 const watchdog = setTimeout(() => { console.error('FAIL audio recovery exceeded 120 seconds'); process.exit(1); }, 120_000);
-process.on('exit', () => { host.kill(); rmSync(rooms, { recursive: true, force: true }); });
+process.on('exit', () => { host.kill(); rmSync(rooms, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let checks = 0;
 const check = (value, why) => { assert.ok(value, why); checks++; console.log('ok', why); };
@@ -280,5 +280,5 @@ function __audioRecoveryRecord(stage, name, facts = {}) {
 } finally {
   clearTimeout(watchdog); await browser?.close(); await vite?.close(); host.kill();
   if (host.exitCode === null && host.signalCode === null) await once(host, 'exit');
-  rmSync(rooms, { recursive: true, force: true });
+  rmSync(rooms, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

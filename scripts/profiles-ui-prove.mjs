@@ -709,5 +709,5 @@ try {
   for (const socket of legacySockets) socket.destroy();
   if (legacyServer) await new Promise((resolve) => legacyServer.close(resolve));
   for (const { proc } of hosts) if (proc.exitCode === null) { proc.kill("SIGTERM"); await new Promise((resolve) => { proc.once("exit", resolve); setTimeout(() => { proc.kill("SIGKILL"); resolve(); }, 5000).unref(); }); }
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

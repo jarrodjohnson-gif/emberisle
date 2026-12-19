@@ -33,7 +33,7 @@ let vite;
 let browser;
 process.on("exit", () => {
   if (host && host.exitCode === null && host.signalCode === null) host.kill("SIGKILL");
-  if (ROOMS_DIR) rmSync(ROOMS_DIR, { recursive: true, force: true });
+  if (ROOMS_DIR) rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 
@@ -928,6 +928,6 @@ try {
     await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 2000))]);
     if (host.exitCode === null && host.signalCode === null) host.kill("SIGKILL");
   }
-  if (ROOMS_DIR) rmSync(ROOMS_DIR, { recursive: true, force: true });
+  if (ROOMS_DIR) rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 process.exit(code);

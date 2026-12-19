@@ -23,7 +23,7 @@ const sockets = [], errors = [];
 let host, hostPort, vite, browser, port = Number(process.env.VITE_PORT) || 0;
 process.on("exit", () => {
   if (host && host.exitCode === null && host.signalCode === null) host.kill("SIGKILL");
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 

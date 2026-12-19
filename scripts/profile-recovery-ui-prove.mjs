@@ -383,5 +383,5 @@ try {
   for (const socket of oldSockets) socket.destroy();
   if (oldHost) await new Promise((resolve) => oldHost.close(resolve));
   if (host && host.exitCode === null) { host.kill("SIGTERM"); await new Promise((resolve) => { host.once("exit", resolve); setTimeout(() => { host.kill("SIGKILL"); resolve(); }, 5000).unref(); }); }
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

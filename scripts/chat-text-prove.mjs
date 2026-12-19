@@ -172,5 +172,5 @@ try {
   await browser?.close();
   await vite?.close();
   await stopHost(host);
-  rmSync(TEMP, { recursive: true, force: true });
+  rmSync(TEMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

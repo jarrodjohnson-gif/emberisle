@@ -1129,7 +1129,7 @@ try {
     }
   } finally {
     rejoinHost.kill();
-    rmSync(roomsDir, { recursive: true, force: true });
+    rmSync(roomsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
