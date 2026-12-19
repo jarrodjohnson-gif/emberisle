@@ -4,7 +4,9 @@
 // A check is assert(...), assert.x(...), expect(...), check(...), fail(...), throw, process.exit(1) or process.exitCode = 1.
 // Comments (/* */ blocks and whole // lines) are removed first, so a commented-out check counts as removed.
 // Advisory: CI runs it as the non-required `loosen` job. It does not replace a human review of REVIEWING.md item 4.
-// Scope: only the line holding the check token is compared, so a tolerance on a later line of a multi-line call is not seen.
+// A check token's call runs from the token through its matching close parenthesis, so a tolerance on a later line is
+// seen. Parentheses inside strings and template literals do not count. Whitespace outside those literals is squeezed,
+// so a reformat is the same call. A call that opens and closes on one line is still that whole line.
 // #947 retirement: a proof whose feature was removed on purpose may be deleted only when docs/retired-proofs.json on the
 // base already lists that exact path, so the owner lists it in an earlier PR. A rename away from *-prove.mjs still fails,
 // listed or not, and a listed proof that is edited rather than deleted is compared like any other.
@@ -37,17 +39,183 @@ const code = (text) =>
     .map((l) => l.trim())
     .filter((l) => !l.startsWith("//"));
 
+const onLine = new RegExp(CHECK.source);
+
+const skipString = (src, i) => {
+  const q = src[i];
+  let j = i + 1;
+  while (j < src.length) {
+    if (src[j] === "\\") { j += 2; continue; }
+    if (src[j] === "\n" || src[j] === q) return src[j] === q ? j + 1 : j;
+    j++;
+  }
+  return j;
+};
+
+const skipLineComment = (src, i) => {
+  let j = i;
+  while (j < src.length && src[j] !== "\n") j++;
+  return j;
+};
+
+const skipTemplate = (src, i) => {
+  let j = i + 1;
+  while (j < src.length) {
+    if (src[j] === "\\") { j += 2; continue; }
+    if (src[j] === "`") return j + 1;
+    if (src[j] === "$" && src[j + 1] === "{") { j = skipBraces(src, j + 1); continue; }
+    j++;
+  }
+  return j;
+};
+
+const skipBraces = (src, i) => {
+  let depth = 0;
+  let j = i;
+  while (j < src.length) {
+    const c = src[j];
+    const jumped = skipLiteral(src, j);
+    if (jumped != null) { j = jumped; continue; }
+    if (c === "{") depth++;
+    else if (c === "}") {
+      depth--;
+      if (depth === 0) return j + 1;
+    }
+    j++;
+  }
+  return j;
+};
+
+// Strings, template literals, and // comments. null when `i` is ordinary code.
+const skipLiteral = (src, i) => {
+  const c = src[i];
+  if (c === "'" || c === '"') return skipString(src, i);
+  if (c === "`") return skipTemplate(src, i);
+  if (c === "/" && src[i + 1] === "/") return skipLineComment(src, i);
+  return null;
+};
+
+const callClose = (src, index, token) => {
+  if (token.includes("exitCode")) return null;
+  let i = index;
+  let depth = 0;
+  if (token.includes("(")) i = index + token.indexOf("(");
+  else {
+    i = index + token.length;
+    while (i < src.length) {
+      const jumped = skipLiteral(src, i);
+      if (jumped != null) { i = jumped; continue; }
+      if (src[i] === "(") break;
+      if (src[i] === ";") return null;
+      i++;
+    }
+    if (src[i] !== "(") return null;
+  }
+  while (i < src.length) {
+    const jumped = skipLiteral(src, i);
+    if (jumped != null) { i = jumped; continue; }
+    if (src[i] === "(") depth++;
+    else if (src[i] === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+    i++;
+  }
+  return null;
+};
+
+const squeezeCall = (src, from, to) => {
+  let out = "";
+  let i = from;
+  const end = to + 1;
+  while (i < end) {
+    const jumped = skipLiteral(src, i);
+    if (jumped != null) {
+      if (src[i] !== "/") out += src.slice(i, Math.min(jumped, end));
+      i = jumped;
+      continue;
+    }
+    if (!/\s/.test(src[i])) out += src[i];
+    i++;
+  }
+  return out;
+};
+
+// One entry per check. A call that stays on its line is that whole line. A call that continues is the squeezed text
+// from the token through the matching close parenthesis.
+const lineCall = (line) => {
+  const m = new RegExp(CHECK.source).exec(line);
+  if (!m) return null;
+  const end = callClose(line, m.index, m[0]);
+  if (end == null) return null;
+  if (new RegExp(CHECK.source).test(line.slice(end + 1))) return null;
+  const squeezed = squeezeCall(line, m.index, end);
+  return squeezed === line ? null : squeezed;
+};
+
+const checkUnits = (lines) => {
+  const src = lines.join("\n");
+  const starts = [];
+  let p = 0;
+  for (const line of lines) {
+    starts.push(p);
+    p += line.length + 1;
+  }
+  const at = (off) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= off) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const units = [];
+  const emitted = new Set();
+  const re = new RegExp(CHECK.source, "g");
+  let m;
+  while ((m = re.exec(src))) {
+    const end = callClose(src, m.index, m[0]);
+    const li = at(m.index);
+    if (end == null || at(end) === li) {
+      if (end == null && !onLine.test(lines[li])) continue;
+      if (emitted.has(li)) continue;
+      emitted.add(li);
+      units.push(lines[li]);
+    } else units.push(squeezeCall(src, m.index, end));
+  }
+  return units;
+};
+
 // Returns the reasons `after` is looser than `before` (empty when it is not).
 export function loosened(before, after) {
   const [b, a] = [code(before), code(after)];
   const [bText, aText] = [b.join("\n"), a.join("\n")];
   const reasons = [];
   const left = new Map();
-  for (const l of a) if (count(l, CHECK)) left.set(l, (left.get(l) ?? 0) + 1);
-  for (const l of b) {
-    if (!count(l, CHECK)) continue;
+  const squeezedLine = new Map();
+  for (const l of checkUnits(a)) {
+    left.set(l, (left.get(l) ?? 0) + 1);
+    if (!squeezedLine.has(l)) {
+      const squeezed = lineCall(l);
+      if (squeezed) squeezedLine.set(l, squeezed);
+    }
+  }
+  const takeSqueezedLine = (callText) => {
+    for (const [line, squeezed] of squeezedLine) {
+      if (squeezed === callText && left.get(line)) {
+        left.set(line, left.get(line) - 1);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const l of checkUnits(b)) {
+    const squeezed = lineCall(l);
     if (left.get(l)) left.set(l, left.get(l) - 1);
-    else reasons.push(`removed or edited check line: ${l}`);
+    else if (squeezed && left.get(squeezed)) left.set(squeezed, left.get(squeezed) - 1);
+    else if (!takeSqueezedLine(l)) reasons.push(`removed or edited check line: ${l}`);
   }
   for (const [what, re, rose] of [
     [".skip count", SKIP, true],
@@ -156,6 +324,19 @@ const cases = [
   ["an added process.exit(0) fails", proof, proof.replace('console.log("ok");', 'process.exit(0);\nconsole.log("ok");'), "process.exit(0) / process.exitCode = 0 count rose from 0 to 1"],
   ["an added process.exit() fails", proof, proof.replace('console.log("ok");', "process.exit();"), "process.exit(0) / process.exitCode = 0 count rose"],
   ["a new .skip fails", proof, `${proof}test.skip("later", () => {});\n`, ".skip count rose from 0 to 1"],
+  ["a multi-line check with a wider tolerance on a later line fails", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", "check(\n  Math.abs(a - b) <= 50,\n  'near');\n", "removed or edited check line: check(Math.abs(a-b)<=1,'near')"],
+  ["a multi-line assert.ok with a wider tolerance on a later line fails", "assert.ok(\n  Math.abs(a - b) <= 1,\n  'near');\n", "assert.ok(\n  Math.abs(a - b) <= 50,\n  'near');\n", "removed or edited check line: assert.ok(Math.abs(a-b)<=1,'near')"],
+  ["a multi-line assert.equal with a changed number on a later line fails", "assert.equal(\n  got,\n  1);\n", "assert.equal(\n  got,\n  50);\n", "removed or edited check line: assert.equal(got,1)"],
+  ["a reformatted multi-line check passes", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", "check(Math.abs(a-b)<=1,\n  'near');\n", null],
+  ["a reformatted multi-line assert.ok passes", "assert.ok(\n  Math.abs(a - b) <= 1,\n  'near');\n", "assert.ok(Math.abs(a-b)<=1,\n  'near');\n", null],
+  ["a reformatted multi-line assert.equal passes", "assert.equal(\n  got,\n  1);\n", "assert.equal( got ,\n  1 );\n", null],
+  ["an unchanged multi-line check passes", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", null],
+  ["a ) inside a string on a later line does not hide a changed number", "check(\n  name === 'a)',\n  1);\n", "check(\n  name === 'a)',\n  50);\n", "removed or edited check line: check(name==='a)',1)"],
+  ["a ) inside a template literal on a later line does not hide a changed number", "check(\n  name === `a)`,\n  1);\n", "check(\n  name === `a)`,\n  50);\n", "removed or edited check line: check(name===`a)`,1)"],
+  ["a single-line call with only a space removed still fails", "assert.ok(a <= 1);\n", "assert.ok(a<=1);\n", "removed or edited check line: assert.ok(a <= 1);"],
+  ["a multi-line check collapsed onto one line passes", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", "check(Math.abs(a - b) <= 1, 'near');\n", null],
+  ["a single-line check broken onto later lines passes", "check(Math.abs(a - b) <= 1, 'near');\n", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", null],
+  ["a collapsed multi-line check with a new tolerance fails", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", "check(Math.abs(a - b) <= 50, 'near');\n", "removed or edited check line: check(Math.abs(a-b)<=1,'near')"],
 ];
 for (const [label, before, after, want] of cases) {
   const got = loosened(before, after);
@@ -163,6 +344,12 @@ for (const [label, before, after, want] of cases) {
   else assert.ok(got.some((r) => r.startsWith(want)), `${label}: got ${JSON.stringify(got)}`);
   console.log(`ok   self-test: ${label}`);
 }
+assert.deepEqual(
+  loosened("check(\n  Math.abs(a - b) <= 1,\n  'near');\n", "check(\n  Math.abs(a - b) <= 50,\n  'near');\n"),
+  ["removed or edited check line: check(Math.abs(a-b)<=1,'near')"],
+  "a tolerance on a later line of a multi-line check is one reason",
+);
+console.log("ok   self-test: a tolerance on a later line of a multi-line check is one reason");
 
 // #947 self-test: [label, diff row, the base's list, HEAD's text (the base's is `proof`), a reason that must appear or null].
 const gone = "scripts/gone-prove.mjs";
