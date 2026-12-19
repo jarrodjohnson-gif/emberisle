@@ -236,6 +236,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* #2258: above a 16 px root size the More time vote puts the asker's name on its own line. */
 [data-testid="turn-extension-vote"][data-big] { flex-wrap: wrap; flex-basis: 100%; row-gap: 0; }
 [data-testid="turn-extension-vote"][data-big] > p { flex-basis: 100%; }
+/* #2257: under it the seconds, No and Yes keep one line (No and Yes share what is left, 44 px at least), so the vote is two
+   lines and fits the tray's room when it pins to the foot, the 260 px column too. */
+[data-testid="turn-extension-vote"][data-big] > button { flex: 1 1 0; min-width: 44px; padding-inline: 0.25rem; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
@@ -388,6 +391,20 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col .trade-dock:has(.trade-answers) { grid-row: 1 / span 4; }
 .hud-col .trade-dock:has(.trade-answers) > .trade-summary { min-height: 62px; align-items: flex-start; align-content: flex-start; }
 .hud-col .trade-answers { grid-row: 4; }
+/* #2257: at large text the tray scrolls, so an offer's answers pin to its foot, as End turn does in the column (#491). Without
+   an offer the More time row pins there instead when it has an answer to give (the vote's No and Yes, or the link in its last
+   30 s, when it is a button; the quiet link and your own "Others decide" stay in place, under the turn line); in the column it
+   sits over End turn (48 px, 8 px gap). A row taller than that room (the wrapped last-30-s link in the column at 200%) is not
+   pinned (data-pin-off) and stays in its own place, as on main. While the row is held
+   at the foot (data-pin-held, scroll-fade.ts) it takes the tray's ground, its shadow fills the padding beside and under it, and the
+   "more below" shade rides on its top edge (1rem, whatever the row's height). A row in its own place shows no second surface
+   and leaves the shade at the foot. */
+.hud-tray .trade-answers, .hud-stack:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { position: sticky; bottom: 0; z-index: 2; }
+.hud-stack[data-pin-held] .trade-answers, .hud-stack[data-pin-held]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { background: #fbfdfc; box-shadow: 0 14px #fbfdfc, 14px 0 #fbfdfc, -14px 0 #fbfdfc, 14px 14px #fbfdfc, -14px 14px #fbfdfc; }
+.hud-stack[data-pin-held] .trade-answers::before, .hud-stack[data-pin-held]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button)::before { content: ""; position: absolute; left: -14px; right: -14px; bottom: 100%; height: 1rem; background: linear-gradient(to top, rgb(24 24 27 / 0.4), transparent); pointer-events: none; }
+.hud-stack[data-pin-held] ~ [data-testid="hud-more-below"] { display: none; }
+.hud-stack[data-pin-off] .trade-answers, .hud-stack[data-pin-off]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { position: static; z-index: auto; }
+.hud-col:has(> .end-footer) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { bottom: 56px; }
 /* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
    this seat only watches, or its result, takes the same room. */
 .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: 62px; }
