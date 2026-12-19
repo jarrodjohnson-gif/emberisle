@@ -1,5 +1,6 @@
 // #1449 (function item 3): a tap on the backdrop closes How to play, Costs and Profile, as it closes Trade. At 390x844 and
-// 844x390 (touch taps) and 1280x720 (mouse clicks):
+// 844x390, the Duo sizes (890x626, 626x890, 678x466, 466x678), 667x375, 568x320 and 320x568 (touch taps, with safe-area insets
+// where the device has them) and 1280x720 (mouse clicks):
 // - from the title, How to play and Profile close on a backdrop tap and the focus goes back to the button that opened them;
 // - on a hotseat table, How to play and Costs (from the Table menu) close on a backdrop tap, the focus goes back to the Table
 //   menu button, and the tap reaches nothing behind the sheet (state.seq unchanged, nothing pending);
@@ -20,6 +21,13 @@ const browser = await chromium.launch({
 const SIZES = [
   { tag: "390x844", opts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   { tag: "844x390", opts: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true } },
+  { tag: "890x626", insets: { top: 0, right: 0, bottom: 20, left: 0 }, opts: { viewport: { width: 890, height: 626 }, isMobile: true, hasTouch: true } },
+  { tag: "626x890", insets: { top: 0, right: 0, bottom: 20, left: 0 }, opts: { viewport: { width: 626, height: 890 }, isMobile: true, hasTouch: true } },
+  { tag: "678x466", insets: { top: 44, right: 0, bottom: 20, left: 0 }, opts: { viewport: { width: 678, height: 466 }, isMobile: true, hasTouch: true } },
+  { tag: "466x678", insets: { top: 0, right: 44, bottom: 20, left: 0 }, opts: { viewport: { width: 466, height: 678 }, isMobile: true, hasTouch: true } },
+  { tag: "667x375", insets: { top: 0, right: 44, bottom: 21, left: 44 }, opts: { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true } },
+  { tag: "568x320", insets: { top: 0, right: 0, bottom: 0, left: 0 }, opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true } },
+  { tag: "320x568", insets: { top: 0, right: 0, bottom: 0, left: 0 }, opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true } },
   { tag: "1280x720", opts: { viewport: { width: 1280, height: 720 } } },
 ];
 const BACKDROP = {
@@ -45,6 +53,7 @@ try {
   for (const v of SIZES) {
     const ctx = await browser.newContext(v.opts);
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     // No host runs here, so the Profile sheet's own check of the default host is refused; drop only that socket's error.
     const absentHost = (t) => t.startsWith("WebSocket connection to 'ws://127.0.0.1:8787/' failed");
     page.on("console", (m) => m.type() === "error" && !absentHost(m.text()) && errors.push(`${v.tag}: ${m.text()}`));
