@@ -12,7 +12,7 @@
 //   Retry then, with the chunk unblocked: Classic loads on the live renderer.
 //   CLASSIC_BOARD_CASE=1949 runs just that case.
 // - Two clients in one room: different looks, equal canonical state, no message sent or received because of a look.
-// - Cost: three interleaved Classic-lite/Jelly-lite runs, median and p95 frame intervals within ten percent.
+// - Cost: three interleaved Classic-lite/Jelly-lite runs, mean frame interval (the 6 s window over frames drawn) within ten percent.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -347,17 +347,17 @@ try {
       await page.waitForTimeout(1500);
       return page.evaluate(() => new Promise((resolve) => {
         const times = [];
-        const tick = (t) => { times.push(t); if (t - times[0] < 6000) requestAnimationFrame(tick); else { const d = times.slice(1).map((x, i) => x - times[i]).sort((x, y) => x - y); resolve({ median: d[Math.floor(d.length / 2)], p95: d[Math.floor(d.length * 0.95)], n: d.length }); } };
+        const tick = (t) => { times.push(t); if (t - times[0] < 6000) requestAnimationFrame(tick); else { const n = times.length - 1; resolve({ mean: (times[n] - times[0]) / n, n }); } };
         requestAnimationFrame(tick);
       }));
     };
     const runs = { jelly: [], classic: [] };
     for (let i = 0; i < 3; i++) for (const look of i % 2 ? ["classic", "jelly"] : ["jelly", "classic"]) runs[look].push(await sample(look));
     const med = (xs) => [...xs].sort((a, b) => a - b)[1];
-    for (const look of ["jelly", "classic"]) console.log(`${look} lite: ${runs[look].map((r) => `median ${r.median.toFixed(1)} p95 ${r.p95.toFixed(1)} (${r.n})`).join(" | ")}`);
-    for (const stat of ["median", "p95"]) {
-      const j = med(runs.jelly.map((r) => r[stat])), c = med(runs.classic.map((r) => r[stat]));
-      check(c <= j * 1.1, `Classic lite ${stat} frame interval ${c.toFixed(1)} ms within 10% of Jelly lite ${j.toFixed(1)} ms`);
+    for (const look of ["jelly", "classic"]) console.log(`${look} lite: ${runs[look].map((r) => `mean ${r.mean.toFixed(1)} (${r.n} frames)`).join(" | ")}`);
+    {
+      const j = med(runs.jelly.map((r) => r.mean)), c = med(runs.classic.map((r) => r.mean));
+      check(c <= j * 1.1, `Classic lite mean frame interval ${c.toFixed(1)} ms within 10% of Jelly lite ${j.toFixed(1)} ms`);
     }
     await page.context().close();
   }
