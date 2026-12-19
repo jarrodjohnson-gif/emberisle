@@ -20,7 +20,7 @@ const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"],
   cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results`, PROFILES_DIR: profiles },
 });
 const exited = new Promise(resolve => host.once("exit", resolve));
-process.on("exit", () => { host.kill(); rmSync(rooms, { recursive: true, force: true }); rmSync(profiles, { recursive: true, force: true }); });
+process.on("exit", () => { host.kill(); rmSync(rooms, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); rmSync(profiles, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 const hostErrors = [];
 host.stderr.on("data", d => hostErrors.push(String(d)));
 let hostPort;

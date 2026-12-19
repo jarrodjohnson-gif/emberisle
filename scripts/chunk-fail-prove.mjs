@@ -29,7 +29,7 @@ if (!existsSync(`${DIST}index.html`)) {
 }
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 // A finished table the host restores on boot (host.mjs load(); the file is what save() writes), for case 9: a saved seat at
 // it rejoins straight into the game over. The shape stamp is read off host.mjs (importing it would start a host).
 const FINISHED = { code: "WNR7", secret: "f".repeat(32) };

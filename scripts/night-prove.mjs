@@ -30,7 +30,7 @@ function cleanup() {
     try { process.kill(pid, "SIGKILL"); } catch {}
   }
   if (night) night.kill("SIGKILL");
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 process.on("exit", cleanup);
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(1));

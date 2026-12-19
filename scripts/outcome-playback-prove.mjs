@@ -34,7 +34,7 @@ const root = mkdtempSync(path.join(tmpdir(), "emberisle-outcome-"));
 const hosts = new Set();
 process.on("exit", () => {
   for (const h of hosts) h.kill("SIGKILL");
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 setTimeout(() => {

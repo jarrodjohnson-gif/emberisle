@@ -16,7 +16,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let dir,host,hostPort,vite,browser;const sockets=[];
 process.on("exit", () => {
   if (host && host.exitCode === null && host.signalCode === null) host.kill("SIGKILL");
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 const cases=[['WAAB','outpost','Built an outpost',7],['WAAC','stronghold','Upgraded to a stronghold',7],['WAAD','longestPath','Took longest path',7],['WAAE','largestArmy','Took largest army',7],['WAAF','pointFortune','Drew a point fortune',7],['WAAG','pointFortune','Drew a point fortune',10],['WAAH','largestArmy','Took largest army',7,8]];
@@ -129,5 +129,5 @@ try{
   await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,2000))]);
   if(host.exitCode===null&&host.signalCode===null)host.kill('SIGKILL');
  }
- if(dir)rmSync(dir,{recursive:true,force:true});
+ if(dir)rmSync(dir,{recursive:true,force:true, maxRetries: 5, retryDelay: 100 });
 }

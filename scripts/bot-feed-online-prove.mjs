@@ -51,7 +51,7 @@ async function until(cond, what, ms = STEP_MS) {
 
 // --- The host, in a temp rooms folder. `applied` is its applied order, one entry per commit, tagged with the run.
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const applied = [];
 let host = null;
 let hostPort = 0;

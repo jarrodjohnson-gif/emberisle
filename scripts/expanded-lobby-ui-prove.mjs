@@ -38,7 +38,7 @@ const VIEWS = [
 ];
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-xlobby-ui-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
   env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, PROFILES_DIR: `${ROOMS_DIR}/profiles`, OPEN_CAP: "100", ACT_CAP: "1000", ACT_RATE: "1000", TURN_MS: "600000", TURN_TOTAL_MS: "6000000", BOT_ANSWER_MS: "50", PEOPLE_FIRST_MS: "0" },

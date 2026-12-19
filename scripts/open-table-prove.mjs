@@ -12,7 +12,7 @@ import { createServer } from "vite";
 
 const PORT = Number(process.env.VITE_PORT) || 8112;
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-open-table-ui-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 let host;
 const hostLog = [];
 async function boot(port = 0) {

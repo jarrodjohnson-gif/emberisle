@@ -338,5 +338,5 @@ try {
   await browser?.close();
   await vite?.close();
   host?.kill("SIGKILL");
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

@@ -19,7 +19,7 @@ let url;
 let browser;
 process.on("exit", () => {
   if (host && host.exitCode === null && host.signalCode === null) host.kill("SIGKILL");
-  if (rooms) rmSync(rooms, { recursive: true, force: true });
+  if (rooms) rmSync(rooms, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 const errors = [];
 
@@ -248,5 +248,5 @@ try {
     await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 2000))]);
     if (host.exitCode === null && host.signalCode === null) host.kill("SIGKILL");
   }
-  if (rooms) rmSync(rooms, { recursive: true, force: true });
+  if (rooms) rmSync(rooms, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

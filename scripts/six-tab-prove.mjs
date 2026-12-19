@@ -46,7 +46,7 @@ const DRAWN = [0, 1];
 const t0 = Date.now();
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-six-tab-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 // The host's dice: queued faces first, else a seeded pair that never makes seven.
 const DICE = path.join(ROOMS_DIR, "dice.txt");
 writeFileSync(DICE, "");

@@ -254,5 +254,5 @@ try {
   await vite.close();
   guin?.ws.terminate();
   host?.kill("SIGKILL");
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

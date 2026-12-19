@@ -558,6 +558,6 @@ if (process.argv.includes("--host-fixture")) {
     console.log("connection health prove ok");
   } finally {
     clients.forEach(c => c.ws.close());
-    await browser?.close(); if (production) await new Promise(resolve => production.httpServer.close(resolve)); await vite?.close(); host.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true });
+    await browser?.close(); if (production) await new Promise(resolve => production.httpServer.close(resolve)); await vite?.close(); host.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
