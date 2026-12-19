@@ -203,9 +203,9 @@ function Title({ arrive }: { arrive: boolean }) {
   const chipRef = useRef<HTMLButtonElement>(null);
   const chipWords = chip ? (chip.pinMustChange ? `${chip.displayName}: Change your PIN` : chip.offline ? `${chip.displayName}: Offline. You can still play as a guest.` : `Signed in as ${chip.displayName}`) : "";
   const closeProfile = () => {
-    const gone = !profileOpener?.isConnected;
+    // The opener is gone when the sheet signed the player in: focus the chip at once, before the sheet unmounts.
+    if (!profileOpener?.isConnected) chipRef.current?.focus();
     setProfileOpener(null);
-    if (gone) setTimeout(() => chipRef.current?.focus());
   };
   const watchTable = useGame.getState().watchTable;
   // A ?watch= link makes Watch the primary button for this visit (docs/design/spectator.md).
