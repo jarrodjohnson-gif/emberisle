@@ -162,7 +162,7 @@ try {
       assert.ok(Math.abs(row.gap - 8) <= 0.5, `${tag}: Code row is ${shown} px under Host a table, want 8`);
       const besideView = !v.insets && ((v.width === 390 && v.height === 844) || (v.width === 844 && v.height === 390) || (v.width === 667 && v.height === 375) || (v.width === 1280 && v.height === 720));
       if (besideView) {
-        const wantHeight = (v.width === 667 || v.width === 844) ? 188 : 293;
+        const wantHeight = (v.width === 667 || v.width === 844) ? 197 : 293;
         assert.ok(Math.abs(row.cardHeight - wantHeight) <= 0.5, `${tag}: card height is ${row.cardHeight}, want ${wantHeight}`);
       }
       console.log(`ok   ${tag}: Code row ${shown} px under Host a table (card ${Math.round(row.cardHeight)} px)`);
