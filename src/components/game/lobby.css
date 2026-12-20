@@ -336,7 +336,10 @@
   .lobby-layout .lx-grid { grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; }
 }
 @media (max-width: 700px) and (max-height: 340px) and (orientation: landscape) {
-  .lobby-layout .ly { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; animation: lobby-ly-fade linear both !important; animation-timeline: scroll(self y) !important; }
+  .lobby-layout .ly { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; }
+  @supports (animation-timeline: scroll()) {
+    .lobby-layout .ly { animation: lobby-ly-fade linear both !important; animation-timeline: scroll(self y) !important; }
+  }
 }
 /* Edge fades say the column scrolls: 16 px at the bottom while more lies below (as lobby-seats-fade), 12 px at the top once scrolled
    (as the chat log). The scroll timeline is active only while the column can scroll, so nothing shows at a size that fits. Not motion. */
