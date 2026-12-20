@@ -220,11 +220,14 @@ const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimation
 // #2556: the app's own sideways-column test (src/lib/viewport.ts; docs/design/mobile-hud.md, "Breakpoint"): a phone (a coarse
 // pointer, or narrower than 768 px) held sideways. The iPhone Duo opened sideways (890x626) is a column, though over 500 px tall.
 const isColumn = (page) => page.evaluate(() => (matchMedia("(pointer: coarse)").matches || innerWidth < 768) && innerHeight <= innerWidth);
-// Where a 7 shows once the moment has gone: the event line's chip, and in the column also the tray's dice row, where the
-// roll rests until the next roll (#1539). After the next move that logs, the event line moves on, and only the column's row
-// still shows it.
-const restsAfter = (column) => (column ? "log-roll-sum,dice-row" : "log-roll-sum");
-const restsMoved = (column) => (column ? "dice-row" : "");
+// #2556: in the column the roll also rests in the tray's dice row until the next roll (#1539). Each 7 case first checks the
+// exact list of places the 7 shows, with the row where the column has one, then takes the row out so the case's own checks
+// (written for screens with no column) still run unchanged on what is left.
+function restCheck(column, shown, tag, moved) {
+  const want = moved ? (column ? "dice-row" : "") : column ? "log-roll-sum,dice-row" : "log-roll-sum";
+  check(shown.join() === want, `${tag}: ${moved ? "after that move" : "once the moment has gone"} the 7 shows ${want ? `in ${want.replace(",", " and ")}` : "nowhere"}, ${column ? "the dice row being the column's resting row" : "with no column"} (${JSON.stringify(shown)})`);
+  return column ? shown.filter((id) => id !== "dice-row") : shown;
+}
 
 async function settleChecks(page, tag, { applied, dice }, { reduced = false } = {}) {
   const sum = dice[0] + dice[1];
@@ -623,7 +626,8 @@ async function discardSeven(viewport, { reduced = false, touch = false } = {}) {
   check(rows.every((r) => r.ms < 0 || r.banner === null), `${tag}: no goods banner at any point from the roll on`);
   check(after.lineVisible && after.line === `${bot.me} rolled 7!` && after.lineRoll === "7" && after.log.join("|") === [...rolled, line].join("|"), `${tag}: once the moment has gone the event line still shows the roll, and the log still ends with the discard (#1699) (${JSON.stringify(after.line)})`);
   const column = await isColumn(page);
-  check(after.shown.join() === restsAfter(column) && after.banner === null, `${tag}: once the moment has gone the 7 shows once, in the event line${column ? ", and rests in the column's dice row" : ""}, and no banner (${JSON.stringify(after.shown)})`);
+  after.shown = restCheck(column, after.shown, tag, false);
+  check(after.shown.join() === "log-roll-sum" && after.banner === null, `${tag}: once the moment has gone the 7 shows once, in the event line, and no banner (${JSON.stringify(after.shown)})`);
   // #1699: the roll holds the event line in every state drawn from the moment up to the person's move, and the move takes it.
   check(rows.every((r) => r.ms < up.ms || (r.line === `${bot.me} rolled 7!` && r.lineRoll === "7")), `${tag}: every frame from the moment on shows the roll in the event line, through the discard (${JSON.stringify([...new Set(rows.filter((r) => r.ms >= up.ms).map((r) => r.line))])})`);
   if (SHOTS && !reduced) {
@@ -648,7 +652,8 @@ async function discardSeven(viewport, { reduced = false, touch = false } = {}) {
     const line = document.querySelector('[data-testid="log-line"]');
     return { line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(), lineRoll: line?.dataset.roll ?? null, last: window.__emberisle.getState().gameLog.at(-1)?.text, shown: window.__sumShown(7) };
   });
-  check(moved.lineRoll === null && moved.line === moved.last && !/ rolled 7!$/.test(moved.line) && moved.shown.join() === restsMoved(column), `${tag}: once the person moves the wayfarer the event line shows the newest log line, as before${column ? ", and the 7 shows only in the column's dice row" : ""} (${JSON.stringify(moved)})`);
+  moved.shown = restCheck(column, moved.shown, tag, true);
+  check(moved.lineRoll === null && moved.line === moved.last && !/ rolled 7!$/.test(moved.line) && moved.shown.length === 0, `${tag}: once the person moves the wayfarer the event line shows the newest log line, as before (${JSON.stringify(moved)})`);
   await page.close();
 }
 
@@ -800,7 +805,8 @@ async function myDiscardSeven(viewport, { touch = false, botRoll = false } = {})
   check(up?.moment === "7" && up.line === `${seats.roller} rolled 7!` && up.lineRoll === "7", `${tag}: as the moment comes up the event line shows the roll (${JSON.stringify(up)})`);
   check(drop?.line === `${seats.roller} rolled 7!` && drop.lineRoll === "7" && drop.log.join("|") === [...rolled, line].join("|"), `${tag}: the frame the person's discard lands, the event line shows the roll and the log ends with the discard (#1699) (${JSON.stringify(drop)})`);
   check(!!move && !!up && rows.every((r) => r.ms < up.ms || r.ms >= move.ms || (r.line === `${seats.roller} rolled 7!` && r.lineRoll === "7")), `${tag}: every frame from the moment until the wayfarer moves shows the roll in the event line, through the discard (${JSON.stringify([...new Set(rows.filter((r) => r.ms >= (up?.ms ?? 0) && r.ms < (move?.ms ?? Infinity)).map((r) => r.line))])})`);
-  check(move?.lineRoll === null && move.line === move.log.at(-1) && !/ rolled 7!$/.test(move.line) && move.shown.join() === restsMoved(await isColumn(page)), `${tag}: once ${seats.roller} moves the wayfarer the event line shows the newest log line and no 7 shows outside the column's dice row (${JSON.stringify(move)})`);
+  if (move) move.shown = restCheck(await isColumn(page), move.shown, tag, true);
+  check(move?.lineRoll === null && move.line === move.log.at(-1) && !/ rolled 7!$/.test(move.line) && move.shown.length === 0, `${tag}: once ${seats.roller} moves the wayfarer the event line shows the newest log line and no 7 shows (${JSON.stringify(move)})`);
   await page.close();
 }
 
@@ -939,9 +945,12 @@ async function discardInMoment(viewport, { touch = false } = {}) {
   const held = d.frames.filter((f) => f.at < m.gone);
   check(d.frames.every((f) => f.botGoods === 5 && seven(f) && f.lineVisible) && d.frames[1].frame > d.frames[0].frame, `${tag}: in the next two frames drawn after the discard, the event line shows the roll (${JSON.stringify(d.frames.map((f) => [f.frame, Math.round(f.at - t0), f.moment, f.line]))})`);
   check(held.length >= 1 && held.every((f) => f.moment === "7"), `${tag}: of those frames, every one drawn before the moment went (${(m.gone - t0).toFixed(0)} ms) shows the centre 7, and at least one was (${held.length} of ${d.frames.length})`);
-  check(after.lineVisible && seven(after) && after.log.join("|") === [...rolled, line].join("|") && after.shown.join() === restsAfter(await isColumn(page)), `${tag}: once the moment has gone the event line still shows the roll, the 7 shows once there (and in the column's dice row), and the log ends with the discard (${JSON.stringify(after.line)}, ${JSON.stringify(after.shown)})`);
+  const column = await isColumn(page);
+  after.shown = restCheck(column, after.shown, tag, false);
+  check(after.lineVisible && seven(after) && after.log.join("|") === [...rolled, line].join("|") && after.shown.join() === "log-roll-sum", `${tag}: once the moment has gone the event line still shows the roll, the 7 shows once there, and the log ends with the discard (${JSON.stringify(after.line)})`);
   check(!!up && !!move && rows.every((r) => r.ms < up.ms || r.ms >= move.ms || seven(r)), `${tag}: every frame from the moment until the wayfarer moves shows the roll in the event line (${JSON.stringify([...new Set(rows.filter((r) => r.ms >= (up?.ms ?? 0) && r.ms < (move?.ms ?? Infinity)).map((r) => r.line))])})`);
-  check(move?.lineRoll === null && move.line === move.log.at(-1) && !/ rolled 7!$/.test(move.line) && move.shown.join() === restsMoved(await isColumn(page)), `${tag}: once the person moves the wayfarer the event line shows the newest log line and no 7 shows outside the column's dice row (${JSON.stringify(move)})`);
+  if (move) move.shown = restCheck(column, move.shown, tag, true);
+  check(move?.lineRoll === null && move.line === move.log.at(-1) && !/ rolled 7!$/.test(move.line) && move.shown.length === 0, `${tag}: once the person moves the wayfarer the event line shows the newest log line and no 7 shows (${JSON.stringify(move)})`);
   await page.close();
 }
 
@@ -1057,7 +1066,8 @@ async function wayfarerOff(viewport, { touch = false } = {}) {
   check(before.phase === "main" && before.mine, `${tag}: after the discard the turn is back in the person's main phase (${before.phase})`);
   check(seven(up) && up.moment === "7", `${tag}: as the moment comes up the event line shows the roll (${JSON.stringify(up?.line)})`);
   check(seven(drop) && drop.lineVisible, `${tag}: the frame the discard lands, the event line shows the roll, not the discard (#1699) (${JSON.stringify(drop?.line)})`);
-  check(seven(before) && before.lineVisible && before.log.join("|") === [...rolled, line].join("|") && before.shown.join() === restsAfter(await isColumn(page)), `${tag}: once the moment has gone, before the next move, the event line still shows the roll and the 7 shows once there (and in the column's dice row) (${JSON.stringify(before.line)}, ${JSON.stringify(before.shown)})`);
+  before.shown = restCheck(await isColumn(page), before.shown, tag, false);
+  check(seven(before) && before.lineVisible && before.log.join("|") === [...rolled, line].join("|") && before.shown.join() === "log-roll-sum", `${tag}: once the moment has gone, before the next move, the event line still shows the roll and the 7 shows once there (${JSON.stringify(before.line)})`);
   check(!!up && !!move && rows.every((r) => r.ms < up.ms || r.ms >= move.ms || seven(r)), `${tag}: every frame from the moment until the next move that logs shows the roll in the event line (${JSON.stringify([...new Set(rows.filter((r) => r.ms >= (up?.ms ?? 0) && r.ms < (move?.ms ?? Infinity)).map((r) => r.line))])})`);
   check(move?.lineRoll === null && move.line === move.log.at(-1) && !/ rolled 7!$/.test(move.line) && move.shown.length === 0, `${tag}: once the person ends the turn the event line shows that line and no 7 shows (${JSON.stringify(move)})`);
   // The roll after the move is the forced 1+2 by the next seat, so a missed force reads as a fixture failure, not as a 7.
