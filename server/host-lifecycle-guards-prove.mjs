@@ -321,7 +321,7 @@ try {
       await h4.stop();
     }
   } finally {
-    rmSync(d4.root, { recursive: true, force: true });
+    rmSync(d4.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 
   // Scenario 5: POST /avatars concurrent AVATAR_MAX cap.
@@ -373,7 +373,7 @@ try {
   } finally {
     for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
     await h5.stop();
-    rmSync(d5.root, { recursive: true, force: true });
+    rmSync(d5.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 
   // Scenario 6: a bad timer env falls back to the default (#2336). TURN_MS=abc used to give a NaN deadline, sent as null.
@@ -394,11 +394,11 @@ try {
   } finally {
     for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
     await h6.stop();
-    rmSync(d6.root, { recursive: true, force: true });
+    rmSync(d6.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 
   assert.equal(failures.length, 0, `${failures.length} check(s) failed:\n- ${failures.join("\n- ")}`);
   console.log(`host-lifecycle-guards-prove: ${passed} checks passed`);
 } finally {
-  rmSync(d.root, { recursive: true, force: true });
+  rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

@@ -1146,7 +1146,7 @@ const _qt = new THREE.Quaternion();
 
 function paintAll(g: THREE.BufferGeometry, hex: string | THREE.Color) {
   const c = typeof hex === "string" ? new THREE.Color(hex) : hex;
-  const a = new Float32Array(g.attributes.position!.count * 3);
+  const a = new Float32Array(g.attributes["position"]!.count * 3);
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
   g.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return g;
@@ -1156,7 +1156,7 @@ function paintAll(g: THREE.BufferGeometry, hex: string | THREE.Color) {
 // y leaves it right, so an instanced prop may stand at any angle.
 function tone(g: THREE.BufferGeometry, base: string, light: string, dark: string) {
   const [b, l, d] = [base, light, dark].map(col) as [THREE.Color, THREE.Color, THREE.Color];
-  const n = g.attributes.normal!;
+  const n = g.attributes["normal"]!;
   const a = new Float32Array(n.count * 3);
   const c = new THREE.Color();
   for (let i = 0; i < n.count; i++) {
@@ -1172,7 +1172,7 @@ function tone(g: THREE.BufferGeometry, base: string, light: string, dark: string
 function lathe(profile: [number, number][], segs: number, shape?: (v: THREE.Vector3, f: number) => void) {
   const g = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segs);
   g.deleteAttribute("uv");
-  const p = g.attributes.position!;
+  const p = g.attributes["position"]!;
   if (shape) {
     const widest = Math.max(...profile.map(([x]) => x));
     const v = new THREE.Vector3();
@@ -1183,7 +1183,7 @@ function lathe(profile: [number, number][], segs: number, shape?: (v: THREE.Vect
     }
   }
   g.computeVertexNormals();
-  const n = g.attributes.normal!;
+  const n = g.attributes["normal"]!;
   const v = new THREE.Vector3();
   for (let j = 0, last = segs * profile.length; j < profile.length; j++) {
     v.set(n.getX(j) + n.getX(last + j), n.getY(j) + n.getY(last + j), n.getZ(j) + n.getZ(last + j)).normalize();
@@ -1258,7 +1258,7 @@ function pineGeo() {
 // foot to pale stone; `snow` caps the summit, its edge ragged with the facets.
 function peakGeo(snow = false) {
   const g = new THREE.ConeGeometry(1, 1, 7, 4).translate(0, 0.5, 0);
-  const p = g.attributes.position!;
+  const p = g.attributes["position"]!;
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
     const j = (n: number) => lattice(Math.round(x * 1000) + n, Math.round(z * 1000) + Math.round(y * 1000) * 7, 99);
@@ -1270,7 +1270,7 @@ function peakGeo(snow = false) {
   flat.deleteAttribute("uv");
   flat.computeVertexNormals();
   const [low, high, white] = [PROP.peakLow, PROP.peakHigh, PROP.snow].map(col) as [THREE.Color, THREE.Color, THREE.Color];
-  const fp = flat.attributes.position!;
+  const fp = flat.attributes["position"]!;
   const a = new Float32Array(fp.count * 3);
   for (let i = 0; i < fp.count; i += 3) {
     const y = (fp.getY(i) + fp.getY(i + 1) + fp.getY(i + 2)) / 3;
@@ -1438,7 +1438,7 @@ function roundBale() {
   const g = lathe(profile, 16);
   // map keeps the length: five colours in, five out.
   const [straw, end, core, ring, twine] = [PROP.straw, PROP.strawEnd, PROP.strawCore, PROP.strawRing, PROP.twine].map(col) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color, THREE.Color];
-  const p = g.attributes.position!;
+  const p = g.attributes["position"]!;
   const a = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const [r, y] = [Math.hypot(p.getX(i), p.getZ(i)) / R, Math.abs(p.getY(i))];
@@ -1525,7 +1525,7 @@ function rails(z0: number, z1: number) {
 function cactus() {
   const ribbed = (g: THREE.BufferGeometry) => {
     const [c0, c1] = [col(PROP.cactus), col(PROP.cactusRib)];
-    const p = g.attributes.position!;
+    const p = g.attributes["position"]!;
     const a = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) (Math.cos(8 * Math.atan2(p.getZ(i), p.getX(i))) > 0.6 ? c1 : c0).toArray(a, i * 3);
     return g.setAttribute("color", new THREE.BufferAttribute(a, 3));
@@ -1559,7 +1559,7 @@ function deadTree() {
 // A tumbleweed: a lumpy ball of dry twigs.
 function tumbleweed() {
   const g = new THREE.IcosahedronGeometry(0.045, 1);
-  const p = g.attributes.position!;
+  const p = g.attributes["position"]!;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, ...(new THREE.Vector3().fromBufferAttribute(p, i).multiplyScalar(1 + 0.22 * lattice(Math.round(p.getX(i) * 900), Math.round(p.getZ(i) * 900) + Math.round(p.getY(i) * 900), 4)).toArray() as [number, number, number]));
   return [part(g, PROP.deadwood, 0, 0.04, 0, 0, 1, 0.9, 1, true)];
 }
@@ -1621,7 +1621,7 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
       tree.position.set(x + tx, y(tx, tz) - 0.01, z + tz);
       tree.rotation.y = rng() * Math.PI * 2;
       tree.scale.setScalar(s);
-      tree.userData.base = tree.scale.clone();
+      tree.userData["base"] = tree.scale.clone();
       life.tall.push(tree);
     }
     // The log lies in the clearing's hollow; stumps, ferns and a bush or two wherever there is room.
@@ -1730,7 +1730,7 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
       const sheaf = kit.proxy("wheat", sheafGeo, { prop: "wheat", hex: h.id, reach: 0.05, sway: 0.035 });
       sheaf.position.set(x + w.x, y(w.x, w.z) + 0.006, z + w.z);
       sheaf.rotation.y = rng() * Math.PI * 2;
-      sheaf.userData.base = sheaf.scale.clone();
+      sheaf.userData["base"] = sheaf.scale.clone();
       life.tall.push(sheaf);
       placed++;
     }
@@ -1753,7 +1753,7 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
     const derrick = kit.proxy("derrick", derrickGeo, { prop: "derrick", hex: h.id, reach: 0.27 }, true);
     derrick.position.set(x + dx, y(dx, dz) - 0.005, z + dz);
     derrick.rotation.y = Math.atan2(-(pit.z - dz), pit.x - dx);
-    derrick.userData.base = derrick.scale.clone();
+    derrick.userData["base"] = derrick.scale.clone();
     life.tall.push(derrick);
     // Clods on each spoil heap, and a shovel stuck in one.
     L.spots.forEach((sp, i) => {
@@ -1780,7 +1780,7 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
       peak.position.set(x + p.x, y(p.x, p.z) - 0.03, z + p.z);
       peak.rotation.y = rng() * Math.PI * 2;
       peak.scale.set(p.s, p.h!, p.s);
-      peak.userData.base = peak.scale.clone();
+      peak.userData["base"] = peak.scale.clone();
       life.tall.push(peak);
     }
     // The mine in the ridge's notch: the portal opens along the ring, its rails run out of it, the cart on them, the miner

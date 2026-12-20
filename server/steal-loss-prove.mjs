@@ -270,7 +270,7 @@ let host;
 process.on("exit", () => {
   host?.kill("SIGKILL");
   try {
-    rmSync(ROOMS_DIR, { recursive: true, force: true });
+    rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   } catch {
     /* a temp folder Windows still holds is not the proof's failure */
   }

@@ -19,7 +19,7 @@ const slowDir = path.join(dir, "slow");
 mkdirSync(slowDir);
 const roomDir = (code) => (code === "CCAR" ? slowDir : dir);
 let host, slowHost;
-process.on("exit", () => { host?.kill("SIGKILL"); slowHost?.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true }); });
+process.on("exit", () => { host?.kill("SIGKILL"); slowHost?.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 const deadline = setTimeout(() => { console.error("FAIL counter proof exceeded 90s"); process.exit(1); }, 90_000);
 const fixtures = new Map();
 function fixture(code, { bot = false, partner = false, poor = false, monopoly = false, botAsk = false } = {}) {

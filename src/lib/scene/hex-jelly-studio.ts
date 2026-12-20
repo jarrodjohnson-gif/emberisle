@@ -109,7 +109,7 @@ for (let i = 0; i < 6; i++) {
 // The block and its standing props only: smoke and embers drift up out of frame.
 const box = new THREE.Box3();
 [tile, ...others].forEach((tl) => tl.group.traverse((o) => {
-  if ((o as THREE.Mesh).isMesh && !o.userData.loose) box.expandByObject(o);
+  if ((o as THREE.Mesh).isMesh && !o.userData["loose"]) box.expandByObject(o);
 }));
 for (let i = 0; i < 8; i++) pts.push(new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z));
 // A close-up frames a disc round the story's spot instead of the whole tile.
@@ -118,7 +118,7 @@ function refAt(name: string) {
   let found: { x: number; z: number } | null = null;
   tile.group.updateMatrixWorld(true);
   tile.group.traverse((o) => {
-    if (!found && o.userData.ref === name) {
+    if (!found && o.userData["ref"] === name) {
       const v = new THREE.Vector3();
       o.getWorldPosition(v);
       found = { x: v.x, z: v.z };
@@ -127,7 +127,7 @@ function refAt(name: string) {
   return found;
 }
 const campAt = (da: number, d: number) => tile.layout.camp && { x: Math.cos(tile.layout.camp.a + da) * d, z: Math.sin(tile.layout.camp.a + da) * d };
-const spot = focus === "pool" ? tile.layout.pool : focus === "camp" ? campAt(0, 0.58) : focus === "cut" ? campAt(-0.62, 0.6) : focus === "quarry" ? tile.layout.marks.quarry ?? null : focus?.startsWith("ref:") ? refAt(focus.slice(4)) : null;
+const spot = focus === "pool" ? tile.layout.pool : focus === "camp" ? campAt(0, 0.58) : focus === "cut" ? campAt(-0.62, 0.6) : focus === "quarry" ? tile.layout.marks["quarry"] ?? null : focus?.startsWith("ref:") ? refAt(focus.slice(4)) : null;
 if (spot) {
   const fr = focus?.startsWith("ref:") ? 0.12 : 0.24;
   pts.length = 0;

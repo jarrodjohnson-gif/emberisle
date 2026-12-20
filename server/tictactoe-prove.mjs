@@ -14,7 +14,7 @@ const sockets = [];
 process.on("exit", () => {
   host?.kill("SIGKILL");
   for (const c of sockets) c.ws.terminate();
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 
