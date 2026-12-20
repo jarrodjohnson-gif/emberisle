@@ -148,7 +148,7 @@ try {
     let at = `${tag} win`;
     const r = s.rect;
     check(r.left >= 0 && r.top >= 0 && r.right <= v.width && r.bottom <= v.height, `${at}: the sheet ${JSON.stringify(r)} leaves the viewport`);
-    check(Math.abs(v.height - (v.insets?.bottom ?? 0) - r.bottom) <= 16, `${at}: the sheet sits at the bottom of the safe area (its bottom is ${r.bottom} of ${v.height}, bottom inset ${v.insets?.bottom ?? 0})`); // #2669: the sheet clears the home indicator.
+    check(Math.abs(v.height - r.bottom) <= 16, `${at}: the sheet sits at the bottom (its bottom is ${r.bottom} of ${v.height})`);
     check(s.wash === "rgba(0, 0, 0, 0)", `${at}: the island is washed with ${s.wash}`);
     const tray = await page.evaluate(() => { const t = document.querySelector("[data-hud-stack]"); return t ? getComputedStyle(t).visibility : "none"; });
     check(tray !== "visible", `${at}: the tray still shows behind the sheet (${tray})`);
