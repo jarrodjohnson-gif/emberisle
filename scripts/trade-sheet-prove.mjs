@@ -17,14 +17,20 @@ import { RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 
 const SHOTS = process.env.SHOTS === "1";
 const SHOT_DIR = "docs/proofs/1537";
-const VIEWS = [
+const ALL_VIEWS = [
   ...(SHOTS ? [{ tag: "430x932", width: 430, height: 932, touch: true }] : []),
   { tag: "390x844", width: 390, height: 844, touch: true },
   // The narrowest phone the button system checks: the 7:5 footer must hold here with every bank label.
   ...(SHOTS ? [] : [{ tag: "375x812", width: 375, height: 812, touch: true }]),
   { tag: "844x390", width: 844, height: 390, touch: true },
   { tag: "1280x720", width: 1280, height: 720, touch: false },
+  // #2630: the sideways Duo, taller than 440 px, where the sheet shifts clear of the 260 px column (#2014): it is not centred on the screen.
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 }, columnShift: true },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 }, columnShift: true },
 ];
+// SIZES=890x626,678x466 runs only those sizes (a debugging aid; CI runs them all).
+const ONLY = process.env.SIZES?.split(",");
+const VIEWS = ONLY ? ALL_VIEWS.filter((v) => ONLY.includes(v.tag)) : ALL_VIEWS;
 const RED = "rgb(179, 38, 30)", RED_BG = "rgb(253, 236, 234)", GREEN = "rgb(30, 122, 70)", GREEN_BG = "rgb(228, 244, 234)";
 const SOFT = "rgb(233, 240, 238)", TEXT = "rgb(31, 51, 49)";
 const QUIET = "rgb(82, 98, 95)", INK = "rgb(31, 61, 59)", SHEET = "rgb(251, 253, 252)", WHITE = "rgb(255, 255, 255)";
@@ -169,6 +175,12 @@ async function sheetChecks(page, tag, state) {
   assert.ok(m.panel.left >= -0.5 && m.panel.right <= width + 0.5 && m.panel.top >= -0.5 && m.panel.bottom <= height + 0.5, `${at}: sheet inside the viewport ${JSON.stringify(m.panel)}`);
   assert.equal(m.desktop, !page.__touch && width >= 768, `${at}: desktop layout only with a fine pointer at 768 px and up`);
   assert.ok(Math.abs(m.panel.bottom - (m.desktop ? height - 16 : height)) <= 0.5, `${at}: ${m.desktop ? "the sheet floats 16 px above the bottom edge" : "the sheet sits on the bottom edge"} ${JSON.stringify(m.panel)}`);
+  if (page.__columnShift) {
+    // #2014 (styles.css): the Left-side column keeps 136 px clear, but never closer than 12 px to the right edge (50vw - half the sheet - 12 - the right inset).
+    const shift = Math.max(0, Math.min(136 + (page.__insets.left - page.__insets.right) / 2, width / 2 - m.panel.width / 2 - 12 - page.__insets.right));
+    assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - (width / 2 + shift)) <= 0.5, `${at}: sheet sits ${shift} px right of centre, clear of the column ${JSON.stringify(m.panel)}`);
+    assert.ok(m.panel.right <= width - page.__insets.right - 11.5, `${at}: sheet ends 12 px short of the right inset`);
+  } else
   assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - width / 2) <= 0.5, `${at}: sheet is centred`);
   assert.ok(width <= 520 ? Math.abs(m.panel.width - width) <= 0.5 : m.panel.width <= 520.5, `${at}: sheet spans a phone, at most 520 px wide elsewhere ${m.panel.width}`);
   assert.deepEqual(m.radius, m.desktop ? ["22px", "22px", "22px", "22px"] : ["22px", "22px", "0px", "0px"], `${at}: 22 px radius, ${m.desktop ? "all four corners" : "top only"}`);
@@ -587,7 +599,10 @@ try {
     const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, hasTouch: view.touch, isMobile: view.touch,
       deviceScaleFactor: SHOTS ? 2 : 1, reducedMotion: "reduce" });
     const page = await context.newPage();
+    if (view.insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: view.insets });
     page.__touch = view.touch;
+    page.__columnShift = view.columnShift;
+    page.__insets = view.insets || { top: 0, right: 0, bottom: 0, left: 0 };
     page.setDefaultTimeout(20_000);
     page.on("pageerror", (error) => errors.push(`${view.tag}: ${error}`));
     page.on("console", (message) => message.type() === "error" && errors.push(`${view.tag}: ${message.text()}`));
