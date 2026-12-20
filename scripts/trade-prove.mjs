@@ -536,7 +536,7 @@ try {
   // Past the bot run-out the offer is still open on every tab.
   await sleep(Number(OFFER_MS) + 5_000);
   const held = await views(tabs);
-  if (!held.every((v) => v.offer?.tradeId === tradeId2)) throw new Error(`the offer did not hold past the run-out (${OFFER_MS} ms): ${JSON.stringify(held.map((v) => v.offer?.tradeId ?? null))}`);
+  if (!held.every((v) => v.offer?.tradeId === tradeId2)) throw new Error(`the offer did not hold past 20 s: ${JSON.stringify(held.map((v) => v.offer?.tradeId ?? null))}`);
   console.log(`#1245: the second offer is still open on all 3 tabs ${(Number(OFFER_MS) + 5_000) / 1000} s after the ask (bot run-out ${OFFER_MS} ms)`);
   await A.page.getByTestId("trade-toast").getByTestId("trade-cancel").click();
   vs = await until(async () => {
