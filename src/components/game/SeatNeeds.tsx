@@ -17,7 +17,7 @@ export function SeatNeeds({ scope }: { scope: 'rail' | 'seat' }) {
   useLayoutEffect(() => setMounted(true), []);
   if (!mounted) return null;
   return Object.entries(needs).filter(([, kinds]) => kinds.length).map(([player, kinds]) => {
-    const anchor = [...document.querySelectorAll<HTMLElement>('.seat-card')].find(card => card.dataset.testid === `${scope}-${player}`);
+    const anchor = [...document.querySelectorAll<HTMLElement>('.seat-card')].find(card => card.dataset["testid"] === `${scope}-${player}`);
     if (!anchor) return null;
     const name = players?.find(p => p.id === player)?.name;
     return createPortal(<span data-testid="seat-needs" data-player={player} role="img"
