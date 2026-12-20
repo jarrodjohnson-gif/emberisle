@@ -44,6 +44,10 @@
 .trade-composer-footer > .trade-ask { background: #1f3d3b; color: #fff; }
 .trade-composer-footer > button:disabled { background: #e9f0ee; color: #52625f; }
 .trade-bank:first-child { grid-column: 1 / -1; }
+/* #2718: at 320 px the 5/12 bank button is 117 px wide, so its labels get 4 px side padding (the 15 px type stays) to stay on one line. */
+@media (max-width: 359px) {
+  .trade-composer-footer > .trade-bank { padding: 0 4px; }
+}
 /* #1762: the counter sheet's footer is Send counter across the width, and its reason line always keeps 20 px. */
 .counter-footer { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
 .counter-why { min-height: 20px; color: #52625f; font-size: 13px; line-height: 20px; text-align: center; }
