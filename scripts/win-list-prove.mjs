@@ -46,6 +46,8 @@ const expected = Object.fromEntries(g.players.map((p) => {
 assert.deepEqual(g.players.map((p) => expected[p.id].total), [11, 9, 9, 0]);
 const order = ["p0", "p1", "p2", "p3"];
 
+// The Duo sizes whose sheet is a surface meeting the bottom edge (and, upright, the side edges), with its content inside the safe area (#2010, #2669).
+const EDGE = new Set(["890x626", "626x890", "466x678"]);
 const LIST = [
   [440, 956, true],
   [956, 440, true],
@@ -56,10 +58,11 @@ const LIST = [
   [844, 390, true],
   [667, 375, true, { top: 0, right: 44, bottom: 21, left: 44 }],
   [700, 900, false], // The phone rule's narrow half: a mouse under 768 px wide.
-  [1280, 720, false], // Owner 2026-11-12 (q1563-results-desktop): the desktop shows the same list.  // The Duo's inner display both ways and its outer display upright, with the 20 px home-indicator inset (#2669).
-  [890, 626, true, { top: 0, right: 0, bottom: 20, left: 0 }, true],
-  [626, 890, true, { top: 0, right: 0, bottom: 20, left: 0 }, true],
-  [466, 678, true, { top: 0, right: 44, bottom: 20, left: 0 }, true],
+  [1280, 720, false], // Owner 2026-11-12 (q1563-results-desktop): the desktop shows the same list.
+  // The Duo's inner display both ways and its outer display upright, with the 20 px home-indicator inset (#2669).
+  [890, 626, true, { top: 0, right: 0, bottom: 20, left: 0 }],
+  [626, 890, true, { top: 0, right: 0, bottom: 20, left: 0 }],
+  [466, 678, true, { top: 0, right: 44, bottom: 20, left: 0 }],
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
@@ -149,7 +152,7 @@ try {
       row: row && box(row),
       page: { scrollWidth: document.documentElement.scrollWidth, innerWidth, innerHeight },
       panel: box(document.querySelector('[data-testid="win-screen"] > div')),
-      contentBottom: Math.max(...[...document.querySelectorAll('[data-testid="win-screen"] > div > *')].map((el) => el.getBoundingClientRect().bottom)),
+      content: (() => { const r = [...document.querySelectorAll('[data-testid="win-screen"] > div > *')].map((el) => el.getBoundingClientRect()); return { left: Math.min(...r.map((x) => x.left)), right: Math.max(...r.map((x) => x.right)), bottom: Math.max(...r.map((x) => x.bottom)) }; })(),
       actions: [...document.querySelectorAll('[data-testid="win-screen"] button')].filter((b) => !b.closest('[data-testid="win-table-wrap"]')).map((b) => ({ id: b.dataset.testid ?? b.textContent.trim(), height: b.offsetHeight, ...box(b) })),
       rowHeights: [...document.querySelectorAll('[data-testid="win-row"]')].map((b) => b.offsetHeight),
     };
@@ -157,9 +160,10 @@ try {
 
   const fits = (inner, outer, label) => assert.ok(inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1, `${label}: ${inner.top}-${inner.bottom} inside ${outer.top}-${outer.bottom}`);
 
-  for (const [width, height, touch, insets, edge] of LIST) {
+  for (const [width, height, touch, insets] of LIST) {
     const { context, page, tag } = await open(width, height, touch, insets);
     const safe = { top: insets?.top ?? 0, bottom: height - (insets?.bottom ?? 0), left: insets?.left ?? 0, right: width - (insets?.right ?? 0) };
+    const edge = EDGE.has(`${width}x${height}`) && !!insets; // The Duo sizes (#2669).
     const rows = page.getByTestId("win-row");
     // Straight to the results, the list chunk may still be loading; the live case below proves a real game never waits.
     await rows.first().waitFor();
@@ -176,8 +180,9 @@ try {
       // The Duo's sheet is a surface that meets the bottom (and, upright, both side) edges, as the tray does (#2010, #2669); its content stays inside the safe area.
       assert.ok(m.panel.top >= safe.top - 1 && m.panel.bottom >= height - 0.5, `${tag}: the sheet meets the bottom edge ${JSON.stringify(m.panel)}`);
       assert.ok(!insets.right && !insets.left || (m.panel.left <= 0.5 && m.panel.right >= width - 0.5), `${tag}: the sheet meets both side edges ${JSON.stringify(m.panel)}`);
-      assert.ok(m.contentBottom <= safe.bottom + 1, `${tag}: the sheet's content ends inside the safe area (${m.contentBottom} of ${safe.bottom})`);
-    } else assert.ok(m.panel.top >= safe.top - 1 && m.panel.bottom <= safe.bottom + 1 && m.panel.left >= safe.left - 1 && m.panel.right <= safe.right + 1, `${tag}: dialog inside the safe area ${JSON.stringify(m.panel)}`);
+      assert.ok(m.content.bottom <= safe.bottom + 1 && m.content.left >= safe.left - 1 && m.content.right <= safe.right + 1, `${tag}: the sheet's content inside the safe area ${JSON.stringify(m.content)}`);
+    } else
+    assert.ok(m.panel.top >= safe.top - 1 && m.panel.bottom <= safe.bottom + 1 && m.panel.left >= safe.left - 1 && m.panel.right <= safe.right + 1, `${tag}: dialog inside the safe area ${JSON.stringify(m.panel)}`);
     for (const id of order) {
       const row = rows.and(page.locator(`[data-player="${id}"]`));
       assert.equal(await row.getAttribute("aria-expanded"), "false", `${tag} ${id}: starts closed`);
