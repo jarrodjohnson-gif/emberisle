@@ -480,6 +480,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .title-cover .border-control-line:not(.bg-transparent), .title-cover .bg-bg { background-color: #e9f0ee; }
 /* #1281: the owner-approved 56 px wordmark, on every screen size (docs/design/loading-screen-1281). */
 .title-wordmark { font: 400 56px/64px Georgia, "Times New Roman", serif; letter-spacing: -1.5px; }
+/* #2326: the join-link card is 12 px too tall at 568x320. Only the wordmark's block size shrinks, 64 to 50 px; the 56 px type stays. */
+@media (max-height: 340px) { [data-join-link] .title-wordmark { line-height: 50px; } }
 .seat-settings { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 4px; }
 .seat-settings > summary { display: flex; min-height: 44px; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; }
 .seat-settings > summary::-webkit-details-marker { display: none; }

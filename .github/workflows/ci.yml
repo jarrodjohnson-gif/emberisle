@@ -449,6 +449,7 @@ jobs:
             run_named profile-permissions-prove 60 npm run profile-permissions-prove || status=$?
             run_named profile-socket-rate-prove 60 npm run profile-socket-rate-prove || status=$?
             run_named profile-lock-prove 60 npm run profile-lock-prove || status=$?
+            run_named profile-normalise-prove 60 npm run profile-normalise-prove || status=$?
             run_named profile-expiry-prove 60 npm run profile-expiry-prove || status=$?
             run_named profile-pin-race-prove 60 npm run profile-pin-race-prove || status=$?
             run_named ip-key-prove 60 npm run ip-key-prove || status=$?

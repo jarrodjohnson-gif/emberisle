@@ -41,11 +41,21 @@ async function inside(locator, label) {
   assert.ok(bounds.fits, `${label}: stays inside viewport`);
 }
 try {
-  for (const [width, height] of [[1280, 720], [390, 844], [844, 390], [320, 568]]) {
+  const sizes = [
+    [1280, 720], [390, 844], [844, 390], [320, 568],
+    [890, 626, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [626, 890, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+    [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+    [667, 375, { top: 0, right: 44, bottom: 21, left: 44 }],
+    [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }],
+  ];
+  for (const [width, height, insets] of sizes) {
     const tag = `${width}x${height}`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000, isMobile: width < 1000, deviceScaleFactor: 1, reducedMotion: "reduce" });
     try {
       const page = await context.newPage();
+      if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
       page.on("pageerror", error => errors.push(`${tag}: ${error}`));
       page.on("console", message => { if (message.type() === "error") errors.push(`${tag}: ${message.text()}`); });
       await page.addInitScript(() => localStorage.setItem("emberisle-jelly", "lite"));

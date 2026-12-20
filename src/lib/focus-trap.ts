@@ -31,5 +31,6 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true, 
         if (back?.isConnected) back.focus();
       };
     }
+    return undefined;
   }, [ref, active, initial, opener]);
 }

@@ -125,17 +125,17 @@ export function preloadOnIdle(prefetch: () => void) {
 // again when `retryKey` changes (the next open) or on the next mount.
 type BoundaryProps = { failed: ReactNode; retryKey?: string; children: ReactNode };
 export class LazyBoundary extends Component<BoundaryProps, { failed: boolean; retryKey?: string }> {
-  state = { failed: false, retryKey: this.props.retryKey };
+  override state = { failed: false, retryKey: this.props.retryKey };
   static getDerivedStateFromError() {
     return { failed: true };
   }
-  componentDidCatch(e: unknown) {
+  override componentDidCatch(e: unknown) {
     if (typeof e === "object" && e !== null) caught.get(e)?.();
   }
   static getDerivedStateFromProps(props: BoundaryProps, state: { failed: boolean; retryKey?: string }) {
     return props.retryKey !== state.retryKey ? { failed: false, retryKey: props.retryKey } : null;
   }
-  render() {
+  override render() {
     if (this.state.failed) return this.props.failed;
     return createElement(Suspense, { fallback: null }, this.props.children);
   }
