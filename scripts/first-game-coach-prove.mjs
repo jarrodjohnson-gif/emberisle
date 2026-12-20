@@ -50,13 +50,16 @@ try {
     assert.equal(await page.locator("canvas").evaluate((el) => getComputedStyle(el).pointerEvents), "auto");
   };
   // Resolves once every given board id has held the same screen spot (to half a pixel) for 20 drawn frames in a row, 10 s ceiling.
-  const holdsStill = (ids) => page.waitForFunction((ids) => {
-    const st = (window.__holdStill ??= { key: "", n: 0 });
+  let holdCalls = 0;
+  const holdsStill = (ids) => page.waitForFunction(({ ids, call }) => {
+    // Each call starts a fresh count, so a retry in tapMark settles again instead of inheriting the last call's.
+    if (window.__holdStill?.call !== call) window.__holdStill = { call, key: "", n: 0 };
+    const st = window.__holdStill;
     const key = JSON.stringify(ids.map((id) => { const p = window.__isle.screenOf(id); return p && [Math.round(p.x * 2), Math.round(p.y * 2)]; }));
     st.n = key === st.key ? st.n + 1 : 0;
     st.key = key;
     return st.n >= 20;
-  }, ids, { polling: "raf", timeout: 10_000 });
+  }, { ids, call: ++holdCalls }, { polling: "raf", timeout: 10_000 });
   const tapMark = async (id) => {
     await page.waitForFunction((id) => window.__isle?.screenOf(id), id);
     await holdsStill(await page.evaluate(() => { const hi = window.__emberisle.getState().highlights(); return [...hi.vertices, ...hi.edges, ...hi.hexes]; }));
