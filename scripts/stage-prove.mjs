@@ -123,8 +123,10 @@ try {
       if (s.area.top === 500) check(s.stage === 'moved' && s.shift < 0 && s.moment.bottom <= s.hud.top - 8,
         s.label + ': existing least-move clearance', { stage: s.stage, shift: s.shift, bottom: s.moment.bottom });
       if (s.area.top === 100) check(s.stage === 'centre' && s.shift === 0, s.label + ': centre restored', s.stage);
-      if (K < 1 && Math.abs(s.area.top - MOVED * K) < 0.5) check(s.stage === 'moved' && s.shift < 0 && s.moment.bottom <= s.hud.top - 8,
+      if (K < 1 && Math.abs(s.area.top - 500 * K) < 0.5) check(s.stage === 'moved' && s.shift < 0 && s.moment.bottom <= s.hud.top - 8,
         s.label + ': existing least-move clearance', { stage: s.stage, shift: s.shift, bottom: s.moment.bottom });
+      if (K < 1 && MOVED < 500 && Math.abs(s.area.top - MOVED * K) < 0.5) check(s.stage === 'moved' && s.shift < 0 && s.moment.bottom <= s.hud.top - 8,
+        s.label + ': least-move clearance (cue-sized moved hole)', { stage: s.stage, shift: s.shift, bottom: s.moment.bottom });
       if (K < 1 && Math.abs(s.area.top - 100 * K) < 0.5) check(s.stage === 'centre' && s.shift === 0, s.label + ': centre restored', s.stage);
     }
     check(samples[0].area.height === samples[1].area.height, 'position-only refit retains area size', samples[1].area.height);
