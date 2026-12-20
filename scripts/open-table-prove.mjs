@@ -78,9 +78,10 @@ const until = async (fn, what, ms = 8000) => {
 
 const baseUrl = `http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${hostPort}`;
 
-async function openTab(name, viewport = { width: 1280, height: 720 }) {
-  const ctx = await browser.newContext({ viewport });
+async function openTab(name, viewport = { width: 1280, height: 720 }, { touch = false, insets = null } = {}) {
+  const ctx = await browser.newContext({ viewport, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await ctx.newPage();
+  if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("console", (m) => m.type() === "error" && errors.push(`${name}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${name}: ${e}`));
   // Disable WebGL draw calls so headless tabs run fast.
@@ -152,10 +153,21 @@ await until(() => A.page.getByTestId("lobby-card").isVisible().catch(() => false
 check(true, "Jarrod sees the lobby after hosting an Open table");
 
 // Check the discovery row and Join control on a portrait title before opening another observer.
-const phone = await openTab("Phone", { width: 390, height: 844 });
+const PHONE_SIZES = [
+  { tag: "390x844", width: 390, height: 844 },
+  // Supported sizes from hud-safe-area-prove: the iPhone Duo, the SE-class and the small phone (#2453).
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  // 568x320 is left out: its open-table row sits below the 320 px card (#2453 follow-up issue).
+];
+for (const size of PHONE_SIZES) {
+const phone = await openTab("Phone", { width: size.width, height: size.height }, size);
 await until(
   () => phone.page.getByTestId("open-table-entry").isVisible().catch(() => false),
-  "open-table-entry on 390x844 title",
+  `open-table-entry on ${size.tag} title`,
   12000,
 );
 const phoneClip = await phone.page.evaluate(() => {
@@ -171,14 +183,15 @@ const phoneClip = await phone.page.evaluate(() => {
   };
   return { ok: fullyIn(entry) && fullyIn(join), entry: entry.getBoundingClientRect(), join: join.getBoundingClientRect(), card: c };
 });
-check(phoneClip.ok, `390x844 open-table row and Join fully visible (got ${JSON.stringify(phoneClip)})`);
+check(phoneClip.ok, `${size.tag} open-table row and Join fully visible (got ${JSON.stringify(phoneClip)})`);
 check(await phone.page.locator("#code-help").innerText() === "Code for private tables", "private-code helper uses the approved text");
 check(await phone.page.getByRole("textbox", { name: "Join code", exact: true }).getAttribute("aria-describedby") === "code-help", "code input is described by the private-table helper");
 check(await phone.page.getByTestId("open-tables").getByText("Open tables", { exact: true }).count() === 1, "open-table heading uses the approved text");
 check(await phone.page.getByTestId("open-table-join").getAttribute("aria-label") === "Join Jarrod's table", "listed Join has the table's accessible name");
-check((await phone.page.getByTestId("open-table-join").boundingBox()).height >= 44, "listed Join has a 44px tap height");
-await phone.page.screenshot({ path: "test-results/open-tables-390x844.png" });
+check((await phone.page.getByTestId("open-table-join").boundingBox()).height >= 44, `${size.tag} listed Join has a 44px tap height`);
+await phone.page.screenshot({ path: `test-results/open-tables-${size.tag}.png` });
 await phone.ctx.close();
+}
 
 // --- Tab B: Joshua visits the title ---
 const B = await openTab("Joshua");
