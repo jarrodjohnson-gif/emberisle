@@ -508,6 +508,16 @@ try {
   assert.deepEqual(await focused(coral), [null, "Display name"], "Edit profile focuses its first field");
   assert.equal(await editForm.getByLabel("Current PIN").count(), 0, "no PIN is asked while the login is unchanged");
   await layout(coral, "edit profile");
+  // #2469: at 1280x500 a mouse press on a colour moves nothing between press and release, so the click lands (the focus scroll is for the keyboard).
+  await coral.setViewportSize({ width: 1280, height: 500 });
+  const tide = editForm.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio");
+  for (const i of [1, 0, 2]) {
+    const radio = tide.nth(i);
+    if (await radio.isDisabled()) continue;
+    await radio.click();
+    assert.equal(await radio.getAttribute("aria-checked"), "true", `1280x500: a mouse press on favourite colour ${i} lands`);
+  }
+  await coral.setViewportSize({ width: 440, height: 956 });
   await editForm.getByLabel("Display name").fill("Coral Reef");
   await editForm.getByLabel("Catchphrase (optional)").fill("Waves first.");
   await editForm.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio", { name: "Pine" }).click();
