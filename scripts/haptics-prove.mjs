@@ -191,7 +191,9 @@ async function opponentLandProof(page) {
       window.__buzz = []; window.__buzzTimes = [];
       hear(before, after, g.localId, "ai");
     }, own);
-    await page.waitForTimeout(400);
+    // Own path: wait for the buzz itself. Opponent path: a deliberate 400 ms quiet window (negative wait).
+    if (own) await page.waitForFunction(() => window.__buzz.includes(10), null, { timeout: 10_000 });
+    else await page.waitForTimeout(400);
     const got = await page.evaluate(() => window.__buzz.filter(ms => ms === 10));
     assert.deepEqual(got, own ? [10] : [], "closing path ownership follows the piece rather than the next turn");
   }
