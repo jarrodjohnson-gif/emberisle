@@ -68,12 +68,12 @@ export function useStage<T extends HTMLElement>(dep: unknown, away?: (at: number
       const moved = away?.(at, box, (y) => fit(all, y, box.height) === y);
       if (moved) [at, how] = moved;
       const dy = at - top;
-      if (!placed || shift !== dy || el.dataset.stage !== how) {
+      if (!placed || shift !== dy || el.dataset["stage"] !== how) {
         placed = true;
         shift = dy;
         el.style.translate = `0 ${dy}px`;
-        el.dataset.shift = String(dy);
-        el.dataset.stage = how;
+        el.dataset["shift"] = String(dy);
+        el.dataset["stage"] = how;
       }
     };
     measure();

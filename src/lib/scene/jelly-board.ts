@@ -278,9 +278,9 @@ function hexPatch(m: THREE.Material, u: HexU) {
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
     before.call(m, sh, r);
-    sh.uniforms.uHexA = u.uHexA;
-    sh.uniforms.uHexT = u.uHexT;
-    sh.uniforms.uBaseY = u.uBaseY;
+    sh.uniforms["uHexA"] = u.uHexA;
+    sh.uniforms["uHexT"] = u.uHexT;
+    sh.uniforms["uBaseY"] = u.uBaseY;
     sh.vertexShader =
       `attribute float aHex;\nattribute vec4 aPivot;\nuniform vec4 uHexA[ ${MAX_HEX} ];\nuniform vec3 uHexT[ ${MAX_HEX} ];\nuniform float uBaseY;\nvarying vec3 vHexTint;\n` +
       sh.vertexShader.replace(
@@ -513,7 +513,7 @@ export class JellyBoard implements LandAppearance {
         // by program too.
         const em = (mat as THREE.MeshStandardMaterial).emissive;
         const glows = !!em && em.getHex() !== 0 && (mat as THREE.MeshStandardMaterial).emissiveIntensity > 0;
-        const plain = !!mat.userData.jellyPlain && !own && !alpha && !mat.transparent && !glows && mat.type === "MeshStandardMaterial";
+        const plain = !!mat.userData["jellyPlain"] && !own && !alpha && !mat.transparent && !glows && mat.type === "MeshStandardMaterial";
         const flowing = own && !differs((x) => x.mat);
         const key = plain
           ? `plain|${attrs.join(",")}|${cast}`
@@ -555,7 +555,7 @@ export class JellyBoard implements LandAppearance {
         top = null;
       } else if (top) {
         const d = Math.hypot(top.position.x, top.position.z);
-        if (top.userData.loose || d < 0.3) top = null;
+        if (top.userData["loose"] || d < 0.3) top = null;
         else delay = Float32Array.of((d - 0.3) * 0.5);
       }
       return { o: p.o, n, moves: p.moves, alpha: p.alpha, top, delay, base, baked: false };
@@ -772,7 +772,7 @@ export class JellyBoard implements LandAppearance {
     mesh.castShadow = plans.some((p) => p.cast);
     mesh.receiveShadow = plans.some((p) => p.o.receiveShadow);
     mesh.renderOrder = p0.o.renderOrder;
-    mesh.userData.tris = i0 / 3;
+    mesh.userData["tris"] = i0 / 3;
     this.bakes.push(mesh);
     return mesh;
   }
@@ -975,7 +975,7 @@ export class JellyBoard implements LandAppearance {
         const mat = L.o.material as THREE.Material;
         if (L.o === top || L.o === side || mat.transparent || !visibleIn(L.o, k.tile.group)) continue;
         let ref = "";
-        for (let q: THREE.Object3D | null = L.o; q && !ref; q = q.parent) ref = (q.userData.ref as string) ?? "";
+        for (let q: THREE.Object3D | null = L.o; q && !ref; q = q.parent) ref = (q.userData["ref"] as string) ?? "";
         ref ||= `${mat.customProgramCacheKey()}#${k.leaves.indexOf(L)}`;
         const g = L.o.geometry;
         g.boundingSphere ?? g.computeBoundingSphere();
@@ -1068,7 +1068,7 @@ export class JellyBoard implements LandAppearance {
       for (const k of this.kinds) for (const L of k.leaves) if (L.batch === b) counts.set(b.geos.get(L.o.geometry)!, (counts.get(b.geos.get(L.o.geometry)!) ?? 0) + L.ids.length);
       for (const [gid, n] of counts) triangles += b.tris.get(gid)! * n;
     }
-    for (const m of this.bakes) triangles += m.userData.tris as number;
+    for (const m of this.bakes) triangles += m.userData["tris"] as number;
     for (const sb of this.sprites) triangles += 2 * sb.count;
     // Every published child is a batched, baked or sprite mesh; builders attach no nested groups here.
     return { quality: this.lite ? "lite" : "full", objects: ownedBy(this.group), lite: this.lite, drawCalls: this.batches.size + this.bakes.length + this.sprites.length, triangles: Math.round(triangles), kinds: this.kinds.length, batches: this.batches.size, bakes: this.bakes.length, sprites: this.sprites.length };
