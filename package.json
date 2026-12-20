@@ -35,6 +35,7 @@
     "profile-permissions-prove": "node server/profile-permissions-prove.mjs",
     "profile-socket-rate-prove": "node server/profile-socket-rate-prove.mjs",
     "profile-lock-prove": "node server/profile-lock-prove.mjs",
+    "profile-normalise-prove": "node server/profile-normalise-prove.mjs",
     "profile-expiry-prove": "node server/profile-expiry-prove.mjs",
     "profile-pin-race-prove": "node server/profile-pin-race-prove.mjs",
     "ip-key-prove": "node server/ip-key-prove.mjs",
