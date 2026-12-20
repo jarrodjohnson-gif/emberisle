@@ -10,6 +10,13 @@ execFileSync(process.execPath, ["scripts/lobby-text-capture.mjs", "--run", "lobb
 const result = JSON.parse(readFileSync(`${out}/measurements.json`, "utf8"));
 assert.equal(result.records.length, 15, "all five viewports and three text sizes must be recorded");
 assert.equal(result.errors.length, 0, "no console or page errors");
+// #2736: 568x320, the sideways 4-inch SE (no notch, so no insets), is captured apart and checked by the same loop below.
+const outSE = `${out}-568x320`;
+execFileSync(process.execPath, ["scripts/lobby-text-capture.mjs", "--run", "lobby-text-prove-568x320", "--out", outSE, "--sizes", "568x320"], { stdio: "inherit" });
+const se = JSON.parse(readFileSync(`${outSE}/measurements.json`, "utf8"));
+assert.equal(se.records.length, 3, "568x320 at three text sizes must be recorded");
+assert.equal(se.errors.length, 0, "no console or page errors at 568x320");
+result.records.push(...se.records);
 const failures = [];
 const check = (ok, message) => { if (!ok) { failures.push(message); console.error(`FAIL ${message}`); } };
 for (const row of result.records) {
