@@ -354,7 +354,7 @@ function Title({ arrive }: { arrive: boolean }) {
               </Button>
               {tools}
             </div>
-            <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1")}>
+            <div className={cn("title-choices flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1")}>
               <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
                 Play with bots
               </Button>
@@ -435,18 +435,20 @@ function Title({ arrive }: { arrive: boolean }) {
                   <SeatDot color={color ?? PLAYER_COLORS[0]!} className="size-4" />
                   <span>{name || "Your seat"}</span>
                 </summary>
-                <input
-                  value={name}
-                  onChange={(e) => useGame.getState().setName(e.target.value)}
-                  onBlur={useGame.getState().commitName}
-                  placeholder="Your name"
-                  aria-label="Your name"
-                  className="mt-1 h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg"
-                />
-                <SeatColors taken={taken} color={color} />
-                <Button variant="ghost" className="mt-2 px-3" onPointerEnter={profileSheet.prefetch} onFocus={profileSheet.prefetch} onClick={(e) => setProfileOpener(e.currentTarget)}>
-                  Profile
-                </Button>
+                <div className="seat-body">
+                  <input
+                    value={name}
+                    onChange={(e) => useGame.getState().setName(e.target.value)}
+                    onBlur={useGame.getState().commitName}
+                    placeholder="Your name"
+                    aria-label="Your name"
+                    className="mt-1 h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg"
+                  />
+                  <SeatColors taken={taken} color={color} />
+                  <Button variant="ghost" className="seat-profile mt-2 px-3" onPointerEnter={profileSheet.prefetch} onFocus={profileSheet.prefetch} onClick={(e) => setProfileOpener(e.currentTarget)}>
+                    Profile
+                  </Button>
+                </div>
               </details>
               <details data-testid="wayfarer-setup" className="group border-t border-border">
                 <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold">

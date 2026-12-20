@@ -21,6 +21,12 @@ const VIEWS = [
   { width: 390, height: 844, touch: true },
   { width: 844, height: 390, touch: true },
   { width: 1280, height: 720 },
+  { width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 320, height: 568, touch: true },
+  { width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 if (SHOTS) mkdirSync(OUT, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -119,6 +125,7 @@ try {
     const errors = [];
     const open = async (query = "") => {
       const page = await ctx.newPage();
+      if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
       page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
       page.on("pageerror", (e) => errors.push(String(e)));
       // No rules host runs here. A code in the field dials one for the colour peek, so accept the socket and stay silent.
