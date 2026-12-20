@@ -101,7 +101,10 @@ try {
     // for 265 px), Numbers takes its own second header row. Only then may it sit under the code, still whole and on screen.
     const headW = await page.locator(".lobby-header").evaluate((el) => el.getBoundingClientRect().width);
     const wrapped = headW < cb.width + 8 + sw.width;
-    assert.ok(sw.height >= 44 && sw.width >= 44 && sw.x >= 0 && sw.x + sw.width <= width && (wrapped ? sw.y >= cb.y + cb.height : sw.x >= cb.x + cb.width), `${tag}: a 44 px switch on screen, ${wrapped ? "on its own row under the code (the header is too narrow for both)" : "right of the code"}: ${JSON.stringify({ sw, cb, headW })}`);
+    if (wrapped) assert.ok(sw.height >= 44 && sw.width >= 44 && sw.x >= 0 && sw.x + sw.width <= width && sw.y >= cb.y + cb.height, `${tag}: a 44 px switch on screen, on its own row under the code (the header is too narrow for both): ${JSON.stringify({ sw, cb, headW })}`);
+    else {
+    assert.ok(sw.height >= 44 && sw.width >= 44 && sw.x >= 0 && sw.x + sw.width <= width && sw.x >= cb.x + cb.width, `${tag}: a 44 px switch on screen, right of the code: ${JSON.stringify({ sw, cb })}`);
+    }
     const whole = await numbers(page).evaluate((el) => [...el.querySelectorAll("span, b")].every((t) => t.scrollWidth <= t.clientWidth + 1));
     assert.ok(whole, `${tag}: the Numbers words are shown in full`);
     console.log(`${tag}: lobby switch ${Math.round(sw.width)}x${Math.round(sw.height)} px at x ${Math.round(sw.x)}, code ends at ${Math.round(cb.x + cb.width)}`);
