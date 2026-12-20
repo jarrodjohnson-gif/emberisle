@@ -234,12 +234,23 @@ try {
       return { plateCount, smallest: +smallest.toFixed(1), plateSizes, view: isle.view };
     });
 
-    if (phoneResult.error) {
+    // The 390x844 lines stay as they were (the loosen proof pins them); the other sizes share one template.
+    if (tag === "390x844") {
+      if (phoneResult.error) {
+        check("390x844: rate plates visible", false, phoneResult);
+      } else {
+        check("390x844: overhead view", phoneResult.view === "overhead", { view: phoneResult.view });
+        check("390x844: rate plates present on the phone", phoneResult.plateCount >= 1, { count: phoneResult.plateCount });
+        check("390x844: each rate plate is at least 12 px across on the phone", phoneResult.smallest >= 12, { smallest: phoneResult.smallest });
+      }
+    } else if (phoneResult.error) {
       check(`${tag}: rate plates visible`, false, phoneResult);
     } else {
       check(`${tag}: overhead view`, phoneResult.view === "overhead", { view: phoneResult.view });
       check(`${tag}: rate plates present on the phone`, phoneResult.plateCount >= 1, { count: phoneResult.plateCount });
       check(`${tag}: each rate plate is at least 12 px across on the phone`, phoneResult.smallest >= 12, { smallest: phoneResult.smallest });
+    }
+    if (!phoneResult.error) {
       console.log(`info plate sizes on phone (px): ${JSON.stringify(phoneResult.plateSizes?.slice(0, 3))}`);
     }
 
