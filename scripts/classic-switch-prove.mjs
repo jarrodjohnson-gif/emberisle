@@ -1,7 +1,7 @@
 // #759: actual IsleRenderer and both production builders. Selection, cancellation, failure and shared-scene ownership.
 // Delays wrap the real builders/compile; every positive case still constructs and publishes the production appearance.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer, preview } from "vite";
 import { execFileSync } from "node:child_process";
@@ -10,7 +10,6 @@ const PORT = Number(process.env.VITE_PORT) || 8198;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true, hmr: false }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH || (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined),
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [], requests = [];

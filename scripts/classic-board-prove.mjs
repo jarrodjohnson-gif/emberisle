@@ -15,7 +15,7 @@
 // - Two clients in one room: different looks, equal canonical state, no message sent or received because of a look.
 // - Cost: five interleaved Classic-lite/Jelly-lite runs, median of the per-run mean frame interval (the 6 s window over frames drawn) within ten percent.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -69,7 +69,6 @@ const hostPort = await new Promise((resolve, reject) => {
 });
 const base = `http://127.0.0.1:${PORT}/`;
 const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH || (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined),
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];

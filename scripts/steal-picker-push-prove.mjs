@@ -108,7 +108,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  browser = await chromium.launch();
   const seat = async (i) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" });
     await page.addInitScript(({ code, secret }) => {

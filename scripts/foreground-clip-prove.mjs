@@ -11,7 +11,7 @@
 // - Each guard is then removed from the source, one at a time, and the check that covers it must fail.
 // Run: npm run foreground-clip-prove
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
@@ -462,7 +462,7 @@ const MUTANTS = [
   { check: "callers", file: "/src/lib/game/store.ts", from: "  if (before?.phase === \"over\" && after.phase !== \"over\") cancelForeground();\n", to: "", why: "no cancel on a rematch" },
 ];
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined) });
+const browser = await chromium.launch();
 
 async function run(names, mutant) {
   const vite = await createServer({
