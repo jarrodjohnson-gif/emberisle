@@ -1035,8 +1035,6 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run number-tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
-        run: npm run fog-options-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run fog-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run watch-ui-prove
@@ -1153,6 +1151,8 @@ jobs:
         run: npm run install-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run hand-placelist-guards-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run fog-options-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run code-alphabet-prove
       - if: always()
