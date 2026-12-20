@@ -947,6 +947,10 @@ jobs:
         run: npm run award-markers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run payout-flight-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
+        run: npm run payout-flight-sizes2-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run payout-flight-sizes3-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run payout-flight-cancel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
