@@ -495,8 +495,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .seat-body > .seat-profile { grid-area: 1 / 2; margin-top: 4px; }
   .seat-body > [role="radiogroup"] { grid-area: 2 / 1 / 3 / 3; }
 }
-/* #2549: at 568x320 a typed code adds Watch, 8 px past the tray. There the choices sit 4 px apart, not 8. */
-@media (max-height: 340px) { .title-choices { row-gap: 4px; } }
+/* #2549: at 568x320 a typed code adds Watch, 8 px past the tray. There the choices are 44 px tall, not 48; the 8 px gaps stay. */
+@media (max-height: 340px) { .title-choices button, .title-choices input { height: 44px; } }
 /* #2242: the four colour swatches (2.75rem each, 0.5rem gaps) sit four across, or two by two when four do not fit: never three and one.
    Under 12.5rem the second swatch's right margin fills the rest of its line, so the third and fourth wrap together. */
 [aria-label="Your color"] > :nth-child(2) { margin-right: clamp(0px, (12.5rem - 100%) * 999, 100% - 6rem - 1px); }
