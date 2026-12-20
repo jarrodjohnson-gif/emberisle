@@ -489,6 +489,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .title-split > [data-testid="open-tables"] { grid-column-start: 1; grid-row-start: 2; }
   .title-cover.grid > div:last-child { grid-row-start: 3; }
 }
+
+/* #2326: the join-link card is 12 px too tall at 568x320. Only the wordmark's block size shrinks, 64 to 50 px; the 56 px type stays. */
+@media (max-height: 340px) { [data-join-link] .title-wordmark { line-height: 50px; } }
 .seat-settings { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 4px; }
 .seat-settings > summary { display: flex; min-height: 44px; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; }
 .seat-settings > summary::-webkit-details-marker { display: none; }

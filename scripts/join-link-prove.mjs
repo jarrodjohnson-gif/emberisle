@@ -20,6 +20,7 @@ const VIEWS = [
   { width: 678, height: 466, touch: true, shot: "join-678x466.jpg", insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { width: 466, height: 678, touch: true, shot: "join-466x678.jpg", insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { width: 667, height: 375, touch: true, shot: "join-667x375.jpg", insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { width: 568, height: 320, touch: true, shot: "join-568x320.jpg" },
 ];
 
 mkdirSync(OUT, { recursive: true });

@@ -449,6 +449,7 @@ jobs:
             run_named profile-permissions-prove 60 npm run profile-permissions-prove || status=$?
             run_named profile-socket-rate-prove 60 npm run profile-socket-rate-prove || status=$?
             run_named profile-lock-prove 60 npm run profile-lock-prove || status=$?
+            run_named profile-normalise-prove 60 npm run profile-normalise-prove || status=$?
             run_named profile-expiry-prove 60 npm run profile-expiry-prove || status=$?
             run_named profile-pin-race-prove 60 npm run profile-pin-race-prove || status=$?
             run_named ip-key-prove 60 npm run ip-key-prove || status=$?
@@ -478,6 +479,7 @@ jobs:
             run_named finish-takeover-prove 60 npm run finish-takeover-prove || status=$?
             run_named host-player-prove 90 npm run host-player-prove || status=$?
             run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
+            run_named backlog-prove 120 npm run backlog-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
