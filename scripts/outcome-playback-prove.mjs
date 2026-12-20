@@ -256,7 +256,7 @@ const checks = {
   async chosen(page, clean, outcome) {
     await clean();
     const got = await page.evaluate(async (outcome) => {
-      const { store, game, playing } = window.__t;
+      const { store, game, playing, until } = window.__t;
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const g = game(["Ana", "Ben"]);
       const over = { ...g, phase: "over", winner: "p1" };
@@ -266,7 +266,8 @@ const checks = {
       await wait(1800);
       out.waiting = [...window.__plays];
       window.__end("isaac_win.mp3");
-      await wait(200);
+      await until(() => window.__plays.includes("end_music.mp3"));
+      await wait(200); // quiet window: nothing else may start
       out.after = [...window.__plays];
       window.__t.S.cancelForeground();
       await wait(300);
@@ -288,7 +289,7 @@ const checks = {
   async fallback(page, clean, outcome) {
     await clean();
     const got = await page.evaluate(async (outcome) => {
-      const { store, game, playing } = window.__t;
+      const { store, game, playing, until } = window.__t;
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const out = {};
       const g = game(["Ana", "Isaac"]);
@@ -306,13 +307,15 @@ const checks = {
       await playing("game_lose.mp3");
       await wait(300);
       window.__end("game_lose.mp3");
-      await wait(1800);
+      await until(() => window.__plays.includes("end_music.mp3"));
+      await wait(300); // quiet window: end music must not start twice
       out.unknown = [...window.__plays];
       window.__t.S.cancelForeground();
       await wait(300);
       window.__plays = [];
       store.hear({ ...h, phase: "main" }, { ...h, phase: "over", winner: "p1" }, "p0", "online", false, { song: "isaac-win" });
-      await wait(300);
+      await playing("game_lose.mp3");
+      await wait(300); // quiet window: nothing but game_lose may start
       out.malformed = [...window.__plays];
       return out;
     }, outcome);
@@ -326,7 +329,7 @@ const checks = {
   async failed(page, clean, outcome) {
     await clean();
     const got = await page.evaluate(async (outcome) => {
-      const { store, game, S, playing } = window.__t;
+      const { store, game, S, playing, until } = window.__t;
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const g = game(["Ana", "Ben"]);
       const over = { ...g, phase: "over", winner: "p1" };
@@ -343,7 +346,8 @@ const checks = {
       await wait(600);
       out.rejected = [...window.__plays];
       window.__end("game_lose.mp3");
-      await wait(1800);
+      await until(() => window.__plays.includes("end_music.mp3"));
+      await wait(300); // quiet window: end music must not start twice
       out.rejectedEnd = [...window.__plays];
       for (const [key, stop] of [["cancelled", () => S.cancelForeground()], ["muted", () => S.setMuted(true)]]) {
         await clean();
@@ -358,7 +362,8 @@ const checks = {
       await clean();
       window.__fail = {};
       hear();
-      await wait(600);
+      await playing("isaac_win.mp3");
+      await wait(300); // quiet window: no default clip may follow a song that plays
       out.played = [...window.__plays];
       return out;
     }, outcome);
@@ -422,7 +427,11 @@ async function run(names, mutant) {
       const playing = async (file) => {
         for (const t = Date.now(); Date.now() - t < 4000 && !window.__audios.some((a) => a.src === file && !a.paused); ) await new Promise((r) => setTimeout(r, 20));
       };
-      window.__t = { S, store, game, playing };
+      // Wait, up to 8 s, until `fn()` is true: a positive wait that ends as soon as the state shows up (not after a fixed sleep).
+      const until = async (fn) => {
+        for (const t = Date.now(); Date.now() - t < 8000 && !fn(); ) await new Promise((r) => setTimeout(r, 20));
+      };
+      window.__t = { S, store, game, playing, until };
     });
     const clean = () => page.evaluate(async () => {
       window.__t.S.cancelForeground();
