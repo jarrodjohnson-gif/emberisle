@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Volume2, VolumeX } from "lucide-react";
+import { ChevronLeft, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FogChoice, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, WayfarerOptions } from "@/components/game/chunks";
 import { Hud } from "@/components/game/Hud";
@@ -264,11 +264,12 @@ function Title({ arrive }: { arrive: boolean }) {
       {shortCode ? "Enter the 4-letter code." : error}
     </p>
   ) : null;
-  const tools = (
-    <div className="flex items-center justify-center">
-      <Button variant="ghost" className="px-3" onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
-        How to play
-      </Button>
+  const howToButton = (className: string) => (
+    <Button variant="ghost" className={className} onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
+      How to play
+    </Button>
+  );
+  const soundButton = (className?: string) => (
       <Button
         variant="ghost"
         size="icon"
@@ -277,6 +278,7 @@ function Title({ arrive }: { arrive: boolean }) {
         aria-pressed={!muted}
         title={muted ? "Table sounds off" : "Table sounds on"}
         silent
+        className={className}
         onClick={() => {
           setMuted(!muted);
           if (muted) play("ui_click");
@@ -284,6 +286,11 @@ function Title({ arrive }: { arrive: boolean }) {
       >
         {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
       </Button>
+  );
+  const tools = (
+    <div className="flex items-center justify-center">
+      {howToButton("px-3")}
+      {soundButton()}
     </div>
   );
 
@@ -348,34 +355,39 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
-            <div className="flex flex-wrap items-center *:last:ml-auto">
-              <Button ref={backButton} variant="ghost" back className="-ml-2 px-3" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
-                Back
+            {/* #2493 (option B, Fable's pick for Jarrod): the Play page keeps the wordmark between Back and sound. */}
+            <div className="flex flex-wrap items-center">
+              <Button ref={backButton} variant="ghost" size="icon" back aria-label="Back" className="-ml-2" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
+                <ChevronLeft className="size-5" aria-hidden />
               </Button>
-              {tools}
+              <h1 className="title-play-wordmark flex-1 font-display">Emberisle</h1>
+              {soundButton("ml-auto")}
             </div>
             <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1")}>
               <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
                 Play with bots
               </Button>
-              <Button size="lg" variant="secondary" className="w-full" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
-                Pass and play
-              </Button>
-              <div>
+              {/* #2493: Pass and play and Host a table share a row; under 2 x 8.5rem they stack. */}
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2">
+                <Button size="lg" variant="secondary" className="w-full" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
+                  Pass and play
+                </Button>
                 {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
-                <div className="flex flex-wrap gap-2" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
-                  <div className="relative flex min-w-max flex-1 overflow-hidden rounded-control border border-control-line">
-                    <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-2"
+                <div className="relative flex overflow-hidden rounded-control border-control-line" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
+                    <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
                       onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
                       Host a table
                     </Button>
                     <LazyBoundary failed={null}>
                       {discoveryReady ? <OpenModeToggle openMode={openMode} setOpenMode={setOpenMode} /> : null}
                     </LazyBoundary>
-                  </div>
+                </div>
+              </div>
+              <div onPointerEnter={online.prefetch} onFocus={online.prefetch}>
+                  {/* #2493: the field and Join are one joined control. */}
                   <form
                     aria-label="Join code"
-                    className="flex flex-1 gap-2"
+                    className="title-join flex"
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (join.length !== 4) return setShortCode(true);
@@ -396,14 +408,13 @@ function Title({ arrive }: { arrive: boolean }) {
                       autoCapitalize="characters"
                       autoComplete="off"
                       maxLength={4}
-                      className="h-12 w-0 min-w-[4.5rem] flex-1 rounded-[12px] border border-border bg-surface px-3 tracking-[0.3em]"
+                      className="h-12 w-0 min-w-[4.5rem] flex-1 bg-surface px-3 tracking-[0.3em] placeholder:tracking-normal"
                     />
-                    <Button size="lg" variant="secondary" type="submit" className="px-2">
+                    <Button size="lg" variant="secondary" type="submit" className="px-4">
                       Join
                     </Button>
                   </form>
-                </div>
-                <p id="code-help" className="text-xs text-muted">Code for private tables</p>
+                <p id="code-help" className="sr-only">Code for private tables</p>
               </div>
               {showWatch ? (
                 <Button
@@ -429,7 +440,8 @@ function Title({ arrive }: { arrive: boolean }) {
                 {discoveryReady ? <OpenTables /> : null}
               </LazyBoundary>
             </div>
-            <div>
+            {/* #2493: one footer row: seat, Game options, How to play. An open one takes its own line below. */}
+            <div className={cn("title-foot", wide && "self-end")}>
               <details className="seat-settings">
                 <summary aria-label="Your seat">
                   <SeatDot color={color ?? PLAYER_COLORS[0]!} className="size-4" />
@@ -448,7 +460,7 @@ function Title({ arrive }: { arrive: boolean }) {
                   Profile
                 </Button>
               </details>
-              <details data-testid="wayfarer-setup" className="group border-t border-border">
+              <details data-testid="wayfarer-setup" className="group">
                 <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold">
                   Game options<svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 group-open:rotate-180"><path d="m6 9 6 6 6-6" /></svg>
                 </summary>
@@ -459,6 +471,7 @@ function Title({ arrive }: { arrive: boolean }) {
                   <NumberChoice />
                 </LazyBoundary>
               </details>
+              {howToButton("title-foot-howto -mr-2 px-2")}
             </div>
           </>
         )}
