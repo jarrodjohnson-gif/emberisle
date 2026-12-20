@@ -17,10 +17,10 @@ export function WantAgain() {
 }
 
 // `n` is the win screen's count of yes (the host, bots and every yes), out of every seat not away.
-export function WantCount({ n, seats }: { n: number; seats: Seat[] }) {
+export function WantCount(p: { n: number; seats: Seat[] }) {
   return (
     <p role="status" className="sr-only">
-      {n} of {seats.filter((x) => !x.away).length} want another game
+      {p.n} of {p.seats.filter((x) => !x.away).length} want another game
     </p>
   );
 }

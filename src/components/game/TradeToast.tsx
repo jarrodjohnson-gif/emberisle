@@ -23,7 +23,6 @@ const DISMISS_MS = 150;
 const counterSheet = chunk(() => import("./CounterSheet"));
 const CounterSheet = counterSheet.pick((m) => m.CounterSheet);
 const bare = (name: string) => name.replace(/ \(bot\)$/, "");
-const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 import { offerLine } from "./offer-line";
 export { offerLine } from "./offer-line";
@@ -43,11 +42,6 @@ const takeFocus = (el: HTMLButtonElement | null) => {
   if (el) requestAnimationFrame(settle);
 };
 
-// One short line that never wraps the tray's top line: the name alone (no "(bot)"), or a count once two have answered.
-function declinedLine(names: string[]) {
-  return names.length > 1 ? `${names.length} said no` : `${names[0]!.replace(/ \(bot\)$/, "")} said no`;
-}
-
 export function TradeToast() {
   const { phone } = useViewport();
   const chatOpen = useGame((s) => s.chatOpen);
@@ -60,18 +54,16 @@ export function TradeToast() {
   const localId = useGame((s) => s.localId);
   // A watcher (docs/design/spectator.md) reads the offer and the clock, with no Yes or No.
   const spectator = useGame((s) => s.spectator);
-  const answerTrade = useGame((s) => s.answerTrade);
-  const cancelTrade = useGame((s) => s.cancelTrade);
   const counters = useGame((s) => s.counters);
   const counterUsed = useGame((s) => s.counterUsed);
   const counterClosed = useGame((s) => s.counterClosed);
-  const answerCounter = useGame((s) => s.answerCounter);
-  const cancelCounter = useGame((s) => s.cancelCounter);
+  // Actions never change, so they are read once, not subscribed.
+  const { answerTrade, cancelTrade, answerCounter, cancelCounter } = useGame.getState();
   // The Counter button that opened the counter sheet, where focus goes back when it closes.
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const [refused, setRefused] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const fadeMs = calm() ? 0 : DISMISS_MS;
+  const fadeMs = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : DISMISS_MS;
   const lineId = useId();
   const whyId = useId();
   const dock = useRef<HTMLElement>(null);
@@ -86,7 +78,7 @@ export function TradeToast() {
     return () => setSheet(null);
   }, [shown, offer?.tradeId]);
   useEffect(() => {
-    if (counterClosed?.by !== localId || counterClosed.why !== "no") return;
+    if (counterClosed?.by != localId || counterClosed.why != "no") return;
     setRefused(true);
     const t = window.setTimeout(() => setRefused(false), 2500);
     return () => { window.clearTimeout(t); setRefused(false); };
@@ -126,7 +118,7 @@ export function TradeToast() {
       const h = el.getBoundingClientRect().height;
       // Only the card that rides above the phone's open chat takes room from the chat sheet; in the tray it takes none.
       if (aboveChat) root.style.setProperty("--active-offer-height", `${h + 8}px`);
-      if (h !== lastHeight) { lastHeight = h; useGame.getState().chromeLanded(); }
+      if (h != lastHeight) { lastHeight = h; useGame.getState().chromeLanded(); }
     };
     measure();
     // Size writes can resize chat in turn. Leave the observer's delivery before writing them.
@@ -140,9 +132,10 @@ export function TradeToast() {
 
   // True from the very render after this seat answers, so the card stays mounted and its opacity transition runs (#537).
   const fading = leaving || (hadOffer.current && !shown && !outcome);
-  const me = players?.find((p) => p.id === localId);
+  const by = (id: string | null) => players?.find((p) => p.id == id);
+  const me = by(localId);
   if ((!me && !spectator) || (!offer && !outcome && !fading)) return null;
-  const name = (id: string) => players?.find((p) => p.id === id)?.name ?? "Someone";
+  const name = (id: string) => by(id)?.name ?? "Someone";
 
   let body;
   let answering = false;
@@ -152,22 +145,22 @@ export function TradeToast() {
   let why: string | null = null;
   if (!offer) {
     if (!fading || outcome) {
-      const taker = players?.find((p) => p.id === takerId);
+      const taker = by(takerId);
       const ResultIcon = takerId ? Check : X;
       return (
-        <p className="trade-result" role="status" data-testid="trade-outcome" data-taker={takerId ?? undefined} data-fade-ms={fadeMs}>
-          {taker ? <SeatDot color={taker.color} className="size-2.5" /> : null}
-          <ResultIcon aria-hidden="true" className="size-3.5" />{outcome}
+        <p className="trade-result" role="status" data-testid="trade-outcome" data-taker={takerId!} data-fade-ms={fadeMs}>
+          {taker && <SeatDot color={taker.color} className="size-2.5" />}
+          <ResultIcon aria-hidden={true} className="size-3.5" />{outcome}
         </p>
       );
     }
-  } else if (!declined.includes(localId)) {
+  } else if (shown) {
     // #1507 (owner q1504-offer-hold A): all offers hold until answered; no countdown.
-    const asker = offer.from === localId;
+    const asker = offer.from == localId;
     const short = me ? RESOURCES.filter((r) => (offer.want[r] ?? 0) > me.resources[r]) : [];
     answering = !asker && !spectator;
     // #1762: the counter this tray shows instead of the offer: the asker's oldest, or the one this seat sent.
-    const counter = asker ? counters[0] : counters.find((c) => c.by === localId);
+    const counter = asker ? counters[0] : counters.find((c) => c.by == localId);
     sent = answering && !!counter;
     const canCounter = answering && !!offer.counter && !counterUsed.includes(localId);
     compact = answering && !sent && short.length > 0;
@@ -175,7 +168,6 @@ export function TradeToast() {
     const needs = (bag: Bag, kinds: typeof lack) => `You need ${kinds.map((r) => `${bag[r]! - me!.resources[r]} more ${RESOURCE_LABEL[r].toLowerCase()}`).join(", ")}`;
     // #537: the compact signal drops the visible "Need" line, so keyboard and screen-reader users still get the reason.
     why = compact && me ? `${needs(offer.want, short)} to accept` : lack.length ? needs(counter!.give, lack) : null;
-    const seat = (id: string) => players?.find((p) => p.id === id)?.color ?? "transparent";
     // What this seat would give is red and what it would get is green, as on the trade sheet. A counter's bags are the asker's.
     const [mineOut, mineIn] = counter ? (asker ? [counter.give, counter.want] : [counter.want, counter.give]) : [offer.want, offer.give];
     const gives = bagText(mineOut);
@@ -184,22 +176,23 @@ export function TradeToast() {
     // #2182: upright, a name over 5 letters keeps its first 3 and cuts the rest; a shorter one is never cut (styles.css).
     const who = asker && counter ? bare(counter.name) : "";
     const words = counter || (answering && !compact);
-    const line = refused && answering && !sent
+    const said = refused && answering && !sent;
+    const line = said
       ? `${bare(offer.fromName)} said no`
       : compact
         ? `${offer.fromName} is looking for ${gives}`
         : words
           ? `${lead}: ${gives ? `give ${gives}` : ""}${gives && gets ? ", " : ""}${gets ? `get ${gets}` : ""}`
           : offerLine(asker ? null : offer.fromName, offer.give, offer.want);
-    const counterButton = canCounter ? (
+    const counterButton = canCounter && (
       <Button variant="secondary" data-testid="trade-counter" onClick={(e) => setSheet(e.currentTarget)}>Counter</Button>
-    ) : null;
+    );
     body = (
       <>
         <div className="trade-summary">
           <p id={lineId} className="trade-line" title={line} data-testid={compact ? "trade-demand" : undefined}>
-            {asker && !counter ? null : sent ? null : <SeatDot color={seat(counter ? counter.by : offer.from)} className="mr-1.5 size-3 align-[-1px]" />}
-            {words && !(refused && !sent && answering) ? (
+            {(!asker || counter) && !sent && <SeatDot color={by(counter ? counter.by : offer.from)?.color ?? "transparent"} className="mr-1.5 size-3 align-[-1px]" />}
+            {words && !said ? (
               <>
                 {who && <bdi data-name={who} data-head={who.length > 5 ? who.slice(0, 3) : undefined}><span>{who}</span></bdi>}{who ? " counters" : lead}: {gives ? <b className="trade-give-text">give {gives}</b> : null}
                 {gives && gets ? ", " : null}
@@ -207,14 +200,14 @@ export function TradeToast() {
               </>
             ) : line}
           </p>
-          {asker && !counter ? (
+          {asker && !counter && (
             <p role="status" className={declined.length ? "trade-wait" : "sr-only"}>
-              {declined.length ? declinedLine(declined.map(name)) : "Waiting…"}
+              {declined.length ? declined.length > 1 ? `${declined.length} said no` : `${bare(name(declined[0]!))} said no` : "Waiting…"}
             </p>
-          ) : null}
+          )}
         </div>
-        {why ? <p id={whyId} className="sr-only" data-testid="trade-why">{why}</p> : null}
-        {spectator ? null : (
+        {why && <p id={whyId} className="sr-only" data-testid="trade-why">{why}</p>}
+        {!spectator && (
           <div className="trade-answers">
             {compact ? (
               <>
@@ -271,7 +264,7 @@ export function TradeToast() {
       aria-labelledby={offer ? lineId : undefined}
       aria-describedby={why ? whyId : undefined}
       {...trayFocus.props}
-      onKeyDown={(e) => { if (answering && !sent && e.key === "Escape") answerTrade(false); }}
+      onKeyDown={(e) => { if (answering && !sent && e.key == "Escape") answerTrade(false); }}
     >
       {body ?? lastBody.current}
     </section>
@@ -281,11 +274,11 @@ export function TradeToast() {
     <>
       {aboveChat && shell ? createPortal(card, shell) : card}
       {/* A sibling of the card, so no key or focus in the sheet reaches the tray's handlers. */}
-      {sheet && offer ? (
+      {sheet && offer && (
         <LazyBoundary failed={null}>
           <CounterSheet offer={offer} opener={sheet} onClose={() => setSheet(null)} />
         </LazyBoundary>
-      ) : null}
+      )}
     </>
   );
 }
