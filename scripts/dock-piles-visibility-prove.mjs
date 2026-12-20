@@ -215,13 +215,14 @@ try {
 
   const MIN_VISIBLE_PIXELS = v.minimum ?? 20;
 
+  console.log(`size ${v.tag}`);
   for (const { seed, mode } of testCases) {
     const piles = await testBoard(seed, mode);
-    assert.equal(piles.length, 9, `${v.tag} seed ${seed} (${mode}): must have 9 goods piles`);
+    assert.equal(piles.length, 9, `seed ${seed} (${mode}): must have 9 goods piles`);
     for (const pile of piles) {
       assert(
         pile.colour >= MIN_VISIBLE_PIXELS,
-        `${v.tag} seed ${seed} (${mode}) pile ${pile.index} (${pile.kind}): ${pile.colour.toFixed(1)} px visible; need >= ${MIN_VISIBLE_PIXELS}`,
+        `Seed ${seed} (${mode}) pile ${pile.index} (${pile.kind}): ${pile.colour.toFixed(1)} px visible; need >= ${MIN_VISIBLE_PIXELS}`,
       );
     }
     console.log(
