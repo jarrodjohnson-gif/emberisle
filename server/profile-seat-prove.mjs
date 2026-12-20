@@ -19,8 +19,8 @@ const HOLD = 4000;
 const hosts = new Set();
 process.on("exit", () => {
   for (const h of hosts) h.proc.kill("SIGKILL");
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
-  rmSync(PROFILES_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(PROFILES_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 setTimeout(() => fail("the proof ran past 240 s"), 240_000).unref();

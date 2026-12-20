@@ -22,7 +22,7 @@ const clients = [];
 let host;
 let port;
 let stderr = "";
-process.on("exit", () => { host?.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true }); });
+process.on("exit", () => { host?.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 
 function fixture(code, count = 4, bot = false, phase = "main") {
