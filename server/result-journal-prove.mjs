@@ -23,6 +23,7 @@ import WebSocket from "ws";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { applyAction, totalVP } from "../src/lib/game/rules.ts";
+import { isTime, OUTCOME_V, validOutcome } from "./result-journal.mjs";
 
 const dirs = [];
 const hosts = new Set();
@@ -506,6 +507,49 @@ try {
     const w = await client(port, { type: "hello", code: "BADW", watch: true });
     await w.until(() => w.state?.game.phase === "over", "the malformed table is restored too");
     await h.stop();
+  });
+
+  await scenario("validOutcome refuses each malformed field", async () => {
+    const base = () => ({
+      v: OUTCOME_V,
+      gameId: randomUUID(),
+      startedAt: 1_000,
+      endedAt: 2_000,
+      policy: 1,
+      eligible: true,
+      winner: "p0",
+      players: [
+        { pid: "p0", profileId: randomUUID(), name: "A", kind: "human", points: 10, won: true, assisted: false },
+        { pid: "p1", profileId: null, name: "B", kind: "bot", points: 4, won: false, assisted: false },
+      ],
+    });
+    assert.equal(validOutcome(base()), true, "the base outcome is valid");
+    const bad = {
+      "v: 2": (o) => (o.v = 2),
+      "gameId not a UUID": (o) => (o.gameId = "x"),
+      "startedAt -1": (o) => (o.startedAt = -1),
+      "endedAt past 2100": (o) => (o.endedAt = 4_102_444_800_001),
+      "endedAt before startedAt": (o) => ((o.startedAt = 2_000), (o.endedAt = 1_000)),
+      "policy 1.5": (o) => (o.policy = 1.5),
+      'eligible "yes"': (o) => (o.eligible = "yes"),
+      "no players": (o) => (o.players = []),
+      "winner 7": (o) => (o.winner = 7),
+      "profileId not a UUID": (o) => (o.players[0].profileId = "not-a-uuid"),
+      'kind "guest"': (o) => (o.players[1].kind = "guest"),
+      "points 2.5": (o) => (o.players[0].points = 2.5),
+      "won on two players": (o) => (o.players[1].won = true),
+      "won on none": (o) => (o.players[0].won = false),
+      "winner names a player who did not win": (o) => (o.winner = "p1"),
+    };
+    for (const [name, change] of Object.entries(bad)) {
+      const o = base();
+      change(o);
+      assert.equal(validOutcome(o), false, `refused: ${name}`);
+    }
+    assert.equal(validOutcome([base()]), false, "refused: the whole outcome as an array");
+    assert.equal(isTime(Number.MAX_SAFE_INTEGER), false, "isTime refuses MAX_SAFE_INTEGER");
+    assert.equal(isTime(1.5), false, "isTime refuses 1.5");
+    assert.equal(isTime(0), true, "isTime accepts 0");
   });
 
   console.log(`result journal prove ok: ${results.length} scenarios`);
