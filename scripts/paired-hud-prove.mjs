@@ -41,6 +41,13 @@ const VIEWS = [
   { tag: "390x844", width: 390, height: 844, touch: true, full: 5, hotseat: 6 },
   { tag: "844x390", width: 844, height: 390, touch: true, full: 6, hotseat: 5 },
   { tag: "1280x720", width: 1280, height: 720, full: 5, hotseat: 6 },
+  // Duo, SE-class and small phones, each with the safe-area insets the device reports.
+  { tag: "890x626", width: 890, height: 626, touch: true, full: 5, hotseat: 6, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, full: 6, hotseat: 5, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, full: 5, hotseat: 6, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, full: 6, hotseat: 5, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, full: 5, hotseat: 6, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, full: 6, hotseat: 5, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
   { tag: "390x844 wide font", width: 390, height: 844, touch: true, wide: true },
   { tag: "844x390 wide font", width: 844, height: 390, touch: true, wide: true },
   { tag: "1280x720 wide font", width: 1280, height: 720, wide: true },
@@ -459,6 +466,7 @@ const newPage = async (v) => {
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(STEP_MS);
+  if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
   const expandedAsked = [];
