@@ -446,7 +446,7 @@ function Title({ arrive }: { arrive: boolean }) {
                     variant="ghost"
                     data-testid="profile-chip"
                     className="h-auto min-h-11 w-full items-start justify-start gap-2 px-0 py-3 text-left text-sm font-semibold"
-                    aria-label={`${chipWords}. Open Profile.`}
+                    aria-label={`${chipWords}${chipWords.endsWith(".") ? "" : "."} Open Profile.`}
                     onPointerEnter={profileSheet.prefetch}
                     onFocus={profileSheet.prefetch}
                     onClick={(e) => setProfileOpener(e.currentTarget)}

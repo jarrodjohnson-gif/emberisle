@@ -163,7 +163,8 @@ try {
           });
           assert.ok(box.w >= 44 && box.h >= 44, `${tag}: ${state} chip is ${box.w}x${box.h}`);
           assert.equal(box.words, words, `${tag}: ${state} chip words`);
-          assert.ok(box.label.endsWith("Open Profile."), `${tag}: ${state} chip name ${box.label}`);
+          assert.ok(box.label.endsWith("Open Profile.") && !box.label.includes(".."), `${tag}: ${state} chip name ${box.label}`);
+          assert.ok(!box.label.includes(". ."), `${tag}: ${state} chip name has no doubled full stop`);
           assert.ok(!box.seat && !box.wide && box.inside, `${tag}: ${state} chip replaces Your seat, whole and inside the card and viewport`);
           if (state != "offline") assert.ok(Math.abs(box.card - guestHeight) <= 1, `${tag}: ${state} chip changes the card height from ${guestHeight} to ${box.card}`);
           assert.ok(box.scroll <= 1, `${tag}: ${state} chip leaves the card scrolling ${box.scroll} px`);

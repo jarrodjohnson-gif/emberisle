@@ -824,6 +824,7 @@ try {
   await typed(guest, "Skipper", "#f3ecd9");
   await guest.evaluate((c) => window.__emberisle.getState().joinTable(c), hostCode);
   await guest.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+  await me.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
   assert.deepEqual(await seatsOf(guest), await seatsOf(me), "both pages see the same seats");
   assert.deepEqual((await seatsOf(me)).map((s) => s[0]), ["Ember", "Skipper"], "the guest's seat keeps the typed name");
   const lonely = await open(desk);
@@ -846,6 +847,41 @@ try {
   assert.equal(await second.evaluate(() => window.__emberisle.getState().error), null, "no Color taken. error");
   for (const page of [me, guest, lonely, second]) await page.context().close();
   ok("chip: the seat takes the profile's name and colour hosted and joined, a taken colour joins as a free one, practice and a guest keep the typed ones");
+
+  // #1352, completion test 5: an Edit profile save shows the new name and colour on the chip, at the four sizes.
+  const editor = await open(desk);
+  await goto(editor, A);
+  await signIn(editor);
+  const dotOf = (page) => chipOf(page).evaluate((el) => getComputedStyle(el.querySelector("span")).backgroundColor);
+  let n = 0, prev = "";
+  for (const [name, size] of [["390x844", { width: 390, height: 844 }], ["844x390", { width: 844, height: 390 }], ["1280x720", { width: 1280, height: 720 }], ["1280x500", { width: 1280, height: 500 }]]) {
+    await editor.setViewportSize(size);
+    n++;
+    const [colour, rgb] = n % 2 ? ["Pine", "rgb(138, 79, 211)"] : ["Tide", "rgb(45, 110, 232)"];
+    await openSheet(editor);
+    await sheet(editor).getByRole("button", { name: "Edit profile" }).click();
+    const form = sheet(editor).getByRole("form", { name: "Edit profile" });
+    await form.waitFor();
+    // The form fills from the signed-in profile: wait for its current colour before choosing another.
+    if (n > 1) await form.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio", { name: prev }).and(editor.locator('[aria-checked="true"]')).waitFor();
+    await form.getByLabel("Display name").fill(`Reef ${n}`);
+    const pick = form.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio", { name: colour });
+    // By keyboard: at 1280x500 a mouse press on a colour scrolls the sheet body under the pointer (the #2301 focus scroll), so
+    // the release lands elsewhere and no click happens. That is a separate bug (#2469).
+    await pick.focus();
+    await editor.keyboard.press("Space");
+    prev = colour;
+    assert.equal(await form.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio", { name: colour }).getAttribute("aria-checked"), "true", `${name}: ${colour} is picked`);
+    await form.getByRole("button", { name: "Save" }).click();
+    await sheet(editor).getByText(`Signed in as Reef ${n}`).waitFor();
+    await sheet(editor).getByRole("button", { name: "Close", exact: true }).click();
+    await sheet(editor).waitFor({ state: "detached" });
+    assert.equal((await chipOf(editor).textContent()).trim(), `Reef ${n}`, `${name}: the chip shows the edited name`);
+    assert.equal(await dotOf(editor), rgb, `${name}: the chip dot shows the edited colour`);
+    assert.equal(await chipOf(editor).getAttribute("aria-label"), `Signed in as Reef ${n}. Open Profile.`, `${name}: the chip's accessible name follows the edit`);
+  }
+  await editor.context().close();
+  ok("chip: an Edit profile save shows the new name and colour on the chip at 390x844, 844x390, 1280x720 and 1280x500");
 
   assert.deepEqual(errors, [], "no browser errors");
   console.log("profiles-ui-prove: pass");
