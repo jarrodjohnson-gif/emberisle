@@ -1,6 +1,7 @@
 // #2345: every visible interactive control has an accessible name, and no two visible elements share a data-testid unless the
-// code renders that id once per item. Screens: the title front page, the Play page, How to play, a hotseat table in the
-// main phase, the Table menu, the Costs sheet and the Profile sheet, at 390x844 (touch), 844x390 (touch) and 1280x720.
+// code renders that id once per item. Screens: the Play page (what the title opens on), How to play, the Profile sheet, a hotseat
+// table in the main phase, the Table menu, the Costs sheet and the chat sheet of a faked online table, at 390x844 (touch),
+// 844x390 (touch) and 1280x720.
 // A control is a button, link, input, select, textarea, summary, or an element with role tab, menuitem, radio, checkbox or
 // switch, that is visible and not inside aria-hidden or inert. Its name comes from aria-labelledby, aria-label, an associated
 // label, text content, title, or alt, in that order; it must be non-empty after trimming. Zero page errors.
@@ -9,7 +10,6 @@ import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
-const PORT = Number(process.env.VITE_PORT) || 8431;
 const SIZES = [
   { tag: "390x844", width: 390, height: 844, touch: true },
   { tag: "844x390", width: 844, height: 390, touch: true },
@@ -28,7 +28,12 @@ const scan = () => {
     if (cs.visibility === "hidden" || cs.display === "none") return false;
     return !el.closest('[aria-hidden="true"], [inert]');
   };
-  const text = (el) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
+  // Text a screen reader gets: aria-hidden descendants (a glyph, an icon) add nothing.
+  const text = (el) => {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+    return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+  };
   const nameOf = (el) => {
     const by = el.getAttribute("aria-labelledby");
     if (by) {
@@ -55,8 +60,9 @@ const scan = () => {
 };
 
 const errors = [];
-const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
+const PORT = vite.config.server.port ?? vite.httpServer.address().port;
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 let code = 0;
 try {
@@ -119,6 +125,34 @@ try {
     await press(menu.getByRole("button", { name: "Costs", exact: true }));
     await page.getByTestId("cost-card").waitFor();
     await audit("Costs sheet");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("cost-card").waitFor({ state: "detached" });
+
+    // The chat sheet: online play faked in the store, as chat-sheet-text-prove does, so no host runs.
+    await page.evaluate(async () => {
+      const { createGame } = await import("/src/lib/game/board.ts");
+      const st = createGame({ seed: 20261213, humans: [{ name: "Ember" }, { name: "Tide" }, { name: "Pine" }], bots: 0 });
+      st.phase = "main";
+      st.rollOff = null;
+      st.current = "p1";
+      st.seq = 10;
+      const seats = [
+        { id: "s0", name: "Ember", color: "#d64933", ready: true, connected: true, bot: false },
+        { id: "s1", name: "Tide", color: "#2b6cb0", ready: true, connected: true, bot: false },
+        { id: "s2", name: "Pine", color: "#2f855a", ready: true, connected: true, bot: false },
+      ];
+      const chat = ["hi all", "good luck", "anyone have wood?"].map((text, i) => ({ id: i + 1, seat: seats[i].id, player: `p${i}`, name: seats[i].name, color: seats[i].color, text, at: Date.now() - 3000 + i * 1000 }));
+      window.__emberisle.setState({
+        screen: "play", mode: "online", net: { say() {}, act() { return true; } }, code: "NAME", seatId: "s0", localId: "p0", spectator: false,
+        legal: { outpost: [], path: [], stronghold: [], wayfarer: [] }, seats, state: st, chat, unread: 0, chatOpen: false, chatDraft: "",
+        pendingPlace: null, howTo: false, costs: false, tradeOpen: false, menuFor: null, banner: null, error: null,
+      });
+    });
+    const openChat = page.getByRole("button", { name: /^Open chat/ });
+    await openChat.waitFor({ timeout: 15_000 });
+    await press(openChat);
+    await page.getByTestId("emoji-row").waitFor();
+    await audit("Chat sheet");
     await ctx.close();
   }
   assert.deepEqual(errors, [], "zero console and page errors");
