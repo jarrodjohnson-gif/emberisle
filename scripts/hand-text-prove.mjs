@@ -14,6 +14,10 @@ const cases = [
   ...SIZES.flatMap(([width, height]) => [1, 1.5, 2].map((scale) => ({ width, height, scale }))),
   { width: 375, height: 667, scale: 1 },
   { width: 390, height: 844, scale: 1 },
+  // The Duo held upright, with the safe-area insets Apple's inner and outer screens report (#2651). The other Duo sizes, the
+  // SE and the smallest phone are in SIZES above.
+  ...[[626, 890, { top: 0, right: 0, bottom: 20, left: 0 }], [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }]].flatMap(([width, height, insets]) =>
+    [1, 1.5, 2].map((scale) => ({ width, height, scale, insets }))),
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -56,10 +60,11 @@ const measure = (page) =>
   });
 
 try {
-  for (const { width, height, scale } of cases) {
+  for (const { width, height, scale, insets } of cases) {
     const tag = `${width}x${height}@${scale * 100}%`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
     await page.addInitScript(() => {
       localStorage.setItem("emberisle-name", "Jarrod");
