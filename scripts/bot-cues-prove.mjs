@@ -1,7 +1,7 @@
 // #722 (#608): the decorative board cue under a bot's line (src/lib/scene/bot-cues.ts, docs/design/bot-action-moments.md,
 // "Decorative targets"). Part 1 drives the cue layer alone with a stub board: epochs, preemption, expiry, missing and
 // replaced targets, rebuilds and disposal. Part 2 runs the real renderer in the real game at 1280x720 and 390x844, with
-// motion and with reduced motion: each target kind, both edges of a Path fortune, legal marks, pick hits and camera matrices
+// motion and with reduced motion, and (#2590) at the Duo and small-phone sizes with safe-area insets (`--sizes`): each target kind, both edges of a Path fortune, legal marks, pick hits and camera matrices
 // unchanged, the cue visible on screen, a steady outline under reduced motion, a rebuild, a new island, expiry with no
 // input, and no leaked geometry. #723: the cue's strongest part stands 3:1 from every ground for every seat, and the accent
 // shows the seat's own colour (the accepted standard, docs/design/bot-action-moments.md, "Decorative targets").
@@ -193,12 +193,31 @@ try {
   const other = createGame({ seed: 7220, humans: ["Ember", "Tide", "Dune", "Pine"].map((name) => ({ name })), bots: 0 });
   mkdirSync(OUT, { recursive: true });
 
-  const cases = [
-    { width: 1280, height: 720, mobile: false, reduce: false },
-    { width: 1280, height: 720, mobile: false, reduce: true },
-    { width: 390, height: 844, mobile: true, reduce: false },
-    { width: 390, height: 844, mobile: true, reduce: true },
-  ];
+  // #2590: two sets, so CI runs them on two legs. `--sizes base` or `--sizes phones`; no flag runs both.
+  const SETS = {
+    base: [
+      { width: 1280, height: 720, mobile: false, reduce: false },
+      { width: 1280, height: 720, mobile: false, reduce: true },
+      { width: 390, height: 844, mobile: true, reduce: false },
+      { width: 390, height: 844, mobile: true, reduce: true },
+    ],
+    // The Duo inside and outside, both ways up, and the smallest phone, with their safe-area insets, as
+    // hud-safe-area-prove treats them. Motion at each; reduced motion too on a sideways Duo. 568x320 is left out until
+    // #2605 (the corner accent does not show the seat colour there).
+    phones: [
+      { width: 890, height: 626, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+      { width: 890, height: 626, mobile: true, reduce: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+      { width: 626, height: 890, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+      { width: 678, height: 466, mobile: true, reduce: false, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+      { width: 466, height: 678, mobile: true, reduce: false, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+      { width: 320, height: 568, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    ],
+  };
+  const sizesAt = process.argv.indexOf("--sizes");
+  const pick = sizesAt < 0 ? null : process.argv[sizesAt + 1];
+  assert.ok(pick === null || SETS[pick], `--sizes takes ${Object.keys(SETS).join(" or ")}`);
+  const cases = pick ? SETS[pick] : [...SETS.base, ...SETS.phones];
+  console.log(`bot-cues-prove: part 2 sizes ${cases.map((c) => `${c.width}x${c.height}-${c.reduce ? "reduce" : "motion"}`).join(", ")}`);
   const records = [];
   for (const test of cases) {
     const tag = `${test.width}x${test.height}-${test.reduce ? "reduce" : "motion"}`;
@@ -207,6 +226,7 @@ try {
     try {
       await ctx.addInitScript(() => localStorage.setItem("emberisle-water", "simple"));
       const page = await ctx.newPage();
+      if (test.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: test.insets });
       page.on("console", (m) => { if (m.type() === "error") errors.push(`${tag}: ${m.text()}`); });
       page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
       await page.goto(`http://127.0.0.1:${PORT}/`);
