@@ -1108,6 +1108,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run dock-piles-visibility-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run dock-piles-visibility-duo-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run dock-marks-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run seat-rail-prove
