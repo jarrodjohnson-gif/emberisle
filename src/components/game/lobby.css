@@ -326,6 +326,18 @@
   .lobby-layout .lx-grid { grid-template-columns: repeat(3, 68px); grid-auto-rows: 68px; }
   .lobby-layout .lx-grid button { font-size: 1.75rem; }
 }
+/* #2661: with the board open the column is taller than its row on the smallest phones, and the board ran under the Ready row.
+   320x568 (portrait, 312 px for the board's 329): the 48 px cells the wider layouts use and 4 px gaps give back the 17 px it was
+   short; the 8 px above the buttons stays. 568x320 (sideways, 209 px for 292): the column scrolls inside its own row, as the
+   wider card already does at 844x390 ("The sideways phone", docs/design/mini-games-shelf), so the Ready row never covers it. */
+@media (max-width: 340px) and (max-height: 600px) and (orientation: portrait) {
+  .lobby-layout .lx { gap: 4px; }
+  .lobby-layout .lx-foot { margin-top: 4px; }
+  .lobby-layout .lx-grid { grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; }
+}
+@media (max-width: 700px) and (max-height: 340px) and (orientation: landscape) {
+  .lobby-layout .ly { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; }
+}
 
 /* #1235: larger text sizes. Design: docs/design/lobby-text-size (Fable 5.2). Owner answers 2026-11-22: card 1 A, card 2 "ask Fable",
    which picked A. The rules below are the design's measured mock layer, kept with its `html` prefix so they sit above the media
