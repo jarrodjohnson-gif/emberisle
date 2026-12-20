@@ -49,9 +49,17 @@ try {
     assert.equal(await coach.evaluate((el) => getComputedStyle(el).pointerEvents), "none");
     assert.equal(await page.locator("canvas").evaluate((el) => getComputedStyle(el).pointerEvents), "auto");
   };
+  // Resolve once the value read by `probe` has not changed for 6 animation frames (10 s ceiling).
+  const settled = (probe, arg) => page.waitForFunction(({ probe, arg }) => {
+    const read = () => JSON.stringify(new Function("arg", `return (${probe})(arg)`)(arg));
+    const w = window.__settle ??= { key: null, still: 0 };
+    if (w.key !== probe + JSON.stringify(arg)) { w.key = probe + JSON.stringify(arg); w.last = null; w.still = 0; w.raf = 0; }
+    if (!w.raf) w.raf = requestAnimationFrame(() => { w.raf = 0; const v = read(); w.still = v === w.last ? w.still + 1 : 0; w.last = v; });
+    return w.still >= 6;
+  }, { probe: probe.toString(), arg }, { timeout: 10_000, polling: "raf" });
   const tapMark = async (id) => {
     await page.waitForFunction((id) => window.__isle?.screenOf(id), id);
-    await page.waitForTimeout(1000);
+    await settled((id) => window.__isle.screenOf(id), id);
     const covered = await page.evaluate(() => {
       const hi = window.__emberisle.getState().highlights();
       return [...hi.vertices, ...hi.edges, ...hi.hexes].flatMap((id) => {
@@ -62,7 +70,7 @@ try {
     assert.deepEqual(covered, [], "every currently legal highlighted target receives canvas input while the tip is shown");
     for (let attempt = 0; attempt < 5; attempt++) {
       // Wait for the camera to stop gliding, then project its actual board mark.
-      await page.waitForTimeout(350);
+      await settled((id) => window.__isle.screenOf(id), id);
       const spot = await page.evaluate((id) => window.__isle.screenOf(id), id);
       const canvas = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, spot);
       assert.equal(canvas, "CANVAS", `coach leaves legal mark ${id} exposed`);
@@ -146,7 +154,8 @@ try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 844, height: 390 }, { width: 390, height: 844 }]) {
     enter(`header viewport ${viewport.width}x${viewport.height}`);
     await page.setViewportSize(viewport);
-    await page.waitForTimeout(500);
+    await page.waitForFunction(({ width, height }) => innerWidth === width && innerHeight === height, viewport);
+    await settled(() => [...document.querySelectorAll('header [data-menu-trigger], header [aria-label="Table menu"], [data-coach-skip-slot] button')].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
     const headerControls = await page.evaluate(() => [...document.querySelectorAll('header [data-menu-trigger], header [aria-label="Table menu"], [data-coach-skip-slot] button')].map((el) => {
       const r = el.getBoundingClientRect(); return { name: el.textContent.trim(), x: r.x, y: r.y, w: r.width, h: r.height };
     }));
