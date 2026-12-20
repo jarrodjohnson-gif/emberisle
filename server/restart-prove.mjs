@@ -16,7 +16,7 @@ import { applyAction } from "../src/lib/game/rules.ts";
 
 const dirs = [];
 let host;
-process.on("exit", () => { host?.kill("SIGKILL"); for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+process.on("exit", () => { host?.kill("SIGKILL"); for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

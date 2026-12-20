@@ -41,7 +41,7 @@ const sockets = [];
 process.on("exit", () => {
   for (const h of hosts) h.proc.kill("SIGKILL");
   for (const c of sockets) c.ws.terminate();
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
