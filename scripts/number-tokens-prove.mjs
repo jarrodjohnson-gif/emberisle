@@ -1,5 +1,5 @@
 // #1156: the "Number tokens" setting through the real title and lobby, against a real host.
-// At 320x568, 390x844, 440x956, 844x390, 956x440 and 1280x720: Game options shows "Online numbers" with Official spiral
+// At 320x568, 390x844, 440x956, 844x390, 956x440, 1280x720 and 568x320 (an SE sideways, no insets): Game options shows "Online numbers" with Official spiral
 // picked and its plain sentence; the choice is a 44 px control. In the lobby header, right of the code, the host's Numbers
 // switch (owner answer B) names the setting in full and is a 44 px switch that doesn't touch the code; flipping it changes the
 // table for every socket, and back. A guest browser reads the same words with no switch, and follows the host's flip. A table
@@ -65,7 +65,7 @@ try {
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   mkdirSync("test-results", { recursive: true });
 
-  const views = [[320, 568, "random"], [390, 844, "official"], [440, 956, "random"], [844, 390, "random"], [956, 440, "official"], [1280, 720, "official"]];
+  const views = [[320, 568, "random"], [390, 844, "official"], [440, 956, "random"], [844, 390, "random"], [956, 440, "official"], [1280, 720, "official"], [568, 320, "random"]];
   for (const [width, height, mode] of views) {
     const tag = `${width}x${height}`;
     const touch = width < 900;
@@ -97,7 +97,11 @@ try {
     assert.equal(await toggle.getAttribute("aria-checked"), String(mode === "random"), `${tag}: the host's switch is ${mode}`);
     assert.equal(await numbers(page).innerText(), `Numbers\n${NAME[mode]}`, `${tag}: the host's lobby names the setting`);
     const sw = await toggle.boundingBox(), cb = await page.locator(".lobby-code").boundingBox();
-    assert.ok(sw.height >= 44 && sw.width >= 44 && sw.x >= 0 && sw.x + sw.width <= width && sw.x >= cb.x + cb.width, `${tag}: a 44 px switch on screen, right of the code: ${JSON.stringify({ sw, cb })}`);
+    // #1750 answer A: where the header is too narrow for the code and the switch side by side (568x320, the left column is 231 px
+    // for 265 px), Numbers takes its own second header row. Only then may it sit under the code, still whole and on screen.
+    const headW = await page.locator(".lobby-header").evaluate((el) => el.getBoundingClientRect().width);
+    const wrapped = headW < cb.width + 8 + sw.width;
+    assert.ok(sw.height >= 44 && sw.width >= 44 && sw.x >= 0 && sw.x + sw.width <= width && (wrapped ? sw.y >= cb.y + cb.height : sw.x >= cb.x + cb.width), `${tag}: a 44 px switch on screen, ${wrapped ? "on its own row under the code (the header is too narrow for both)" : "right of the code"}: ${JSON.stringify({ sw, cb, headW })}`);
     const whole = await numbers(page).evaluate((el) => [...el.querySelectorAll("span, b")].every((t) => t.scrollWidth <= t.clientWidth + 1));
     assert.ok(whole, `${tag}: the Numbers words are shown in full`);
     console.log(`${tag}: lobby switch ${Math.round(sw.width)}x${Math.round(sw.height)} px at x ${Math.round(sw.x)}, code ends at ${Math.round(cb.x + cb.width)}`);
