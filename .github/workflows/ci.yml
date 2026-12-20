@@ -723,6 +723,8 @@ jobs:
         run: npm run profile-recovery-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
         run: npm run profile-records-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
+        run: npm run trade-tabs-duo-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run lobby-records-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
