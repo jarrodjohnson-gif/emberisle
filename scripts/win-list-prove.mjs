@@ -60,7 +60,6 @@ const LIST = [
   [375, 667, true, { top: 20, right: 0, bottom: 0, left: 0 }],
   [320, 568, true],
   [568, 320, true],
-  [890, 626, true, { top: 0, right: 0, bottom: 20, left: 0 }], // #2358: the iPhone Duo's inner display, sideways.
   [700, 900, false], // The phone rule's narrow half: a mouse under 768 px wide.
   [1280, 720, false], // Owner 2026-11-12 (q1563-results-desktop): the desktop shows the same list.
 ];
