@@ -49,27 +49,38 @@ function stub(long) {
   };
   // An ended event from a clip that was already cut off (a decoder flushing late).
   window.__staleEnd = (file) => { for (const a of window.__audios) if (a.src === file) a.dispatchEvent(new Event("ended")); };
+  // Wait until `done()` holds, polling every 10 ms, for at most 10 s. It never throws: the assertion after it reports a miss.
+  window.__until = async (done) => {
+    const t0 = performance.now();
+    while (!done() && performance.now() - t0 < 10000) await new Promise((tick) => setTimeout(tick, 10));
+  };
+  window.__played = (file) => window.__plays.some((p) => p.file === file);
+  window.__live = (file) => window.__audios.some((a) => a.src === file && !a.paused);
 }
+// The same wait from the test side, on the page's state. A miss falls through to the assertion, like __until.
+const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 10000, polling: 10 }).catch(() => {});
 
 // Each check gets the page with the app booted, audio unlocked and the modules on window.__t.
 const checks = {
   async priority(page, clean) {
     for (const a of ROLES) for (const b of ROLES) {
       await clean();
-      const got = await page.evaluate(async ({ a, b, FG }) => {
+      const got = await page.evaluate(async ({ a, b, FG, cuts }) => {
         const { S } = window.__t;
         const name = (r) => FG[r].replace(".mp3", "");
         S.playForeground(name(a), a);
         await new Promise((r) => setTimeout(r, 200));
         S.playForeground(name(b), b);
-        await new Promise((r) => setTimeout(r, 200));
+        // An equal or higher request starts: wait for it. A lower one must be dropped: give it the window to show up.
+        if (cuts) await window.__until(() => window.__plays.length >= 2);
+        else await new Promise((r) => setTimeout(r, 200));
         const live = window.__audios.filter((x) => Object.values(FG).includes(x.src) && !x.paused).map((x) => x.src);
         const started = window.__plays.map((p) => p.file);
         window.__end(FG[b]);
         window.__end(FG[a]);
         await new Promise((r) => setTimeout(r, 20));
         return { live, started, after: window.__plays.length };
-      }, { a, b, FG });
+      }, { a, b, FG, cuts: RANK[b] >= RANK[a] });
       if (RANK[b] < RANK[a]) {
         assert.deepEqual(got.started, [FG[a]], `${b} under a playing ${a} is dropped, not queued`);
         assert.deepEqual(got.live, [FG[a]], `${a} keeps playing over a ${b} request`);
@@ -100,6 +111,7 @@ const checks = {
       const { S, M } = window.__t;
       const playing = (f) => window.__audios.some((x) => x.src === f && !x.paused);
       const wait = () => new Promise((r) => setTimeout(r, 200));
+      const ended = (f) => window.__until(() => window.__played(f) && !playing(f));
       const out = {};
       S.playForeground("sb_airhorn", "board");
       M.setCategoryMuted("music", true);
@@ -107,7 +119,7 @@ const checks = {
       out.otherKind = playing("sb_airhorn.mp3");
       M.setCategoryMuted("music", false);
       M.setCategoryMuted("memes", true);
-      await wait();
+      await ended("sb_airhorn.mp3");
       out.ownKind = playing("sb_airhorn.mp3");
       M.setCategoryMuted("memes", false);
       await wait();
@@ -120,12 +132,12 @@ const checks = {
       out.silencedRequest = playing("end_music.mp3");
       M.setCategoryMuted("memes", false);
       S.setMusicOn(false);
-      await wait();
+      await ended("end_music.mp3");
       out.musicOff = playing("end_music.mp3");
       S.setMusicOn(true);
       S.playForeground("game_start", "start");
       S.setMuted(true);
-      await wait();
+      await ended("game_start.mp3");
       out.master = playing("game_start.mp3");
       S.setMuted(false);
       await wait();
@@ -154,7 +166,7 @@ const checks = {
       await wait(300);
       out.behind = files();
       window.__end("game_lose.mp3");
-      await wait(200);
+      await window.__until(() => window.__played("end_music.mp3"));
       out.after = files();
       S.cancelForeground();
       window.__plays = [];
@@ -222,7 +234,9 @@ const checks = {
         }
         await wait(1200);
         window.__end("pluck_001.wav");
-        await wait(200);
+        // With no toggle the end music starts: wait for it. After a toggle it must not: give it the window to show up.
+        if (toggle) await wait(200);
+        else await window.__until(() => window.__played("end_music.mp3"));
         return files();
       };
       try {
@@ -251,7 +265,7 @@ const checks = {
       window.__mode = { "game_lose.mp3": "reject" };
       S.playForeground("game_lose", "outcome");
       T.endMusic(50);
-      await wait(300);
+      await window.__until(() => window.__played("end_music.mp3"));
       out.refused = window.__plays.map((p) => p.file);
       S.cancelForeground();
       window.__plays = [];
@@ -314,7 +328,8 @@ const checks = {
       S.playForeground("sb_airhorn", "board");
       S.playForeground("match_point", "match");
       S.playForeground("game_start", "start");
-      await wait(400);
+      // The pacing queue keeps request order, so a wrongly started match_point lands before game_start.
+      await window.__until(() => window.__played("game_start.mp3"));
       out.replaced = files();
       return out;
     });
@@ -352,13 +367,13 @@ const checks = {
       await wait(1700);
       out.loserWaiting = files();
       window.__end("game_lose.mp3");
-      await wait(200);
+      await window.__until(() => window.__played("end_music.mp3"));
       out.loser = files();
       // Rematch while the sting still plays: the new game's state cancels it and its waiting end music, and the start sting plays.
       window.__plays = [];
       await wait(400);
       store.hear({ ...g, phase: "main" }, over, "p0", "online");
-      await wait(50);
+      await window.__until(() => window.__played("game_lose.mp3"));
       store.hear(over, { ...game(), phase: "rollOff" }, "p0", "online");
       await wait(1700);
       out.rematch = files();
@@ -368,17 +383,17 @@ const checks = {
       // Winner: the short win clip ends at once, so end music keeps its 1.5 s.
       const t0 = performance.now();
       store.hear({ ...g, phase: "main" }, { ...g, phase: "over", winner: "p0" }, "p0", "online");
-      await wait(20);
+      await window.__until(() => window.__played("pluck_001.wav"));
       window.__end("pluck_001.wav");
-      await wait(1700);
+      await window.__until(() => window.__played("end_music.mp3"));
       out.winner = window.__plays.map((p) => [p.file, Math.round(p.t - t0)]);
       // Leave: the menu ends the end music and starts nothing late.
       useGame.getState().goTitle();
-      await wait(20);
+      await window.__until(() => !window.__live("end_music.mp3"));
       out.leaveLive = window.__audios.some((a) => a.src === "end_music.mp3" && !a.paused);
       window.__plays = [];
       store.hear({ ...g, phase: "main" }, over, "p0", "online");
-      await wait(50);
+      await window.__until(() => window.__played("game_lose.mp3"));
       useGame.getState().goTitle();
       window.__end("game_lose.mp3");
       await wait(1700);
@@ -387,7 +402,7 @@ const checks = {
       window.__plays = [];
       S.playForeground("end_music", "end");
       useGame.getState().startAi();
-      await wait(300);
+      await window.__until(() => window.__played("game_start.mp3"));
       out.practice = files();
       out.practiceLive = window.__audios.filter((a) => ["end_music.mp3", "game_start.mp3"].includes(a.src) && !a.paused).map((a) => a.src);
       return out;
@@ -415,7 +430,7 @@ const checks = {
         window.__plays = [];
         store.hear({ ...g, phase: "main" }, over, "p0", "ai");
         useGame.setState({ state: over });
-        await new Promise((r) => setTimeout(r, 300));
+        await window.__until(() => window.__played("game_lose.mp3"));
       });
       await page.getByTestId("win-look").waitFor();
     };
@@ -439,10 +454,10 @@ const checks = {
     await show();
     await sleep(1600);
     await page.evaluate(() => window.__end("game_lose.mp3"));
-    await sleep(50);
+    await until(page, () => window.__live("end_music.mp3"));
     assert.deepEqual(await live(), ["end_music.mp3"], "the end music plays after the sting");
     await page.keyboard.press("Escape");
-    await sleep(50);
+    await until(page, () => !window.__live("end_music.mp3"));
     assert.deepEqual(await live(), [], "Escape ends the end music");
     ok("hide: Look around and Escape end the sting and the end music, repeatedly, and start nothing late");
   },
