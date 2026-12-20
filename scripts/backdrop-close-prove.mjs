@@ -7,7 +7,6 @@
 // - at 1280x720 a drag that starts inside a sheet and ends on its backdrop (selecting text) leaves it open.
 // Zero console errors (but the Profile sheet's refused dial to the absent default host). Run: npm run backdrop-close-prove
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
@@ -15,7 +14,6 @@ const PORT = Number(process.env.VITE_PORT) || 8449;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH || (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined),
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const SIZES = [
