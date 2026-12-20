@@ -1762,8 +1762,14 @@ export class IsleRenderer {
     const diorama = this.view === "diorama";
     fog.near = diorama ? this.persp.position.distanceTo(this.orbit.target) + 8 : 26;
     fog.far = fog.near + 26;
-    if (diorama) return fade.set(16, 30);
-    if (!this.play()) return fade.set(11, 22);
+    if (diorama) {
+      fade.set(16, 30);
+      return;
+    }
+    if (!this.play()) {
+      fade.set(11, 22);
+      return;
+    }
     const o = this.ortho;
     const halfW = (o.right - o.left) / 2 / o.zoom;
     const halfH = (o.top - o.bottom) / 2 / o.zoom / Math.max(0.3, Math.cos(this.orbit.getPolarAngle()));
@@ -2043,7 +2049,7 @@ export class IsleRenderer {
     }
     performance.mark("props-start");
     // The build and swap live in their own chunk (appearance-controller.ts); a failed import or build retries here.
-    void loadLand(look).then(([m, c]) => { if (alive()) return c.growWith(m.create, this as unknown as AppearanceHost, { key, seed, hexes, look, alive }); }).catch(() => {
+    void loadLand(look).then(([m, c]) => (alive() ? c.growWith(m.create, this as unknown as AppearanceHost, { key, seed, hexes, look, alive }) : undefined)).catch(() => {
       if (!alive()) return;
       this.landState.error = `${look === "classic" ? "Classic" : "Jelly"} could not load`;
       this.landState.loading = tries < 5;
