@@ -209,7 +209,7 @@ try {
   await title(d.page);
   await until(() => d.loads >= 2, "the title reloading once on the failed sheets prefetch");
   await title(d.page);
-  await sleep(1500);
+  await until(() => d.blocked >= 2, "the reloaded title's sheets prefetch being refused", 10_000);
   const howBtn = d.page.getByRole("button", { name: "How to play" });
   await howBtn.click();
   await d.page.waitForFunction(() => window.__emberisle.getState().howTo === false, null, { timeout: 15_000 });
@@ -249,8 +249,9 @@ try {
   const kept = await fInput.inputValue();
   f.broken = false;
   await sleep(1200);
+  const retried = f.page.waitForResponse((r) => /\/assets\/online-[A-Za-z0-9_-]{8}\.js/.test(r.url()) && r.ok(), { timeout: 10_000 });
   await f.page.getByRole("button", { name: "Host a table" }).hover(); // the retry succeeds
-  await sleep(1000);
+  await retried;
   await fInput.fill("ZZZZ");
   await f.page.getByRole("button", { name: "Play with bots", exact: true }).click();
   await f.page.waitForFunction(() => window.__emberisle.getState().screen === "play", null, { timeout: 15_000 });
