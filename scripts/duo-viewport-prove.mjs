@@ -135,7 +135,7 @@ const law3 = (m, width, height) => {
 const craft = async (page, phase) => {
   await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
   await page.waitForFunction(() => window.__emberisle.getState().state);
-  await page.evaluate(async (phase) => {
+  const framesBefore = await page.evaluate(async (phase) => {
     const game = window.__emberisle;
     const { createGame } = await import("/src/lib/game/board.ts");
     const st = createGame({ seed: 20261107, humans: [{ name: "Jarrod" }, { name: "Josh" }, { name: "Mira" }, { name: "Finn" }], bots: 0 });
@@ -155,10 +155,29 @@ const craft = async (page, phase) => {
     st.current = st.players[0].id;
     st.dice = phase === "main" ? [3, 5] : null;
     st.seq++;
+    const before = window.__isle.renders;
     game.setState({ state: st, localId: st.current, mode: "ai", buildMode: "none", banner: null, error: null, synced: game.getState().synced + 1 });
+    return before;
   }, phase);
-  await page.waitForTimeout(1500);
+  // The crafted phase is in the store and the board has drawn a frame since (10 s ceiling, the default step timeout is 30 s).
+  await page.waitForFunction(([p, before]) => window.__emberisle.getState().state?.phase === p && window.__isle.renders > before, [phase, framesBefore], { timeout: 10_000 });
 };
+
+// Wait until the page is still: two animation frames drawn and no finite CSS animation or transition left running.
+// Replaces fixed sleeps that waited for a sheet or screen to finish settling before it was measured.
+const settled = (page) =>
+  page.waitForFunction(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            resolve(document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity)),
+          ),
+        ),
+      ),
+    undefined,
+    { timeout: 10_000 },
+  );
 
 const open = async (size, { init } = {}) => {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, reducedMotion: "reduce" });
@@ -189,7 +208,7 @@ const lobby = async (size) => {
   await guest.evaluate(() => window.__emberisle.getState().setReady(true));
   await page.getByRole("button", { name: "Ready", exact: true }).click();
   await page.getByRole("button", { name: "Start", exact: true }).waitFor();
-  await page.waitForTimeout(500);
+  await settled(page);
   await page.mouse.move(0, 0);
   return { page, guest };
 };
@@ -215,7 +234,7 @@ try {
 
     await reach("title", async () => {
       const page = await open(size);
-      await page.waitForTimeout(500);
+      await settled(page);
       await take(page, "title");
       await page.context().close();
     });
@@ -234,7 +253,7 @@ try {
       await page.getByTestId("build-open").waitFor();
       await page.getByTestId("build-open").click();
       await page.getByTestId("build-list").waitFor();
-      await page.waitForTimeout(400);
+      await settled(page);
       await take(page, "build");
       await page.keyboard.press("Escape");
       await page.getByTestId("build-list").waitFor({ state: "detached" });
@@ -247,7 +266,7 @@ try {
         game.setState({ state: st, mode: "hotseat" });
       });
       await page.getByTestId("win-screen").waitFor();
-      await page.waitForTimeout(500);
+      await settled(page);
       await take(page, "results");
       await page.context().close();
     });
@@ -298,6 +317,7 @@ try {
       await page.waitForFunction((before) => window.__isle?.renders > before, prev.renders, { timeout: 10_000 }).catch((err) => {
         if (err.name !== "TimeoutError") throw err;
       });
+      // Negative wait, kept: a late reload, a state change or a moved deadline after the refit has 1.2 s to show up before the checks below say none did.
       await page.waitForTimeout(1200);
       const now = await read();
       const s = at(n + 1, v);
@@ -327,7 +347,7 @@ try {
     });
     await page.getByTestId("build-open").click();
     await page.getByTestId("build-list").waitFor();
-    await page.waitForTimeout(500);
+    await settled(page);
     await foldTest(page, "practice main, Build list open", '[data-testid="build-list"]');
     await page.context().close();
   }
@@ -341,11 +361,12 @@ try {
       const now = await page.evaluate(() => JSON.stringify(window.__emberisle.getState().state));
       if (now === last) break;
       last = now;
+      // Negative wait, kept: the table counts as still only when the state did not change over a whole 1.5 s window.
       await page.waitForTimeout(1500);
     }
     await page.getByRole("button", { name: "Table menu", exact: true }).click();
     await page.getByTestId("table-menu").waitFor();
-    await page.waitForTimeout(500);
+    await settled(page);
     await foldTest(page, "hosted roll-off, real clock, table menu open", '[data-testid="table-menu"]');
     await guest.context().close();
     await page.context().close();
