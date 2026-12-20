@@ -57,6 +57,10 @@ const LIST = [
   [667, 375, true, { top: 0, right: 44, bottom: 21, left: 44 }],
   [700, 900, false], // The phone rule's narrow half: a mouse under 768 px wide.
   [1280, 720, false], // Owner 2026-11-12 (q1563-results-desktop): the desktop shows the same list.
+  // The Duo, the SE-class sideways phone and the 320x568 phone (#2657), as hud-safe-area-prove treats them. 890x626, 626x890 and 466x678 (bottom inset 20) are left out: the dialog reaches the bottom edge (#2669).
+  [678, 466, true, { top: 44, right: 0, bottom: 20, left: 0 }],
+  [320, 568, true, { top: 0, right: 0, bottom: 0, left: 0 }],
+  [568, 320, true, { top: 0, right: 0, bottom: 0, left: 0 }], // The SE has no notch, so no insets.
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
