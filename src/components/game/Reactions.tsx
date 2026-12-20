@@ -29,7 +29,7 @@ const SOUNDBOARD: [string, string][] = [
 // Tab 2: all fifteen sound chips in a wrapping grid (14 px labels, no sideways scroll), the text presets, then the stickers.
 const PRESETS = ["gg", "nice roll", "your turn", "one sec", "ty"];
 
-export function SoundsTab({ dense }: { dense?: boolean }) {
+export function SoundsTab({ dense }: { dense?: boolean | undefined }) {
   const resting = useTalk((s) => s.resting);
   const cooling = useTalk((s) => s.cooling);
   const [stickers, setStickers] = useState<string[]>([]);

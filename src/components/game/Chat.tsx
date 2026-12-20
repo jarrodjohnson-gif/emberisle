@@ -86,7 +86,7 @@ const TABS: [ChatTab, string, typeof MessageSquare][] = [
 // #736 (P4A): the tabs pattern. Only the selected tab is in the Tab order, and Left and Right pick and focus the other tab.
 // Each tab is at least 44 px wide (P2A), so "Chat" is too in the 300 px desktop panel.
 // #1940: with enlarged text (root font size above 16 px, from a setting or a zoom) the tabs wrap onto a second line and a label is never cut; at 100% they stay as they were.
-function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string; dense?: boolean; narrow?: boolean }) {
+function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string | undefined; dense?: boolean | undefined; narrow?: boolean | undefined }) {
   const tab = useTalk((s) => s.tab);
   const list = useRef<HTMLDivElement>(null);
   const enlarged = () => parseFloat(getComputedStyle(document.documentElement).fontSize) > 16;

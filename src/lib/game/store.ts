@@ -274,7 +274,7 @@ interface OpenOffer {
   give: Bag;
   want: Bag;
   until: number | null;
-  counter?: true;
+  counter?: true | undefined;
 }
 
 export interface TradeCounter {
@@ -497,9 +497,9 @@ interface GameStore {
   isHost: boolean;
   tableVictoryTarget: VictoryTarget;
   // #1611: set at an expanded table (five or six seats), from its seat list.
-  tableVariant?: "expanded";
+  tableVariant?: "expanded" | undefined;
   // #1611: the host is choosing how to rematch an expanded game with fewer than five at the table, from these.
-  rematchChoice?: Rematch[];
+  rematchChoice?: Rematch[] | undefined;
   setVictoryTarget: (value: VictoryTarget) => void;
   seats: Seat[];
   legal: Legal | null;
@@ -700,7 +700,7 @@ function savedColor(): string | null {
 }
 
 // #1350: the open profile card listens here for the host's answer; the lazy card chunk sets and clears `on`.
-export const cardReply: { on?: (msg: ProfileCardReply) => void } = {};
+export const cardReply: { on?: ((msg: ProfileCardReply) => void) | undefined } = {};
 
 // #720: committed changes for bot moments (src/lib/game/bot-moments.ts sets `on`). A note is sent after the change is in the
 // store; the listener can never dispatch, delay or refuse it, and a throw is swallowed so play goes on. `deal` changes with
@@ -711,11 +711,11 @@ export const cardReply: { on?: (msg: ProfileCardReply) => void } = {};
 export type CommitNote =
   | { deal: number; before: GameState; after: GameState; action: Action; actor: string; automated: boolean }
   | { deal: number; offer: { tradeId: string; from: string; fromName: string; give: Bag; want: Bag }; automated: boolean | null }
-  | { deal: number; before: GameState | null; after: GameState; first: boolean; feed?: FeedEnvelope };
-export const commitTap: { on?: (note: CommitNote) => void; last?: Extract<CommitNote, { first: boolean }> } = {};
+  | { deal: number; before: GameState | null; after: GameState; first: boolean; feed?: FeedEnvelope | undefined };
+export const commitTap: { on?: ((note: CommitNote) => void) | undefined; last?: Extract<CommitNote, { first: boolean }> } = {};
 // #1924: a committed local theft's public record (src/lib/game/robbery.ts), sent after the store holds the state. Practice and
 // hotseat only: online seats and watchers get none. `gameId` is the deal, so every new game and rematch has its own.
-export const robberyTap: { on?: (robbery: PublicRobbery) => void } = {};
+export const robberyTap: { on?: ((robbery: PublicRobbery) => void) | undefined } = {};
 function tap(note: CommitNote) {
   if ("first" in note) commitTap.last = note;
   try {

@@ -54,7 +54,7 @@ function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; pic
   );
 }
 
-export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerState; opener: HTMLElement | null; onClose: () => void; className?: string }) {
+export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerState | undefined; opener: HTMLElement | null; onClose: () => void; className?: string }) {
   const state = useGame((s) => s.state)!;
   const { dispatch, setBuildMode } = useGame.getState();
   const root = useRef<HTMLElement>(null);

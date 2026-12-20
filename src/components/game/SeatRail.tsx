@@ -64,7 +64,7 @@ function Tally({ testid, Icon, n, name, held }: { testid: string; Icon: LucideIc
 // player menu says it), then "N pts" in quiet ink; the short form is left for a name too long for its line (#1509). The rail
 // is a row: the dot, the name ("Name · you" on your own seat) and the points at the right, then one quiet line of the hand in
 // words and the two public tallies (#645).
-function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: string }) {
+function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: string | undefined }) {
   const state = useGame((s) => s.state)!;
   const away = seatAway(useGame((s) => s.seats), p);
   const strip = short !== undefined;
@@ -161,7 +161,7 @@ function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: 
 
 // One seat's card: the menu's trigger (docs/design/chat.md "The player action menu") with its seat bubble beside it (#899). The rail
 // gives it `rail-<id>`, the strip `seat-<id>` and a short name. Each is one button, at least 44 px each way.
-function SeatCard({ p, actor, short, className }: { p: PlayerState; actor: string; short?: string; className: string }) {
+function SeatCard({ p, actor, short, className }: { p: PlayerState; actor: string; short?: string | undefined; className: string }) {
   const current = useGame((s) => s.state!.current);
   const menuFor = useGame((s) => s.menuFor);
   const openMenu = useGame((s) => s.openMenu);
