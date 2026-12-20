@@ -35,6 +35,7 @@ const VIEWS = [
   { tag: "844x390", width: 844, height: 390, touch: true, full: true },
   { tag: "1280x720", width: 1280, height: 720, full: true, inset: true },
   { tag: "430x932", width: 430, height: 932, touch: true, inset: true },
+  { tag: "320x568", width: 320, height: 568, touch: true, full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 const INK = "rgb(31, 61, 59)";
 const GIVE = "rgb(179, 38, 30)";
@@ -632,7 +633,8 @@ try {
       // #2182: upright, in the system face and in DejaVu Sans (the wide face CI's Chromium falls back to, and a player's may be) at
       // 390x844 and 360x800: a name of 5 letters or fewer shows whole, a longer one at least its first 3 letters; when the
       // line still does not fit, it takes a second row inside the top line's 32 px, so the tray keeps its declared height (within 4 px).
-      if (v.touch && v.height > v.width) {
+      // Its two viewports are both wider than 320, and `rules` measures against the view's own size, so the 320x568 view skips it.
+      if (v.touch && v.height > v.width && v.width >= 360) {
         const long = "W".repeat(16);
         const cases = [["default", name, { timber: 1 }, { grain: 1 }, "give 1 wood, get 1 wheat"], ["long", long, { timber: 1 }, { grain: 1 }, "give 1 wood, get 1 wheat"], ["long-stone", long, { ore: 1 }, { wool: 1 }, "give 1 stone, get 1 sheep"]];
         for (const face of ["system", "DejaVu Sans"]) {
