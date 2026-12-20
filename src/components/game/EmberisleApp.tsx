@@ -355,11 +355,13 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
-            {/* #2493 (option B, Fable's pick for Jarrod): the Play page keeps the wordmark between Back and sound. */}
-            <div className="flex flex-wrap items-center">
-              <Button ref={backButton} variant="ghost" size="icon" back aria-label="Back" className="-ml-2" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
+            {/* #2493 (option B, Fable's pick for Jarrod): the Play page keeps the wordmark between Back and sound; in the wide
+                sideways card it takes its own 56 px line under them, and How to play moves up beside Back. */}
+            <div className={cn("flex flex-wrap items-center", wide && "title-head-wide")}>
+              <Button ref={backButton} variant="ghost" size="icon" back aria-label="Back" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 <ChevronLeft className="size-5" aria-hidden />
               </Button>
+              {wide ? howToButton("px-3") : null}
               <h1 className="title-play-wordmark flex-1 font-display">Emberisle</h1>
               {soundButton("ml-auto")}
             </div>
@@ -471,7 +473,7 @@ function Title({ arrive }: { arrive: boolean }) {
                   <NumberChoice />
                 </LazyBoundary>
               </details>
-              {howToButton("title-foot-howto -mr-2 px-2")}
+              {wide ? null : howToButton("title-foot-howto -mr-2 px-2")}
             </div>
           </>
         )}

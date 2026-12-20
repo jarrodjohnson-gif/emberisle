@@ -486,14 +486,18 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .seat-settings > summary::after { content: '+'; margin-left: auto; font-size: 20px; }
 .seat-settings[open] > summary::after { content: '−'; }
 /* #2493 (option B): the Play page's wordmark, the joined Code field, and one footer row for seat, Game options and How to play. */
-.title-play-wordmark { font: 400 28px/34px Georgia, "Times New Roman", serif; letter-spacing: -0.5px; text-align: center; }
+.title-play-wordmark { font: 400 20px/26px Georgia, "Times New Roman", serif; letter-spacing: -0.01em; text-align: center; }
+.title-head-wide > .title-play-wordmark { order: 1; flex-basis: 100%; font-size: 56px; line-height: 64px; letter-spacing: -1.5px; text-align: left; }
+/* While the seat or Game options is open, the wide card's wordmark gives its 64 px to them, so the card does not scroll on a short phone. */
+.title-cover:has(.title-foot > details[open]) .title-head-wide > .title-play-wordmark { display: none; }
 .title-join { border: 1px solid var(--control-line); border-radius: var(--radius-control); overflow: hidden; }
 .title-join > input { border: 0; border-radius: 0; height: 46px; }
 .title-join > button { border-width: 0 0 0 1px; border-radius: 0; height: 46px; }
 .title-cover .title-join > button { border-left-color: var(--control-line); }
-.title-foot { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.title-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
 .title-foot > .seat-settings { margin-top: 0; border-top: 0; padding-top: 0; }
 .title-foot > .seat-settings > summary::after { margin-left: 0; }
+.title-foot > details > summary { font-size: 15px; line-height: 22px; }
 .title-foot > [data-testid=wayfarer-setup] > summary { gap: 4px; }
 .title-foot > .title-foot-howto { margin-left: auto; }
 .title-foot > details { min-width: 0; }
