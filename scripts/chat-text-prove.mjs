@@ -152,7 +152,7 @@ try {
           mention: line.querySelector("mark")?.textContent,
         };
       }, { sender, color, payload, mention, dangerous });
-      check(result.ok && result.exact, `${size.tag} ${tab.name} renders literal payload with sender, color, and no injected markup: ${JSON.stringify(result)}`);
+      check(result.ok && result.exact, `${tab.name} renders literal payload with sender, color, and no injected markup: ${JSON.stringify(result)}`);
     }
     async function sendStage(stage, mention) {
       const author = await hostTab.page.evaluate(() => {
@@ -165,7 +165,7 @@ try {
         `@${mention} ${stage}-2 <a href="javascript:window.__chatTextExecuted='${stage}-a'">link</a><b>bold & literal</b>`,
       ];
       for (const [index, payload] of payloads.entries()) {
-        check([...payload].length <= 200, `${size.tag} ${stage} payload ${index + 1} is within the 200-character limit`);
+        check([...payload].length <= 200, `${stage} payload ${index + 1} is within the 200-character limit`);
         const input = hostTab.page.getByPlaceholder("Say something…");
         await input.fill(payload);
         await input.press("Enter");
@@ -188,9 +188,9 @@ try {
     }
     await sendStage("game", "Tide");
 
-    for (const tab of tabs) check(await tab.page.evaluate(() => window.__chatTextExecuted === 0), `${size.tag} ${tab.name} did not execute an injected sentinel`);
-    check(requests.length === 0, `${size.tag} no injected resource requests${requests.length ? `: ${requests.join(", ")}` : ""}`);
-    check(errors.length === 0, `${size.tag} no browser errors${errors.length ? `: ${errors.join("; ")}` : ""}`);
+    for (const tab of tabs) check(await tab.page.evaluate(() => window.__chatTextExecuted === 0), `${tab.name} did not execute an injected sentinel`);
+    check(requests.length === 0, `no injected resource requests${requests.length ? `: ${requests.join(", ")}` : ""}`);
+    check(errors.length === 0, `no browser errors${errors.length ? `: ${errors.join("; ")}` : ""}`);
     for (const context of contexts) await context.close();
   }
   console.log("PASS chat-text-prove");
