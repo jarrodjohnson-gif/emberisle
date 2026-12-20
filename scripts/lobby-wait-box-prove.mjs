@@ -267,6 +267,16 @@ async function landscape(page, label) {
       controls: controls.map((el) => ({ label: el.getAttribute("aria-label") || el.textContent.trim(), ...rect(el) })),
     };
   });
+  // #2663: on a 320 px tall phone Left and Right share one row with the status line between them (their row is
+  // `display: contents`), so they leave the stack and must sit below the stage, either side of the status line.
+  if (data.parts[2].width === 0) {
+    const [left, right] = ["Left", "Right"].map((name) => data.controls.find((c) => c.label === name));
+    const [st, status] = [data.parts[1], data.parts[3]];
+    assert.ok(left && right && left.y >= st.bottom - 0.5 && right.y >= st.bottom - 0.5, `${label}: Left and Right below the stage`);
+    assert.ok(left.right <= status.x + 0.5 && right.x >= status.right - 0.5, `${label}: the status line sits between Left and Right`);
+    assert.ok(status.y >= left.y - 0.5 && status.bottom <= left.bottom + 0.5, `${label}: the status line level with Left and Right`);
+    data.parts.splice(2, 1);
+  }
   for (let i = 1; i < data.parts.length; i++) {
     const [a, b] = [data.parts[i - 1], data.parts[i]];
     assert.ok(a.height > 0 && a.bottom <= b.y + 0.5, `${label}: ${a.label} bottom ${a.bottom} above ${b.label} top ${b.y}`);
@@ -425,6 +435,16 @@ try {
   await sideways.screenshot({ path: "docs/proofs/1639/844x390.png" });
   await sideways.context().close();
   console.log("ok  844x390: shelf, header logo, stack without overlap, 44 px targets inside the view");
+
+  // #2663: the 4-inch SE on its side has no notch, so its safe-area insets are 0. The stage was 78 px tall here.
+  const se = await client({ width: 568, height: 320 }, true);
+  await openShelf(se);
+  await openStacker(se);
+  await landscape(se, "568x320");
+  await contrast(se, "game 568");
+  await se.screenshot({ path: `${out}/568x320.png` });
+  await se.context().close();
+  console.log("ok  568x320: Left/Right either side of the hint, a 120 px+ stage, stack without overlap, 44 px targets inside the view");
 
   assert.deepEqual(problems, [], `browser errors:\n${problems.join("\n")}`);
   console.log("lobby-wait-box-prove: ok");

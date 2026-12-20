@@ -300,6 +300,20 @@
 @media (pointer: coarse) {
   .lobby-wait-holds { display: flex; }
 }
+/* #2663: a 320 px tall phone on its side (the 4-inch SE, no notch). The rows were too many for it, and the stage was left 78 px.
+   Left and Right share one row with the hint between them, and the player-list caption steps aside while the game is open,
+   so the stage keeps 130 px. */
+@media (pointer: coarse) and (max-height: 340px) and (orientation: landscape) {
+  .lobby-layout .ly:has(> .lobby-wait) > .lr { display: none; }
+  .lobby-wait { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(120px, 1fr) auto; }
+  .lobby-wait-head { grid-column: 1 / -1; }
+  .lobby-wait-stage { grid-column: 1 / -1; grid-row: 2; height: 100%; aspect-ratio: auto; }
+  .lobby-wait-holds { display: contents; }
+  .lobby-wait-holds > button { grid-row: 3; width: 88px; }
+  .lobby-wait-holds > button:first-child { grid-column: 1; }
+  .lobby-wait-holds > button:last-child { grid-column: 3; }
+  .lobby-wait-keys { grid-column: 2; grid-row: 3; align-self: center; text-align: center; }
+}
 
 /* #1280: original title art, contained without changing the existing tile/header footprints. */
 .lobby-wait-head .stacker-title { display: flex; align-items: center; gap: 8px; }
