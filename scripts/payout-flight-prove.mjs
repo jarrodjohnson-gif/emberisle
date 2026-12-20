@@ -231,6 +231,17 @@ async function openTable({ width, height, dpr = 2, reduced = false, touch = fals
       };
     });
   }
+  // #2573: what can end a batch mid-roll (a window or visual-viewport resize, a canvas size change, a font arriving), with
+  // the page's time, so a canceled live roll says why and the live roll starts on a settled layout.
+  await page.evaluate(() => {
+    window.__layout = [];
+    const c = document.querySelector("canvas");
+    const log = (what) => window.__layout.push({ t: performance.now(), what: `${what} canvas ${c.clientWidth}x${c.clientHeight}` });
+    addEventListener("resize", () => log("window resize"));
+    visualViewport?.addEventListener("resize", () => log("viewport resize"));
+    new ResizeObserver(() => log("canvas size")).observe(c);
+    document.fonts.addEventListener("loadingdone", () => log("fonts loaded"));
+  });
   // The roll moment's life on screen, from the page's own DOM.
   await page.evaluate(() => {
     window.__moment = [];
@@ -349,10 +360,20 @@ const expectGoods = (r) => {
 
 // One live roll at a size: start, wait, travel, land and counts.
 async function liveRoll(page, label) {
+  // #2573: a settled layout first: the fonts are in and 30 frames pass with no resize, canvas size change or font load.
+  await page.evaluate(() => document.fonts.ready);
+  for (let quiet = 0, seen = -1; quiet < 30; ) {
+    const n = await page.evaluate(() => window.__layout.length);
+    quiet = n === seen ? quiet + 1 : 0;
+    seen = n;
+    await frame(page);
+  }
   const r = await roll(page, 6);
   ok(r.ok, `${label}: the roll is accepted (dice ${r.dice})`);
   await flightEnd(page);
-  const out = await page.evaluate(() => ({ frames: window.__frames, moment: window.__moment, last: window.__isle.flights.last, admitted: window.__isle.flights.last && window.__frames.find((f) => f.goods.length)?.t }));
+  const out = await page.evaluate(() => ({ frames: window.__frames, moment: window.__moment, last: window.__isle.flights.last, admitted: window.__isle.flights.last && window.__frames.find((f) => f.goods.length)?.t, layout: window.__layout }));
+  const during = out.layout.filter((x) => x.t >= r.t0).map((x) => `${x.what} +${Math.round(x.t - r.t0)}`);
+  if (out.last.end !== "landed") console.log(`  ${label}: layout events since the roll: ${during.join("; ") || "none"}`);
   console.log(`  ${label}: moment ${out.moment.map((m) => `${m.up ? "up" : "down"} +${Math.round(m.t - r.t0)}`).join(", ")}; frames ${out.frames.length}`);
   const want = expectGoods(r);
   const wantCounts = { ...r.h0 };
