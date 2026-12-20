@@ -56,6 +56,8 @@ try {
   assert.equal(await wayfarer.inputValue(), "on");
 
   // #987: a static non-root title must never start automatic discovery or retries.
+  // One-second fastForward steps fire every timer due in each second, so a chained retry still lands inside the 17 s.
+  // runFor(17_000) would also draw ~1,000 animation frames of the title scene and take ~45 s of wall time.
   for (let s = 0; s < 17; s++) await page.clock.fastForward(1000);
   assert.deepEqual(sockets, [], "static title opens no automatic host connection");
   console.log("PASS static non-root title: zero automatic WebSockets after 17 seconds");
