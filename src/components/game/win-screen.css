@@ -1,5 +1,6 @@
 /* The end of a game (docs/design/end-of-game, slice 2): the tray-sheet surface, the winner's name as the one big line. */
-.win-screen { padding: max(12px, env(safe-area-inset-top)) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+/* #2669: the bottom inset too, so the sheet clears the home indicator at every height. */
+.win-screen { padding: max(12px, env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* One surface: while the sheet is up it stands in for the tray, which keeps its place (the island's fit) but does not show. */
 body:has(.win-screen) [data-hud-stack] { visibility: hidden; }
 /* White, as the score surfaces are (public-score-prove), a shade off the tray's #fbfdfc. */

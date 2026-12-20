@@ -56,7 +56,10 @@ const LIST = [
   [844, 390, true],
   [667, 375, true, { top: 0, right: 44, bottom: 21, left: 44 }],
   [700, 900, false], // The phone rule's narrow half: a mouse under 768 px wide.
-  [1280, 720, false], // Owner 2026-11-12 (q1563-results-desktop): the desktop shows the same list.
+  [1280, 720, false], // Owner 2026-11-12 (q1563-results-desktop): the desktop shows the same list.  // The Duo's inner display both ways and its outer display upright, with the 20 px home-indicator inset (#2669).
+  [890, 626, true, { top: 0, right: 0, bottom: 20, left: 0 }],
+  [626, 890, true, { top: 0, right: 0, bottom: 20, left: 0 }],
+  [466, 678, true, { top: 0, right: 44, bottom: 20, left: 0 }, true], // Last: the sheet meets both side edges here by design (#2010, win-sheet-prove `edge`); its content stays inside.
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
@@ -153,7 +156,7 @@ try {
 
   const fits = (inner, outer, label) => assert.ok(inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1, `${label}: ${inner.top}-${inner.bottom} inside ${outer.top}-${outer.bottom}`);
 
-  for (const [width, height, touch, insets] of LIST) {
+  for (const [width, height, touch, insets, edge] of LIST) {
     const { context, page, tag } = await open(width, height, touch, insets);
     const safe = { top: insets?.top ?? 0, bottom: height - (insets?.bottom ?? 0), left: insets?.left ?? 0, right: width - (insets?.right ?? 0) };
     const rows = page.getByTestId("win-row");
@@ -168,7 +171,9 @@ try {
     assert.ok(m.rowHeights.every((h) => h >= 44), `${tag}: rows at least 44 px: ${m.rowHeights}`);
     assert.ok(m.actions.length >= 2 && m.actions.every((b) => b.height >= 44), `${tag}: result actions at least 44 px: ${JSON.stringify(m.actions.map((b) => [b.id, b.height]))}`);
     for (const b of m.actions) assert.ok(b.top >= safe.top - 1 && b.bottom <= safe.bottom + 1 && b.left >= safe.left - 1 && b.right <= safe.right + 1, `${tag}: action ${b.id} inside the safe area`);
-    assert.ok(m.panel.top >= safe.top - 1 && m.panel.bottom <= safe.bottom + 1 && m.panel.left >= safe.left - 1 && m.panel.right <= safe.right + 1, `${tag}: dialog inside the safe area ${JSON.stringify(m.panel)}`);
+    assert.ok(m.panel.top >= safe.top - 1 && m.panel.bottom <= safe.bottom + 1, `${tag}: dialog inside the safe area ${JSON.stringify(m.panel)}`);
+    if (edge) assert.ok(m.panel.left <= 0.5 && m.panel.right >= width - 0.5, `${tag}: the sheet meets both side edges ${JSON.stringify(m.panel)}`);
+    else assert.ok(m.panel.left >= safe.left - 1 && m.panel.right <= safe.right + 1, `${tag}: dialog inside the safe area ${JSON.stringify(m.panel)}`);
     for (const id of order) {
       const row = rows.and(page.locator(`[data-player="${id}"]`));
       assert.equal(await row.getAttribute("aria-expanded"), "false", `${tag} ${id}: starts closed`);
