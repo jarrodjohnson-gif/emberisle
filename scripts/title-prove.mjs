@@ -151,13 +151,21 @@ try {
         const hostBox = host.parentElement.getBoundingClientRect();
         const formBox = code.parentElement.getBoundingClientRect();
         const helpBox = help.getBoundingClientRect();
+        const pass = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Pass and play").getBoundingClientRect();
+        const back = card.querySelector('button[aria-label="Back"]').getBoundingClientRect();
         return {
+          pair: [pass.height, hostBox.height, Math.abs(pass.top - hostBox.top) < 0.5 || pass.bottom <= hostBox.top],
+          back: [back.width, back.height],
+          mark: card.querySelector("h1")?.textContent,
           gap: formBox.top - hostBox.bottom,
           helpHidden: helpBox.width <= 1 && helpBox.height <= 1 && code.getAttribute("aria-describedby") === "code-help",
           cardHeight: card.getBoundingClientRect().height,
         };
       });
       const shown = Number.isInteger(Math.round(row.gap * 10) / 10) ? String(Math.round(row.gap)) : row.gap.toFixed(1);
+      assert.ok(Math.abs(row.pair[0] - row.pair[1]) <= 0.5 && row.pair[2], `${tag}: Pass and play ${row.pair[0]} px and Host a table ${row.pair[1]} px share a height and a row, or stack`);
+      assert.ok(row.back[0] >= 44 && row.back[1] >= 44, `${tag}: the chevron Back is ${row.back.join("x")}, want 44x44`);
+      assert.equal(row.mark, "Emberisle", `${tag}: the Play page carries the Emberisle wordmark`);
       assert.ok(row.helpHidden, `${tag}: code-help is the Code field's visually hidden description`);
       assert.ok(Math.abs(row.gap - 8) <= 0.5, `${tag}: Code row is ${shown} px under Host a table, want 8`);
       const besideView = !v.insets && ((v.width === 390 && v.height === 844) || (v.width === 844 && v.height === 390) || (v.width === 667 && v.height === 375) || (v.width === 1280 && v.height === 720));
