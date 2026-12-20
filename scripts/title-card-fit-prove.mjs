@@ -30,7 +30,7 @@ try {
         const c = card.getBoundingClientRect();
         const inner = c.right - parseFloat(getComputedStyle(card).paddingRight);
         const box = (el) => el.getBoundingClientRect();
-        const back = [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "Back");
+        const back = card.querySelector('button[aria-label="Back"]');
         const sound = box(card.querySelector('[data-testid="sound-toggle"]'));
         const swatches = [...card.querySelectorAll('[aria-label="Your color"] [role="radio"]')].map((b) => ({ name: b.getAttribute("aria-label"), r: box(b) }));
         return {
