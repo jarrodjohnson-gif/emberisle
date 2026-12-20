@@ -47,8 +47,6 @@ let failures = 0;
 const errors = [];
 // The fixture's own phone geometry (390x844) stays first; the sizes after it are the supported
 // Duo, SE and small-phone sizes, each touch with its safe-area insets (as win-sheet-prove does).
-// 678x466 and 568x320 are left out: the cue (67 px) does not scale, so the fixture's moved case runs out of room
-// above the hud there (see the follow-up issue).
 // The fixture was measured at 390x844: on a shorter screen its vertical positions scale by height/844.
 const VIEWS = [
   { tag: '390x844', width: 390, height: 844 },
@@ -56,7 +54,13 @@ const VIEWS = [
   { tag: '626x890', width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { tag: '466x678', width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { tag: '320x568', width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: '678x466', width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: '568x320', width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
+// The cue (67 px) and its 8 px gap do not scale with the screen. The moved case's hole top is 500 at 844 px,
+// but below about k=0.6 the room above the hud (620k) is smaller than the cue, so there the moved hole starts
+// 4 px higher than the cue needs. The hole keeps its 288 size and the hud stays where it was.
+const CUE = 67, GAP = 8, SLACK = 4;
 let tag = '';
 function check(ok, label, data) {
   console.log((ok ? 'ok  ' : 'FAIL ') + (tag ? tag + ' ' : '') + label + ' ' + JSON.stringify(data));
@@ -68,13 +72,14 @@ try {
   for (const v of VIEWS) {
     tag = v.tag;
     const K = Math.min(1, v.height / 844);
+    const MOVED = Math.min(500, 620 - (CUE + GAP + SLACK) / K);
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch });
     const page = await ctx.newPage();
     if (v.insets) await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: v.insets });
     page.on('pageerror', e => errors.push(v.tag + ': ' + e.message));
     await page.goto('http://127.0.0.1:' + PORT + '/stage-probe?k=' + K);
     await page.waitForSelector('#moment');
-    const samples = await page.evaluate(async (K) => {
+    const samples = await page.evaluate(async ([K, MOVED]) => {
       const shell = document.querySelector('#shell');
       const box = id => {
         const { x, y, width, height, top, bottom, left, right } = document.querySelector(id).getBoundingClientRect();
@@ -100,16 +105,16 @@ try {
       };
       await frame(); await frame();
       const out = [sample('initial clear centre')];
-      out.push(await move(500, 788, 'same-size position refit: first frame'));
+      out.push(await move(MOVED, MOVED + 288, 'same-size position refit: first frame'));
       await frame(); out.push(sample('same-size position refit: next frame'));
       window.rerender(); out.push(sample('React dependency update while moved'));
       out.push(await move(103, 484, 'restore observed pre-refit hole'));
       await frame();
-      out.push(await writeThenSample(500, 788, 'size-changing refit: writer and reader RAFs in one frame'));
+      out.push(await writeThenSample(MOVED, MOVED + 288, 'size-changing refit: writer and reader RAFs in one frame'));
       await frame(); out.push(sample('size-changing refit: next frame'));
       out.push(await move(100, 388, 'restore clear centre: first frame'));
       return out;
-    }, K);
+    }, [K, MOVED]);
     const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     for (const s of samples) {
       check(!overlaps(s.moment, s.gain) && !overlaps(s.moment, s.hud), s.label + ': no cover', s);
@@ -118,7 +123,7 @@ try {
       if (s.area.top === 500) check(s.stage === 'moved' && s.shift < 0 && s.moment.bottom <= s.hud.top - 8,
         s.label + ': existing least-move clearance', { stage: s.stage, shift: s.shift, bottom: s.moment.bottom });
       if (s.area.top === 100) check(s.stage === 'centre' && s.shift === 0, s.label + ': centre restored', s.stage);
-      if (K < 1 && Math.abs(s.area.top - 500 * K) < 0.5) check(s.stage === 'moved' && s.shift < 0 && s.moment.bottom <= s.hud.top - 8,
+      if (K < 1 && Math.abs(s.area.top - MOVED * K) < 0.5) check(s.stage === 'moved' && s.shift < 0 && s.moment.bottom <= s.hud.top - 8,
         s.label + ': existing least-move clearance', { stage: s.stage, shift: s.shift, bottom: s.moment.bottom });
       if (K < 1 && Math.abs(s.area.top - 100 * K) < 0.5) check(s.stage === 'centre' && s.shift === 0, s.label + ': centre restored', s.stage);
     }
