@@ -15,6 +15,7 @@ const VIEWS = [
   { tag: "desk", width: 1280, height: 720 },
   { tag: "port", width: 390, height: 844, touch: true },
   { tag: "short", width: 844, height: 390, touch: true },
+  { tag: "short", width: 568, height: 320, touch: true }, // #2548
 ];
 
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -188,7 +189,13 @@ async function proveResourceMotion(page, tag) {
   await motionBaseline(page);
 
   // The first change goes through the actual trade panel and the store's rules dispatcher.
-  await page.getByRole("button", { name: "Trade", exact: true }).click();
+  // #2548: a finger does not scroll to the button it taps; Playwright's click does (the column's scroll padding), which moved the hand 8 px
+  // at 568x320 before the trade began. On a touch view tap the button's centre instead.
+  const trade = page.getByRole("button", { name: "Trade", exact: true });
+  if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) {
+    const box = await trade.boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  } else await trade.click();
   await page.getByTestId("trade-panel").waitFor();
   await page.getByRole("button", { name: "More Stone to give", exact: true }).click();
   await page.getByRole("button", { name: "More Sheep to want", exact: true }).click();
