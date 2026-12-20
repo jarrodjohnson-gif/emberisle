@@ -163,21 +163,12 @@ const craft = async (page, phase) => {
   await page.waitForFunction(([p, before]) => window.__emberisle.getState().state?.phase === p && window.__isle.renders > before, [phase, framesBefore], { timeout: 10_000 });
 };
 
-// Wait until the page is still: two animation frames drawn and no finite CSS animation or transition left running.
+// Wait until the page is still: two animation frames drawn and no finite time-driven CSS animation or transition left running (scroll-driven ones, like the lobby bar's line, never finish).
 // Replaces fixed sleeps that waited for a sheet or screen to finish settling before it was measured.
-const settled = (page) =>
-  page.waitForFunction(
-    () =>
-      new Promise((resolve) =>
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() =>
-            resolve(document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity)),
-          ),
-        ),
-      ),
-    undefined,
-    { timeout: 10_000 },
-  );
+const settled = async (page) => {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.timeline !== document.timeline || a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity), undefined, { timeout: 10_000 });
+};
 
 const open = async (size, { init } = {}) => {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, reducedMotion: "reduce" });
