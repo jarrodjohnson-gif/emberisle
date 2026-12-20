@@ -1,5 +1,5 @@
 // #1437: the recovery code in the title's real Profile sheet (docs/design/recovery-code-1070), against a real rules host
-// behind an HTTPS tunnel hop (the profiles-ui-prove fixture). At 430x932, 390x844, 375x812 and 820x1180, each with its own
+// behind an HTTPS tunnel hop (the profiles-ui-prove fixture). At 430x932, 390x844, 375x812, 820x1180, 678x466, 320x568 and 568x320, each with its own
 // profile and visitor address:
 //   Sign in shows "Forgot your PIN? Use your recovery code"; Create profile shows "Save your recovery code" with the code from
 //   the host's reply, uncut and spelled out for screen readers; Done stays off until "I've written it down" is ticked; the
@@ -79,6 +79,7 @@ try {
   const proxy = { "^/old(?:[/?]|$)": { target: `ws://127.0.0.1:${oldHost.address().port}`, ws: true } };
   for (let i = 0; i < 6; i++) proxy[`^/h${i}(?:[/?]|$)`] = tunnel(`198.51.100.${40 + i}`);
   proxy["^/h6(?:[/?]|$)"] = tunnel("198.51.100.46");
+  for (let i = 0; i < 3; i++) proxy[`^/t${i}(?:[/?]|$)`] = tunnel(`198.51.100.${80 + i}`);
   vite = await createServer({
     root: root.pathname, logLevel: "silent",
     server: { host: "127.0.0.1", port: 0, hmr: false, https: { key: readFileSync(path.join(dir, "key.pem")), cert: readFileSync(path.join(dir, "cert.pem")) }, proxy },
@@ -99,9 +100,11 @@ try {
     };
   };
   const open = async (opts, hostPath) => {
-    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...opts });
+    const { insets, ...ctxOpts } = opts;
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...ctxOpts });
     await ctx.addInitScript(observe);
     const page = await ctx.newPage();
+    if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && !/WebSocket connection|ERR_CONNECTION_REFUSED/.test(m.text()) && errors.push(m.text()));
     await page.goto(`${origin}/?host=${encodeURIComponent(`${wss}/${hostPath}`)}`);
@@ -161,11 +164,15 @@ try {
     { name: "390x844", opts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
     { name: "375x812", opts: { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } },
     { name: "820x1180", opts: { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true } },
+    // #2560: the small phones and the Duo's outer screen sideways, where the sticky Done bar covered the tick. Own hosts (t0-t2).
+    { name: "678x466", host: "t0", opts: { viewport: { width: 678, height: 466 }, isMobile: true, hasTouch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } } },
+    { name: "320x568", host: "t1", opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } } },
+    { name: "568x320", host: "t2", opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } } },
   ];
   const allCodes = [];
   for (const [i, size] of sizes.entries()) {
     const login = `rowan-${i}`;
-    const page = await open({ ...size.opts, deviceScaleFactor: SHOTS ? 2 : 1 }, `h${i}`);
+    const page = await open({ ...size.opts, deviceScaleFactor: SHOTS ? 2 : 1 }, size.host ?? `h${i}`);
     await openSheet(page);
     const forgot = sheet(page).getByRole("button", { name: "Forgot your PIN? Use your recovery code" });
     await forgot.waitFor();
