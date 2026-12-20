@@ -61,11 +61,12 @@ function assertNoRuffleModule() {
   }
 }
 
-async function client(viewport, touch) {
+async function client(viewport, touch, insets) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
   const session = await context.newCDPSession(page);
   await session.send("Emulation.setEmulatedMedia", { features: [{ name: "pointer", value: touch ? "coarse" : "fine" }] });
+  if (insets) await session.send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("pageerror", (e) => problems.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
   page.on("requestfailed", (r) => problems.push(`failed ${r.url()}`));
@@ -425,6 +426,27 @@ try {
   await sideways.screenshot({ path: "docs/proofs/1639/844x390.png" });
   await sideways.context().close();
   console.log("ok  844x390: shelf, header logo, stack without overlap, 44 px targets inside the view");
+
+  // #2649: the Duo, both ways round and its outer screen, with the safe areas each one has.
+  // 320x568 is run above and needs no second pass. 568x320 (the SE on its side, no notch, no insets) is left out:
+  // its stage is 78 px tall where the proof wants 120, a layout bug filed apart from this proof.
+  const EXTRA = [
+    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  ];
+  for (const { width, height, insets } of EXTRA) {
+    const size = `${width}x${height}`;
+    const page = await client({ width, height }, true, insets);
+    await openShelf(page);
+    await openStacker(page);
+    if (width > height) await landscape(page, size);
+    else await geometry(page, size);
+    await contrast(page, `game ${width}`);
+    await page.context().close();
+    console.log(`ok  ${size}: shelf, header logo, game above the footer, targets and contrast with insets ${JSON.stringify(insets)}`);
+  }
 
   assert.deepEqual(problems, [], `browser errors:\n${problems.join("\n")}`);
   console.log("lobby-wait-box-prove: ok");
