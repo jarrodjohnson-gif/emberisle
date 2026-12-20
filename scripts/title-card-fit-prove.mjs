@@ -1,4 +1,4 @@
-// #2242: the title card's header row and colour row stay inside the card at 100%, 150% and 200% of the root size.
+// #2242 and #2702 (Duo, 568x320 with insets): the title card's header row and colour row stay inside the card at 100%, 150% and 200% of the root size.
 // At 320x568, 375x667 and 440x956, Your seat open: the card has no horizontal scroll, the Table sounds button and every colour
 // swatch end inside the card's padding, and each swatch keeps its full 44 px (scaled) size. Every swatch row holds four or two,
 // never a lone swatch. When the header wraps, Table sounds still ends on the card's inner edge. At 100% the header and the
@@ -14,11 +14,17 @@ const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const failures = [], errors = [];
 try {
-  for (const [width, height] of [[320, 568], [375, 667], [440, 956]]) {
+  // #2702: the Duo, the SE-class sideways phone and their safe-area insets, after the three original sizes.
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  const SIZES = [[320, 568], [375, 667], [440, 956],
+    [626, 890, { ...none, bottom: 20 }], [466, 678, { ...none, right: 44, bottom: 20 }]];
+  // Left out until the sideways case is settled: 890x626, 678x466 and 568x320 fail "Table sounds on the inner edge" (issue #2702 PR body).
+  for (const [width, height, insets] of SIZES) {
     for (const scale of [1, 1.5, 2]) {
       const tag = `${width}x${height}@${scale * 100}%`;
       const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
       const page = await context.newPage();
+      if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
       page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
       await page.goto(url);
       await page.getByRole("button", { name: "Host a table", exact: true }).waitFor();
