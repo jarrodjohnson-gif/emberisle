@@ -117,7 +117,7 @@ const BOT_ANSWER_MS = envMs("BOT_ANSWER_MS", 1000);
 // People first (#850): a bot's Yes waits this long, or until every person asked has said No. A bot's No does not wait.
 const PEOPLE_FIRST_MS = envMs("PEOPLE_FIRST_MS", 8000);
 // A bot's table offer closes after this if nobody takes it (#1245: a person's offer has no run-out).
-const OFFER_MS = 20000;
+const OFFER_MS = envMs("OFFER_MS", 20000);
 // Every socket is pinged this often; one that has not answered the last ping is cut, so a phone that
 // locked or changed Wi-Fi frees its seat for the rejoin instead of holding it half-open (#202, #113).
 const PING_MS = envMs("PING_MS", 30 * 1000);

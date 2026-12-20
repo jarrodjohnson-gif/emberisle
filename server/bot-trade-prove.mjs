@@ -26,7 +26,8 @@ import { PLAYER_COLORS, RESOURCES } from "../src/lib/game/types.ts";
 
 // host.mjs's default: a bot answers BOT_ANSWER_MS to twice that after the ask.
 const BOT_ANSWER_MS = 1000;
-const OFFER_MS = 20000;
+// The host is started with OFFER_MS below, so each run-out wait here is seconds, not 20 s.
+const OFFER_MS = 4000;
 // A bot's Yes waits this long while a person asked has not answered (#850).
 const PEOPLE_FIRST_MS = 8000;
 
@@ -139,7 +140,7 @@ const seatsJ = saveRoom("BTJJ", gA);
 
 host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL(".", import.meta.url),
-  env: { ...process.env, PORT: "0", ACT_RATE: "1000", ACT_CAP: "1000", SAVE_MS: "5", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
+  env: { ...process.env, PORT: "0", ACT_RATE: "1000", ACT_CAP: "1000", SAVE_MS: "5", OFFER_MS: String(OFFER_MS), ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
 });
 process.on("exit", () => host.kill("SIGKILL"));
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
