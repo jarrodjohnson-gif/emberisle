@@ -203,6 +203,23 @@ try {
   await tide.setViewportSize({ width: 390, height: 844 });
   console.log("ok  844x390: picture saved");
 
+  // #2663: the 4-inch SE on its side (568x320, touch, no notch). The Stacker's tighter rows must not reach this board: its three
+  // columns keep their 48 px squares, and Hide and Play again stay on screen.
+  await tide.setViewportSize({ width: 568, height: 320 });
+  await tide.getByTestId("ttt").locator(".lx-foot").scrollIntoViewIfNeeded();
+  const se = await tide.evaluate(() => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+    const root = document.querySelector('[data-testid="ttt"]');
+    const btn = (name) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === name);
+    return { grid: box(root.querySelector(".lx-grid")), hide: box(btn("Hide")), again: box(btn("Play again")), cell: box(root.querySelector(".lx-grid button")), viewW: innerWidth, viewH: innerHeight };
+  });
+  assert.ok(se.grid.width >= 3 * 48 && se.cell.width >= 48 && se.cell.height >= 48, `568x320: board keeps its squares ${JSON.stringify(se.grid)}`);
+  for (const [name, b] of [["Hide", se.hide], ["Play again", se.again]]) assert.ok(b.x >= 0 && b.right <= se.viewW + 0.5 && b.y >= 0 && b.bottom <= se.viewH + 0.5, `568x320: ${name} inside the screen ${JSON.stringify(b)}`);
+  assert.ok(se.again.bottom <= se.cell.y || se.again.y >= se.grid.bottom - 0.5, `568x320: Play again does not cover a square`);
+  await tide.screenshot({ path: `${out}/568x320-board.png` });
+  await tide.setViewportSize({ width: 390, height: 844 });
+  console.log("ok  568x320: the board keeps 48 px squares, Hide and Play again on screen");
+
   // Play again: Tide goes first. Hide keeps the game; Quit ends it for both.
   await tide.getByRole("button", { name: "Play again" }).click();
   for (const page of [ember, tide]) await page.waitForFunction(() => window.__emberisle.getState().ttt?.game?.status === "playing");

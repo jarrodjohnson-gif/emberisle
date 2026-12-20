@@ -305,8 +305,8 @@
    so the stage keeps 130 px. */
 @media (pointer: coarse) and (max-height: 340px) and (orientation: landscape) {
   .lobby-layout .ly:has(> .lobby-wait) > .lr { display: none; }
-  .lobby-wait { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(120px, 1fr) auto; }
-  .lobby-wait-head { grid-column: 1 / -1; }
+  .lobby-wait:not(.lx) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(120px, 1fr) auto; }
+  .lobby-wait:not(.lx) .lobby-wait-head { grid-column: 1 / -1; }
   .lobby-wait-stage { grid-column: 1 / -1; grid-row: 2; height: 100%; aspect-ratio: auto; }
   .lobby-wait-holds { display: contents; }
   .lobby-wait-holds > button { grid-row: 3; width: 88px; }
