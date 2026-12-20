@@ -480,6 +480,15 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .title-cover .border-control-line:not(.bg-transparent), .title-cover .bg-bg { background-color: #e9f0ee; }
 /* #1281: the owner-approved 56 px wordmark, on every screen size (docs/design/loading-screen-1281). */
 .title-wordmark { font: 400 56px/64px Georgia, "Times New Roman", serif; letter-spacing: -1.5px; }
+/* #2466: at 568x320 the wide Play card is 296 px tall and the right column ran 69 px past it (Host and Join wrap to two rows), so the open-table Join sat
+   below the card. On a screen this short the open tables move under Back in the left column, which has the room; the seat row follows them. */
+@media (max-height: 340px) {
+  .title-cover.grid { grid-template-rows: auto auto 1fr; }
+  .title-split { display: contents; }
+  .title-split > div:first-child { grid-column-start: 2; grid-row: 1 / span 3; }
+  .title-split > [data-testid="open-tables"] { grid-column-start: 1; grid-row-start: 2; }
+  .title-cover.grid > div:last-child { grid-row-start: 3; }
+}
 .seat-settings { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 4px; }
 .seat-settings > summary { display: flex; min-height: 44px; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; }
 .seat-settings > summary::-webkit-details-marker { display: none; }
