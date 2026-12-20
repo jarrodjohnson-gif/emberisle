@@ -427,9 +427,9 @@ async function run(names, mutant) {
       const playing = async (file) => {
         for (const t = Date.now(); Date.now() - t < 4000 && !window.__audios.some((a) => a.src === file && !a.paused); ) await new Promise((r) => setTimeout(r, 20));
       };
-      // Wait, up to 8 s, until `fn()` is true: a positive wait that ends as soon as the state shows up (not after a fixed sleep).
+      // Wait, up to 4 s, until `fn()` is true: a positive wait that ends as soon as the state shows up (not after a fixed sleep).
       const until = async (fn) => {
-        for (const t = Date.now(); Date.now() - t < 8000 && !fn(); ) await new Promise((r) => setTimeout(r, 20));
+        for (const t = Date.now(); Date.now() - t < 4000 && !fn(); ) await new Promise((r) => setTimeout(r, 20));
       };
       window.__t = { S, store, game, playing, until };
     });
