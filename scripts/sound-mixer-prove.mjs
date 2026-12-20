@@ -119,7 +119,7 @@ try {
     await clear();
     await page.evaluate((names) => { for (const n of names) window.sound.play(n, 0.5); }, Object.values(representatives));
     await page.waitForFunction((n) => window.__plays.length >= n, Object.keys(representatives).length - 1, { timeout: 10000 });
-    await sleep(200); // negative wait: a muted clip must not appear late.
+    await sleep(350); // negative wait: a muted clip must not appear late.
     assert.deepEqual((await plays()).map((p) => p.file).sort(), Object.entries(representatives).filter(([c]) => c !== muted).map(([, n]) => files[n]).sort(), `${muted} mute silences only its category`);
     await page.evaluate((c) => window.mix.setCategoryMuted(c, false), muted);
   }
@@ -157,7 +157,7 @@ try {
   await clear();
   await page.evaluate(() => { window.sound.play("ui_back"); window.sound.play("outpost_place"); window.mix.setCategoryMuted("game", true); });
   await page.waitForFunction((f) => window.__plays.some((p) => p.file === f), files.ui_back, { timeout: 10000 });
-  await sleep(200); // negative wait: the muted queued clip must not play after ui_back.
+  await sleep(350); // negative wait: the muted queued clip must not play after ui_back.
   assert.deepEqual((await plays()).map((p) => p.file), [files.ui_back], "queued clip cannot escape a later category mute");
   await page.evaluate(() => window.mix.setCategoryMuted("game", false));
   await clear();
