@@ -24,7 +24,7 @@ if (![3, 4].includes(SEATS)) {
 const PORT = SEATS === 4 ? 8103 : 8093;
 // #2477: the three-seat run repeats at the Duo, the SE-class sideways phone and the small phones that
 // hud-safe-area-prove treats as supported. `--size <tag>` runs the flow once at one of them; a plain run does the
-// 800x500 table first and then each of these in its own process (ports and the host are per run).
+// 800x500 table first and then each of these in its own process (ports and the host are per run). `--no-sizes` skips them.
 const EXTRA_SIZES = {
   "890x626": { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   "626x890": { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
@@ -613,7 +613,9 @@ try {
   if (host.exitCode === null && host.signalCode === null) await Promise.race([once(host, "exit"), new Promise((r) => setTimeout(r, 3000).unref())]);
 }
 // The plain three-seat run then repeats the whole flow at each listed size, one process each.
-if (code === 0 && !SIZE && SEATS === 3 && !SERVED) {
+// CI passes --no-sizes and runs each size as its own step on the shorter browser-a legs (the sizes would otherwise
+// push one leg past its timeout).
+if (code === 0 && !SIZE && SEATS === 3 && !SERVED && !process.argv.includes("--no-sizes")) {
   const ran = ["800x500"];
   for (const tag of Object.keys(EXTRA_SIZES)) {
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--size", tag], { stdio: "inherit" });
