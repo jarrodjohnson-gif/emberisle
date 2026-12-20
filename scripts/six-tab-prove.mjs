@@ -29,21 +29,10 @@ import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
 // #2452: the game runs twice, once per set of six tabs. "base" is the original run; "sizes" puts the Duo, the SE-class sideways
-// phone and the 320x568 phone (all touch, each with its safe-area insets) in the six seats. Each run is this same file.
-const SET = process.env.SIX_TAB_SET;
-if (!SET) {
-  const ran = [];
-  for (const set of ["base", "sizes"]) {
-    const r = spawnSync(process.execPath, [process.argv[1]], { stdio: "inherit", env: { ...process.env, SIX_TAB_SET: set } });
-    if (r.status !== 0) {
-      console.log(`six-tab-prove: the ${set} set failed`);
-      process.exit(r.status || 1);
-    }
-    ran.push(set);
-  }
-  console.log(`six-tab-prove: both sets passed (${ran.join(", ")})`);
-  process.exit(0);
-}
+// phone and the 320x568 phone (all touch, each with its safe-area insets) in the six seats. With SIX_TAB_SET unset, the base
+// set runs here and the sizes set follows in a child run of this same file once base passes. SHOTS=1 users: SIX_TAB_SET=base.
+const CHAINED = !process.env.SIX_TAB_SET;
+const SET = process.env.SIX_TAB_SET ?? "base";
 const SHOTS = process.env.SHOTS === "1";
 const SHOT_DIR = "docs/proofs/1612";
 const TURN = 28_000;
@@ -567,4 +556,6 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`six-tab-prove: all checks passed in ${took} s (six tabs at ${[...new Set(VIEWS.map((x) => x.tag))].join(", ")})`);
-process.exit(0);
+const next = CHAINED ? spawnSync(process.execPath, [process.argv[1]], { stdio: "inherit", env: { ...process.env, SIX_TAB_SET: "sizes" } }) : { status: 0 };
+if (CHAINED) console.log(next.status === 0 ? "six-tab-prove: both sets passed (base, sizes)" : "six-tab-prove: the sizes set failed");
+process.exit(next.status ?? 1);
