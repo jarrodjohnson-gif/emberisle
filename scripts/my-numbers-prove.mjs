@@ -1,4 +1,4 @@
-// #643 "My numbers": at 1180x820 and 956x440 (#1509: the upright phone table has no numbers; upright-table-prove checks that), on a hotseat table with the seat's outposts and a stronghold placed,
+// #643 "My numbers": at 1180x820 and 956x440, and (#2566) at the Duo, SE and small-phone sizes with safe-area insets (#1509: the upright phone table has no numbers; upright-table-prove checks that), on a hotseat table with the seat's outposts and a stronghold placed,
 // 1. the strip lists exactly the numbers on the hexes touching the seat's buildings, most pips first (ties by the lower);
 // 2. a stronghold's hexes show their good twice;
 // 3. rolling one of the numbers lights its chip, and it goes out after about 1.2 s;
@@ -18,6 +18,15 @@ const browser = await chromium.launch({
 });
 const errors = [];
 const failures = [];
+// #2566: the sideways Duo and SE sizes, each with the safe-area insets from hud-safe-area-prove.mjs. The upright sizes (626x890,
+// 466x678, 320x568) are left out on purpose: the upright table shows no numbers strip (#1509; upright-table-prove checks that).
+const VIEWS = [
+  { w: 1180, h: 820 },
+  { w: 956, h: 440 },
+  { w: 890, h: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { w: 678, h: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { w: 568, h: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+];
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
   if (!ok) failures.push(name);
@@ -25,11 +34,12 @@ const check = (name, ok, detail = "") => {
 const frames = (page, n) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); }, n);
 let code = 0;
 try {
-  for (const [w, h] of [[1180, 820], [956, 440]]) {
+  for (const { w, h, insets } of VIEWS) {
     const tag = `${w}x${h}`;
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-water", "simple"));
     const page = await ctx.newPage();
+    if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
     page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
