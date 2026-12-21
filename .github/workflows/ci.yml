@@ -654,8 +654,21 @@ jobs:
         run: npm run ssao-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run hotseat-prove
+      # #2477: tabs-prove at the Duo, SE and small-phone sizes, one step each on the shorter legs (a5 runs the 800x500 table only).
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
-        run: npm run tabs-prove
+        run: npm run tabs-prove -- --no-sizes
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+        run: npm run tabs-prove -- --size 890x626
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+        run: npm run tabs-prove -- --size 626x890
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run tabs-prove -- --size 678x466
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run tabs-prove -- --size 466x678
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run tabs-prove -- --size 320x568
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run tabs-prove -- --size 568x320
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run countdown-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
