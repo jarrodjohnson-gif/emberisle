@@ -12,7 +12,7 @@ const sockets = [];
 process.on("exit", () => {
   host?.kill("SIGKILL");
   for (const c of sockets) c.ws.terminate();
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 
@@ -239,7 +239,7 @@ const paced = await boot({ RENAME_MS: "700" });
 // A restart mid-game: the lobby bot is not a recovery seat, so after the humans rejoin it still plays like any bot.
 host.kill("SIGKILL");
 await new Promise((r) => host.once("exit", r));
-rmSync(ROOMS_DIR, { recursive: true, force: true });
+rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 const gamePort = await boot({ GRACE_MS: "60000", HOLD_MS: "60000" });
 let gameCode, secrets;
 {
@@ -292,7 +292,7 @@ const restarted = await boot({ GRACE_MS: "60000", HOLD_MS: "60000" });
 // A room restored from disk keeps the bot, the renamed seat and the bot's readiness.
 host.kill("SIGKILL");
 await new Promise((r) => host.once("exit", r));
-rmSync(ROOMS_DIR, { recursive: true, force: true });
+rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 const port3 = await boot();
 let code3;
 {

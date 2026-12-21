@@ -149,7 +149,7 @@ export function ProfileRecovery({ ui }: { ui: RecoveryUi }) {
       // The new code lands in the client's snapshot, and the sheet shows "Save your recovery code".
       void send(async () => {
         const r = await c.query("profileNewCode", { pin: v.pin }, "profileRecoveryCode");
-        c.code(r.code as string, r.setAt as number);
+        c.code(r["code"] as string, r["setAt"] as number);
       }, () => go("signin"));
     };
     return (

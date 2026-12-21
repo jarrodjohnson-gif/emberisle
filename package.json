@@ -298,6 +298,7 @@
     "stale-prove": "node --import ./server/register.mjs server/stale-prove.mjs",
     "proto-prove": "node --import ./server/register.mjs server/proto-prove.mjs",
     "proto-fuzz-prove": "node --import ./server/register.mjs server/proto-fuzz-prove.mjs",
+    "backlog-prove": "node --import ./server/register.mjs server/backlog-prove.mjs",
     "cap-prove": "node --import ./server/register.mjs server/cap-prove.mjs",
     "restart-prove": "node --import ./server/register.mjs server/restart-prove.mjs",
     "host-player-prove": "node --import ./server/register.mjs server/host-player-prove.mjs",

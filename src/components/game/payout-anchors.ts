@@ -18,7 +18,7 @@ const owns = (card: Element, x: number, y: number) => {
 // The centre of the seat's `res` icon in canvas-local CSS pixels, or null when it is missing, hidden, clipped or covered.
 // `full` also hit-tests the icon's corners, so a card half under a sheet or cut off by a scroller is refused at admission.
 export function handTarget(seat: string, res: Resource, canvas: DOMRect, full: boolean): { x: number; y: number } | null {
-  const dock = [...document.querySelectorAll('[data-testid="hand-dock"]')].find((d) => (d as HTMLElement).dataset.seat === seat);
+  const dock = [...document.querySelectorAll('[data-testid="hand-dock"]')].find((d) => (d as HTMLElement).dataset["seat"] === seat);
   const card = dock?.querySelector(`[data-testid="resource-${res}"]`);
   const icon = card?.querySelector(".goods-icon");
   if (!card || !icon?.isConnected) return null;
