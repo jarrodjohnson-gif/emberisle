@@ -168,6 +168,8 @@ try {
     check(held < 100 && (await start(page).getAttribute("aria-disabled")) === "true", `${tag}: while the island is held the bar waits below 100% and Start is closed`, { held });
     // aria-disabled keeps it focusable and tappable; Playwright counts it as not enabled, so the tap is forced.
     await start(page).click({ force: true });
+    // The waiting line is what HAPPENS: wait on it (10 s ceiling), then keep a short window so "nothing else happens" is checked after it.
+    await page.getByRole("status").filter({ hasText: "Start opens at 100%" }).waitFor({ timeout: 10_000 });
     await page.waitForTimeout(200);
     const waiting = await page.getByRole("status").filter({ hasText: "Start opens at 100%" }).count();
     check(waiting === 1 && (await page.getByTestId("title-card").count()) === 0 && (await pct(page)) < 100, `${tag}: Start before 100% shows its waiting line and nothing else happens`);

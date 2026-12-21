@@ -87,8 +87,8 @@ function sailMap(kind: HarborKind) {
 
 // Darken and cool every vertex under the waterline (weed, mussels, wet wood or stone), and the wet band just above it.
 function wetBand(g: THREE.BufferGeometry, top = 0.012) {
-  const p = g.attributes.position as THREE.BufferAttribute;
-  const c = g.attributes.color as THREE.BufferAttribute | undefined;
+  const p = g.attributes["position"] as THREE.BufferAttribute;
+  const c = g.attributes["color"] as THREE.BufferAttribute | undefined;
   if (!c) return g;
   const col = new THREE.Color();
   const weed = new THREE.Color("#3c5a3a");
@@ -270,7 +270,7 @@ function ship(K: Kit, cm: THREE.Material, kind: HarborKind, mats: THREE.Material
   // The spars ride in the sail's own mesh, mapped to the wood strip (one draw for the whole swinging rig).
   const wood = (g: THREE.BufferGeometry) => {
     g.deleteAttribute("color");
-    const n = g.attributes.position!.count;
+    const n = g.attributes["position"]!.count;
     g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(n * 2).map((_, k) => (k % 2 ? 0.5 : 0.985)), 2));
     return g.translate(0, -(deckY + 0.05), 0);
   };
@@ -290,7 +290,7 @@ function ship(K: Kit, cm: THREE.Material, kind: HarborKind, mats: THREE.Material
 // plane faces x, bellied. UVs span the cloth for the rate.
 function sailGeo(w: number, h: number) {
   const g = new THREE.PlaneGeometry(w, h, 6, 6);
-  const p = g.attributes.position as THREE.BufferAttribute;
+  const p = g.attributes["position"] as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const u = p.getX(i) / w + 0.5; // 0 luff .. 1 leech (the cloth's uv stops short of the wood strip)
     const v = p.getY(i) / h + 0.5; // 0 foot .. 1 head
@@ -301,7 +301,7 @@ function sailGeo(w: number, h: number) {
     p.setXYZ(i, belly, y, z);
   }
   g.computeVertexNormals();
-  const uv = g.attributes.uv as THREE.BufferAttribute;
+  const uv = g.attributes["uv"] as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.95);
   return g;
 }
@@ -311,16 +311,16 @@ function mergeRig(parts: THREE.BufferGeometry[]) {
   const flat = parts.map((g) => {
     const f = g.index ? g.toNonIndexed() : g;
     for (const k of Object.keys(f.attributes)) if (k !== "position" && k !== "normal" && k !== "uv") f.deleteAttribute(k);
-    if (!f.attributes.normal) f.computeVertexNormals();
+    if (!f.attributes["normal"]) f.computeVertexNormals();
     return f;
   });
   const pos: number[] = [];
   const nor: number[] = [];
   const uv: number[] = [];
   for (const f of flat) {
-    pos.push(...(f.attributes.position!.array as Float32Array));
-    nor.push(...(f.attributes.normal!.array as Float32Array));
-    uv.push(...(f.attributes.uv!.array as Float32Array));
+    pos.push(...(f.attributes["position"]!.array as Float32Array));
+    nor.push(...(f.attributes["normal"]!.array as Float32Array));
+    uv.push(...(f.attributes["uv"]!.array as Float32Array));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -465,7 +465,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
     geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    if (geo.attributes.normal!.getY(0) < 0) {
+    if (geo.attributes["normal"]!.getY(0) < 0) {
       for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2]!, idx[i + 1]!];
       geo.setIndex(idx);
       geo.computeVertexNormals();
@@ -629,7 +629,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
   const penPoleGeo = K.merge([K.part(K.cyl(1, 1, 6), "#4a3424", [0, 0.15, 0], [0, 0, 0], [0.008, 0.3, 0.008]), K.part(K.sphere(6), "#d8c08a", [0, 0.31, 0], [0, 0, 0], [0.012, 0.012, 0.012])]);
   const penClothGeo = tail(0, 0), penLineGeo = tail(0.007, -0.003), penLineMat = penMat("#2a2420", 1);
   geos.push(penPoleGeo, penClothGeo, penLineGeo);
-  const pennants: THREE.Group[] = (group.userData.pennants = []);
+  const pennants: THREE.Group[] = (group.userData["pennants"] = []);
   docks.forEach((d, di) => {
     const yaw = Math.atan2(d.mx, d.mz);
     const frame = new THREE.Matrix4().compose(new THREE.Vector3(d.cx, 0, d.cz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
@@ -677,7 +677,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
     {
       const pl = new THREE.PlaneGeometry(0.38, 0.285);
       const row = PLATE_KINDS.indexOf(d.kind);
-      const uv = pl.attributes.uv as THREE.BufferAttribute;
+      const uv = pl.attributes["uv"] as THREE.BufferAttribute;
       for (let i = 0; i < 4; i++) uv.setY(i, 1 - (row + 1 - uv.getY(i)) / 6);
       const at = world(0, DECK + 0.0085, tv);
       plateParts.push(pl.rotateX(-Math.PI / 2).translate(at.x, at.y, at.z));
@@ -690,7 +690,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
       pen.position.copy(world(away * 0.19, DECK, tv + 0.19));
       pen.scale.x = Math.sign(away * d.mz) || away;
       pen.visible = false;
-      pen.userData.vids = d.vids;
+      pen.userData["vids"] = d.vids;
       group.add(pen);
       pennants.push(pen);
     }
@@ -768,7 +768,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
     const gv = side ? v0 + 0.14 : Math.max(v0 + 0.22, v1 - 0.48 * stride);
     const gy = DECK + lift + 0.02 * (lift ? 0 : 1);
     // Every part K.part builds has a position attribute.
-    const goodsStart = pierParts.reduce((count, part) => count + part.attributes.position!.count, 0);
+    const goodsStart = pierParts.reduce((count, part) => count + part.attributes["position"]!.count, 0);
     const goodsParts: THREE.BufferGeometry[] = [];
     const G = (geometry: THREE.BufferGeometry) => { goodsParts.push(geometry); P(geometry); };
     const good = d.kind;
@@ -858,8 +858,8 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
       skid.push(K.part(box, "#8a6040", [0, DECK + lift / 2, (from + to) / 2], [0, 0, 0], [W, lift, to - from]));
       P(skid[0]!);
     }
-    (group.userData.goodsPiles ??= []).push({ kind: good, start: goodsStart, skid: lift ? boundsOf(skid) : null, buoy: boundsOf(buoy),
-      count: goodsParts.reduce((count, part) => count + part.attributes.position!.count, 0),
+    (group.userData["goodsPiles"] ??= []).push({ kind: good, start: goodsStart, skid: lift ? boundsOf(skid) : null, buoy: boundsOf(buoy),
+      count: goodsParts.reduce((count, part) => count + part.attributes["position"]!.count, 0),
       min: goodsBounds.min.toArray(), max: goodsBounds.max.toArray(), frame: frame.toArray(),
       deck: { width: W, from: v0, to: v1 }, scale: S });
 
@@ -894,9 +894,9 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
     s.g.position.y = (SURFACE - 0.07) / SHIP_K;
     holder.scale.setScalar(SHIP_K);
     holder.add(s.g);
-    holder.userData.rest = { x: restW.x, z: restW.z, yaw: sYaw };
-    holder.userData.vids = d.vids;
-    holder.userData.kind = d.kind;
+    holder.userData["rest"] = { x: restW.x, z: restW.z, yaw: sYaw };
+    holder.userData["vids"] = d.vids;
+    holder.userData["kind"] = d.kind;
     floaters.push(holder);
     // The boom swings a little on the mast as the wind shifts.
     const swing = s.g.getObjectByName("swing")!;
@@ -983,7 +983,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
       hm.position.y = -0.07 + SURFACE;
       boat.add(hm);
       const rw = world(-shipSide * 0.29, 0, tv - 0.06);
-      boat.userData.rest = { x: rw.x, z: rw.z, yaw: yaw + 0.3 };
+      boat.userData["rest"] = { x: rw.x, z: rw.z, yaw: yaw + 0.3 };
       floaters.push(boat);
     }
   });
@@ -1035,7 +1035,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
       for (let tries = 0; tries < 60 && !spot; tries++) {
         const i = Math.floor(r() * m);
         const p = under(i, 0.7 + r() * 0.5);
-        if (harborAt.every((h) => Math.hypot(p.x - h.x, p.z - h.z) > 0.9) && floaters.every((f) => Math.hypot(p.x - f.userData.rest.x, p.z - f.userData.rest.z) > 0.6)) spot = p;
+        if (harborAt.every((h) => Math.hypot(p.x - h.x, p.z - h.z) > 0.9) && floaters.every((f) => Math.hypot(p.x - f.userData["rest"].x, p.z - f.userData["rest"].z) > 0.6)) spot = p;
       }
       if (!spot) continue;
       const parts = mk.tall
@@ -1052,7 +1052,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
       const me = new THREE.Mesh(g, cm);
       me.position.y = -0.07 + SURFACE;
       holder.add(me);
-      holder.userData.rest = { x: spot.x, z: spot.z, yaw: r() * 6 };
+      holder.userData["rest"] = { x: spot.x, z: spot.z, yaw: r() * 6 };
       floaters.push(holder);
     }
   }

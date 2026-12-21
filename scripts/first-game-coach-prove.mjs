@@ -49,9 +49,20 @@ try {
     assert.equal(await coach.evaluate((el) => getComputedStyle(el).pointerEvents), "none");
     assert.equal(await page.locator("canvas").evaluate((el) => getComputedStyle(el).pointerEvents), "auto");
   };
+  // Resolves once every given board id has held the same screen spot (to half a pixel) for 20 drawn frames in a row, 10 s ceiling.
+  let holdCalls = 0;
+  const holdsStill = (ids) => page.waitForFunction(({ ids, call }) => {
+    // Each call starts a fresh count, so a retry in tapMark settles again instead of inheriting the last call's.
+    if (window.__holdStill?.call !== call) window.__holdStill = { call, key: "", n: 0 };
+    const st = window.__holdStill;
+    const key = JSON.stringify(ids.map((id) => { const p = window.__isle.screenOf(id); return p && [Math.round(p.x * 2), Math.round(p.y * 2)]; }));
+    st.n = key === st.key ? st.n + 1 : 0;
+    st.key = key;
+    return st.n >= 20;
+  }, { ids, call: ++holdCalls }, { polling: "raf", timeout: 10_000 });
   const tapMark = async (id) => {
     await page.waitForFunction((id) => window.__isle?.screenOf(id), id);
-    await page.waitForTimeout(1000);
+    await holdsStill(await page.evaluate(() => { const hi = window.__emberisle.getState().highlights(); return [...hi.vertices, ...hi.edges, ...hi.hexes]; }));
     const covered = await page.evaluate(() => {
       const hi = window.__emberisle.getState().highlights();
       return [...hi.vertices, ...hi.edges, ...hi.hexes].flatMap((id) => {
@@ -62,7 +73,7 @@ try {
     assert.deepEqual(covered, [], "every currently legal highlighted target receives canvas input while the tip is shown");
     for (let attempt = 0; attempt < 5; attempt++) {
       // Wait for the camera to stop gliding, then project its actual board mark.
-      await page.waitForTimeout(350);
+      await holdsStill([id]);
       const spot = await page.evaluate((id) => window.__isle.screenOf(id), id);
       const canvas = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, spot);
       assert.equal(canvas, "CANVAS", `coach leaves legal mark ${id} exposed`);
@@ -120,7 +131,7 @@ try {
     });
     const away = await page.evaluate(() => window.__pipHintAway);
     await page.mouse.move(away.x, away.y);
-    await page.waitForTimeout(100);
+    await hint.waitFor({ state: "detached", timeout: 10_000 });
     assert.equal(await hint.count(), 0, "pip hints clear when the pointer leaves legal corners");
     // An illegal corner under the pointer must not invent a hint either.
     if (sample.illegal) {
@@ -146,7 +157,14 @@ try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 844, height: 390 }, { width: 390, height: 844 }]) {
     enter(`header viewport ${viewport.width}x${viewport.height}`);
     await page.setViewportSize(viewport);
-    await page.waitForTimeout(500);
+    // The header has laid out for this size and its controls have stopped moving for 20 drawn frames.
+    await page.waitForFunction((w) => {
+      const st = (window.__headStill ??= { key: "", n: 0 });
+      const key = innerWidth === w ? JSON.stringify([...document.querySelectorAll('header [data-menu-trigger], header [aria-label="Table menu"], [data-coach-skip-slot] button')].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2)); })) : "";
+      st.n = key && key === st.key ? st.n + 1 : 0;
+      st.key = key;
+      return st.n >= 20;
+    }, viewport.width, { polling: "raf", timeout: 10_000 });
     const headerControls = await page.evaluate(() => [...document.querySelectorAll('header [data-menu-trigger], header [aria-label="Table menu"], [data-coach-skip-slot] button')].map((el) => {
       const r = el.getBoundingClientRect(); return { name: el.textContent.trim(), x: r.x, y: r.y, w: r.width, h: r.height };
     }));

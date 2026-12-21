@@ -27,8 +27,8 @@ const sockets = new Set();
 process.on("exit", () => {
   host?.kill("SIGKILL");
   for (const ws of sockets) ws.terminate();
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
-  rmSync(PROFILES_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(PROFILES_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 setTimeout(() => fail("the proof ran past 120 s"), 120_000).unref();
