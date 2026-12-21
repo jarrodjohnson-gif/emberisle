@@ -19,7 +19,7 @@ host.stderr.on("data", (d) => { stderr += d; });
 process.on("exit", () => {
   for (const socket of sockets) socket.terminate();
   host.kill("SIGKILL");
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 let passed = 0;

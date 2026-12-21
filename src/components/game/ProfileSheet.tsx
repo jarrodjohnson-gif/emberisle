@@ -54,10 +54,11 @@ export interface RecoveryUi {
 // #2301: Tab scrolls a control only into the sheet body's box, where the sticky action bar can cover it. The focused control
 // sits clear of the bar if it comes before it, or of the body's bottom edge if not, with 8 px for its focus ring, measured as
 // things are now so any text size fits. #2401: the recovery link can land after the sheet opens and push the focused control
-// down, so this runs on focus and again whenever the body's contents change.
+// down, so this runs on focus and again whenever the body's contents change. #2469: a press focuses a button on mouse down, and
+// moving it before the mouse comes up loses the click, so only a focus the keyboard made (:focus-visible) scrolls.
 const clearBar = (s: HTMLElement) => {
   const t = document.activeElement, bar = s.querySelector(".sticky");
-  if (t && s.contains(t) && !bar?.contains(t))
+  if (t && s.contains(t) && !bar?.contains(t) && t.matches(":focus-visible"))
     s.scrollTop += Math.max(0, t.getBoundingClientRect().bottom + 8 - (bar && bar.compareDocumentPosition(t) & 2 ? bar.getBoundingClientRect().top : s.getBoundingClientRect().bottom));
 };
 // One client per page: it keeps the session in memory between openings so Host and Join can attach it.

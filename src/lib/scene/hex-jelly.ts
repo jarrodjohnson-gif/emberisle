@@ -241,7 +241,7 @@ export function layoutOf(kind: Terrain, seed: number): Layout {
     const foot = { x: p1.x + Math.cos(toC) * p1.r * 0.85, z: p1.z + Math.sin(toC) * p1.r * 0.85 };
     const fa = Math.atan2(foot.z, foot.x);
     L.stream = [foot, at(fa - s * 0.25, 0.48), at(hillAt - s * 1.75, 0.58), at(hillAt - s * 2.25, 0.62), { x: L.pool.x, z: L.pool.z }];
-    L.marks.fall = foot;
+    L.marks["fall"] = foot;
     // Crags round the rest of the rim, wherever the mine, the tarn and the snowmelt leave room, low at the front (the
     // token's side), so the whole hex reads as rock from overhead.
     const clear = (p: Pt, rr: number) =>
@@ -386,7 +386,7 @@ function heightAt(L: Layout, x: number, z: number) {
   }
   if (L.kind === "ore") {
     // The dry gully the trestle crosses, running out from the ridge's foot toward the rim.
-    const [a, b] = [L.marks.gullyA!, L.marks.gullyB!];
+    const [a, b] = [L.marks["gullyA"]!, L.marks["gullyB"]!];
     const [sx, sz] = [b.x - a.x, b.z - a.z];
     const w = Math.min(1, Math.max(0, ((x - a.x) * sx + (z - a.z) * sz) / (sx * sx + sz * sz)));
     const d = Math.hypot(x - a.x - w * sx, z - a.z - w * sz) / 0.075;
@@ -424,15 +424,15 @@ const Q_D = 0.17;
 const PIT_WATER = -Q_D + 0.02;
 const MESA_STEP = 0.06;
 function quarryAt(L: Layout, x: number, z: number) {
-  const qc = L.marks.quarry!;
-  const ax = L.marks.qaxis!.x;
+  const qc = L.marks["quarry"]!;
+  const ax = L.marks["qaxis"]!.x;
   const [tx, tz] = [-Math.sin(ax), Math.cos(ax)];
   const [hx, hz] = [Math.cos(ax), Math.sin(ax)];
   const [dx, dz] = [x - qc.x, z - qc.z];
   const u = dx * tx + dz * tz;
   const v = dx * hx + dz * hz;
   const d = Math.hypot(u / QA, v / QB) * (1 + 0.13 * noise(Math.atan2(v, u) * 2.2, 0.5, L.seed + 21));
-  const [a, b] = [L.marks.trA!, L.marks.trB!];
+  const [a, b] = [L.marks["trA"]!, L.marks["trB"]!];
   const [sx, sz] = [b.x - a.x, b.z - a.z];
   const w = Math.min(1, Math.max(0, ((x - a.x) * sx + (z - a.z) * sz) / (sx * sx + sz * sz)));
   const trench = Math.hypot(x - a.x - w * sx, z - a.z - w * sz) / (0.045 * (1 - 0.4 * w));
@@ -495,8 +495,8 @@ let TU = { dull: { value: 0 }, flash: { value: 0 } };
 function jellyfy(m: THREE.MeshStandardMaterial, key: string, extra?: (sh: THREE.WebGLProgramParametersWithUniforms) => void) {
   const tu = TU;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uDull = tu.dull;
-    sh.uniforms.uFlash = tu.flash;
+    sh.uniforms["uDull"] = tu.dull;
+    sh.uniforms["uFlash"] = tu.flash;
     sh.fragmentShader =
       "uniform float uDull;\nuniform float uFlash;\n" +
       sh.fragmentShader
@@ -512,7 +512,7 @@ function jellyfy(m: THREE.MeshStandardMaterial, key: string, extra?: (sh: THREE.
   };
   m.customProgramCacheKey = () => key;
   // The plain jelly program (no extra patch): the board draws all of these as one material (jelly-board.ts).
-  if (!extra) m.userData.jellyPlain = true;
+  if (!extra) m.userData["jellyPlain"] = true;
   return m;
 }
 const topMat = () => jellyfy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }), "jelly-top");
@@ -692,7 +692,7 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
   geo.setIndex(index);
   geo.computeVertexNormals();
   // Fix the winding if the rim faces in (the top's own winding decides; check one rim triangle's normal against outward).
-  const nor = geo.attributes.normal as THREE.BufferAttribute;
+  const nor = geo.attributes["normal"] as THREE.BufferAttribute;
   if (nor.getY(0) < 0) {
     for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2]!, index[k + 1]!];
     geo.setIndex(index);
@@ -815,7 +815,7 @@ function blobGeo(seed: number) {
   if (hit) return hit;
   const g = (blobBase[BOARD ? 1 : 0] ??= mergeVertices(new THREE.IcosahedronGeometry(1, BOARD ? 0 : 2), 1e-4)).clone();
   blobCache.set(key, g);
-  const p = g.attributes.position as THREE.BufferAttribute;
+  const p = g.attributes["position"] as THREE.BufferAttribute;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
@@ -857,7 +857,7 @@ function part(g: THREE.BufferGeometry, hex: string, p: [number, number, number],
   );
   geo.deleteAttribute("uv");
   const c = new THREE.Color(hex);
-  const a = new Float32Array(geo.attributes.position!.count * 3); // toNonIndexed keeps position
+  const a = new Float32Array(geo.attributes["position"]!.count * 3); // toNonIndexed keeps position
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
   geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return geo;
@@ -922,7 +922,7 @@ function deer(fawn: boolean, m: THREE.Material) {
   }
   g.add(neck);
   g.scale.setScalar(SIZE.deer * (fawn ? 0.66 : 1));
-  g.userData.ref = fawn ? "fawn" : "deer";
+  g.userData["ref"] = fawn ? "fawn" : "deer";
   return { g, neck, ears };
 }
 
@@ -943,7 +943,7 @@ function salmonGeo() {
 // The jelly water: milky turquoise, translucent, a pale rim of light, slow ripples; the stream's band carries a flow of light.
 function waterMat(flow: boolean) {
   const m = jellyfy(new THREE.MeshStandardMaterial({ color: "#78d4cc", roughness: 0.18, metalness: 0, transparent: true, opacity: 0.82 }), `jelly-water-${flow}`, (sh) => {
-    sh.uniforms.uTime = m.userData.time;
+    sh.uniforms["uTime"] = m.userData["time"];
     sh.vertexShader = "uniform float uTime;\nvarying vec2 vFlow;\n" + sh.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
@@ -958,7 +958,7 @@ function waterMat(flow: boolean) {
         : "float rr = length( vFlow - 0.5 ) * 2.0; diffuseColor.rgb = mix( vec3( 0.18, 0.56, 0.56 ), diffuseColor.rgb, smoothstep( 0.0, 0.9, rr ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.97, 0.99, 0.95 ), smoothstep( 0.9, 0.99, rr ) * 0.85 ); diffuseColor.rgb += 0.06 * sin( rr * 40.0 - uTime * 2.0 ) * ( 1.0 - rr );"}`,
     );
   });
-  m.userData.time = { value: 0 };
+  m.userData["time"] = { value: 0 };
   return m;
 }
 // A soft warm halo of light (a sprite with a radial falloff drawn once on a small canvas, added over what is behind it): the glow
@@ -979,7 +979,7 @@ function halo(hex: string, size: number) {
   }
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: hex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   s.scale.setScalar(size);
-  s.userData.loose = true;
+  s.userData["loose"] = true;
   return s;
 }
 // A soft puff of fog or steam: a camera-facing sprite with a feathered edge, normally blended (not glowing like a halo).
@@ -998,7 +998,7 @@ function puff(hex: string) {
     puffTex = new THREE.CanvasTexture(c);
   }
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: hex, transparent: true, opacity: 0, depthWrite: false }));
-  s.userData.loose = true;
+  s.userData["loose"] = true;
   return s;
 }
 const basic = (hex: string, opacity = 1) => new THREE.MeshBasicMaterial({ color: hex, transparent: opacity < 1, opacity, toneMapped: false });
@@ -1190,7 +1190,7 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     g.add(man.g);
     const chips = Array.from({ length: 5 }, (_, i) => {
       const o = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.002, 0.004), basic("#efc890"));
-      o.userData.loose = true;
+      o.userData["loose"] = true;
       g.add(o);
       return { o, i };
     });
@@ -1227,7 +1227,7 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   const tent = new THREE.Group();
   tent.add(mesh(merge([part(canvas, "#e8793a", [0, 0, 0]), part(new THREE.ShapeGeometry(door), "#5a2612", [0, 0.002, 0.0815]), part(cyl(0.003, 0.003, 6), "#7a4a2c", [0, 0.104, 0], [Math.PI / 2, 0, 0], [1, 0.19, 1]), part(cyl(0.0025, 0.0025, 6), "#7a4a2c", [0, 0.05, 0.088], [0, 0, 0], [1, 0.11, 1])]), cm));
   tent.scale.setScalar(SIZE.tent);
-  tent.userData.ref = "tent";
+  tent.userData["ref"] = "tent";
   tent.position.set(tentAt.x, Y(tentAt.x, tentAt.z), tentAt.z);
   // Door (+z) toward the fire, turned a little toward the eye so it shows.
   const toFire = Math.atan2(fire.x - tentAt.x, fire.z - tentAt.z);
@@ -1252,7 +1252,7 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   // its own beat.
   const tongue = () => {
     const t = new THREE.SphereGeometry(1, 14, 12);
-    const p = t.attributes.position as THREE.BufferAttribute;
+    const p = t.attributes["position"] as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i);
       const k = y > 0 ? 1 - y * 0.82 : 1;
@@ -1281,13 +1281,13 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   g.add(fireGlow);
   const embers = Array.from({ length: 14 }, (_, i) => {
     const o = new THREE.Mesh(new THREE.SphereGeometry(0.0025, 6, 4), basic(i % 3 ? "#ffb347" : "#ffe08a"));
-    o.userData.loose = true;
+    o.userData["loose"] = true;
     g.add(o);
     return { o, ph: i / 14, sx: (r() - 0.5) * 0.03, sz: (r() - 0.5) * 0.03, sp: 0.8 + r() * 0.5 };
   });
   const smokes = Array.from({ length: 5 }, (_, i) => {
     const o = new THREE.Mesh(blobGeo(40 + i), new THREE.MeshStandardMaterial({ color: "#d9d4cc", roughness: 1, transparent: true, opacity: 0.5, depthWrite: false }));
-    o.userData.loose = true;
+    o.userData["loose"] = true;
     g.add(o);
     return { o, ph: i / 5 };
   });
@@ -1378,8 +1378,8 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   disc.renderOrder = 1;
   g.add(disc);
   life.push((t) => {
-    wm.userData.time.value = t;
-    pm.userData.time.value = t;
+    wm.userData["time"].value = t;
+    pm.userData["time"].value = t;
   });
 
   // Mossy boulders at the spring and by the pool.
@@ -1543,7 +1543,7 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     tent.add(tentHalo);
     const flies = Array.from({ length: 12 }, (_, i) => {
       const o = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 6, 4), basic("#fff07a", 0));
-      o.userData.loose = true;
+      o.userData["loose"] = true;
       g.add(o);
       return { o, ph: i * 0.83, rr: pool.r * (0.4 + (i % 4) * 0.25) };
     });
@@ -1598,7 +1598,7 @@ function sheep(m: THREE.Material, o: { lying?: boolean; shorn?: boolean; lamb?: 
   );
   g.add(head);
   g.scale.setScalar(SIZE.sheep * (o.lamb ? 0.62 : 1));
-  g.userData.ref = o.lamb ? "lamb" : "sheep";
+  g.userData["ref"] = o.lamb ? "lamb" : "sheep";
   return { g, head };
 }
 
@@ -1639,7 +1639,7 @@ function person(m: THREE.Material, smock: string, bend = 0, hat = "#e8c56a", lim
   const arms = limbs ? shoulders.map((z) => joint(top, 0.03, z, [arm(z), hand(z)])) : [];
   g.add(top);
   g.scale.setScalar(SIZE.person);
-  g.userData.ref = "person";
+  g.userData["ref"] = "person";
   return { g, top, legs, arms };
 }
 
@@ -1669,7 +1669,7 @@ function dog(m: THREE.Material) {
     return l;
   });
   g.scale.setScalar(SIZE.dog);
-  g.userData.ref = "dog";
+  g.userData["ref"] = "dog";
   return { g, legs };
 }
 
@@ -1700,7 +1700,7 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
   const STONE = ["#a7a59b", "#b9b6aa", "#958f86", "#c6c1b2"];
   for (let d = 0.04; d < len - 0.04; d += 0.034) {
     const p = { x: ridge.a.x + tx * d, z: ridge.a.z + tz * d };
-    if (Math.hypot(p.x - M.gate!.x, p.z - M.gate!.z) < 0.075 || nearestCorner(p.x, p.z) < 0.18 || hexDist(p.x, p.z) > INR - 0.17) continue;
+    if (Math.hypot(p.x - M["gate"]!.x, p.z - M["gate"]!.z) < 0.075 || nearestCorner(p.x, p.z) < 0.18 || hexDist(p.x, p.z) > INR - 0.17) continue;
     const y = Y(p.x, p.z);
     for (let c = 0; c < 2; c++) {
       const k = 0.018 + r() * 0.005 - c * 0.003;
@@ -1728,14 +1728,14 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
       ),
     );
     gate.scale.setScalar(SIZE.gate);
-    gate.userData.ref = "gate";
-    place(gate, M.gate!, Math.atan2(tz, tx) + Math.PI / 2);
+    gate.userData["ref"] = "gate";
+    place(gate, M["gate"]!, Math.atan2(tz, tx) + Math.PI / 2);
     gate.rotation.y = -Math.atan2(tz, tx);
   }
 
   // The oak on the crest: a fat trunk and a big round crown of blobs.
   {
-    const o = M.oak!;
+    const o = M["oak"]!;
     const y = Y(o.x, o.z);
     const leaves: THREE.BufferGeometry[] = [part(cyl(0.7, 1, 10), "#6e4128", [o.x, y + 0.06, o.z], [0, 0, 0], [0.028, 0.12, 0.028])];
     const LEAF = ["#3f8c38", "#58a443", "#7cbd4f"];
@@ -1769,7 +1769,7 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
       ),
     );
     h.scale.setScalar(SIZE.hut);
-    h.userData.ref = "hut";
+    h.userData["ref"] = "hut";
     // Its door toward the clearing.
     const win = new THREE.Mesh(new THREE.PlaneGeometry(0.022, 0.014), basic("#ffc46a", 0));
     win.position.set(0, 0.055, 0.0347);
@@ -1781,12 +1781,12 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
       (win.material as THREE.MeshBasicMaterial).opacity = env.night;
       winHalo.material.opacity = env.night * 0.7;
     });
-    place(h, M.hut!, faceTo(M.hut!, { x: 0, z: 0 }));
-    stands.push({ x: M.hut!.x, z: M.hut!.z, r: 0.14 });
+    place(h, M["hut"]!, faceTo(M["hut"]!, { x: 0, z: 0 }));
+    stands.push({ x: M["hut"]!.x, z: M["hut"]!.z, r: 0.14 });
     const pipe = new THREE.Vector3(-0.03, 0.13, 0.01).multiplyScalar(SIZE.hut).applyEuler(h.rotation).add(h.position);
     const smokes = Array.from({ length: 4 }, (_, i) => {
       const o = new THREE.Mesh(blobGeo(60 + i), new THREE.MeshStandardMaterial({ color: "#e4e0d8", roughness: 1, transparent: true, opacity: 0.4, depthWrite: false }));
-      o.userData.loose = true;
+      o.userData["loose"] = true;
       g.add(o);
       return { o, ph: i / 4 };
     });
@@ -1816,10 +1816,10 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
     water.position.y = 0.0235;
     tr.add(water);
     tr.scale.setScalar(SIZE.trough);
-    tr.userData.ref = "trough";
-    place(tr, M.trough!, faceTo(M.trough!, { x: 0, z: 0 }) + Math.PI / 2);
-    stands.push({ x: M.trough!.x, z: M.trough!.z, r: 0.08 });
-    life.push((t) => ((water.material as THREE.MeshStandardMaterial).userData.time.value = t));
+    tr.userData["ref"] = "trough";
+    place(tr, M["trough"]!, faceTo(M["trough"]!, { x: 0, z: 0 }) + Math.PI / 2);
+    stands.push({ x: M["trough"]!.x, z: M["trough"]!.z, r: 0.08 });
+    life.push((t) => ((water.material as THREE.MeshStandardMaterial).userData["time"].value = t));
   }
 
   // Boulders; a lamb stands on the biggest.
@@ -1838,7 +1838,7 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
   const flock: { s: ReturnType<typeof sheep>; ph: number; graze: boolean; hop?: boolean; base: number; home?: THREE.Vector3 }[] = [];
   const spots: Pt[] = [];
   for (let tries = 0; tries < 600 && spots.length < 7; tries++) {
-    const p = { x: M.flock!.x + (r() - 0.5) * 0.42, z: M.flock!.z + (r() - 0.5) * 0.42 };
+    const p = { x: M["flock"]!.x + (r() - 0.5) * 0.42, z: M["flock"]!.z + (r() - 0.5) * 0.42 };
     if (Math.hypot(p.x, p.z) < 0.42 || nearestCorner(p.x, p.z) < 0.2 || hexDist(p.x, p.z) > INR - 0.18 || spots.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.12) || stands.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r + 0.07)) continue;
     spots.push(p);
   }
@@ -1866,8 +1866,8 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
       else f.s.head.rotation.y = 0.4 * Math.sin(t * 0.7 + f.ph);
       // The robber: the flock huddles toward its middle, heads up.
       const huddle = env.robber ? 0.45 : 0;
-      f.s.g.position.x = f.home.x + (M.flock!.x - f.home.x) * huddle;
-      f.s.g.position.z = f.home.z + (M.flock!.z - f.home.z) * huddle;
+      f.s.g.position.x = f.home.x + (M["flock"]!.x - f.home.x) * huddle;
+      f.s.g.position.z = f.home.z + (M["flock"]!.z - f.home.z) * huddle;
       if (env.robber) f.s.head.rotation.z = 0.2;
       let y = f.base;
       if (f.hop) {
@@ -1885,7 +1885,7 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
 
   // The shearing: the shepherd bent over a half-shorn ewe, the fleece pile, two wool sacks.
   {
-    const sp = M.shear!;
+    const sp = M["shear"]!;
     const ewe = sheep(cm, { shorn: true });
     // The bare side toward the eye.
     const side = Math.atan2(EYE.x, -EYE.z);
@@ -1915,7 +1915,7 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
   {
     const d = dog(cm);
     g.add(d.g);
-    const c = M.flock!;
+    const c = M["flock"]!;
     let lap = 0;
     life.push((t) => {
       // On a roll the collie dashes a fast lap.
@@ -1935,7 +1935,7 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
 
   // The pen by the shearing: hurdle panels round a square, two ewes waiting their turn.
   {
-    const sp = M.shear!;
+    const sp = M["shear"]!;
     const side = Math.atan2(EYE.x, -EYE.z);
     const fwd = { x: Math.cos(side), z: Math.sin(side) };
     for (const [k, off] of [[1, 0], [-1, 0], [1, 0.12], [-1, 0.12], [1, -0.12], [-1, -0.12]] as [number, number][]) {
@@ -1989,7 +1989,7 @@ function pasture(L: Layout, ground: (x: number, z: number) => number, r: () => n
       const p = { x: Math.cos(a) * d, z: Math.sin(a) * d };
       if (nearestCorner(p.x, p.z) < 0.24 || hexDist(p.x, p.z) > INR - 0.18 || stands.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r + 0.09)) continue;
       // Not between the eye and the flock or the shearing.
-      if ([M.flock!, M.shear!].some((q) => {
+      if ([M["flock"]!, M["shear"]!].some((q) => {
         const [dx, dz] = [p.x - q.x, p.z - q.z];
         const along = dx * EYE.x + dz * EYE.z;
         return along > 0 && along < 0.35 && Math.abs(dx * EYE.z - dz * EYE.x) < 0.18;
@@ -2057,8 +2057,8 @@ function tuftGeo() {
 }
 function swayMat(seed: number) {
   const m = jellyfy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 }), `jelly-sway-${seed}`, (sh) => {
-    sh.uniforms.uTime = m.userData.time;
-    sh.uniforms.uGust = m.userData.gust;
+    sh.uniforms["uTime"] = m.userData["time"];
+    sh.uniforms["uGust"] = m.userData["gust"];
     sh.vertexShader = "uniform float uTime;\nuniform float uGust;\n" + sh.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
@@ -2074,8 +2074,8 @@ function swayMat(seed: number) {
       #endif`,
     );
   });
-  m.userData.time = { value: 0 };
-  m.userData.gust = { value: 1 };
+  m.userData["time"] = { value: 0 };
+  m.userData["gust"] = { value: 1 };
   return m;
 }
 
@@ -2125,7 +2125,7 @@ function crow(m: THREE.Material) {
     return w;
   });
   g.scale.setScalar(SIZE.small);
-  g.userData.ref = "crow";
+  g.userData["ref"] = "crow";
   return { g, wings };
 }
 
@@ -2201,7 +2201,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
 
   // The windmill on the rise: a cream tower, a red cap, a door and windows, four sails turning toward the token.
   {
-    const m = L.marks.mill!;
+    const m = L.marks["mill"]!;
     const y = Y(m.x, m.z);
     const face = Math.atan2(-m.z, -m.x);
     const mill = new THREE.Group();
@@ -2234,7 +2234,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     sails.add(mesh(merge(blades), cm));
     mill.add(sails);
     mill.scale.setScalar(SIZE.mill);
-    mill.userData.ref = "windmill";
+    mill.userData["ref"] = "windmill";
     mill.position.set(m.x, y - 0.01, m.z);
     mill.rotation.y = -face;
     g.add(mill);
@@ -2263,7 +2263,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
   // The farmstead at the rise's foot: a red barn with white trim and a hay loft, the farmhouse with its chimney smoke, a silo,
   // a hay wagon, and hens pecking in the yard.
   {
-    const yard = L.marks.yard!;
+    const yard = L.marks["yard"]!;
     const out = Math.atan2(yard.z, yard.x);
     // The buildings face the clearing, side by side along the tile's rim.
     const along = { x: -Math.sin(out), z: Math.cos(out) };
@@ -2298,7 +2298,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     loft.position.set(0.0585, 0.102, 0);
     barn.add(loft);
     set(barn, barnAt, SIZE.barn);
-    barn.userData.ref = "barn";
+    barn.userData["ref"] = "barn";
     stands.push({ x: barnAt.x, z: barnAt.z, r: 0.18 });
 
     const houseAt = spot(-0.28, 0.04);
@@ -2334,12 +2334,12 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       halos.forEach((h) => (h.material.opacity = env.night * 0.75));
     });
     set(house, houseAt, SIZE.house);
-    house.userData.ref = "house";
+    house.userData["ref"] = "house";
     stands.push({ x: houseAt.x, z: houseAt.z, r: 0.14 });
     const chimney = new THREE.Vector3(-0.015, 0.12, 0.03).multiplyScalar(SIZE.house).applyEuler(house.rotation).add(house.position);
     const smokes = Array.from({ length: 4 }, (_, i) => {
       const o = new THREE.Mesh(blobGeo(200 + i), new THREE.MeshStandardMaterial({ color: "#e4e0d8", roughness: 1, transparent: true, opacity: 0.4, depthWrite: false }));
-      o.userData.loose = true;
+      o.userData["loose"] = true;
       g.add(o);
       return { o, ph: i / 4 };
     });
@@ -2365,7 +2365,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       ),
     );
     set(silo, siloAt, SIZE.silo);
-    silo.userData.ref = "silo";
+    silo.userData["ref"] = "silo";
     stands.push({ x: siloAt.x, z: siloAt.z, r: 0.06 });
 
     // The hay wagon in front of the barn, piled high.
@@ -2385,7 +2385,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     );
     if (ok(wagonAt.x, wagonAt.z, 0.02)) {
       set(wagon, wagonAt, SIZE.wagon);
-      wagon.userData.ref = "wagon";
+      wagon.userData["ref"] = "wagon";
       wagon.rotation.y += 1.2;
       stands.push({ x: wagonAt.x, z: wagonAt.z, r: 0.07 });
     }
@@ -2404,7 +2404,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       );
       h.add(body);
       h.scale.setScalar(SIZE.small);
-      h.userData.ref = "hen";
+      h.userData["ref"] = "hen";
       g.add(h);
       const p = spot(-0.14 + i * 0.06, 0.2 + (i % 2) * 0.05);
       return { h, body, p, ph: i * 1.3 };
@@ -2455,12 +2455,12 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
         ),
       );
       d.scale.setScalar(SIZE.small);
-      d.userData.ref = "duck";
+      d.userData["ref"] = "duck";
       g.add(d);
       return { d, ph: i * Math.PI };
     });
     life.push((t) => {
-      disc.material && ((disc.material as THREE.MeshStandardMaterial).userData.time.value = t);
+      disc.material && ((disc.material as THREE.MeshStandardMaterial).userData["time"].value = t);
       for (const k of ducks) {
         const a = t * 0.35 + k.ph;
         k.d.position.set(pool.x + Math.cos(a) * pool.r * 0.45, BLOCK_H + POOL_LEVEL + 0.002 * Math.sin(t * 3 + k.ph), pool.z + Math.sin(a) * pool.r * 0.45);
@@ -2589,7 +2589,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
         ),
       );
       b.scale.setScalar(SIZE.barrow);
-      b.userData.ref = "barrow";
+      b.userData["ref"] = "barrow";
       b.position.set(p.x, Y(p.x, p.z), p.z);
       b.rotation.y = -Math.atan2(hz, hx) + 0.6;
       g.add(b);
@@ -2621,7 +2621,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       ),
     );
     s.scale.setScalar(SIZE.scarecrow);
-    s.userData.ref = "scarecrow";
+    s.userData["ref"] = "scarecrow";
     s.position.set(sc.x, Y(sc.x, sc.z), sc.z);
     s.rotation.y = -Math.atan2(EYE.z, EYE.x);
     g.add(s);
@@ -2670,7 +2670,7 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       ),
     );
     h.scale.setScalar(SIZE.hare);
-    h.userData.ref = "hare";
+    h.userData["ref"] = "hare";
     h.position.set(hareAt.x, Y(hareAt.x, hareAt.z), hareAt.z);
     h.rotation.y = -Math.atan2(EYE.z, -EYE.x);
     g.add(h);
@@ -2706,9 +2706,9 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
   g.add(instanced(tuftGeo(), tufts, sway));
   if (stubble.length) g.add(instanced(cyl(0.6, 1, 4), stubble, blobMat()));
   life.push((t) => {
-    sway.userData.time.value = t;
+    sway.userData["time"].value = t;
     // A gust rolls through on a roll; the wheat falls still under the robber.
-    sway.userData.gust.value = env.robber ? 0 : 1 + (env.roll >= 0 ? 2.5 * Math.sin(env.roll * Math.PI) : 0);
+    sway.userData["gust"].value = env.robber ? 0 : 1 + (env.roll >= 0 ? 2.5 * Math.sin(env.roll * Math.PI) : 0);
   });
 
   // Poppies and cornflowers along the tracks and the field's edge.
@@ -2826,7 +2826,7 @@ function donkey(m: THREE.Material) {
     return l;
   });
   g.scale.setScalar(SIZE.sheep);
-  g.userData.ref = "donkey";
+  g.userData["ref"] = "donkey";
   return { g, legs, head };
 }
 
@@ -2878,7 +2878,7 @@ function coyote(m: THREE.Material, asleep: boolean) {
   }
   const base = SIZE.dog * 1.15;
   g.scale.setScalar(base);
-  g.userData.ref = asleep ? "coyote-asleep" : "coyote";
+  g.userData["ref"] = asleep ? "coyote-asleep" : "coyote";
   return { g, legs, base };
 }
 
@@ -2937,7 +2937,7 @@ function hyena(m: THREE.Material) {
   });
   const base = SIZE.dog * 1.2;
   g.scale.setScalar(base);
-  g.userData.ref = "hyena";
+  g.userData["ref"] = "hyena";
   return { g, legs, head, jaw, base };
 }
 
@@ -2951,7 +2951,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   const Y = (x: number, z: number) => BLOCK_H + ground(x, z);
   const cm = critterMat();
   const M = L.marks;
-  const QAX = M.qaxis!.x;
+  const QAX = M["qaxis"]!.x;
   const pit = L.pool!;
   const EYE = { x: Math.sin(20 * DEG), z: Math.cos(20 * DEG) };
   const out = (p: Pt) => Math.atan2(p.z, p.x);
@@ -2977,10 +2977,10 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   g.add(pool);
   // The whole quarry and trench keep other things out.
 
-  life.push((t) => ((pool.material as THREE.MeshStandardMaterial).userData.time.value = t));
+  life.push((t) => ((pool.material as THREE.MeshStandardMaterial).userData["time"].value = t));
 
   // The kiln: a beehive dome of brick, banded, a dark arched mouth with the fire glowing in it, a short flue; smoke, sparks.
-  const kp = M.kiln!;
+  const kp = M["kiln"]!;
   const ky = Y(kp.x, kp.z);
   const kiln = new THREE.Group();
   const dome = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -3021,19 +3021,19 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   kiln.position.set(kp.x, ky, kp.z);
   // Mouth toward the eye and the clearing.
   kiln.rotation.y = -Math.atan2((EYE.z * 0.6 - kp.z * 0.4), (EYE.x * 0.6 - kp.x * 0.4));
-  kiln.userData.ref = "kiln";
+  kiln.userData["ref"] = "kiln";
   g.add(kiln);
   stands.push({ x: kp.x, z: kp.z, r: 0.16 });
   const flue = new THREE.Vector3(0, 0.125, 0).multiplyScalar(SIZE.house).add(kiln.position);
   const smokes = Array.from({ length: 5 }, (_, i) => {
     const o = new THREE.Mesh(blobGeo(300 + i), new THREE.MeshStandardMaterial({ color: "#ebe4da", roughness: 1, transparent: true, opacity: 0.4, depthWrite: false }));
-    o.userData.loose = true;
+    o.userData["loose"] = true;
     g.add(o);
     return { o, ph: i / 5 };
   });
   const sparks = Array.from({ length: 12 }, (_, i) => {
     const o = new THREE.Mesh(new THREE.SphereGeometry(0.003, 6, 4), basic(i % 2 ? "#ffb347" : "#ffe08a"));
-    o.userData.loose = true;
+    o.userData["loose"] = true;
     g.add(o);
     return { o, a: (i / 12) * Math.PI * 2, sp: 0.7 + r() * 0.6 };
   });
@@ -3106,7 +3106,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
     const [tx, tz] = [-Math.sin(QAX), Math.cos(QAX)];
     const [hx, hz] = [Math.cos(QAX), Math.sin(QAX)];
     const V = (p: Pt, du: number, dv: number, y: number) => new THREE.Vector3(p.x + tx * du + hx * dv, y, p.z + tz * du + hz * dv);
-    const sh = M.shaft!;
+    const sh = M["shaft"]!;
     const fy = Y(sh.x, sh.z);
     const wood: THREE.BufferGeometry[] = [];
     // The shaft: a dark square mouth with a timber collar.
@@ -3125,7 +3125,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
     }
     wood.push(beamGeo(V(sh, -0.055, 0, topY), V(sh, 0.055, 0, topY), 0.006, "#7a5434"));
     // The scaffold deck against the back wall: four posts, a plank deck, a rail, a ladder from the floor.
-    const dk = M.deck!;
+    const dk = M["deck"]!;
     const dy = Y(dk.x, dk.z);
     const deckY = dy + 0.085;
     for (const du of [-0.06, 0.06]) for (const dv of [-0.03, 0.03]) wood.push(beamGeo(V(dk, du, dv, Y(V(dk, du, dv, 0).x, V(dk, du, dv, 0).z)), V(dk, du, dv, deckY + 0.03), 0.0045, "#8a5e38"));
@@ -3145,9 +3145,9 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
     };
     ladder(V(dk, 0.03, -0.075, dy), V(dk, 0.03, -0.035, deckY + 0.004));
     // A second ladder from the bench up over the rim, at the quarry's other end.
-    const rimA = V(M.quarry!, -(L.marks.side!.x) * 0.33, -0.12, 0);
+    const rimA = V(M["quarry"]!, -(L.marks["side"]!.x) * 0.33, -0.12, 0);
     rimA.y = Y(rimA.x, rimA.z);
-    const rimB = V(M.quarry!, -(L.marks.side!.x) * 0.33, -0.2, 0);
+    const rimB = V(M["quarry"]!, -(L.marks["side"]!.x) * 0.33, -0.2, 0);
     rimB.y = Y(rimB.x, rimB.z) + 0.01;
     ladder(rimA, rimB);
     g.add(mesh(merge(wood), cm));
@@ -3202,7 +3202,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
       const a = r() * Math.PI * 2;
       const rim = i % 3 !== 0;
       const dd = rim ? 1.0 + r() * 0.16 : 0.15 + r() * 0.7;
-      const p = V(M.quarry!, Math.cos(a) * QA * dd, Math.sin(a) * QB * dd, 0);
+      const p = V(M["quarry"]!, Math.cos(a) * QA * dd, Math.sin(a) * QB * dd, 0);
       const Qp = quarryAt(L, p.x, p.z);
       if (rim && (Qp.d < 0.95 || Qp.v < -0.08)) continue;
       if (!rim && (Qp.d > 0.9 || Math.hypot(p.x - pit.x, p.z - pit.z) < pit.r * 1.3 || stands.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r))) continue;
@@ -3213,7 +3213,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
     g.add(instanced(new THREE.DodecahedronGeometry(1, 0), rocks, jellyfy(new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), "jelly-rock")));
     const crates: THREE.BufferGeometry[] = [];
     for (const [du, dv, k] of [[0.08, -0.08, 0.018], [0.1, -0.06, 0.014], [-0.24, 0.02, 0.016]] as [number, number, number][]) {
-      const p = V(M.quarry!, du * L.marks.side!.x, dv, 0);
+      const p = V(M["quarry"]!, du * L.marks["side"]!.x, dv, 0);
       if (Math.hypot(p.x - pit.x, p.z - pit.z) < pit.r * 1.2) continue;
       crates.push(part(new THREE.BoxGeometry(1, 1, 1), "#9a7048", [p.x, Y(p.x, p.z) + k / 2, p.z], [0, du * 20, 0], [k, k, k]));
       crates.push(part(new THREE.BoxGeometry(1, 1, 1), "#7a5434", [p.x, Y(p.x, p.z) + k / 2, p.z], [0, du * 20, 0], [k * 1.02, k * 0.2, k * 1.02]));
@@ -3222,11 +3222,11 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
 
     // A plank ramp up the back wall from the floor to the rim; rails across the floor from the shaft to its foot with an ore
     // cart that rolls between them.
-    const side = L.marks.side!.x;
+    const side = L.marks["side"]!.x;
     const extra: THREE.BufferGeometry[] = [];
-    const rA = V(M.quarry!, side * 0.14, 0.12, 0);
+    const rA = V(M["quarry"]!, side * 0.14, 0.12, 0);
     rA.y = Y(rA.x, rA.z) + 0.004;
-    const rB = V(M.quarry!, side * 0.5, 0.2, 0);
+    const rB = V(M["quarry"]!, side * 0.5, 0.2, 0);
     rB.y = Y(rB.x, rB.z) + 0.006;
     const dir = rB.clone().sub(rA);
     const acr = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(0.022);
@@ -3240,8 +3240,8 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
       const foot = new THREE.Vector3(p.x, Y(p.x, p.z), p.z);
       if (p.y - foot.y > 0.01) extra.push(beamGeo(foot, p, 0.0025, "#7a5434"));
     }
-    const c0 = V(M.quarry!, -side * 0.12, 0.05, 0);
-    const c1 = V(M.quarry!, side * 0.1, 0.05, 0);
+    const c0 = V(M["quarry"]!, -side * 0.12, 0.05, 0);
+    const c1 = V(M["quarry"]!, side * 0.1, 0.05, 0);
     const railAcross = new THREE.Vector3(Math.cos(QAX), 0, Math.sin(QAX)).multiplyScalar(0.009);
     for (const sgn of [1, -1]) {
       const a = c0.clone().addScaledVector(railAcross, sgn);
@@ -3278,9 +3278,9 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
 
   // Two villagers carry clay in hods from the quarry's rim to the kiln and walk back for more.
   {
-    const side = L.marks.side!.x;
+    const side = L.marks["side"]!.x;
     const [tx, tz] = [-Math.sin(QAX), Math.cos(QAX)];
-    const qa = { x: M.quarry!.x - tx * side * 0.45 - Math.cos(QAX) * 0.12, z: M.quarry!.z - tz * side * 0.45 - Math.sin(QAX) * 0.12 };
+    const qa = { x: M["quarry"]!.x - tx * side * 0.45 - Math.cos(QAX) * 0.12, z: M["quarry"]!.z - tz * side * 0.45 - Math.sin(QAX) * 0.12 };
     const kb = { x: kp.x * 0.78, z: kp.z * 0.78 };
     // Bend the walk outward round the token's pad.
     const midA = Math.atan2((qa.z + kb.z) / 2, (qa.x + kb.x) / 2);
@@ -3319,7 +3319,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   // amphorae drying in the sun.
   {
     const along = { x: -Math.sin(out(kp)), z: Math.cos(out(kp)) };
-    const side = L.marks.side!.x;
+    const side = L.marks["side"]!.x;
     const cp = { x: kp.x + along.x * 0.27 * side + kp.x * 0.05, z: kp.z + along.z * 0.27 * side + kp.z * 0.05 };
     if (ok(cp.x, cp.z, 0.06)) {
       const house = new THREE.Group();
@@ -3345,7 +3345,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
       house.scale.setScalar(SIZE.house);
       house.position.set(cp.x, Y(cp.x, cp.z), cp.z);
       house.rotation.y = -Math.atan2(-cp.z + EYE.z * 0.4, -cp.x + EYE.x * 0.4);
-      house.userData.ref = "cottage";
+      house.userData["ref"] = "cottage";
       const win = new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.012).rotateY(Math.PI / 2), basic("#ffc46a", 0));
       win.position.set(0.0332, 0.032, -0.018);
       house.add(win);
@@ -3385,7 +3385,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   // The brickworks chimney: a tall square brick stack beside the kiln, tapering, banded near the top, smoke drifting off it.
   {
     const along = { x: -Math.sin(out(kp)), z: Math.cos(out(kp)) };
-    const side = L.marks.side!.x;
+    const side = L.marks["side"]!.x;
     const cp = { x: kp.x - along.x * 0.2 * side + kp.x * 0.08, z: kp.z - along.z * 0.2 * side + kp.z * 0.08 };
     if (Math.hypot(cp.x, cp.z) > 0.45 && nearestCorner(cp.x, cp.z) > 0.22 && hexDist(cp.x, cp.z) < INR - 0.16) {
       const y = Y(cp.x, cp.z);
@@ -3401,13 +3401,13 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
       parts.push(part(new THREE.CylinderGeometry(0.026, 0.024, 0.024, 4).rotateY(Math.PI / 4), "#8a3424", [cp.x, y + 0.024 + H - 0.01, cp.z]));
       parts.push(part(new THREE.CylinderGeometry(0.017, 0.017, 0.004, 4).rotateY(Math.PI / 4), "#1a0e0a", [cp.x, y + 0.024 + H + 0.003, cp.z]));
       const ch = mesh(merge(parts), cm);
-      ch.userData.ref = "chimney";
+      ch.userData["ref"] = "chimney";
       g.add(ch);
       stands.push({ x: cp.x, z: cp.z, r: 0.06 });
       const top = new THREE.Vector3(cp.x, y + 0.03 + H, cp.z);
       const puffs = Array.from({ length: 6 }, (_, i) => {
         const o = new THREE.Mesh(blobGeo(400 + i), new THREE.MeshStandardMaterial({ color: "#e9e3da", roughness: 1, transparent: true, opacity: 0.4, depthWrite: false }));
-        o.userData.loose = true;
+        o.userData["loose"] = true;
         g.add(o);
         return { o, ph: i / 6 };
       });
@@ -3427,7 +3427,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   // The drying yard: long rows ("hacks") of green bricks stacked in open lattice courses, each under a little plank roof on
   // posts, on the back flank across from the kiln; a few pallets of finished red bricks stacked high by the kiln.
   {
-    const side = L.marks.side!.x;
+    const side = L.marks["side"]!.x;
     const centre = at(L.hillAt - side * 0.45, 0.6);
     const a = Math.atan2(centre.z, centre.x) + Math.PI / 2;
     const [ax, az] = [Math.cos(a), Math.sin(a)];
@@ -3484,7 +3484,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   {
     let mp: Pt | null = null;
     for (let tries = 0; tries < 400 && !mp; tries++) {
-      const a = Math.atan2(M.mill!.z, M.mill!.x) + (r() - 0.5) * (0.4 + tries * 0.02);
+      const a = Math.atan2(M["mill"]!.z, M["mill"]!.x) + (r() - 0.5) * (0.4 + tries * 0.02);
       const d = 0.55 + (r() - 0.5) * 0.12;
       const p = { x: Math.cos(a) * d, z: Math.sin(a) * d };
       // The mill and its ring want flat ground well clear of the quarry, the corners and the token.
@@ -3531,7 +3531,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   // The trotting coyote's loop: reserve it first, so nothing is planted on its path.
   let lope: Pt | null = null;
   for (let tries = 0; tries < 400 && !lope; tries++) {
-    const a = L.hillAt - L.marks.side!.x * (1.0 + r() * 0.6);
+    const a = L.hillAt - L.marks["side"]!.x * (1.0 + r() * 0.6);
     const p = { x: Math.cos(a) * 0.62, z: Math.sin(a) * 0.62 };
     if (Array.from({ length: 16 }, (_, k) => ({ x: p.x + Math.cos(k * 0.39) * 0.15, z: p.z + Math.sin(k * 0.39) * 0.1 })).every((q) => ok(q.x, q.z, 0.0) || Math.hypot(q.x, q.z) < 0.5)) lope = p;
   }
@@ -3544,7 +3544,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
       const a = r() * Math.PI * 2;
       const d = 0.45 + r() * 0.42;
       const p = { x: Math.cos(a) * d, z: Math.sin(a) * d };
-      if (!ok(p.x, p.z, 0.03) || !clearOf(kp, p.x, p.z) || !clearOf(M.shaft!, p.x, p.z, 0.2)) continue;
+      if (!ok(p.x, p.z, 0.03) || !clearOf(kp, p.x, p.z) || !clearOf(M["shaft"]!, p.x, p.z, 0.2)) continue;
       const y = Y(p.x, p.z);
       if (k % 2 === 0) {
         // Prickly pear: paddles on paddles.
@@ -3592,8 +3592,8 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
       for (let i = 1; i <= 8; i++) pts.push(new THREE.Vector3(0.002 + i * 0.0018, 0.019 + i * 0.0032, 0.0));
       const curve = new THREE.CatmullRomCurve3(pts);
       const tube = new THREE.TubeGeometry(curve, 160, 1, 10, false);
-      const tp = tube.attributes.position as THREE.BufferAttribute;
-      const tn = tube.attributes.normal as THREE.BufferAttribute;
+      const tp = tube.attributes["position"] as THREE.BufferAttribute;
+      const tn = tube.attributes["normal"] as THREE.BufferAttribute;
       const tcol = new Float32Array(tp.count * 3);
       const TAN = new THREE.Color("#c4a46a");
       const BLOT = new THREE.Color("#6a4a2a");
@@ -3625,7 +3625,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
       snake.scale.setScalar(SIZE.small * 1.2);
       snake.position.set(p.x, y, p.z);
       snake.rotation.y = -Math.atan2(EYE.z, EYE.x) + 1.4;
-      snake.userData.ref = "rattlesnake";
+      snake.userData["ref"] = "rattlesnake";
       g.add(snake);
       stands.push({ x: p.x, z: p.z, r: 0.05 });
       life.push((t) => {
@@ -3696,7 +3696,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   {
     const holes: Inst[] = [];
     const nests: THREE.Vector3[] = [];
-    const m = L.marks.quarry!;
+    const m = L.marks["quarry"]!;
     const e = 0.01;
     for (let i = 0; i < 900 && holes.length < 12; i++) {
       const a = r() * Math.PI * 2;
@@ -3789,7 +3789,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
   const Y = (x: number, z: number) => BLOCK_H + ground(x, z);
   const cm = critterMat();
   const M = L.marks;
-  const side = M.side!.x;
+  const side = M["side"]!.x;
   const EYE = { x: Math.sin(20 * DEG), z: Math.cos(20 * DEG) };
   const ok = (x: number, z: number, room: number) =>
     Math.hypot(x, z) > 0.4 + room && nearestCorner(x, z) > 0.2 + room && hexDist(x, z) < INR - 0.14 - room && stands.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + room);
@@ -3800,7 +3800,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     const parts: THREE.BufferGeometry[] = [];
     L.peaks.forEach((p, i) => {
       const cone = new THREE.ConeGeometry(p.r, p.h, 7, 4).toNonIndexed();
-      const pos = cone.attributes.position as THREE.BufferAttribute;
+      const pos = cone.attributes["position"] as THREE.BufferAttribute;
       const col = new Float32Array(pos.count * 3);
       const c = new THREE.Color();
       const LOW = new THREE.Color("#5a6068");
@@ -3831,14 +3831,14 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       stands.push({ x: p.x, z: p.z, r: p.r * 0.9 });
     });
     const peaks = mesh(merge(parts), jellyfy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, flatShading: true }), "jelly-peaks"));
-    peaks.userData.ref = "peaks";
+    peaks.userData["ref"] = "peaks";
     g.add(peaks);
   }
 
   // The snowmelt: a white fall down the second peak's face, then a jelly stream winding round the meadow into the tarn.
   {
     const p1 = L.peaks[1]!;
-    const foot = M.fall!;
+    const foot = M["fall"]!;
     const base = BLOCK_H + ground(p1.x, p1.z) - 0.05;
     const dx = (foot.x - p1.x) / Math.hypot(foot.x - p1.x, foot.z - p1.z);
     const dz = (foot.z - p1.z) / Math.hypot(foot.x - p1.x, foot.z - p1.z);
@@ -3897,13 +3897,13 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     for (let k = 0; k < 5; k++) foam.push(part(blobGeo(700 + k), "#f4fbf8", [foot.x + (r() - 0.5) * 0.03, Y(foot.x, foot.z) + 0.004, foot.z + (r() - 0.5) * 0.03], [0, r() * 6, 0], [0.012, 0.005, 0.012]));
     g.add(mesh(merge(foam), cm));
     life.push((t) => {
-      wm.userData.time.value = t;
-      (fall.material as THREE.MeshStandardMaterial).userData.time.value = t;
+      wm.userData["time"].value = t;
+      (fall.material as THREE.MeshStandardMaterial).userData["time"].value = t;
     });
   }
 
   // The adit: a dark mouth set into the slope, framed by two posts, a lintel and braces, a little plank hood; the lantern.
-  const ad = M.adit!;
+  const ad = M["adit"]!;
   const face = Math.atan2(-ad.z, -ad.x);
   const adit = new THREE.Group();
   adit.add(
@@ -3931,7 +3931,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
   // Sunk a little into the slope.
   adit.position.set(ad.x, Y(ad.x, ad.z) - 0.02, ad.z);
   adit.rotation.y = -face;
-  adit.userData.ref = "adit";
+  adit.userData["ref"] = "adit";
   g.add(adit);
   stands.push({ x: ad.x, z: ad.z, r: 0.1 });
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.044, 0.05).rotateY(Math.PI / 2), basic("#ffb04a", 0));
@@ -3953,7 +3953,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
 
   // The rails: out of the mouth, along the flank, over the gully on a trestle, to the tipple. Graded gently down.
   const mouth = new THREE.Vector3(ad.x, 0, ad.z).addScaledVector(new THREE.Vector3(Math.cos(face), 0, Math.sin(face)), 0.07);
-  const tp = M.tipple!;
+  const tp = M["tipple"]!;
   const mid = at(Math.atan2(mouth.z, mouth.x) + side * 0.35, 0.56);
   const path: THREE.Vector3[] = [];
   const pts = [mouth, new THREE.Vector3(mid.x, 0, mid.z), new THREE.Vector3(tp.x, 0, tp.z)];
@@ -4071,7 +4071,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     }
     xs.push(part(new THREE.CylinderGeometry(0.5, 1, 1, 6), "#a8e8ff", [cp.x, cy + 0.045, cp.z], [0, 0, 0], [0.008, 0.05, 0.008]));
     const crystals = mesh(merge(xs), jellyfy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0, flatShading: true, emissive: "#2a7ab0", emissiveIntensity: 0.25 }), "jelly-crystal"));
-    crystals.userData.ref = "crystals";
+    crystals.userData["ref"] = "crystals";
     g.add(crystals);
     const flare = halo("#8ad8ff", 0.2);
     flare.position.set(cp.x, cy + 0.05, cp.z);
@@ -4109,7 +4109,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     const lip = tpos.clone().addScaledVector(tdir, 0.03);
     const falls = Array.from({ length: 6 }, (_, i) => {
       const o = new THREE.Mesh(new THREE.DodecahedronGeometry(0.007 + (i % 3) * 0.002, 0), i === 2 ? new THREE.MeshStandardMaterial({ color: "#5aa8d8", flatShading: true }) : new THREE.MeshStandardMaterial({ color: "#4a4e56", flatShading: true }));
-      o.userData.loose = true;
+      o.userData["loose"] = true;
       o.visible = false;
       g.add(o);
       const a = (i / 6) * Math.PI * 2;
@@ -4119,7 +4119,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     const summit = new THREE.Vector3(top.x, BLOCK_H + ground(top.x, top.z) + top.h - 0.06, top.z);
     const snow = Array.from({ length: 10 }, (_, i) => {
       const o = new THREE.Mesh(blobGeo(600 + i), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1, transparent: true, opacity: 0, depthWrite: false }));
-      o.userData.loose = true;
+      o.userData["loose"] = true;
       g.add(o);
       return { o, a: (i / 10) * Math.PI * 2, k: 0.6 + (i % 3) * 0.25 };
     });
@@ -4163,7 +4163,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       stones.push(part(new THREE.DodecahedronGeometry(1, 0), "#8a9098", [x, Y(x, z) + k * 0.3, z], [0, a, 0], [k * 1.2, k * 0.8, k]));
     }
     g.add(mesh(merge(stones), cm));
-    life.push((t) => ((disc.material as THREE.MeshStandardMaterial).userData.time.value = t));
+    life.push((t) => ((disc.material as THREE.MeshStandardMaterial).userData["time"].value = t));
   }
 
   // Crags: faceted boulders on the peaks' steep faces and scree fans at their feet.
@@ -4242,7 +4242,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
         ),
       );
       goat.scale.setScalar(SIZE.sheep);
-      goat.userData.ref = "goat";
+      goat.userData["ref"] = "goat";
       const gy = Y(spot.x, spot.z);
       goat.position.set(spot.x, gy, spot.z);
       goat.rotation.y = -Math.atan2(EYE.z, EYE.x) + Math.PI / 2;
@@ -4276,7 +4276,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       return { w, sg };
     });
     eagle.scale.setScalar(SIZE.small * 0.8);
-    eagle.userData.loose = true;
+    eagle.userData["loose"] = true;
     g.add(eagle);
     const c = at(L.hillAt, 0.45);
     life.push((t) => {
@@ -4351,8 +4351,8 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     }
     // His figure (#976): the shared person with arms and legs on pivots, so a climb reads as hands and feet in turn.
     const climber = person(cm, "#d0482e", 0, "#e8c56a", true);
-    climber.g.userData.ref = "climber";
-    climber.arms.forEach((o) => (o.userData.ref = "climber-arm"));
+    climber.g.userData["ref"] = "climber";
+    climber.arms.forEach((o) => (o.userData["ref"] = "climber-arm"));
     // Swing from rest (0: as drawn): arms a and b, legs c and d.
     const [armA, armB] = climber.arms as [THREE.Group, THREE.Group];
     const [legA, legB] = climber.legs as [THREE.Group, THREE.Group];
@@ -4378,9 +4378,9 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     // climbs, so he reads as roped on. The stake stays; the rope shows from when he walks to the foot.
     const knot = V3({ x: foot.x - dir.z * 0.03, z: foot.z + dir.x * 0.03 }, 0.016);
     const stake = mesh(merge([part(cyl(0.0022, 0.0016, 6), "#8a8a90", [knot.x, knot.y - 0.007, knot.z], [0, 0, 0.2], [1, 0.02, 1])]), cm);
-    stake.userData.ref = "climber-stake";
+    stake.userData["ref"] = "climber-stake";
     const line = mesh(merge([part(cyl(0.0016, 0.0016, 6), "#e8d080", [0, 0.5, 0])]), cm);
-    line.userData.ref = "climber-rope";
+    line.userData["ref"] = "climber-rope";
     g.add(stake, line);
     const UPV = new THREE.Vector3(0, 1, 0);
     const him = new THREE.Vector3();
@@ -4407,7 +4407,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     const skels = tries.filter((q) => q.fallAt >= 0).map((_q, k) => {
       const o = bones();
       o.scale.setScalar(SIZE.person * 1.6);
-      o.userData.ref = "skeleton";
+      o.userData["ref"] = "skeleton";
       g.add(o);
       // Where he lands (#976): at the base of the peak he fell from, on open scree as near the face as there is, each
       // fall a little apart from the last; inside the hex. Only if the whole base is taken, the scree by the pack as before.
@@ -4580,13 +4580,13 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       cab.scale.setScalar(SIZE.house);
       cab.position.set(cp.x, Y(cp.x, cp.z), cp.z);
       cab.rotation.y = -Math.atan2(EYE.z, EYE.x) + Math.PI / 2 + (r() - 0.5) * 0.6;
-      cab.userData.ref = "cabin";
+      cab.userData["ref"] = "cabin";
       g.add(cab);
       stands.push({ x: cp.x, z: cp.z, r: 0.12 });
       const top = new THREE.Vector3(-0.02, 0.095, -0.022).multiplyScalar(SIZE.house).applyEuler(cab.rotation).add(cab.position);
       const puffs = Array.from({ length: 5 }, (_, i) => {
         const o = new THREE.Mesh(blobGeo(500 + i), new THREE.MeshStandardMaterial({ color: "#e9e6e0", roughness: 1, transparent: true, opacity: 0.4, depthWrite: false }));
-        o.userData.loose = true;
+        o.userData["loose"] = true;
         g.add(o);
         return { o, ph: i / 5 };
       });
@@ -4658,7 +4658,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       m.scale.setScalar(SIZE.small * 1.3);
       m.position.set(x, y, z);
       m.rotation.y = -Math.atan2(EYE.z, EYE.x);
-      m.userData.ref = "marmot";
+      m.userData["ref"] = "marmot";
       g.add(m);
       stands.push({ x, z, r: 0.04 });
       life.push((t) => {
@@ -4759,7 +4759,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
           const rad = p.r * (c ? 0.55 : 0.78) * (1 - 0.35 * f) * (0.9 + 0.2 * r());
           const h = (H / n) * (1.05 + 0.2 * r());
           const rock = new THREE.DodecahedronGeometry(1, 1);
-          const pos = rock.attributes.position as THREE.BufferAttribute;
+          const pos = rock.attributes["position"] as THREE.BufferAttribute;
           const col = new Float32Array(pos.count * 3);
           const cc = new THREE.Color();
           for (let v = 0; v < pos.count; v++) {
@@ -4783,14 +4783,14 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
       }
     });
     const stacks = mesh(merge(parts), jellyfy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, flatShading: true }), "jelly-stacks"));
-    stacks.userData.ref = "spires";
+    stacks.userData["ref"] = "spires";
     g.add(stacks);
   }
 
   // The giant skull: a beast's cranium half sunk in the ash, its long snout and jaw full of teeth, deep eye sockets, a curled
   // horn, cracks; it faces out across the waste.
   {
-    const sk = M.skull!;
+    const sk = M["skull"]!;
     const skull = new THREE.Group();
     const parts: THREE.BufferGeometry[] = [
       part(sphere(18), BONE, [0, 0.05, 0], [0, 0, 0], [0.07, 0.06, 0.065]),
@@ -4825,11 +4825,11 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     skull.children[0]!.position.x = -0.05;
     // Lying along the back edge, snout toward side s, sunk to the cheeks, tilted a little toward the eye.
     // Square to the back edge it lies along (the flats face 60 k degrees), nudged back from the snout's end so it stays on.
-    const tangent = Math.round(Math.atan2(sk.z, sk.x) / (Math.PI / 3)) * (Math.PI / 3) + (Math.PI / 2) * M.side!.x;
+    const tangent = Math.round(Math.atan2(sk.z, sk.x) / (Math.PI / 3)) * (Math.PI / 3) + (Math.PI / 2) * M["side"]!.x;
     skull.position.set(sk.x - Math.cos(tangent) * 0.1, Y(sk.x, sk.z) - 0.07, sk.z - Math.sin(tangent) * 0.1);
     skull.rotation.set(0, -tangent, -0.1, "YXZ");
-    skull.rotateOnAxis(new THREE.Vector3(1, 0, 0), -0.18 * M.side!.x);
-    skull.userData.ref = "skull";
+    skull.rotateOnAxis(new THREE.Vector3(1, 0, 0), -0.18 * M["side"]!.x);
+    skull.userData["ref"] = "skull";
     g.add(skull);
     for (const u of [-0.3, -0.1, 0.1, 0.3]) stands.push({ x: sk.x + Math.cos(tangent) * u, z: sk.z + Math.sin(tangent) * u, r: 0.16 });
     // A glow deep in one eye socket at night.
@@ -4843,9 +4843,9 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   // curl back in over it like claws, their tips never meeting; longest in the middle, a couple snapped short, all a little
   // uneven, swept back along the spine. Turned so the eye sees across it, not down its length.
   {
-    const rb = M.ribs!;
+    const rb = M["ribs"]!;
     // The spine runs toward the eye, so each pair of ribs curls out left and right in silhouette.
-    const along = Math.atan2(EYE.z, EYE.x) + 0.35 * M.side!.x;
+    const along = Math.atan2(EYE.z, EYE.x) + 0.35 * M["side"]!.x;
     const [ax, az] = [Math.cos(along), Math.sin(along)];
     const [cx, cz] = [-az, ax];
     const parts: THREE.BufferGeometry[] = [];
@@ -4872,7 +4872,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
         const curve = new THREE.CatmullRomCurve3(pts);
         const tube = new THREE.TubeGeometry(curve, 24, 1, 7, false);
         // Taper: thick at the root, a point at the tip.
-        const pos = tube.attributes.position as THREE.BufferAttribute;
+        const pos = tube.attributes["position"] as THREE.BufferAttribute;
         for (let v = 0; v < pos.count; v++) {
           const seg = Math.floor(v / 8) / 24;
           const c = curve.getPointAt(Math.min(1, seg));
@@ -4885,9 +4885,9 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
       stands.push({ x, z, r: 0.11 });
     }
     // The spine: vertebrae, half buried, curling from the ribcage's end round the back to the skull's crown.
-    const sk = M.skull!;
-    const neck = M.neck!;
-    const endA = { x: rb.x + ax * 0.2 * (M.side!.x > 0 ? 1 : -1), z: rb.z + az * 0.2 * (M.side!.x > 0 ? 1 : -1) };
+    const sk = M["skull"]!;
+    const neck = M["neck"]!;
+    const endA = { x: rb.x + ax * 0.2 * (M["side"]!.x > 0 ? 1 : -1), z: rb.z + az * 0.2 * (M["side"]!.x > 0 ? 1 : -1) };
     const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(endA.x, 0, endA.z), new THREE.Vector3(neck.x, 0, neck.z), new THREE.Vector3(sk.x + (neck.x - sk.x) * 0.45, 0, sk.z + (neck.z - sk.z) * 0.45)]);
     const n = Math.round(curve.getLength() / 0.034);
     for (let i = 0; i <= n; i++) {
@@ -4902,7 +4902,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     const cage = mesh(merge(parts), cm);
     const tag = new THREE.Object3D();
     tag.position.set(rb.x, 0, rb.z);
-    tag.userData.ref = "ribcage";
+    tag.userData["ref"] = "ribcage";
     g.add(tag);
     g.add(cage);
   }
@@ -4925,7 +4925,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     const bubbleMat = jellyfy(new THREE.MeshStandardMaterial({ color: "#b4f06a", emissive: "#5ac03a", emissiveIntensity: 0.4, roughness: 0.05 }), "jelly-ooze-bubble");
     const bubbles = Array.from({ length: 7 }, (_, i) => {
       const o = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), bubbleMat);
-      o.userData.loose = true;
+      o.userData["loose"] = true;
       g.add(o);
       const a = r() * Math.PI * 2;
       const d = Math.sqrt(r()) * p.r * 0.6;
@@ -5061,7 +5061,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     }
     const weed = mesh(merge(tw), cm);
     weed.scale.setScalar(1.6);
-    weed.userData.loose = true;
+    weed.userData["loose"] = true;
     g.add(weed);
     const ax = L.hillAt + Math.PI / 2 + 0.4;
     const [dx, dz] = [Math.cos(ax), Math.sin(ax)];
@@ -5080,7 +5080,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   // stands by the skull and cackles, head thrown up, jaw clapping, shoulders shaking. All three stop and stare at the wayfarer
   // now and then.
   {
-    const rb = M.ribs!;
+    const rb = M["ribs"]!;
     const loops = [0, 1].map((i) => {
       const h = hyena(cm);
       g.add(h.g);
@@ -5104,7 +5104,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
         h.legs.forEach((l, j) => (l.rotation.z = stare ? 0 : 0.5 * Math.sin(t * 7 + (j % 2 ? Math.PI : 0) + (j > 1 ? Math.PI / 2 : 0))));
       }
     });
-    const sk = M.skull!;
+    const sk = M["skull"]!;
     let laugher: Pt | null = null;
     for (let tries = 0; tries < 400 && !laugher; tries++) {
       const a = r() * Math.PI * 2;
@@ -5115,7 +5115,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     if (laugher) {
       const h = hyena(cm);
       h.g.position.set(laugher.x, Y(laugher.x, laugher.z), laugher.z);
-      const face = Math.atan2(EYE.z, EYE.x) + 0.9 * M.side!.x;
+      const face = Math.atan2(EYE.z, EYE.x) + 0.9 * M["side"]!.x;
       h.g.rotation.y = -face;
       g.add(h.g);
       stands.push({ x: laugher.x, z: laugher.z, r: 0.06 });
@@ -5133,13 +5133,13 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
 
   // Vultures circling over the skull.
   {
-    const sk = M.skull!;
+    const sk = M["skull"]!;
     const birds = [0, 1, 2].map((i) => {
       const b = new THREE.Group();
       b.add(mesh(merge([part(sphere(10), "#2a2220", [0, 0, 0], [0, 0, 0], [0.016, 0.006, 0.006]), part(sphere(8), "#d8a8a0", [0.016, 0.002, 0], [0, 0, 0], [0.005, 0.004, 0.004])]), cm));
       for (const sg of [1, -1]) b.add(mesh(merge([part(sphere(10), "#2a2220", [0, 0, 0.03 * sg], [0, 0, 0], [0.014, 0.0018, 0.03]), part(sphere(6), "#3a3230", [-0.004, 0, 0.058 * sg], [0, 0.3 * sg, 0], [0.008, 0.0015, 0.008])]), cm));
       b.scale.setScalar(SIZE.small * 0.7);
-      b.userData.loose = true;
+      b.userData["loose"] = true;
       g.add(b);
       return { b, i };
     });
@@ -5224,7 +5224,7 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     w.scale.setScalar(SIZE.person * 1.9);
     const base = Math.atan2(EYE.z, EYE.x);
     w.position.set(0, BLOCK_H, 0);
-    w.userData.ref = "wayfarer";
+    w.userData["ref"] = "wayfarer";
     g.add(w);
     const glow = halo("#ffbf6a", 0.14);
     g.add(glow);
@@ -5329,7 +5329,7 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
   // or instanced scatter) squashes and stretches in turn, the wave running out from the token. Each keeps its own scale.
   const bouncers: { o: THREE.Object3D; base: THREE.Vector3; delay: number }[] = [];
   props?.g.children.forEach((o) => {
-    if ((o as THREE.InstancedMesh).isInstancedMesh || o.userData.loose || (o as THREE.Sprite).isSprite) return;
+    if ((o as THREE.InstancedMesh).isInstancedMesh || o.userData["loose"] || (o as THREE.Sprite).isSprite) return;
     const d = Math.hypot(o.position.x, o.position.z);
     if (d < 0.3) return;
     bouncers.push({ o, base: o.scale.clone(), delay: (d - 0.3) * 0.5 });

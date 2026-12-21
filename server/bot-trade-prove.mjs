@@ -64,7 +64,7 @@ function quiet(g) {
 }
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 // Rooms carry a seat per person only; a bot player needs no seat.
 function saveRoom(code, g, botDeclined = {}) {
   const seats = g.players

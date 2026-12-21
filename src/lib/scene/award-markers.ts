@@ -190,9 +190,9 @@ export class AwardMarkers {
       // The resting top, measured from the piece's own geometry. A landing piece is posed at rest for the measure (its
       // drop and squash move it and scale it), then put back where its landing has it.
       const [y, scale] = [o.position.y, o.scale.clone()];
-      o.position.y = o.userData.restY as number;
+      o.position.y = o.userData["restY"] as number;
       o.scale.set(1, 1, 1);
-      tops.set(o.userData.key as string, box.setFromObject(o).max.y);
+      tops.set(o.userData["key"] as string, box.setFromObject(o).max.y);
       o.position.y = y;
       o.scale.copy(scale);
       o.updateMatrixWorld(true);
@@ -214,7 +214,7 @@ export class AwardMarkers {
     const box = new T.Box3();
     const p = new T.Vector3();
     for (const o of this.group.children) {
-      let show = !busy.has(o.userData.key as string) && !cued(o.userData.id as string);
+      let show = !busy.has(o.userData["key"] as string) && !cued(o.userData["id"] as string);
       if (show) {
         box.setFromObject(o);
         for (let i = 0; i < 8 && show; i++) {
