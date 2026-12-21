@@ -8,6 +8,8 @@ name: CI
 # moved by median step time (9 PR runs, Dec 13) so each leg's proofs total about 15-18 minutes.
 # #2377: presentation-3 ran 27-30 of its 30 minutes and other legs peaked at 21-23 minutes on slow runners. flows-e,
 # presentation-5 and presentation-6 were added through include, as browser-a's a4 and a5 are, and 8 steps moved.
+# #2807: flows-d hit its 30-minute limit. sticker-tray-prove moved to presentation-6, which gave turn-gain-prove to
+# flows-d and your-turn-stay-prove to presentation-5.
 # The four existing required browser-b names stay; checks gates the result of the entire matrix.
 # Heavy scene proofs are isolated from UI proofs; #1034 tracks measured timing and full-green-run acceptance.
 # browser-a is split five ways (a1, a2, a3, a4, a5) by measured step time.
@@ -911,7 +913,7 @@ jobs:
         run: npm run game-helper-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run dice-resource-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
         run: npm run sticker-tray-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run sticker-motion-prove
@@ -1079,9 +1081,9 @@ jobs:
         run: npm run goods-log-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run stage-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run turn-gain-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-5'
         run: npm run your-turn-stay-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run bot-moment-centre-prove
