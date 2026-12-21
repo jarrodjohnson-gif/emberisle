@@ -257,6 +257,14 @@ async function approvedBLayout(page, tag, route) {
   const stock = panelFor(page).locator("#trade-bank-stock");
   if (await stock.count()) assert.equal(await stock.isVisible(), true, `${tag} ${route}: live Bank stock is visible as well as described`);
   if (page.viewportSize().height > 480) assert.equal(await bankFor(page).getAttribute("aria-describedby"), "trade-bank-quote", `${tag} ${route}: one-tray Bank button carries its fuller quote`);
+  // #2801: a badge hangs past its token's top-right corner, so the scrolling region's side padding must leave it room.
+  const clipped = await panelFor(page).evaluate((element) => {
+    const region = element.querySelector(".trade-composer-scroll").getBoundingClientRect();
+    return [...element.querySelectorAll('[data-testid="trade-badge"]')].map((badge) => badge.getBoundingClientRect())
+      .filter((box) => box.left < region.left - 0.5 || box.right > region.right + 0.5)
+      .map((box) => ({ left: box.left, right: box.right, regionLeft: region.left, regionRight: region.right }));
+  });
+  assert.deepEqual(clipped, [], `${tag} ${route}: every trade badge sits inside the goods region sideways`);
   console.log(`approved B layout ${tag} ${route}: ${JSON.stringify(geometry)}`);
 }
 
