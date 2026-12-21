@@ -1,7 +1,7 @@
 // #722 (#608): the decorative board cue under a bot's line (src/lib/scene/bot-cues.ts, docs/design/bot-action-moments.md,
 // "Decorative targets"). Part 1 drives the cue layer alone with a stub board: epochs, preemption, expiry, missing and
 // replaced targets, rebuilds and disposal. Part 2 runs the real renderer in the real game at 1280x720 and 390x844, with
-// motion and with reduced motion, and (#2590) at the Duo and small-phone sizes with safe-area insets (`--sizes`): each target kind, both edges of a Path fortune, legal marks, pick hits and camera matrices
+// motion and with reduced motion, and (#2590) at the Duo sizes with safe-area insets (`--sizes`): each target kind, both edges of a Path fortune, legal marks, pick hits and camera matrices
 // unchanged, the cue visible on screen, a steady outline under reduced motion, a rebuild, a new island, expiry with no
 // input, and no leaked geometry. #723: the cue's strongest part stands 3:1 from every ground for every seat, and the accent
 // shows the seat's own colour (the accepted standard, docs/design/bot-action-moments.md, "Decorative targets").
@@ -201,16 +201,15 @@ try {
       { width: 390, height: 844, mobile: true, reduce: false },
       { width: 390, height: 844, mobile: true, reduce: true },
     ],
-    // The Duo inside and outside, both ways up, and the smallest phone, with their safe-area insets, as
-    // hud-safe-area-prove treats them. Motion at each; reduced motion too on a sideways Duo. 568x320 is left out until
-    // #2605 (the corner accent does not show the seat colour there).
+    // The Duo inside and outside, both ways up, with their safe-area insets, as hud-safe-area-prove treats them. Motion
+    // at each; reduced motion too on a sideways Duo. 568x320 and 320x568 are left out until #2605: the corner accent does
+    // not show the seat colour at 568x320, and at 320x568 only 3-4 of its 16 samples do, so that check passes by luck.
     phones: [
       { width: 890, height: 626, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 890, height: 626, mobile: true, reduce: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 626, height: 890, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 678, height: 466, mobile: true, reduce: false, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
       { width: 466, height: 678, mobile: true, reduce: false, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
-      { width: 320, height: 568, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
     ],
   };
   const sizesAt = process.argv.indexOf("--sizes");
