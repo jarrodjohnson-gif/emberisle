@@ -201,15 +201,19 @@ try {
       { width: 390, height: 844, mobile: true, reduce: false },
       { width: 390, height: 844, mobile: true, reduce: true },
     ],
-    // The Duo inside and outside, both ways up, with their safe-area insets, as hud-safe-area-prove treats them. Motion
-    // at each; reduced motion too on a sideways Duo. 568x320 and 320x568 are left out until #2605: the corner accent does
-    // not show the seat colour at 568x320, and at 320x568 only 3-4 of its 16 samples do, so that check passes by luck.
+    // The Duo inside and outside, both ways up, and the smallest phone sideways, with their safe-area insets, as
+    // hud-safe-area-prove treats them. Motion at each; reduced motion too on a sideways Duo and at 568x320. 568x320 has no
+    // side insets (#2605): the 4-inch SE has no notch and every notched iPhone is at least 812 wide sideways, and 44 px sides
+    // there shrink the island to about 170 px, where the accent band is a pixel wide and no check can read it. 320x568 is
+    // still left out: only 3-4 of its 16 accent samples show the seat colour, so that check passes by luck.
     phones: [
       { width: 890, height: 626, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 890, height: 626, mobile: true, reduce: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 626, height: 890, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 678, height: 466, mobile: true, reduce: false, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
       { width: 466, height: 678, mobile: true, reduce: false, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+      { width: 568, height: 320, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+      { width: 568, height: 320, mobile: true, reduce: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
     ],
   };
   const sizesAt = process.argv.indexOf("--sizes");
