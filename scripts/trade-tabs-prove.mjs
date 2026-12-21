@@ -210,29 +210,7 @@ async function approvedBLayout(page, tag, route) {
   assert.ok(Math.abs(geometry.bank.top - geometry.table.top) <= 0.5 && Math.abs(geometry.table.width / geometry.bank.width - 1.4) <= 0.02,
     `${tag} ${route}: one-tray footer buttons align, Ask the table 7:5 wider than Bank as in the mock`);
   if (page.viewportSize().height <= 480) {
-    // #2634: at 568x320 the goods rows overflow the scrolling region, so the sentence ends the scrolled content and
-    // lies under the fixed footer until the player scrolls to it. There the same rule is read at the scroll's end.
-    const scrolls = await panelFor(page).evaluate((element) => {
-      const region = element.querySelector(".trade-composer-scroll");
-      return region.scrollHeight > region.clientHeight + 1;
-    });
-    if (scrolls) {
-      const end = await panelFor(page).evaluate((element) => {
-        const region = element.querySelector(".trade-composer-scroll");
-        region.scrollTop = region.scrollHeight;
-        const box = (node) => { const b = node.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; };
-        const result = { quote: box(element.querySelector('[data-testid="trade-player-preview"]')),
-          bank: box(element.querySelector(".trade-bank")), region: box(region) };
-        region.scrollTop = 0;
-        return result;
-      });
-      assert.ok(end.quote.bottom <= end.region.bottom + 0.5 && end.quote.top >= end.region.top - 0.5,
-        `${tag} ${route}: the offer sentence scrolls fully into view ${JSON.stringify(end)}`);
-      assert.ok(end.bank.top >= end.quote.bottom - 0.5,
-        `${tag} ${route}: short-screen Bank button sits below the offer sentence once scrolled to it ${JSON.stringify(end)}`);
-    } else {
     assert.ok(geometry.bankAction.top >= geometry.quote.bottom - 0.5, `${tag} ${route}: short-screen Bank button sits below the offer sentence`);
-    }
   } else {
     assert.ok(geometry.bankAction.top >= geometry.quote.bottom - 0.5, `${tag} ${route}: one Bank button sits below the offer sentence`);
     assert.ok(Math.abs(geometry.bankAction.right - geometry.quote.right) <= 0.5, `${tag} ${route}: normal-height Bank button ends at the sentence's right edge`);

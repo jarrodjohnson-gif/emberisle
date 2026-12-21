@@ -35,7 +35,7 @@
 /* On a chosen token the minus hangs at the bottom centre, so the dots move to the bottom left, above it. */
 .trade-resource[data-selected] .trade-need-dots { right: auto; bottom: auto; top: 6px; left: 6px; }
 .trade-need-dot { width: 8px; height: 8px; border-radius: 9999px; box-shadow: inset 0 0 0 1px var(--control-line); }
-.trade-sentence { margin-top: 18px; text-align: center; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.trade-sentence { margin: 18px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); text-align: center; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
 .trade-give-text { color: var(--give); }
 .trade-get-text { color: var(--get); }
 .trade-empty { color: #52625f; font-size: 14px; font-weight: 400; }
@@ -57,4 +57,14 @@
   .trade-label { margin-bottom: 10px; }
   .trade-sentence { margin-top: 10px; }
   .trade-composer-footer { padding-top: 8px; padding-bottom: 8px; }
+}
+/* #2634: on a 320 px tall screen (568x320) the sentence stays pinned above the buttons, so the goods region is about 170 px.
+   Tighter tokens and gaps let the Get row and its minus buttons show whole at rest; the rest still scrolls. */
+@media (max-height: 340px) {
+  .trade-add { height: 48px; justify-content: flex-start; gap: 0; padding-top: 4px; }
+  .trade-composer-scroll { padding-top: 0; padding-bottom: 14px; }
+  .trade-label { margin-bottom: 3px; }
+  .trade-half + .trade-half { margin-top: 4px; }
+  .trade-sentence { margin-top: 2px; }
+  .trade-remove { top: 34px; }
 }
