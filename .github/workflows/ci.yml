@@ -1066,6 +1066,8 @@ jobs:
         run: npm run bot-moment-centre-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-action-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+        run: npm run win-action-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-list-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
