@@ -85,7 +85,8 @@ const TABS: [ChatTab, string, typeof MessageSquare][] = [
 // The panel's two tabs (at most two, README), then the dock's own actions (Mute, Minimize) at the right.
 // #736 (P4A): the tabs pattern. Only the selected tab is in the Tab order, and Left and Right pick and focus the other tab.
 // Each tab is at least 44 px wide (P2A), so "Chat" is too in the 300 px desktop panel.
-// #1940: with enlarged text (root font size above 16 px, from a setting or a zoom) the tabs wrap onto a second line and a label is never cut; at 100% they stay as they were.
+// #1940: with enlarged text (root font size above 16 px, from a setting or a zoom) the tabs wrap onto a second line and a label stays one line.
+// #2175: at 100%, a tab name that cannot fit wraps inside the tab instead of ending in an ellipsis.
 function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string; dense?: boolean; narrow?: boolean }) {
   const tab = useTalk((s) => s.tab);
   const list = useRef<HTMLDivElement>(null);
@@ -122,15 +123,15 @@ function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?
             tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
             className={cn(
-              dense ? "h-8" : "h-11",
-              "flex min-w-[44px] cursor-pointer items-center gap-1 rounded-control bg-glass px-1.5 text-sm text-zinc-700 hover:text-zinc-900",
+              "flex cursor-pointer items-center gap-1 overflow-visible whitespace-normal rounded-control bg-glass px-1.5 text-clip text-sm text-zinc-700 hover:text-zinc-900",
+              dense ? "h-8 min-w-[44px]" : "h-auto min-h-[44px] min-w-0",
               (id === "chat" || big) && "shrink-0",
-              big && "max-w-full",
+              big && "max-w-full min-w-[44px]",
               tab === id && "font-semibold text-zinc-900 underline underline-offset-4",
             )}
           >
             {narrow ? null : <Icon aria-hidden="true" className="size-4 shrink-0" />}
-            <span className={big ? "whitespace-nowrap" : "truncate"}>{label}</span>
+            <span className={big ? "whitespace-nowrap" : "min-w-0 overflow-visible whitespace-normal text-clip"}>{label}</span>
           </button>
         ))}
       </div>
