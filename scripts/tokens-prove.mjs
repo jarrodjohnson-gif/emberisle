@@ -83,7 +83,31 @@ try {
   const demo = await page.evaluate(readScene, true);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
   await page.waitForFunction(() => window.__emberisle.getState().screen === "play" && window.__emberisle.getState().state && window.__isle.landReady, null, { timeout: 120_000 });
-  await page.waitForTimeout(500);
+  // Wait for the practice board itself: all 18 tokens sit on the practice state's hexes (the title demo's tokens are gone), each label
+  // canvas is drawn, and the renderer has put out a few frames. Fails with the state it saw if that never happens.
+  await page
+    .waitForFunction(
+      async () => {
+        const iso = window.__isle;
+        const { worldOfHex } = await import("/src/lib/game/board.ts");
+        const hexes = window.__emberisle.getState().state?.hexes ?? [];
+        const tokens = iso.land.children.filter((o) => o.userData?.token != null);
+        window.__tokensWait = `${tokens.length} tokens, ${hexes.length} hexes`;
+        if (!iso.jellyBoard || tokens.length !== 18) return false;
+        const placed = tokens.every((g) => hexes.some((h) => {
+          const w = worldOfHex(h);
+          return Math.abs(w.x - g.position.x) < 1e-6 && Math.abs(w.z - g.position.z) < 1e-6;
+        }) && g.children[1]?.material?.map?.image?.getContext);
+        if (!placed) return false;
+        window.__tokensRenders ??= iso.renders;
+        return iso.renders > window.__tokensRenders + 2;
+      },
+      null,
+      { timeout: 10_000, polling: 100 },
+    )
+    .catch(async (e) => {
+      throw new Error(`practice board never settled (${await page.evaluate(() => window.__tokensWait)}): ${e.message}`);
+    });
   const practice = await page.evaluate(readScene, false);
 
   // 1. Clear space on placement, both boards.
@@ -103,6 +127,7 @@ try {
         if (c.min < worst) [worst, what] = [c.min, `${kind} (${c.what})`];
         samples++;
       }
+      // Deliberate: this is the observation window (100 samples over 10 s of wandering), not a wait for an event.
       await new Promise((r) => setTimeout(r, 100));
     }
     return { worst, what, samples };
