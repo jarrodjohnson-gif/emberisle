@@ -278,6 +278,8 @@
     "seat-tray-prove": "node scripts/seat-tray-prove.mjs",
     "six-seats-prove": "node scripts/six-seats-prove.mjs",
     "paired-hud-prove": "node scripts/paired-hud-prove.mjs",
+    "paired-hud-duo-prove": "node scripts/paired-hud-prove.mjs --sizes duo",
+    "paired-hud-small-prove": "node scripts/paired-hud-prove.mjs --sizes small",
     "expanded-lobby-ui-prove": "node scripts/expanded-lobby-ui-prove.mjs",
     "six-tab-prove": "node scripts/six-tab-prove.mjs",
     "seat-dot-ring-prove": "node scripts/seat-dot-ring-prove.mjs",
