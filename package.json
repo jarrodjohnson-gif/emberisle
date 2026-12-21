@@ -73,6 +73,7 @@
     "engine-guards-prove": "node --import ./server/register.mjs scripts/engine-guards-prove.mjs",
     "board-helpers-prove": "node --import ./server/register.mjs scripts/board-helpers-prove.mjs",
     "board-math-bounds-prove": "node --import ./server/register.mjs scripts/board-math-bounds-prove.mjs",
+    "ci-leg-times-prove": "node scripts/ci-leg-times-prove.mjs",
     "hex-math-prove": "node --import ./server/register.mjs scripts/hex-math-prove.mjs",
     "host-url-prove": "node --import ./server/register.mjs scripts/host-url-prove.mjs",
     "paired-needs-guards-prove": "node --import ./server/register.mjs scripts/paired-needs-guards-prove.mjs",
