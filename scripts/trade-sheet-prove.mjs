@@ -23,6 +23,8 @@ const VIEWS = [
   // The narrowest phone the button system checks: the 7:5 footer must hold here with every bank label.
   ...(SHOTS ? [] : [{ tag: "375x812", width: 375, height: 812, touch: true }]),
   { tag: "844x390", width: 844, height: 390, touch: true },
+  // The iPhone Duo's inner display upright: #2010 takes the sheet to 640 px, so it spans the 626 px screen (#2632).
+  { tag: "626x890", width: 626, height: 890, touch: true },
   { tag: "1280x720", width: 1280, height: 720, touch: false },
 ];
 const RED = "rgb(179, 38, 30)", RED_BG = "rgb(253, 236, 234)", GREEN = "rgb(30, 122, 70)", GREEN_BG = "rgb(228, 244, 234)";
@@ -170,7 +172,12 @@ async function sheetChecks(page, tag, state) {
   assert.equal(m.desktop, !page.__touch && width >= 768, `${at}: desktop layout only with a fine pointer at 768 px and up`);
   assert.ok(Math.abs(m.panel.bottom - (m.desktop ? height - 16 : height)) <= 0.5, `${at}: ${m.desktop ? "the sheet floats 16 px above the bottom edge" : "the sheet sits on the bottom edge"} ${JSON.stringify(m.panel)}`);
   assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - width / 2) <= 0.5, `${at}: sheet is centred`);
+  if (height > width && width > 520) {
+    // #2010 / #2632: an upright screen wider than 520 px takes the sheet to 640 px, so it spans a 626 px Duo screen.
+    assert.ok(m.panel.width <= Math.min(640, width) + 0.5, `${at}: upright sheet at most 640 px wide ${m.panel.width}`);
+  } else {
   assert.ok(width <= 520 ? Math.abs(m.panel.width - width) <= 0.5 : m.panel.width <= 520.5, `${at}: sheet spans a phone, at most 520 px wide elsewhere ${m.panel.width}`);
+  }
   assert.deepEqual(m.radius, m.desktop ? ["22px", "22px", "22px", "22px"] : ["22px", "22px", "0px", "0px"], `${at}: 22 px radius, ${m.desktop ? "all four corners" : "top only"}`);
   assert.equal(m.background, SHEET, `${at}: sheet background #fbfdfc`);
   assert.ok(m.pageScroll.h <= 0 && m.pageScroll.w <= 0 && m.pageScroll.y === 0, `${at}: the page does not scroll ${JSON.stringify(m.pageScroll)}`);
