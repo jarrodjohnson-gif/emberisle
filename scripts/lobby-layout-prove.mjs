@@ -719,9 +719,10 @@ try {
     { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
     { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
     { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
-    // 568x320 (insets 0, the SE has no notch) is left out: the rename button's lower part is covered by .lobby-actions there.
+    // #2767: the SE-class sideways phone has no notch, so its insets are 0.
+    { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 }, scrolls: true },
   ];
-  for (const { width, height, insets } of extraSizes) {
+  for (const { width, height, insets, scrolls } of extraSizes) {
     const label = `${width}x${height}`;
     const page = await client("Jarrod", { width, height }, true);
     const cdp = await page.context().newCDPSession(page);
@@ -737,6 +738,17 @@ try {
     await page.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
     await guest.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
     await page.evaluate(() => document.fonts.ready);
+    if (scrolls) {
+      // #2767: the card scrolls here under its sticky Actions bar (#2697), so the seat list is reached by scrolling and geometry() (the card never
+      // scrolls) does not apply. scrollIntoView honours the card's scroll-padding, so the button stops clear of the bar and must take taps.
+      await page.getByTestId("rename-seat").evaluate(el => el.scrollIntoView({ block: "nearest" }));
+      await renameTappable(page, label);
+      console.log(`${label}: rename button tappable once scrolled to (the other checks do not run at this size yet)`);
+      await cdp.detach().catch(() => {});
+      await page.context().close();
+      await guest.context().close();
+      continue;
+    }
     await renameTappable(page, label);
     await emptySeatsFit(page, label);
     const data = await geometry(page, 0);
