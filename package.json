@@ -85,6 +85,7 @@
     "trade-prove": "node scripts/trade-prove.mjs",
     "trade-map-test": "node --import ./server/register.mjs scripts/trade-map.test.mjs",
     "trade-tabs-prove": "node --import ./server/register.mjs scripts/trade-tabs-prove.mjs",
+    "trade-tabs-duo-prove": "node --import ./server/register.mjs scripts/trade-tabs-prove.mjs --duo",
     "trade-sheet-prove": "node --import ./server/register.mjs scripts/trade-sheet-prove.mjs",
     "trade-bank-stock-prove": "node --import ./server/register.mjs scripts/trade-bank-stock-prove.mjs",
     "trade-bank-online-prove": "node --import ./server/register.mjs scripts/trade-bank-online-prove.mjs",
