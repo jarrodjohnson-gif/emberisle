@@ -18,7 +18,7 @@ let host = null;
 process.on("exit", () => {
   host?.proc.kill("SIGKILL");
   for (const s of sockets) s.terminate();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(130));
 setTimeout(() => {

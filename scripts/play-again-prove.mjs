@@ -39,6 +39,12 @@ const LIST = [
   [1280, 720, false],
   [820, 1180, true],
   [667, 375, true, { top: 0, right: 44, bottom: 21, left: 44 }],
+  [890, 626, true, { top: 0, right: 0, bottom: 20, left: 0 }],
+  [626, 890, true, { top: 0, right: 0, bottom: 20, left: 0 }],
+  [678, 466, true, { top: 44, right: 0, bottom: 20, left: 0 }],
+  [466, 678, true, { top: 0, right: 44, bottom: 20, left: 0 }],
+  [320, 568, true, { top: 0, right: 0, bottom: 0, left: 0 }],
+  [568, 320, true, { top: 0, right: 44, bottom: 0, left: 44 }],
 ];
 
 let host, hostPort, stderr = "", browser, guin;

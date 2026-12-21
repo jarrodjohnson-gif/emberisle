@@ -34,8 +34,8 @@ const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
 // #889: each finished game's pending outcome, kept apart from the rooms.
 const RESULTS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-results-"));
 process.on("exit", () => {
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
-  rmSync(RESULTS_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(RESULTS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 // #1287: use the real host projection with deliberately nonzero private cards.
 // Every observer, including a watcher, must get the zero placeholder until the win.
@@ -68,7 +68,7 @@ process.on("exit", () => {
   fixture.stderr.on("data", (data) => { stderr += data; });
   await new Promise((resolve) => fixture.on("close", resolve));
   clearTimeout(timer);
-  rmSync(fixtureProfiles, { recursive: true, force: true });
+  rmSync(fixtureProfiles, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   console.log(output);
   if (!passed) fail("deterministic hidden-fortune projection", stderr || "fixture failed");
 }
