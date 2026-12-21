@@ -65,7 +65,20 @@ try {
       return { x: w.x + dx, y: Number.isFinite(g) ? g : window.__topOf(h.terrain), z: w.z + dz };
     };
   });
-  await page.waitForTimeout(1500);
+  // Positive wait (was a fixed 1500 ms): until the render loop has gone idle (the board has stopped moving, so ground heights are
+  // final) and the wayfarer stands on his spot with no walk running, the state check 1 reads.
+  await page
+    .waitForFunction(
+      () => {
+        const st = window.__emberisle.getState().state;
+        const w = window.__spot(st.hexes.find((x) => x.id === st.robberHex));
+        const p = window.__isle.wayfarer.position;
+        return performance.now() > window.__isle.busyUntil && !window.__isle.walk && Math.abs(p.y - w.y) <= 0.001 && Math.abs(p.x - w.x) <= 0.001 && Math.abs(p.z - w.z) <= 0.001;
+      },
+      null,
+      { timeout: 10000 },
+    )
+    .catch(() => {});
 
   // 1. On his spot (the first board puts him on the wastes, which have no token, so the centre of the cap).
   const on = await probe(() => {
@@ -157,7 +170,13 @@ try {
     st.discardNeeded = {};
     st.seq += 1;
     g.setState({ state: st, pendingSteal: null, error: null });
-    await new Promise((r) => setTimeout(r, 500));
+    // Positive wait (was a fixed 500 ms): until a ring stands on every legal hex, the state check 3 reads; 10 s ceiling.
+    for (let i = 0; i < 200; i++) {
+      const hs = g.getState().highlights().hexes;
+      const ms = window.__isle.marks.children.filter((m) => m.userData.kind === "hex");
+      if (hs.length > 0 && ms.length === hs.length) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
     const s = g.getState();
     const legal = s.highlights().hexes;
     const marks = window.__isle.marks.children.filter((m) => m.userData.kind === "hex");
