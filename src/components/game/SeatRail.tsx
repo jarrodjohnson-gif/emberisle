@@ -248,14 +248,46 @@ function shortNames(players: PlayerState[]) {
 
 // Phone seat strip (docs/design/mobile-hud.md): 44 px, one cell per seat. #2302: on a short desktop window (`desk`) it sits
 // at the rail's corner, each cell at most 96 px, so the names stay together instead of spreading across the header.
+// #2173: chips grow to fill the row and do not shrink under 2.75rem, so a larger root scrolls instead of painting under
+// the next control. The scroller is taller than the 44 px row (the need dot, the goods tag) and the margins put the row back.
 export function SeatStrip({ actor, className, desk }: { actor: string; className: string; desk?: boolean }) {
   const players = useGame((s) => s.state!.players);
+  const current = useGame((s) => s.state!.current);
   const short = shortNames(players);
+  const scroller = useRef<HTMLDivElement>(null);
+  const intoStrip = (chip: HTMLElement) => {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    chip.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  };
+  useLayoutEffect(() => {
+    const chip = scroller.current?.querySelector<HTMLElement>(".seat-turn");
+    if (chip) intoStrip(chip);
+  }, [current]);
+  // The browser leaves a chip that is only partly in view on Tab, and its own scroll cancels a smooth one.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root) return;
+    const onFocus = (event: FocusEvent) => {
+      const chip = (event.target as HTMLElement | null)?.closest<HTMLElement>(".seat-card");
+      if (!chip || !root.contains(chip)) return;
+      requestAnimationFrame(() => chip.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "auto" }));
+    };
+    root.addEventListener("focusin", onFocus);
+    return () => root.removeEventListener("focusin", onFocus);
+  }, []);
   return (
-    <div data-testid="seat-strip" className={cn("pointer-events-auto flex h-11 gap-1", className)}>
-      {players.map((p, i) => (
-        <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container h-11 min-w-11 flex-1 rounded-[14px]", desk && "w-24 flex-none")} />
-      ))}
+    <div data-testid="seat-strip" className={cn("pointer-events-auto h-11 min-w-0", className)}>
+      <div
+        ref={scroller}
+        className={cn(
+          "pointer-events-none flex h-[calc(2.75rem+3px+2.5rem)] min-w-0 gap-1 overflow-x-auto overflow-y-hidden pt-[3px] pb-10 -mt-[3px] -mb-10 [scrollbar-width:none]",
+          desk ? "w-max max-w-full" : "w-full",
+        )}
+      >
+        {players.map((p, i) => (
+          <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-24 flex-none")} />
+        ))}
+      </div>
       <LazyBoundary failed={null}><SeatPublicGains scope="seat" /></LazyBoundary>
       <LazyBoundary failed={null}><SeatNeeds scope="seat" /></LazyBoundary>
     </div>
