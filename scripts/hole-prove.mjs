@@ -94,7 +94,7 @@ try {
       await frames(page, 6);
       await page.waitForTimeout(150);
       const m = await page.evaluate(() => ({ live: window.__isle.liveInsets(), hole: window.__isle.insets() }));
-      if (insets.left > 0 && (m.hole.left < 284 + insets.left || m.hole.right < 12 + insets.right)) throw new Error(`safe-area landscape side overrides did not take effect: ${JSON.stringify(m.hole)}`);
+      if (insets.left > 0 && (m.hole.left < 284 + Math.max(0, insets.left - 12) || m.hole.right < 12 + insets.right)) throw new Error(`safe-area landscape side overrides did not take effect: ${JSON.stringify(m.hole)}`);
       if (insets.top > 0 && m.hole.top > 68) safeTopGrew = true;
       const over = ["top", "right", "bottom", "left"].filter((k) => m.live[k] > m.hole[k] + 0.5);
       checked++;
@@ -105,8 +105,9 @@ try {
     }
   }
   // Owner 2026-12-01 ("Buttons should be on right side since im right handed"): the table menu's Side choice puts the
-  // sideways column on the right. The declared hole mirrors (284 px on the right, 12 on the left), the column's stack sits
-  // at the right edge, the live hole stays inside the declared one, and the choice is on the root for styles.css.
+  // sideways column on the right. The declared hole mirrors (284 + max(0, inset - 12) on the column side, 12 plus the
+  // inset on the open side), the column's stack sits at the right edge, the live hole stays inside the declared one,
+  // and the choice is on the root for styles.css.
   await page.evaluate(() => window.__emberisle.getState().setControlsSide("right"));
   const rightCases = [
     { w: 667, h: 375, insets: {} },
@@ -138,7 +139,7 @@ try {
       const over = ["top", "right", "bottom", "left"].filter((k) => m.live[k] > m.hole[k] + 0.5);
       checked++;
       if (m.root !== "right") failures.push(`${w}x${h} right ${ph}: root data-controls is ${m.root}`);
-      if (m.hole.right !== 284 + R || m.hole.left !== 12 + L) failures.push(`${w}x${h} right ${ph}: declared hole not mirrored ${JSON.stringify(m.hole)}`);
+      if (m.hole.right !== 284 + Math.max(0, R - 12) || m.hole.left !== 12 + L) failures.push(`${w}x${h} right ${ph}: declared hole not mirrored ${JSON.stringify(m.hole)}`);
       if (Math.abs(m.stack.right - (w - Math.max(12, R))) > 1 || m.stack.left < w / 2) failures.push(`${w}x${h} right ${ph}: column not at the right edge ${JSON.stringify(m.stack)}`);
       if (over.length) {
         failures.push(`${w}x${h} right ${ph} held ${held}`);
