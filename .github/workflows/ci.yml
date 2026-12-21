@@ -479,6 +479,7 @@ jobs:
             run_named finish-takeover-prove 60 npm run finish-takeover-prove || status=$?
             run_named host-player-prove 90 npm run host-player-prove || status=$?
             run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
+            run_named backlog-prove 120 npm run backlog-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
@@ -1065,6 +1066,8 @@ jobs:
         run: npm run bot-moment-centre-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-action-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+        run: npm run win-action-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-list-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'

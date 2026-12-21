@@ -71,7 +71,7 @@ export function TurnMoment() {
   const stage = useStage<HTMLParagraphElement>(up);
   const end = () => {
     const el = stage.current;
-    if (!up || el?.dataset.leaving) return;
+    if (!up || el?.dataset["leaving"]) return;
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setUp(null);
       return;
@@ -81,7 +81,7 @@ export function TurnMoment() {
     const opacity = style.opacity, transform = style.transform;
     el.style.opacity = opacity;
     el.style.transform = transform;
-    el.dataset.leaving = "true";
+    el.dataset["leaving"] = "true";
     void el.offsetWidth;
     // The forced layout committed the frozen pose. Do not gate dismissal on another frame:
     // a busy compositor can defer RAF while input and timers are still responsive.

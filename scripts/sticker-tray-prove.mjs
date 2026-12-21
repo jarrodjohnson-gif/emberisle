@@ -70,8 +70,9 @@ const describe = (m) => `${m.natural} drawn ${m.pic} in a ${m.box} box${m.clippe
 
 async function lobby(viewport, name, serve) {
   const phone = viewport.width < 1000;
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+  const ctx = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 2, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
   const page = await ctx.newPage();
+  if (viewport.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: viewport.insets });
   page.on("console", (m) => m.type() === "error" && errors.push(`${name}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${name}: ${e}`));
   // Only the image request itself: in dev the `?url` import of the same path is a JS module.
@@ -104,16 +105,24 @@ async function trayCheck(page, tray, size) {
   return nonSquare;
 }
 
+// Every size under 1000 px is a touch phone or foldable (see lobby); `insets` is the safe area the device reports.
 const SIZES = [
   { width: 390, height: 844 },
   { width: 844, height: 390 },
   { width: 1280, height: 720 },
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 568, height: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 try {
   ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR, PROFILES_DIR: path.join(ROOMS_DIR, "profiles"), RESULTS_DIR: `${ROOMS_DIR}/results` },
+    env: { ...process.env, PORT: "0", ROOMS_DIR, PROFILES_DIR: path.join(ROOMS_DIR, "profiles"), RESULTS_DIR: `${ROOMS_DIR}/results`, OPEN_CAP: "100", OPEN_IP_CAP: "100" },
+    // The host meters table opens (OPEN_CAP 8, OPEN_IP_CAP 3 a minute); this proof hosts one table per size and pass, 18 in all.
   });
   const hostPort = await waitForHostPort(host);
   vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: PORT !== 0 }, logLevel: "error" });

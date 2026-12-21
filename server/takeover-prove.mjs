@@ -17,7 +17,7 @@ let host;
 const clients = [];
 let stderr = "";
 const starts = {};
-process.on("exit", () => { host?.kill("SIGKILL"); for (const c of clients) c.ws.terminate(); rmSync(dir, { recursive: true, force: true }); });
+process.on("exit", () => { host?.kill("SIGKILL"); for (const c of clients) c.ws.terminate(); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 const GRACE = 400;
 const TURN = 30000;
