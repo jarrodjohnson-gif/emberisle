@@ -157,7 +157,11 @@ function recorders() {
 }
 
 async function open(viewport, { reduced = false, touch = false } = {}) {
-  const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference" });
+  // #2537: a size may carry safe-area `insets`, applied the way win-sheet-prove does.
+  const { insets, ...size } = viewport;
+  const context = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference" });
+  const page = await context.newPage();
+  if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
@@ -1071,6 +1075,20 @@ try {
   await discardInMoment({ width: 390, height: 844 }, { touch: true });
   await wayfarerOff({ width: 1280, height: 720 });
   await wayfarerOff({ width: 390, height: 844 }, { touch: true });
+  // #2537: the Duo upright and the 320x568 phone, each with its safe-area insets. 890x626, 678x466 and 568x320 are left out: they fail real checks (#2556).
+  const extra = [
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  ];
+  for (const vp of extra) {
+    console.log(`size ${vp.width}x${vp.height}`);
+    await practice(vp, true);
+    await discardSeven(vp, { touch: true });
+    await myDiscardSeven(vp, { touch: true });
+    await discardInMoment(vp, { touch: true });
+    await wayfarerOff(vp, { touch: true });
+  }
   check(errors.length === 0, `zero console errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
 } catch (e) {
   console.error(e);
