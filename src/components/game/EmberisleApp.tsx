@@ -442,7 +442,7 @@ function Title({ arrive }: { arrive: boolean }) {
                 {discoveryReady ? <OpenTables /> : null}
               </LazyBoundary>
             </div>
-            {/* #2493: one footer row: seat, Game options, How to play. An open one takes its own line below. */}
+            {/* #2493: the footer: seat and Game options on one row, How to play centred under them. An open one takes its own line. */}
             <div className={cn("title-foot", wide && "self-end")}>
               <details className="seat-settings">
                 <summary aria-label="Your seat">
@@ -473,7 +473,7 @@ function Title({ arrive }: { arrive: boolean }) {
                   <NumberChoice />
                 </LazyBoundary>
               </details>
-              {wide ? null : howToButton("title-foot-howto -mr-2 px-2")}
+              {wide ? null : howToButton("title-foot-howto px-3")}
             </div>
           </>
         )}

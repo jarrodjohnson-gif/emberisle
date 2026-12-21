@@ -502,7 +502,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .title-foot > .seat-settings > summary::after { margin-left: 0; }
 .title-foot > details > summary { font-size: 15px; line-height: 22px; }
 .title-foot > [data-testid=wayfarer-setup] > summary { gap: 4px; }
-.title-foot > .title-foot-howto { margin-left: auto; }
+.title-foot > [data-testid=wayfarer-setup]:not([open]) { margin-left: auto; }
+/* How to play takes its own centred line, as on the front page, so the row above never depends on the system font's width. */
+.title-foot > .title-foot-howto { flex-basis: 100%; order: 2; }
 .title-foot > details { min-width: 0; }
 .title-foot > details[open] { flex-basis: 100%; order: 1; }
 /* #2242: the four colour swatches (2.75rem each, 0.5rem gaps) sit four across, or two by two when four do not fit: never three and one.
