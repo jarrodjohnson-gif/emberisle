@@ -115,8 +115,13 @@ async function geometry(page, label, scrolls = false) {
     };
   });
   assert.ok(data.board.bottom <= data.foot.y + 0.5, `${label}: board bottom ${data.board.bottom} above footer ${data.foot.y}`);
-  // Scrolled to its end, the panel's title row sits above the column's edge; the squares and the buttons under them must all be on screen.
-  assert.ok((scrolls ? data.grid.y : data.board.y) >= 0 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: board inside the screen ${JSON.stringify(data.board)}`);
+  // Where the column scrolls (568x320), the panel's title row sits above the column's edge once it is scrolled to its end, so the
+  // panel is not asserted on screen there; the squares are, with the same left and right edges.
+  if (!scrolls) {
+    assert.ok(data.board.y >= 0 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: board inside the screen ${JSON.stringify(data.board)}`);
+  } else {
+    assert.ok(data.grid.y >= 0 && data.grid.x >= 0 && data.grid.right <= data.viewW + 0.5 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: squares inside the screen ${JSON.stringify(data.grid)}`);
+  }
   for (const c of data.controls) assert.ok(c.width >= 44 && c.height >= 44, `${label}: ${c.label} target ${c.width}x${c.height}`);
   for (let i = 0; i < data.controls.length; i++) for (const b of data.controls.slice(i + 1)) {
     const a = data.controls[i];
