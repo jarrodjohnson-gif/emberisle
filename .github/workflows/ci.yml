@@ -479,6 +479,7 @@ jobs:
             run_named finish-takeover-prove 60 npm run finish-takeover-prove || status=$?
             run_named host-player-prove 90 npm run host-player-prove || status=$?
             run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
+            run_named backlog-prove 120 npm run backlog-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
@@ -653,8 +654,21 @@ jobs:
         run: npm run ssao-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run hotseat-prove
+      # #2477: tabs-prove at the Duo, SE and small-phone sizes, one step each on the shorter legs (a5 runs the 800x500 table only).
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
-        run: npm run tabs-prove
+        run: npm run tabs-prove -- --no-sizes
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+        run: npm run tabs-prove -- --size 890x626
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+        run: npm run tabs-prove -- --size 626x890
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run tabs-prove -- --size 678x466
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run tabs-prove -- --size 466x678
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run tabs-prove -- --size 320x568
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run tabs-prove -- --size 568x320
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run countdown-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -723,6 +737,8 @@ jobs:
         run: npm run profile-recovery-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
         run: npm run profile-records-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
+        run: npm run trade-tabs-duo-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run lobby-records-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -1065,6 +1081,8 @@ jobs:
         run: npm run bot-moment-centre-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-action-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+        run: npm run win-action-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-list-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
@@ -1125,6 +1143,11 @@ jobs:
         run: npm run six-seats-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
         run: npm run paired-hud-prove
+      # #2538: the added sizes play two whole games each, so they run as two groups in the lightest legs.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-5'
+        run: npm run paired-hud-duo-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+        run: npm run paired-hud-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run expanded-lobby-ui-prove
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.

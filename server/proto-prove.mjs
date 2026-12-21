@@ -15,7 +15,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "emberisle-proto-"));
 const sockets = [];
 let host;
 let stderr = "";
-process.on("exit", () => { host?.kill(); rmSync(dir, { recursive: true, force: true }); });
+process.on("exit", () => { host?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 
 // A started table on disk, so its seats come back held: one to rejoin and a game to watch.

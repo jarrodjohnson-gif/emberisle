@@ -81,15 +81,17 @@ try {
     document.dispatchEvent(new Event("visibilitychange"));
   });
 
-  const seen = await page.evaluate(async () => {
+  // Positive wait: sample until the flash has shown both titles (10 s ceiling), not a fixed 2.5 s window.
+  const seen = await page.evaluate(async (flash) => {
     const titles = new Set();
     const start = performance.now();
-    while (performance.now() - start < 2500) {
+    while (performance.now() - start < 10000) {
       titles.add(document.title);
-      await new Promise((r) => setTimeout(r, 200));
+      if (titles.has(flash.yours) && titles.has(flash.idle)) break;
+      await new Promise((r) => setTimeout(r, 50));
     }
     return [...titles];
-  });
+  }, { yours: YOURS, idle: IDLE });
   assert.ok(seen.includes(YOURS), `hidden flash still shows your-turn: ${JSON.stringify(seen)}`);
   assert.ok(seen.includes(IDLE), `hidden flash also shows idle: ${JSON.stringify(seen)}`);
   ok("hidden tab flashes ● Your turn with Emberisle");
@@ -98,7 +100,7 @@ try {
     window.__forceHidden = false;
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.waitForTimeout(50);
+  await until(page, () => document.title === "● Your turn · Emberisle", "focus return shows your-turn title");
   assert.equal(await page.title(), YOURS, "focus return keeps your-turn title");
   const steady = await page.evaluate(async () => {
     const titles = new Set();

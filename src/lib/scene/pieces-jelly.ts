@@ -13,7 +13,7 @@ import { RIM } from "@/lib/scene/palette";
 
 // One glossy jelly material for every piece (shared: disposeGroup leaves it alone).
 const JELLY_PIECE_MAT = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.35 });
-JELLY_PIECE_MAT.userData.shared = true;
+JELLY_PIECE_MAT.userData["shared"] = true;
 
 const WARM = "#ffd27a";
 const DOOR = "#4a3226";
@@ -21,7 +21,7 @@ const DOOR = "#4a3226";
 function col(geo: THREE.BufferGeometry, hex: string | THREE.Color) {
   const g = geo.index ? geo.toNonIndexed() : geo;
   const c = hex instanceof THREE.Color ? hex : new THREE.Color(hex);
-  const a = new Float32Array(g.attributes.position!.count * 3);
+  const a = new Float32Array(g.attributes["position"]!.count * 3);
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
   g.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return g;

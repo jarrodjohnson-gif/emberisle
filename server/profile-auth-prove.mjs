@@ -14,8 +14,8 @@ const STORE = path.join(PROFILES_DIR, "profiles.json");
 const hosts = new Set();
 process.on("exit", () => {
   for (const h of hosts) h.proc.kill("SIGKILL");
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
-  rmSync(PROFILES_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(PROFILES_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 

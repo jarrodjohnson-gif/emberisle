@@ -279,6 +279,8 @@ await a.page.getByRole("tab", { name: "Sounds & stickers", exact: true }).click(
 const soundBefore = await lines(b, { field: "sound", value: "sb_wololo" });
 await a.page.getByTestId("soundboard").getByRole("button", { name: "Wololo" }).click();
 await until(async () => (await lines(b, { field: "sound", value: "sb_wololo" })) === soundBefore + 1, "Moss receives Wololo once");
+await until(async () => (await lines(w, { field: "sound", value: "sb_wololo" })) >= soundBefore + 1, "the watcher's log shows Wololo");
+// Negative wait: no second copy may arrive in this window.
 await new Promise((r) => setTimeout(r, 400));
 check((await lines(b, { field: "sound", value: "sb_wololo" })) === soundBefore + 1 && (await lines(w, { field: "sound", value: "sb_wololo" })) === soundBefore + 1, "reactions: an emoji and a sound each arrive once at the other seat, and the watcher's log shows the sound once");
 await a.page.getByRole("tab", { name: "Chat", exact: true }).click();
@@ -367,11 +369,13 @@ await b.page.getByRole("tab", { name: "Chat", exact: true }).click();
 await b.page.locator("#chat-input").fill("rotate me");
 for (const size of [{ width: 440, height: 956 }, { width: 956, height: 440 }, { width: 440, height: 956 }]) {
   await b.page.setViewportSize(size);
-  await new Promise((r) => setTimeout(r, 300));
-  const st = await get(b, () => {
+  // Poll the state the check reads (up to 10 s) instead of a fixed pause; the check below still judges the last reading.
+  const read = () => get(b, () => {
     const p = document.querySelector('section[aria-label="Table chat"]')?.getBoundingClientRect();
     return { open: Boolean(p), draft: document.getElementById("chat-input")?.value, tab: document.getElementById("chat-tab-chat")?.getAttribute("aria-selected"), inside: Boolean(p) && p.left >= -0.5 && p.top >= -0.5 && p.right <= innerWidth + 0.5 && p.bottom <= innerHeight + 0.5 };
   });
+  let st = await read();
+  for (const end = Date.now() + 10_000; !(st.open && st.draft === "rotate me" && st.tab === "true" && st.inside) && Date.now() < end; st = await read()) await new Promise((r) => setTimeout(r, 50));
   check(st.open && st.draft === "rotate me" && st.tab === "true" && st.inside, `rotation: at ${size.width}x${size.height} the panel is still open on Chat with its draft, inside the screen ${JSON.stringify(st)}`);
 }
 await b.page.locator("#chat-input").fill("");
@@ -572,6 +576,7 @@ await closePanel(a);
 // sender still hears it. Each step restores before the next, and the last proves the sound plays again.
 let lastSound = Date.now() - 600;
 const soundFrom = async (id) => {
+  // Window wait: the host refuses a seat's sound inside SOUND_MS (3 s) with "Slow down." and the page has no state to poll for it.
   const wait = lastSound + 3500 - Date.now();
   if (wait > 0) await sleep(wait);
   lastSound = Date.now();
@@ -580,6 +585,8 @@ const soundFrom = async (id) => {
   const before = await lines(b, { field: "sound", value: id });
   await get(a, (i) => window.__emberisle.getState().sendSound(i), id);
   await until(async () => (await lines(b, { field: "sound", value: id })) === before + 1, `${id} reaches Moss`);
+  await until(async () => (await heard(a, id)) >= 1, `Ember hears its own ${id}`);
+  // Negative wait: a muted seat must stay silent, and no clip may play twice, through this window.
   await sleep(500);
 };
 const mix = (t, op, ...args) => get(t, async ([o, rest]) => (await import("/src/lib/sound-settings.ts"))[o](...rest), [op, args]);
@@ -613,7 +620,8 @@ const snap = (t) => get(t, () => { const s = window.__emberisle.getState(); retu
 await closePanel(b);
 await openPanel(a);
 await a.page.getByRole("tab", { name: "Chat", exact: true }).click();
-await sleep(1100);
+// The last mute step's line must have reached the watcher before the snapshot, and the emoji rest must be over before the click.
+await until(async () => (await lines(w, { field: "sound", value: "sb_nice_sheep" })) >= 1 && await a.page.getByRole("button", { name: "React sheep" }).isEnabled(), "the watcher has the Nice sheep line and Ember's emoji are enabled");
 const snapBefore = await snap(w);
 const reacts2 = await get(w, () => window.__emberisle.getState().reactions.length);
 await a.page.getByRole("button", { name: "React sheep" }).click();
@@ -639,6 +647,7 @@ await closePanel(b);
 await b.page.setViewportSize({ width: 956, height: 440 });
 
 // Remount: close destroys the game panel (a new node has no stamp). Both deadlines live outside it, so they still hold.
+// Window wait: the host's 3 s sound window (SOUND_MS), which the page cannot see, must pass before Fah below.
 const remountWait = lastSound + 3500 - Date.now();
 if (remountWait > 0) await sleep(remountWait);
 await openPanel(a);
@@ -664,7 +673,7 @@ check(remounted.fresh && remounted.chips && remounted.stickers, `remount: the pa
 await a.page.getByRole("tab", { name: "Chat", exact: true }).click();
 await closePanel(a);
 
-// Wait out the 3 s sound rest before the win button is used.
+// Wait out the 3 s sound rest before the win button is used: the host's SOUND_MS window, which the page cannot see.
 await new Promise((r) => setTimeout(r, 3200));
 
 // Win screen: the game is over for the seated tabs (the same store write sounds-prove uses); the watcher sees it as a watcher.
