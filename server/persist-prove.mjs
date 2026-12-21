@@ -11,7 +11,7 @@ let host;
 let err = "";
 process.on("exit", () => {
   host?.kill("SIGKILL");
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 
@@ -36,7 +36,7 @@ function start(port) {
 function fail(why, extra) {
   console.log("FAIL", why, extra ?? "");
   host.kill("SIGKILL");
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   process.exit(1);
 }
 function readRoom(roomCode) {
@@ -296,6 +296,6 @@ host.removeAllListeners("exit");
 host.kill("SIGKILL");
 await new Promise((r) => host.once("exit", r));
 for (const x of [a2, b2, c2, w2]) x.ws.terminate();
-rmSync(ROOMS_DIR, { recursive: true, force: true });
+rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 console.log("persist prove ok");
 process.exit(0);

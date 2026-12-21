@@ -10,9 +10,15 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 const errors = [];
 mkdirSync("test-results", { recursive: true });
 try {
-  for (const [width, height, reduced] of [[360,640,false],[390,844,false],[844,390,false],[1280,720,false],[360,640,true]]) {
+  // Sizes with a safe-area inset mirror hud-safe-area-prove: Duo inner/outer, the SE-class sideways phone and the 320x568 phone.
+const SIZES = [[360,640,false],[390,844,false],[844,390,false],[1280,720,false],[360,640,true],
+  [890,626,false,{top:0,right:0,bottom:20,left:0}],[626,890,false,{top:0,right:0,bottom:20,left:0}],
+  [678,466,false,{top:44,right:0,bottom:20,left:0}],[466,678,false,{top:0,right:44,bottom:20,left:0}],
+  [320,568,false,{top:0,right:0,bottom:0,left:0}],[568,320,false,{top:0,right:44,bottom:0,left:44}]];
+for (const [width, height, reduced, insets] of SIZES) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000, isMobile: width < 1000, reducedMotion: reduced ? "reduce" : "no-preference" });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", m => m.type() === "error" && errors.push(m.text()));
     await page.goto(`http://127.0.0.1:${port}`);
@@ -101,7 +107,7 @@ try {
     });
     await prompt("Wait for ");
     await page.screenshot({path:`test-results/turn-copy-${width}${reduced?"-reduced":""}.png`});
-    console.log(`${width}×${height}${reduced?" reduced":""}: action-first setup, roll, builds, discard and wayfarer; 15 px, at most two lines; waiting ownership preserved`);
+    console.log(`${width}×${height}${reduced?" reduced":""}${insets?" insets":""}: action-first setup, roll, builds, discard and wayfarer; 15 px, at most two lines; waiting ownership preserved`);
     await context.close();
   }
   assert.deepEqual(errors,[]);

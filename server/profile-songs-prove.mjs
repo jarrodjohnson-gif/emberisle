@@ -10,7 +10,7 @@ import { PROFILE_SONGS } from "../src/lib/profile-songs.ts";
 const dir = mkdtempSync(path.join(tmpdir(), "emberisle-songs-"));
 const sockets = new Set();
 let host;
-process.on("exit", () => { host?.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true }); });
+process.on("exit", () => { host?.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 setTimeout(() => { console.error("profile songs proof timed out"); process.exit(1); }, 120000).unref();
 const file = path.join(dir, "profiles", "profiles.json");
 let passed = 0;

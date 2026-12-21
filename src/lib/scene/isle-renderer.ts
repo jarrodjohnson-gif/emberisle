@@ -100,7 +100,7 @@ type TerrainStats = { ready: boolean } & Omit<JellyStats, "quality" | "objects">
 // board's pointy-top hexes), standing on its base.
 const SLAB_GEO = new THREE.CylinderGeometry(HEX_SIZE * 0.98, HEX_SIZE * 0.98, BLOCK_H, 6).translate(0, BLOCK_H / 2, 0);
 const PICK_MAT = new THREE.MeshBasicMaterial({ visible: false });
-PICK_MAT.userData.shared = true;
+PICK_MAT.userData["shared"] = true;
 const _slab = new THREE.Matrix4();
 const _slabColor = new THREE.Color();
 // #2121: fog, in the palette's own colours: the pale aqua sky for the slab and white puffs, both lit by a glow of the sky. `lit` halves
@@ -489,8 +489,8 @@ export class IsleRenderer {
     this.scene.add(this.opaqueSea);
     this.scene.add(this.oceanLife.group, this.oceanLife.fish);
 
-    this.sea = { uTime: this.water.uniforms.uTime!, uMotion: this.motion, uFade: { value: new THREE.Vector2(11, 22) }, ...this.splash.uniforms };
-    this.water.uniforms.uFade = this.sea.uFade;
+    this.sea = { uTime: this.water.uniforms["uTime"]!, uMotion: this.motion, uFade: { value: new THREE.Vector2(11, 22) }, ...this.splash.uniforms };
+    this.water.uniforms["uFade"] = this.sea.uFade;
     addSplashRings(this.water, this.sea);
     // The crystal sea refracts a half-float copy of the scene.
     const ext = this.renderer.extensions;
@@ -710,7 +710,7 @@ export class IsleRenderer {
     for (const o of this.marks.children) {
       const m = o as THREE.Mesh;
       const mat = m.material as THREE.MeshStandardMaterial | undefined;
-      if (m.userData?.id && mat && "emissiveIntensity" in mat) mat.emissiveIntensity = m.userData.id === p?.id ? 1.4 : (m.userData.baseGlow as number);
+      if (m.userData?.["id"] && mat && "emissiveIntensity" in mat) mat.emissiveIntensity = m.userData["id"] === p?.id ? 1.4 : (m.userData["baseGlow"] as number);
     }
   }
 
@@ -757,7 +757,7 @@ export class IsleRenderer {
     for (const p of this.payingPieces) {
       p.age += dt;
       const age = p.age - p.delay;
-      const obj = this.pieces.children.find((o) => o.userData.key === p.key);
+      const obj = this.pieces.children.find((o) => o.userData["key"] === p.key);
       if (!obj || age < 0) continue;
       if (!p.sounded) {
         p.sounded = true;
@@ -772,12 +772,12 @@ export class IsleRenderer {
       obj.traverse((child) => {
         const mesh = child as THREE.Mesh;
         if (!(mesh.material instanceof THREE.MeshStandardMaterial)) return;
-        if (calm && active && !mesh.userData.payerMaterial) {
+        if (calm && active && !mesh.userData["payerMaterial"]) {
           mesh.material = mesh.material.clone();
-          mesh.material.userData.shared = false;
-          mesh.userData.payerMaterial = true;
+          mesh.material.userData["shared"] = false;
+          mesh.userData["payerMaterial"] = true;
         }
-        if (mesh.userData.payerMaterial) {
+        if (mesh.userData["payerMaterial"]) {
           const mat = mesh.material as THREE.MeshStandardMaterial;
           mat.emissive.set(WARM_GLOW);
           mat.emissiveIntensity = calm && active ? 0.35 : 0;
@@ -873,10 +873,10 @@ export class IsleRenderer {
     this.shadeRobber(rh);
     if (rh) {
       this.robberSpot(rh);
-      if (!this.wayfarer.userData.placed || landChanged) {
+      if (!this.wayfarer.userData["placed"] || landChanged) {
         this.walk = null;
         this.wayfarer.position.copy(this.robberTarget);
-        this.wayfarer.userData.placed = true;
+        this.wayfarer.userData["placed"] = true;
       } else if (!this.walk) this.startWalk();
     }
   }
@@ -887,26 +887,26 @@ export class IsleRenderer {
     this.appearance?.robber(id);
     this.dullFog(rh?.veiled ? rh.id : null);
     for (const t of this.tokens) {
-      const blocked = id === t.userData.hex;
+      const blocked = id === t.userData["hex"];
       for (const c of t.children as THREE.Mesh[]) {
         const m = c.material as THREE.MeshBasicMaterial;
         if (!m?.color) continue;
-        m.userData.rest ??= m.color.clone();
-        m.color.copy(m.userData.rest as THREE.Color).multiplyScalar(blocked && !m.map ? 1 - robberHexDim : 1);
-        if (m.map && blocked !== !!m.userData.blocked) {
-          if (!m.userData.restMap) {
-            m.userData.restMap = m.map;
+        m.userData["rest"] ??= m.color.clone();
+        m.color.copy(m.userData["rest"] as THREE.Color).multiplyScalar(blocked && !m.map ? 1 - robberHexDim : 1);
+        if (m.map && blocked !== !!m.userData["blocked"]) {
+          if (!m.userData["restMap"]) {
+            m.userData["restMap"] = m.map;
             m.addEventListener("dispose", () => {
               m.map?.dispose();
-              if (m.map !== m.userData.restMap) m.userData.restMap.dispose();
+              if (m.map !== m.userData["restMap"]) m.userData["restMap"].dispose();
             });
           }
-          if (blocked) m.map = blackNumberFace(m.userData.restMap, t.userData.token);
+          if (blocked) m.map = blackNumberFace(m.userData["restMap"], t.userData["token"]);
           else {
-            if (m.map !== m.userData.restMap) m.map.dispose();
-            m.map = m.userData.restMap;
+            if (m.map !== m.userData["restMap"]) m.map.dispose();
+            m.map = m.userData["restMap"];
           }
-          m.userData.blocked = blocked;
+          m.userData["blocked"] = blocked;
         }
       }
     }
@@ -931,9 +931,9 @@ export class IsleRenderer {
     for (const t of this.tokens) {
       for (const c of t.children as THREE.Mesh[]) {
         const m = c.material as THREE.MeshBasicMaterial;
-        if (m?.map && m.userData.blocked) {
-          if (m.map !== m.userData.restMap) m.map.dispose();
-          m.map = blackNumberFace(m.userData.restMap, t.userData.token);
+        if (m?.map && m.userData["blocked"]) {
+          if (m.map !== m.userData["restMap"]) m.map.dispose();
+          m.map = blackNumberFace(m.userData["restMap"], t.userData["token"]);
         }
       }
     }
@@ -1336,8 +1336,8 @@ export class IsleRenderer {
       // Ranked by the miss on screen, so a near mark and a far one compare in what the finger sees.
       if (miss <= pickReach(depth, this.lens.focal, coarse, kind === "edge" ? PICK_EDGE.w / 2 : PICK_VERTEX_RADIUS)) hits.push({ kind, id, distance: (miss * this.lens.focal) / depth });
     }
-    for (const h of this.raycaster.intersectObjects(this.pickables.filter((o) => o.userData.kind === "hex"), true)) {
-      if (h.object.userData.id) hits.push({ kind: "hex", id: h.object.userData.id as string, distance: h.distance });
+    for (const h of this.raycaster.intersectObjects(this.pickables.filter((o) => o.userData["kind"] === "hex"), true)) {
+      if (h.object.userData["id"]) hits.push({ kind: "hex", id: h.object.userData["id"] as string, distance: h.distance });
     }
     return hits;
   }
@@ -1350,8 +1350,8 @@ export class IsleRenderer {
     const lift = diorama ? TOKEN_LIFT : 0;
     for (const t of this.tokens) {
       t.rotation.set(diorama ? TOKEN_TILT : 0, az, 0, "YXZ");
-      t.position.y = (t.userData.restY as number) + lift;
-      t.userData.lift = lift;
+      t.position.y = (t.userData["restY"] as number) + lift;
+      t.userData["lift"] = lift;
     }
   }
 
@@ -1553,8 +1553,8 @@ export class IsleRenderer {
     this.marks.updateMatrixWorld();
     return this.view === "diorama" ? this.reachHits(coarse) : this.raycaster
       .intersectObjects(this.pickables, true)
-      .filter((h) => h.object.userData.id)
-      .map((h) => ({ kind: h.object.userData.kind as "hex" | "vertex" | "edge", id: h.object.userData.id as string, distance: h.distance }));
+      .filter((h) => h.object.userData["id"])
+      .map((h) => ({ kind: h.object.userData["kind"] as "hex" | "vertex" | "edge", id: h.object.userData["id"] as string, distance: h.distance }));
   }
 
   // Where the last ray meets the sea, if that is open water and not the beach.
@@ -1616,7 +1616,7 @@ export class IsleRenderer {
    *  piece is landing. */
   wobbleHex(id: string) {
     if (this.calm() || this.landings.length) return;
-    const parts = this.land.children.filter((o) => o.userData.hex === id);
+    const parts = this.land.children.filter((o) => o.userData["hex"] === id);
     this.wobble.start(id, parts, TILE_Y, performance.now());
     this.appearance?.tap(id);
     this.wake();
@@ -1627,10 +1627,10 @@ export class IsleRenderer {
   private pulseMarks(t: number, still: boolean) {
     const k = still ? 1 : 0.9 + 0.3 * Math.sin((t * 2 * Math.PI) / LEGAL_PULSE_S);
     for (const m of this.marks.children) {
-      const base = m.userData.baseGlow as number | undefined;
-      if (base === undefined || m.userData.id === this.pending?.id) continue;
+      const base = m.userData["baseGlow"] as number | undefined;
+      if (base === undefined || m.userData["id"] === this.pending?.id) continue;
       const mat = (m as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material;
-      mat.emissiveIntensity = m.userData.kind === "hex" ? (still ? base : 0.5 + 0.35 * (0.5 + 0.5 * Math.sin(t * 4))) : base * k;
+      mat.emissiveIntensity = m.userData["kind"] === "hex" ? (still ? base : 0.5 + 0.35 * (0.5 + 0.5 * Math.sin(t * 4))) : base * k;
     }
   }
 
@@ -1638,7 +1638,7 @@ export class IsleRenderer {
     if (this.stopped || document.hidden) return;
     const now = performance.now();
     // Title: 30 fps. On the board with nothing moving: 12 fps, enough to keep the water, sheep and boats alive (#331).
-    const pulsing = this.marks.children.some((m) => m.userData.kind === "hex" && m.userData.id !== this.pending?.id);
+    const pulsing = this.marks.children.some((m) => m.userData["kind"] === "hex" && m.userData["id"] !== this.pending?.id);
     // Reduced motion (#382): no tick at all; a drag, a camera move or a state push still draws for its 1 s hold.
     const calm = this.calm();
     const resumedMotion = this.wasCalm && !calm;
@@ -1710,7 +1710,7 @@ export class IsleRenderer {
       this.draw();
       return;
     }
-    this.water.uniforms.uTime!.value = t;
+    this.water.uniforms["uTime"]!.value = t;
     const swell = this.waterPath === "crystal" ? this.crystal?.swell : undefined;
     // Analytic ocean poses follow elapsed visible time, even on slow frames; a motion resume excludes the paused interval.
     this.oceanLife.step(resumedMotion ? 0 : this.clock.getDelta(), true, this.oceanViewport, swell ? (x, z) => swell(x, z, t).y : undefined);
@@ -1795,11 +1795,11 @@ export class IsleRenderer {
       c.sea.visible = c.wash.visible = true;
     }
     const u = (c.sea.material as THREE.ShaderMaterial).uniforms;
-    u.uUnder!.value = this.under.texture;
-    u.uUnderDepth!.value = this.under.depthTexture;
-    u.uResolution!.value.set(this.under.width, this.under.height);
-    u.uNear!.value = cam.near;
-    u.uFar!.value = cam.far;
+    u["uUnder"]!.value = this.under.texture;
+    u["uUnderDepth"]!.value = this.under.depthTexture;
+    u["uResolution"]!.value.set(this.under.width, this.under.height);
+    u["uNear"]!.value = cam.near;
+    u["uFar"]!.value = cam.far;
   }
 
   // The client is settled (on the title with nothing dialling, or in play with its first state), so the probe may run: never
@@ -2107,12 +2107,12 @@ export class IsleRenderer {
     if (!veiled.length) return;
     const fog = (this.fog = new THREE.InstancedMesh(SLAB_GEO, fogMaterial({ color: new THREE.Color(FOG.top).multiplyScalar(FOG.lit), roughness: 0.95, emissive: LIGHT.sky, emissiveIntensity: 0.6 }), veiled.length));
     fog.castShadow = fog.receiveShadow = true;
-    fog.userData.fog = true;
+    fog.userData["fog"] = true;
     // For the proofs: instance i is this hex.
-    fog.userData.ids = this.fogIds;
+    fog.userData["ids"] = this.fogIds;
     const puffs = (this.fogPuffs = new THREE.InstancedMesh(FOG_PUFF, fogMaterial({ color: new THREE.Color(FOG.puff).multiplyScalar(FOG.lit), emissive: LIGHT.sky, emissiveIntensity: 0.7, roughness: 1, transparent: true, opacity: 0.9 }), veiled.length * FOG_PUFFS));
     puffs.receiveShadow = true;
-    puffs.userData.fog = true;
+    puffs.userData["fog"] = true;
     const at = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
     veiled.forEach((h, i) => {
       const { x, z } = worldOfHex(h);
@@ -2180,10 +2180,10 @@ export class IsleRenderer {
       this.caps.set(h.id, { emissiveIntensity: 0 });
       if (h.pip != null && !h.veiled) {
         const tok = numberToken(h.pip);
-        tok.userData.token = h.pip;
-        tok.userData.hex = h.id;
-        tok.userData.restY = topOf(h.terrain) + 0.04;
-        tok.userData.lift = 0;
+        tok.userData["token"] = h.pip;
+        tok.userData["hex"] = h.id;
+        tok.userData["restY"] = topOf(h.terrain) + 0.04;
+        tok.userData["lift"] = 0;
         tok.position.set(x, topOf(h.terrain) + 0.04, z);
         this.land.add(tok);
         this.tokens.push(tok);
@@ -2226,8 +2226,8 @@ export class IsleRenderer {
       const boat = makeBoat(va.harbor);
       boat.position.set(cx + mx * (jettyStart + jettyLen + 0.16), 0.08, cz + mz * (jettyStart + jettyLen + 0.16));
       boat.lookAt(cx, 0.08, cz);
-      boat.userData.vids = [va.id, vb.id];
-      boat.userData.kind = va.harbor;
+      boat.userData["vids"] = [va.id, vb.id];
+      boat.userData["kind"] = va.harbor;
       this.living.add(boat);
       this.boats.push(boat);
     }
@@ -2245,7 +2245,7 @@ export class IsleRenderer {
         const parts = docks.map((d) => {
           const pl = new THREE.PlaneGeometry(0.24, 0.12);
           const row = PLATE_KINDS.indexOf(d.kind);
-          const uv = pl.attributes.uv as THREE.BufferAttribute;
+          const uv = pl.attributes["uv"] as THREE.BufferAttribute;
           for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (row + 1 - uv.getY(i)) / PLATE_KINDS.length);
           // At the pier's root: the boat's sail stands in front of the pier's end on piers that face the camera.
           return pl.rotateX(-Math.PI / 2).translate(d.cx + d.mx * 0.29, 0.128, d.cz + d.mz * 0.29);
@@ -2318,7 +2318,7 @@ export class IsleRenderer {
     const vmap = new Map(state.vertices.map((v) => [v.id, v]));
     const pmap = new Map(state.players.map((p) => [p.id, p]));
     for (const b of this.boats) {
-      const corners = ((b.userData.vids as string[] | undefined) ?? []).map((id) => vmap.get(id));
+      const corners = ((b.userData["vids"] as string[] | undefined) ?? []).map((id) => vmap.get(id));
       const claimed = (corners.find((v) => v?.building) ?? null)?.building?.playerId;
       const sail = b.getObjectByName("sail") as THREE.Mesh | undefined;
       if (sail && sail.material instanceof THREE.MeshStandardMaterial) {
@@ -2326,8 +2326,8 @@ export class IsleRenderer {
       }
     }
     // #1593: a claimed dock's pennant goes up in the claiming seat's colour.
-    for (const pen of (this.shore?.group.userData.pennants as THREE.Group[] | undefined) ?? []) {
-      const claimed = ((pen.userData.vids as string[]).map((id) => vmap.get(id)).find((v) => v?.building) ?? null)?.building?.playerId;
+    for (const pen of (this.shore?.group.userData["pennants"] as THREE.Group[] | undefined) ?? []) {
+      const claimed = ((pen.userData["vids"] as string[]).map((id) => vmap.get(id)).find((v) => v?.building) ?? null)?.building?.playerId;
       pen.visible = Boolean(claimed);
       const cloth = pen.children[1] as THREE.Mesh;
       if (claimed) (cloth.material as THREE.MeshStandardMaterial).color.set(pmap.get(claimed)?.color ?? "#ccc");
@@ -2346,7 +2346,7 @@ export class IsleRenderer {
     // pitch and roll over x and z, so a lookAt's flipped Euler would not survive it.
     this.boats = shore.floaters;
     for (const b of shore.floaters) {
-      const rest = b.userData.rest as { x: number; z: number; yaw: number };
+      const rest = b.userData["rest"] as { x: number; z: number; yaw: number };
       b.position.set(rest.x, 0.07, rest.z);
       b.rotation.set(0, rest.yaw, 0);
     }
@@ -2486,13 +2486,13 @@ export class IsleRenderer {
   private stepAwards() {
     const c = this.renderer.domElement;
     const view = { cam: this.cam(), w: c.clientWidth || 1, h: c.clientHeight || 1, hole: this.play() ? this.awardHole : null };
-    const busy = new Set(this.landings.map((l) => l.obj.userData.key as string));
+    const busy = new Set(this.landings.map((l) => l.obj.userData["key"] as string));
     if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view)) this.wake();
   }
 
   private buildMarks(state: GameState, hi: Highlights, interactive: boolean) {
     disposeGroup(this.marks);
-    this.pickables = this.pickables.filter((o) => o.userData.kind === "hex" && o.userData.land);
+    this.pickables = this.pickables.filter((o) => o.userData["kind"] === "hex" && o.userData["land"]);
     this.legalIds = interactive ? new Set([...hi.vertices, ...hi.edges, ...hi.hexes]) : new Set();
     if (!interactive) return;
     const vset = new Set(hi.vertices);
@@ -2712,7 +2712,7 @@ function disposeGroup(g: THREE.Group) {
       m.geometry?.dispose?.();
       const mat = m.material;
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else if (mat && !(mat as THREE.Material).userData?.shared) mat.dispose?.();
+      else if (mat && !(mat as THREE.Material).userData?.["shared"]) mat.dispose?.();
     });
   }
 }
@@ -2856,7 +2856,7 @@ function coastStrip(coast: ReturnType<typeof coastLoop>, inner: number, outer: n
   geo.setIndex(idx);
   geo.computeVertexNormals();
   // The loop's direction is whatever the walk found. Flip the winding if the strip faces down.
-  if (geo.attributes.normal!.getY(0) < 0) {
+  if (geo.attributes["normal"]!.getY(0) < 0) {
     for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2]!, idx[i + 1]!];
     geo.setIndex(idx);
     geo.computeVertexNormals();
@@ -2966,11 +2966,11 @@ function blackNumberFace(map: THREE.Texture, n: number) {
 }
 
 const PIECE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
-PIECE_MAT.userData.shared = true; // disposeGroup leaves it alone
+PIECE_MAT.userData["shared"] = true; // disposeGroup leaves it alone
 
 function tint(geo: THREE.BufferGeometry, hex: string) {
   const c = new THREE.Color(hex); // sRGB in, linear out: the same conversion material.color gets
-  const a = new Float32Array(geo.attributes.position!.count * 3); // every piece geometry has a position
+  const a = new Float32Array(geo.attributes["position"]!.count * 3); // every piece geometry has a position
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
   geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return geo;

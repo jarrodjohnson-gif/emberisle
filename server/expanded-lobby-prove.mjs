@@ -41,10 +41,17 @@ const sockets = [];
 process.on("exit", () => {
   for (const h of hosts) h.proc.kill("SIGKILL");
   for (const c of sockets) c.ws.terminate();
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (cond, what, ms = 10_000) => {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`waited for ${what}`);
+    await sleep(10);
+  }
+};
 let checks = 0;
 const ok = (cond, msg) => {
   assert.ok(cond, msg);
@@ -60,6 +67,15 @@ const tmp = (tag) => {
   return d;
 };
 const roomFile = (dir, code) => JSON.parse(readFileSync(path.join(dir, `${code}.json`), "utf8"));
+// Poll (10 s ceiling) until the room file on disk holds the game at the seq this client last saw.
+const savedAt = async (dir, code, c, what) => {
+  const end = Date.now() + 10_000;
+  for (;;) {
+    try { if (roomFile(dir, code).game?.seq === c.state?.game?.seq && c.state?.game) return; } catch {}
+    if (Date.now() > end) throw new Error(`waited for the saved room: ${what}`);
+    await sleep(10);
+  }
+};
 
 function boot(dir, env = {}) {
   const proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
@@ -218,7 +234,7 @@ const summary = [];
   h.send({ type: "start" });
   await h.until(() => h.state, "classic state");
   ok(!h.state.game.variant && h.state.game.players.length === 4, "classic: starts four seats with no variant");
-  await sleep(100);
+  await savedAt(A, code, h, "classic start");
   ok(!("variant" in roomFile(A, code)), "classic: the saved room has no variant field");
   // Classic start refusals keep their words.
   const lone = await client(port, { name: "Solo", ...CAPS });
@@ -286,7 +302,7 @@ const xcode = await (async () => {
   eq([g.variant?.kind, g.players.length], ["expanded", 5], "expanded: five start a five-seat expanded game, not six");
   eq(g.players.map((p) => p.seat), [1, 2, 3, 4, 5], "expanded: seat numbers follow the lobby rows");
   eq(g.players.map((p) => p.color), h.seats.seats.map((s) => s.color), "expanded: each player has its seat's colour");
-  await sleep(100);
+  await savedAt(A, code, h, "five-seat start");
   eq(roomFile(A, code).variant, "expanded", "expanded: the saved room says expanded");
   summary.push("start: expanded refused at 4 (Need 5 or 6 at the table.), 5 people start a 5-player expanded game, seat numbers 1-5");
 }
@@ -385,7 +401,8 @@ const six = await (async () => {
   const lcode = lobby.welcome.code;
   lobby.send({ type: "addBot" });
   await seatsNow(lobby, 2);
-  await sleep(150);
+  await until(() => { try { return roomFile(A, lcode).seats.length === 2; } catch { return false; } }, "the lobby saved with two seats");
+  await savedAt(A, six.code, six.cs[0], "six-seat game before the kill");
   const secrets = six.cs.map((c) => c.welcome.secret);
   const gseq = roomFile(A, six.code).game.seq;
   await kill9(host);
@@ -704,7 +721,7 @@ function partnerRoom(code, g, human) {
     eq(m.s3[1], PLAYER_COLORS[3], "classic pick: the orange seat takes the first free classic slot");
     eq(a.seats.seats.find((s) => s.id === "s3").color, PLAYER_COLORS[3], "classic pick: the seat's colour follows");
     ok(!("variant" in a.seats), "classic pick: the seat list no longer says expanded");
-    await sleep(100);
+    await savedAt(C, "AGNC", a, "classic pick");
     ok(!("variant" in roomFile(C, "AGNC")), "classic pick: the room is classic on disk, for later rematches");
     a.ws.terminate();
     b.ws.terminate();
