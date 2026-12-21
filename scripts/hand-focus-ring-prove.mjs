@@ -1,5 +1,5 @@
 // #1828: the keyboard focus ring round a good in the hand sits evenly on the card: the same gap on all four sides (within 1 px),
-// the whole ring inside the tray and the viewport (nothing clipped), on every good, at 440x956, 1280x720 and 956x440 (deviceScaleFactor 2).
+// the whole ring inside the tray and the viewport (nothing clipped), on every good, at 440x956, 1280x720 and 956x440 (deviceScaleFactor 2), and #2535: at the Duo, SE and small-phone sizes with their safe-area insets.
 // The ring is the card's outline: it stands outline-offset clear of the card's border box, outline-width thick. The card's face
 // runs symbol, count and name down to 2 px of the bottom edge, so a ring on the edge itself (offset 0) touches the name.
 // Set HAND_RING_SHOTS=<dir> to write a PNG of the focused hand per view.
@@ -17,6 +17,12 @@ const VIEWS = [
   { tag: "phone", width: 440, height: 956, touch: true },
   { tag: "desk", width: 1280, height: 720 },
   { tag: "land", width: 956, height: 440, touch: true },
+  { tag: "duo-in-land", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "duo-in-up", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "duo-out-land", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "duo-out-up", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "se-up", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "se-land", width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 
 mkdirSync("test-results", { recursive: true });
@@ -30,6 +36,7 @@ try {
   for (const v of VIEWS) {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, deviceScaleFactor: 2, ...(v.touch ? { isMobile: true, hasTouch: true } : {}) });
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     const errors = [];
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(String(e)));

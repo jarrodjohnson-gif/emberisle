@@ -1,5 +1,5 @@
 // #743: the board award markers (docs/design/award-markers.md), in practice through window.__isle, on fixture states pushed
-// through the store at 1280x720, 390x844, 844x390 and 320x568.
+// through the store at 1280x720, 390x844, 844x390 and 320x568, plus (#2621) the touch Duo, SE-class and 320x568 phone sizes with safe-area insets.
 // - no holder: no markers; the path banner is one strip per witness edge, keyed `e:<id>`, above its path, never pickable;
 // - a duplicate push keeps the same meshes; a transfer to no holder removes them all; repeated transfers leak no geometry;
 // - the army flag (pole and pennant) sits on the holder's smallest-id stronghold, and an army holder with only outposts has
@@ -99,9 +99,17 @@ const READ = () => {
 const errors = [];
 let code = 0;
 try {
-  for (const [w, h] of [[1280, 720], [390, 844], [844, 390], [320, 568]]) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  // #2621: the Duo, the SE-class sideways phone and a touch 320x568 phone, with their safe-area insets.
+  const z = { top: 0, right: 0, bottom: 0, left: 0 };
+  const SIZES = [
+    [1280, 720], [390, 844], [844, 390], [320, 568],
+    [890, 626, { ...z, bottom: 20 }], [626, 890, { ...z, bottom: 20 }], [678, 466, { ...z, top: 44, bottom: 20 }],
+    [466, 678, { ...z, right: 44, bottom: 20 }], [320, 568, z], [568, 320, { ...z, right: 44, left: 44 }],
+  ];
+  for (const [w, h, insets] of SIZES) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(insets ? { hasTouch: true, isMobile: true } : {}) });
     const page = await ctx.newPage();
+    if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("console", (m) => m.type() === "error" && errors.push(`${w}x${h}: ${m.text()}`));
     page.on("pageerror", (e) => errors.push(`${w}x${h}: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -111,7 +119,7 @@ try {
       window.__emberisle.setState({ runBots: () => {} });
     });
     await page.waitForFunction(() => window.__emberisle.getState().state && window.__isle.lastState && !window.__isle.titleMode);
-    const tag = `${w}x${h}`;
+    const tag = `${w}x${h}${insets ? " touch" : ""}`;
 
     // No holder: nothing drawn, and the chunk need not even load.
     await push(page, { n: 5 });

@@ -28,6 +28,8 @@ const VIEWS = [
   { tag: "874x402", width: 874, height: 402, touch: true, checkSafe: true },
   { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 }, checkSafe: true },
   { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 }, checkSafe: true },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 }, checkSafe: true },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 }, checkSafe: true },
   { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 }, checkSafe: true },
   { tag: "320x568", width: 320, height: 568, touch: true, checkSafe: true },
   { tag: "430x932", width: 430, height: 932, touch: true, checkSafe: true },
