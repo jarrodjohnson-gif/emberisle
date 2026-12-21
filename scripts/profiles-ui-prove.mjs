@@ -174,6 +174,11 @@ try {
     { name: "568x320", opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
     { name: "320x568", opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   ];
+  // Waits on the page itself, not the clock: the viewport reads the size just set (when one is given), the fonts are loaded and two frames have painted.
+  const settled = async (page, width, height) => {
+    await page.waitForFunction(([w, h]) => (w === undefined || (innerWidth === w && innerHeight === h)) && document.fonts.status === "loaded", [width, height], { timeout: 10000 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
   const fits = async (page, label) => {
     const bad = await page.evaluate(() => {
       const d = document.querySelector('[data-testid="profile-sheet"]');
@@ -252,12 +257,12 @@ try {
       await goto(shot, A);
       await reveal(shot);
       await shot.getByRole("button", { name: "Profile", exact: true }).scrollIntoViewIfNeeded();
-      await shot.waitForTimeout(500);
+      await settled(shot);
       mkdirSync(SHOTS, { recursive: true });
       await shot.screenshot({ path: `${SHOTS}/title-${size.name}.png` });
       await openSheet(shot);
       await sheet(shot).getByRole("button", { name: "Sign in", exact: true }).waitFor();
-      await shot.waitForTimeout(500);
+      await settled(shot);
       mkdirSync(SHOTS, { recursive: true });
       await shot.screenshot({ path: `${SHOTS}/sign-in-${size.name}.png` });
       await sheet(shot).getByRole("button", { name: "Create profile" }).click();
@@ -339,7 +344,7 @@ try {
     for (const size of ["390x844", "844x390", "1280x720"]) {
       const [width, height] = size.split("x").map(Number);
       await one.setViewportSize({ width, height });
-      await one.waitForTimeout(400);
+      await settled(one, width, height);
       await one.screenshot({ path: `${SHOTS}/signed-in-${size}.png` });
     }
     await one.setViewportSize(desk.viewport);
@@ -463,14 +468,14 @@ try {
     for (const size of ["320x568", "390x844", "844x390", "1280x720"]) {
       const [width, height] = size.split("x").map(Number);
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(400);
+      await settled(page, width, height);
       await page.screenshot({ path: `${SHOTS}/${name}-${size}.png` });
     }
   };
   const layout = async (page, label) => {
     for (const [width, height] of [[440, 956], [956, 440], [1280, 720]]) {
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(200);
+      await settled(page, width, height);
       await fits(page, `${width}x${height} ${label}`);
       for (let i = 0; i < 14; i++) {
         await page.keyboard.press("Tab");
