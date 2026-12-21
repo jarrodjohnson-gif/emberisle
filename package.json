@@ -75,6 +75,7 @@
     "board-helpers-prove": "node --import ./server/register.mjs scripts/board-helpers-prove.mjs",
     "board-math-bounds-prove": "node --import ./server/register.mjs scripts/board-math-bounds-prove.mjs",
     "hex-math-prove": "node --import ./server/register.mjs scripts/hex-math-prove.mjs",
+    "host-tags-prove": "node --import ./server/register.mjs scripts/host-tags-prove.mjs",
     "host-url-prove": "node --import ./server/register.mjs scripts/host-url-prove.mjs",
     "paired-needs-guards-prove": "node --import ./server/register.mjs scripts/paired-needs-guards-prove.mjs",
     "wayfarer-modes-prove": "node --import ./server/register.mjs server/wayfarer-modes-prove.mjs",
