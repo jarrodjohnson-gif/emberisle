@@ -411,6 +411,11 @@ try {
   const small = await client({ width: 320, height: 568 }, true);
   await openShelf(small);
   await openStacker(small);
+  // #2683: the smallest portrait phone (the 4-inch SE, no notch, insets 0) gets the same layout checks as 390x844,
+  // not only a picture: game and stage inside the screen and above the Ready row, 580:320 stage, 44 px targets 8 px apart, contrast.
+  await geometry(small, "320x568");
+  await contrast(small, "game 320");
+  console.log("ok  320x568: game and stage above the footer, inside the view, targets and contrast");
   await small.screenshot({ path: `${out}/320x568.png` });
   await small.context().close();
   console.log("ok  320x568: picture saved");
