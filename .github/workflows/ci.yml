@@ -949,6 +949,8 @@ jobs:
         run: npm run ambience-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run ore-tokens-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
+        run: npm run ore-tokens-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run climber-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
