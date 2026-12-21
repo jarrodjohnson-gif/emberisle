@@ -17,9 +17,10 @@ const VIEWS = [
   { tag: "1280x720", width: 1280, height: 720, touch: false },
 ];
 // #2620: the Duo, the SE-class sideways phone and the 320x568 phone, each with its safe-area insets. `--duo` runs
-// only these, as its own CI step on a lighter leg. 890x626 (cardGain lift) and 568x320 (short-screen Bank button) are
-// left out: they fail real checks, filed as separate bugs.
+// only these, as its own CI step on a lighter leg. 568x320 (short-screen Bank button) is left out: it fails a real
+// check, filed as a separate bug (#2634).
 const DUO_VIEWS = [
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
@@ -377,6 +378,9 @@ async function bankMotion(page, rate, tag) {
   // #1539: the status line heads the tray, so a desktop hand lifts the full 6 px (4 px in a short window), as hand-cards-prove measures.
   const lift = actual.compact && !actual.coarse ? 4 : actual.upright && actual.coarse ? 6 : actual.coarse ? 4 : 6;
   const trajectories = { handLoss: 0, handGain: 0, cardLoss: 2, cardGain: -lift };
+  // #2633: a touch screen that is sideways and over 480 px tall (the Duo's inner screen) keeps the full 6 px lift,
+  // as hand-cards-prove measures for "duo-inner-sideways"; only the short sideways phones lift 4 px.
+  if (actual.coarse && !actual.upright && !actual.compact) trajectories.cardGain = -6;
   for (const [key, cue] of Object.entries(actual.cues)) {
     const loss = key.endsWith("Loss");
     assert.equal(cue.resource, loss ? "timber" : "ore", `${tag}: ${key} identifies the actually traded resource`);
