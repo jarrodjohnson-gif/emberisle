@@ -265,8 +265,8 @@ function Title({ arrive }: { arrive: boolean }) {
     </p>
   ) : null;
   const tools = (
-    <div className="flex items-center justify-center">
-      <Button variant="ghost" className="px-3" onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
+    <div className={cn("flex flex-wrap items-center", open ? "justify-end" : "justify-center")}>
+      <Button variant="ghost" className={open ? "px-2" : "px-3"} onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
         How to play
       </Button>
       <Button
