@@ -23,6 +23,7 @@ const VIEWS = [
   // The narrowest phone the button system checks: the 7:5 footer must hold here with every bank label.
   ...(SHOTS ? [] : [{ tag: "375x812", width: 375, height: 812, touch: true }]),
   { tag: "844x390", width: 844, height: 390, touch: true },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { tag: "1280x720", width: 1280, height: 720, touch: false },
 ];
 const RED = "rgb(179, 38, 30)", RED_BG = "rgb(253, 236, 234)", GREEN = "rgb(30, 122, 70)", GREEN_BG = "rgb(228, 244, 234)";
@@ -596,6 +597,7 @@ try {
       localStorage.setItem("emberisle-chat-open", "0");
     });
     try {
+      if (view.insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: view.insets });
       await page.goto(URL_ROOT);
       await page.waitForFunction(() => window.__emberisle);
       await layoutAndAdd(page, view.tag);
