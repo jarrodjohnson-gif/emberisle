@@ -109,6 +109,8 @@ async function pinchCentre(page, cx, cy, to) {
   if (ok) return [cx, cy];
   const hole = await page.evaluate(() => window.__isle.insets());
   const w = await page.evaluate(() => innerWidth), h = await page.evaluate(() => innerHeight);
+  // Only 568x320 moves: every older size pinches exactly where it always did.
+  if (!(w === 568 && h === 320)) return [cx, cy];
   return [hole.left + (w - hole.left - hole.right) / 2, hole.top + (h - hole.top - hole.bottom) / 2];
 }
 async function pinch(cdp, page, cx, cy, from, to, steps = 8) {
