@@ -34,6 +34,12 @@ const VIEWS = [
   { tag: "844x390", width: 844, height: 390, touch: true, full: true, column: true, shot: true },
   { tag: "1280x720", width: 1280, height: 720, full: true, inset: true, shot: true },
   { tag: "430x932", width: 430, height: 932, touch: true, inset: true, shot: true },
+  // #2212: the column's left inset against a sideways notch (insets from hud-safe-area-prove). 844x390 above stays the no-inset row.
+  { tag: "568x320", width: 568, height: 320, touch: true, column: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "667x375", width: 667, height: 375, touch: true, column: true },
+  { tag: "667x375-inset", width: 667, height: 375, touch: true, column: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "844x390-inset", width: 844, height: 390, touch: true, column: true, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
+  { tag: "852x393", width: 852, height: 393, touch: true, column: true, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
 ];
 const KINDS = Object.keys(COST);
 const NONE = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
@@ -159,6 +165,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch, deviceScaleFactor: SHOTS && v.shot ? 2 : 1 });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.setDefaultTimeout(STEP_MS);
     page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
     page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));

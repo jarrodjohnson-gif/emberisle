@@ -103,7 +103,15 @@ export function playHole(cssW: number, cssH: number, phone: boolean, safe: Parti
   if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 ? 24 : 0), left: 12 };
   else if (phone) {
     const top = headOver && cssH >= TALL_COLUMN ? 12 : 68;
-    i = right ? { top, right: 284, bottom: 12, left: 12 } : { top, right: 12, bottom: 12, left: 284 };
+    // #2212: px-safe is max(12px, the inset), so a notch replaces the column's 12 px margin instead of sitting beside it.
+    // The open side keeps its 12 and adds the inset. Measured: the column rect, plus the 12 px chrome pad, is the live hole.
+    const beside = (inset: number) => Math.max(0, inset - 12);
+    const leftInset = safe.left ?? 0;
+    const rightInset = safe.right ?? 0;
+    i = right
+      ? { top, right: 284 + beside(rightInset), bottom: 12, left: 12 + leftInset }
+      : { top, right: 12 + rightInset, bottom: 12, left: 284 + beside(leftInset) };
+    return { top: i.top + Math.max(0, (safe.top ?? 0) - 12), right: i.right, bottom: i.bottom + (safe.bottom ?? 0), left: i.left };
   }
   else {
     const t = Math.min(1, Math.max(0, (cssW - RAIL_FROM) / (RAIL_FULL - RAIL_FROM)));
