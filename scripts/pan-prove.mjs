@@ -138,9 +138,12 @@ try {
     const { ctx, page, cdp } = await start(w, h);
     const s0 = await state(page);
     check(!s0.nofit && s0.view === view && s0.dist < 1e-3, `${tag}: starts home in the ${view}`, s0);
-    if (h > w && !(safe && safe.left !== safe.right)) check(Math.abs(s0.offX) <= 0.02 * w, `${tag}: portrait, the island is centred across the screen (within 2 % of the width)`, { offX: s0.offX });
     // A notch on one side moves the hole's middle by half its width: the island is centred across what the notch leaves (#2771).
-    if (h > w && safe && safe.left !== safe.right) check(Math.abs(s0.offX - (safe.left - safe.right) / 2) <= 0.02 * w, `${tag}: portrait with a notch on one side, the island is centred across the screen less the notch (within 2 % of the width)`, { offX: s0.offX, safe });
+    if (h > w && safe && safe.left !== safe.right) {
+      check(Math.abs(s0.offX - (safe.left - safe.right) / 2) <= 0.02 * w, `${tag}: portrait with a notch on one side, the island is centred across the screen less the notch (within 2 % of the width)`, { offX: s0.offX, safe });
+    } else {
+      if (h > w) check(Math.abs(s0.offX) <= 0.02 * w, `${tag}: portrait, the island is centred across the screen (within 2 % of the width)`, { offX: s0.offX });
+    }
     const hole0 = await page.evaluate(() => { const i = window.__isle, c = document.querySelector("canvas"), hl = i.insets(); return { x: s0x(), }; function s0x() { return hl.left + (c.clientWidth - hl.left - hl.right) / 2; } });
     if (h > w) check(Math.abs(s0.cx - hole0.x) <= 0.02 * w, `${tag}: ... and in the hole's width`, { cx: s0.cx, holeX: hole0.x });
     if (h > w) {
