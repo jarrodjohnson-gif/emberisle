@@ -301,7 +301,7 @@ function Title({ arrive }: { arrive: boolean }) {
         className={cn(
           "title-cover absolute z-10 max-h-[calc(100dvh_-_max(0.75rem,env(safe-area-inset-top))_-_max(0.75rem,env(safe-area-inset-bottom)))] overflow-y-auto",
           arrive && "title-arrive",
-          wide && "grid grid-cols-2 grid-rows-[auto_1fr] items-start gap-x-6",
+          wide && "grid grid-cols-[minmax(min-content,1fr)_minmax(0,1fr)] grid-rows-[auto_1fr] items-start gap-x-6",
           sheet
             ? "left-safe right-safe bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
             : phone
@@ -348,7 +348,9 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
-            <div className="flex flex-wrap items-center *:last:ml-auto">
+            {/* #2549: two columns keep Back, How to play and sound on one line. A wider fallback font then widens the
+                left column (its min-content) instead of wrapping the row and pushing Game options out of the tray. */}
+            <div className={cn("flex items-center *:last:ml-auto", wide ? "flex-nowrap whitespace-nowrap" : "flex-wrap")}>
               <Button ref={backButton} variant="ghost" back className="-ml-2 px-3" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 Back
               </Button>
