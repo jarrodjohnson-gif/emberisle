@@ -55,11 +55,12 @@ const EXTRA = {
   "890x626": { top: 0, right: 0, bottom: 20, left: 0 },
   "626x890": { top: 0, right: 0, bottom: 20, left: 0 },
   "678x466": { top: 44, right: 0, bottom: 20, left: 0 },
-  // 466x678 {right:44} and 568x320 {all 0} are left out: each fails real checks (#2745 follow-up bug issues).
+  "466x678": { top: 0, right: 44, bottom: 20, left: 0 },
+  // 568x320 {all 0} is left out: it fails real checks (#2745 follow-up bug issue).
   "320x568": { top: 0, right: 0, bottom: 0, left: 0 },
 };
 // The same phones turned over (the rotation check): 678x466 becomes 466x678, whose notch side is the right.
-const TURNED = { "890x626": EXTRA["626x890"], "626x890": EXTRA["890x626"], "678x466": { top: 0, right: 44, bottom: 20, left: 0 }, "320x568": EXTRA["320x568"] };
+const TURNED = { "890x626": EXTRA["626x890"], "626x890": EXTRA["890x626"], "678x466": { top: 0, right: 44, bottom: 20, left: 0 }, "466x678": EXTRA["678x466"], "320x568": EXTRA["320x568"] };
 // `--sizes=extra` runs only these (its own CI step, so this proof's leg stays short); the default runs the original sizes and the desktop windows.
 const EXTRA_ONLY = process.argv.includes("--sizes=extra");
 const NOTCH = (w, h) => (h > w ? { top: 62, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 62, right: 62 });
@@ -137,7 +138,9 @@ try {
     const { ctx, page, cdp } = await start(w, h);
     const s0 = await state(page);
     check(!s0.nofit && s0.view === view && s0.dist < 1e-3, `${tag}: starts home in the ${view}`, s0);
-    if (h > w) check(Math.abs(s0.offX) <= 0.02 * w, `${tag}: portrait, the island is centred across the screen (within 2 % of the width)`, { offX: s0.offX });
+    if (h > w && !(safe && safe.left !== safe.right)) check(Math.abs(s0.offX) <= 0.02 * w, `${tag}: portrait, the island is centred across the screen (within 2 % of the width)`, { offX: s0.offX });
+    // A notch on one side moves the hole's middle by half its width: the island is centred across what the notch leaves (#2771).
+    if (h > w && safe && safe.left !== safe.right) check(Math.abs(s0.offX - (safe.left - safe.right) / 2) <= 0.02 * w, `${tag}: portrait with a notch on one side, the island is centred across the screen less the notch (within 2 % of the width)`, { offX: s0.offX, safe });
     const hole0 = await page.evaluate(() => { const i = window.__isle, c = document.querySelector("canvas"), hl = i.insets(); return { x: s0x(), }; function s0x() { return hl.left + (c.clientWidth - hl.left - hl.right) / 2; } });
     if (h > w) check(Math.abs(s0.cx - hole0.x) <= 0.02 * w, `${tag}: ... and in the hole's width`, { cx: s0.cx, holeX: hole0.x });
     if (h > w) {
@@ -222,6 +225,8 @@ try {
     {
       const sp = await startFor(page, w, h, 1, 0);
       await twoFingers(cdp, page, sp.x, sp.y, 100, 0);
+      // The drag's damping tail is still shrinking the target by an ulp or two: read the camera once it has stopped (#2771).
+      await frames(page, 40);
       const c0 = await cam(page);
       // A band of chrome docked along the bottom (the hole really changes) with a panel flagged open: the map does not move.
       const live0 = await page.evaluate(() => JSON.stringify(window.__isle.liveInsets()));
