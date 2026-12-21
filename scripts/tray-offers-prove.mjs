@@ -36,11 +36,11 @@ const VIEWS = [
   { tag: "1280x720", width: 1280, height: 720, full: true, inset: true },
   { tag: "430x932", width: 430, height: 932, touch: true, inset: true },
   // The Duo inner and outer screens and the SE-class sideways phone, with their safe areas (#2571). 320x568 waits on #2717.
-  { tag: "890x626", width: 890, height: 626, touch: true, full: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
-  { tag: "626x890", width: 626, height: 890, touch: true, full: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
-  { tag: "678x466", width: 678, height: 466, touch: true, full: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
-  { tag: "466x678", width: 466, height: 678, touch: true, full: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
-  { tag: "568x320", width: 568, height: 320, touch: true, full: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+  { tag: "890x626", width: 890, height: 626, touch: true, full: true, inset: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, full: true, inset: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, full: true, inset: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, full: true, inset: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, full: true, inset: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 const INK = "rgb(31, 61, 59)";
 const GIVE = "rgb(179, 38, 30)";
