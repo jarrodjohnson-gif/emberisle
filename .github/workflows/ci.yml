@@ -950,8 +950,10 @@ jobs:
         run: npm run payout-flight-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
         run: npm run payout-flight-sizes2-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
         run: npm run payout-flight-sizes3-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run payout-flight-sizes4-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run payout-flight-cancel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'

@@ -14,9 +14,11 @@
 // (resize, live reduced motion, newer roll, snapshot jump, disposal, a reduced-motion start: payout-flight-life-prove).
 // With no part named, all three run.
 // #2573: the sizes part also runs on the iPhone Duo (890x626, 626x890, 678x466, 466x678), the SE-class sideways phone
-// (568x320) and the 320x568 phone, each touch with its safe-area insets. Each size costs CI about three minutes, so
-// `--sizes=WxH,...` picks which sizes the sizes part plays: payout-flight-sizes2-prove (890x626, 626x890, 678x466) and
-// payout-flight-sizes3-prove (466x678, 320x568, 568x320) run on their own browser-b legs. With --sizes the planner checks (part 1) are left to the default run; with no flag, the first three.
+// (568x320) and the 320x568 phone, each touch with its safe-area insets. `--sizes=WxH,...` picks which sizes the sizes part
+// plays. The Duo's inner screen takes about 6.5 minutes a size in CI, so payout-flight-sizes2-prove (890x626) and
+// payout-flight-sizes3-prove (626x890) run alone, and payout-flight-sizes4-prove (678x466, 466x678, 320x568, 568x320) takes
+// the rest, each on its own browser-b leg. With --sizes the planner checks (part 1) are left to the default run; with no
+// flag, the first three.
 import { mkdirSync } from "node:fs";
 import { createServer } from "vite";
 import { chromium } from "./proof-browser.mjs";
