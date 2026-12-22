@@ -19,11 +19,9 @@ import { useTrayFocus } from "@/components/game/tray-focus";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import "./trade-panel.css";
 
-const DISMISS_MS = 150;
 const counterSheet = chunk(() => import("./CounterSheet"));
 const CounterSheet = counterSheet.pick((m) => m.CounterSheet);
 const bare = (name: string) => name.replace(/ \(bot\)$/, "");
-const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 import { offerLine } from "./offer-line";
 export { offerLine } from "./offer-line";
@@ -44,9 +42,7 @@ const takeFocus = (el: HTMLButtonElement | null) => {
 };
 
 // One short line that never wraps the tray's top line: the name alone (no "(bot)"), or a count once two have answered.
-function declinedLine(names: string[]) {
-  return names.length > 1 ? `${names.length} said no` : `${names[0]!.replace(/ \(bot\)$/, "")} said no`;
-}
+const declinedLine = (names: string[]) => `${names.length > 1 ? names.length : bare(names[0]!)} said no`;
 
 export function TradeToast() {
   const { phone } = useViewport();
@@ -71,7 +67,7 @@ export function TradeToast() {
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const [refused, setRefused] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const fadeMs = calm() ? 0 : DISMISS_MS;
+  const fadeMs = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 150;
   const lineId = useId();
   const whyId = useId();
   const dock = useRef<HTMLElement>(null);
@@ -88,8 +84,8 @@ export function TradeToast() {
   useEffect(() => {
     if (counterClosed?.by !== localId || counterClosed.why !== "no") return;
     setRefused(true);
-    const t = window.setTimeout(() => setRefused(false), 2500);
-    return () => { window.clearTimeout(t); setRefused(false); };
+    const t = setTimeout(() => setRefused(false), 2500);
+    return () => { clearTimeout(t); setRefused(false); };
   }, [counterClosed]);
 
   useEffect(() => {
@@ -108,12 +104,12 @@ export function TradeToast() {
     if (!hadOffer.current) return;
     // #537: 150 ms dismiss fade; reduced motion clears at once.
     setLeaving(true);
-    const t = window.setTimeout(() => {
+    const t = setTimeout(() => {
       setLeaving(false);
       hadOffer.current = false;
       trayFocus.restore();
     }, fadeMs);
-    return () => window.clearTimeout(t);
+    return () => clearTimeout(t);
   }, [shown, outcome, fadeMs]);
 
   useLayoutEffect(() => {
@@ -157,7 +153,7 @@ export function TradeToast() {
       return (
         <p className="trade-result" role="status" data-testid="trade-outcome" data-taker={takerId ?? undefined} data-fade-ms={fadeMs}>
           {taker ? <SeatDot color={taker.color} className="size-2.5" /> : null}
-          <ResultIcon aria-hidden="true" className="size-3.5" />{outcome}
+          <ResultIcon aria-hidden className="size-3.5" />{outcome}
         </p>
       );
     }
@@ -224,14 +220,14 @@ export function TradeToast() {
             ) : sent ? (
               <>
                 <p role="status" className="trade-wait">Waiting for {bare(offer.fromName)}</p>
-                <Button ref={takeFocus} variant="secondary" data-testid="trade-take-back" onClick={() => void cancelCounter(offer.tradeId, counter!.counterId)}>Take back</Button>
+                <Button ref={takeFocus} variant="secondary" data-testid="trade-take-back" onClick={() => cancelCounter(offer.tradeId, counter!.counterId)}>Take back</Button>
               </>
             ) : asker && counter ? (
               <>
                 <p role="status" className={counters.length > 1 ? "trade-wait" : "sr-only"}>{counters.length > 1 ? `1 of ${counters.length}` : line}</p>
-                <Button variant="secondary" onClick={() => void answerCounter(offer.tradeId, counter.counterId, false)}>No</Button>
+                <Button variant="secondary" onClick={() => answerCounter(offer.tradeId, counter.counterId, false)}>No</Button>
                 <Button className="trade-yes" aria-disabled={lack.length > 0 || undefined} aria-describedby={why ? whyId : undefined}
-                  onClick={() => lack.length || void answerCounter(offer.tradeId, counter.counterId, true)}>Yes</Button>
+                  onClick={() => lack.length || answerCounter(offer.tradeId, counter.counterId, true)}>Yes</Button>
               </>
             ) : asker ? (
               // #1245: a person's offer holds until answered, so the asker can always take it back.

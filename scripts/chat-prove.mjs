@@ -28,7 +28,7 @@ mkdirSync(SHOTS, { recursive: true });
 
 // Rooms go to a temp folder, dropped on exit, so the real host never restores this proof's tables (#207).
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
   env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
@@ -1310,6 +1310,17 @@ try {
     { width: 360, height: 640, insets: { top: 24, right: 0, bottom: 24, left: 0 } },
     { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   ];
+  // #2682: the same checks at the Duo (inner and outer, both ways), the SE sideways and the 320x568 phone, with the insets
+  // hud-safe-area-prove uses. The SE has no notch, so 320x568 and 568x320 run with no insets. Reported by their own check
+  // after the original three, so the original check and its sizes stay as they were.
+  const DOCK_ADDED_SIZES = [
+    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  ];
   const SLOP = 12;
   const dockFailures = [];
   const dockTop = new Map();
@@ -1353,7 +1364,7 @@ try {
       return stable ? m : null;
     }, "the camera settles with a stable projection", 30_000);
   };
-  const phoneLayout = async (t, ownTurn, checkBanner = false) => {
+  const phoneLayout = async (t, ownTurn, checkBanner = false, sizes = DOCK_SIZES) => {
     const state = await seen(t);
     check(state.phase === "roll" && (state.current === state.you) === ownTurn, `chat dock: ${ownTurn ? "own" : "another seat's"} turn is available for the layout check`);
     if (await store(t, () => window.__emberisle.getState().chatOpen)) await t.page.getByRole("button", { name: "Close chat" }).click();
@@ -1362,7 +1373,7 @@ try {
     const cdp = await t.page.context().newCDPSession(t.page);
     // Read before any size: enabling touch below would make a later read look like the page started coarse.
     const hadCoarse = await t.page.evaluate(() => matchMedia("(pointer: coarse)").matches);
-    for (const size of DOCK_SIZES) {
+    for (const size of sizes) {
       const tag = `${size.width}x${size.height}, ${turn}`;
       const bad = (what) => dockFailures.push(`${tag}: ${what}`);
       await t.page.setViewportSize({ width: size.width, height: size.height });
@@ -1435,6 +1446,11 @@ try {
   await phoneLayout(ownTab, true, true);
   await phoneLayout(otherTab, false);
   check(dockFailures.length === 0, `chat dock: top-row buttons at 390x844, 360x640 and 844x390, own and another seat's turn${dockFailures.length ? `\n${dockFailures.join("\n")}` : ""}`);
+  dockFailures.length = 0;
+  await phoneLayout(ownTab, true, false, DOCK_ADDED_SIZES);
+  await phoneLayout(otherTab, false, false, DOCK_ADDED_SIZES);
+  const addedNames = DOCK_ADDED_SIZES.map((size) => `${size.width}x${size.height}`).join(", ");
+  check(dockFailures.length === 0, `chat dock: top-row buttons at ${addedNames}, own and another seat's turn${dockFailures.length ? `\n${dockFailures.join("\n")}` : ""}`);
   for (const [t, viewport] of originalViewports) {
     if (viewport) await t.page.setViewportSize(viewport);
   }

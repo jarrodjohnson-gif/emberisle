@@ -50,7 +50,7 @@ function game(hands, seed) {
 }
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 function saveRoom(code, g) {
   const seats = g.players
     .filter((p) => p.kind === "human")

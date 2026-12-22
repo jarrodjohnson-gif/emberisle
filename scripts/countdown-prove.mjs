@@ -16,7 +16,7 @@ import { createServer } from "vite";
 const PORT = Number(process.env.VITE_PORT) || 8099;
 const TURN = 25000;
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
   env: { ...process.env, PORT: "0", TURN_MS: String(TURN), ACT_RATE: "1000", ACT_CAP: "1000", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
@@ -374,9 +374,14 @@ try {
   }, HOLD);
   await actorTab.page.reload();
   await actorTab.page.waitForFunction(() => window.__emberisle?.getState().screen === "play" && document.querySelector('[data-testid="turn-countdown"]'), null, { timeout: 30_000 });
-  // Read at the moment the chip changes, after the reload's first renders settle. A page this busy can still commit a tick's
+  // Read at the moment the chip changes, once it names the acting seat and the host deadline is in. A page this busy can still commit a tick's
   // render late, so one reading of the four may show the second before; the 3 s hold would put all four off.
-  await new Promise((r) => setTimeout(r, 1500));
+  // The state to wait on: the chip names the acting seat and the page holds the host's deadline (what chipReadings compares to).
+  await actorTab.page.waitForFunction(
+    (pid) => document.querySelector('[data-testid="turn-countdown"]')?.dataset.player === pid && window.__emberisle?.getState().turnTimer,
+    actor,
+    { timeout: 10_000 },
+  );
   const readings = await chipReadings(actorTab.page);
   if (!chipMatches(readings, actor)) throw new Error(`after a reload whose welcome and first state were read ${HOLD} ms late, ${actorTab.name}'s chip read ${readings.map((r) => `${r.secs}/${r.host}`).join(", ")} s (chip/host)`);
   console.log(`reload with the welcome and first state read ${HOLD} ms late: ${actorTab.name}'s chip read ${readings.map((r) => `${r.secs}/${r.host}`).join(", ")} s (chip/host)`);

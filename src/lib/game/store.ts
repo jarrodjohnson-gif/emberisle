@@ -228,7 +228,7 @@ const savedSide = (): ControlsSide => (recall(SIDE_KEY) === "right" ? "right" : 
 // styles.css reads it from the root (the sheets' shift past the column), so the attribute follows the store.
 function markSide(side: ControlsSide) {
   const root = typeof document === "undefined" ? undefined : document.documentElement;
-  if (root) root.dataset.controls = side;
+  if (root) root.dataset["controls"] = side;
 }
 markSide(savedSide());
 

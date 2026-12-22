@@ -1,5 +1,6 @@
 // Browser proof for PlaceChip and ChatDock keyboard/dialog guards and phone-rotation unread persistence.
 // Covers src/components/game/PlaceChip.tsx and src/components/game/Chat.tsx.
+// Part 3 repeats the unread rotation check at the Duo, SE-class and 320x568 sizes with safe-area insets (#2451).
 // Run: npm run hud-chat-guards-prove
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -253,6 +254,78 @@ try {
     await page.getByTestId("chat-unread").waitFor({ timeout: 5000 });
     assert.equal(await page.getByTestId("chat-unread").textContent(), "2", "portrait again still keeps 2 unmuted unread messages");
     ok("phone unread badge survives portrait/landscape rotation and excludes muted seats");
+
+    await ctx.close();
+  }
+
+  // ---- Part 3: Same unread-badge rotation check at the Duo, SE-class and small-phone sizes, with safe-area insets.
+  // Insets are applied the way scripts/win-sheet-prove.mjs does.
+  const SIZES = [
+    { tag: "duo-inner-890x626", width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { tag: "duo-inner-626x890", width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { tag: "duo-outer-678x466", width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { tag: "duo-outer-466x678", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { tag: "small-320x568", width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { tag: "se-568x320", width: 568, height: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+  ];
+  for (const v of SIZES) {
+    const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, isMobile: true, hasTouch: true });
+    await ctx.addInitScript(() => {
+      localStorage.setItem("emberisle-first-game-coach", '"done"');
+      localStorage.setItem("emberisle-chat-muted-GUAR", JSON.stringify(["s2"]));
+    });
+    const page = await ctx.newPage();
+    await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
+    page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
+    page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
+    await page.goto(url);
+    await page.waitForFunction(() => window.__emberisle);
+    await loadOnlinePlay(page);
+
+    await page.evaluate(() => {
+      const now = Date.now();
+      window.__emberisle.setState({
+        chatOpen: false,
+        unread: 3,
+        chat: [
+          { id: 1, seat: "s1", name: "Tide", color: "#2b6cb0", text: "first", at: now - 300 },
+          { id: 2, seat: "s2", name: "Pine", color: "#2f855a", text: "muted one", at: now - 200 },
+          { id: 3, seat: "s0", name: "Ember", color: "#d64933", text: "my own line", at: now - 150 },
+          { id: 4, seat: "s1", name: "Tide", color: "#2b6cb0", text: "second", at: now - 100 },
+        ],
+      });
+    });
+    // The open Duo shows a chat card in the column (gapChat). Each time it mounts it marks the lines read (#2051), and they stay
+    // read after a rotation. The lines above arrive after the first mount, so the badge reads 2 until the card mounts again.
+    let prevGap = null;
+    let cleared = false;
+    // Wait for the viewport to land and for the card to match the room it is measured against (GapRoom mounts it once the
+    // room is 140 px tall, through a ResizeObserver and a lazy chunk), so a late mount is not read as "no card yet".
+    const unreadState = async (when, size) => {
+      await page.evaluate(() => { window.__gapSettled = 0; });
+      await page.waitForFunction(
+        ([w, h]) => {
+          const room = document.querySelector('[data-testid="hud-above"]');
+          const settled = innerWidth === w && innerHeight === h && window.__emberisle.getState().gapChat === !!(room && room.clientHeight >= 140);
+          // The room is resized and remeasured over a few frames after a rotation: hold the match for 12 frames in a row.
+          window.__gapSettled = settled ? (window.__gapSettled ?? 0) + 1 : 0;
+          return window.__gapSettled >= 12;
+        },
+        [size.width, size.height],
+        { timeout: 5000, polling: "raf" },
+      );
+      const r = await page.evaluate(() => ({ gap: window.__emberisle.getState().gapChat, badge: document.querySelector('[data-testid="chat-unread"]')?.textContent ?? null }));
+      if (prevGap === false && r.gap) cleared = true;
+      prevGap = r.gap;
+      assert.equal(r.badge, cleared ? null : "2", `${v.tag}: ${cleared ? "lines the card showed stay read, no badge" : "shows 2 unmuted unread messages"} (${when})`);
+      return `${r.gap ? "card" : "no card"}/${r.badge ?? "no badge"}`;
+    };
+    const seen = [await unreadState("start", { width: v.width, height: v.height })];
+    await page.setViewportSize({ width: v.height, height: v.width });
+    seen.push(await unreadState("rotated", { width: v.height, height: v.width }));
+    await page.setViewportSize({ width: v.width, height: v.height });
+    seen.push(await unreadState("rotated back", { width: v.width, height: v.height }));
+    ok(`${v.tag}: unread badge follows the chat card through rotation (${seen.join(" > ")}), muted seats excluded`);
 
     await ctx.close();
   }

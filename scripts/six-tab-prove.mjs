@@ -21,24 +21,38 @@
 // SHOTS=1 writes real PNGs at device scale 2 into docs/proofs/1612/: a partner turn seen by the partner and by another
 // seat, the discard picker, and the win screen, at 390x844 and 1280x720.
 // Run one browser proof at a time: flock /tmp/claude-0/browser.lock npm run six-tab-prove
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
+// #2452: the game runs twice, once per set of six tabs. "base" is the original run; "sizes" puts the Duo, the SE-class sideways
+// phone and the 320x568 phone (all touch, each with its safe-area insets) in the six seats. With SIX_TAB_SET unset, the base
+// set runs here and the sizes set follows in a child run of this same file once base passes. SHOTS=1 users: SIX_TAB_SET=base.
+const CHAINED = !process.env.SIX_TAB_SET;
+const SET = process.env.SIX_TAB_SET ?? "base";
 const SHOTS = process.env.SHOTS === "1";
 const SHOT_DIR = "docs/proofs/1612";
 const TURN = 28_000;
-const VIEWS = [
-  { tag: "1280x720", width: 1280, height: 720 },
-  { tag: "390x844", width: 390, height: 844, touch: true },
-  { tag: "844x390", width: 844, height: 390, touch: true },
-  { tag: "1280x720", width: 1280, height: 720 },
-  { tag: "390x844", width: 390, height: 844, touch: true },
-  { tag: "844x390", width: 844, height: 390, touch: true },
-];
+const VIEWS = SET === "sizes"
+  ? [
+      { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+      { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+      { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+      { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+      { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+      { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+    ]
+  : [
+      { tag: "1280x720", width: 1280, height: 720 },
+      { tag: "390x844", width: 390, height: 844, touch: true },
+      { tag: "844x390", width: 844, height: 390, touch: true },
+      { tag: "1280x720", width: 1280, height: 720 },
+      { tag: "390x844", width: 390, height: 844, touch: true },
+      { tag: "844x390", width: 844, height: 390, touch: true },
+    ];
 const NAMES = ["Hana", "Gus", "Ivy", "Olaf", "Pia", "Rex"];
 // Only these two tabs are pictured. Software WebGL at scale 2 is slow, so no tab draws the island except while its
 // picture is taken: six tabs drawing all game long would run the turn windows out.
@@ -46,7 +60,7 @@ const DRAWN = [0, 1];
 const t0 = Date.now();
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-six-tab-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 // The host's dice: queued faces first, else a seeded pair that never makes seven.
 const DICE = path.join(ROOMS_DIR, "dice.txt");
 writeFileSync(DICE, "");
@@ -134,6 +148,7 @@ async function tab(i) {
   const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch, deviceScaleFactor: SHOTS ? 2 : 1 });
   ctx.setDefaultTimeout(SHOTS ? 120_000 : 30_000);
   const page = await ctx.newPage();
+  if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   // CPU_THROTTLE=N slows every tab N times (Chrome's CPU throttling), to look at the proof as a busy CI runner runs it.
   if (process.env.CPU_THROTTLE) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.CPU_THROTTLE) });
   const t = { i, ctx, page, name, v, label: `${name} ${v.tag}`, messages: 0, overFrames: 0, leaks: [], snaps: 0, storeLeaks: [] };
@@ -540,5 +555,7 @@ if (failures.length) {
   console.log(`six-tab-prove: ${failures.length} failure(s) in ${took} s`);
   process.exit(1);
 }
-console.log(`six-tab-prove: all checks passed in ${took} s (six tabs at 1280x720, 390x844 and 844x390)`);
-process.exit(0);
+console.log(`six-tab-prove: all checks passed in ${took} s (six tabs at ${[...new Set(VIEWS.map((x) => x.tag))].join(", ")})`);
+const next = CHAINED ? spawnSync(process.execPath, [process.argv[1]], { stdio: "inherit", env: { ...process.env, SIX_TAB_SET: "sizes" } }) : { status: 0 };
+if (CHAINED) console.log(next.status === 0 ? "six-tab-prove: both sets passed (base, sizes)" : "six-tab-prove: the sizes set failed");
+process.exit(next.status ?? 1);

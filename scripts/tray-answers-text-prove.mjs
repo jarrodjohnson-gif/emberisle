@@ -148,13 +148,32 @@ try {
     return { row: true, height: row.offsetHeight, room: Math.round(room), off: stack.hasAttribute("data-pin-off"), position: getComputedStyle(row).position, z: getComputedStyle(row).zIndex };
   };
 
+  // #2624: in place of fixed sleeps after a root size change, wait until the size has taken, the island's refit is settled
+  // (as the wait below reads it) and the tray's layout (the stack and the buttons the sweep measures, or the turn line) is the
+  // same on 3 frames in a row, within 10 s.
+  const settled = async (page, px, sel) => {
+    await page.evaluate(() => { window.__settle = { sig: "", n: 0 }; });
+    await page.waitForFunction(({ px, sel }) => {
+      const i = window.__isle;
+      const st = window.__emberisle.getState().state;
+      const root = getComputedStyle(document.documentElement).fontSize;
+      const stack = document.querySelector("[data-hud-stack]");
+      const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+      const sig = JSON.stringify([root, stack ? [...box(stack), stack.clientHeight, stack.scrollHeight, stack.scrollTop] : null, [...document.querySelectorAll(sel)].map(box)]);
+      const ready = root === `${px}px` && i?.lastState && i.lastSeq === st.seq && !i.refitDue && !i.glide;
+      const w = window.__settle;
+      if (!ready || sig !== w.sig) { w.sig = sig; w.n = 0; return false; }
+      return ++w.n >= 3;
+    }, { px, sel }, { timeout: 10_000, polling: "raf" });
+  };
+
   const sweep = async (page, screen, vp, sel, expect, quiet = [], prep = null) => {
     for (const s of SCALES) {
       if (prep) await prep(page);
       await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * s);
-      await page.waitForTimeout(500);
+      await settled(page, 16 * s, `${sel}, [data-testid="turn-banner"]`);
       await page.waitForFunction(() => { const i = window.__isle; const st = window.__emberisle.getState().state; return i?.lastState && i.lastSeq === st.seq && !i.refitDue && !i.glide; }, null, { timeout: STEP });
-      await page.waitForTimeout(300);
+      await settled(page, 16 * s, `${sel}, [data-testid="turn-banner"]`);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const tag = `${vp[0]}x${vp[1]}`;
       const rows = await page.evaluate(measure, quiet.includes(`${tag} ${s * 100}%`) ? '[data-testid="turn-banner"]' : sel);
@@ -199,7 +218,12 @@ try {
     await sweep(page, "offer", vp, '[data-testid="trade-toast"] .trade-answers > button', 3);
     await ember.page.evaluate(() => window.__emberisle.getState().cancelTrade());
     await page.getByTestId("trade-toast").waitFor({ state: "detached" }).catch(() => {});
-    await page.waitForTimeout(3500);
+    // #2624: the cancel leaves "Nobody took it." in the tray for the store's 2.5 s outcome timer (BANNER_MS); wait for that line
+    // and any banner to clear, and for the More time link the next sweep measures, within 10 s.
+    await page.waitForFunction(() => {
+      const s = window.__emberisle.getState();
+      return !s.offer && !s.tradeOutcome && !s.banner && !document.querySelector('[data-testid="trade-outcome"], [data-testid="trade-toast"]') && !!document.querySelector('[data-testid="turn-extension-ask"]');
+    }, null, { timeout: 10_000 });
     // The More time link, then the vote Ember asks for.
     await page.getByTestId("turn-extension-ask").waitFor();
     // The quiet link does not pin (look check on 0ea5409): at 200% on the two smallest views it stays in its own place under the

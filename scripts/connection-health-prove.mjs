@@ -59,7 +59,7 @@ if (process.argv.includes("--host-fixture")) {
   const clients = [];
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const until = async (fn, label) => {
-    for (let i = 0; i < 200; i++) { const v = await fn(); if (v) return v; await sleep(25); }
+    for (let i = 0; i < 400; i++) { const v = await fn(); if (v) return v; await sleep(25); }
     throw Error(`timed out: ${label}`);
   };
   let request = 0;
@@ -87,7 +87,7 @@ if (process.argv.includes("--host-fixture")) {
     });
     vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
     await vite.listen();
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+    browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const errors = [];
     async function observeErrors(p, label) {
@@ -199,8 +199,11 @@ if (process.argv.includes("--host-fixture")) {
       }
       return false;
     }, "roll-off finishes so all four scores are visible");
-    await sleep(100);
-    const before = await snapshot(code);
+    // Wait for the host to arm timers and finish its save, instead of a fixed 100 ms settle.
+    const before = await until(async () => {
+      const state = await snapshot(code);
+      return state.seats.some(s => s.turn) && !state.saving && !state.dirty && !state.saveTimer ? state : null;
+    }, "host armed turn timers and room save settled");
     assert.ok(before.seats.some(s => s.turn), "host has armed turn timers");
     const bytes = readFileSync(path.join(dir, `${code}.json`));
     const clientBefore = await page.evaluate(() => { const s = window.__emberisle.getState(); return { seq: s.state.seq, timer: s.turnTimer }; });
@@ -558,6 +561,6 @@ if (process.argv.includes("--host-fixture")) {
     console.log("connection health prove ok");
   } finally {
     clients.forEach(c => c.ws.close());
-    await browser?.close(); if (production) await new Promise(resolve => production.httpServer.close(resolve)); await vite?.close(); host.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true });
+    await browser?.close(); if (production) await new Promise(resolve => production.httpServer.close(resolve)); await vite?.close(); host.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }

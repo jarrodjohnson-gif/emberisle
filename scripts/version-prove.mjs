@@ -17,7 +17,7 @@ const bundle = readdirSync(path.join(ROOT, "dist/assets")).filter((f) => /^index
 const hosts = [], sockets = [];
 let browser;
 const errors = [];
-process.on("exit", () => { for (const h of hosts) h.kill("SIGKILL"); for (const s of sockets) s.terminate(); rmSync(TEMP, { recursive: true, force: true }); });
+process.on("exit", () => { for (const h of hosts) h.kill("SIGKILL"); for (const s of sockets) s.terminate(); rmSync(TEMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 const timeout = setTimeout(() => { console.error("version proof exceeded 240 s"); process.exit(1); }, 240_000).unref();
 const ok = (text) => console.log(`ok ${text}`);
