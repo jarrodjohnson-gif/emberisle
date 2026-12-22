@@ -293,7 +293,7 @@ setTimeout(() => fail("the proof ran past 240 s"), 240_000).unref();
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-feed-"));
 process.on("exit", () => {
   host?.kill("SIGKILL");
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 async function startHost(env = {}) {

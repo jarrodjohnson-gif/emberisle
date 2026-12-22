@@ -122,11 +122,11 @@ await runCase(
   async ({ sound, mix, env }) => {
     env.window.dispatch("pointerdown");
     sound.play("game_start", 1);
-    await sleep(170);
+    await waitUntil(() => env.audios.some((a) => a.src === "game_start.mp3"), "game_start clip to start");
     sound.play("end_music", 1);
-    await sleep(170);
+    await waitUntil(() => env.audios.some((a) => a.src === "end_music.mp3"), "end_music clip to start");
     sound.play("dice_land", 0.5);
-    await sleep(170);
+    await waitUntil(() => env.audios.some((a) => a.src === "drop_001.wav"), "dice_land clip to start");
 
     const startClip = env.audios.find((a) => a.src === "game_start.mp3");
     const endClip = env.audios.find((a) => a.src === "end_music.mp3");
@@ -154,7 +154,7 @@ await runCase(
     sound.playLater("end_music", 1, 35);
     sound.setMusicOn(false);
     sound.setMusicOn(true);
-    await sleep(80);
+    await sleep(80); // negative wait: outlasts the 35 ms timer so the assertion can show nothing played
     assert.equal(env.plays.some((p) => p.file === "end_music.mp3"), false, "setMusicOn(false) cancels pending playLater end_music");
     ok("setMusicOn(false) cancels pending playLater end_music");
   },
@@ -181,7 +181,7 @@ await runCase(
       await settle();
       assert.equal(env.plays.some((p) => p.file === "isaac_win.mp3"), false, "stopped lazy extra clip does not play after chunk resolves");
       // Subsequent play works now that EXTRA_FILES is cached.
-      await sleep(170);
+      await sleep(170); // pacing window: outlasts GAP_MS (150 ms) so the next play is not dropped as a burst; no state to observe
       sound.play("isaac_win", 1);
       await waitUntil(() => env.plays.some((p) => p.file === "isaac_win.mp3"), "cached extra clip playback");
       assert.equal(env.plays.some((p) => p.file === "isaac_win.mp3"), true, "cached extra clip plays on later request");
@@ -210,7 +210,7 @@ await runCase(
         sound.play("isaac_win", 1);
         await waitUntil(() => globalThis.__extraThrew, "sound-extra rejection to throw");
         await settle();
-        await sleep(25);
+        await sleep(25); // negative wait: gives a late unhandled rejection time to surface before the assertion
         assert.deepEqual(unhandled, [], "rejected sound-extra import produces no unhandled rejection");
         assert.equal(env.plays.length, 0, "failed sound-extra chunk stays silent");
         ok("failed lazy sound-extra import stays silent with zero unhandled rejections");

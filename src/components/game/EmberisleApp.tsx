@@ -365,7 +365,8 @@ function Title({ arrive }: { arrive: boolean }) {
               <h1 className="title-play-wordmark flex-1 font-display">Emberisle</h1>
               {soundButton("ml-auto")}
             </div>
-            <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1")}>
+            <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1 title-split")}>
+              <div className="flex flex-col gap-2">
               <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
                 Play with bots
               </Button>
@@ -438,6 +439,7 @@ function Title({ arrive }: { arrive: boolean }) {
                 {showWatch ? "Watch available" : ""}
               </p>
               {alert}
+              </div>
               <LazyBoundary failed={null}>
                 {discoveryReady ? <OpenTables /> : null}
               </LazyBoundary>

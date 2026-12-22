@@ -770,9 +770,9 @@ export function makeSeaFloor(coast: Coast, { uTime, uFade }: SeaUniforms) {
   });
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uTime;
-    shader.uniforms.uFade = uFade;
-    shader.uniforms.uPaper = { value: PAPER };
+    shader.uniforms["uTime"] = uTime;
+    shader.uniforms["uFade"] = uFade;
+    shader.uniforms["uPaper"] = { value: PAPER };
     shader.vertexShader = shader.vertexShader
       .replace("void main() {", "varying vec2 vFloorXZ;\nvoid main() {")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvFloorXZ = (modelMatrix * vec4(transformed, 1.0)).xz;");

@@ -98,6 +98,20 @@ try {
   assert.notEqual(activeId, "resource-timber", "Tab moves focus off the first card");
   console.log("ok   Hand: keyboard arrow focus cycling, Tab not trapped");
 
+  // A late canvas frame can undo a single setState (it drops a pending pick when the action changed since its last look),
+  // so re-send the pick once per animation frame until the store really holds it (up to 10 s).
+  const setPendingPlace = (vid) =>
+    page.waitForFunction(
+      (id) => {
+        const s = window.__emberisle;
+        if (s.getState().pendingPlace) return true;
+        s.setState({ pendingPlace: { kind: "vertex", id } });
+        return false;
+      },
+      vid,
+      { polling: "raf", timeout: 10000 },
+    );
+
   // 2. PlaceChip: a pending placement is kept (setup phase, so a vertex placement can be pending)
   await page.evaluate(() => {
     const s = window.__emberisle;
@@ -109,10 +123,7 @@ try {
   // A legal vertex: the canvas drops a pending pick that is not highlighted.
   const legalVertexId = legalSettle({ ...g, phase: "setupSettle", current: "p0" }, "p0", true)[0];
   assert.ok(legalVertexId, "a legal setup vertex exists");
-  await page.evaluate((vid) => {
-    const s = window.__emberisle;
-    s.setState({ pendingPlace: { kind: "vertex", id: vid } });
-  }, legalVertexId);
+  await setPendingPlace(legalVertexId);
 
   let pendingState = await page.evaluate(() => window.__emberisle.getState().pendingPlace);
   assert.ok(pendingState, "pendingPlace is active");
@@ -124,9 +135,7 @@ try {
   assert.ok(pendingState, "pointercancel keeps pendingPlace");
 
   // A window blur (alt-tab, dialog) must NOT drop a pending placement.
-  await page.evaluate((vid) => {
-    window.__emberisle.setState({ pendingPlace: { kind: "vertex", id: vid } });
-  }, legalVertexId);
+  await setPendingPlace(legalVertexId);
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await page.waitForTimeout(50);
   pendingState = await page.evaluate(() => window.__emberisle.getState().pendingPlace);

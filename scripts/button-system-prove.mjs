@@ -97,6 +97,12 @@ const focusWalk = async (page, steps) => {
   return [...seen.values()];
 };
 
+// #2509: wait on what the next measurement reads: fonts loaded, no time-driven animation or transition still running (scroll-driven
+// ones such as lobby-bar-line never end, so only the document timeline counts), two frames painted. 10 s ceiling.
+const settled = (page) => page.waitForFunction(() => document.fonts.status === "loaded"
+  && document.getAnimations().every((a) => !(a.timeline instanceof DocumentTimeline) || a.effect?.getComputedTiming().iterations === Infinity || a.playState !== "running")
+  && new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))), null, { timeout: 10000 });
+
 // A main-phase practice table: pieces down, goods in every hand, one fortune of each kind held.
 const crafted = async (page) => {
   await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
@@ -124,7 +130,9 @@ const crafted = async (page) => {
     st.seq++;
     game.setState({ state: st, localId: st.current, mode: "ai", buildMode: "none", banner: null, error: null, synced: game.getState().synced + 1 });
   });
-  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Trade", exact: true }).waitFor({ timeout: 10000 });
+  await page.getByTestId("fortunes-button").waitFor({ timeout: 10000 });
+  await settled(page);
 };
 
 const out = { sizes: [] };
@@ -192,7 +200,7 @@ try {
 
     const title = await open("Jarrod", { width, height });
     await title.getByRole("button", { name: "Play with bots", exact: true }).waitFor();
-    await title.waitForTimeout(500);
+    await settled(title);
     assert.ok(await screen(title, "title", 12) > 3, `${tag}: Tab reaches the title's buttons`);
     // #2493 (option B): the tight row is now Pass and play beside Host a table; Code and Join share their own row.
     const row = await title.evaluate(() => ["Pass and play", "Host a table", "Join"].map((n) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === n).getBoundingClientRect().top));
@@ -222,7 +230,7 @@ try {
     await guest.evaluate(() => window.__emberisle.getState().setReady(true));
     await title.getByRole("button", { name: "Ready", exact: true }).click();
     await title.getByRole("button", { name: "Start", exact: true }).and(title.locator(":enabled")).waitFor();
-    await title.waitForTimeout(500);
+    await settled(title);
     await title.evaluate(() => document.activeElement?.blur());
     assert.ok(await screen(title, "lobby", 16) > 3, `${tag}: Tab reaches the lobby's buttons`);
     await guest.context().close();
@@ -234,27 +242,27 @@ try {
 
     await table.evaluate(() => window.__emberisle.setState({ offer: { tradeId: "prove-offer", from: "p2", fromName: "Mira", give: { wool: 2 }, want: { ore: 1 }, until: Date.now() + 60000 }, declined: [] }));
     await table.locator(".trade-dock").first().waitFor();
-    await table.waitForTimeout(400);
+    await settled(table);
     await screen(table, "offer", 0);
     await table.evaluate(() => window.__emberisle.setState({ offer: null }));
 
     await table.getByRole("button", { name: "Trade", exact: true }).click();
     await table.getByTestId("trade-panel").waitFor();
-    await table.waitForTimeout(400);
+    await settled(table);
     await screen(table, "trade", 12);
     await table.keyboard.press("Escape");
     await table.getByTestId("trade-panel").waitFor({ state: "detached" });
 
     await table.getByTestId("fortunes-button").click();
     await table.getByTestId("fortune-tray").waitFor();
-    await table.waitForTimeout(400);
+    await settled(table);
     await screen(table, "fortunes", 10);
     await table.keyboard.press("Escape");
     await table.getByTestId("fortune-tray").waitFor({ state: "detached" });
 
     await table.getByRole("button", { name: "Table menu", exact: true }).click();
     await table.getByTestId("table-menu").waitFor();
-    await table.waitForTimeout(300);
+    await settled(table);
     await screen(table, "menu", 12);
     await table.keyboard.press("Escape");
 
@@ -267,7 +275,7 @@ try {
       game.setState({ state: st, mode: "hotseat" });
     });
     await table.getByTestId("win-screen").waitFor();
-    await table.waitForTimeout(500);
+    await settled(table);
     await screen(table, "results", 12);
     await table.context().close();
     out.sizes.push(rec);

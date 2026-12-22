@@ -12,11 +12,14 @@ const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const failures = [], errors = [];
 try {
-  for (const [width, height] of [[320, 568], [375, 667]]) {
+  // #2650: the Duo, the SE-class sideways phone and their safe areas (each size runs once per scale).
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  for (const [width, height, insets] of [[320, 568], [375, 667], [890, 626, { ...none, bottom: 20 }], [626, 890, { ...none, bottom: 20 }], [678, 466, { ...none, top: 44, bottom: 20 }], [466, 678, { ...none, right: 44, bottom: 20 }], [568, 320, none]]) {
     for (const scale of [1, 1.5, 2]) {
       const tag = `${width}x${height}@${scale * 100}%`;
       const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
       const page = await context.newPage();
+      if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
       page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
       await page.goto(url);
       await page.getByRole("button", { name: "Host a table", exact: true }).waitFor();

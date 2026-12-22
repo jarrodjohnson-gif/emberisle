@@ -19,6 +19,8 @@ process.on("exit", () => {
   if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
+// `--sizes=small` runs the Duo and small-phone sizes (its own CI leg); the default runs the original six.
+const sizes=process.argv.includes('--sizes=small')?[[890,626,false,{top:0,right:0,bottom:20,left:0}],[626,890,false,{top:0,right:0,bottom:20,left:0}],[678,466,false,{top:44,right:0,bottom:20,left:0}],[466,678,false,{top:0,right:44,bottom:20,left:0}],[320,568,false,{top:0,right:0,bottom:0,left:0}]]:[[390,844,false],[440,956,false],[1280,720,false],[844,390,true],[956,440,false],[667,375,false,{top:0,right:44,bottom:21,left:44}]];
 const cases=[['WAAB','outpost','Built an outpost',7],['WAAC','stronghold','Upgraded to a stronghold',7],['WAAD','longestPath','Took longest path',7],['WAAE','largestArmy','Took largest army',7],['WAAF','pointFortune','Drew a point fortune',7],['WAAG','pointFortune','Drew a point fortune',10],['WAAH','largestArmy','Took largest army',7,8]];
 const fixtures=[];
 function trail(g,n,avoid=new Set()){
@@ -84,7 +86,7 @@ try{
  for(const ws of sockets)ws.terminate();host.kill('SIGKILL');await new Promise(r=>host.once('exit',r));await start();
  await vite.listen();browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});mkdirSync('test-results',{recursive:true});
  const errors=[];
- for(const [width,height,reduced,insets] of [[390,844,false],[440,956,false],[1280,720,false],[844,390,true],[956,440,false],[667,375,false,{top:0,right:44,bottom:21,left:44}]]){
+ for(const [width,height,reduced,insets] of sizes){
   for(const f of fixtures){
    const context=await browser.newContext({viewport:{width,height},reducedMotion:reduced?'reduce':'no-preference',hasTouch:!!insets,isMobile:!!insets});
    await context.addInitScript(({code})=>{localStorage.setItem('emberisle-seat',JSON.stringify({code,secret:`${code}-p0`}));localStorage.setItem('emberisle-seat-live',code);},f);
