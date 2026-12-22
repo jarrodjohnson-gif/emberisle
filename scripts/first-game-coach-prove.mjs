@@ -347,6 +347,68 @@ try {
   await skipPage.evaluate(() => window.__emberisle.getState().startAi());
   assert.equal(await skipPage.getByTestId("first-game-coach").count(), 0);
   await skipContext.close();
+
+  // #2174: on a sideways phone at 100%, 150% and 200% text the card is hidden, with its Skip button, or at least 160 px wide, inside
+  // the screen and over no button. The dock targets on the island are left out: the 100% card lies over them and lets taps through.
+  enter("tip card at large text");
+  const textContext = await browser.newContext({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true });
+  const textPage = await textContext.newPage();
+  textPage.setDefaultTimeout(30000);
+  textPage.on("pageerror", (e) => errors.push(String(e)));
+  textPage.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await textPage.goto(`http://127.0.0.1:${port}/`);
+  await textPage.waitForFunction(() => window.__emberisle);
+  await textPage.evaluate(() => window.__emberisle.getState().startAi());
+  const cardFails = [];
+  // The last pass has the player's own offer open: its answer rows take the column's gap out of the layout.
+  for (const [phase, n, offer] of [["setupSettle", 1], ["roll", 2], ["main", 3], ["main", 3, "offer"]]) {
+    // The step changes while the last size's card may be hidden, so the next 100% card also shows that the tips moved on.
+    await textPage.evaluate(({ phase, offer }) => {
+      const g = window.__emberisle; const s = structuredClone(g.getState().state);
+      s.phase = phase; s.current = g.getState().localId; s.dice = phase === "main" ? [2, 3] : null;
+      g.setState({ state: s, banner: null, declined: [], offer: offer ? { tradeId: "coach", from: s.current, fromName: "You", give: { wool: 1 }, want: { ore: 1 }, until: Date.now() + 600_000 } : null });
+    }, { phase, offer });
+    if (offer) await textPage.getByTestId("trade-cancel").waitFor();
+    for (const [width, height, room] of [[568, 320, 200], [667, 375, 299], [852, 393, 484]]) for (const scale of [1, 1.5, 2]) {
+      await textPage.setViewportSize({ width, height });
+      await textPage.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; window.__cardStill = null; }, scale);
+      await textPage.waitForFunction(({ width, step }) => {
+        const card = document.querySelector('[data-testid="first-game-coach"]');
+        if (innerWidth !== width || card?.dataset.step !== step) return false;
+        const st = (window.__cardStill ??= { key: "", n: 0 });
+        const key = JSON.stringify([card, ...document.querySelectorAll("button")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }));
+        st.n = key === st.key ? st.n + 1 : 0;
+        st.key = key;
+        return st.n >= 10;
+      }, { width, step: String(n) }, { polling: "raf" });
+      const m = await textPage.evaluate(() => {
+        const card = document.querySelector('[data-testid="first-game-coach"]');
+        const r = card.getBoundingClientRect();
+        const covered = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])')]
+          .filter((el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest(".sr-only, [data-dock-inspection]"))
+          .filter((el) => { const b = el.getBoundingClientRect(); return b.left < r.right - 0.5 && b.right > r.left + 0.5 && b.top < r.bottom - 0.5 && b.bottom > r.top + 0.5; })
+          .map((el) => el.getAttribute("aria-label") || el.textContent.trim());
+        return {
+          shown: card.checkVisibility(), x: r.x, y: r.y, w: r.width, h: r.height, covered,
+          inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+          skipButtons: document.querySelectorAll("[data-coach-skip-slot] button").length,
+        };
+      });
+      const tag = `${width}x${height} at ${scale * 100}%, tip ${n}${offer ? " with an offer" : ""}`;
+      console.log(`${tag}: ${m.shown ? `${[m.x, m.y, m.w, m.h].map((v) => +v.toFixed(1))}` : "hidden"}, Skip ${m.skipButtons}`);
+      const card = (ok, what) => { if (!ok) { cardFails.push(`${tag}: ${what}`); console.error(`FAIL ${tag}: ${what} ${JSON.stringify(m)}`); } };
+      card(!m.shown || (m.w >= 160 && m.inside), "the card is hidden, or at least 160 px wide and inside the screen");
+      card(!m.shown || m.covered.length === 0, "the card covers no button");
+      card(m.skipButtons === (m.shown ? 1 : 0), "Skip tips is there exactly when the card is");
+      if (scale === 1) {
+        // The setup tip sits in the column (240 px); the others beside it, up to the room there.
+        card(m.shown && (n === 1 ? m.x === 22 && m.w === 240 : m.x === 284 && m.y === 68 && (width === 852 ? m.w <= room : m.w === room)), "the 100% card keeps its place and width");
+      }
+      if (scale === 1.5 && (n === 1 || width === 852)) card(m.shown, "the card stays where it has the room");
+    }
+  }
+  assert.deepEqual(cardFails, [], "the tip card at large text");
+  await textContext.close();
   assert.deepEqual(errors, [], "browser errors");
   console.log("first-game-coach-prove: PASS — three steps, legal canvas taps, affordable path → outpost, contextual seven, completion/finish/second game/reload, permanent Skip");
 } catch (e) { console.error(e); code = 1; }

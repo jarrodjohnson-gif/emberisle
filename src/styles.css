@@ -354,6 +354,12 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-gap-box > * { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
   .hud-gap-box > p, .hud-gap-box > * > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 }
+/* #2174: beside the column the tip needs 10rem. --tip-short is 1 when the room there (the `beside` width in Hud.tsx) is less, which
+   only larger text causes on a supported phone; the tip is hidden then, not squeezed to a word a line. A browser without style queries still shows it. */
+@property --tip-short { syntax: "<number>"; inherits: true; initial-value: 0; }
+.hud-col { --tip-short: sign(31.5rem + max(0.75rem, env(safe-area-inset-left)) + max(0.75rem, env(safe-area-inset-right)) - 100vw); }
+@container style(--tip-short: 1) { .hud-gap-box > [data-testid='first-game-coach'] { display: none; } }
+@container hud-gap (min-height: 100px) { .hud-gap-box > [data-testid='first-game-coach'] { display: block; } }
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }
