@@ -60,6 +60,13 @@
 .trade-composer-footer > .trade-ask { background: #1f3d3b; color: #fff; }
 .trade-composer-footer > button:disabled { background: #e9f0ee; color: #52625f; }
 .trade-bank:first-child { grid-column: 1 / -1; }
+/* #2718: at 320 px the 5/12 bank button is 117 px wide and its widest label ("Timber dock 2:1", 137 px at 15 px DejaVu Bold) does not fit.
+   Under 360 px the label takes the 12 px floor (110 px) and 2 px side padding; the 7:5 footer and the 48 px button stay. */
+@media (max-width: 359px) {
+  .trade-composer-footer > .trade-bank { padding: 0 2px; font-size: 12px; }
+  /* The 51 px tokens here: a "-3" badge in DejaVu is 34 px wide and its left edge falls just short of the token's middle (the proof's top-right check). */
+  .trade-badge { padding: 0 4px; }
+}
 /* #1762: the counter sheet's footer is Send counter across the width, and its reason line always keeps 20 px. */
 .counter-footer { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
 .counter-why { min-height: 20px; color: #52625f; font-size: 13px; line-height: 20px; text-align: center; }
