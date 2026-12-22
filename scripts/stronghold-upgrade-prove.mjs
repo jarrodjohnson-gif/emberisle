@@ -1,5 +1,5 @@
 // #1155: upgrading a home to a stronghold.
-// In a practice game across four viewports (320x568, 390x844, 844x390, 1280x720):
+// In a practice game across nine viewports (320x568, 390x844, 844x390, 1280x720, then #2747: 890x626, 626x890, 678x466, 466x678, 568x320):
 // 1. When upgrade mode is on with eligible homes:
 //    - Every eligible home glows with the PR #848 legal-spot glow (ring, outline, disc resting on the piece base).
 //    - The turn banner shows a clear line: "Pick an outpost to upgrade to a stronghold".
@@ -78,9 +78,15 @@ const VIEWPORTS = [
   { w: 390, h: 844, isMobile: true, hasTouch: true },
   { w: 844, h: 390, isMobile: true, hasTouch: true },
   { w: 1280, h: 720, isMobile: false, hasTouch: false },
+  // #2747: the Duo, the SE-class sideways phone, with the safe-area insets each one has (the SE has no notch).
+  { w: 890, h: 626, isMobile: true, hasTouch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { w: 626, h: 890, isMobile: true, hasTouch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { w: 678, h: 466, isMobile: true, hasTouch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { w: 466, h: 678, isMobile: true, hasTouch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { w: 568, h: 320, isMobile: true, hasTouch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
-for (const { w, h, isMobile, hasTouch } of VIEWPORTS) {
+for (const { w, h, isMobile, hasTouch, insets } of VIEWPORTS) {
   const tag = `${w}x${h}`;
   const ctx = await browser.newContext({
     viewport: { width: w, height: h },
@@ -90,6 +96,7 @@ for (const { w, h, isMobile, hasTouch } of VIEWPORTS) {
   });
   await ctx.addInitScript(() => localStorage.setItem("emberisle-water", "simple"));
   const page = await ctx.newPage();
+  if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
@@ -171,6 +178,23 @@ for (const { w, h, isMobile, hasTouch } of VIEWPORTS) {
     isMobile || hasTouch ? bannerText === "Pick an outpost to upgrade" && cancelShown : bannerText.includes(expectedCancelWay) && cancelShown,
     { bannerText, cancelShown },
   );
+
+  // #2747: with the upgrade armed, the banner and the way out sit inside the safe area.
+  if (insets) {
+    const inside = await page.evaluate(
+      ({ insets, w, h }) => {
+        const safe = { left: insets.left, top: insets.top, right: w - insets.right, bottom: h - insets.bottom };
+        const out = {};
+        for (const id of ["turn-banner", "build-cancel"]) {
+          const r = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+          out[id] = !!r && r.width > 0 && r.left >= safe.left - 0.5 && r.top >= safe.top - 0.5 && r.right <= safe.right + 0.5 && r.bottom <= safe.bottom + 0.5 ? "in" : r ? [r.left, r.top, r.right, r.bottom].map(Math.round) : "missing";
+        }
+        return { safe, out };
+      },
+      { insets, w, h },
+    );
+    check(`${tag}: banner and Cancel sit inside the safe area`, Object.values(inside.out).every((v) => v === "in"), inside);
+  }
 
   if (process.env.CAPTURE_PROOFS) {
     await page.screenshot({ path: `docs/proofs/1155/upgrade-mode-eligible-${tag}.png` });
