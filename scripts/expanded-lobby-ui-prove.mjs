@@ -198,7 +198,7 @@ async function layout(t, label) {
 
 async function wideLayout(t, label) {
   const style = await t.page.addStyleTag({ content: WIDE });
-  await sleep(150);
+  await t.page.waitForFunction(() => getComputedStyle(document.body).fontFamily.startsWith('"DejaVu Sans"') && document.fonts.status === "loaded", null, { timeout: 10_000 });
   await layout(t, `${label} wide font`);
   await style.evaluate((el) => el.remove());
 }
