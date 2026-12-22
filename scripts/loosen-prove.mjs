@@ -4,9 +4,10 @@
 // A check is assert(...), assert.x(...), expect(...), check(...), fail(...), throw, process.exit(1) or process.exitCode = 1.
 // Comments (/* */ blocks and whole // lines) are removed first, so a commented-out check counts as removed.
 // Advisory: CI runs it as the non-required `loosen` job. It does not replace a human review of REVIEWING.md item 4.
-// A check token's call runs from the token through its matching close parenthesis, so a tolerance on a later line is
-// seen. Parentheses inside strings and template literals do not count. Whitespace outside those literals is squeezed,
-// so a reformat is the same call. A call that opens and closes on one line is still that whole line.
+// A check that continues past its line is compared from the start of that line (so a guard before the token is seen)
+// through the matching close parenthesis of its call (so a tolerance on a later line is seen). Parentheses inside
+// strings and template literals do not count. Whitespace outside those literals is squeezed, so a reformat is the
+// same call. A call that opens and closes on one line is still that whole line.
 // #947 retirement: a proof whose feature was removed on purpose may be deleted only when docs/retired-proofs.json on the
 // base already lists that exact path, so the owner lists it in an earlier PR. A rename away from *-prove.mjs still fails,
 // listed or not, and a listed proof that is edited rather than deleted is compared like any other.
@@ -142,14 +143,14 @@ const squeezeCall = (src, from, to) => {
 };
 
 // One entry per check. A call that stays on its line is that whole line. A call that continues is the squeezed text
-// from the token through the matching close parenthesis.
+// from the start of the token's line through the matching close parenthesis.
 const lineCall = (line) => {
   const m = new RegExp(CHECK.source).exec(line);
   if (!m) return null;
   const end = callClose(line, m.index, m[0]);
   if (end == null) return null;
   if (new RegExp(CHECK.source).test(line.slice(end + 1))) return null;
-  const squeezed = squeezeCall(line, m.index, end);
+  const squeezed = squeezeCall(line, 0, end);
   return squeezed === line ? null : squeezed;
 };
 
@@ -183,7 +184,7 @@ const checkUnits = (lines) => {
       if (emitted.has(li)) continue;
       emitted.add(li);
       units.push(lines[li]);
-    } else units.push(squeezeCall(src, m.index, end));
+    } else units.push(squeezeCall(src, starts[li], end));
   }
   return units;
 };
@@ -337,6 +338,10 @@ const cases = [
   ["a multi-line check collapsed onto one line passes", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", "check(Math.abs(a - b) <= 1, 'near');\n", null],
   ["a single-line check broken onto later lines passes", "check(Math.abs(a - b) <= 1, 'near');\n", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", null],
   ["a collapsed multi-line check with a new tolerance fails", "check(\n  Math.abs(a - b) <= 1,\n  'near');\n", "check(Math.abs(a - b) <= 50, 'near');\n", "removed or edited check line: check(Math.abs(a-b)<=1,'near')"],
+  ["a changed number before the token of a multi-line throw fails", "if (Math.abs(d) > 1) throw new Error(\n  `off`,\n);\n", "if (Math.abs(d) > 50) throw new Error(\n  `off`,\n);\n", "removed or edited check line: if(Math.abs(d)>1)thrownewError(`off`,)"],
+  ["a changed guard before the token of a multi-line check fails", "if (ready) check(\n  a <= 1,\n  'n');\n", "if (false) check(\n  a <= 1,\n  'n');\n", "removed or edited check line: if(ready)check(a<=1,'n')"],
+  ["a guard changed while a check is broken onto later lines fails", "if (ready) check(a <= 1, 'n');\n", "if (false) check(\n  a <= 1,\n  'n');\n", "removed or edited check line: if (ready) check(a <= 1, 'n');"],
+  ["a guard changed while a check is collapsed onto one line fails", "if (ready) check(\n  a <= 1,\n  'n');\n", "if (false) check(a <= 1, 'n');\n", "removed or edited check line: if(ready)check(a<=1,'n')"],
 ];
 for (const [label, before, after, want] of cases) {
   const got = loosened(before, after);
