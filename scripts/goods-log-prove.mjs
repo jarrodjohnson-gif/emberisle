@@ -10,9 +10,16 @@ await vite.listen();
 const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const errors=[];mkdirSync('test-results',{recursive:true});
 try {
- for(const [width,height,reduced] of [[390,844,false],[1280,720,false],[390,844,true]]) {
-  const context=await browser.newContext({viewport:{width,height},reducedMotion:reduced?'reduce':'no-preference'});
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+ // Touch sizes carry the safe-area insets the real devices have (set the way scripts/win-sheet-prove.mjs does).
+ const SIZES=[[390,844,false],[1280,720,false],[390,844,true],
+  [890,626,false,{top:0,right:0,bottom:20,left:0}],[626,890,false,{top:0,right:0,bottom:20,left:0}],
+  [678,466,false,{top:44,right:0,bottom:20,left:0}],[466,678,false,{top:0,right:44,bottom:20,left:0}],
+  [320,568,false,{top:0,right:0,bottom:0,left:0}],[568,320,false,{top:0,right:44,bottom:0,left:44}]];
+ for(const [width,height,reduced,insets] of SIZES) {
+  const context=await browser.newContext({viewport:{width,height},reducedMotion:reduced?'reduce':'no-preference',...(insets?{hasTouch:true,isMobile:true}:{})});
+  const page=await context.newPage();
+  if(insets)await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride',{insets});
+  page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${port}`);
   await page.getByRole('button',{name:'Pass and play',exact:true}).click();
   const result=await page.evaluate(async()=>{
@@ -84,7 +91,7 @@ try {
   assert.deepEqual(rows.slice(-result.history.length),result.history);
   const style=await page.getByTestId('log-row').last().evaluate(el=>getComputedStyle(el).fontSize);assert.equal(style,'14px');
   const latest=await page.getByTestId('log-line').textContent();assert.equal(latest,result.history.at(-1));
-  await page.screenshot({path:`test-results/goods-log-${width}${reduced?'-reduced':''}.png`});
+  await page.screenshot({path:`test-results/goods-log-${width}${insets?`x${height}`:''}${reduced?'-reduced':''}.png`});
   console.log(`ok ${width}x${height}${reduced?' reduced':''}: ten ordered events, one line each; all four public fortunes; private theft/discard/bought-kind protected; 200 rows; latest HUD line`);
   await context.close();
  }

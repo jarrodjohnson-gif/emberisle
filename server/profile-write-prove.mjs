@@ -16,7 +16,7 @@ const sockets = new Set();
 process.on("exit", () => {
   for (const proc of hosts) proc.kill("SIGKILL");
   for (const ws of sockets) ws.terminate();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 let passed = 0;
