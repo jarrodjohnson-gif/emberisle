@@ -24,6 +24,25 @@ const check = (ok, what, data) => {
   if (!ok) failures.push(what);
 };
 const frames = (page, n) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); }, n);
+// #2677: wait (10 s ceiling) until `ready` holds and the canvas size and camera fit stay the same over two animation frames.
+// It never throws on a timeout: the checks after it read the state and report what went wrong.
+const settle = (page, ready, arg) => page.evaluate(async ([ready, arg]) => {
+  const ok = new Function("arg", `return (${ready})(arg)`);
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  const snap = () => {
+    const i = window.__isle, c = document.querySelector("canvas");
+    return JSON.stringify([c.clientWidth, c.clientHeight, i.fit?.top, i.fit?.bottom, i.ortho?.top, i.ortho?.bottom, i.isKeyboardShrunk]);
+  };
+  const end = performance.now() + 10_000;
+  while (performance.now() < end) {
+    if (ok(arg)) {
+      const a = snap();
+      await frame(); await frame();
+      if (ok(arg) && snap() === a) return true;
+    } else await frame();
+  }
+  return false;
+}, [ready.toString(), arg]);
 
 
 const camera = (page) => page.evaluate(() => {
@@ -322,7 +341,7 @@ try {
   await frames(page, 6);
   await page.evaluate(() => document.activeElement.blur());
   await page.setViewportSize({ width: 390, height: 840 });
-  await page.waitForTimeout(900);
+  await settle(page, () => !window.__isle.isKeyboardShrunk && document.querySelector("canvas").clientHeight === 840);
   const settled = await camera(page);
   const settledFitTop = await page.evaluate(() => window.__isle.fit.top);
   const settledProjection = await page.evaluate(() => {
@@ -463,11 +482,12 @@ try {
     const sample = (t0) => {
       log.sizes.push(i.sizeH); log.aspects.push(i.frustumAspect()); log.shrunk.push(i.isKeyboardShrunk);
       if (performance.now() - t0 < 100) requestAnimationFrame(() => sample(t0));
+      else log.done = true;
     };
     document.getElementById("test-keyboard-input").addEventListener("focusout", () => { const t0 = performance.now(); setTimeout(() => sample(t0)); }, { once: true });
   });
   await tab.locator("#test-keyboard-next").focus();
-  await tab.waitForTimeout(150);
+  await tab.waitForFunction(() => window.__keyboardGuardLog?.done, null, { timeout: 10_000 }).catch(() => {});
   const guardLog = await tab.evaluate(() => { document.querySelector("canvas").style.height = ""; return window.__keyboardGuardLog; });
   check(guardLog.sizes.length > 2 && guardLog.sizes.every((h) => h === guardLog.sizes[0]) && guardLog.aspects.every((a) => Math.abs(a - guardBefore.aspect) < 1e-6) && guardLog.shrunk.every(Boolean), "focus transfer inside the settle window does not resize or clear the crop", { guardBefore, guardLog });
 

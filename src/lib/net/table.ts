@@ -343,7 +343,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   let attached: ProfileAttachment | undefined;
   let attachedCredential: string | undefined;
   const raw = (msg: Record<string, unknown>) => {
-    if (msg.type === "hello") helloAt = Date.now(), hellos++;
+    if (msg["type"] === "hello") helloAt = Date.now(), hellos++;
     ws.send(JSON.stringify(msg));
   };
   const send = (msg: Record<string, unknown> | (() => Record<string, unknown>)) => {
@@ -431,7 +431,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   const handle = (msg: { type?: string; [k: string]: unknown }) => {
     switch (msg.type) {
       case "healthPong": {
-        if (!probe || msg.nonce !== probe) break;
+        if (!probe || msg["nonce"] !== probe) break;
         const elapsed = performance.now() - lastProbe;
         if (elapsed >= 3000) break;
         clearTimeout(healthTimer);
@@ -461,20 +461,20 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
         setExtension(msg as unknown as TurnExtensionState);
         break;
       case "state":
-        setExtension((msg.turnExtension as TurnExtensionState) ?? null);
+        setExtension((msg["turnExtension"] as TurnExtensionState) ?? null);
         stamp = (msg as { actionStamp?: ActionStamp }).actionStamp ?? null;
         inGame = true;
         on.state?.(msg as never);
         if (awaitingState) { awaitingState = false; health("Reachable"); }
         break;
       case "log":
-        on.log?.(String(msg.text));
+        on.log?.(String(msg["text"]));
         break;
       case "openTables":
-        on.openTables?.(Array.isArray(msg.tables) ? (msg.tables as OpenTableEntry[]) : []);
+        on.openTables?.(Array.isArray(msg["tables"]) ? (msg["tables"] as OpenTableEntry[]) : []);
         break;
       case "error": {
-        const message = String(msg.message);
+        const message = String(msg["message"]);
         taken = rejoining && message === "Seat is taken.";
         if (taken && attempt > 0) {
           // After a drop the host can still see our old socket as open (no keepalive yet, #202).
@@ -482,8 +482,8 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
           ws.close();
           break;
         }
-        attached?.refused?.(url, msg.code, attachedCredential);
-        on.error?.(message, msg.request === "need" ? "need" : undefined);
+        attached?.refused?.(url, msg["code"], attachedCredential);
+        on.error?.(message, msg["request"] === "need" ? "need" : undefined);
         if (rejoining) {
           // "Seat is taken." on a fresh rejoin: another tab of ours is sitting in it, so keep the secret.
           // "Seat is gone." or no such table: nothing to go back to.

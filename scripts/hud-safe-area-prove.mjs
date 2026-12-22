@@ -114,10 +114,28 @@ const settled = (page) =>
     return i?.lastState && i.lastSeq === st.seq && !i.refitDue && !i.glide;
   });
 
+// The layout is stable once every interactive element's box is the same over two animation frames in a row (#2625).
+const stable = (page) =>
+  page.waitForFunction(
+    () => {
+      const sig = [...document.querySelectorAll("button, a[href], input, select, textarea, [role=button]")]
+        .map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round).join(","); })
+        .join("|");
+      const w = window.__stableSig;
+      window.__stableSig = { sig, n: w && w.sig === sig ? w.n + 1 : 0 };
+      return window.__stableSig.n >= 2;
+    },
+    undefined,
+    { timeout: 10_000, polling: "raf" },
+  );
+// After an action, the state moved on: its seq differs from the one read before (or the ceiling passes and the caller re-reads).
+const moved = (page, seq) =>
+  page.waitForFunction((s) => window.__emberisle.getState().state.seq !== s, seq, { timeout: 10_000 }).catch(() => {});
+
 // Every visible interactive element against the safe rect, and the island against the hole the HUD leaves.
 async function prove(p, moment, { island = true } = {}) {
   const { page, tag, insets } = p;
-  await page.waitForTimeout(350);
+  await stable(page);
   if (island) await settled(page);
   const m = await page.evaluate(
     ({ insets, island }) => {
@@ -265,7 +283,8 @@ async function pinned(p, moment, name, mustScroll) {
     // row got a line shorter with its 44 px tiles (build-ready-prove), and the pinned-row checks need the column to overflow.
     g.setState({ state: st, error: st.phase === "main" ? "The bank is short of ore. ".repeat(16) : "The bank is short of ore." });
   });
-  await page.waitForTimeout(350);
+  await page.waitForFunction(() => /The bank is short of ore\./.test(document.body.innerText), undefined, { timeout: 10_000 });
+  await stable(page);
   const btn = page.getByRole("button", { name, exact: true });
   await btn.waitFor({ timeout: STEP_MS });
   const m = await btn.evaluate((el, insets) => {
@@ -407,9 +426,9 @@ async function practice(spec) {
   await prove(p, "roll-off");
 
   // A tie rolls again; the bots roll on their own.
-  while ((await game(page)).phase === "rollOff") {
+  for (let g = await game(page); g.phase === "rollOff"; g = await game(page)) {
     if (await roll.isVisible()) await roll.click();
-    await page.waitForTimeout(200);
+    await moved(page, g.seq);
   }
 
   // Setup: the first outpost is tapped on the board, which brings up the touch PlaceChip.
@@ -440,13 +459,13 @@ async function practice(spec) {
   for (;;) {
     const s = await page.evaluate(() => {
       const g = window.__emberisle.getState();
-      return { phase: g.state.phase, mine: g.state.current === g.localId };
+      return { phase: g.state.phase, mine: g.state.current === g.localId, seq: g.state.seq };
     });
     if (s.phase === "roll" && s.mine) break;
     if (s.mine && s.phase === "setupSettle") await page.evaluate(() => { const g = window.__emberisle.getState(); g.pickVertex(g.highlights().vertices[0]); });
     else if (s.mine && s.phase === "setupRoad") await page.evaluate(() => { const g = window.__emberisle.getState(); g.pickEdge(g.highlights().edges[0]); });
     else if (s.mine && s.phase === "robber") await page.evaluate(() => { const g = window.__emberisle.getState(); g.pickHex(g.highlights().hexes[0]); });
-    await page.waitForTimeout(150);
+    await moved(page, s.seq);
   }
   await roll.waitFor({ timeout: STEP_MS });
   await prove(p, "roll");
@@ -457,7 +476,7 @@ async function practice(spec) {
   for (;;) {
     const s = await page.evaluate(() => {
       const g = window.__emberisle.getState();
-      return { phase: g.state.phase, mine: g.state.current === g.localId, steal: g.pendingSteal?.targets[0] ?? null, discard: g.state.discardNeeded[g.localId] ?? 0 };
+      return { seq: g.state.seq, phase: g.state.phase, mine: g.state.current === g.localId, steal: g.pendingSteal?.targets[0] ?? null, discard: g.state.discardNeeded[g.localId] ?? 0 };
     });
     if (s.phase === "main" && s.mine) break;
     if (s.steal) await page.evaluate((id) => window.__emberisle.getState().chooseSteal(id), s.steal);
@@ -475,7 +494,7 @@ async function practice(spec) {
         g.dispatch({ type: "discard", resources: give });
       }, s.discard);
     }
-    await page.waitForTimeout(150);
+    await moved(page, s.seq);
   }
   await page.getByRole("button", { name: "End turn" }).waitFor({ timeout: STEP_MS });
   await prove(p, "main");

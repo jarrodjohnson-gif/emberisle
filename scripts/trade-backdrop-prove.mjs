@@ -14,10 +14,26 @@ const errors = [];
 let checks = 0;
 const ok = (msg) => { checks++; console.log(`ok   ${msg}`); };
 
-try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+// Sizes: the desktop view plus the Duo, SE-class and small-phone sizes hud-safe-area-prove.mjs treats as supported (#2588).
+const ALL_VIEWS = [
+  { tag: "1280x720", width: 1280, height: 720 },
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+];
+// --sizes=a,b limits the run to those tags (for splitting the CI leg).
+const only = process.argv.find((a) => a.startsWith("--sizes="))?.slice(8).split(",");
+const VIEWS = only ? ALL_VIEWS.filter((v) => only.includes(v.tag)) : ALL_VIEWS;
+
+async function runView(v) {
+{
+  const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch });
   await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
   const page = await ctx.newPage();
+  if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
 
@@ -77,6 +93,10 @@ try {
     return null;
   });
   assert.ok(out, "trade panel backdrop point is exposed");
+  const rect = await page.evaluate(() => { const r = document.querySelector('[data-testid="trade-panel"]').getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; });
+  assert.ok(out.x < rect.left || out.x > rect.right || out.y < rect.top || out.y > rect.bottom, `${v.tag}: backdrop point ${out.x},${out.y} is outside the panel box`);
+  assert.ok(rect.left >= 0 && rect.top >= 0 && rect.right <= v.width && rect.bottom <= v.height, `${v.tag}: panel fits the screen (${JSON.stringify(rect)})`);
+  ok(`${v.tag}: backdrop point is outside the panel and the panel fits the screen`);
 
   // 1. Pointer down inside TradePanel dragged out to the backdrop must keep TradePanel and its draft intact.
   await page.mouse.move(box.x + box.width / 2, box.y + 24);
@@ -102,7 +122,16 @@ try {
   ok("reopening TradePanel starts with a fresh empty draft");
 
   await ctx.close();
+}
+}
+
+try {
+  for (const v of VIEWS) {
+    console.log(`-- ${v.tag}`);
+    await runView(v);
+  }
   assert.deepEqual(errors, [], `console/page errors: ${errors.join("; ")}`);
+  console.log(`sizes run: ${VIEWS.map((v) => v.tag).join(", ")}`);
   console.log(`trade-backdrop-prove: ${checks} checks passed`);
 } finally {
   await browser.close();

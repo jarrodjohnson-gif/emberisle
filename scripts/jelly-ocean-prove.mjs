@@ -10,6 +10,13 @@ await vite.listen();
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 mkdirSync("test-results/jelly", { recursive: true });
+// Both freeze checks wait for something NOT to happen, so they keep the original time floor and also need real rendered frames:
+// a slow CI machine that draws only a few frames in that time can no longer pass them for free. The 30 s ceiling fails with a clear message.
+const quiet = (page, ms, frames) => page.waitForFunction(([ms, frames]) => {
+  const w = window.__quiet ||= { t0: performance.now(), n: 0, tick() { w.n++; requestAnimationFrame(w.tick); } };
+  if (!w.started) { w.started = true; w.t0 = performance.now(); requestAnimationFrame(w.tick); }
+  return performance.now() - w.t0 >= ms && w.n >= frames ? (delete window.__quiet, true) : false;
+}, [ms, frames], { polling: 50, timeout: 30_000 });
 const settle = page => page.waitForFunction(() => !window.__isle.refitDue && !window.__isle.glide);
 try {
   for (const [width, height, phone] of [[1280,720,false],[390,844,true],[844,390,true]]) {
@@ -123,7 +130,7 @@ try {
     });
     const frozen=await snapshot();
     assert.equal(await page.evaluate(()=>window.__isle.motion.value),0,`${width}: reduced motion lays the waves and the breakers flat`);
-    await page.waitForTimeout(1250);
+    await quiet(page, 1250, 30);
     assert.equal(await snapshot(),frozen,`${width}: reduced motion freezes the ocean and the island's scenes`);
     await page.emulateMedia({reducedMotion:"no-preference"});
     await page.waitForFunction(()=>!window.__isle.wasCalm);
@@ -132,7 +139,7 @@ try {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     const hidden=await snapshot();
-    await page.waitForTimeout(350);
+    await quiet(page, 350, 10);
     assert.equal(await snapshot(),hidden,`${width}: a hidden page freezes ambient activity`);
     await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event("visibilitychange"));});
     await page.screenshot({path:`test-results/jelly/${width}-living-ocean.png`,timeout:60_000});
