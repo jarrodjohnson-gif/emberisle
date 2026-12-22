@@ -9,14 +9,35 @@ await vite.listen();
 const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
+const ALL_SIZES = [
+  { tag: "960x680", width: 960, height: 680 },
+  { tag: "890x626", width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "568x320", width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+];
+// CI runs two legs to keep each short: `--sizes first` (960x680 and the two big Duo sizes) and `--sizes small` (the rest).
+// With no flag every size runs.
+const leg = process.argv.includes("--sizes") ? process.argv[process.argv.indexOf("--sizes") + 1] : "all";
+if (!["all", "first", "small"].includes(leg)) throw new Error(`--sizes takes all, first or small, not ${leg}`);
+const SIZES = ALL_SIZES.filter((_, i) => leg === "all" || (leg === "first") === (i < 3));
 try {
-  const page = await browser.newPage({ viewport: { width: 960, height: 680 } });
+  for (const size of SIZES) {
+  const touch = !!size.insets;
+  const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: touch, isMobile: touch });
+  const page = await ctx.newPage();
+  if (size.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets });
   await page.addInitScript(() => localStorage.setItem("emberisle-jelly", "full"));
   await page.goto(`http://127.0.0.1:${port}/`);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
   await page.waitForFunction(() => window.__emberisle.getState().screen === "play" && window.__isle?.lastState === window.__emberisle.getState().state && window.__isle.landReady && window.__isle.fit && !window.__isle.refitDue && !window.__isle.glide, null, { timeout: 120_000 });
+  // A portrait canvas defaults to the overhead board; the numerals are the diorama's, so choose it as the table menu does.
+  await page.evaluate(() => window.__emberisle.getState().setViewChoice("diorama"));
+  await page.waitForFunction(() => window.__isle.view === "diorama" && window.__isle.fit && !window.__isle.refitDue && !window.__isle.glide);
   await page.waitForFunction((r) => window.__isle?.renders > r + 2, await page.evaluate(() => window.__isle.renders));
-  const results = await page.evaluate(async () => {
+  const results = await page.evaluate(async (safe) => {
     const { JellyBoard } = await import("/src/lib/scene/jelly-board.ts");
     const { worldOfHex } = await import("/src/lib/game/board.ts");
     const { topOf } = await import("/src/lib/scene/isle-renderer.ts");
@@ -52,6 +73,13 @@ try {
     }
     const seeds = [3564299252];
     for (let i = 0; i < 31; i++) seeds.push((Math.imul(i + 1, 2654435761) >>> 0));
+    // New check: every numeral sample projects inside the safe area of the canvas.
+    const rect = isle.renderer.domElement.getBoundingClientRect();
+    const outside = samples.filter(({ v }) => {
+      const p = v.clone().project(isle.persp);
+      const x = rect.left + ((p.x + 1) / 2) * rect.width, y = rect.top + ((1 - p.y) / 2) * rect.height;
+      return x < safe.left || x > innerWidth - safe.right || y < safe.top || y > innerHeight - safe.bottom;
+    }).length;
     const results = [];
     for (const seed of seeds) {
       const board = await JellyBoard.create(hexes, () => seed, async () => true, false);
@@ -63,14 +91,17 @@ try {
         if (hit) hidden.push({ n, ...hit });
       }
       board.dispose();
-      results.push({ seed, points: samples.length, hidden });
+      results.push({ seed, points: samples.length, hidden, outside });
     }
     return results;
-  });
-  for (const r of results) console.log(`${r.hidden.length ? "FAIL" : "ok"} ore seed ${r.seed}: ${r.hidden.length}/${r.points} hidden${r.hidden.length ? " " + JSON.stringify(r.hidden) : ""}`);
+  }, size.insets ?? { top: 0, right: 0, bottom: 0, left: 0 });
+  for (const r of results) console.log(`${r.hidden.length ? "FAIL" : "ok"} ${size.tag} ore seed ${r.seed}: ${r.hidden.length}/${r.points} hidden${r.hidden.length ? " " + JSON.stringify(r.hidden) : ""}`);
   assert.equal(results.length, 32, "expected 32 ore seeds");
-  console.log(`ore-tokens-prove: ${results.length} seeds, ${results.reduce((n, r) => n + r.points, 0)} numeral samples`);
+  console.log(`ore-tokens-prove ${size.tag}: ${results.length} seeds, ${results.reduce((n, r) => n + r.points, 0)} numeral samples`);
   assert.equal(results.flatMap((r) => r.hidden).length, 0, "ore hides numeral samples");
+  assert.equal(results[0].outside, 0, `${size.tag}: numeral samples outside the safe area`);
+  await ctx.close();
+  }
 } finally {
   await browser.close();
   await vite.close();

@@ -17,14 +17,21 @@ import { RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 
 const SHOTS = process.env.SHOTS === "1";
 const SHOT_DIR = "docs/proofs/1537";
-const VIEWS = [
+const ALL_VIEWS = [
   ...(SHOTS ? [{ tag: "430x932", width: 430, height: 932, touch: true }] : []),
   { tag: "390x844", width: 390, height: 844, touch: true },
   // The narrowest phone the button system checks: the 7:5 footer must hold here with every bank label.
   ...(SHOTS ? [] : [{ tag: "375x812", width: 375, height: 812, touch: true }]),
   { tag: "844x390", width: 844, height: 390, touch: true },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { tag: "1280x720", width: 1280, height: 720, touch: false },
+  // #2619: the outer Duo upright, with the safe areas the device reports. Left out until their bugs are fixed:
+  // 890x626 and 678x466 (sheet off-centre, #2630), 568x320 (Get row under the buttons, #2631), 626x890 (640 px sheet, #2632), 320x568 ("One kind each" overflows on CI fonts, #2718).
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
 ];
+// SIZES=890x626,320x568 runs only those sizes (a debugging aid; CI runs them all).
+const ONLY = process.env.SIZES?.split(",");
+const VIEWS = ONLY ? ALL_VIEWS.filter((v) => ONLY.includes(v.tag)) : ALL_VIEWS;
 const RED = "rgb(179, 38, 30)", RED_BG = "rgb(253, 236, 234)", GREEN = "rgb(30, 122, 70)", GREEN_BG = "rgb(228, 244, 234)";
 const SOFT = "rgb(233, 240, 238)", TEXT = "rgb(31, 51, 49)";
 const QUIET = "rgb(82, 98, 95)", INK = "rgb(31, 61, 59)", SHEET = "rgb(251, 253, 252)", WHITE = "rgb(255, 255, 255)";
@@ -362,6 +369,18 @@ async function needDots(page, tag) {
   assert.ok(chosen.clear, `${tag}: no dot sits under the minus button ${JSON.stringify(chosen)}`);
   await bankIs(page, "Bank needs 4", false, "Need 4 wheat for the bank.", `${tag} short`);
   await sheetChecks(page, tag, "offer");
+  if (tag === "568x320") {
+    const cut = await panelFor(page).evaluate((panel) => {
+      const area = panel.querySelector(".trade-composer-scroll").getBoundingClientRect();
+      const circle = panel.querySelector('[data-testid="trade-want-row"] .trade-resource[data-selected] .trade-remove > span').getBoundingClientRect();
+      const hint = panel.querySelector('[data-testid="trade-want-row"] .trade-label p'), badge = panel.querySelector('[data-testid="trade-want-row"] .trade-badge').getBoundingClientRect();
+      const h = hint.getBoundingClientRect();
+      return { circleBottom: circle.bottom, areaBottom: area.bottom, footerTop: panel.querySelector("footer").getBoundingClientRect().top,
+        hintClear: h.right <= badge.left - 2 || h.bottom <= badge.top - 2 || h.left >= badge.right || h.top >= badge.bottom };
+    });
+    assert.ok(cut.circleBottom <= cut.areaBottom - 1, `${tag}: the Get minus circle shows whole, clear of the buttons ${JSON.stringify(cut)}`);
+    assert.ok(cut.hintClear, `${tag}: the Get hint stays clear of the +1 badge ${JSON.stringify(cut)}`);
+  }
   await shot(page, tag, "offer");
   await needs(page, {});
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="trade-need-dot"]').length === 0);
@@ -587,6 +606,7 @@ try {
     const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, hasTouch: view.touch, isMobile: view.touch,
       deviceScaleFactor: SHOTS ? 2 : 1, reducedMotion: "reduce" });
     const page = await context.newPage();
+    if (view.insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: view.insets });
     page.__touch = view.touch;
     page.setDefaultTimeout(20_000);
     page.on("pageerror", (error) => errors.push(`${view.tag}: ${error}`));
@@ -596,6 +616,7 @@ try {
       localStorage.setItem("emberisle-chat-open", "0");
     });
     try {
+      if (view.insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: view.insets });
       await page.goto(URL_ROOT);
       await page.waitForFunction(() => window.__emberisle);
       await layoutAndAdd(page, view.tag);
