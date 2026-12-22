@@ -219,7 +219,7 @@ const directory = mkdtempSync(path.join(tmpdir(), "emberisle-trade-"));
 let host;
 process.on("exit", () => {
   host?.kill();
-  rmSync(directory, { recursive: true, force: true });
+  rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 {
   const t = trader({ grain: 12 });

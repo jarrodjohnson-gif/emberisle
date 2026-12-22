@@ -96,7 +96,12 @@ try {
   ok(`game_start ducks it to ${t.volume}`);
   await until(async () => (await track()).volume === 0.12, "restored after game_start ends", 30_000);
   ok("the volume is back to 0.12 when game_start ends");
-  await sleep(300);
+  // Wait for the game_start clip itself to be over (it was a fixed 300 ms settle), then start the next sting.
+  await page.waitForFunction(
+    () => window.__audios.filter((a) => a.src.includes("game_start")).every((a) => a.paused || a.ended),
+    undefined,
+    { timeout: 10_000 },
+  );
   await sound((m) => m.play("game_lose", 0.5));
   await until(async () => (await track()).volume < 0.1, "ducked while game_lose plays");
   await sound((m) => m.stop("game_lose"));

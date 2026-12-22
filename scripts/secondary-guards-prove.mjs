@@ -101,9 +101,9 @@ try {
 
   // 5. Left-button long-press and touch-style contextmenu still decrement once and suppress trailing click.
   await grainAdd.dispatchEvent("pointerdown", { button: 0 });
-  for (const until = Date.now() + 5000; Date.now() < until && (await count(page, "give", "grain")) !== 1; ) {
-    await page.waitForTimeout(40);
-  }
+  await page
+    .waitForFunction(() => document.querySelector('[data-testid="trade-give-grain"] output')?.textContent === "1", null, { timeout: 5000 })
+    .catch(() => {});
   await grainAdd.dispatchEvent("pointerup", { button: 0 });
   await grainAdd.dispatchEvent("click");
   assert.equal(await count(page, "give", "grain"), 1, "left long-press decrements once and suppresses release click");

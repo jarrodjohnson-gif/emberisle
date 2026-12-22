@@ -20,8 +20,8 @@ const hosts = new Set();
 const sockets = new Set();
 process.on("exit", () => {
   for (const h of hosts) h.proc.kill("SIGKILL");
-  rmSync(ROOMS_DIR, { recursive: true, force: true });
-  if (!fixtureStage) rmSync(PROFILES_DIR, { recursive: true, force: true });
+  rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  if (!fixtureStage) rmSync(PROFILES_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 

@@ -235,7 +235,7 @@ export function Hud() {
   const glowed = useRef("");
   const cueRing = useCallback((el: HTMLSpanElement | null) => {
     if (!el) return;
-    if (glowed.current === cueKey) el.dataset.done = "1";
+    if (glowed.current === cueKey) el.dataset["done"] = "1";
   }, [cueKey]);
   const actor = mode === "hotseat" ? (state?.current ?? "") : localId;
   const me = state ? (state.players.find((p) => p.id === actor) ?? state.players[0]!) : null;

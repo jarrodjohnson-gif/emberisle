@@ -66,10 +66,23 @@ async function loadOnlinePlay(page) {
 }
 
 try {
-  for (const [width, height] of [[320, 568], [375, 667], [568, 320], [667, 375]]) {
+  // The Duo sizes carry the safe-area insets Apple gives them (the same shape as win-sheet-prove).
+  const bottom20 = { top: 0, right: 0, bottom: 20, left: 0 };
+  const SIZES = [
+    [320, 568],
+    [375, 667],
+    [568, 320],
+    [667, 375],
+    [890, 626, bottom20],
+    [626, 890, bottom20],
+    [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+    [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+  ];
+  for (const [width, height, insets] of SIZES) {
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
     const page = await ctx.newPage();
+    if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("console", (m) => m.type() === "error" && errors.push(`${width}x${height}: ${m.text()}`));
     page.on("pageerror", (e) => errors.push(`${width}x${height}: ${e}`));
     await page.goto(url);
