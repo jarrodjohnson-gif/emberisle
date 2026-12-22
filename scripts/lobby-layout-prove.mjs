@@ -172,13 +172,15 @@ async function geometry(page, minimum) {
   }
   return { ...data, share };
 }
+// #1887: a bubble lives 2 to 3 s, so call this before the tap that sends it. One in-page step finds and measures it: on a
+// slow runner it can be gone before a second call reaches the page.
 async function clearOfName(page, kind) {
   let stage = "wait";
   try {
-  const bubble = page.locator(`[data-testid="${kind}"] > div`).first();
-  await bubble.waitFor();
-  stage = "geometry";
-  const bounds = await bubble.evaluate(el => {
+  const measured = await page.waitForFunction(kind => {
+    const el = document.querySelector(`[data-testid="${kind}"] > div`);
+    const shown = el?.getBoundingClientRect();
+    if (!shown?.width || !shown.height || getComputedStyle(el).visibility !== "visible") return null;
     const seat = el.closest("li");
     const name = seat.querySelector('[data-testid="lobby-name"]');
     const st = seat.querySelector(".lobby-player-status").getBoundingClientRect();
@@ -190,7 +192,9 @@ async function clearOfName(page, kind) {
       clearStatus: b.right <= st.left || b.left >= st.right || b.bottom <= st.top || b.top >= st.bottom,
       inside: b.left >= s.left && b.right <= s.right && b.top >= s.top && b.bottom <= s.bottom,
     };
-  });
+  }, kind);
+  stage = "geometry";
+  const bounds = await measured.jsonValue();
   assert.ok(bounds.clearStatus, `${kind}: bubble clear of the seat status ${JSON.stringify(bounds)}`);
   assert.ok(bounds.clear && bounds.inside, `${kind}: whole bubble stays inside its seat and clear of the name`);
   } catch (error) {
@@ -424,14 +428,14 @@ async function supportedCodeFits(page, label) {
       await page.evaluate(value => { window.__codeFocus = document.activeElement; window.__emberisle.setState({ code: value }); }, value);
       await page.waitForFunction(value => document.querySelector('[data-testid="table-code"]').textContent === value, value);
       await codeFits(page, `${label} ${value} ready`);
-      await page.locator(".lobby-code").click();
-      await page.locator(".lobby-code[data-copied]").waitFor();
+      // #1887: Copied shows for 1.5 s, so wait for it from before the tap.
+      await Promise.all([page.locator(".lobby-code[data-copied]").waitFor(), page.locator(".lobby-code").click()]);
       await page.evaluate(() => { window.__codeFocus = document.activeElement; });
       await codeFits(page, `${label} ${value} code → Copied`);
     }
     await page.evaluate(() => window.__emberisle.setState({ code: "WWWW" }));
-    await page.locator(".lobby-code").click();
-    await page.locator(".lobby-code[data-copied]").waitFor();
+    await page.locator(".lobby-code:not([data-copied])").waitFor();
+    await Promise.all([page.locator(".lobby-code[data-copied]").waitFor(), page.locator(".lobby-code").click()]);
     await page.evaluate(() => { window.__codeFocus = document.activeElement; });
     await codeFits(page, `${label} before responsive change`);
     const beforeFont = await page.getByTestId("table-code").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
@@ -637,8 +641,10 @@ try {
     await page.getByTestId("sounds-tab").waitFor();
     assert.ok(await page.getByTestId("soundboard").locator("button").count() > 0);
     await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
-    await guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click();
-    await clearOfName(page, "sound-bubble");
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
     await guest.getByRole("tab", { name: "Chat", exact: true }).click();
     await page.getByRole("tab", { name: "Chat", exact: true }).click();
     await page.getByRole("button", { name: "Ready", exact: true }).click();
@@ -706,8 +712,10 @@ try {
     ]);
     await page.getByRole("tab", { name: "Sounds & stickers" }).click();
     await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
-    await guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click();
-    await clearOfName(page, "sound-bubble");
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
     console.log(`${width}x${height}: rename button tappable; bubbles clear of the name and status`);
     await page.context().close();
     await guest.context().close();
