@@ -48,6 +48,13 @@ const climberAt = () =>
     };
   });
 
+// Wait until the board's own clock (seconds, advanced by the renderer's frames) has run `seconds` past now. The checks that follow
+// prove the climber does NOT move while that clock runs, so the wait is on the clock, not on wall time.
+const clockRuns = async (seconds) => {
+  const from = await page.evaluate(() => window.__isle.jellyBoard.t);
+  await page.waitForFunction(([from, seconds]) => window.__isle.jellyBoard.t >= from + seconds, [from, seconds], { timeout: 15_000, polling: 50 });
+};
+
 let page;
 // Pin only createGame's synchronous seed draw; input, renderer time and story updates remain native.
 const seedHotseat = async () => {
@@ -131,7 +138,7 @@ try {
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(`http://127.0.0.1:${port}/`);
     await page.waitForFunction(() => window.__isle?.landReady && window.__isle.jellyBoard, null, { timeout: 180_000 });
-    await page.waitForTimeout(2500);
+    await clockRuns(2.5);
     const title = await climberAt();
     check("title: board age stays 0", title && title.age === 0 && title.envAge === 0, title);
     check("title: climber at the foot (not on the summit)", title && title.dist > title.peakR * 1.5 && !title.sit, title);
@@ -249,7 +256,7 @@ try {
     await page.goto(`http://127.0.0.1:${port}/`);
     await page.waitForFunction(() => window.__isle?.landReady && window.__isle.jellyBoard, null, { timeout: 180_000 });
     // Linger longer than the allowed initial play age, so a clock started on the title fails.
-    await page.waitForTimeout(4000);
+    await clockRuns(4);
     const lingered = await climberAt();
     check("lobby/title linger: still age 0 at the foot", lingered && lingered.age === 0 && !lingered.sit && lingered.dist > lingered.peakR, lingered);
     await seedHotseat();
@@ -340,6 +347,7 @@ try {
     await page.getByRole("button", { name: "Pass and play", exact: true }).click();
     await page.waitForFunction(() => window.__isle?.landReady && window.__isle.jellyBoard && window.__isle.wasCalm, null, { timeout: 180_000 });
     const a = await climberAt();
+    // Kept on purpose: this proves nothing moves. Under reduced motion the board clock is stopped, so there is no state to wait on.
     await page.waitForTimeout(2000);
     const b = await climberAt();
     check("reduced motion: age stays 0", a && a.age === 0 && b && b.age === 0, { a, b });

@@ -36,7 +36,7 @@ for (const kind of ["timber", "wool", "grain"] as Terrain[])
     const t = buildTile(kind, seed);
     t.update(0);
     t.group.traverse((o) => {
-      const ref = o.userData.ref as string | undefined;
+      const ref = o.userData["ref"] as string | undefined;
       if (ref && !found.has(ref)) found.set(ref, o);
     });
   }

@@ -44,12 +44,17 @@ async function open(storage) {
   page.on("request", (r) => new URL(r.url()).pathname.endsWith(FILE) && fetches.push(r.url()));
   if (storage) await page.addInitScript(storage);
   await page.addInitScript(() => {
-    const amb = (window.__amb = { ctxs: [], gains: [], sources: [] });
+    const amb = (window.__amb = { ctxs: [], gains: [], sources: [], pending: [] });
     const Real = window.AudioContext;
     if (Real) window.AudioContext = class extends Real {
       constructor(...args) {
         super(...args);
         amb.ctxs.push(this);
+        // Every suspend() and resume() the page asks for, so a test can wait until each has settled.
+        for (const m of ["suspend", "resume"]) {
+          const real = this[m].bind(this);
+          this[m] = (...a) => { const p = real(...a); amb.pending.push(p.catch(() => {})); return p; };
+        }
       }
       createGain() {
         const g = super.createGain();
@@ -158,7 +163,8 @@ try {
       ["a quick hide and show", async () => { window.__setHidden(true); window.__setHidden(false); }],
     ]) {
       await t.page.evaluate(flip);
-      await sleep(1000);
+      // Wait until every suspend() and resume() the flip caused has settled, then read the state they left.
+      await t.page.evaluate(async () => { await Promise.race([Promise.all(window.__amb.pending), new Promise((_, no) => setTimeout(() => no(new Error("suspend/resume did not settle in 10 s")), 10_000))]); });
       const s = await t.state();
       assert.equal(s.state, "running", `${what}: the loop plays once it settles (context ${s.state})`);
       assert.equal(s.sources, 1, `${what}: the same source`);

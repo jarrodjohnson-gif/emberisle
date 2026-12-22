@@ -313,6 +313,11 @@ async function quiet(page) {
   });
 }
 
+// Waits on the page's animation clock, not the wall clock: every `selector` element's animations have run `ms` (or ended).
+// A loaded runner that stalls the page no longer reads a half-entered cue.
+const settled = (page, selector, ms) =>
+  page.waitForFunction(({ selector, ms }) => [...document.querySelectorAll(selector)].every((e) => e.getAnimations().every((a) => a.playState === "finished" || Number(a.currentTime ?? 0) >= ms)), { selector, ms }, { timeout: 10_000 });
+
 const myRoll = (s) => s.state.phase === "roll" && s.state.current === (s.mode === "hotseat" ? s.state.current : s.localId);
 
 // The safe rect, the hole the renderer fits the island to, and every HUD control and text chip that is showing.
@@ -484,7 +489,7 @@ async function practice(view) {
     const own0 = await page.evaluate(() => window.__own.length);
     await page.getByRole("button", { name: "Roll", exact: true }).click();
     await page.waitForFunction((n) => window.__lines.length > n, n0, { timeout: STEP_MS });
-    await page.waitForTimeout(450);
+    await settled(page, '[data-testid="resource-flash"]', 450);
     const lay = await layout(page);
     await tabs(page, tag, "the roll's +N tabs", lay);
     await page.screenshot({ path: `test-results/turn-gain-${view.width}x${view.height}-gain.png` });
@@ -523,7 +528,7 @@ async function practice(view) {
     const [n1, o1] = await page.evaluate(() => (window.__hold = "resource-flash") && [window.__lines.length, window.__own.length]);
     const traded = await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "bankTrade", give: "ore", want: "grain" }).ok);
     await page.waitForFunction((n) => window.__lines.length >= n + 2, n1, { timeout: STEP_MS });
-    await page.waitForTimeout(450);
+    await settled(page, '[data-testid="resource-flash"]', 450);
     await page.screenshot({ path: `test-results/turn-gain-${view.width}x${view.height}-trade.png` });
     const tradeLay = await layout(page);
     await tabs(page, `${tag} trade`, "the trade's tabs", tradeLay);
@@ -568,7 +573,7 @@ async function practice(view) {
     await page.screenshot({ path: `test-results/turn-gain-${view.width}x${view.height}-waiting.png` });
     await page.evaluate((n) => (window.__t0 = n), t0);
     await playUntil(page, () => window.__turns.length > window.__t0);
-    await page.waitForTimeout(400);
+    await settled(page, '[data-testid="turn-moment"]', 400);
     const tlay = await layout(page);
     const tbox = await page.$$eval('[data-testid="turn-moment"]', (els) => els.map((e) => e.getBoundingClientRect().toJSON()));
     const tshift = await page.evaluate(() => window.__turns.at(-1).stage);
@@ -787,7 +792,7 @@ async function hotseat() {
       return st.players.find((p) => p.id === st.current).name;
     });
     await page.waitForFunction((n) => window.__turns.length > n, t0, { timeout: STEP_MS });
-    await page.waitForTimeout(400);
+    await settled(page, '[data-testid="turn-moment"]', 400);
     await page.screenshot({ path: "test-results/turn-gain-hotseat.png" });
     const t = await page.evaluate((n) => window.__turns[n], t0);
     check(t.text === `${next}'s turn`, `${tag} hotseat: the moment names the seat taking the device`, { text: t.text, next });

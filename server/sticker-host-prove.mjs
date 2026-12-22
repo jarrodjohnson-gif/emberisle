@@ -16,7 +16,7 @@ const FIXTURES = fileURLToPath(new URL("../scripts/fixtures/stickers/", import.m
 assert.deepEqual(loadEmotes(FIXTURES), new Set(["test-one", "test-two"]));
 
 const TMP = mkdtempSync(path.join(tmpdir(), "emberisle-sticker-host-"));
-process.on("exit", () => rmSync(TMP, { recursive: true, force: true }));
+process.on("exit", () => rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const hostEnv = (EMOTES_DIR) => ({ ...process.env, PORT: "0", ROOMS_DIR: `${TMP}/rooms`, RESULTS_DIR: `${TMP}/results`, EMOTES_DIR });
 const hostArgs = ["--import", "./register.mjs", "host.mjs"];
 

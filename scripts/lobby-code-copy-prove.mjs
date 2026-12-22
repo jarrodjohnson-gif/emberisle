@@ -22,10 +22,13 @@ process.on("exit", () => {
   if (rooms) rmSync(rooms, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 const errors = [];
+// The safe-area insets the next client() applies (#2700); null leaves the browser's own none.
+let insets = null;
 
 async function client(name, viewport, { touch = viewport.width < 1000, motion = "reduce" } = {}) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, reducedMotion: motion });
   const page = await context.newPage();
+  if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("pageerror", (e) => errors.push(`${name}: ${e}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`${name}: ${m.text()}`));
   await page.addInitScript((n) => {
@@ -180,7 +183,7 @@ try {
   browser = await chromium.launch({
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
-  for (const [width, height] of [[390, 844], [320, 568], [844, 390], [667, 375], [1280, 720]]) {
+  async function lobbySize(width, height) {
     const tag = `${width}x${height}`;
     const page = await client("Jarrod", { width, height });
     await page.evaluate(() => window.__emberisle.getState().hostTable());
@@ -208,7 +211,23 @@ try {
     console.log(`ok  ${tag}: one code button, join link copied, "Copied" in place, fallback, tabs and keys`);
     await guest.context().close();
     await page.context().close();
+  
   }
+  for (const [width, height] of [[390, 844], [320, 568], [844, 390], [667, 375], [1280, 720]]) {
+    await lobbySize(width, height);
+  }
+  // #2700: the Duo, the SE-class sideways phone and their safe areas, each size once through the same function.
+  for (const [width, height, edge] of [
+    [890, 626, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [626, 890, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+    [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+    [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }],
+  ]) {
+    insets = edge;
+    await lobbySize(width, height);
+  }
+  insets = null;
 
   // With motion on, the swap is a fade; with reduced motion it is instant.
   const moving = await client("Jarrod", { width: 390, height: 844 }, { motion: "no-preference" });
@@ -238,7 +257,7 @@ try {
   console.log("ok  motion: a 200 ms cross-fade, none with reduced motion");
 
   assert.deepEqual(errors, [], "zero browser errors");
-  console.log("lobby-code-copy-prove: ok; real host, two clients, five viewports; zero browser errors");
+  console.log("lobby-code-copy-prove: ok; real host, two clients, ten viewports; zero browser errors");
 } finally {
   if (browser) await browser.close().catch(() => {});
   if (vite) await vite.close().catch(() => {});

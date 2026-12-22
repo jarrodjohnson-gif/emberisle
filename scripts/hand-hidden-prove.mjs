@@ -54,7 +54,8 @@ async function island(page) {
 async function stillFitted(page, tag, what) {
   const before = await island(page);
   await page.evaluate(() => window.__isle.remeasure());
-  await page.waitForTimeout(600);
+  // The renderer takes the re-measure on its next frame and clears `refitDue`; wait for that, then for the island to settle.
+  await page.waitForFunction(() => window.__isle.refitDue === false, null, { timeout: 10_000 });
   const after = await island(page);
   assert.ok(Math.abs(after.min - before.min) <= 1 && Math.abs(after.max - before.max) <= 1, `${tag}: ${what}: the island was fitted to a stale hole (${before.min.toFixed(1)}-${before.max.toFixed(1)} -> ${after.min.toFixed(1)}-${after.max.toFixed(1)})`);
   return after;

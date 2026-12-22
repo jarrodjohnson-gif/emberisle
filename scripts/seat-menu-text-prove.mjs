@@ -15,6 +15,11 @@ const cases = [
   ...[[320, 568], [568, 320]].flatMap(([width, height]) => [1, 1.5, 2].map((scale) => ({ width, height, scale }))),
   { width: 390, height: 844, scale: 1 },
   { width: 852, height: 393, scale: 1 },
+  // #2653: the Duo inner and outer screens both ways, with their safe areas (320x568 and 568x320 above have no notch).
+  { width: 890, height: 626, scale: 1, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, scale: 1, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, scale: 1, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, scale: 1, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -77,11 +82,12 @@ const measure = (page) =>
   });
 
 try {
-  for (const { width, height, scale } of cases) {
+  for (const { width, height, scale, insets } of cases) {
     const tag = `${width}x${height}@${scale * 100}%`;
     const file = `${width}x${height}-${scale * 100}`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
     await page.addInitScript(() => localStorage.setItem("emberisle-name", "Jarrod"));
     await page.goto(url);

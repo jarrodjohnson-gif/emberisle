@@ -207,7 +207,7 @@ try {
     const s = window.__emberisle;
     s.setState({ pendingPlace: null, state: { ...s.getState().state, phase: "roll" } });
   });
-  await page.waitForTimeout(100);
+  await page.waitForFunction(() => !document.querySelector('[data-testid="setup-pip-hint"]'));
   assert.equal(await hint.count(), 0, "hint removed when setup ends");
   console.log("ok   SetupPipHints: phase teardown");
 

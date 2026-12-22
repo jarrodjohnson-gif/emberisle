@@ -14,6 +14,11 @@ const cases = [
   ...SIZES.flatMap(([width, height]) => [1, 1.5, 2].map((scale) => ({ width, height, scale }))),
   { width: 375, height: 667, scale: 1 },
   { width: 390, height: 844, scale: 1 },
+  // #2684: the iPhone Duo outer screen sideways has a 44 px top inset; the inner screen sideways has the 20 px bottom home bar.
+  ...[1, 1.5, 2].flatMap((scale) => [
+    { width: 678, height: 466, scale, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 890, height: 626, scale, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  ]),
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -56,10 +61,12 @@ const measure = (page) =>
   });
 
 try {
-  for (const { width, height, scale } of cases) {
-    const tag = `${width}x${height}@${scale * 100}%`;
+  for (const { width, height, scale, insets } of cases) {
+    const tag = `${width}x${height}@${scale * 100}%${insets ? " inset" : ""}`;
+    const shotTag = `${width}x${height}${insets ? "-inset" : ""}-${scale * 100}`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
     await page.addInitScript(() => {
       localStorage.setItem("emberisle-name", "Jarrod");
@@ -80,8 +87,8 @@ try {
     console.log(`${tag}: cards ${m.cards.map((c) => `${c.w}x${c.h}`).join(" ")}; sideways dock ${m.dock}, tray ${m.tray}`);
     // At large text the HUD stack scrolls and the hand can sit below its fold, so bring it into view for the screenshots.
     await page.getByTestId("hand-dock").evaluate((el) => el.scrollIntoView({ block: "nearest" }));
-    await page.screenshot({ path: `test-results/hand-text-${width}x${height}-${scale * 100}.png` });
-    await page.getByTestId("hand-dock").screenshot({ path: `test-results/hand-text-${width}x${height}-${scale * 100}-hand.png` });
+    await page.screenshot({ path: `test-results/hand-text-${shotTag}.png` });
+    await page.getByTestId("hand-dock").screenshot({ path: `test-results/hand-text-${shotTag}-hand.png` });
     await context.close();
   }
   check(errors.length === 0, `page errors: ${errors.join(" | ")}`);
