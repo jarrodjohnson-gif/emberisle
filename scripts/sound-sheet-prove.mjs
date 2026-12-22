@@ -88,6 +88,18 @@ const geometry = (page) => page.evaluate(() => {
   return JSON.stringify({ canvas: [r.x, r.y, r.width, r.height].map(Math.round), hole: window.__isle.insets() });
 });
 
+// The layout can still be settling just after the page opens (#2694), so read the map until two reads 200 ms apart match.
+async function settled(page) {
+  let last = await geometry(page);
+  for (const deadline = Date.now() + 10_000; Date.now() < deadline;) {
+    await page.waitForTimeout(200);
+    const now = await geometry(page);
+    if (now === last) return now;
+    last = now;
+  }
+  throw new Error("the board map never settled within 10 s");
+}
+
 // Clips start 150 ms apart (#609) and a slow software-GL frame can hold that timer much longer, so wait for a stretch with no
 // new clip, polled on a timer, before reading what played.
 const quiet = (page) => page.evaluate(async () => {
@@ -116,7 +128,7 @@ try {
     const menu = page.getByRole("dialog", { name: "Table menu" });
     const sheet = page.getByRole("dialog", { name: "Sound" });
     const entry = menu.getByTestId("sound-entry");
-    const before = await geometry(page);
+    const before = await settled(page);
 
     // The way in: one Sound row where the two sound rows were.
     await trigger.click();
