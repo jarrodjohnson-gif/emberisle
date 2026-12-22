@@ -24,6 +24,9 @@ const ALL_VIEWS = [
   ...(SHOTS ? [] : [{ tag: "375x812", width: 375, height: 812, touch: true }]),
   { tag: "844x390", width: 844, height: 390, touch: true },
   { tag: "1280x720", width: 1280, height: 720, touch: false },
+  // #2619: the outer Duo upright, with the safe areas the device reports. Left out until their bugs are fixed:
+  // 568x320 (Get row under the buttons, #2631), 626x890 (640 px sheet, #2632), 320x568 ("One kind each" overflows on CI fonts, #2718).
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   // #2630: the sideways Duo, taller than 440 px, where the sheet shifts clear of the 260 px column (#2014): it is not centred on the screen.
   { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 }, columnShift: true },
   { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 }, columnShift: true },
