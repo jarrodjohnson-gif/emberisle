@@ -25,6 +25,13 @@ const VIEWS = [
   { tag: "440x956", width: 440, height: 956, touch: true, insets: { top: 62, right: 0, bottom: 34, left: 0 } },
   { tag: "956x440", width: 956, height: 440, touch: true, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
   { tag: "1280x720", width: 1280, height: 720 },
+  // The Duo, SE and small-phone sizes, each with its safe-area insets (#2618).
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 
 // A practice game past setup and into `main` for the person (p0), who holds the two outposts setup placed.
