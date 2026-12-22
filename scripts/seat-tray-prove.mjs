@@ -307,7 +307,7 @@ try {
     await seat.getByTestId("seat-needs").waitFor();
     // The bubble and tag chunks load on first use; a cue set before the tag chunk listens would be missed.
     await page.waitForFunction(() => performance.getEntriesByType("resource").some((r) => r.name.includes("SeatPublicGains")));
-    const react = () => page.evaluate(() => window.__emberisle.setState({ reactions: [{ seat: "s0", player: "p0", emote: "clap" }], chat: [] }));
+    const react = () => page.evaluate(() => window.__emberisle.setState({ reactions: [{ seat: "s0", player: "p0", emote: "👏" }], chat: [] }));
     const say = (id) => page.evaluate(async (id) => {
       const { useTalk } = await import("/src/components/game/talk.tsx");
       useTalk.setState({ arrived: new Map([[id, Date.now()]]) });
