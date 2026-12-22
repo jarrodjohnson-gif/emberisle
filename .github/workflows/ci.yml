@@ -3,7 +3,7 @@ name: CI
 # Non-draft pull requests run the full suite; main pushes run build and server checks.
 # build, server and browser-a run on separate runners; browser-b has sixteen matrix legs after build's dist/:
 # flows-a, flows-b, flows-c, flows-d, flows-e, presentation, presentation-2, presentation-3, presentation-4,
-# presentation-5, presentation-6, scene-life, scene-water and scene-land.
+# presentation-5, presentation-6, presentation-7, presentation-8, scene-life, scene-water and scene-land.
 # #2243: presentation-2 hit its 30-minute timeout and most legs ran 23-25 minutes. Three legs were added and steps
 # moved by median step time (9 PR runs, Dec 13) so each leg's proofs total about 15-18 minutes.
 # #2377: presentation-3 ran 27-30 of its 30 minutes and other legs peaked at 21-23 minutes on slow runners. flows-e,
@@ -978,11 +978,11 @@ jobs:
         run: npm run award-markers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run payout-flight-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run payout-flight-sizes2-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run payout-flight-sizes3-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
         run: npm run payout-flight-sizes4-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run payout-flight-cancel-prove
