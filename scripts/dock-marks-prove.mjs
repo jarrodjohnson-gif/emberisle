@@ -221,7 +221,7 @@ async function open(lite, width, height, view = {}) {
   await page.getByRole("button", { name: "Pass and play" }).click();
   await page.waitForFunction(() => window.__emberisle?.getState().state && window.__isle.lastState && window.__isle.landReady && !window.__isle.refitDue, null, { timeout: STEP_MS });
   // The full board's harbour shore swaps in for the plain piers; the lite board paints its merged planks after a lazy import.
-  await page.waitForFunction(async (lite) => {
+  await page.waitForFunction((lite) => {
     const i = window.__isle;
     if (!lite && !(i.shore?.group.parent && i.piers.every((p) => !p.visible))) return false;
     const wantH = (lite ? 128 : 192) * 6;
