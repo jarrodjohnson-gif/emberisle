@@ -382,7 +382,8 @@ export function Hud() {
           className={cn(
             "pointer-events-none absolute inset-x-0 animate-[turn-fade_200ms_ease-out] rounded-[16px] border border-accent/40 bg-surface px-3 py-2 text-center text-sm font-medium text-zinc-900",
             // #422: beside the column, over the top of the hole, as it floats over the board above the stack elsewhere.
-            column ? beside : "bottom-full mb-2",
+            // #2827: capped in px, like the 260 px column, so larger text does not take its room. The tip keeps `beside`'s rem cap.
+            column ? cn(beside, "max-w-[calc(100vw-344px-max(0.75rem,env(safe-area-inset-left))-max(0.75rem,env(safe-area-inset-right)))]") : "bottom-full mb-2",
           )}
         >
           {banner}

@@ -4,6 +4,8 @@
 // 626x890, 678x466, 466x678 with insets; 568x320 and 320x568 with none), with and without prefers-reduced-motion; every edge
 // stays within 1 px, and the status line never overlaps the turn banner or the hand. At 667x375 with a 44 px notch each side
 // (and a 21 px home bar), a long roll line stays inside the safe area. Zero console errors.
+// On a sideways phone at 150% and 200% text (#2827), with the column on either side, the match-point line beside the column is
+// whole: the card is on screen and every word is inside it.
 // Run: npm run banner-stable-prove
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -82,6 +84,48 @@ try {
       check(shown.pillLeft >= safe.left && shown.pillRight <= viewport.width - safe.right, `${tag}: the status line stays inside the safe area`, { left: shown.pillLeft, right: shown.pillRight, safeRight: viewport.width - safe.right });
       await page.close();
     }
+  }
+  // #2827: the room beside the column does not shrink as the text grows.
+  for (const { width, height, text, side } of [
+    { width: 568, height: 320, text: 150, side: "left" },
+    { width: 667, height: 375, text: 200, side: "left" },
+    { width: 667, height: 375, text: 200, side: "right" },
+    { width: 852, height: 393, text: 200, side: "left" },
+  ]) {
+    const tag = `${width}x${height} at ${text}% text, column on the ${side}`;
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: true, isMobile: true });
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.getByRole("button", { name: "Join", exact: true }).waitFor();
+    await page.evaluate(({ text, side }) => {
+      document.documentElement.style.fontSize = `${(16 * text) / 100}px`;
+      window.__emberisle.getState().setControlsSide(side);
+      window.__emberisle.getState().startHotseat(4);
+    }, { text, side });
+    await page.waitForFunction(() => window.__emberisle.getState().state);
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      const st = structuredClone(g.getState().state);
+      st.phase = "main";
+      st.dice = [3, 4];
+      st.seq += 1;
+      g.setState({ state: st, banner: "Ember reached 9 points — one to win" });
+    });
+    await page.getByTestId("banner").waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))));
+    const m = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="banner"]');
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = (r) => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
+      return { card: box(el.getBoundingClientRect()), words: box(range.getBoundingClientRect()), column: box(document.querySelector("[data-hud-stack]").getBoundingClientRect()) };
+    });
+    const { card, words, column } = m;
+    check(side === "left" ? card.left >= column.right : card.right <= column.left, `${tag}: control: the status line sits beside the column`, m);
+    check(card.left >= 0 && card.top >= 0 && card.right <= width && card.bottom <= height, `${tag}: the status line is on screen`, card);
+    check(words.left >= card.left && words.right <= card.right && words.top >= card.top && words.bottom <= card.bottom, `${tag}: every word is inside its card`, { card, words });
+    await page.close();
   }
   check(errors.length === 0, "zero console errors", errors);
   if (failures.length) throw new Error(`${failures.length} check(s) failed`);
