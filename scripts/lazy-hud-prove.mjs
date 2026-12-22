@@ -91,6 +91,73 @@ async function phoneMenuRefused(g) {
   await context.close();
 }
 
+// #2681: the same refused-chunk and recovery checks as above, once per added touch size. Each size gets its own context, with
+// its safe-area insets applied the way win-sheet-prove.mjs does. The seat's chip is the strip's on a narrow phone and the
+// rail's on a wide one, so the first trigger that is on screen is pressed.
+const ADDED_SIZES = [
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+];
+async function sizedMenuRefused(g, v) {
+  const tag = `${v.width}x${v.height}`;
+  const context = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: true, isMobile: true });
+  const sizedPage = await context.newPage();
+  await (await context.newCDPSession(sizedPage)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
+  // Same expected noise as phoneMenuRefused: only the refused PlayerMenu.tsx load and React's report of it.
+  const menuUrl = `http://127\\.0\\.0\\.1:${PORT}/src/components/game/PlayerMenu\\.tsx(\\?retry=\\d+)?`;
+  const refusedLine = new RegExp(`^${menuUrl}$`);
+  const boundaryReport = new RegExp(`^%o\\n\\n%s\\n\\n%s\\n TypeError: Failed to fetch dynamically imported module: ${menuUrl} The above error occurred in the <Lazy> component\\. React will try to recreate this component tree from scratch using the error boundary you provided, LazyBoundary\\.$`);
+  sizedPage.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const text = m.text();
+    if (text === "Failed to load resource: net::ERR_FAILED" && refusedLine.test(m.location().url)) return;
+    if (boundaryReport.test(text)) return;
+    errors.push(`${tag}: ${text}`);
+  });
+  sizedPage.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+  let fail = true;
+  let blocked = 0;
+  await sizedPage.route(/\/PlayerMenu\.tsx/, async (route) => {
+    if (fail) {
+      blocked++;
+      await route.abort("failed");
+    } else {
+      await route.continue();
+    }
+  });
+  await sizedPage.goto(`http://127.0.0.1:${PORT}/`);
+  await sizedPage.getByRole("button", { name: "Play with bots", exact: true }).click({ timeout: STEP_MS });
+  await sizedPage.waitForFunction(() => window.__emberisle?.getState().state);
+  await sizedPage.evaluate((state) => {
+    window.__emberisle.getState().startAi();
+    window.__emberisle.setState({ state });
+  }, g);
+  const chip = sizedPage.locator('[data-testid="seat-p1"] [data-menu-trigger], [data-testid="rail-p1"] [data-menu-trigger]').first();
+  await chip.waitFor({ state: "visible", timeout: STEP_MS });
+  const before = blocked;
+  await chip.tap();
+  const closed = await sizedPage
+    .waitForFunction(() => window.__emberisle.getState().menuFor === null && document.querySelector('[data-menu-trigger="p1"]').getAttribute("aria-expanded") === "false", null, { timeout: STEP_MS })
+    .then(() => true, () => false);
+  const refused = await sizedPage.evaluate(() => ({
+    menus: document.querySelectorAll('[data-testid="player-menu"]').length,
+    expanded: document.querySelector('[data-menu-trigger="p1"]')?.getAttribute("aria-expanded") ?? null,
+    screen: window.__emberisle.getState().screen,
+    header: !!document.querySelector("header.hud-header"),
+  }));
+  check(`${tag} failed player menu chunk: the press is refused, the menu closes, the seat is collapsed and the table stands`, closed && blocked > before && refused.menus === 0 && refused.expanded === "false" && refused.screen === "play" && refused.header, { ...refused, closed, blocked, before });
+  fail = false;
+  const pressed = await chip.tap({ timeout: STEP_MS }).then(() => true, () => false);
+  const opened = pressed && (await sizedPage.getByTestId("player-menu").waitFor({ state: "visible", timeout: STEP_MS }).then(() => true, () => false));
+  const expanded = opened ? await chip.getAttribute("aria-expanded") : null;
+  check(`${tag} once the route recovers, the next press opens the player menu`, opened && expanded === "true", { pressed, opened, expanded });
+  await context.close();
+}
+
 mkdirSync("docs/proofs/1285", { recursive: true });
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
@@ -466,6 +533,8 @@ try {
 
   // --- 6, phone: the same through the seat strip and the bottom sheet (#1678) ---
   await phoneMenuRefused(g);
+  // #2681: the same at the Duo, the small phones and the SE sideways.
+  for (const v of ADDED_SIZES) await sizedMenuRefused(g, v);
 
   // --- 6. Failed player menu chunk: the menu closes, the table stands, and the next press opens it ---
   const menuFailPage = await browser.newPage({ viewport: { width: 1280, height: 720 } });

@@ -299,19 +299,32 @@ try {
     // read after a rotation. The lines above arrive after the first mount, so the badge reads 2 until the card mounts again.
     let prevGap = null;
     let cleared = false;
-    const unreadState = async (when) => {
-      await page.waitForFunction(() => window.__emberisle.getState().gapChat || document.querySelector('[data-testid="chat-unread"]'), null, { timeout: 5000 }).catch(() => {});
+    // Wait for the viewport to land and for the card to match the room it is measured against (GapRoom mounts it once the
+    // room is 140 px tall, through a ResizeObserver and a lazy chunk), so a late mount is not read as "no card yet".
+    const unreadState = async (when, size) => {
+      await page.evaluate(() => { window.__gapSettled = 0; });
+      await page.waitForFunction(
+        ([w, h]) => {
+          const room = document.querySelector('[data-testid="hud-above"]');
+          const settled = innerWidth === w && innerHeight === h && window.__emberisle.getState().gapChat === !!(room && room.clientHeight >= 140);
+          // The room is resized and remeasured over a few frames after a rotation: hold the match for 12 frames in a row.
+          window.__gapSettled = settled ? (window.__gapSettled ?? 0) + 1 : 0;
+          return window.__gapSettled >= 12;
+        },
+        [size.width, size.height],
+        { timeout: 5000, polling: "raf" },
+      );
       const r = await page.evaluate(() => ({ gap: window.__emberisle.getState().gapChat, badge: document.querySelector('[data-testid="chat-unread"]')?.textContent ?? null }));
       if (prevGap === false && r.gap) cleared = true;
       prevGap = r.gap;
       assert.equal(r.badge, cleared ? null : "2", `${v.tag}: ${cleared ? "lines the card showed stay read, no badge" : "shows 2 unmuted unread messages"} (${when})`);
       return `${r.gap ? "card" : "no card"}/${r.badge ?? "no badge"}`;
     };
-    const seen = [await unreadState("start")];
+    const seen = [await unreadState("start", { width: v.width, height: v.height })];
     await page.setViewportSize({ width: v.height, height: v.width });
-    seen.push(await unreadState("rotated"));
+    seen.push(await unreadState("rotated", { width: v.height, height: v.width }));
     await page.setViewportSize({ width: v.width, height: v.height });
-    seen.push(await unreadState("rotated back"));
+    seen.push(await unreadState("rotated back", { width: v.width, height: v.height }));
     ok(`${v.tag}: unread badge follows the chat card through rotation (${seen.join(" > ")}), muted seats excluded`);
 
     await ctx.close();
