@@ -14,7 +14,7 @@
 //   number chips; the last-event line follows the status on the tray's top line and runs to the tray's right padding (#1539);
 // - the empty space between the seat strip and the dock is at least 58.3 % of the height at 390x844 with a 34 px home bar;
 // - no text in the seat strip, the turn line or the log line is under 12 px.
-// #2706: the Duo, SE and small-phone sizes run too, each with its safe-area insets. Where the table differs there by design, the
+// #2706: `--sizes small` runs the Duo, SE and small-phone sizes, each with its safe-area insets. Where the table differs there by design, the
 // size is held to that design instead:
 // - `short` hole (466x678, 320x568): the island is as large as the hole's height allows and sits midway between the safe sides;
 // - a gutter is the safe-area inset where that is over 16 px;
@@ -35,7 +35,7 @@ const SIZES = [
   { width: 390, height: 844, insets: { top: 0, right: 0, bottom: 34, left: 0 } },
   { width: 375, height: 812, insets: { top: 44, right: 0, bottom: 34, left: 0 } },
 ];
-const PHONES = [
+const SMALL = [
   { width: 890, height: 626, shortNames: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
@@ -43,12 +43,10 @@ const PHONES = [
   { width: 320, height: 568, short: true, shortNames: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
-// #2706: two sets, so CI runs them on two legs. `--sizes base` or `--sizes phones`; no flag runs both.
-const SETS = { base: SIZES, phones: PHONES };
+// #2706: `--sizes small` (npm run upright-table-small-prove) runs these sizes on their own CI leg; no flag runs SIZES.
 const sizesAt = process.argv.indexOf("--sizes");
-const pick = sizesAt < 0 ? null : process.argv[sizesAt + 1];
-assert.ok(pick === null || Object.hasOwn(SETS, pick), `--sizes takes ${Object.keys(SETS).join(" or ")}`);
-const cases = pick ? SETS[pick] : [...SIZES, ...PHONES];
+assert.ok(sizesAt < 0 || process.argv[sizesAt + 1] === "small", "--sizes takes small");
+const cases = sizesAt < 0 ? SIZES : SMALL;
 console.log(`upright-table-prove: sizes ${cases.map((c) => `${c.width}x${c.height}`).join(", ")}`);
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();

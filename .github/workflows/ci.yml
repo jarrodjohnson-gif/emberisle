@@ -1183,10 +1183,9 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run seat-menu-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
-        run: npm run upright-table-prove:base
-      # #2706: the Duo, SE and small-phone sizes on flows-e, the shortest leg.
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
-        run: npm run upright-table-prove:phones
+        run: npm run upright-table-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
+        run: npm run upright-table-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run expanded-fit-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
