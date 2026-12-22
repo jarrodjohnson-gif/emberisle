@@ -317,9 +317,11 @@ try {
       const e = window.__emberisle, state = e.getState().state;
       e.setState({ state: { ...state, seq: state.seq + 1, rolls: (state.rolls ?? 0) + 1, lastProduction: [{ player: "p0", res: "ore", n: 2 }] } });
     });
-    // Each cue against its clipping ancestors (the need dot with its 1 px ring), and at 100% against the screen.
-    const cut = (what, testid) => page.evaluate(([testid, text]) => {
-      const el = document.querySelector(`[data-testid="${testid}"]`);
+    // Each cue against its clipping ancestors (the need dot with its 1 px ring) and the screen. A bubble's painted box is its
+    // inner one: that is what Reactions.tsx keeps on screen.
+    const cut = (what, testid) => page.evaluate((testid) => {
+      const found = document.querySelector(`[data-testid="${testid}"]`);
+      const el = found?.hasAttribute("data-seat-bubble") ? found.firstElementChild : found;
       if (!el) return "missing";
       const r = el.getBoundingClientRect(), ring = testid === "seat-needs" ? 1 : 0;
       const bad = [];
@@ -330,10 +332,9 @@ try {
         if (r.left - ring < c.left - 0.5 || r.top - ring < c.top - 0.5 || r.right + ring > c.right + 0.5 || r.bottom + ring > c.bottom + 0.5)
           bad.push(`${Math.round(r.left)},${Math.round(r.top)}..${Math.round(r.right)},${Math.round(r.bottom)} in ${Math.round(c.left)},${Math.round(c.top)}..${Math.round(c.right)},${Math.round(c.bottom)}`);
       }
-      // A bubble is at most 12rem wide, so at 200% it can be wider than a small phone.
-      if (text === 100 && (r.left < 0 || r.right > innerWidth)) bad.push("off screen");
+      if (r.left < 0 || r.right > innerWidth) bad.push("off screen");
       return bad.join("; ");
-    }, [testid, text]).then((why) => check(why === "", `${tag}: ${what} is whole ${why}`));
+    }, testid).then((why) => check(why === "", `${tag}: ${what} is whole ${why}`));
     await cut("the need dot", "seat-needs");
     await react();
     await seat.page().getByTestId("reaction").waitFor({ state: "attached" });
