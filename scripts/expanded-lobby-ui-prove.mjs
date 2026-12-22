@@ -198,7 +198,21 @@ async function layout(t, label) {
 
 async function wideLayout(t, label) {
   const style = await t.page.addStyleTag({ content: WIDE });
-  await t.page.waitForFunction(() => getComputedStyle(document.body).fontFamily.startsWith('"DejaVu Sans"') && document.fonts.status === "loaded", null, { timeout: 10_000 });
+  // Font applied, then the boxes `layout` reads unchanged for 5 frames in a row (a later resize or re-render restarts the count).
+  await t.page.evaluate(() => (window.__settle = { sig: "", n: 0 }));
+  await t.page.waitForFunction(
+    () => {
+      const s = window.__settle;
+      if (!getComputedStyle(document.body).fontFamily.startsWith('"DejaVu Sans"') || document.fonts.status !== "loaded") return false;
+      const sel = ['[data-testid="lobby-card"] .lobby-layout-cover', '[data-testid="lobby-players"] > li', '[data-testid="lobby-chat"]', '[data-testid="lobby-actions"]', '[data-testid="lobby-players"] button'];
+      const sig = sel.map((q) => [...document.querySelectorAll(q)].map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].join(","); }).join(";")).join("|");
+      s.n = sig === s.sig ? s.n + 1 : 0;
+      s.sig = sig;
+      return s.n >= 5;
+    },
+    null,
+    { polling: "raf", timeout: 10_000 },
+  );
   await layout(t, `${label} wide font`);
   await style.evaluate((el) => el.remove());
 }
