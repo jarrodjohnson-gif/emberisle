@@ -335,6 +335,8 @@ try {
       if (r.left < 0 || r.right > innerWidth) bad.push("off screen");
       return bad.join("; ");
     }, testid).then((why) => check(why === "", `${tag}: ${what} is whole ${why}`));
+    const scrolls = await page.getByTestId("seat-strip").evaluate((el) => el.firstElementChild.hasAttribute("data-scroll"));
+    check(scrolls === text > 100, `${tag}: the seat row ${scrolls ? "scrolls" : "does not scroll"}`);
     await cut("the need dot", "seat-needs");
     await react();
     await seat.page().getByTestId("reaction").waitFor({ state: "attached" });

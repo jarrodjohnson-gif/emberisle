@@ -262,8 +262,8 @@ export function SeatStrip({ actor, className, desk }: { actor: string; className
     const row = scroller.current!;
     const cards = [...row.querySelectorAll<HTMLElement>(":scope > .seat-card")];
     const size = new ResizeObserver(() => {
-      const last = cards.at(-1)!;
-      setOver(last.offsetLeft + last.offsetWidth - cards[0]!.offsetLeft > row.parentElement!.clientWidth + 0.5);
+      // Rects, not offsetLeft: whole-pixel rounding reads a row of 74.5 px chips as 1 px too wide.
+      setOver(cards.at(-1)!.getBoundingClientRect().right - cards[0]!.getBoundingClientRect().left > row.parentElement!.getBoundingClientRect().width + 0.5);
     });
     for (const el of [row.parentElement!, ...cards]) size.observe(el);
     return () => size.disconnect();
