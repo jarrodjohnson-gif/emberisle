@@ -119,7 +119,9 @@ const CEILINGS = [
   // #2301, 2026-12-14: Tab keeps a focused field clear of the sticky action bar, measured 6,022 B; ceiling 6,200 B decided by
   // Opus under Jarrod's size delegation (2026-11-30, "you have full control over game size").
   { name: "ProfileSheet", gzipBytes: 6200 },
-  { name: "focus-trap", gzipBytes: 550 },
+  // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
+  // (2026-11-30, "you have full control over game size").
+  { name: "focus-trap", gzipBytes: 600 },
   // #766 slice 2, 2026-11-07. ProfileForms: measured 2,182 B. eye-off (the EyeOff icon the bundler split out): measured
   // 292 B. Ceilings decided by Opus per q-size-standing (PR #1401 review).
   { name: "ProfileForms", gzipBytes: 2350 },
