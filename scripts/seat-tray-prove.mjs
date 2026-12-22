@@ -11,7 +11,10 @@
 // - the phone strip leaves "(bot)" to the player menu; the rail reads "Name · you" on your own seat and the hand in words;
 // - the Table menu button keeps its 44 px target (it and the chat button keep their ground, so they read over anything);
 // - tapping a seat opens its player menu;
-// - zero page errors.
+// - zero page errors;
+// - #2173: at an online table, at 100% and 200% text, no seat bubble (emoji, chat, chat under a goods tag), goods tag or
+//   need dot is cut by an ancestor that clips (boxes against clipping ancestors, which a plain box read does not see); at 200%
+//   the strip ends 4 px before the Table menu and Tab brings every seat whole into the scroller.
 // Every failure is listed before the run fails. SHOTS=1 also writes real-game PNGs at device scale 2 into docs/proofs/1544/
 // for 430x932, 390x844, 844x390 and 1280x720. Run: npm run seat-tray-prove
 import { mkdirSync } from "node:fs";
@@ -277,6 +280,91 @@ try {
     if (opened) check((await menu.getAttribute("aria-label")) === `${name}'s actions`, `${tag}: the menu is ${name}'s, got ${await menu.getAttribute("aria-label")}`);
 
     console.log(`${tag}: four seats, one pill, lowest text contrast ${lowest.toFixed(2)}:1, menu ${opened ? "opens" : "missing"}`);
+    await ctx.close();
+  }
+
+  // 6. #2173: nothing that hangs off a seat is cut. A box read ignores clipping, so each cue is compared with every ancestor
+  // that clips. The cues sit on p0, the seat a scrolled strip shows; its chat line and reaction take turns.
+  for (const [width, height, text] of [[390, 844, 100], [320, 568, 100], [390, 844, 200], [320, 568, 200]]) {
+    const tag = `${width}x${height} ${text}% cues`;
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(STEP_MS);
+    page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+    page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
+    await page.evaluate(([g, text]) => {
+      document.documentElement.style.fontSize = `${(16 * text) / 100}px`;
+      const e = window.__emberisle;
+      e.getState().startAi();
+      // Someone else is the viewer, so p0's chat line and goods tag show.
+      e.setState({ runBots: () => {}, state: g, localId: "p1", seatId: "s1", buildMode: "none", pendingPlace: null, error: null, banner: null, toast: null, menuFor: null, chatOpen: false });
+      e.setState({ mode: "online", seats: g.players.map((p) => ({ id: `s${p.id.slice(1)}`, player: p.id, name: p.name, color: p.color, ready: true, connected: true, needs: p.id === "p0" ? ["ore"] : [] })) });
+    }, [game(), text]);
+    const seat = page.getByTestId("seat-p0");
+    await seat.getByTestId("seat-needs").waitFor();
+    // The bubble and tag chunks load on first use; a cue set before the tag chunk listens would be missed.
+    await page.waitForFunction(() => performance.getEntriesByType("resource").some((r) => r.name.includes("SeatPublicGains")));
+    const react = () => page.evaluate(() => window.__emberisle.setState({ reactions: [{ seat: "s0", player: "p0", emote: "clap" }], chat: [] }));
+    const say = (id) => page.evaluate(async (id) => {
+      const { useTalk } = await import("/src/components/game/talk.tsx");
+      useTalk.setState({ arrived: new Map([[id, Date.now()]]) });
+      window.__emberisle.setState({ reactions: [], chat: [{ id, seat: "s0", player: "p0", name: "Ember", text: "nice roll" }] });
+    }, id);
+    const tagged = () => page.evaluate(() => {
+      const e = window.__emberisle, state = e.getState().state;
+      e.setState({ state: { ...state, seq: state.seq + 1, rolls: (state.rolls ?? 0) + 1, lastProduction: [{ player: "p0", res: "ore", n: 2 }] } });
+    });
+    // Each cue against its clipping ancestors (the need dot with its 1 px ring), and at 100% against the screen.
+    const cut = (what, testid) => page.evaluate(([testid, text]) => {
+      const el = document.querySelector(`[data-testid="${testid}"]`);
+      if (!el) return "missing";
+      const r = el.getBoundingClientRect(), ring = testid === "seat-needs" ? 1 : 0;
+      const bad = [];
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+        const c = a.getBoundingClientRect();
+        if (r.left - ring < c.left - 0.5 || r.top - ring < c.top - 0.5 || r.right + ring > c.right + 0.5 || r.bottom + ring > c.bottom + 0.5)
+          bad.push(`${Math.round(r.left)},${Math.round(r.top)}..${Math.round(r.right)},${Math.round(r.bottom)} in ${Math.round(c.left)},${Math.round(c.top)}..${Math.round(c.right)},${Math.round(c.bottom)}`);
+      }
+      // A bubble is at most 12rem wide, so at 200% it can be wider than a small phone.
+      if (text === 100 && (r.left < 0 || r.right > innerWidth)) bad.push("off screen");
+      return bad.join("; ");
+    }, [testid, text]).then((why) => check(why === "", `${tag}: ${what} is whole ${why}`));
+    await cut("the need dot", "seat-needs");
+    await react();
+    await seat.page().getByTestId("reaction").waitFor({ state: "attached" });
+    await cut("the emoji bubble", "reaction");
+    await say(901);
+    await page.getByTestId("chat-bubble").waitFor({ state: "attached" });
+    await cut("the chat bubble", "chat-bubble");
+    await tagged();
+    await seat.getByTestId("seat-public-gains").waitFor({ state: "attached" });
+    await say(902);
+    await cut("the goods tag", "seat-public-gains");
+    await cut("the chat bubble under a goods tag", "chat-bubble");
+    const clear = await page.evaluate(() => {
+      const tag = document.querySelector('[data-testid="seat-public-gains"]')?.getBoundingClientRect();
+      const bubble = document.querySelector('[data-testid="chat-bubble"] > div')?.getBoundingClientRect();
+      return Boolean(tag && bubble && bubble.top >= tag.bottom);
+    });
+    check(clear, `${tag}: the chat bubble hangs below the goods tag`);
+    if (text > 100) {
+      const gap = await page.evaluate(() => document.querySelector("#table-menu, [data-testid='table-menu'], [aria-label='Table menu']").getBoundingClientRect().left - document.querySelector('[data-testid="seat-strip"]').getBoundingClientRect().right);
+      check(gap >= 3.5, `${tag}: the strip ends ${gap.toFixed(1)} px before the Table menu`);
+      for (const id of ["p0", "p1", "p2", "p3", "p0"]) {
+        await page.locator(`[data-menu-trigger="${id}"]`).focus();
+        const whole = await page.waitForFunction((id) => {
+          const card = document.querySelector(`[data-testid="seat-${id}"]`), c = card.parentElement.getBoundingClientRect(), r = card.getBoundingClientRect();
+          return r.left >= c.left - 0.5 && r.right <= c.right + 0.5;
+        }, id, { timeout: 3000 }).then(() => true, () => false);
+        check(whole, `${tag}: focus brings seat ${id} whole into the strip`);
+      }
+    }
+    console.log(`${tag}: checked`);
     await ctx.close();
   }
   check(errors.length === 0, `page errors:\n${errors.join("\n")}`);

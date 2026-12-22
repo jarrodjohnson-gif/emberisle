@@ -248,41 +248,42 @@ function shortNames(players: PlayerState[]) {
 
 // Phone seat strip (docs/design/mobile-hud.md): 44 px, one cell per seat. #2302: on a short desktop window (`desk`) it sits
 // at the rail's corner, each cell at most 96 px, so the names stay together instead of spreading across the header.
-// #2173: chips grow to fill the row and do not shrink under 2.75rem, so a larger root scrolls instead of painting under
-// the next control. The scroller is taller than the 44 px row (the need dot, the goods tag) and the margins put the row back.
+// #2173: chips grow to fill the row and do not shrink under 2.75rem. A row that fits clips nothing. One that cannot fit (large
+// text, or six seats on a narrow phone) scrolls instead of painting under the next control: the scroller is padded for the
+// need dot and the goods tag, the margins put the row back, and the bubbles move out of it (Reactions.tsx, `data-scroll`).
 export function SeatStrip({ actor, className, desk }: { actor: string; className: string; desk?: boolean }) {
   const players = useGame((s) => s.state!.players);
   const current = useGame((s) => s.state!.current);
   const short = shortNames(players);
   const scroller = useRef<HTMLDivElement>(null);
-  const intoStrip = (chip: HTMLElement) => {
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    chip.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reduce ? "auto" : "smooth" });
-  };
+  const [over, setOver] = useState(false);
+  // Widths change with the window and the text size; the observer reports once on the way in.
   useLayoutEffect(() => {
-    const chip = scroller.current?.querySelector<HTMLElement>(".seat-turn");
-    if (chip) intoStrip(chip);
-  }, [current]);
-  // The browser leaves a chip that is only partly in view on Tab, and its own scroll cancels a smooth one.
-  useEffect(() => {
-    const root = scroller.current;
-    if (!root) return;
-    const onFocus = (event: FocusEvent) => {
-      const chip = (event.target as HTMLElement | null)?.closest<HTMLElement>(".seat-card");
-      if (!chip || !root.contains(chip)) return;
-      requestAnimationFrame(() => chip.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "auto" }));
-    };
-    root.addEventListener("focusin", onFocus);
-    return () => root.removeEventListener("focusin", onFocus);
-  }, []);
+    const row = scroller.current!;
+    const cards = [...row.querySelectorAll<HTMLElement>(":scope > .seat-card")];
+    const size = new ResizeObserver(() => {
+      const last = cards.at(-1)!;
+      setOver(last.offsetLeft + last.offsetWidth - cards[0]!.offsetLeft > row.parentElement!.clientWidth + 0.5);
+    });
+    for (const el of [row.parentElement!, ...cards]) size.observe(el);
+    return () => size.disconnect();
+  }, [players.length]);
+  // Instant under reduced motion: the scroller's own scroll-behavior says so.
+  const show = (el?: Element | null) => el?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  useLayoutEffect(() => {
+    if (over) show(scroller.current!.querySelector(".seat-turn"));
+  }, [current, over]);
   return (
-    <div data-testid="seat-strip" className={cn("pointer-events-auto h-11 min-w-0", className)}>
+    <div data-testid="seat-strip" className={cn("pointer-events-auto relative h-11 min-w-0", className)}>
       <div
         ref={scroller}
-        className={cn(
-          "pointer-events-none flex h-[calc(2.75rem+3px+2.5rem)] min-w-0 gap-1 overflow-x-auto overflow-y-hidden pt-[3px] pb-10 -mt-[3px] -mb-10 [scrollbar-width:none]",
-          desk ? "w-max max-w-full" : "w-full",
-        )}
+        data-scroll={over || undefined}
+        // The browser leaves a chip that is only partly in view on Tab, and its own scroll cancels a smooth one.
+        onFocus={(e) => {
+          const chip = e.target.closest(".seat-card");
+          requestAnimationFrame(() => show(chip));
+        }}
+        className={cn("flex gap-1", over ? "pointer-events-none -mx-1 -mt-1 -mb-10 h-22 overflow-x-auto overflow-y-hidden scroll-smooth px-1 pt-1 pb-10 [scrollbar-width:none] motion-reduce:scroll-auto" : "h-11")}
       >
         {players.map((p, i) => (
           <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-24 flex-none")} />
