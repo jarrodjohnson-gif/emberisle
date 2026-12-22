@@ -49,6 +49,21 @@ try {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const start = read().frame;
         const until = performance.now() + 60_000;
+        // #2784: the sea's visitors (dolphin, turtle, whale) first draw after about 10 s of play, so on a slow machine one
+        // game can read their shader programs and an earlier one not yet (19 against 21). Draw all of them now, in every game,
+        // so each reading holds the full set. Shown and unculled for three drawn frames, then put back as they were.
+        const shown = [];
+        for (const c of Object.values(window.__isle.oceanLife.creatures)) {
+          c.root.traverse((o) => shown.push([o, o.visible, o.frustumCulled]));
+          shown.push([c.wake, c.wake.visible, c.wake.frustumCulled]);
+        }
+        for (const [o] of shown) { o.visible = true; o.frustumCulled = false; }
+        const warm = read().frame;
+        while (read().frame < warm + 3) {
+          if (performance.now() > until) throw new Error(`renderer drew ${read().frame - warm} frames in 60 s with the sea visitors shown`);
+          await wait(50);
+        }
+        for (const [o, visible, culled] of shown) { o.visible = visible; o.frustumCulled = culled; }
         while (read().frame < start + 3) {
           if (performance.now() > until) throw new Error(`renderer drew ${read().frame - start} frames in 60 s`);
           await wait(50);

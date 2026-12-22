@@ -13,6 +13,8 @@
 //   (0.7 out along its miter, at the waterline) is inside the hole, except that upright it may run off the screen's side
 //   edges (owner card q1515-table-look, B, as upright-table-prove allows); every goods pile is wholly on screen;
 //   upright, the shore comes EDGE_GAP px from both screen edges, or as near as keeps every pile on screen (the classic rule);
+//   #2641: where a safe area widens a side or the hole's height binds, the shore follows fitOrtho's whole edge rule instead
+//   (EDGE_GAP past each side, scaled to the hole's height, centred between the sides);
 // - every dock's 44 px button is wholly on screen and its centre inside the hole's top and bottom (and its sides, but upright);
 //   a real tap on it names that dock's rate;
 // - every hex, every corner, and every path beside six outposts at the coast's extremes is the renderer's own pick at its
@@ -36,12 +38,24 @@ import { createServer } from "vite";
 
 const SHOTS = process.env.SHOTS === "1";
 const MEASURE = process.env.MEASURE_CLASSIC === "1";
+// #2617: also the Duo's inner and outer screens sideways and the 4-inch SE sideways, touch phones with their safe areas
+// (hud-safe-area-prove's sizes). 568x320 has no notch (the 4-inch SE), so its insets are 0 (#2638).
+// #2641: and the same three upright. There the expanded island is bound by the hole's height (626x890, 320x568) or the
+// hole's right side sits past a 44 px safe area (466x678), so the shore is checked against fitOrtho's whole edge rule.
 const VIEWS = [
   { width: 390, height: 844, phone: true, insets: { top: 0, right: 0, bottom: 34, left: 0 } },
   { width: 844, height: 390, phone: true },
   { width: 1280, height: 720, phone: false },
+  { width: 890, height: 626, phone: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, phone: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 568, height: 320, phone: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 626, height: 890, phone: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, phone: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 320, height: 568, phone: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
-const SHOT_VIEWS = [{ width: 430, height: 932, phone: true, insets: { top: 59, right: 0, bottom: 34, left: 0 } }, ...VIEWS];
+// mobile-fit.ts's LEAN_RISE (not exported): the tallest prop's rise above cap level, which the upright fit keeps room for.
+const LEAN_RISE = 1.15;
+const SHOT_VIEWS = [{ width: 430, height: 932, phone: true, insets: { top: 59, right: 0, bottom: 34, left: 0 } }, ...VIEWS.slice(0, 3)];
 const NAMES = ["Jarrod", "Daking", "Isaac", "Joshua", "Moss", "Flint"];
 
 // Measured with MEASURE_CLASSIC=1 (#1526 updated 390x844 to shore edge-to-edge; 844x390 and 1280x720 unchanged from ec897a9d).
@@ -49,6 +63,14 @@ const CLASSIC_MAIN = {
   "390x844": {"view":"overhead","fit":{"left":-5.380103,"right":5.380103,"top":11.643095,"bottom":-11.643095,"x":0,"z":0.746384,"lean":0.698132},"target":[0,0.746384],"hexes":{"-2,0":[54.378,401.51],"-2,1":[89.534,448.155],"-2,2":[124.689,494.8],"-1,-1":[89.534,354.864],"-1,0":[124.689,401.51],"-1,1":[159.845,448.155],"-1,2":[195,494.8],"0,-2":[124.689,308.219],"0,-1":[159.845,354.864],"0,0":[195,401.51],"0,1":[230.155,448.155],"0,2":[265.311,494.8],"1,-2":[195,308.219],"1,-1":[230.155,354.864],"1,0":[265.311,401.51],"1,1":[300.466,448.155],"2,-2":[265.311,308.219],"2,-1":[300.466,354.864],"2,0":[335.622,401.51]}},
   "844x390": {"view":"overhead","fit":{"left":-14.647683,"right":14.647683,"top":6.768479,"bottom":-6.768479,"x":-4.72058,"z":-1.072356,"lean":0.436332},"target":[-4.72058,-1.072356],"hexes":{"-2,0":[446.223,223.122],"-2,1":[474.167,266.988],"-2,2":[502.112,310.854],"-1,-1":[474.167,179.256],"-1,0":[502.112,223.122],"-1,1":[530.056,266.988],"-1,2":[558,310.854],"0,-2":[502.112,135.39],"0,-1":[530.056,179.256],"0,0":[558,223.122],"0,1":[585.944,266.988],"0,2":[613.888,310.854],"1,-2":[558,135.39],"1,-1":[585.944,179.256],"1,0":[613.888,223.122],"1,1":[641.833,266.988],"2,-2":[613.888,135.39],"2,-1":[641.833,179.256],"2,0":[669.777,223.122]}},
   "1280x720": {"view":"diorama","fit":{"focal":1138.520486,"dist":18.839812,"cx":584.085384,"cy":265.321454},"target":[0,0],"hexes":{"-2,0":[375.413,219.013],"-2,1":[379.186,288.053],"-2,2":[383.633,369.407],"-1,-1":[466.288,179.321],"-1,0":[476.933,241.774],"-1,1":[489.372,314.753],"-1,2":[504.101,401.164],"0,-2":[548.991,143.198],"0,-1":[565.24,199.963],"0,0":[584.085,265.798],"0,1":[606.202,343.063],"0,2":[632.525,435.019],"1,-2":[645.413,162.005],"1,-1":[669.412,221.694],"1,0":[697.353,291.192],"1,1":[730.297,373.133],"2,-2":[746.68,181.756],"2,-1":[779.225,244.602],"2,0":[817.274,318.079]}},
+  // #2617: the phone sizes measured with MEASURE_CLASSIC=1 on main at 4508021c.
+  "890x626": {"view":"overhead","fit":{"left":-8.690236,"right":8.690236,"top":6.112458,"bottom":-6.112458,"x":-2.655892,"z":0.215474,"lean":0.436332},"target":[-2.655892,0.215474],"hexes":{"-2,0":[382.328,303.216],"-2,1":[431.996,381.184],"-2,2":[481.664,459.151],"-1,-1":[431.996,225.249],"-1,0":[481.664,303.216],"-1,1":[531.332,381.184],"-1,2":[581,459.151],"0,-2":[481.664,147.281],"0,-1":[531.332,225.249],"0,0":[581,303.216],"0,1":[630.668,381.184],"0,2":[680.336,459.151],"1,-2":[581,147.281],"1,-1":[630.668,225.249],"1,0":[680.336,303.216],"1,1":[730.004,381.184],"2,-2":[680.336,147.281],"2,-1":[730.004,225.249],"2,0":[779.672,303.216]}},
+  "678x466": {"view":"overhead","fit":{"left":-10.921226,"right":10.921226,"top":7.506329,"bottom":-7.506329,"x":-4.381377,"z":-1.208579,"lean":0.436332},"target":[-4.381377,-1.208579],"hexes":{"-2,0":[354.569,267.131],"-2,1":[384.677,314.393],"-2,2":[414.785,361.655],"-1,-1":[384.677,219.869],"-1,0":[414.785,267.131],"-1,1":[444.892,314.393],"-1,2":[475,361.655],"0,-2":[414.785,172.607],"0,-1":[444.892,219.869],"0,0":[475,267.131],"0,1":[505.108,314.393],"0,2":[535.215,361.655],"1,-2":[475,172.607],"1,-1":[505.108,219.869],"1,0":[535.215,267.131],"1,1":[565.323,314.393],"2,-2":[535.215,172.607],"2,-1":[565.323,219.869],"2,0":[595.431,267.131]}},
+  "568x320": {"view":"overhead","fit":{"left":-12.73284,"right":12.73284,"top":7.173431,"bottom":-7.173431,"x":-6.097416,"z":-1.385126,"lean":0.436332},"target":[-6.097416,-1.385126],"hexes":{"-2,0":[333.463,188.094],"-2,1":[355.097,222.055],"-2,2":[376.732,256.016],"-1,-1":[355.097,154.133],"-1,0":[376.732,188.094],"-1,1":[398.366,222.055],"-1,2":[420,256.016],"0,-2":[376.732,120.173],"0,-1":[398.366,154.133],"0,0":[420,188.094],"0,1":[441.634,222.055],"0,2":[463.268,256.016],"1,-2":[420,120.173],"1,-1":[441.634,154.133],"1,0":[463.268,188.094],"1,1":[484.903,222.055],"2,-2":[463.268,120.173],"2,-1":[484.903,154.133],"2,0":[506.537,188.094]}},
+  // #2641: the upright phone sizes measured with MEASURE_CLASSIC=1 on main at 64009e5a.
+  "626x890": {"view":"overhead","fit":{"left":-5.354876,"right":5.354876,"top":7.613163,"bottom":-7.613163,"x":0,"z":2.054655,"lean":0.698132},"target":[0,2.054655],"hexes":{"-2,0":[86.221,353.376],"-2,1":[142.915,428.6],"-2,2":[199.61,503.824],"-1,-1":[142.915,278.151],"-1,0":[199.61,353.376],"-1,1":[256.305,428.6],"-1,2":[313,503.824],"0,-2":[199.61,202.927],"0,-1":[256.305,278.151],"0,0":[313,353.376],"0,1":[369.695,428.6],"0,2":[426.39,503.824],"1,-2":[313,202.927],"1,-1":[369.695,278.151],"1,0":[426.39,353.376],"1,1":[483.085,428.6],"2,-2":[426.39,202.927],"2,-1":[483.085,278.151],"2,0":[539.779,353.376]}},
+  "466x678": {"view":"overhead","fit":{"left":-6.346771,"right":6.346771,"top":9.234144,"bottom":-9.234144,"x":0.599266,"z":3.271378,"lean":0.698132},"target":[0.599266,3.271378],"hexes":{"-2,0":[68.567,247.236],"-2,1":[104.175,294.482],"-2,2":[139.783,341.728],"-1,-1":[104.175,199.99],"-1,0":[139.783,247.236],"-1,1":[175.392,294.482],"-1,2":[211,341.728],"0,-2":[139.783,152.744],"0,-1":[175.392,199.99],"0,0":[211,247.236],"0,1":[246.608,294.482],"0,2":[282.217,341.728],"1,-2":[211,152.744],"1,-1":[246.608,199.99],"1,0":[282.217,247.236],"1,1":[317.825,294.482],"2,-2":[282.217,152.744],"2,-1":[317.825,199.99],"2,0":[353.433,247.236]}},
+  "320x568": {"view":"overhead","fit":{"left":-6.394552,"right":6.394552,"top":11.350329,"bottom":-11.350329,"x":0,"z":4.904153,"lean":0.698132},"target":[0,4.904153],"hexes":{"-2,0":[62.923,190.161],"-2,1":[87.192,222.362],"-2,2":[111.461,254.563],"-1,-1":[87.192,157.96],"-1,0":[111.461,190.161],"-1,1":[135.731,222.362],"-1,2":[160,254.563],"0,-2":[111.461,125.758],"0,-1":[135.731,157.96],"0,0":[160,190.161],"0,1":[184.269,222.362],"0,2":[208.539,254.563],"1,-2":[160,125.758],"1,-1":[184.269,157.96],"1,0":[208.539,190.161],"1,1":[232.808,222.362],"2,-2":[208.539,125.758],"2,-1":[232.808,157.96],"2,0":[257.077,190.161]}},
 };
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -178,7 +200,7 @@ const measure = (page) =>
       view: i.view,
       polar: Math.acos(eye.y / eye.length()),
       target: [i.orbit.target.x, i.orbit.target.z],
-      isle: { cx: i.isle.cx, cz: i.isle.cz, shore: i.isle.shoreHalfX, pile: i.isle.pileHalfX },
+      isle: { cx: i.isle.cx, cz: i.isle.cz, shore: i.isle.shoreHalfX, pile: i.isle.pileHalfX, halfZ: i.isle.half.z },
       unit: i.view === "overhead" ? (w / (i.ortho.right - i.ortho.left)) * i.ortho.zoom : null,
       coastOut: coast.filter((p) => !inHole(p)).map((p) => [p.id, Math.round(p.x), Math.round(p.y)]),
       hexOut: hexes.filter((p) => !inHole(p)).map((p) => [p.id, Math.round(p.x), Math.round(p.y)]),
@@ -402,7 +424,21 @@ try {
         const gapL = m.coastX[0] - shore;
         const gapR = m.w - (m.coastX[1] + shore);
         const scale = Math.min((m.w - 2 * fit.EDGE_GAP) / (2 * m.isle.shore), (m.w / 2 - fit.PILE_GAP) / m.isle.pile);
-        check(`${tag}: the shore spans the screen as the classic upright fit does (EDGE_GAP, or as near as keeps the piles on screen)`, Math.abs(m.unit / scale - 1) < 0.005 && Math.abs(gapL - gapR) <= 1 && gapL >= fit.EDGE_GAP - 1, `${m.unit.toFixed(2)} px a world unit, shore ${gapL.toFixed(1)} / ${gapR.toFixed(1)} px from the edges`);
+        // #2641: fitOrtho's whole edge rule. Each side's gap is EDGE_GAP past the hole's 12 px side (a wider safe area
+        // widens it), and the scale is also held to the hole's height, with the island's depth at this lean plus the
+        // tallest prop's rise. The classic rule above is the case where neither applies; it still runs there.
+        const sides = { l: Math.max(fit.EDGE_GAP, m.hole.left - 12 + fit.EDGE_GAP), r: Math.max(fit.EDGE_GAP, m.hole.right - 12 + fit.EDGE_GAP) };
+        const halfZ = m.isle.halfZ * Math.cos(lean) + LEAN_RISE * Math.sin(lean);
+        const byHeight = (m.h - m.hole.top - m.hole.bottom) / (2 * halfZ);
+        const edgeScale = Math.min((m.w - sides.l - sides.r) / (2 * m.isle.shore), (m.w / 2 - fit.PILE_GAP) / m.isle.pile, byHeight);
+        const classicRule = sides.l === fit.EDGE_GAP && sides.r === fit.EDGE_GAP && byHeight >= scale;
+        check(`${tag}: the shore spans the hole as fitOrtho's edge rule says (EDGE_GAP past each side, as near as keeps the piles on screen and the island in the hole's height), centred between the sides`,
+          Math.abs(m.unit / edgeScale - 1) < 0.005 && Math.abs(gapL - sides.l - (gapR - sides.r)) <= 1 && gapL >= sides.l - 1 && gapR >= sides.r - 1,
+          `${m.unit.toFixed(2)} px a world unit (want ${edgeScale.toFixed(2)}: width ${((m.w - sides.l - sides.r) / (2 * m.isle.shore)).toFixed(2)}, piles ${((m.w / 2 - fit.PILE_GAP) / m.isle.pile).toFixed(2)}, height ${byHeight.toFixed(2)}), shore ${gapL.toFixed(1)} / ${gapR.toFixed(1)} px from the edges, sides ${sides.l} / ${sides.r}`);
+        check(`${tag}: the classic shore rule still covers every upright size it covered before #2641 (390x844)`, classicRule || tag !== "390x844", { sides, byHeight, scale });
+        if (classicRule) {
+          check(`${tag}: the shore spans the screen as the classic upright fit does (EDGE_GAP, or as near as keeps the piles on screen)`, Math.abs(m.unit / scale - 1) < 0.005 && Math.abs(gapL - gapR) <= 1 && gapL >= fit.EDGE_GAP - 1, `${m.unit.toFixed(2)} px a world unit, shore ${gapL.toFixed(1)} / ${gapR.toFixed(1)} px from the edges`);
+        }
       } else {
         check(`${tag}: every dock's pier and boat inside the declared hole`, m.docks === 22 && m.docksOut.length === 0, m.docksOut);
       }
