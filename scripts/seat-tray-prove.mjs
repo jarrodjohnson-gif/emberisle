@@ -301,7 +301,7 @@ try {
       e.getState().startAi();
       // Someone else is the viewer, so p0's chat line and goods tag show.
       e.setState({ runBots: () => {}, state: g, localId: "p1", seatId: "s1", buildMode: "none", pendingPlace: null, error: null, banner: null, toast: null, menuFor: null, chatOpen: false });
-      e.setState({ mode: "online", seats: g.players.map((p) => ({ id: `s${p.id.slice(1)}`, player: p.id, name: p.name, color: p.color, ready: true, connected: true, needs: p.id === "p0" ? ["ore"] : [] })) });
+      e.setState({ mode: "online", seats: g.players.map((p) => ({ id: `s${p.id.slice(1)}`, player: p.id, name: p.name, color: p.color, ready: true, connected: true, needs: p.id === "p0" || text > 100 ? ["ore"] : [] })) });
     }, [game(), text]);
     const seat = page.getByTestId("seat-p0");
     await seat.getByTestId("seat-needs").waitFor();
@@ -320,7 +320,8 @@ try {
     // Each cue against its clipping ancestors (the need dot with its 1 px ring) and the screen. A bubble's painted box is its
     // inner one: that is what Reactions.tsx keeps on screen.
     const cut = (what, testid) => page.evaluate((testid) => {
-      const found = document.querySelector(`[data-testid="${testid}"]`);
+      // Every seat has a need past 100%, so the dot read here is p0's: the seat on turn, the one the row shows.
+      const found = document.querySelector(testid === "seat-needs" ? '[data-testid="seat-p0"] [data-testid="seat-needs"]' : `[data-testid="${testid}"]`);
       const el = found?.hasAttribute("data-seat-bubble") ? found.firstElementChild : found;
       if (!el) return "missing";
       const r = el.getBoundingClientRect(), ring = testid === "seat-needs" ? 1 : 0;
@@ -356,15 +357,20 @@ try {
     });
     check(clear, `${tag}: the chat bubble hangs below the goods tag`);
     if (text > 100) {
-      const gap = await page.evaluate(() => document.querySelector("#table-menu, [data-testid='table-menu'], [aria-label='Table menu']").getBoundingClientRect().left - document.querySelector('[data-testid="seat-strip"]').getBoundingClientRect().right);
-      check(gap >= 3.5, `${tag}: the strip ends ${gap.toFixed(1)} px before the Table menu`);
-      for (const id of ["p0", "p1", "p2", "p3", "p0"]) {
+      // The scroller paints the seats, so its right edge is what must stop short of the menu (a gap-1, 8 px here).
+      const gap = await page.evaluate(() => document.querySelector("#table-menu, [data-testid='table-menu'], [aria-label='Table menu']").getBoundingClientRect().left - document.querySelector('[data-testid="seat-strip"]').firstElementChild.getBoundingClientRect().right);
+      check(gap >= 7.5, `${tag}: the seats stop ${gap.toFixed(1)} px before the Table menu`);
+      // Forward along the row and back, so seats come to rest against both edges.
+      const order = await page.getByTestId("seat-strip").evaluate((el) => [...el.firstElementChild.children].map((c) => c.dataset.testid.slice(5)));
+      for (const id of [...order, ...order.slice(0, -1).reverse()]) {
         await page.locator(`[data-menu-trigger="${id}"]`).focus();
+        // Whole, with the 4 px its need dot reaches to the left, once the smooth scroll has come to rest.
         const whole = await page.waitForFunction((id) => {
           const card = document.querySelector(`[data-testid="seat-${id}"]`), c = card.parentElement.getBoundingClientRect(), r = card.getBoundingClientRect();
-          return r.left >= c.left - 0.5 && r.right <= c.right + 0.5;
+          const dot = card.querySelector('[data-testid="seat-needs"]')?.getBoundingClientRect();
+          return Boolean(dot) && dot.left - 1 >= c.left - 0.5 && dot.top - 1 >= c.top - 0.5 && r.right <= c.right + 0.5;
         }, id, { timeout: 3000 }).then(() => true, () => false);
-        check(whole, `${tag}: focus brings seat ${id} whole into the strip`);
+        check(whole, `${tag}: focus brings seat ${id} and its need dot whole into the row`);
       }
     }
     console.log(`${tag}: checked`);
