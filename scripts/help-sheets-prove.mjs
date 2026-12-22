@@ -1,6 +1,7 @@
 // #1419: How to play and Costs share one sheet chrome on one wash (owner option A, docs/design/help-sheets-1274).
 // Both sheets are opened from the Table menu of a hotseat table, at 320x568, 390x844, 430x932, 375x812, 820x1180, 844x390
-// and 1280x720. For each sheet it reads:
+// and 1280x720, then (#2655) at the Duo's inner and outer screens both ways and the SE sideways, each touch with the
+// phone's safe-area insets set the way win-sheet-prove does. For each sheet it reads:
 // - the wash: mist (--ground, rgb 243 246 245) at 70 % alpha, no blur, the same behind both sheets;
 // - the gutter: 16 px on phones and 24 px from 1024 px wide (no safe-area inset in Chromium), and an upright phone's sheet
 //   sits 16 px from the left, right and bottom edges;
@@ -28,6 +29,16 @@ const SHEETS = [
   { row: "Costs", sheet: '[data-testid="cost-card"]', wash: 'div:has(> [data-testid="cost-card"])', title: "#costs-title", body: '[role="region"]' },
 ];
 const SIZES = [[320, 568], [390, 844], [430, 932], [375, 812], [820, 1180], [844, 390], [1280, 720]];
+// #2655: the Duo (inner 890x626 / 626x890, outer 678x466 / 466x678) and the SE sideways (568x320, no notch, so no insets),
+// as hud-safe-area-prove treats them. 320x568 already runs above.
+const DUO_SE = [
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+];
+const VIEWS = [...SIZES.map(([width, height]) => ({ width, height })), ...DUO_SE.map((v) => ({ ...v, touch: true }))];
 const errors = [];
 let code = 0;
 
@@ -96,10 +107,11 @@ const keys = async (page, s, tag) => {
   return stops;
 };
 
-const table = async (width, height) => {
-  const phone = width < 1024;
+const table = async (width, height, { touch, insets } = {}) => {
+  const phone = touch ?? width < 1024;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
+  if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("console", (m) => m.type() === "error" && errors.push(`${width}x${height}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${width}x${height}: ${e}`));
   await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -110,9 +122,9 @@ const table = async (width, height) => {
 };
 
 try {
-  for (const [width, height] of SIZES) {
+  for (const { width, height, ...view } of VIEWS) {
     const size = `${width}x${height}`;
-    const { context, page } = await table(width, height);
+    const { context, page } = await table(width, height, view);
     const seen = [];
     for (const s of SHEETS) {
       const tag = `${size} ${s.row}`;
@@ -124,9 +136,20 @@ try {
       assert.ok(Math.abs(got.wash[3] - 178.5) <= 1, `${tag}: the wash is 70 % opaque (alpha ${got.wash[3]} of 255)`);
       assert.equal(got.blur, "none", `${tag}: no blur behind the sheet`);
       const gutter = width >= 1024 ? "24px" : "16px";
-      assert.deepEqual(got.gutter, [gutter, gutter, gutter, gutter], `${tag}: the gutter is ${gutter}`);
-      if (width < 640) assert.deepEqual(got.edges, { left: 16, right: 16, bottom: 16 }, `${tag}: an upright phone's sheet sits 16 px from the edges`);
-      assert.ok(got.width <= 448 && got.width === Math.min(448, width - 2 * parseInt(gutter)), `${tag}: the sheet is ${got.width} px wide, the gutter's width up to 448`);
+      if (!view.insets) {
+        // The sizes above, with no safe-area inset: these three lines are unchanged.
+        assert.deepEqual(got.gutter, [gutter, gutter, gutter, gutter], `${tag}: the gutter is ${gutter}`);
+        if (width < 640) assert.deepEqual(got.edges, { left: 16, right: 16, bottom: 16 }, `${tag}: an upright phone's sheet sits 16 px from the edges`);
+        assert.ok(got.width <= 448 && got.width === Math.min(448, width - 2 * parseInt(gutter)), `${tag}: the sheet is ${got.width} px wide, the gutter's width up to 448`);
+      } else {
+        // #2655: .help-wash pads each side by max(gutter, that side's safe-area inset), so a side with an inset larger than
+        // the gutter gets the inset. The sheet is centred in what is left and, below 640 px wide, sits on its bottom.
+        const pad = ["top", "right", "bottom", "left"].map((k) => Math.max(parseInt(gutter), view.insets[k]));
+        assert.deepEqual(got.gutter, pad.map((v) => `${v}px`), `${tag}: each side's gutter is the larger of ${gutter} and its inset ${JSON.stringify(view.insets)}`);
+        assert.equal(got.width, Math.min(448, width - pad[1] - pad[3]), `${tag}: the sheet is ${got.width} px wide, the width between the side gutters up to 448`);
+        assert.ok(Math.abs(got.edges.left - pad[3] - (got.edges.right - pad[1])) <= 1, `${tag}: the sheet is centred between the side gutters ${JSON.stringify(got.edges)}`);
+        if (width < 640) assert.equal(got.edges.bottom, pad[2], `${tag}: below 640 px wide the sheet sits on the bottom gutter (${pad[2]} px)`);
+      }
       assert.deepEqual(got.fill, [255, 255, 255, 255], `${tag}: the sheet is opaque white, so its text keeps its contrast on the wash`);
       assert.equal(got.radius, "20px", `${tag}: 20 px corners`);
       assert.equal(got.border, "0px", `${tag}: no border`);
