@@ -280,6 +280,8 @@ const targetsOf = (e) =>
 const KIND = { setupRoad: "path", buildPath: "path", setupSettle: "outpost", buildOutpost: "outpost", buildStronghold: "stronghold", buyCard: "fortune", playRoad: "pathFortune", moveRobber: "wayfarer", playKnight: "wayfarerFortune", playPlenty: "plenty", playMonopoly: "monopoly", discard: "discard", bankTrade: "bankTrade" };
 const hostEvents = (bot, tag) =>
   applied.filter((a) => a.run === tag && a.actor === bot && KIND[a.type]).map((a) => `${a.seq}:${KIND[a.type]}:${a.edgeId ?? a.vertexId ?? (a.type === "moveRobber" ? a.hexId : "")}`);
+// The host's applied log has reached `seq`, the seq a tab is at: every commit the tab has seen is in `applied` (#2544).
+const hostAt = (tag, seq) => until(() => applied.some((a) => a.run === tag && a.seq >= seq), `run ${tag}: the host's applied log at seq ${seq}`, 10_000);
 const wireCommit = (e) => `${e.seq}:${e.kind}:${e.edgeId ?? e.vertexId ?? (e.kind === "wayfarer" ? e.hexId : "")}`;
 
 // Exactly the keys section 4 allows for the event's kind, with only plain public values under them.
@@ -378,7 +380,7 @@ try {
   await store(ember, () => (window.__drive.off = true));
   const seq1 = await store(ember, () => window.__emberisle.getState().state.seq);
   await until(async () => (await store(watcher, () => window.__emberisle.getState().state.seq)) === seq1 && (await idle(ember)) && (await idle(watcher)), "both queues done");
-  await sleep(500);
+  await hostAt(1, seq1);
   const host1 = hostEvents(bot, 1);
   console.log(`part 1: ${host1.length} bot commits on the host up to seq ${seq1}: ${host1.join(" ")}`);
   check(host1.length >= 6 && botMain() >= 1, "control: the bot made setup and main-phase moves", { all: host1.length, main: botMain() });
@@ -427,7 +429,7 @@ try {
     }
     for (const t of [ember, watcher]) await until(() => store(t, (p) => window.__emberisle.getState().state.current === p, nextId), `${order}: ${t.name} sees the turn pass the bot`);
     await until(async () => (await idle(ember)) && (await idle(watcher)), `${order}: both queues done`);
-    await sleep(500);
+    await hostAt(tag, await store(ember, () => window.__emberisle.getState().state.seq));
     const host2 = applied.filter((a) => a.run === tag && a.actor === bot && KIND[a.type]).map((a) => [a.type, a.edgeId]);
     check(JSON.stringify(host2) === JSON.stringify([["buildPath", x], ["buildPath", y]]), `${order}: the host applied the bot's paths ${order === "AB" ? "A then B" : "B then A"}`, host2);
     const out = [];

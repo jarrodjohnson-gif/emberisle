@@ -135,11 +135,24 @@ try {
     for (const scale of scales) {
       const at = `${tag} at ${scale * 100}%`;
       await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; window.dispatchEvent(new Event("resize")); }, 16 * scale);
-      await page.waitForTimeout(300);
-      await page.waitForFunction(() => !window.__isle.refitDue && !window.__isle.glide, null, { timeout: 30_000 });
+      // The resize schedules its refit over the next frames (relayout), so the wait is for three quiet frames in a row.
+      await page.evaluate(() => { window.__quiet = 0; });
+      await page.waitForFunction(() => {
+        const isle = window.__isle;
+        window.__quiet = !isle.refitDue && !isle.glide && !isle.relayout ? window.__quiet + 1 : 0;
+        return window.__quiet >= 3;
+      }, null, { polling: "raf", timeout: 10_000 });
       if (!(await page.getByTestId("chat-sheet").count())) await page.getByRole("button", { name: /^Open chat/ }).click();
       await page.getByTestId("chat-sheet").waitFor({ timeout: 5000 });
-      await page.waitForTimeout(400);
+      // The sheet is laid out when its box holds still for two frames.
+      await page.evaluate(() => { window.__sheetKey = ""; window.__sheetSame = 0; });
+      await page.waitForFunction(() => {
+        const r = document.querySelector('[data-testid="chat-sheet"]').getBoundingClientRect();
+        const key = [r.left, r.top, r.width, r.height].join();
+        window.__sheetSame = key === window.__sheetKey ? window.__sheetSame + 1 : 0;
+        window.__sheetKey = key;
+        return window.__sheetSame >= 2;
+      }, null, { polling: "raf", timeout: 10_000 });
       const top = await page.evaluate(measure);
       if (scale === 1 && [375, 390, 667].includes(width)) console.log(`     ${at} rects: sheet ${top.sheet} | log ${top.log} | input ${top.input}`);
       if (scale === 1) check(!top.scrolls, `${at}: the sheet fits without scrolling`);

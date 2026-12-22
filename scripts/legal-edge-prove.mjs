@@ -14,6 +14,7 @@ const check = (name, ok, data) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${data === undefined ? "" : " " + JSON.stringify(data)}`);
   if (!ok) fails.push(name);
 };
+const inside = (p, i, width, height) => p.x >= i.left && p.y >= i.top && p.x <= width - i.right && p.y <= height - i.bottom;
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const luminance = (rgb) => rgb.map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
@@ -62,9 +63,14 @@ try {
   const cases = [
     ...[false, true].flatMap(reduce => [[430, 932], [390, 844], [844, 390]].map(([width, height]) => ({ width, height, reduce, lead: "p2" }))),
     ...["p0", "p1", "p3"].map(lead => ({ width: 390, height: 844, reduce: true, lead })),
+    // #2728: Duo, SE-class and small phones, each with the safe-area insets its device reports (the SE has no notch).
+    // 890x626 and 626x890 are left out: the contrast samples there read only the page background (see the issue filed from #2728).
+    ...[[678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+      [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }], [320, 568, { top: 0, right: 0, bottom: 0, left: 0 }], [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }]]
+      .map(([width, height, insets]) => ({ width, height, reduce: false, lead: "p2", insets })),
   ];
   for (const test of cases) {
-    const { width, height, reduce, lead } = test, f = fixtures[lead], pale = lead === "p2";
+    const { width, height, reduce, lead, insets } = test, f = fixtures[lead], pale = lead === "p2";
     const tag = `${lead}-${width}x${height}-${reduce ? "reduce" : "motion"}`;
     browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
     browserVersion = browser.version();
@@ -72,6 +78,7 @@ try {
     try {
       await ctx.addInitScript(() => localStorage.setItem("emberisle-water", "simple"));
       const page = await ctx.newPage();
+      if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
       page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
       page.on("pageerror", e => errors.push(String(e)));
       await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -95,6 +102,7 @@ try {
       await waitPaint(page);
       const corner = await page.evaluate(id => window.__isle.screenOf(id), f.vertexId);
       assert.ok(corner);
+      if (insets) check(`${tag}: first corner is inside the safe area`, inside(corner, insets, width, height), { corner });
       await page.touchscreen.tap(corner.x, corner.y);
       await page.waitForFunction(id => window.__emberisle.getState().pendingPlace?.kind === "vertex" && window.__emberisle.getState().pendingPlace?.id === id, f.vertexId, { timeout: STEP_MS });
       await page.getByTestId("place-chip").tap();
@@ -188,9 +196,14 @@ try {
       if (pale) for (const sample of contrasts) check(`${tag}: ${sample.terrain} edge ${sample.edge} contrast >= 3`, sample.contrast >= 3, { contrast: sample.contrast, rimRGB: sample.rimRGB, groundRGB: sample.groundRGB });
       const edgeId = info.bars[0].id, point = await page.evaluate(id => window.__isle.screenOf(id), edgeId);
       assert.ok(point);
+      if (insets) check(`${tag}: chosen path is inside the safe area`, inside(point, insets, width, height), { point });
       await page.touchscreen.tap(point.x, point.y);
       await page.waitForFunction(id => window.__emberisle.getState().pendingPlace?.kind === "edge" && window.__emberisle.getState().pendingPlace?.id === id, edgeId, { timeout: STEP_MS });
       check(`${tag}: touch selects the intended path before confirmation`, true);
+      if (insets) {
+        const chip = await page.getByTestId("place-chip").boundingBox();
+        check(`${tag}: place chip is inside the safe area`, chip && chip.x >= insets.left && chip.y >= insets.top && chip.x + chip.width <= width - insets.right && chip.y + chip.height <= height - insets.bottom, chip);
+      }
       await page.getByTestId("place-chip").tap();
       await page.waitForFunction(({ id, lead }) => window.__emberisle.getState().state.edges.find(e => e.id === id)?.path === lead, { id: edgeId, lead }, { timeout: STEP_MS });
       check(`${tag}: a real touch still places that path`, true);

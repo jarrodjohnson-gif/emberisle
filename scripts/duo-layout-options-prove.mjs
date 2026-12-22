@@ -75,6 +75,26 @@ const measure = () => {
   return { hole, hexSpan, heightShare: +((vh - n.top - n.bottom) / vh).toFixed(3), controls: controls.length, issues, seen, hscroll: Math.max(doc.scrollWidth, document.body.scrollWidth) > vw + 1 };
 };
 
+// Waits on the board having refit: the renderer has applied the newest state (lastSeq), has no refit or relayout pending, and
+// the 19 hex centres and the live hole read the same on two polls in a row (the values `measure` reads). 10 s ceiling.
+const refit = (page) =>
+  page.waitForFunction(
+    () => {
+      const isle = window.__isle;
+      const state = window.__emberisle.getState().state;
+      if (!isle || !state || isle.lastSeq !== state.seq || isle.refitDue || isle.relayout > 0) return false;
+      const n = isle.liveInsets();
+      const pts = state.hexes.map((h) => isle.screenOf(h.id));
+      if (pts.some((p) => !p)) return false;
+      const sig = JSON.stringify([n.top, n.right, n.bottom, n.left, pts.map((p) => [Math.round(p.x ?? p[0]), Math.round(p.y ?? p[1])])]);
+      const same = window.__refitSig === sig;
+      window.__refitSig = sig;
+      return same;
+    },
+    undefined,
+    { timeout: 10000, polling: 50 },
+  );
+
 // A practice table with pieces and goods, as scripts/duo-viewport-prove.mjs crafts it.
 const craft = async (page, phase) => {
   await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
@@ -101,7 +121,8 @@ const craft = async (page, phase) => {
     st.seq++;
     game.setState({ state: st, localId: st.current, mode: "ai", buildMode: "none", banner: null, error: null, synced: game.getState().synced + 1 });
   }, phase);
-  await page.waitForTimeout(1500);
+  await page.evaluate(() => { window.__refitSig = null; });
+  await refit(page);
 };
 
 // The override, then the island's declared hole set to the chrome that is left, and a refit: what a build of the option would do.
@@ -114,7 +135,8 @@ const apply = async (page, option) => {
     tag.textContent = css;
     document.head.append(tag);
   }, option.css);
-  await page.waitForTimeout(400);
+  await page.evaluate(() => { window.__refitSig = null; });
+  await refit(page);
   await page.evaluate(() => {
     const isle = window.__isle;
     const live = isle.liveInsets();
@@ -124,7 +146,8 @@ const apply = async (page, option) => {
     isle.refitDue = true;
     isle.resize();
   });
-  await page.waitForTimeout(1200);
+  await page.evaluate(() => { window.__refitSig = null; });
+  await refit(page);
 };
 
 const out = { note: "Layout options for the folded iPhone Duo (#1829). CSS overrides injected at run time; nothing in src/ changes.", browser: browser.version(), target: TARGET, options: [] };

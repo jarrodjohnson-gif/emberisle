@@ -6,7 +6,14 @@ import assert from 'node:assert/strict';
 import { preview } from 'vite';
 import { chromium } from './proof-browser.mjs';
 
-const SIZES = [[1180, 820], [956, 440]];
+const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
+const SIZES = [
+  [1180, 820, NONE], [956, 440, NONE],
+  // The sideways iPhone Duo (inner and outer) and the SE-class sideways phone, with their safe-area insets. The panel is
+  // the HUD column (.hud-col) only on a sideways screen: 626x890, 466x678 and 320x568 are upright and have no column, so
+  // this proof does not apply to them.
+  [890, 626, { ...NONE, bottom: 20 }], [678, 466, { ...NONE, top: 44, bottom: 20 }], [568, 320, { ...NONE, right: 44, left: 44 }],
+];
 const FRAMES = 3;
 const CORE = ['rollOff-me', 'rollOff-bot', 'roll-me', 'roll-bot', 'main-me', 'main-bot'];
 const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'error' });
@@ -14,8 +21,10 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const url = `http://127.0.0.1:${server.httpServer.address().port}`;
 const errors = [];
 try {
-  for (const [width, height] of SIZES) {
-    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  for (const [width, height, insets] of SIZES) {
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
     page.setDefaultTimeout(20000);
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(e.message));
@@ -131,7 +140,7 @@ try {
     assert.ok(gain.tab.top >= gain.line.bottom, `${width}x${height}: the +N tab (top ${gain.tab.top}) covers the roll line (bottom ${gain.line.bottom})`);
     assert.equal(gain.border, '0px', `${width}x${height}: another seat's turn line still has a left border on its text`);
     assert.ok(gain.dot && gain.dot !== 'rgba(0, 0, 0, 0)', `${width}x${height}: another seat's turn line has no seat dot`);
-    await page.close();
+    await ctx.close();
   }
   assert.deepEqual(errors, [], 'browser errors');
   console.log('turn-panel-prove: PASS');
