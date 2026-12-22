@@ -32,7 +32,7 @@ const BG = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8").m
 mkdirSync("test-results", { recursive: true });
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
   env: { ...process.env, PORT: "0", DIST, ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
@@ -204,7 +204,27 @@ try {
   await p.page.getByRole("button", { name: "Leave table" }).click();
   await p.page.getByRole("button", { name: "Play with bots", exact: true }).click();
   await p.page.getByTestId("seat-strip").waitFor();
-  await p.page.waitForTimeout(500);
+  // Wait until the HUD is laid out: every visible button holds the same rect over two animation frames.
+  await p.page.waitForFunction(
+    () => {
+      const key = () =>
+        [...document.querySelectorAll("button")]
+          .filter((b) => b.checkVisibility() && !b.closest(".sr-only"))
+          .map((b) => {
+            const r = b.getBoundingClientRect();
+            return `${r.left},${r.top},${r.right},${r.bottom}`;
+          })
+          .join("|");
+      const w = window;
+      const now = key();
+      const stable = w.__hudKey === now && w.__hudFrames >= 2;
+      if (w.__hudKey === now) w.__hudFrames = (w.__hudFrames || 0) + 1;
+      else { w.__hudKey = now; w.__hudFrames = 0; }
+      return now !== "" && stable;
+    },
+    null,
+    { timeout: 10000, polling: "raf" },
+  );
   const out = await p.page.evaluate(({ top, bottom }) => {
     return [...document.querySelectorAll("button")]
       .filter((b) => b.checkVisibility() && !b.closest(".sr-only"))

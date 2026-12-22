@@ -41,6 +41,8 @@ try {
   page.on("requestfailed", (r) => problems.push(`failed ${r.url()}`));
   await page.routeWebSocket(/:8787\//, () => {});
   const origin = `http://127.0.0.1:${PORT}`;
+  // #2315: Playwright's clock drives the page's timers, so the 17 s #987 check below runs in fake time, not wall time.
+  await page.clock.install();
   await page.goto(`${origin}${BASE}`);
   await page.getByRole("button", { name: "Play with bots", exact: true }).waitFor();
   await page.waitForLoadState("networkidle");
@@ -54,7 +56,9 @@ try {
   assert.equal(await wayfarer.inputValue(), "on");
 
   // #987: a static non-root title must never start automatic discovery or retries.
-  await page.waitForTimeout(17000);
+  // One-second fastForward steps fire every timer due in each second, so a chained retry still lands inside the 17 s.
+  // runFor(17_000) would also draw ~1,000 animation frames of the title scene and take ~45 s of wall time.
+  for (let s = 0; s < 17; s++) await page.clock.fastForward(1000);
   assert.deepEqual(sockets, [], "static title opens no automatic host connection");
   console.log("PASS static non-root title: zero automatic WebSockets after 17 seconds");
 

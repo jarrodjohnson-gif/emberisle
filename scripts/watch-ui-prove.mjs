@@ -7,7 +7,8 @@
 // bot and the watcher's win screen is the seats' full reveal (every hand and hidden point, the same rows as a seat) with
 // no seed or rng behind it. Leave takes it to the Title with no confirm and the count falls to 0; a dropped watcher
 // lands on the Title with "Lost the table" and leaves another table's saved seat alone. A welcome from a host on a newer
-// wire protocol (G2) shows "Reload to update". Zero console errors.
+// wire protocol (G2) shows "Reload to update". At the Duo, SE and small-phone sizes (touch, with safe-area insets) a second
+// watcher's badge, Table menu, Leave table and read-only chat line sit inside the safe area. Zero console errors.
 // Run with: node --import ./server/register.mjs scripts/watch-ui-prove.mjs
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -21,10 +22,19 @@ import { connectTable } from "../src/lib/net/table.ts";
 import { PROTO } from "../src/lib/net/proto.ts";
 
 const PORT = Number(process.env.VITE_PORT || 8102);
+// The supported sizes beside the 800x500 desktop tab, with the safe-area insets each one reads (as in win-sheet-prove).
+const SIZES = [
+  { tag: "890x626", width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "568x320", width: 568, height: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+];
 
 // Rooms go to a temp folder, dropped on exit, so the real host never restores this proof's tables (#207).
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
   // The seats act as fast as the host answers, far past the per-seat rate meant for people.
@@ -374,6 +384,79 @@ try {
   await until(async () => (await w1.page.getByTestId("chat-log").textContent()).includes("hello watcher @Ember"), "the seat's chat reaching the watcher's dock");
   if ((await w1.page.getByTestId("chat-log").locator("mark").count()) !== 0) throw new Error("a mention was highlighted for a watcher with no name");
   console.log(`dock: read-only line, 0 inputs, ${dock.buttons.length} buttons (${dock.buttons.join(", ")}); "hello watcher @Ember" from Ember shown plain`);
+
+  // --- 3b. The watcher at the supported sizes (#2574): the Duo upright and sideways, its outer screen, the SE-class
+  // sideways phone and the 320x568 phone, each a touch device with the safe-area insets the app reads. One more watcher
+  // joins the same table at each size (the eye count reads 2 while it is there), and the layout-bearing checks run on it.
+  for (const v of SIZES) {
+    const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: true, isMobile: true });
+    await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
+    const page = await ctx.newPage();
+    const t = { name: `Watcher ${v.tag}`, page };
+    page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
+    page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
+    await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
+    await page.goto(url(`&watch=${tableCode.toLowerCase()}`));
+    await page.waitForFunction(() => Boolean(window.__isle));
+    await page.getByRole("button", { name: "Watch", exact: true }).tap();
+    const sv = await until(async () => {
+      const x = await view(t);
+      return x.screen === "play" && x.seq !== null && x.boardSeq === x.seq && x.title.startsWith("Watching") ? x : null;
+    }, `${v.tag}: the watcher reaching the board`, 60_000);
+    await page.evaluate(() => window.__isle.renderer.setAnimationLoop(null));
+    const fit = await page.evaluate(async (ins) => {
+      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+      const W = innerWidth;
+      const H = innerHeight;
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      };
+      const inside = (b) => b.left >= ins.left - 1 && b.right <= W - ins.right + 1 && b.top >= ins.top - 1 && b.bottom <= H - ins.bottom + 1;
+      const badge = document.querySelector('[data-testid="watching-badge"]');
+      const menu = document.querySelector('button[aria-label="Table menu"]');
+      const canvas = document.querySelector("canvas");
+      const cb = canvas?.getBoundingClientRect();
+      return {
+        overflowX: document.documentElement.scrollWidth - W,
+        badge: badge ? { ...box(badge), shown: badge.getClientRects().length > 0 } : null,
+        menu: menu ? box(menu) : null,
+        canvas: cb ? { w: cb.width, h: cb.height } : null,
+      };
+    }, v.insets);
+    if (fit.overflowX > 1) throw new Error(`${v.tag}: the page scrolls sideways by ${fit.overflowX}px`);
+    if (!fit.badge?.shown || !(fit.badge.right > fit.badge.left)) throw new Error(`${v.tag}: no visible Watching badge`);
+    if (fit.badge.left < v.insets.left - 1 || fit.badge.right > v.width - v.insets.right + 1 || fit.badge.top < v.insets.top - 1) throw new Error(`${v.tag}: the Watching badge is outside the safe area: ${JSON.stringify([fit.badge, v.insets])}`);
+    if (!fit.menu || fit.menu.left < v.insets.left - 1 || fit.menu.right > v.width - v.insets.right + 1 || fit.menu.top < v.insets.top - 1 || fit.menu.bottom > v.height - v.insets.bottom + 1) throw new Error(`${v.tag}: the Table menu button is outside the safe area: ${JSON.stringify([fit.menu, v.insets])}`);
+    if (!fit.canvas || fit.canvas.w < 100 || fit.canvas.h < 100) throw new Error(`${v.tag}: the board canvas is too small: ${JSON.stringify(fit.canvas)}`);
+    if (sv.resources !== 0 || sv.glow !== 0 || sv.placeList !== 0) throw new Error(`${v.tag}: the watcher has hand tiles or a glow: ${JSON.stringify([sv.resources, sv.glow, sv.placeList])}`);
+    const pressable = sv.buttons.filter((x) => GAME_CONTROLS.includes(x));
+    if (pressable.length) throw new Error(`${v.tag}: the watcher can press ${JSON.stringify(pressable)}`);
+    // The menu opens inside the screen with Leave table reachable, and the eye count reads 2 (this tab and w1).
+    await page.getByRole("button", { name: "Table menu" }).tap();
+    await page.getByTestId("table-menu").waitFor();
+    const leave = await page.evaluate(() => {
+      const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Leave table");
+      if (!b) return null;
+      b.scrollIntoView({ block: "nearest" });
+      const r = b.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, count: document.querySelector('[data-testid="watching-count"]')?.textContent?.trim() ?? null };
+    });
+    if (!leave || leave.left < 0 || leave.right > v.width || leave.top < 0 || leave.bottom > v.height) throw new Error(`${v.tag}: Leave table is not reachable on screen: ${JSON.stringify(leave)}`);
+    if (leave.count !== "2") throw new Error(`${v.tag}: the eye count reads ${JSON.stringify(leave.count)}, not "2"`);
+    await page.keyboard.press("Escape");
+    // The chat dock opens to its read-only line inside the screen.
+    await page.getByRole("button", { name: /Open chat/ }).tap();
+    await page.getByTestId("chat-readonly").waitFor();
+    const ro = await page.evaluate(() => {
+      const r = document.querySelector('[data-testid="chat-readonly"]').getBoundingClientRect();
+      return { left: r.left, right: r.right, bottom: r.bottom };
+    });
+    if (ro.left < 0 || ro.right > v.width + 1 || ro.bottom > v.height + 1) throw new Error(`${v.tag}: the read-only chat line is off screen: ${JSON.stringify(ro)}`);
+    await ctx.close();
+    await until(async () => (await peek(a)).watching === 1, `${v.tag}: the count falling back to 1`);
+    console.log(`size ${v.tag}: badge, Table menu, Leave table and the read-only chat line inside the safe area; no sideways scroll; 0 hand tiles, 0 glow, no controls`);
+  }
 
   // --- 4. Refusals: the client blocks store actions without an action stamp; a raw frame still reaches the host and is refused.
   const sent = await w1.page.evaluate(() => {

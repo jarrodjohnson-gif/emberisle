@@ -13,7 +13,7 @@ let port=Number(process.env.VITE_PORT)||0,sockets=[];const wait=ms=>new Promise(
 let dir,host,hostPort,vite,browser;
 process.on("exit", () => {
   if (host && host.exitCode === null && host.signalCode === null) host.kill("SIGKILL");
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 async function start(){
@@ -44,10 +44,11 @@ try{
  seven.peers[0].send({type:'setVictoryTarget',value:8});assert.equal((await seven.peers[0].next('error')).message,'Choose 7 or 10 points.');
  change.peers[0].send({type:'setVictoryTarget',value:7});await setting(change,7);
  const original=seven.peers[0].welcome;
- for(const [width,height,touch] of [[390,844,true],[1280,720,false],[844,390,true]]){
-  for(const p of seven.peers.slice(1))await close(p);await guestsAway(seven.peers[0]);await close(seven.peers[0]);await wait(80);const context=await browser.newContext({viewport:{width,height},hasTouch:touch,reducedMotion:touch?'reduce':'no-preference'});
+ const D={top:0,right:0,bottom:20,left:0};
+ for(const [width,height,touch,insets] of [[390,844,true],[1280,720,false],[844,390,true],[890,626,true,D],[626,890,true,D],[678,466,true,{...D,top:44}],[466,678,true,{...D,right:44}],[320,568,true,{top:0,right:0,bottom:0,left:0}],[568,320,true,{top:0,right:44,bottom:0,left:44}]]){
+  for(const p of seven.peers.slice(1))await close(p);await guestsAway(seven.peers[0]);await close(seven.peers[0]);await wait(80);const context=await browser.newContext({viewport:{width,height},hasTouch:touch,reducedMotion:touch?'reduce':'no-preference',...(insets&&{isMobile:true})});
   await context.addInitScript(w=>localStorage.setItem('emberisle-seat',JSON.stringify({code:w.code,secret:w.secret})),original);
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${port}/?host=${encodeURIComponent(`ws://127.0.0.1:${hostPort}`)}`);
+  const page=await context.newPage();if(insets)await(await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride',{insets});page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${port}/?host=${encodeURIComponent(`ws://127.0.0.1:${hostPort}`)}`);
   await page.getByTestId('lobby-card').waitFor();for(let i=1;i<3;i++)seven.peers[i]=await restore(seven.peers[i].welcome);
   for(const n of [10,7]){await page.getByRole('radio',{name:`${n} points`,exact:true}).click();await page.waitForFunction(n=>document.querySelector('[data-testid="victory-target"]')?.dataset.value===String(n),n);}
   for(const p of seven.peers.slice(1))await p.next('seats',m=>m.victoryTarget===7);
@@ -102,5 +103,5 @@ try{
   await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,2000))]);
   if(host.exitCode===null&&host.signalCode===null)host.kill('SIGKILL');
  }
- if(dir)rmSync(dir,{recursive:true,force:true});
+ if(dir)rmSync(dir,{recursive:true,force:true, maxRetries: 5, retryDelay: 100 });
 }

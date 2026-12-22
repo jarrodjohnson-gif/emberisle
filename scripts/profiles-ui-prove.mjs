@@ -169,11 +169,17 @@ try {
     { name: "852x393", opts: { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
     { name: "874x402", opts: { viewport: { width: 874, height: 402 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
     { name: "890x626", opts: { viewport: { width: 890, height: 626 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { name: "626x890", opts: { viewport: { width: 626, height: 890 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
     { name: "678x466", opts: { viewport: { width: 678, height: 466 }, isMobile: true, hasTouch: true }, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
     { name: "466x678", opts: { viewport: { width: 466, height: 678 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
     { name: "568x320", opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
     { name: "320x568", opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   ];
+  // Waits on the page itself, not the clock: the viewport reads the size just set (when one is given), the fonts are loaded and two frames have painted.
+  const settled = async (page, width, height) => {
+    await page.waitForFunction(([w, h]) => (w === undefined || (innerWidth === w && innerHeight === h)) && document.fonts.status === "loaded", [width, height], { timeout: 10000 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
   const fits = async (page, label) => {
     const bad = await page.evaluate(() => {
       const d = document.querySelector('[data-testid="profile-sheet"]');
@@ -252,12 +258,12 @@ try {
       await goto(shot, A);
       await reveal(shot);
       await shot.getByRole("button", { name: "Profile", exact: true }).scrollIntoViewIfNeeded();
-      await shot.waitForTimeout(500);
+      await settled(shot);
       mkdirSync(SHOTS, { recursive: true });
       await shot.screenshot({ path: `${SHOTS}/title-${size.name}.png` });
       await openSheet(shot);
       await sheet(shot).getByRole("button", { name: "Sign in", exact: true }).waitFor();
-      await shot.waitForTimeout(500);
+      await settled(shot);
       mkdirSync(SHOTS, { recursive: true });
       await shot.screenshot({ path: `${SHOTS}/sign-in-${size.name}.png` });
       await sheet(shot).getByRole("button", { name: "Create profile" }).click();
@@ -339,7 +345,7 @@ try {
     for (const size of ["390x844", "844x390", "1280x720"]) {
       const [width, height] = size.split("x").map(Number);
       await one.setViewportSize({ width, height });
-      await one.waitForTimeout(400);
+      await settled(one, width, height);
       await one.screenshot({ path: `${SHOTS}/signed-in-${size}.png` });
     }
     await one.setViewportSize(desk.viewport);
@@ -463,14 +469,14 @@ try {
     for (const size of ["320x568", "390x844", "844x390", "1280x720"]) {
       const [width, height] = size.split("x").map(Number);
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(400);
+      await settled(page, width, height);
       await page.screenshot({ path: `${SHOTS}/${name}-${size}.png` });
     }
   };
   const layout = async (page, label) => {
     for (const [width, height] of [[440, 956], [956, 440], [1280, 720]]) {
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(200);
+      await settled(page, width, height);
       await fits(page, `${width}x${height} ${label}`);
       for (let i = 0; i < 14; i++) {
         await page.keyboard.press("Tab");
@@ -508,6 +514,16 @@ try {
   assert.deepEqual(await focused(coral), [null, "Display name"], "Edit profile focuses its first field");
   assert.equal(await editForm.getByLabel("Current PIN").count(), 0, "no PIN is asked while the login is unchanged");
   await layout(coral, "edit profile");
+  // #2469: at 1280x500 a mouse press on a colour moves nothing between press and release, so the click lands (the focus scroll is for the keyboard).
+  await coral.setViewportSize({ width: 1280, height: 500 });
+  const tide = editForm.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio");
+  for (const i of [1, 0, 2]) {
+    const radio = tide.nth(i);
+    if (await radio.isDisabled()) continue;
+    await radio.click();
+    assert.equal(await radio.getAttribute("aria-checked"), "true", `1280x500: a mouse press on favourite colour ${i} lands`);
+  }
+  await coral.setViewportSize({ width: 440, height: 956 });
   await editForm.getByLabel("Display name").fill("Coral Reef");
   await editForm.getByLabel("Catchphrase (optional)").fill("Waves first.");
   await editForm.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio", { name: "Pine" }).click();
@@ -709,5 +725,5 @@ try {
   for (const socket of legacySockets) socket.destroy();
   if (legacyServer) await new Promise((resolve) => legacyServer.close(resolve));
   for (const { proc } of hosts) if (proc.exitCode === null) { proc.kill("SIGTERM"); await new Promise((resolve) => { proc.once("exit", resolve); setTimeout(() => { proc.kill("SIGKILL"); resolve(); }, 5000).unref(); }); }
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

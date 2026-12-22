@@ -462,7 +462,7 @@ try {
     // Rooms go to a temp folder, dropped on exit once the host has stopped writing (as watch-ui-prove does).
     process.on("exit", () => {
       host.kill();
-      rmSync(ROOMS_DIR, { recursive: true, force: true });
+      rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
     const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
       cwd: new URL("../server/", import.meta.url),

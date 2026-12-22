@@ -324,7 +324,18 @@ try {
 
     // Online (no connection, nothing is pressed): every trade route is still in its menu, in reach.
     await page.evaluate(() => window.__emberisle.setState({ mode: "online" }));
-    await page.waitForTimeout(1000);
+    // Wait on the store reading online and the seats' layout holding still for 30 frames (online mode re-lays them out), 10 s at most.
+    await page.waitForFunction(
+      () => {
+        if (window.__emberisle.getState().mode !== "online") return false;
+        const now = [...document.querySelectorAll('[data-testid^="rail-p"], [data-testid^="seat-p"]')].map((el) => JSON.stringify(el.getBoundingClientRect())).join("|");
+        const held = window.__seatsHeld;
+        window.__seatsHeld = { now, frames: held && held.now === now ? held.frames + 1 : 0 };
+        return now !== "" && window.__seatsHeld.frames >= 30;
+      },
+      null,
+      { timeout: 10000, polling: "raf" },
+    );
     const ownOnline = await open("p0", "own seat online");
     for (const row of ["Trade…", "Open chat"]) assert.ok(ownOnline.buttons.some((b) => b.name === row), `${tag}: "${row}" on the own seat online`);
     await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-own-online.png` });

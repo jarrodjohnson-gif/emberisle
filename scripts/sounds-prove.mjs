@@ -22,7 +22,7 @@ import { createServer } from "vite";
 
 const PORT = Number(process.env.VITE_PORT) || 8109;
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
   env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
@@ -110,7 +110,8 @@ try {
     play("path_place");
     play("path_place");
   });
-  await sleep(300);
+  await until(async () => (await names(p)).length >= 1, "the burst's first clip");
+  await sleep(300); // negative wait: the window in which a second path_place would show
   assert.deepEqual(await names(p), ["path_place"], "three path knocks in one burst are one sound");
   ok("burst: one clip, one sound per 150 ms");
   await sleep(200);
@@ -133,7 +134,8 @@ try {
     play("card_buy");
     setMuted(true);
   });
-  await sleep(600);
+  await until(async () => (await names(p)).length >= 1, "the first clip before the mute");
+  await sleep(600); // negative wait: the queued outpost_place and card_buy must not follow
   assert.deepEqual(await names(p), ["path_place"], "mute silences what is still queued");
   await mute(p, false);
   ok("mute: the queued clips stay silent");
@@ -171,7 +173,8 @@ try {
     const g = window.__emberisle.getState();
     g.pickVertex(g.highlights().vertices[0]);
   });
-  await sleep(900);
+  await until(async () => (await names(p)).length >= 1, "my outpost's knock");
+  await sleep(900); // negative wait: no second outpost_place
   assert.deepEqual(await names(p), ["outpost_place"], "my outpost plays outpost_place once");
   ok("practice: my outpost -> outpost_place once");
   await clear(p);
@@ -179,7 +182,8 @@ try {
     const g = window.__emberisle.getState();
     g.pickEdge(g.highlights().edges[0]);
   });
-  await sleep(900);
+  await until(async () => (await names(p)).length >= 1, "my path's knock");
+  await sleep(900); // negative wait: no second path_place
   assert.deepEqual(await names(p), ["path_place"], "my path plays path_place once");
   ok("practice: my path -> path_place once");
 
@@ -223,7 +227,6 @@ try {
   ok(`practice: a bot round is ${round.length} placements, one sound each, outpost then path, ${all.length} sounds >= ${Math.round(Math.min(...all.slice(1).map((x, i) => x.t - all[i].t)))} ms apart`);
   await clear(p);
   await p.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
-  await sleep(300);
   await p.waitForFunction(() => window.__isle.lastSeq === window.__emberisle.getState().state.seq && window.__isle.payingPieces.length === 0);
   const rollSounds = await heard(p);
   const payerTicks = await p.evaluate(() => Math.min(8, new Set((window.__emberisle.getState().state.lastProduction ?? []).map((g) => g.vertex).filter(Boolean)).size));
@@ -252,7 +255,8 @@ try {
   });
   await clear(p);
   await p.evaluate(() => window.__emberisle.getState().dispatch({ type: "buyCard" }));
-  await sleep(300);
+  await until(async () => (await heard(p)).length >= 1, "the fortune's sound");
+  await sleep(300); // negative wait: no second card_buy
   let got = await heard(p);
   assert.deepEqual(got.map((x) => x.file), ["card_buy"]);
   assert.equal(got[0].volume, 1, "the buyer hears the fortune at full volume");
@@ -264,7 +268,8 @@ try {
     const mine = st.vertices.find((v) => v.building?.playerId === me && v.building.kind === "outpost");
     window.__emberisle.getState().dispatch({ type: "buildStronghold", vertexId: mine.id });
   });
-  await sleep(900);
+  await until(async () => (await names(p)).length >= 1, "my stronghold's knock");
+  await sleep(900); // negative wait: no second stronghold_place
   assert.deepEqual(await names(p), ["stronghold_place"], "my stronghold plays stronghold_place once");
   ok("practice: my stronghold -> stronghold_place once");
   await clear(p);
@@ -394,7 +399,8 @@ try {
   const p3 = await tab("Ember", `http://127.0.0.1:${PORT}/`);
   await clear(p3);
   await p3.evaluate(() => window.__emberisle.getState().startAi());
-  await sleep(500);
+  await until(async () => (await heard(p3)).length >= 1, "game_start");
+  await sleep(500); // negative wait: no second game_start
   assert.deepEqual((await heard(p3)).map((x) => [x.file, x.volume]), [["game_start.mp3", 1]], "practice: a new game plays game_start once, at music volume");
   ok("game_start: practice plays it once at music volume");
   const probe = (fn, arg) =>
@@ -464,7 +470,8 @@ try {
   await sleep(300);
   await clear(p3);
   await over("p0");
-  await sleep(2000);
+  await until(async () => (await heard(p3)).length >= 2, "the sting, then the end music");
+  await sleep(500); // negative wait: the old 2 s window ended 0.5 s after the music started; no second end_music
   assert.deepEqual((await heard(p3)).map((x) => [x.file, x.volume]), [["game_lose.mp3", 1], ["end_music.mp3", 1]], "the loser hears the sting, then the end music once");
   const gap = (await heard(p3)).map((x) => x.t);
   assert.ok(gap[1] - gap[0] >= 1400 && gap[1] - gap[0] < 2000, `the music starts ${Math.round(gap[1] - gap[0])} ms after the sting`);
@@ -473,7 +480,8 @@ try {
   assert.ok((await p3.evaluate(() => window.__pauses)).includes("end_music.mp3"), "a rematch / leaving the end screen stops the music");
   await clear(p3);
   await over("p1");
-  await sleep(2000);
+  await until(async () => (await names(p3)).length >= 2, "the win sound, then the end music");
+  await sleep(500); // negative wait: no second end_music
   assert.deepEqual(await names(p3), ["win", "end_music.mp3"], "the winner's seat gets the music too, after the win sound");
   await leave();
   await clear(p3);

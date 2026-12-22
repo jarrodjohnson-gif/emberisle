@@ -35,10 +35,15 @@ const VIEWS = [
   { tag: "390x844", width: 390, height: 844, touch: true },
   { tag: "844x390", width: 844, height: 390, touch: true },
   { tag: "1280x720", width: 1280, height: 720 },
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-xlobby-ui-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
   env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, PROFILES_DIR: `${ROOMS_DIR}/profiles`, OPEN_CAP: "100", ACT_CAP: "1000", ACT_RATE: "1000", TURN_MS: "600000", TURN_TOTAL_MS: "6000000", BOT_ANSWER_MS: "50", PEOPLE_FIRST_MS: "0" },
@@ -87,6 +92,7 @@ async function tab(v, name, { old = false, drawn = SHOTS } = {}) {
   const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch, deviceScaleFactor: SHOTS ? 2 : 1 });
   ctx.setDefaultTimeout(SHOTS ? 120_000 : 30_000);
   const page = await ctx.newPage();
+  if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag} ${name}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${v.tag} ${name}: ${e}`));
   await page.addInitScript((name) => {
@@ -373,5 +379,5 @@ if (failures.length) {
   console.log(`expanded-lobby-ui-prove: ${failures.length} failure(s)`);
   process.exit(1);
 }
-console.log("expanded-lobby-ui-prove: all checks passed at 390x844, 844x390 and 1280x720");
+console.log(`expanded-lobby-ui-prove: all checks passed at ${VIEWS.map((v) => v.tag).join(", ")}`);
 process.exit(0);

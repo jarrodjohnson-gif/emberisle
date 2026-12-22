@@ -23,7 +23,7 @@ const SHOTS = fileURLToPath(new URL("../test-results/", import.meta.url));
 mkdirSync(SHOTS, { recursive: true });
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
   env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
@@ -311,6 +311,23 @@ await shot(c, "quick-react-844x390.jpg");
 await b.page.setViewportSize({ width: 320, height: 640 });
 await sizes(b, "320x640 phone sheet");
 await shot(b, "quick-react-320x640.jpg");
+
+// P2A at the Duo, the SE-class sideways phone and the 320x568 phone (the sizes scripts/hud-safe-area-prove.mjs treats as supported),
+// each with its safe-area insets applied the way scripts/win-sheet-prove.mjs does.
+const SUPPORTED = [
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 568, height: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+];
+const inset = await b.page.context().newCDPSession(b.page);
+for (const { width, height, insets } of SUPPORTED) {
+  await inset.send("Emulation.setSafeAreaInsetsOverride", { insets });
+  await b.page.setViewportSize({ width, height });
+  await sizes(b, `${width}x${height} phone sheet (insets ${JSON.stringify(insets)})`);
+}
 
 check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
 await browser.close();

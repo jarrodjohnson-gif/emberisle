@@ -127,7 +127,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  browser = await chromium.launch();
   const tabs = [];
   for (const [i, viewport] of [{ width: 1280, height: 720 }, { width: 390, height: 844 }].entries()) {
     const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
@@ -338,5 +338,5 @@ try {
   await browser?.close();
   await vite?.close();
   host?.kill("SIGKILL");
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

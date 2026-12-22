@@ -128,8 +128,9 @@ export function ProfileRecovery({ ui }: { ui: RecoveryUi }) {
           <li>Nobody can show it to you again, not even the host.</li>
           <li>Anyone with your login and this code can set a new PIN.</li>
         </ul>
+        {/* #2560: the scroll margin keeps the tick clear of the sticky Done bar when it is scrolled into view. */}
         <label className="flex min-h-11 items-center gap-3 text-sm text-fg">
-          <input type="checkbox" checked={written} onChange={(e) => setWritten(e.target.checked)} className="size-5 accent-[var(--ink)]" />
+          <input type="checkbox" checked={written} onChange={(e) => setWritten(e.target.checked)} className="size-5 scroll-mb-24 accent-[var(--ink)]" />
           I've written it down
         </label>
         {actions(
@@ -148,7 +149,7 @@ export function ProfileRecovery({ ui }: { ui: RecoveryUi }) {
       // The new code lands in the client's snapshot, and the sheet shows "Save your recovery code".
       void send(async () => {
         const r = await c.query("profileNewCode", { pin: v.pin }, "profileRecoveryCode");
-        c.code(r.code as string, r.setAt as number);
+        c.code(r["code"] as string, r["setAt"] as number);
       }, () => go("signin"));
     };
     return (

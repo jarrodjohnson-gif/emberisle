@@ -117,10 +117,14 @@ const BOT_ANSWER_MS = envMs("BOT_ANSWER_MS", 1000);
 // People first (#850): a bot's Yes waits this long, or until every person asked has said No. A bot's No does not wait.
 const PEOPLE_FIRST_MS = envMs("PEOPLE_FIRST_MS", 8000);
 // A bot's table offer closes after this if nobody takes it (#1245: a person's offer has no run-out).
-const OFFER_MS = 20000;
+const OFFER_MS = envMs("OFFER_MS", 20000);
 // Every socket is pinged this often; one that has not answered the last ping is cut, so a phone that
 // locked or changed Wi-Fi frees its seat for the rejoin instead of holding it half-open (#202, #113).
 const PING_MS = envMs("PING_MS", 30 * 1000);
+// The ping only cuts a socket whose kernel stops answering. A client that answers pings but never reads (a frozen phone,
+// a throttled background tab, a watcher that never reads) would keep every frame for its table queued here, so a socket
+// whose unsent backlog passes this many bytes is cut too (#2339): a seat is held like any other drop, a watcher leaves.
+const SEND_BACKLOG_MAX = envMs("SEND_BACKLOG_MAX", 4 * 1024 * 1024);
 // Every room is saved to ROOMS/<code>.json after each change and reloaded on boot, so a host PC
 // that sleeps or a Node crash does not end the game. Rooms saved more than a day ago are dropped.
 const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./rooms/", import.meta.url)));
@@ -209,14 +213,20 @@ function code() {
   return rooms.has(out) ? code() : out;
 }
 
+// Every frame to a client goes out here. terminate() fires "close" later, so leave() runs as for any other drop.
+function ship(ws, raw) {
+  ws.send(raw);
+  if (ws.bufferedAmount > SEND_BACKLOG_MAX) ws.terminate();
+}
+
 function send(ws, msg) {
-  if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  if (ws && ws.readyState === ws.OPEN) ship(ws, JSON.stringify(msg));
 }
 
 function broadcast(room, msg) {
   const raw = JSON.stringify(msg);
-  for (const seat of room.seats) if (seat.ws && seat.ws.readyState === seat.ws.OPEN) seat.ws.send(raw);
-  for (const ws of room.watchers) if (ws.readyState === ws.OPEN) ws.send(raw);
+  for (const seat of room.seats) if (seat.ws && seat.ws.readyState === seat.ws.OPEN) ship(seat.ws, raw);
+  for (const ws of room.watchers) if (ws.readyState === ws.OPEN) ship(ws, raw);
 }
 
 function say(room, text) {
@@ -1094,14 +1104,14 @@ function pushState(room) {
   for (const ws of room.watchers) {
     if (ws.readyState !== ws.OPEN) continue;
     if (!ws.caps?.includes("feed")) {
-      ws.send(raw);
+      ship(ws, raw);
       continue;
     }
     const m = ws.feedMark;
     const key = m ? `${m.game}:${m.seq}:${m.n}` : "";
     if (!byMark.has(key)) byMark.set(key, JSON.stringify(withFeed(room, ws, ws.caps, { ...watched })));
     else ws.feedMark = markAfter(feedOf(room), watched.game.seq);
-    ws.send(byMark.get(key));
+    ship(ws, byMark.get(key));
   }
 }
 

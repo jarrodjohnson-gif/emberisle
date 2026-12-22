@@ -205,14 +205,14 @@ async function proveHand(page, touch, tag) {
   if (touch) {
     const input = await page.context().newCDPSession(page);
     await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    await page.waitForTimeout(550);
+    await page.getByTestId("hand-rates").waitFor({ state: "attached", timeout: 10_000 });
     await expectRates(page, "Bank 4:1", `${tag} touch hold`);
     await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await input.detach();
   } else {
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.waitForTimeout(550);
+    await page.getByTestId("hand-rates").waitFor({ state: "attached", timeout: 10_000 });
     await expectRates(page, "Bank 4:1", `${tag} pointer hold`);
     await page.mouse.up();
   }

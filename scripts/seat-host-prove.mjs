@@ -16,7 +16,7 @@ const hosts = [];
 let vite, browser;
 const cleanup = () => {
   for (const h of hosts) h.kill("SIGKILL");
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 };
 process.on("exit", cleanup);
 

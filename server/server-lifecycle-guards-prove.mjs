@@ -126,7 +126,7 @@ await check("HEAD /tables returns 200 with headers and empty body", async () => 
     assert.ok(Number(res.headers["content-length"]) >= 2, "content-length matches array");
   } finally {
     await host.stop();
-    rmSync(d.root, { recursive: true, force: true });
+    rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -155,7 +155,7 @@ await check("HEAD /avatars/:id.jpg returns 200 with image headers and empty body
     c.ws.close();
   } finally {
     await host.stop();
-    rmSync(d.root, { recursive: true, force: true });
+    rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -184,7 +184,7 @@ await check("Rejoin rejects bot seat secrets", async () => {
     c.ws.close();
   } finally {
     await host.stop();
-    rmSync(d.root, { recursive: true, force: true });
+    rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -215,7 +215,7 @@ await check("POST /avatars rejects bot seat secrets via seatOf", async () => {
     c.ws.close();
   } finally {
     await host.stop();
-    rmSync(d.root, { recursive: true, force: true });
+    rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -245,7 +245,7 @@ await check("Flush write failure cleans up temp file and keeps dirty", async () 
     assert.deepEqual(tmps, [], "no temp file leaked after write failure");
 
     // Remove the blocking directory so subsequent retry flush can succeed.
-    rmSync(roomFile, { recursive: true, force: true });
+    rmSync(roomFile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     await sleep(80);
     assert.ok(existsSync(roomFile), "room file written by retry flush because dirty was restored");
     const saved = JSON.parse(readFileSync(roomFile, "utf8"));
@@ -253,7 +253,7 @@ await check("Flush write failure cleans up temp file and keeps dirty", async () 
     c.ws.close();
   } finally {
     await host.stop();
-    rmSync(d.root, { recursive: true, force: true });
+    rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -281,7 +281,7 @@ await check("Exit flushAll write failure cleans up temp file", async () => {
     const tmps = readdirSync(d.rooms).filter((n) => n.endsWith(".tmp"));
     assert.deepEqual(tmps, [], "no temp file leaked after exit flush failure");
   } finally {
-    rmSync(d.root, { recursive: true, force: true });
+    rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

@@ -17,7 +17,7 @@ const PING_MS = 300;
 const LOBBY_HOLD_MS = 1000;
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-tunnel-prove-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
