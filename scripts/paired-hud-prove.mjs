@@ -41,10 +41,23 @@ const VIEWS = [
   { tag: "390x844", width: 390, height: 844, touch: true, full: 5, hotseat: 6 },
   { tag: "844x390", width: 844, height: 390, touch: true, full: 6, hotseat: 5 },
   { tag: "1280x720", width: 1280, height: 720, full: 5, hotseat: 6 },
+  // Duo, SE-class and small phones, each with the safe-area insets the device reports.
+  { group: "duo", tag: "890x626", width: 890, height: 626, touch: true, full: 5, hotseat: 6, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { group: "duo", tag: "626x890", width: 626, height: 890, touch: true, full: 6, hotseat: 5, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { group: "duo", tag: "678x466", width: 678, height: 466, touch: true, full: 5, hotseat: 6, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { group: "small", tag: "466x678", width: 466, height: 678, touch: true, full: 6, hotseat: 5, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { group: "small", tag: "320x568", width: 320, height: 568, touch: true, full: 5, hotseat: 6, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { group: "small", tag: "568x320", width: 568, height: 320, touch: true, full: 6, hotseat: 5, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
   { tag: "390x844 wide font", width: 390, height: 844, touch: true, wide: true },
   { tag: "844x390 wide font", width: 844, height: 390, touch: true, wide: true },
   { tag: "1280x720 wide font", width: 1280, height: 720, wide: true },
 ];
+// Each size plays two whole games, so the added sizes run as two groups in their own CI legs: `--sizes duo` and `--sizes small`.
+// With no flag the proof runs the original six views.
+const sizesArg = process.argv.indexOf("--sizes");
+const GROUP = sizesArg === -1 ? null : process.argv[sizesArg + 1];
+if (GROUP !== null && !["duo", "small"].includes(GROUP)) { console.log(`FAIL --sizes ${GROUP}: pick duo or small`); process.exit(1); }
+const RUN_VIEWS = VIEWS.filter((v) => (GROUP ? v.group === GROUP : !v.group));
 const HINT = "No roll this turn.";
 
 if (SHOTS) mkdirSync(SHOT_DIR, { recursive: true });
@@ -459,6 +472,7 @@ const newPage = async (v) => {
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(STEP_MS);
+  if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
   const expandedAsked = [];
@@ -483,8 +497,8 @@ const newPage = async (v) => {
 };
 
 try {
-  if (!ONLY_GUARDS) await dealCases();
-  for (const v of ONLY_GUARDS ? VIEWS.slice(0, 1) : VIEWS) {
+  if (!ONLY_GUARDS && !GROUP) await dealCases();
+  for (const v of ONLY_GUARDS ? VIEWS.slice(0, 1) : RUN_VIEWS) {
     const { ctx, page, expandedAsked } = await newPage(v);
     const tag = v.tag;
 
