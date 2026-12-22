@@ -556,7 +556,8 @@ async function practice(view, [colorName, hex]) {
     await page.waitForFunction(() => window.__emberisle?.getState().state, null, { timeout: STEP_MS });
     // Through the real roll-off and setup to the person's first roll (turn 1), then a full round to their second.
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId);
-    await page.waitForTimeout(400);
+    // The moment is lazy and mounts a little after the roll lands: wait for its record, not a fixed 400 ms.
+    await page.waitForFunction(() => window.__yt.some((r) => r.phase === "roll"), null, { timeout: 10_000, polling: 50 });
     const first = await page.evaluate(() => window.__yt);
     const phases = new Set(first.map((r) => r.phase));
     check(phases.has("roll"), `${tag}: a moment at the first roll`, [...phases]);
@@ -572,7 +573,10 @@ async function practice(view, [colorName, hex]) {
     await playUntil(page, myRoll);
     await page.waitForSelector(MOMENT, { timeout: STEP_MS });
     await page.waitForFunction(() => window.__yt.at(-1)?.bg && window.__yt.at(-1).box, null, { timeout: STEP_MS });
-    const recs = (await page.evaluate(() => window.__yt)).filter((r) => r.bg);
+    const all = await page.evaluate(() => window.__yt);
+    // The same no-duplicate check over the whole run, so a late second moment at the first roll is still caught.
+    check(new Set(all.map((r) => `${r.phase}|${r.setupIndex}|${r.turn}|${r.seq}`)).size === all.length, `${tag}: no two moments for one move, through the second roll`);
+    const recs = all.filter((r) => r.bg);
     for (const [i, rec] of recs.entries()) {
       const label = `moment ${i + 1} (${rec.phase})`;
       readable(tag, label, rec, seatHex);

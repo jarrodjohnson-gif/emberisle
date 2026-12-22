@@ -240,10 +240,16 @@ try {
     });
     await toMySetup(page);
     // Clips start 150 ms apart (#609) and the bots' setup knocks were just queued, so let them drain before timing ours.
+    // The predicate must be synchronous (an async one returns a Promise, which is truthy, so the wait ends on the first poll): wait until the count has held still for 400 ms.
     await page.waitForFunction(() => {
       const n = window.__plays.length;
-      return new Promise((r) => setTimeout(() => r(window.__plays.length === n), 400));
-    }, null, { timeout: 4000 });
+      const now = performance.now();
+      if (!window.__playsQuiet || window.__playsQuiet.n !== n) {
+        window.__playsQuiet = { n, since: now };
+        return false;
+      }
+      return now - window.__playsQuiet.since >= 400;
+    }, null, { timeout: 10000, polling: 50 });
     const o = await placeOutpost(page);
     assert.equal(o.samples, null, "reduced motion: the outpost is landing");
     assert.ok(o.built && o.built.y === o.built.restY, `reduced motion: built off rest ${JSON.stringify(o.built)}`);
