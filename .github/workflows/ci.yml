@@ -1012,8 +1012,10 @@ jobs:
         run: npm run placement-glow-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run stronghold-upgrade-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run upgrade-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
+        run: npm run upgrade-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run flash-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
