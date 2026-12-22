@@ -258,6 +258,19 @@ const settle = (page) => page.evaluate(async () => {
   for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r));
   await Promise.all(document.getAnimations().filter((a) => a.effect?.target?.closest?.(".seat-card")).map((a) => a.finished.catch(() => {})));
 });
+// Wait until the layout has stopped moving: the seat cards, the rail, the tray, the banner and any dialog keep the same
+// boxes for 10 frames in a row, the rail's scroll is still, and the fonts are loaded. Polls each frame, 10 s ceiling.
+const stable = async (page) => {
+  await page.evaluate(() => { window.__stable = null; });
+  await page.waitForFunction(() => {
+    const boxes = [...document.querySelectorAll('aside, .seat-card, [data-hud-stack], [data-testid="banner"], [role="dialog"]')]
+      .map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((n) => Math.round(n * 10)).join(","); }).join("|");
+    const key = `${boxes}#${document.querySelector("aside")?.scrollTop ?? ""}#${document.fonts.status}`;
+    const w = window;
+    if (w.__stable && w.__stable.key === key) w.__stable.n += 1; else w.__stable = { key, n: 0 };
+    return document.fonts.status === "loaded" && w.__stable.n >= 10;
+  }, null, { timeout: 10000, polling: "raf" });
+};
 const change = async (page, fn, arg) => {
   await page.evaluate(([src, arg]) => {
     const e = window.__emberisle;
@@ -289,7 +302,7 @@ try {
       await page.locator(`[data-testid="${v.seat}-p0"]`).waitFor();
       if (!v.touch) await page.mouse.move(v.width / 2, v.height - 4);
       await settle(page);
-      await page.waitForTimeout(400);
+      await stable(page);
       got[v.tag] = await classicRead(page, v.seat);
       await ctx.close();
     }
@@ -313,7 +326,7 @@ try {
       await page.locator(`[data-testid="${v.seat}-p0"]`).waitFor();
       if (!v.touch) await page.mouse.move(v.width / 2, v.height - 4);
       await settle(page);
-      await page.waitForTimeout(400);
+      await stable(page);
       const seatOf = Object.fromEntries(g.players.map((p) => [p.id, p.seat]));
       const colorOf = Object.fromEntries(g.players.map((p) => [p.id, COLORS[p.color]]));
 
@@ -433,7 +446,7 @@ try {
         for (const [kind, names] of [["same start", SAME_START], ["long names", LONG]]) {
           await put(page, await expanded(page, n, names));
           await settle(page);
-          await page.waitForTimeout(100);
+          await stable(page);
           seats = await rules("p0", `${tag} ${kind}`);
           if (v.seat === "seat") console.log(`${tag} ${kind}: ${seats.map((s) => `${s.number} ${s.name}`).join(" | ")}`);
         }
@@ -459,7 +472,7 @@ try {
       await page.mouse.wheel(0, 2000);
       if (await page.waitForFunction(() => document.querySelector("aside").scrollTop > 0, null, { timeout: 1000 }).then(() => true, () => false)) break;
     }
-    await page.waitForTimeout(300);
+    await stable(page);
     const m = await page.evaluate(() => {
       const aside = document.querySelector("aside");
       const a = aside.getBoundingClientRect();
@@ -518,7 +531,7 @@ try {
         await reset();
         await settle(page);
         await open();
-        await page.waitForTimeout(250);
+        await stable(page);
         const at = `${v.tag} 6 seats, ${name}`;
         const m = await page.evaluate(() => {
           const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
@@ -555,7 +568,7 @@ try {
         await page.locator(`[data-testid="${v.touch ? "seat" : "rail"}-p0"]`).waitFor();
         if (!v.touch) await page.mouse.move(v.width / 2, v.height - 4);
         await settle(page);
-        await page.waitForTimeout(600);
+        await stable(page);
         await page.screenshot({ path: `${SHOT_DIR}/seats-${n}-${v.tag}.png` });
         await ctx.close();
       }

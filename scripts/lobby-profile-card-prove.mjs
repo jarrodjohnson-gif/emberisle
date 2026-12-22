@@ -29,9 +29,21 @@ const SHOTS = process.env.SHOTS === "1" ? "docs/proofs/1350" : null;
 const ROOMS_DIR = path.join(dir, "rooms");
 const PROFILES_DIR = path.join(dir, "profiles");
 const RESULTS_DIR = path.join(dir, "results");
+// Every size opens two tables; the host meters table opens (OPEN_CAP, default 8), so the proof host gets room for all sizes.
 const VIEWPORTS = SHOTS
   ? [{ width: 430, height: 932 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]
-  : [{ width: 440, height: 956 }, { width: 956, height: 440 }, { width: 1280, height: 720 }];
+  : [
+      { width: 440, height: 956 },
+      { width: 956, height: 440 },
+      { width: 1280, height: 720 },
+      // The Duo, the SE-class sideways phone and the small phone, with the safe-area insets hud-safe-area-prove uses.
+      { width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+      { width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+      { width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+      { width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+      { width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+      { width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+    ];
 let hostProc, browser, vite;
 const ok = (message) => console.log(`ok ${message}`);
 
@@ -53,7 +65,7 @@ async function startHost() {
   hostProc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: serverDir,
     // PROFILES_DEV=1 lets a loopback page send its credential over plain ws, as the host's own profile proofs do.
-    env: { ...process.env, PORT: "0", ROOMS_DIR, PROFILES_DIR, RESULTS_DIR, PROFILES_DEV: "1", SAVE_MS: "20" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR, PROFILES_DIR, RESULTS_DIR, PROFILES_DEV: "1", SAVE_MS: "20", OPEN_CAP: "64" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   return new Promise((resolve, reject) => {
@@ -81,9 +93,9 @@ const cardFrame = (text) => {
   }
 };
 
-async function run({ width, height }) {
+async function run({ width, height, touch, insets }) {
   const at = `${width}x${height}`;
-  const phone = Math.min(width, height) < 600;
+  const phone = touch ?? Math.min(width, height) < 600;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone, deviceScaleFactor: SHOTS ? 2 : 1, reducedMotion: "reduce" });
   const errors = [];
   const shot = async (page, name) => {
@@ -94,6 +106,7 @@ async function run({ width, height }) {
   // the host's card answers can be kept back and let through one at a time.
   async function open(name, profile, hold = false) {
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     const wire = { sent: [], got: [], held: [], holding: false, release: () => {}, queueOut: false, outgoing: [] };
     page.on("pageerror", (e) => errors.push(`${name}: ${e}`));
     page.on("console", (m) => { if (m.type() === "error") errors.push(`${name}: ${m.text()}`); });
