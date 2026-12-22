@@ -1,5 +1,5 @@
 // #1537 (one tray, slice A): the trade sheet. Give and Get tokens, the offer in one sentence, need dots, Ask the table and
-// one Bank button, in a real practice game at 390x844, 375x812 and 844x390 (touch) and 1280x720.
+// one Bank button, in a real practice game at 390x844, 375x812, 320x568 and 844x390 (touch) and 1280x720.
 // #1925: 6 grain for 2 wool, and 6 grain for 1 wool plus 1 ore, each in one tap at a 3:1 dock.
 // Each view: the sheet rises from the bottom inside the viewport, the page never scrolls, 44 px targets and 12 px text;
 // add by tap, Enter, Space and "+", take away by the minus button, long press, right click and "-"; the three limits;
@@ -22,6 +22,7 @@ const ALL_VIEWS = [
   { tag: "390x844", width: 390, height: 844, touch: true },
   // The narrowest phone the button system checks: the 7:5 footer must hold here with every bank label.
   ...(SHOTS ? [] : [{ tag: "375x812", width: 375, height: 812, touch: true }]),
+  { tag: "320x568", width: 320, height: 568, touch: true },
   { tag: "844x390", width: 844, height: 390, touch: true },
   { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { tag: "1280x720", width: 1280, height: 720, touch: false },
