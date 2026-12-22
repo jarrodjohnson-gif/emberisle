@@ -88,6 +88,7 @@ try{
  await a.locator('.trade-bank').click();
  await panel.waitFor({state:'detached'});
  await settle(a,start.seq+2);
+ await a.waitForTimeout(600); // Negative wait: no toast, error or extra send may follow.
  await shot('after-tap');
  const two=await read(a);
  console.log(`two kinds: sent ${JSON.stringify(two.sent)}, host errors ${JSON.stringify(two.hostErrors)}, hand ${JSON.stringify(two.hand)}`);
