@@ -143,6 +143,20 @@ async function move(c, action) {
   }
 }
 
+// Polls the room file until pick(file) is true, then returns the file. Ten seconds, then the last read is in the error.
+async function fileUntil(dir, code, pick, what) {
+  const end = Date.now() + 10000;
+  for (;;) {
+    let r;
+    try {
+      r = roomFile(dir, code);
+      if (pick(r)) return r;
+    } catch {}
+    if (Date.now() > end) throw new Error(`${code} never saved ${what}`);
+    await sleep(20);
+  }
+}
+
 async function savedAt(dir, code, seq) {
   const end = Date.now() + 5000;
   for (;;) {
@@ -504,8 +518,8 @@ try {
       const g = f.saved.game;
       classicLines.push(`${f.name} ${g.players.length} seats seq ${g.seq} turn ${g.turn} ${g.phase}, deck ${g.deck.length}, ${g.vertices.filter((v) => v.building).length} buildings, ${g.edges.filter((e) => e.path).length} paths, chat ${now.chat.length}: identical`);
     } else {
-      await sleep(150);
-      const now = roomFile(A, code);
+      // Load unreadies the lobby in memory; the rejoin's save is what writes it.
+      const now = await fileUntil(A, code, (r) => r.seats.every((s) => s.ready === Boolean(s.bot)), "the lobby seats unready");
       eq(now.seats.map((s) => [s.id, s.ready]), f.saved.seats.map((s) => [s.id, Boolean(s.bot)]), `${f.name}: restored lobby seats are not ready`);
       eq(now.seats.map(({ ready, ...s }) => seatCore(s)), f.saved.seats.map(({ ready, ...s }) => seatCore(s)), `${f.name}: lobby seats, colours and secrets restored`);
       eq(restOf(now), restOf(f.saved), `${f.name}: lobby fields restored`);
@@ -649,7 +663,7 @@ try {
   await sleep(150);
   eq([...roomFile(R, RC).recoveryPids].sort(), ["p1", "p2", "p3", "p4", "p5"], "five recovery pids survive the restart");
   p0.ws.terminate();
-  await sleep(1600);
+  await fileUntil(R, RC, (r) => r.recoveryPids.includes("p0"), "p0's takeover");
   eq(roomFile(R, RC).recoveryPids, ["p4", "p5", "p1", "p2", "p3", "p0"], "takeover adds a sixth recovery pid and keeps the other five");
   await kill9(c);
   c = await boot(R, renv);
@@ -662,7 +676,7 @@ try {
     await x.until(() => x.state.game.players.find((p) => p.id === pid).kind === "human", `${name} human`);
     ok(x.state.game.players.find((p) => p.id === pid).name === name, `${name} has the seat's name back`);
   }
-  await sleep(150);
+  await fileUntil(R, RC, (r) => !r.recoveryPids.includes("p4") && !r.recoveryPids.includes("p5"), "Moss and Flint off the recovery list");
   const rec = roomFile(R, RC).recoveryPids;
   ok(!rec.includes("p4") && !rec.includes("p5") && ["p0", "p1", "p2", "p3"].every((p) => rec.includes(p)), `the rejoined seats leave the recovery list (${rec.join(" ")})`);
   console.log(`recovery: 5 taken-over seats kept through snapshot and restart, takeover made 6 (p4 p5 p1 p2 p3 p0), Moss and Flint declined as recovery bots, then rejoined seats s4 and s5 with their secrets; left ${rec.join(" ")}`);

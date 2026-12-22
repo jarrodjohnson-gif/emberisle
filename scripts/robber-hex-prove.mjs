@@ -183,7 +183,12 @@ try {
   await page.waitForFunction(() => window.__isle?.landReady, null, { timeout: STEP_MS });
   // Snap dulling under reduced motion so proofs do not wait on the lerp.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForTimeout(200);
+  await page.waitForFunction(
+    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+    null,
+    { timeout: STEP_MS },
+  );
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
   const start = await page.evaluate(() => {
     const st = window.__emberisle.getState().state;
@@ -314,7 +319,8 @@ try {
 
   // Phone size: dull targets still flip (scene maths, not pixels).
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.innerWidth === 390 && window.innerHeight === 844, null, { timeout: STEP_MS });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const phone = await page.evaluate(() => {
     const g = window.__emberisle;
     const jb = window.__isle.jellyBoard;

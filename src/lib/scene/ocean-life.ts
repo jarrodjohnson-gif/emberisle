@@ -25,7 +25,7 @@ export function part(geo: THREE.BufferGeometry, colour: number, x = 0, y = 0, z 
   g = g.scale(sx, sy, sz).translate(x, y, z);
   g.deleteAttribute("uv");
   const c = new THREE.Color(colour);
-  const colours = new Float32Array(g.attributes.position!.count * 3);
+  const colours = new Float32Array(g.attributes["position"]!.count * 3);
   for (let i = 0; i < colours.length; i += 3) { colours[i] = c.r; colours[i + 1] = c.g; colours[i + 2] = c.b; }
   g.setAttribute("color", new THREE.BufferAttribute(colours, 3));
   return g;

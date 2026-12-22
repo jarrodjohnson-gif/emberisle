@@ -55,7 +55,7 @@ const numbers = (page) => page.getByTestId("lobby-numbers");
 try {
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: dir, PROFILES_DIR: path.join(dir, "profiles"), RESULTS_DIR: path.join(dir, "results"), SAVE_MS: "20", GRACE_MS: "600000", HOLD_MS: "600000", LOBBY_HOLD_MS: "600000", TURN_MS: "600000", ACT_CAP: "1000", ACT_RATE: "1000" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: dir, PROFILES_DIR: path.join(dir, "profiles"), RESULTS_DIR: path.join(dir, "results"), SAVE_MS: "20", GRACE_MS: "600000", HOLD_MS: "600000", LOBBY_HOLD_MS: "600000", TURN_MS: "600000", ACT_CAP: "1000", ACT_RATE: "1000", OPEN_CAP: "1000" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   hostPort = await waitForHostPort(host);
@@ -65,12 +65,18 @@ try {
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   mkdirSync("test-results", { recursive: true });
 
-  const views = [[320, 568, "random"], [390, 844, "official"], [440, 956, "random"], [844, 390, "random"], [956, 440, "official"], [1280, 720, "official"], [568, 320, "random"]];
-  for (const [width, height, mode] of views) {
+  const views = [[320, 568, "random"], [390, 844, "official"], [440, 956, "random"], [844, 390, "random"], [956, 440, "official"], [1280, 720, "official"],
+    // #2652: the Duo, the SE-class sideways phone, with the safe-area insets the other proofs use (win-sheet-prove, hud-safe-area-prove).
+    [890, 626, "random", { top: 0, right: 0, bottom: 20, left: 0 }], [626, 890, "official", { top: 0, right: 0, bottom: 20, left: 0 }],
+    [678, 466, "random", { top: 44, right: 0, bottom: 20, left: 0 }], [466, 678, "official", { top: 0, right: 44, bottom: 20, left: 0 }],
+    // #2667: the SE sideways phone has no notch, so no insets. The header is 231 px for 265 px of code + switch: Numbers takes its own row (#1750).
+    [568, 320, "random", { top: 0, right: 0, bottom: 0, left: 0 }]];
+  for (const [width, height, mode, insets] of views) {
     const tag = `${width}x${height}`;
     const touch = width < 900;
-    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, reducedMotion: "reduce" });
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, ...(insets && { isMobile: true }), reducedMotion: "reduce" });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
     await page.goto(url());
     await page.getByRole("button", { name: "Host a table", exact: true }).waitFor();

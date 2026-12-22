@@ -14,6 +14,12 @@ const VIEWS = [
   { width: 375, height: 667 },
   { width: 390, height: 844 },
   { width: 320, height: 568 },
+  // #2701: the Duo, the SE-class sideways phone and the 320 phone's sideways twin, with their safe-area insets (320x568 is above).
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 // Close's left..right at 100% as measured on main (4bb8a18, 2026-12-13), in CSS px: the sheet's 16 px padding leaves 12 px
 // of margin to pull the 44 px button out to, so it ends 4 px from the screen edge.
@@ -35,6 +41,7 @@ try {
         const ctx = await browser.newContext({ viewport: v, hasTouch: true, isMobile: true, deviceScaleFactor: SHOTS ? 2 : 1 });
         const page = await ctx.newPage();
         page.setDefaultTimeout(STEP_MS);
+        if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
         // A fixed board, so a run on main and a run on the fix paint the same pixels behind the sheet.
         await page.addInitScript(() => { let a = 12345; Math.random = () => ((a = (a * 1664525 + 1013904223) >>> 0) / 2 ** 32); });
         page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
@@ -69,7 +76,10 @@ try {
         const ok = (cond, msg) => { if (!cond) failures.push(`${tag}: ${msg}`); };
         ok(r.left >= 0 && r.right <= r.w, `Close ${r.left}..${r.right} is not inside 0..${r.w}`);
         ok(Math.abs(r.width - 2.75 * r.root) < 0.5 && Math.abs(r.height - 2.75 * r.root) < 0.5, `Close is ${r.width}x${r.height}, want ${2.75 * r.root} square`);
-        if (scale === 1) ok(Math.abs(r.left - CLOSE_AT_100[v.width][0]) < 0.5 && Math.abs(r.right - CLOSE_AT_100[v.width][1]) < 0.5, `at 100% Close ${r.left}..${r.right}, main has ${CLOSE_AT_100[v.width]}`);
+        // Only the three phones main was measured at have numbers to hold to; the sizes added in #2701 get the checks above.
+        if (CLOSE_AT_100[v.width]) {
+          if (scale === 1) ok(Math.abs(r.left - CLOSE_AT_100[v.width][0]) < 0.5 && Math.abs(r.right - CLOSE_AT_100[v.width][1]) < 0.5, `at 100% Close ${r.left}..${r.right}, main has ${CLOSE_AT_100[v.width]}`);
+        }
         if (SHOTS) { await page.waitForTimeout(1500); await page.screenshot({ path: `${SHOTS}/${sheet}-${v.width}x${v.height}-${scale * 100}.png`, animations: "disabled" }); await dlg.screenshot({ path: `${SHOTS}/${sheet}-${v.width}x${v.height}-${scale * 100}-sheet.png`, animations: "disabled" }); }
         await ctx.close();
       }

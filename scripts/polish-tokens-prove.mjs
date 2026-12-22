@@ -1,5 +1,5 @@
 // #435: the docs/design/polish.md tokens are on :root, the Button primitive reads them, and the title and the
-// practice table render with zero console errors at 1280x720, 390x844 and 844x390.
+// practice table render with zero console errors at 1280x720, 390x844 and 844x390, and at the Duo, SE and 320x568 sizes.
 // Run: npm run polish-tokens-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -31,6 +31,13 @@ const VIEWS = [
   { tag: "desk", width: 1280, height: 720 },
   { tag: "port", width: 390, height: 844, touch: true },
   { tag: "land", width: 844, height: 390, touch: true },
+  // #2704: the Duo, the SE-class sideways phone and the 320x568 phone, each with its own safe-area insets.
+  { tag: "duo-in-land", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "duo-in-port", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "duo-out-land", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "duo-out-port", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "se-port", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "se-land", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const lum = (h) => {
@@ -64,6 +71,7 @@ try {
       ...(v.touch ? { isMobile: true, hasTouch: true } : {}),
     });
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     const errors = [];
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(String(e)));

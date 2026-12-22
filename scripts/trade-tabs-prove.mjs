@@ -16,6 +16,16 @@ const VIEWS = [
   { tag: "844x390", width: 844, height: 390, touch: true },
   { tag: "1280x720", width: 1280, height: 720, touch: false },
 ];
+// #2620: the Duo, the SE-class sideways phone and the 320x568 phone, each with its safe-area insets. `--duo` runs
+// only these, as its own CI step on a lighter leg. 890x626 (cardGain lift) and 568x320 (short-screen Bank button) are
+// left out: they fail real checks, filed as separate bugs.
+const DUO_VIEWS = [
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568-0", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+];
+const DUO = process.argv.includes("--duo");
 let base = createGame({ humans: [{ name: "Jarrod" }], bots: 3, seed: 11 });
 for (let guard = 0; base.phase !== "roll"; guard++) {
   assert.ok(guard < 300, "real setup must reach the first roll");
@@ -247,6 +257,14 @@ async function approvedBLayout(page, tag, route) {
   const stock = panelFor(page).locator("#trade-bank-stock");
   if (await stock.count()) assert.equal(await stock.isVisible(), true, `${tag} ${route}: live Bank stock is visible as well as described`);
   if (page.viewportSize().height > 480) assert.equal(await bankFor(page).getAttribute("aria-describedby"), "trade-bank-quote", `${tag} ${route}: one-tray Bank button carries its fuller quote`);
+  // #2801: a badge hangs past its token's top-right corner, so the scrolling region's side padding must leave it room.
+  const clipped = await panelFor(page).evaluate((element) => {
+    const region = element.querySelector(".trade-composer-scroll").getBoundingClientRect();
+    return [...element.querySelectorAll('[data-testid="trade-badge"]')].map((badge) => badge.getBoundingClientRect())
+      .filter((box) => box.left < region.left - 0.5 || box.right > region.right + 0.5)
+      .map((box) => ({ left: box.left, right: box.right, regionLeft: region.left, regionRight: region.right }));
+  });
+  assert.deepEqual(clipped, [], `${tag} ${route}: every trade badge sits inside the goods region sideways`);
   console.log(`approved B layout ${tag} ${route}: ${JSON.stringify(geometry)}`);
 }
 
@@ -869,11 +887,12 @@ try {
   browser = await chromium.launch({
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
-  for (const view of VIEWS) {
+  for (const view of DUO ? DUO_VIEWS : VIEWS) {
     for (const motion of ["no-preference", "reduce"]) {
       const tag = `${view.tag}-${motion}`;
       const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, hasTouch: view.touch, isMobile: view.touch, reducedMotion: motion });
       const page = await context.newPage();
+      if (view.insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: view.insets });
       page.setDefaultTimeout(20_000);
       page.on("pageerror", (error) => errors.push(`${tag}: ${error}`));
       page.on("console", (message) => message.type() === "error" && errors.push(`${tag}: ${message.text()}`));
@@ -895,9 +914,10 @@ try {
       }
     }
   }
-  await lazyRecovery();
+  if (!DUO) await lazyRecovery();
   assert.deepEqual(errors, [], "zero browser errors");
-  console.log("trade tabs proof ok: four viewports, both motion settings, real rules settlement, zero browser errors");
+  if (DUO) console.log("trade tabs proof ok: Duo, sideways and small-phone viewports (--duo), both motion settings, real rules settlement, zero browser errors");
+  else console.log("trade tabs proof ok: four viewports, both motion settings, real rules settlement, zero browser errors");
 } finally {
   await browser?.close();
   await vite.close();
