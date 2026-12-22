@@ -63,7 +63,24 @@ try {
   assert.equal(await canvas.count(), 1, "#scene canvas must exist");
 
   // WebGL canvas render check: screenshot is not one flat colour
-  await page.waitForTimeout(300);
+  // Wait for the page's draw loop to run: two animation frames pass, so the scene has drawn at least once.
+  await page.waitForFunction(
+    () => {
+      const w = window;
+      w.__frames ??= 0;
+      if (!w.__frameWatch) {
+        w.__frameWatch = true;
+        const tick = () => {
+          w.__frames += 1;
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
+      return w.__frames >= 2;
+    },
+    null,
+    { polling: "raf", timeout: 10000 },
+  );
   const canvasPng = await canvas.screenshot();
   assert.ok(canvasPng.length > 500, "canvas screenshot png must have content");
   const pixelColors = await page.evaluate(async (b64) => {
