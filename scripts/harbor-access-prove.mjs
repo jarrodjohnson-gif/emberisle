@@ -178,59 +178,85 @@ try {
 
   await page.screenshot({ path: "test-results/harbor-access-1280x720.png" });
 
-  // 390x844 phone view — rate plate pixel sizes.
-  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await ctx2.addInitScript(() => localStorage.setItem("emberisle-jelly", "full"));
-  const phone = await ctx2.newPage();
-  phone.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  phone.on("pageerror", (e) => errors.push(String(e)));
-  await phone.goto(`http://127.0.0.1:${PORT}/`);
-  await phone.waitForFunction(() => window.__isle?.renders > 0, null, { timeout: STEP_MS });
-  await phone.getByRole("button", { name: "Pass and play" }).click();
-  await phone.waitForFunction(() => window.__emberisle?.getState().state && window.__isle.lastState && window.__isle.landReady && !window.__isle.refitDue, null, { timeout: STEP_MS });
-  await phone.waitForFunction(() => { let found = false; window.__isle.scene.traverse((o) => { if (o.name === "plates") found = true; }); return found; }, null, { timeout: STEP_MS });
-  await phone.waitForFunction((r0) => window.__isle.renders > r0 + 2, await phone.evaluate(() => window.__isle.renders), { timeout: STEP_MS });
-
-  const phoneResult = await phone.evaluate(() => {
-    const isle = window.__isle;
-    let plates = null;
-    isle.scene.traverse((o) => { if (o.name === "plates" && !plates) plates = o; });
-    if (!plates?.geometry) return { error: "no plates" };
-    const pos = plates.geometry.attributes.position;
-    plates.updateMatrixWorld(true);
-    const mat = plates.matrixWorld.elements;
-    const pts = [];
-    for (let i = 0; i < pos.count; i++) {
-      const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i);
-      const wx = mat[0] * lx + mat[4] * ly + mat[8] * lz + mat[12];
-      const wy = mat[1] * lx + mat[5] * ly + mat[9] * lz + mat[13];
-      const wz = mat[2] * lx + mat[6] * ly + mat[10] * lz + mat[14];
-      pts.push(isle.screenAt(wx, wy, wz));
-    }
-    const plateCount = Math.floor(pos.count / 6);
-    const plateSizes = [];
-    for (let p = 0; p < plateCount; p++) {
-      const slice = pts.slice(p * 6, (p + 1) * 6);
-      const xs = slice.map((s) => s.x);
-      const ys = slice.map((s) => s.y);
-      plateSizes.push({ w: +(Math.max(...xs) - Math.min(...xs)).toFixed(1), h: +(Math.max(...ys) - Math.min(...ys)).toFixed(1) });
-    }
-    const smallest = Math.min(...plateSizes.map((s) => Math.max(s.w, s.h)));
-    return { plateCount, smallest: +smallest.toFixed(1), plateSizes, view: isle.view };
-  });
-
-  if (phoneResult.error) {
-    check("390x844: rate plates visible", false, phoneResult);
-  } else {
-    check("390x844: overhead view", phoneResult.view === "overhead", { view: phoneResult.view });
-    check("390x844: rate plates present on the phone", phoneResult.plateCount >= 1, { count: phoneResult.plateCount });
-    check("390x844: each rate plate is at least 12 px across on the phone", phoneResult.smallest >= 12, { smallest: phoneResult.smallest });
-    console.log(`info plate sizes on phone (px): ${JSON.stringify(phoneResult.plateSizes?.slice(0, 3))}`);
-  }
-
-  await phone.screenshot({ path: "test-results/harbor-access-390x844.png" });
   await ctx.close();
-  await ctx2.close();
+
+  // Phone views: rate plate pixel sizes at each supported size (insets as hud-safe-area-prove applies them).
+  const PHONES = [
+    { width: 390, height: 844 },
+    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { width: 568, height: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+  ];
+  console.log(`info phone sizes: ${PHONES.map((v) => `${v.width}x${v.height}`).join(" ")}`);
+  for (const v of PHONES) {
+    const tag = `${v.width}x${v.height}`;
+    const ctx2 = await browser.newContext({ viewport: { width: v.width, height: v.height }, isMobile: true, hasTouch: true });
+    await ctx2.addInitScript(() => localStorage.setItem("emberisle-jelly", "full"));
+    const phone = await ctx2.newPage();
+    if (v.insets) await (await ctx2.newCDPSession(phone)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
+    phone.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    phone.on("pageerror", (e) => errors.push(String(e)));
+    await phone.goto(`http://127.0.0.1:${PORT}/`);
+    await phone.waitForFunction(() => window.__isle?.renders > 0, null, { timeout: STEP_MS });
+    await phone.getByRole("button", { name: "Pass and play" }).click();
+    await phone.waitForFunction(() => window.__emberisle?.getState().state && window.__isle.lastState && window.__isle.landReady && !window.__isle.refitDue, null, { timeout: STEP_MS });
+    await phone.waitForFunction(() => { let found = false; window.__isle.scene.traverse((o) => { if (o.name === "plates") found = true; }); return found; }, null, { timeout: STEP_MS });
+    await phone.waitForFunction((r0) => window.__isle.renders > r0 + 2, await phone.evaluate(() => window.__isle.renders), { timeout: STEP_MS });
+
+    const phoneResult = await phone.evaluate(() => {
+      const isle = window.__isle;
+      let plates = null;
+      isle.scene.traverse((o) => { if (o.name === "plates" && !plates) plates = o; });
+      if (!plates?.geometry) return { error: "no plates" };
+      const pos = plates.geometry.attributes.position;
+      plates.updateMatrixWorld(true);
+      const mat = plates.matrixWorld.elements;
+      const pts = [];
+      for (let i = 0; i < pos.count; i++) {
+        const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i);
+        const wx = mat[0] * lx + mat[4] * ly + mat[8] * lz + mat[12];
+        const wy = mat[1] * lx + mat[5] * ly + mat[9] * lz + mat[13];
+        const wz = mat[2] * lx + mat[6] * ly + mat[10] * lz + mat[14];
+        pts.push(isle.screenAt(wx, wy, wz));
+      }
+      const plateCount = Math.floor(pos.count / 6);
+      const plateSizes = [];
+      for (let p = 0; p < plateCount; p++) {
+        const slice = pts.slice(p * 6, (p + 1) * 6);
+        const xs = slice.map((s) => s.x);
+        const ys = slice.map((s) => s.y);
+        plateSizes.push({ w: +(Math.max(...xs) - Math.min(...xs)).toFixed(1), h: +(Math.max(...ys) - Math.min(...ys)).toFixed(1) });
+      }
+      const smallest = Math.min(...plateSizes.map((s) => Math.max(s.w, s.h)));
+      return { plateCount, smallest: +smallest.toFixed(1), plateSizes, view: isle.view };
+    });
+
+    // The 390x844 lines stay as they were (the loosen proof pins them); the other sizes share one template.
+    if (tag === "390x844") {
+      if (phoneResult.error) {
+        check("390x844: rate plates visible", false, phoneResult);
+      } else {
+        check("390x844: overhead view", phoneResult.view === "overhead", { view: phoneResult.view });
+        check("390x844: rate plates present on the phone", phoneResult.plateCount >= 1, { count: phoneResult.plateCount });
+        check("390x844: each rate plate is at least 12 px across on the phone", phoneResult.smallest >= 12, { smallest: phoneResult.smallest });
+      }
+    } else if (phoneResult.error) {
+      check(`${tag}: rate plates visible`, false, phoneResult);
+    } else {
+      check(`${tag}: overhead view`, phoneResult.view === "overhead", { view: phoneResult.view });
+      check(`${tag}: rate plates present on the phone`, phoneResult.plateCount >= 1, { count: phoneResult.plateCount });
+      check(`${tag}: each rate plate is at least 12 px across on the phone`, phoneResult.smallest >= 12, { smallest: phoneResult.smallest });
+    }
+    if (!phoneResult.error) {
+      console.log(`info plate sizes on phone (px): ${JSON.stringify(phoneResult.plateSizes?.slice(0, 3))}`);
+    }
+
+    await phone.screenshot({ path: `test-results/harbor-access-${tag}.png` });
+    await ctx2.close();
+  }
 
   check("no console errors", errors.length === 0, errors.slice(0, 5));
 } catch (e) {

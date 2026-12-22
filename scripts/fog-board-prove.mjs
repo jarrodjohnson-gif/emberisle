@@ -121,6 +121,15 @@ try {
   port = vite.httpServer.address().port;
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
+  // #2543: the board has drawn the store's veil: the fog slab stands on exactly the hexes the store holds veiled (the value the
+  // checks read through veilOf and readBoard). Polls on a timer (software GL starves rAF polling), 10 s at most; on a timeout
+  // the checks that follow report what the board shows.
+  const fogDrawn = (page) => page.waitForFunction(() => {
+    const iso = window.__isle, s = window.__emberisle?.getState().state;
+    const slab = iso?.land.children.find((o) => o.isInstancedMesh && o.userData.fog && o.userData.ids);
+    return !!s && [...(slab?.userData.ids ?? [])].sort() + "" === s.hexes.filter((h) => h.veiled).map((h) => h.id).sort() + "";
+  }, null, { polling: 250, timeout: 10000 }).then(() => true, () => false);
+
   // Rejoins p0 at a fixture table, as a reload does (the seat is saved in the page's storage).
   const sit = async (code, width, height, touch, seatNo = 0) => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, reducedMotion: "reduce" });
@@ -132,7 +141,7 @@ try {
     }, [`ws://127.0.0.1:${hostPort}`, code, `fixture-${code}-${seatNo}`]);
     await page.goto(url());
     await page.waitForFunction(() => window.__emberisle?.getState().state?.hexes?.some((h) => h.veiled) && window.__isle?.landReady, null, { timeout: 90000 });
-    await page.waitForTimeout(1500);
+    await fogDrawn(page);
     return { context, page };
   };
 
@@ -287,7 +296,7 @@ try {
       // Poll on a timer, not on animation frames: a page busy drawing under software GL starves the default rAF polling.
       const settle = (page) => page.waitForFunction((ids) => { const s = window.__emberisle.getState().state; return ids.every((id) => !s.hexes.find((h) => h.id === id)?.veiled); }, lifts, { polling: 250, timeout: 60000 }).then(() => true, () => false);
       const settled = await Promise.all([settle(a.page), settle(b.page)]);
-      await a.page.waitForTimeout(1500);
+      await Promise.all([fogDrawn(a.page), fogDrawn(b.page)]);
       const after = await Promise.all([veilOf(a.page), veilOf(b.page)]);
       for (const [i, who] of ["p0", "p1"].entries()) {
         const v = after[i];

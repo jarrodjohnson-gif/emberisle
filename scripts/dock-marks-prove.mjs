@@ -197,10 +197,23 @@ function checkMarks(tag, r, expectDocks = 9) {
   check(`${tag}: the board has every trade (five goods and any)`, kinds.size === 6, [...kinds]);
 }
 
-async function open(lite, width, height) {
-  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: width < 600, hasTouch: width < 600 });
+// #2572: the Duo (inner and outer, both ways up), the SE-class sideways phone and the 320x568 phone, each a touch device
+// with the safe-area insets hud-safe-area-prove uses. Both boards' marks are read at each size.
+const SIZES = [
+  { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 568, height: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+].map((v) => ({ ...v, touch: true }));
+
+async function open(lite, width, height, view = {}) {
+  const touch = view.touch ?? width < 600;
+  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: touch, hasTouch: touch });
   await ctx.addInitScript((lite) => localStorage.setItem("emberisle-jelly", lite ? "lite" : "full"), lite);
   const page = await ctx.newPage();
+  if (view.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: view.insets });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -208,7 +221,7 @@ async function open(lite, width, height) {
   await page.getByRole("button", { name: "Pass and play" }).click();
   await page.waitForFunction(() => window.__emberisle?.getState().state && window.__isle.lastState && window.__isle.landReady && !window.__isle.refitDue, null, { timeout: STEP_MS });
   // The full board's harbour shore swaps in for the plain piers; the lite board paints its merged planks after a lazy import.
-  await page.waitForFunction(async (lite) => {
+  await page.waitForFunction((lite) => {
     const i = window.__isle;
     if (!lite && !(i.shore?.group.parent && i.piers.every((p) => !p.visible))) return false;
     const wantH = (lite ? 128 : 192) * 6;
@@ -357,6 +370,15 @@ try {
     await page.evaluate(() => { const i = window.__isle; i.draw(); const gl = i.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); });
     await page.screenshot({ path: "test-results/dock-marks-lite-390x844.png" });
     await ctx.close();
+  }
+  // Every dock's mark, full and lite board, at the Duo, SE-class and small-phone sizes (#2572).
+  console.log(`sizes: 1280x720, 390x844, ${SIZES.map((v) => `${v.width}x${v.height}`).join(", ")}`);
+  for (const v of SIZES) {
+    for (const lite of [false, true]) {
+      const { ctx, page } = await open(lite, v.width, v.height, v);
+      checkMarks(`${lite ? "lite" : "full"} ${v.width}x${v.height}`, await readSettled(page, lite));
+      await ctx.close();
+    }
   }
   check("no console errors", errors.length === 0, errors.slice(0, 5));
 } catch (e) {
