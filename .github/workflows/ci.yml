@@ -322,6 +322,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run board-math-bounds-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run ci-leg-times-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run hex-math-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run host-tags-prove
@@ -900,6 +902,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run chat-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+        run: npm run chat-text-phones-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run chat-sheet-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run hud-chat-guards-prove
@@ -947,6 +951,8 @@ jobs:
         run: npm run ambience-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run ore-tokens-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
+        run: npm run ore-tokens-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run climber-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
@@ -958,7 +964,10 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run legal-edge-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
-        run: npm run bot-cues-prove
+        run: npm run bot-cues-prove:base
+      # #2590: the Duo and small-phone sizes on a shorter leg; scene-life ran 19 of its 30 minutes.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-5'
+        run: npm run bot-cues-prove:phones
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run rat-robbery-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
