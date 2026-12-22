@@ -65,12 +65,14 @@ try {
         assert.deepEqual(dice, { clipped: false, dice: 2, sum: "8", inside: true }, `${width}: two dice and the sum show in your own main phase`);
       }
       // The main phase's HUD can still be growing as its chunks land (the base hole grows with it, once); take the fit once it holds still.
-      let fitNow = "";
-      for (let k = 0; k < 12; k++) {
-        const f = await page.evaluate(async () => { await new Promise(r => setTimeout(r, 400)); return JSON.stringify(window.__isle.fit); });
-        if (f === fitNow) break;
-        fitNow = f;
-      }
+      // Wait on the state: the fit string has to stay put for 400 ms (the HUD's chunks landing change it), with a 10 s ceiling.
+      const fitHandle = await page.waitForFunction(() => {
+        const w = window; const f = JSON.stringify(w.__isle.fit), now = performance.now();
+        if (w.__fitWatch?.f !== f) w.__fitWatch = { f, since: now };
+        return now - w.__fitWatch.since >= 400 ? f : false;
+      }, null, { polling: "raf", timeout: 10_000 });
+      const fitNow = await fitHandle.jsonValue();
+      await page.evaluate(() => { delete window.__fitWatch; });
       // #1539: the build prices are in the Build list; open it, read every row, and close it before the geometry.
       let clippedCosts = [];
       if (await page.getByTestId("build-open").count()) {
@@ -196,7 +198,16 @@ try {
       const chat=page.getByTestId("chat-sheet");
       if (!(await chat.isVisible())) await page.getByRole("button", {name:"Open chat",exact:true}).click();
       await chat.waitFor();
-      await page.waitForTimeout(300);
+      // Wait on the state: the own-offer toast, the steal prompt and the chat sheet are all up and have stopped moving for two frames.
+      await page.waitForFunction(() => {
+        const t = document.querySelector('[data-testid="trade-toast"]'), c = document.querySelector('[data-testid="chat-sheet"]');
+        const p = [...document.querySelectorAll('div')].find(e => e.querySelector('button') && e.firstElementChild?.textContent === 'Take from whom?');
+        if (!t || !c || !p) return false;
+        const k = [t, p, c].map(e => { const r = e.getBoundingClientRect(); return `${r.top}|${r.bottom}`; }).join();
+        const w = window, ok = w.__jointKey === k; w.__jointKey = k;
+        return ok;
+      }, null, { polling: "raf", timeout: 10_000 });
+      await page.evaluate(() => { delete window.__jointKey; });
       const joint=await page.evaluate(()=>{
         const offer=document.querySelector('[data-testid="trade-toast"]').getBoundingClientRect();
         const prompt=[...document.querySelectorAll('div')].find(e=>e.querySelector('button')&&e.firstElementChild?.textContent==='Take from whom?').getBoundingClientRect();
