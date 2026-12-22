@@ -145,6 +145,7 @@ function inspect(text, log = () => {}) {
 
   const jobs = jobsOf(text);
   for (const [name, suites, added = []] of [["browser-a-suites", ["a1", "a2", "a3"], ["a4", "a5"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"], ["presentation-5", "flows-e", "presentation-6"]]]) {
+    if (name === "browser-b") added.push("presentation-7", "presentation-8"); // #2807
     const job = jobs[name];
     assert.ok(job, `${name}: job exists`);
     assert.match(job, new RegExp(`suite: \\[${suites.join(", ")}\\]`), `${name}: matrix legs unchanged`);
