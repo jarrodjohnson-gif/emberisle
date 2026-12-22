@@ -32,7 +32,7 @@ const dirs = [];
 const hosts = new Set();
 process.on("exit", () => {
   for (const h of hosts) h.kill("SIGKILL");
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 setTimeout(() => {
@@ -449,7 +449,7 @@ try {
     const kept = [pendingFile(d, BROK), pendingFile(d, ODD), `${roomFile(d, "OLDF")}.fenced`, `${roomFile(d, "FENC")}.fenced`];
     // Another live process holds the store's lock, so this start cannot read the tombstones.
     const lock = path.join(d.profiles, "writer.lock");
-    rmSync(lock, { recursive: true, force: true });
+    rmSync(lock, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     mkdirSync(lock);
     writeFileSync(path.join(lock, `owner-${process.pid}-${randomBytes(12).toString("hex")}`), String(process.pid));
     const roomTmp = path.join(d.rooms, "ROOM.tmp");
@@ -462,7 +462,7 @@ try {
     assert(existsSync(roomTmp), "a host on a locked store skips sweep and leaves temp files");
     for (const f of kept) assert(readFileSync(f, "utf8").includes(A.id), `${path.basename(f)} still names the profile`);
     await h.stop();
-    rmSync(lock, { recursive: true });
+    rmSync(lock, { recursive: true, maxRetries: 5, retryDelay: 100 });
     rmSync(roomTmp, { force: true });
 
     h = start(d);

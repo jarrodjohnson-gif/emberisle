@@ -754,8 +754,12 @@ try {
   console.log(`#537: reduced motion: dismiss at once, both declined, the offer is gone on all 3 tabs in ${calmMs} ms`);
   await noGhostCard("reduced motion");
 
-  // Step 6's last decline plays corn_no on every seat a moment after the offer closes; let it land before #1107 listens.
-  await sleep(2000);
+  // Step 6's last decline plays corn_no on every seat a moment after the offer closes; wait for it on every tab (not a
+  // fixed 2 s) so it has landed before #1107 listens.
+  await until(async () => {
+    const heard = await Promise.all(tabs.map((t) => t.page.evaluate(() => window.__heard.some((h) => h.startsWith("corn_no.")))));
+    return heard.every(Boolean) ? true : null;
+  }, "step 6's last decline plays corn_no on every tab");
   const dakingId = vs[tabs.indexOf(A)].you;
   await Promise.all(tabs.map((t) => t.page.evaluate((id) => {
     const store = window.__emberisle;

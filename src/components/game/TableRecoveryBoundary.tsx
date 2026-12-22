@@ -4,7 +4,7 @@ import { savedSeat, useGame } from "@/lib/game/store";
 type Props = { children: ReactNode; code: string; synced: number };
 
 class RecoveryBoundary extends Component<Props> {
-  state = { failed: false, code: this.props.code, pending: false, message: "" };
+  override state = { failed: false, code: this.props.code, pending: false, message: "" };
   timer?: number;
 
   static getDerivedStateFromProps(props: Props, state: RecoveryBoundary["state"]) {
@@ -15,18 +15,18 @@ class RecoveryBoundary extends Component<Props> {
     return { failed: true, pending: false };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack);
   }
 
-  componentDidUpdate(previous: Props) {
+  override componentDidUpdate(previous: Props) {
     if (!this.state.pending) window.clearTimeout(this.timer);
     // A welcome alone is not enough: remount only after the rejoined game state arrives.
     if (this.state.pending && this.props.code === this.state.code && previous.synced !== this.props.synced)
       this.setState({ failed: false, pending: false, message: "" });
   }
 
-  componentWillUnmount() {
+  override componentWillUnmount() {
     window.clearTimeout(this.timer);
   }
 
@@ -47,7 +47,7 @@ class RecoveryBoundary extends Component<Props> {
     this.setState({ pending: false, message: "Your saved seat is unavailable." });
   };
 
-  render() {
+  override render() {
     if (!this.state.failed) return this.props.children;
     const { code, pending, message } = this.state;
     return (

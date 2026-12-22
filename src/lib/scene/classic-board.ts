@@ -122,7 +122,7 @@ export class ClassicBoard implements LandAppearance {
       for (const o of this.life.tall) {
         const g = (o as THREE.Mesh).geometry;
         g.boundingBox ?? g.computeBoundingBox();
-        this.tall.push({ o, height: g.boundingBox!.max.y * (o.userData.base as THREE.Vector3).y });
+        this.tall.push({ o, height: g.boundingBox!.max.y * (o.userData["base"] as THREE.Vector3).y });
       }
       for (const s of this.life.sheep) this.homes.set(s.g, { x: s.g.position.x, y: s.g.position.y, z: s.g.position.z, ry: s.g.rotation.y });
     }
@@ -181,7 +181,7 @@ export class ClassicBoard implements LandAppearance {
     if (!snap) this.ambient += dt;
     const amb = snap ? 0 : this.ambient;
     // The breeze: pines and wheat sway, each by its own amount (radians).
-    for (const { o } of this.tall) if (o.userData.sway) o.rotation.z = snap ? 0 : Math.sin(t * 1.05 + o.position.x * 2) * (o.userData.sway as number);
+    for (const { o } of this.tall) if (o.userData["sway"]) o.rotation.z = snap ? 0 : Math.sin(t * 1.05 + o.position.x * 2) * (o.userData["sway"] as number);
     for (const s of this.life.sheep) {
       if (snap) {
         const home = this.homes.get(s.g)!;
@@ -251,7 +251,7 @@ export class ClassicBoard implements LandAppearance {
     const v = this.seen;
     let moved = false;
     for (const { o, height } of this.tall) {
-      const base = o.userData.base as THREE.Vector3;
+      const base = o.userData["base"] as THREE.Vector3;
       let k = 1;
       if (v?.diorama) {
         for (let i = 0; i < v.tokens.length; i += 4) {

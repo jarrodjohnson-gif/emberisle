@@ -93,5 +93,6 @@ function makeCounter(tradeId: string, by: string, give: Bag, want: Bag): string 
     counterTimers.set(counter, timer);
     addTimer(timer);
   }
+  return undefined;
 }
 

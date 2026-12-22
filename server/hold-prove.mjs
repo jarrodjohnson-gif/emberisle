@@ -15,7 +15,7 @@ const HOLD = 6000;
 // The client's last redial lands this long before the hold (table.ts LAST_CALL_MS).
 const LAST_CALL = 1000;
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL(".", import.meta.url),
   env: { ...process.env, PORT: "0", GRACE_MS: "60000", HOLD_MS: String(HOLD), LOBBY_HOLD_MS: String(LOBBY_HOLD), ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },

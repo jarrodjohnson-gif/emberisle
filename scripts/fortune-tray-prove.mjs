@@ -1,5 +1,6 @@
-// #423: the fortune tray. In hotseat at 1280x720, 390x844 (touch) and 844x390 (touch), with every fortune kind crafted into
-// the hand in `main`:
+// #423: the fortune tray. In hotseat at 1280x720, 390x844 (touch) and 844x390 (touch), and (#2316) at the Duo sizes
+// 890x626, 626x890, 678x466 and 466x678, plus 667x375, 568x320 and 320x568 (touch, with safe-area insets), with every
+// fortune kind crafted into the hand in `main`:
 // - the action row has exactly one Fortunes button ("Fortunes ×N") and the page has no <select>; the button (on a phone)
 //   and the tray's Play buttons, chips and Close are all at least 44 px;
 // - the tray lists one row per held kind, named as the README's Names section says (wayfarer, path, plenty, monopoly,
@@ -33,6 +34,14 @@ const VIEWS = [
   { tag: "1280x720", width: 1280, height: 720 },
   { tag: "390x844", width: 390, height: 844, touch: true, portrait: true },
   { tag: "844x390", width: 844, height: 390, touch: true, column: true },
+  // #2316: the Duo, SE and small-phone sizes with the safe-area insets from hud-safe-area-prove.mjs.
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "667x375", width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 // The README's Names section is the one vocabulary the player sees (#411).
 const NAMES = readFileSync("README.md", "utf8").match(/^## Names\n[\s\S]*?^Say (.*)$/m)[1];
@@ -54,6 +63,7 @@ try {
   for (const v of VIEWS) {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch });
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
     page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
     page.on("response", (r) => r.status() >= 400 && errors.push(`${v.tag}: ${r.status()} ${r.url()}`));
@@ -136,7 +146,9 @@ try {
         play: li.querySelector('[data-testid^="fortune-play-"]')?.textContent ?? null,
         blocked: li.querySelector('[data-testid="fortune-blocked"]')?.textContent ?? null,
       }));
-      const small = [...el.querySelectorAll("button")].map((b) => ({ t: b.getAttribute("aria-label") || b.textContent.trim(), ...r(b) })).filter((b) => b.width < 44 || b.height < 44).map((b) => `${b.t} ${Math.round(b.width)}x${Math.round(b.height)}`);
+      // #2316: read width and height off the DOMRect (spreading one copies nothing, so this list was always empty); 43.5
+      // allows the sub-pixel 43.99998 Chromium reports at some sizes, as duo-viewport-prove and paired-hud-prove do.
+      const small = [...el.querySelectorAll("button")].map((b) => ({ t: b.getAttribute("aria-label") || b.textContent.trim(), width: r(b).width, height: r(b).height })).filter((b) => b.width < 43.5 || b.height < 43.5).map((b) => `${b.t} ${b.width.toFixed(1)}x${b.height.toFixed(1)}`);
       const header = r(document.querySelector("header > .pointer-events-auto"));
       const strip = document.querySelector('[data-testid="seat-strip"]');
       const chrome = strip && !strip.closest("header") ? r(strip).bottom : header.bottom;

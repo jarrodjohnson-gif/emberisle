@@ -48,7 +48,7 @@ writeFileSync(path.join(emoteDir, "Not-Lower.png"), "x");
 writeFileSync(path.join(emoteDir, "readme.txt"), "x");
 assert.deepEqual(loadEmotes(emoteDir), new Set(["ben-10"]));
 assert.deepEqual(loadEmotes(path.join(emoteDir, "missing")), new Set());
-rmSync(emoteDir, { recursive: true, force: true });
+rmSync(emoteDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
 const realEmotes = loadEmotes(new URL("../src/assets/emotes/", import.meta.url));
 assert.ok(realEmotes.has("ben-10"), "real emote folder has ben-10");
@@ -60,7 +60,7 @@ console.log("unit checks ok");
 
 // Rooms go to a temp folder, dropped on exit, so the real host never restores this proof's tables (#207).
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
-process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true }));
+process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL(".", import.meta.url),
   env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },

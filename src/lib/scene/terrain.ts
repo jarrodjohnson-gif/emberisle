@@ -394,7 +394,7 @@ export function tileMaterial() {
 // Everything that stands still is merged into one mesh per terrain (grain's per hex, as its own "field").
 
 const PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-PROP_MAT.userData.shared = true; // disposeGroup leaves it alone
+PROP_MAT.userData["shared"] = true; // disposeGroup leaves it alone
 
 export type Footprint = { hex: string; x: number; z: number; reach: number };
 export type Sheep = { g: THREE.Object3D; ox: number; oz: number; tx: number; tz: number; wait: number; graze: number; ground: (x: number, z: number) => number };
@@ -467,11 +467,11 @@ export class PropKit {
     }
     for (const [name, s] of this.statics) {
       const mesh = new THREE.Mesh(mergeGeometries(s.parts), PROP_MAT);
-      const attr = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      const attr = mesh.geometry.attributes["position"] as THREE.BufferAttribute;
       const rest = attr.array.slice();
       let start = 0;
       s.parts.forEach((p, i) => {
-        const end = start + p.attributes.position!.count * 3;
+        const end = start + p.attributes["position"]!.count * 3;
         let list = this.spans.get(s.hexes[i]!);
         if (!list) this.spans.set(s.hexes[i]!, (list = []));
         list.push({ attr, rest, start, end });
@@ -522,7 +522,7 @@ const _qt = new THREE.Quaternion();
 
 function paintAll(g: THREE.BufferGeometry, hex: string | THREE.Color) {
   const c = typeof hex === "string" ? new THREE.Color(hex) : hex;
-  const a = new Float32Array(g.attributes.position!.count * 3);
+  const a = new Float32Array(g.attributes["position"]!.count * 3);
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
   g.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return g;
@@ -574,7 +574,7 @@ function pineGeo() {
 // turn; each face painted by its height, grey at the foot to pale stone at the summit.
 function peakGeo() {
   const g = new THREE.ConeGeometry(1, 1, 7, 4).translate(0, 0.5, 0);
-  const p = g.attributes.position!;
+  const p = g.attributes["position"]!;
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
     const j = (n: number) => lattice(Math.round(x * 1000) + n, Math.round(z * 1000) + Math.round(y * 1000) * 7, 99);
@@ -586,7 +586,7 @@ function peakGeo() {
   flat.deleteAttribute("uv");
   flat.computeVertexNormals();
   const [low, high] = [new THREE.Color(PROP.peakLow), new THREE.Color(PROP.peakHigh)];
-  const fp = flat.attributes.position!;
+  const fp = flat.attributes["position"]!;
   const a = new Float32Array(fp.count * 3);
   for (let i = 0; i < fp.count; i += 3) {
     const y = (fp.getY(i) + fp.getY(i + 1) + fp.getY(i + 2)) / 3;
@@ -694,9 +694,9 @@ const tuft = (hex: string) =>
 // A round bale lying along x: two twine bands round it, and on each end pale rolled straw around a darker core.
 function roundBale() {
   const g = part(new THREE.CylinderGeometry(0.055, 0.055, 0.085, 12, 6).rotateZ(Math.PI / 2), PROP.straw, 0, 0.055, 0);
-  const p = g.attributes.position!;
-  const n = g.attributes.normal!;
-  const c = g.attributes.color!;
+  const p = g.attributes["position"]!;
+  const n = g.attributes["normal"]!;
+  const c = g.attributes["color"]!;
   const [end, core, twine] = [PROP.strawEnd, PROP.strawCore, PROP.twine].map((h) => new THREE.Color(h));
   for (let i = 0; i < p.count; i += 3) {
     const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
@@ -824,7 +824,7 @@ export function decorate(kit: PropKit, life: Life, h: HexCell, x: number, z: num
       tree.position.set(x + at.x, y(at.x, at.z) - 0.01, z + at.z);
       tree.rotation.y = rng() * Math.PI * 2;
       tree.scale.setScalar(s);
-      tree.userData.base = tree.scale.clone();
+      tree.userData["base"] = tree.scale.clone();
       life.tall.push(tree);
     }
     for (const [make, reach, count] of [[stump, 0.05, 2], [log, 0.11, 1], [() => bush(0.06, PROP.hedge), 0.06, 2]] as const) {
@@ -914,7 +914,7 @@ export function decorate(kit: PropKit, life: Life, h: HexCell, x: number, z: num
     const derrick = kit.proxy("derrick", derrickGeo, { prop: "derrick", hex: h.id, reach: 0.27 });
     derrick.position.set(x + dx, y(dx, dz) - 0.005, z + dz);
     derrick.rotation.y = Math.atan2(-(pit.z - dz), pit.x - dx);
-    derrick.userData.base = derrick.scale.clone();
+    derrick.userData["base"] = derrick.scale.clone();
     life.tall.push(derrick);
     for (let i = 0; i < 2; i++) {
       const at = room.find(0.09, 0.5, 0.9);
@@ -939,7 +939,7 @@ export function decorate(kit: PropKit, life: Life, h: HexCell, x: number, z: num
       peak.position.set(x + lx, y(lx, lz) - 0.02, z + lz);
       peak.rotation.y = rng() * Math.PI * 2;
       peak.scale.set(r, ht, r);
-      peak.userData.base = peak.scale.clone();
+      peak.userData["base"] = peak.scale.clone();
       life.tall.push(peak);
     }
     // The mine on the far side: the adit faces along the ring, its rails run out of it, the cart on them, the miner by it.
