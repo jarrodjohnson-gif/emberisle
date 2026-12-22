@@ -3,6 +3,7 @@
 // - at 320x568, 375x667 and 390x844, every size: the panel's left >= 0 and right <= innerWidth, it does not scroll
 //   sideways, and every row's text, icon and choice sits inside the panel's sides;
 // - at 100% the panel is 256 px wide here and at 852x393, and each Water/View/Board label sits beside its two choices.
+// #2654 adds the Duo (890x626, 626x890, 678x466, 466x678) and 568x320 with safe-area insets, every size, every check.
 // Run: npm run table-menu-text-prove. Screenshots to test-results/table-menu-text-*.png.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -12,6 +13,15 @@ import { createServer } from "vite";
 const cases = [
   ...[[320, 568], [375, 667], [390, 844]].flatMap(([width, height]) => [1, 1.5, 2].map((scale) => ({ width, height, scale }))),
   { width: 852, height: 393, scale: 1 },
+  // #2654: the Duo (inner and outer, both ways) and the SE-class sideways phone, every text size, with their safe areas.
+  // 320x568 already runs above; the SE has no notch, so it and 568x320 take no insets.
+  ...[
+    [890, 626, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [626, 890, { top: 0, right: 0, bottom: 20, left: 0 }],
+    [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
+    [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+    [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }],
+  ].flatMap(([width, height, insets]) => [1, 1.5, 2].map((scale) => ({ width, height, scale, insets }))),
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -59,10 +69,11 @@ const measure = (page) =>
   });
 
 try {
-  for (const { width, height, scale } of cases) {
+  for (const { width, height, scale, insets } of cases) {
     const tag = `${width}x${height}@${scale * 100}%`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
     await page.addInitScript(() => localStorage.setItem("emberisle-name", "Jarrod"));
     await page.goto(url);

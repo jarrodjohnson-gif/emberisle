@@ -4,13 +4,27 @@
 /* #2010: an upright screen wider than 520 px (the iPhone Duo's inner display, 626 px) takes the sheet to 640 px, so no tray shows beside it. */
 @media (orientation: portrait) { .trade-composer { max-width: 640px; } }
 .trade-composer-header, .trade-composer-scroll, .trade-composer-footer { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+/* #2801: at least 8 px at the right, so the last column's badge (it hangs 6 px past its token) stays whole beside a 44 px inset. */
 /* #1994: the focusable scroll area stops at a side inset (its content already did), so no tab stop sits under the camera. */
-.trade-composer-scroll { margin: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); padding-left: calc(max(16px, env(safe-area-inset-left)) - env(safe-area-inset-left)); padding-right: calc(max(16px, env(safe-area-inset-right)) - env(safe-area-inset-right)); }
+.trade-composer-scroll { margin: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); padding-left: calc(max(16px, env(safe-area-inset-left)) - env(safe-area-inset-left)); padding-right: max(8px, calc(max(16px, env(safe-area-inset-right)) - env(safe-area-inset-right))); }
 .trade-composer-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; padding-right: max(8px, env(safe-area-inset-right)); }
 .trade-title { font-size: 24px; line-height: 28px; font-weight: 750; }
-.trade-composer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 4px; padding-bottom: 14px; }
+.trade-composer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 4px; padding-bottom: 4px; }
 .trade-composer-scroll:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .trade-half + .trade-half { margin-top: 14px; }
+/* #2631: at 340 px tall and under (an iPhone SE sideways, 568x320) the sentence moves up into the header row between the title and Close,
+   the rows keep 64 px, the Get minus circle shows whole above the buttons (the counter sheet is not touched), and the whole sheet fits with its Give row, Get row and buttons in that order, nothing under the buttons. */
+@media (max-height: 340px) {
+  [data-testid="trade-panel"] { position: relative; max-height: calc(100dvh - env(safe-area-inset-top)); }
+  [data-testid="trade-panel"] .trade-composer-header { min-height: 44px; }
+  [data-testid="trade-panel"] .trade-sentence { position: absolute; top: 0; left: calc(max(16px, env(safe-area-inset-left)) + 72px); right: calc(max(8px, env(safe-area-inset-right)) + 56px); display: flow-root; height: 44px; align-content: center; margin-top: 0; font-size: 16px; line-height: 20px; }
+  [data-testid="trade-panel"] .trade-label { margin-bottom: 6px; }
+  [data-testid="trade-panel"] .trade-half + .trade-half { margin-top: 14px; }
+  [data-testid="trade-panel"] [data-testid="trade-want-row"] .trade-label { margin-bottom: 10px; }
+  [data-testid="trade-panel"] .trade-composer-footer { padding-top: 4px; padding-bottom: 4px; }
+  [data-testid="trade-panel"] [data-testid="trade-want-row"] .trade-label p { margin-right: 32px; }
+  [data-testid="trade-panel"] .trade-composer-scroll { padding-bottom: 18px; }
+}
 .trade-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .trade-label h3 { color: var(--give); font-size: 16px; line-height: 20px; font-weight: 700; }
 .trade-label p { color: #52625f; font-size: 13px; line-height: 16px; text-align: right; }
@@ -35,7 +49,9 @@
 /* On a chosen token the minus hangs at the bottom centre, so the dots move to the bottom left, above it. */
 .trade-resource[data-selected] .trade-need-dots { right: auto; bottom: auto; top: 6px; left: 6px; }
 .trade-need-dot { width: 8px; height: 8px; border-radius: 9999px; box-shadow: inset 0 0 0 1px var(--control-line); }
-.trade-sentence { margin: 4px max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left)); text-align: center; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+/* The extra right padding above stops short of the sentence, so it keeps its old right edge (the Bank button's). */
+.trade-composer-scroll .trade-sentence { margin-right: calc(max(16px, env(safe-area-inset-right)) - env(safe-area-inset-right) - max(8px, max(16px, env(safe-area-inset-right)) - env(safe-area-inset-right))); }
+.trade-sentence { margin-top: 18px; text-align: center; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
 .trade-give-text { color: var(--give); }
 .trade-get-text { color: var(--get); }
 .trade-empty { color: #52625f; font-size: 14px; font-weight: 400; }
@@ -44,6 +60,13 @@
 .trade-composer-footer > .trade-ask { background: #1f3d3b; color: #fff; }
 .trade-composer-footer > button:disabled { background: #e9f0ee; color: #52625f; }
 .trade-bank:first-child { grid-column: 1 / -1; }
+/* #2718: at 320 px the 5/12 bank button is 117 px wide and its widest label ("Timber dock 2:1", 137 px at 15 px DejaVu Bold) does not fit.
+   Under 360 px the label takes the 12 px floor (110 px) and 2 px side padding; the 7:5 footer and the 48 px button stay. */
+@media (max-width: 359px) {
+  .trade-composer-footer > .trade-bank { padding: 0 2px; font-size: 12px; }
+  /* The 51 px tokens here: a "-3" badge in DejaVu is 34 px wide and its left edge falls just short of the token's middle (the proof's top-right check). */
+  .trade-badge { padding: 0 4px; }
+}
 /* #1762: the counter sheet's footer is Send counter across the width, and its reason line always keeps 20 px. */
 .counter-footer { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
 .counter-why { min-height: 20px; color: #52625f; font-size: 13px; line-height: 20px; text-align: center; }
@@ -57,14 +80,4 @@
   .trade-label { margin-bottom: 10px; }
   .trade-sentence { margin-top: 10px; }
   .trade-composer-footer { padding-top: 8px; padding-bottom: 8px; }
-}
-/* #2634: on a 320 px tall screen (568x320) the sentence stays pinned above the buttons, so the goods region is about 170 px.
-   Tighter tokens and gaps let the Get row and its minus buttons show whole at rest; the rest still scrolls. */
-@media (max-height: 340px) {
-  .trade-add { height: 48px; justify-content: flex-start; gap: 0; padding-top: 4px; }
-  .trade-composer-scroll { padding-top: 0; padding-bottom: 14px; }
-  .trade-label { margin-bottom: 3px; }
-  .trade-half + .trade-half { margin-top: 4px; }
-  .trade-sentence { margin-top: 2px; margin-bottom: 0; }
-  .trade-remove { top: 34px; }
 }

@@ -151,16 +151,16 @@ export function TradePanel() {
             );
           })}
           </LazyBoundary>
+          {!bankOnly ? (
+            <p className="trade-sentence" data-testid="trade-player-preview" aria-live="polite">
+              {giveText || getText ? <>
+                {giveText ? <span className="trade-give-text">Give {giveText}</span> : null}
+                {giveText && getText ? " · " : null}
+                {getText ? <span className="trade-get-text">Get {getText}</span> : null}
+              </> : <span className="trade-empty">Pick what to give and what to get.</span>}
+            </p>
+          ) : null}
         </div>
-        {!bankOnly ? (
-          <p className="trade-sentence" data-testid="trade-player-preview" aria-live="polite">
-            {giveText || getText ? <>
-              {giveText ? <span className="trade-give-text">Give {giveText}</span> : null}
-              {giveText && getText ? " · " : null}
-              {getText ? <span className="trade-get-text">Get {getText}</span> : null}
-            </> : <span className="trade-empty">Pick what to give and what to get.</span>}
-          </p>
-        ) : null}
 
         <footer className="trade-composer-footer">
           {!bankOnly ? <Button className="trade-ask" disabled={!asking} onClick={ask}>Ask the table</Button> : null}
