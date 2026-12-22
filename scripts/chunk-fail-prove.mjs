@@ -85,10 +85,13 @@ const until = async (cond, what, ms = 15_000) => {
 // is a saved seat the page rejoins on load.
 async function tab(name, chunk, query = "", { reloaded = [], seat, viewport = { width: 1280, height: 720 } } = {}) {
   const page = await browser.newPage({ viewport });
-  const t = { page, loads: 0, blocked: 0, broken: true, errors: [] };
+  const t = { page, loads: 0, blocked: 0, broken: true, here: 0, errors: [] };
   if (reloaded.length) await page.addInitScript((urls) => sessionStorage.setItem("emberisle-chunk-reloaded", JSON.stringify(urls)), reloaded);
   if (seat) await page.addInitScript((s) => localStorage.setItem("emberisle-seat", JSON.stringify(s)), seat);
   page.on("load", () => t.loads++);
+  page.on("framenavigated", (f) => {
+    if (f === page.mainFrame()) t.here = 0; // refusals count per document: the reloaded page starts again from zero
+  });
   page.on("pageerror", (e) => t.errors.push(`${name}: ${e}`));
   page.on("console", (m) => {
     if (m.type() !== "error") return;
@@ -100,6 +103,7 @@ async function tab(name, chunk, query = "", { reloaded = [], seat, viewport = { 
   await page.route(new RegExp(`/assets/${chunk}-[A-Za-z0-9_-]{8}\\.js`), (route) => {
     if (!t.broken) return route.continue();
     t.blocked++;
+    t.here++;
     return route.abort("failed");
   });
   await page.addInitScript((n) => localStorage.setItem("emberisle-name", n), name);
@@ -209,7 +213,7 @@ try {
   await title(d.page);
   await until(() => d.loads >= 2, "the title reloading once on the failed sheets prefetch");
   await title(d.page);
-  await until(() => d.blocked >= 2, "the reloaded title's sheets prefetch being refused", 10_000);
+  await until(() => d.here >= 1, "the reloaded title's sheets prefetch being refused", 10_000);
   const howBtn = d.page.getByRole("button", { name: "How to play" });
   await howBtn.click();
   await d.page.waitForFunction(() => window.__emberisle.getState().howTo === false, null, { timeout: 15_000 });
