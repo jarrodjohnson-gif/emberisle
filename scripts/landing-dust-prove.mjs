@@ -40,7 +40,7 @@ async function toMySetup(page) {
     if (next === "mine") {
       await page.evaluate(() => window.__emberisle.setState({ runBots: () => {} }));
       await page.waitForFunction(() => (window.__isle?.landings?.length ?? 0) === 0, null, { timeout: STEP_MS });
-      await page.waitForTimeout(300);
+      await page.waitForFunction(() => (window.__isle?.dust?.count ?? 0) === 0, null, { timeout: 10_000 });
       return;
     }
     await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
