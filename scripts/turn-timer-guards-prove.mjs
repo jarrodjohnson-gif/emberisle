@@ -99,23 +99,37 @@ try {
   );
 
   // 1b. Game transition to phase="over" within 400ms window does not play timer_final.
-  await page.evaluate(() => {
-    window.__plays = [];
-    const now = Date.now();
-    window.__emberisle.setState({
-      clockSkew: 0,
-      turnTimer: { at: now, player: "p0", deadline: now + 300, host: now },
-    });
-  });
-  await page.waitForTimeout(50);
-  await page.evaluate(() => {
+  // #2439: the old version armed a 300 ms deadline, slept 50 ms from the node side, then flipped the phase. On a slow runner the
+  // deadline could pass first, so timer_final played legitimately. Now the deadline is 2 s away and the page itself flips the phase
+  // in the same task that first sees fewer than 400 ms left (the window the cleanup in TurnCountdown.tsx treats as "about to
+  // knock"). The flip only happens with time still on the clock, checked in that same task, so the deadline cannot pass between
+  // the check and the flip. A starved page that sees the window too late (no time left) re-arms and tries again, up to 5 times.
+  const flip = await page.evaluate(async () => {
     const api = window.__emberisle;
-    const next = structuredClone(api.getState().state);
-    next.phase = "over";
-    next.winner = "p1";
-    api.setState({ state: next });
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      window.__plays = [];
+      const now = Date.now();
+      const deadline = now + 2000;
+      api.setState({ clockSkew: 0, turnTimer: { at: now, player: "p0", deadline, host: now } });
+      while (deadline - Date.now() >= 400) await new Promise((r) => setTimeout(r, 1));
+      const leftAtFlip = deadline - Date.now();
+      if (leftAtFlip < 50) {
+        // Too late to be "within the window before the deadline": drop this window and try a fresh one.
+        api.setState({ turnTimer: null });
+        await new Promise((r) => setTimeout(r, 100));
+        continue;
+      }
+      const next = structuredClone(api.getState().state);
+      next.phase = "over";
+      next.winner = "p1";
+      api.setState({ state: next });
+      return { attempt, leftAtFlip, deadline };
+    }
+    return null;
   });
-  await page.waitForTimeout(400);
+  assert.ok(flip, "1b found a moment to flip the phase inside the 400 ms window");
+  // Wait until well past the deadline so a knock that should have been stood down would have played by now.
+  await page.waitForFunction((d) => Date.now() > d + 300, flip.deadline);
   const overPlays = await page.evaluate(() => window.__plays.map((p) => p.file));
   assert.equal(
     overPlays.filter((f) => f === "timer_final").length,

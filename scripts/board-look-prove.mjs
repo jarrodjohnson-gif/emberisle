@@ -283,6 +283,24 @@ try {
         const isle = window.__isle, r0 = isle.renders;
         await new Promise((res) => { const p = () => { if (isle.renders > r0 + 1) return res(); isle.wake(); requestAnimationFrame(p); }; p(); });
       });
+      // #2804: wait for the shallow patch itself to hold still, not just for two frames: the sea's motion uniform is 0, and the 9 px mean
+      // reads the same on four frames in a row (10 s ceiling), so a frame drawn before reduced motion reached the sea cannot be the sample.
+      {
+        const t0 = Date.now();
+        let same = 0, last = "";
+        while (same < 3) {
+          if (Date.now() - t0 > 10_000) throw new Error(`shallow patch did not settle in 10 s: ${last}`);
+          await page.evaluate(async () => {
+            const isle = window.__isle, r0 = isle.renders;
+            await new Promise((res) => { const p = () => { if (isle.renders > r0) return res(); isle.wake(); requestAnimationFrame(p); }; p(); });
+          });
+          const calm = await page.evaluate(() => window.__isle.sea.uMotion.value === 0);
+          const m = (await patch(page, { x: spots.shore.x - 4, y: spots.shore.y - 4, w: 9, h: 9 })).mean;
+          const sig = calm ? [m.r, m.g, m.b].map((c) => Math.round(c * 255)).join(",") : "motion";
+          same = sig === last && calm ? same + 1 : 0;
+          last = sig;
+        }
+      }
       const lum = (m) => 0.2126 * m.r + 0.7152 * m.g + 0.0722 * m.b;
       const shore = await patch(page, { x: spots.shore.x - 4, y: spots.shore.y - 4, w: 9, h: 9 });
       const deep = await patch(page, { x: spots.deep.x - 4, y: spots.deep.y - 4, w: 9, h: 9 });
