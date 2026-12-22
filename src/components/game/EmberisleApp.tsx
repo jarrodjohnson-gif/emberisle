@@ -358,8 +358,9 @@ function Title({ arrive }: { arrive: boolean }) {
             {/* #2493 (option B, Fable's pick for Jarrod): the Play page keeps the wordmark between Back and sound; in the wide
                 sideways card it takes its own 56 px line under them, and How to play moves up beside Back. */}
             <div className={cn("flex flex-wrap items-center", wide && "title-head-wide")}>
-              <Button ref={backButton} variant="ghost" size="icon" back aria-label="Back" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
+              <Button ref={backButton} variant="ghost" size="icon" back onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 <ChevronLeft className="size-5" aria-hidden />
+                <span className="sr-only">Back</span>
               </Button>
               {wide ? howToButton("px-3") : null}
               <h1 className="title-play-wordmark flex-1 font-display">Emberisle</h1>
@@ -376,47 +377,47 @@ function Title({ arrive }: { arrive: boolean }) {
                   Pass and play
                 </Button>
                 {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
-                <div className="relative flex min-w-fit flex-[1_1_0] overflow-hidden rounded-control border-control-line" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
-                    <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
-                      onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
-                      Host a table
-                    </Button>
-                    <LazyBoundary failed={null}>
-                      {discoveryReady ? <OpenModeToggle openMode={openMode} setOpenMode={setOpenMode} /> : null}
-                    </LazyBoundary>
+                <div className="relative flex min-w-fit flex-[1_1_0] overflow-hidden rounded-control" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
+                  <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
+                    onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
+                    Host a table
+                  </Button>
+                  <LazyBoundary failed={null}>
+                    {discoveryReady ? <OpenModeToggle openMode={openMode} setOpenMode={setOpenMode} /> : null}
+                  </LazyBoundary>
                 </div>
               </div>
               <div onPointerEnter={online.prefetch} onFocus={online.prefetch}>
-                  {/* #2493: the field and Join are one joined control. */}
-                  <form
-                    aria-label="Join code"
-                    className="title-join flex"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (join.length !== 4) return setShortCode(true);
-                      // Enter does what the primary button does.
-                      if (watchLink) watchTable(join);
-                      else useGame.getState().joinTable(join);
+                {/* #2493: the field and Join are one joined control. */}
+                <form
+                  aria-label="Join code"
+                  className="title-join flex"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (join.length !== 4) return setShortCode(true);
+                    // Enter does what the primary button does.
+                    if (watchLink) watchTable(join);
+                    else useGame.getState().joinTable(join);
+                  }}
+                >
+                  <input
+                    value={join}
+                    onChange={(e) => {
+                      setJoin(e.target.value.toUpperCase());
+                      setShortCode(false);
                     }}
-                  >
-                    <input
-                      value={join}
-                      onChange={(e) => {
-                        setJoin(e.target.value.toUpperCase());
-                        setShortCode(false);
-                      }}
-                      placeholder="Code"
-                      aria-label="Join code"
-                      aria-describedby="code-help"
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                      maxLength={4}
-                      className="h-12 w-0 min-w-[4.5rem] flex-1 bg-surface px-3 tracking-[0.3em] placeholder:tracking-normal"
-                    />
-                    <Button size="lg" variant="secondary" type="submit" className="px-4">
-                      Join
-                    </Button>
-                  </form>
+                    placeholder="Code"
+                    aria-label="Join code"
+                    aria-describedby="code-help"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    maxLength={4}
+                    className="h-12 w-0 min-w-[4.5rem] flex-1 bg-surface px-3 tracking-[0.3em] placeholder:tracking-normal"
+                  />
+                  <Button size="lg" variant="secondary" type="submit" className="px-4">
+                    Join
+                  </Button>
+                </form>
                 <p id="code-help" className="sr-only">Code for private tables</p>
               </div>
               {showWatch ? (

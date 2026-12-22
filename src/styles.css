@@ -507,6 +507,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .title-join > input { border: 0; border-radius: 0; height: 46px; }
 .title-join > button { border-width: 0 0 0 1px; border-radius: 0; height: 46px; }
 .title-cover .title-join > button { border-left-color: var(--control-line); }
+/* The joined box clips anything outside it, so the keyboard ring draws inside the focused part. */
+.title-join > :focus-visible { outline-offset: -2px; }
 .title-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
 .title-foot > .seat-settings { margin-top: 0; border-top: 0; padding-top: 0; }
 .title-foot > .seat-settings > summary::after { margin-left: 0; }
