@@ -445,8 +445,13 @@ try {
       const div = document.createElement("div");
       document.body.appendChild(div);
       const root = ReactDOM.createRoot(div);
+      const prevIsle = window.__isle;
       root.render(React.createElement(IslandCanvas));
-      await new Promise((r) => setTimeout(r, 100));
+      // Wait for the new renderer to publish itself (a different object from the earlier mount's), 10 s ceiling.
+      for (const t0 = performance.now(); !(window.__isle && window.__isle !== prevIsle && typeof window.__isle.dispose === "function"); ) {
+        if (performance.now() - t0 > 10000) throw new Error("the new IslandCanvas never set window.__isle");
+        await new Promise((r) => requestAnimationFrame(r));
+      }
 
       let testDisposeCount = 0;
       const realDispose = window.__isle.dispose.bind(window.__isle);

@@ -15,6 +15,16 @@ const VIEWS = [
   { tag: "desk", width: 1280, height: 720 },
   { tag: "port", width: 390, height: 844, touch: true },
   { tag: "short", width: 844, height: 390, touch: true },
+  // #2534: the iPhone Duo (inner and outer screens, both ways) and the 320x568 phone, each with the safe-area insets
+  // hud-safe-area-prove uses. The Duo's outer screen held sideways is under 480 px tall, so it takes the short layout and
+  // the `short` tag; the others take the upright card type under their own tag (SIZE, LIFT and TAB below). The 568x320
+  // SE-class sideways phone is left out: there the hand moves 8 px up during a bank trade ("card footprint stayed fixed"
+  // fails, with or without insets), #2548.
+  { tag: "duo-inner-sideways", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "duo-inner-upright", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "short", shot: "duo-outer-sideways", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "duo-outer-upright", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "small-upright", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -46,16 +56,23 @@ const SIZE = {
   desk: { box: [64, 62], divided: 64, symbol: 20, count: 26, name: 12 },
   port: { box: [62.8, 62], divided: 62.8, symbol: 18, count: 24, name: 12 },
   short: { box: [44.8, 44], divided: 44.8, symbol: 14, count: 24, name: 0 },
+  // #2534: the upright card type at other widths. Upright, the tray's five equal columns stretch with the screen; the
+  // Duo's sideways inner screen (over 480 px tall) keeps the side column's 44.8 px card at the upright 62 px height.
+  "duo-inner-sideways": { box: [44.8, 62], divided: 44.8, symbol: 18, count: 24, name: 12 },
+  "duo-inner-upright": { box: [110, 62], divided: 110, symbol: 18, count: 24, name: 12 },
+  "duo-outer-upright": { box: [72.4, 62], divided: 72.4, symbol: 18, count: 24, name: 12 },
+  "small-upright": { box: [48.8, 62], divided: 48.8, symbol: 18, count: 24, name: 12 },
 };
 // A gain lifts by the tray's --goods-lift: 6 px upright, 4 px short and where the hand heads a wide screen's stack.
 // #1539: on desktop the status line now heads the tray, so the hand no longer heads the stack and lifts the full 6 px.
-const LIFT = { desk: -6, port: -6, short: -4 };
+const LIFT = { desk: -6, port: -6, short: -4, "duo-inner-sideways": -6, "duo-inner-upright": -6, "duo-outer-upright": -6, "small-upright": -6 };
 // The +N / −N pill (#825): 24 px tall with 14 px text, 20 px above the card; 28 px, 17.5 px and 24 px on the wide fine-pointer layout.
 const TAB = {
   desk: { font: ["17.5px", "700"], h: 28, above: 24 },
   port: { font: ["14px", "700"], h: 24, above: 20 },
   short: { font: ["14px", "700"], h: 24, above: 20 },
 };
+for (const tag of ["duo-inner-sideways", "duo-inner-upright", "duo-outer-upright", "small-upright"]) TAB[tag] = TAB.port;
 
 // The symbol, the count and the name of every card centre on the card's vertical axis within 0.5 px, and so do the lit
 // copy's when a gain lays one over it. Read from getBoundingClientRect, so a glyph box that is off-centre cannot hide.
@@ -455,6 +472,7 @@ async function open(v, reducedMotion) {
     ...(v.touch ? { isMobile: true, hasTouch: true } : {}),
   });
   const page = await ctx.newPage();
+  if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   // Keep the application's real WAAPI effect alive for deterministic sampling. The wrapper forwards the real
   // card.animate call and pauses its returned Animation at creation; the proof later seeks that native timeline.
   await page.addInitScript(() => {
@@ -521,7 +539,7 @@ const setHand = (page, hand) =>
   }, hand);
 
 try {
-  for (const v of VIEWS) {
+  for (const v of VIEWS) try {
     const { ctx, page, errors } = await open(v, false);
     await setHand(page, { timber: 3, clay: 0, wool: 12, grain: 1, ore: 0 });
     await page.waitForFunction(() => document.querySelector('[data-testid="resource-wool"]')?.textContent.includes("12"), null, { timeout: STEP_MS });
@@ -646,7 +664,7 @@ try {
     assert.ok(Math.abs(gain.lift - LIFT[v.tag]) <= 0.35, `${v.tag}: the gained card is lifted ${LIFT[v.tag]} px while the fill holds (${gain.lift})`);
     assert.equal(gain.tabOnTop, true, `${v.tag}: nothing covers or clips the tab (${JSON.stringify([gain.hit, gain.tabBox, gain.stackTop, gain.tray])})`);
     const lit = await centring(page, `${v.tag} gain`, { lit: true });
-    await page.screenshot({ path: `test-results/hand-cards-${v.tag}.png` });
+    await page.screenshot({ path: `test-results/hand-cards-${v.shot ?? v.tag}.png` });
     await page.evaluate(() => { for (const an of document.querySelector('[data-testid="resource-timber"]').getAnimations({ subtree: true })) an.play(); });
     await page.evaluate(() => window.__releaseCues());
     await page.waitForFunction(() => !document.querySelector('[data-testid="resource-flash"]'), null, { timeout: STEP_MS });
@@ -674,7 +692,7 @@ try {
     assert.ok(!gain.cues.concat(loss.cues).some((q) => q.what === "hand-ring"), `${v.tag}: no ring is drawn`);
     assert.equal(await page.locator('[data-testid="hand-ring"]').count(), 0, `${v.tag}: no ring on the page`);
     assert.deepEqual(errors, [], `${v.tag}: console errors`);
-    console.log(`${v.tag} ${v.width}x${v.height}: ${SIZE[v.tag].box.join("x")} cards, ${SIZE[v.tag].symbol} px symbols, ${SIZE[v.tag].count} px tabular counts; fills ${RESOURCES.map((r) => cards[r].fill).join(" ")}; contrast ` +
+    console.log(`${v.shot ?? v.tag} ${v.width}x${v.height}${v.insets ? ` (insets ${Object.values(v.insets).join("/")})` : ""}: ${SIZE[v.tag].box.join("x")} cards, ${SIZE[v.tag].symbol} px symbols, ${SIZE[v.tag].count} px tabular counts; fills ${RESOURCES.map((r) => cards[r].fill).join(" ")}; contrast ` +
       RESOURCES.map((r) => ratio(parse(cards[r].color), parse(cards[r].paper)).toFixed(1)).join(" ") + `; symbol, count and name centred within ${still.worst.toFixed(3)} px at rest, ${lit.worst.toFixed(3)} px lit; ` +
       `gain fill ${gain.fill}, count ${ratio(parse(gain.count), parse(gain.fill)).toFixed(2)}:1, +2 tab ${gain.tab.font.join(" ")} ${gain.tab.h} px tall ${ratio(parse(gain.tab.color), parse(gain.tab.bg)).toFixed(2)}:1, −1 tab ${ratio(parse(loss.color), parse(loss.bg)).toFixed(2)}:1; 1 cue per change; 0 console errors`);
     await page.waitForFunction(() => !document.querySelector('[data-testid="resource-flash"]'), null, { timeout: STEP_MS });
@@ -683,8 +701,12 @@ try {
       await proveDynamicMotionCancellation(page, v.tag);
       await proveBaselineLifecycle(page, ctx, v.tag);
     }
-    console.log(`${v.tag}: bank-trade motion sampled from WAAPI, fixed footprint, immediate deltas, restart, clipping and settle proved`);
+    console.log(`${v.shot ?? v.tag}: bank-trade motion sampled from WAAPI, fixed footprint, immediate deltas, restart, clipping and settle proved`);
     await ctx.close();
+  } catch (e) {
+    // Two sizes share the `short` tag, so a failure names the size it ran at.
+    e.message = `${v.width}x${v.height}: ${e.message}`;
+    throw e;
   }
 
   // Reduced motion on the short touch viewport: the fill and the tab are still (no animation), and no card moves.

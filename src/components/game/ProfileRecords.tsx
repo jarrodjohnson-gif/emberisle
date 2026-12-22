@@ -14,7 +14,7 @@ const failure = (e: unknown) => (typeof (e as { code?: unknown })?.code == "stri
 // A reply this view can't read is treated like a refusal: it is never shown as a number.
 const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 const rate = (r: unknown) => r === null || (typeof r == "number" && r >= 0 && r <= 100);
-const totals = (r: Record<string, unknown>) => [r.games, r.wins, r.losses, r.streak].every(count) && r.games === (r.wins as number) + (r.losses as number) && rate(r.winRate);
+const totals = (r: Record<string, unknown>) => [r["games"], r["wins"], r["losses"], r["streak"]].every(count) && r["games"] === (r["wins"] as number) + (r["losses"] as number) && rate(r["winRate"]);
 function check<T>(ok: boolean, value: unknown) {
   if (!ok) throw new Error("bad reply");
   return value as T;
@@ -28,17 +28,17 @@ function serial<T>(job: () => Promise<T>) {
   return run;
 }
 async function fetchRecord(c: Client) {
-  const r = (await serial(() => c.query("profileRecord"))).record as Record<string, unknown>;
-  return check<ProfileRecord>(Boolean(r) && totals(r) && (r.lastPlayed === null || count(r.lastPlayed)), r);
+  const r = (await serial(() => c.query("profileRecord")))["record"] as Record<string, unknown>;
+  return check<ProfileRecord>(Boolean(r) && totals(r) && (r["lastPlayed"] === null || count(r["lastPlayed"])), r);
 }
 async function fetchPage(c: Client, kind: "wins" | "history", next: number | string | null) {
   const reply = await serial(() => (kind == "wins" ? c.query("profileWins", next === null ? {} : { after: next }) : c.query("profileHistory", next === null ? {} : { before: next })));
-  const rows = reply.rows as Record<string, unknown>[];
+  const rows = reply["rows"] as Record<string, unknown>[];
   const row = (r: Record<string, unknown>) =>
     kind == "wins"
-      ? count(r.rank) && typeof r.displayName == "string" && totals(r) && typeof r.you == "boolean"
-      : typeof r.gameId == "string" && count(r.endedAt) && count(r.durationMs) && typeof r.won == "boolean" && Number.isSafeInteger(r.points) && Array.isArray(r.players);
-  const more = reply.next === null || (kind == "wins" ? count(reply.next) : typeof reply.next == "string");
+      ? count(r["rank"]) && typeof r["displayName"] == "string" && totals(r) && typeof r["you"] == "boolean"
+      : typeof r["gameId"] == "string" && count(r["endedAt"]) && count(r["durationMs"]) && typeof r["won"] == "boolean" && Number.isSafeInteger(r["points"]) && Array.isArray(r["players"]);
+  const more = reply["next"] === null || (kind == "wins" ? count(reply["next"]) : typeof reply["next"] == "string");
   return check<{ rows: (WinsRow | HistoryRow)[]; next: number | string | null }>(Array.isArray(rows) && rows.every((r) => r && typeof r === "object" && row(r)) && more, reply);
 }
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });

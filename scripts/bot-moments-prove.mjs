@@ -130,7 +130,7 @@ async function playUntil(page, until) {
       if (st && (st.current === s.localId || (st.discardNeeded?.[s.localId] ?? 0) > 0)) {
         if (st.phase === "rollOff" || st.phase === "roll") s.dispatch({ type: "roll" });
         else if (st.phase.startsWith("setup")) {
-          await sleep(500);
+          // No fixed wait: a seat with nothing to pick yet has no highlights, and the next pass (120 ms poll) looks again.
           const h = g.getState().highlights();
           if (h.vertices.length) g.getState().pickVertex(h.vertices[0]);
           else if (h.edges.length) g.getState().pickEdge(h.edges[0]);
@@ -209,8 +209,15 @@ async function full(view, more) {
       });
     });
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 2);
-    // Every setup piece has landed and knocked (the longest fall is 320 ms) before the first roll.
-    await page.waitForTimeout(1000);
+    // Every setup piece has landed and knocked before the first roll: wait for the knocks themselves (state, 10 s ceiling), then
+    // 320 ms (the longest fall) so an extra knock would show in the exact counts below. That 320 ms is a negative wait.
+    await page.waitForFunction(() => {
+      const end = window.__setupEnd;
+      if (!end) return false;
+      const heard = (f) => window.__rec.plays.filter((p) => p.t < (end.next ?? Infinity) && p.file === f).length;
+      return heard("drop_003") >= end.outposts && heard("drop_002") >= end.paths;
+    }, null, { timeout: 10_000 });
+    await page.waitForTimeout(320);
     const setup = await page.evaluate(() => {
       const end = window.__setupEnd;
       return end && { ...end, sig: undefined, plays: window.__rec.plays.filter((p) => p.t < (end.next ?? Infinity)).map((p) => p.file) };
@@ -224,7 +231,12 @@ async function full(view, more) {
     await playUntil(page, (s) => s.state.phase === "main" && s.state.current === s.localId);
     await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "endTurn" }));
     await playUntil(page, (s) => s.state.current === s.localId && s.state.turn >= 3);
-    await page.waitForTimeout(1500);
+    // The lines the checks count are recorded, every line with targets has had its cue, and no line is up, so the next step
+    // starts from a board at rest, as the old 1.5 s wait left it (state, 10 s ceiling).
+    await page.waitForFunction(() => {
+      const ls = window.__rec.lines, t = ls.filter((l) => l.targets.length);
+      return ls.length >= 6 && t.length >= 4 && t.every((l) => l.cued > 0) && !window.__botQueue.view().shown;
+    }, null, { timeout: 10_000 });
     lines(tag, await rec(page));
     if (more) await more(page, tag);
   } catch (e) {
@@ -466,7 +478,8 @@ async function reduced() {
   const { ctx, page, tag } = await open({ width: 1280, height: 720 }, { reduced: true });
   try {
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId && s.state.turn >= 2);
-    await page.waitForTimeout(1500);
+    // Wait for a cued line and the sampled frames the checks read (state, 10 s ceiling).
+    await page.waitForFunction(() => window.__rec.lines.some((l) => l.cued > 0) && window.__rec.opacity.length > 10, null, { timeout: 10_000 });
     const r = await rec(page);
     check(r.lines.some((l) => l.cued > 0) && r.bad.length === 0 && r.stray.length === 0, `${tag}: cues follow their lines`, { lines: r.lines.length, bad: r.bad.slice(0, 3) });
     check(r.opacity.length > 10 && r.opacity.every((o) => o === 1), `${tag}: the cue is steady (light rim opacity 1) in every sampled frame`, { frames: r.opacity.length, values: [...new Set(r.opacity)].slice(0, 5) });

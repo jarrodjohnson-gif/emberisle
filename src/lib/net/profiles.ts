@@ -66,7 +66,7 @@ const messages: Record<string, string> = {
 };
 export class ProfileClientError extends Error {
   constructor(readonly code: string) {
-    super(messages[code] ?? messages.unavailable);
+    super(messages[code] ?? messages["unavailable"]);
     this.name = "ProfileClientError";
   }
 }
@@ -163,7 +163,7 @@ export function createProfileClient(initialHost: string, options: {
         if (!reply || !pending || reply.id !== pending.id) return;
         const p = pending; pending = null; clearTimeout(p.timer);
         // #1437: recoverFailed keeps its code; the recovery chunk words it (the class falls back to the unavailable text).
-        if (reply.type === "profileError") p.reject(err(str(reply.code) && (Object.hasOwn(messages, reply.code) || reply.code == "recoverFailed") ? reply.code : "unavailable"));
+        if (reply.type === "profileError") p.reject(err(str(reply["code"]) && (Object.hasOwn(messages, reply["code"]) || reply["code"] == "recoverFailed") ? reply["code"] : "unavailable"));
         else p.resolve(reply);
       };
       ownSocket.onopen = async () => {
@@ -171,10 +171,10 @@ export function createProfileClient(initialHost: string, options: {
         try {
           const reply = await request("profileHello");
           if (!current()) throw err("hostChanged");
-          if (reply.type !== "profileHello" || !Array.isArray(reply.caps) || !reply.caps.includes("profilesV1") || reply.available !== true) {
-            throw err(reply.reason === "https" || reply.reason === "origin" ? "https" : "unsupported");
+          if (reply.type !== "profileHello" || !Array.isArray(reply["caps"]) || !reply["caps"].includes("profilesV1") || reply["available"] !== true) {
+            throw err(reply["reason"] === "https" || reply["reason"] === "origin" ? "https" : "unsupported");
           }
-          update({ status: "available", recovery: reply.caps.includes("recoveryV1") }); finish();
+          update({ status: "available", recovery: reply["caps"].includes("recoveryV1") }); finish();
         } catch (e) {
           if (current()) {
             if (snapshot.status == "connecting") update({ status: "unsupported", recovery: false });
@@ -213,15 +213,15 @@ export function createProfileClient(initialHost: string, options: {
   };
   const adopt = (reply: Reply, ownGeneration: number, keep: boolean, fallbackCredential: string | null = null) => {
     if (ownGeneration != generation) throw err("hostChanged");
-    const p = reply.profile as Partial<ProfileOwner> | null;
-    const token = str(reply.credential) ? reply.credential : fallbackCredential;
-    if (reply.type !== "profileSession" || !p || !token || !TOKEN.test(token) || typeof reply.expiresAt != "number" || !Number.isFinite(reply.expiresAt) || reply.expiresAt <= Date.now() ||
+    const p = reply["profile"] as Partial<ProfileOwner> | null;
+    const token = str(reply["credential"]) ? reply["credential"] : fallbackCredential;
+    if (reply.type !== "profileSession" || !p || !token || !TOKEN.test(token) || typeof reply["expiresAt"] != "number" || !Number.isFinite(reply["expiresAt"]) || reply["expiresAt"] <= Date.now() ||
       !str(p.profileId) || !str(p.displayName) || !str(p.login) || !str(p.color) ||
       !(p.backupColor === null || str(p.backupColor)) || !str(p.catchphrase) || !(p.winSongId === null || str(p.winSongId))) throw err("unavailable");
-    credential = token; expiresAt = reply.expiresAt;
+    credential = token; expiresAt = reply["expiresAt"];
     const profile: ProfileOwner = { profileId: p.profileId, displayName: p.displayName, login: p.login, color: p.color, backupColor: p.backupColor, catchphrase: p.catchphrase, winSongId: p.winSongId, ...(p.pinMustChange === true ? { pinMustChange: true } : {}) };
     // #1437: only the reply that made a code sets it; a later reply for the same profile keeps it. Done, sign-out or a new profile drops it.
-    update({ profile: Object.freeze(profile), setAt: (reply.recoverySetAt as number | null) ?? null, code: (reply.recoveryCode as string | undefined) ?? (snapshot.profile?.profileId == p.profileId ? snapshot.code : null) }); remember(keep);
+    update({ profile: Object.freeze(profile), setAt: (reply["recoverySetAt"] as number | null) ?? null, code: (reply["recoveryCode"] as string | undefined) ?? (snapshot.profile?.profileId == p.profileId ? snapshot.code : null) }); remember(keep);
     return snapshot.profile!;
   };
   const sessionRequest = async (type: string, fields: Record<string, unknown>, keep: boolean, needsCredential: boolean, explicitCredential?: string) => {

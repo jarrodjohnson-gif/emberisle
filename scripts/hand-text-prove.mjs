@@ -14,8 +14,13 @@ const cases = [
   ...SIZES.flatMap(([width, height]) => [1, 1.5, 2].map((scale) => ({ width, height, scale }))),
   { width: 375, height: 667, scale: 1 },
   { width: 390, height: 844, scale: 1 },
-  // The Duo held upright, with the safe-area insets Apple's inner and outer screens report (#2651). The other Duo sizes, the
-  // SE and the smallest phone are in SIZES above.
+  // #2684: the iPhone Duo outer screen sideways has a 44 px top inset; the inner screen sideways has the 20 px bottom home bar.
+  ...[1, 1.5, 2].flatMap((scale) => [
+    { width: 678, height: 466, scale, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 890, height: 626, scale, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  ]),
+  // The Duo held upright, with the safe-area insets Apple's inner and outer screens report (#2651). The sideways Duo sizes are above (#2684), the
+  // SE and the smallest phone are in SIZES.
   ...[[626, 890, { top: 0, right: 0, bottom: 20, left: 0 }], [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }]].flatMap(([width, height, insets]) =>
     [1, 1.5, 2].map((scale) => ({ width, height, scale, insets }))),
 ];
@@ -61,7 +66,8 @@ const measure = (page) =>
 
 try {
   for (const { width, height, scale, insets } of cases) {
-    const tag = `${width}x${height}@${scale * 100}%`;
+    const tag = `${width}x${height}@${scale * 100}%${insets ? " inset" : ""}`;
+    const shotTag = `${width}x${height}${insets ? "-inset" : ""}-${scale * 100}`;
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
     const page = await context.newPage();
     if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
@@ -85,8 +91,8 @@ try {
     console.log(`${tag}: cards ${m.cards.map((c) => `${c.w}x${c.h}`).join(" ")}; sideways dock ${m.dock}, tray ${m.tray}`);
     // At large text the HUD stack scrolls and the hand can sit below its fold, so bring it into view for the screenshots.
     await page.getByTestId("hand-dock").evaluate((el) => el.scrollIntoView({ block: "nearest" }));
-    await page.screenshot({ path: `test-results/hand-text-${width}x${height}-${scale * 100}.png` });
-    await page.getByTestId("hand-dock").screenshot({ path: `test-results/hand-text-${width}x${height}-${scale * 100}-hand.png` });
+    await page.screenshot({ path: `test-results/hand-text-${shotTag}.png` });
+    await page.getByTestId("hand-dock").screenshot({ path: `test-results/hand-text-${shotTag}-hand.png` });
     await context.close();
   }
   check(errors.length === 0, `page errors: ${errors.join(" | ")}`);
