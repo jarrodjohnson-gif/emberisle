@@ -11,6 +11,13 @@ import { hostPort as waitForHostPort } from "./proof-host-port.mjs";
 import { createServer } from 'vite';
 import { createGame } from '../src/lib/game/board.ts';
 import { publicScoreBreakdown, publicVP } from '../src/lib/game/rules.ts';
+// Sizes with an insets field are the touch sizes with a safe area (Duo, SE-class sideways, 320x568).
+const BASE=[[390,844,false],[1280,720,false],[844,390,true]];
+const SAFE=[[890,626,false,{top:0,right:0,bottom:20,left:0}],[626,890,false,{top:0,right:0,bottom:20,left:0}],[678,466,false,{top:44,right:0,bottom:20,left:0}],[466,678,false,{top:0,right:44,bottom:20,left:0}],[320,568,false,{top:0,right:0,bottom:0,left:0}],[568,320,false,{top:0,right:44,bottom:0,left:44}]];
+// --sizes=base | safe | all (default all): CI may run the two halves as separate legs.
+const sizesArg=(process.argv.find(a=>a.startsWith('--sizes='))||'--sizes=all').slice(8);
+assert.ok(['base','safe','all'].includes(sizesArg),`--sizes must be base, safe or all, got ${sizesArg}`);
+const SIZES=sizesArg==='base'?BASE:sizesArg==='safe'?SAFE:[...BASE,...SAFE];
 const port=Number(process.env.VITE_PORT)||0,sockets=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let dir,host,hostPort,vite,browser;
 process.on("exit", () => {
@@ -60,9 +67,9 @@ try{
  await vite.listen();browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});mkdirSync('test-results',{recursive:true});
  const errors=[];let hint;
  const url=`http://127.0.0.1:${vite.httpServer.address().port}`;
- for(const [width,height,reduced] of [[390,844,false],[1280,720,false],[844,390,true]]){
-  const context=await browser.newContext({viewport:{width,height},hasTouch:width<1000,reducedMotion:reduced?'reduce':'no-preference'});
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);
+ for(const [width,height,reduced,insets] of SIZES){
+  const context=await browser.newContext({viewport:{width,height},hasTouch:width<1000||!!insets,reducedMotion:reduced?'reduce':'no-preference'});
+  const page=await context.newPage();if(insets)await(await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride',{insets});page.on('pageerror',e=>errors.push(e.message));await page.goto(url);
   await page.waitForFunction(()=>window.__emberisle);
   const load=async(view,i)=>page.evaluate(({view,i})=>{const store=window.__emberisle;store.setState({spectator:i===4,menuFor:null,chatOpen:false,code:'PSAA',seatId:`s${i}`});store.getState().loadState(view.game,view.you??'',i===0,'PSAA');},{view,i});
   for(let i=0;i<ids.length;i++){
@@ -71,7 +78,7 @@ try{
    for(let p=0;p<4;p++){
     await page.locator(`[data-menu-trigger="p${p}"]`).click();
     const menu=page.getByTestId('player-menu');await menu.getByTestId('score-breakdown').waitFor();
-    await whiteSurface(menu,`${width} player menu`);
+    await whiteSurface(menu,`${width}x${height} player menu`);
     const text=await menu.getByTestId('hidden-point-hint').textContent();hint??=text;assert.equal(text,hint);
     const parts=await menu.locator('[data-component]').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.dataset.component,Number(n.dataset.points)])));
     assert.deepEqual(parts,expected[p].parts);assert.equal(Object.values(parts).reduce((n,k)=>n+k,0),expected[p].public);
@@ -95,8 +102,8 @@ try{
    await whiteSurface(page.getByTestId('win-chip'),`${width} scores chip`);
    await page.locator('[data-menu-trigger="p1"]').click();assert.equal(await page.getByTestId('private-points').textContent(),'1');await page.keyboard.press('Escape');
   }
-  await page.screenshot({path:`test-results/public-score-${width}.png`});await context.close();
-  console.log(`ok ${width}x${height}${reduced?' reduced':''}: four seats + watcher; public components reconcile; live updates; own-only hidden points; identical zero/many reminder; full end reveal`);
+  await page.screenshot({path:`test-results/public-score-${width}x${height}.png`});await context.close();
+  console.log(`ok ${width}x${height}${reduced?' reduced':''}${insets?' insets '+JSON.stringify(insets):''}: four seats + watcher; public components reconcile; live updates; own-only hidden points; identical zero/many reminder; full end reveal`);
  }
  assert.equal(hint,'Hidden fortunes may add points.');assert.deepEqual(errors,[]);console.log('public-score-prove: all passed');
 }finally{
