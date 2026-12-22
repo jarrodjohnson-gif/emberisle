@@ -270,7 +270,7 @@ try {
       e.setState({ runBots: () => {}, state: { ...g, players: g.players.map((p, i) => (i ? p : { ...p, name: "Bartholomew Fthr" })), rollSums: [1, 2, 3, 5, 6, 9, 6, 5, 3, 2, 1] } });
     }, over);
     await page.getByTestId("win-dice").waitFor({ state: "attached" });
-    await page.locator('[data-testid="win-table-wrap"] button[data-testid="win-row"]').first().tap();
+    await page.locator('[data-testid="win-table-wrap"] button[data-testid="win-row"]', { hasText: "Bartholomew Fthr" }).tap();
     const big = await page.evaluate(() => {
       const row = document.querySelector('[data-testid="win-row"][aria-expanded="true"]');
       const text = document.createRange();
@@ -296,7 +296,7 @@ try {
     await page.locator('[data-testid="victory-target"] [role="radio"]').first().waitFor();
     const radiosOut = await out('[data-testid="victory-target"] [role="radio"]');
     check(radiosOut.length === 0, `200% text, the online host: past the screen ${JSON.stringify(radiosOut)}`);
-    console.log("320x568 at 200% text: the opened row, dice figures, chip and target buttons fit");
+    console.log("320x568 at 200% text: read the opened row, dice figures, chip and target buttons");
     await ctx.close();
   }
   check(errors.length === 0, `page errors:\n${errors.join("\n")}`);
