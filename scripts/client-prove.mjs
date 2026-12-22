@@ -271,7 +271,9 @@ try {
     return { ore: 4 - me.resources.ore, wool: me.resources.wool - woolBefore, open: g.getState().tradeOpen, error: g.getState().error };
   }, oreBefore);
   console.log("bank trade through the panel:", rateLabel, JSON.stringify(bankTrade), `ask-the-table buttons in practice: ${askPractice}`);
-  await page.waitForTimeout(1500);
+  // #2675: the screenshot waits on the closed trade panel and two painted frames, not 1.5 s.
+  await page.getByTestId("trade-panel").waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   mkdirSync("test-results", { recursive: true });
   // Software WebGL on a 2-CPU CI runner can take a while to finish one frame of the island.
   await page.screenshot({ path: "test-results/client-prove.png", timeout: 120_000 });
@@ -335,7 +337,10 @@ try {
     for (const p of st.players.slice(1)) p.hidden.vp = 0;
     g.setState({ state: st });
   });
-  await page.waitForTimeout(200);
+  // #2675: wait for the rail to draw the hidden points (the assertion below still decides).
+  await page
+    .waitForFunction(() => document.querySelector('[data-testid^="rail-"]') && [...document.querySelectorAll('[data-testid^="rail-"]')].some((e) => e.textContent.includes("plus 2 hidden+2")), null, { timeout: 10_000 })
+    .catch(() => {});
   const rail = await page.evaluate(() => {
     const ids = window.__emberisle.getState().state.players.map((p) => p.id);
     return ids.map((id) => document.querySelector(`[data-testid="rail-${id}"]`)?.textContent ?? null);
