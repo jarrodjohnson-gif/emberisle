@@ -369,13 +369,13 @@ function Title({ arrive }: { arrive: boolean }) {
               <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
                 Play with bots
               </Button>
-              {/* #2493: Pass and play and Host a table share a row; under 2 x 8.5rem they stack. */}
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2">
-                <Button size="lg" variant="secondary" className="w-full" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
+              {/* #2493: Pass and play and Host a table share a row while both labels fit on one line (whatever the font); else they stack. */}
+              <div className="flex flex-wrap gap-2">
+                <Button size="lg" variant="secondary" className="min-w-fit flex-[1_1_0] px-3" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
                   Pass and play
                 </Button>
                 {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
-                <div className="relative flex overflow-hidden rounded-control border-control-line" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
+                <div className="relative flex min-w-fit flex-[1_1_0] overflow-hidden rounded-control border-control-line" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
                     <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
                       onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
                       Host a table
