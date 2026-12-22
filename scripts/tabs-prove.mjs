@@ -5,7 +5,7 @@
 // lands the same hands and goods counts on every tab at either size.
 // #116: `--served` skips Vite. The host serves the built dist/ itself and the tabs open it with no ?host=,
 // so they must find the socket at the address the page came from (the tunnel case). Run npm run build first.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +22,25 @@ if (![3, 4].includes(SEATS)) {
 }
 // Four seats take their own port so this proof can run beside the three-seat one.
 const PORT = SEATS === 4 ? 8103 : 8093;
-const VIEWPORT = SEATS === 4 ? { width: 1280, height: 720 } : { width: 800, height: 500 };
+// #2477: the three-seat run repeats at the Duo, the SE-class sideways phone and the small phones that
+// hud-safe-area-prove treats as supported. `--size <tag>` runs the flow once at one of them; a plain run does the
+// 800x500 table first and then each of these in its own process (ports and the host are per run). `--no-sizes` skips them.
+const EXTRA_SIZES = {
+  "890x626": { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  "626x890": { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  "678x466": { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  "466x678": { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  "320x568": { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  "568x320": { width: 568, height: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+};
+const sizeArg = process.argv.indexOf("--size");
+const SIZE_TAG = sizeArg === -1 ? null : process.argv[sizeArg + 1];
+if (SIZE_TAG && (!EXTRA_SIZES[SIZE_TAG] || SEATS === 4)) {
+  console.log(`FAIL --size ${SIZE_TAG}: pick one of ${Object.keys(EXTRA_SIZES).join(", ")} (three seats)`);
+  process.exit(1);
+}
+const SIZE = SIZE_TAG ? EXTRA_SIZES[SIZE_TAG] : null;
+const VIEWPORT = SIZE ? { width: SIZE.width, height: SIZE.height } : SEATS === 4 ? { width: 1280, height: 720 } : { width: 800, height: 500 };
 const ROLLS = 5;
 const SERVED = process.argv.includes("--served");
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -60,7 +78,10 @@ let offlineTab = null;
 
 // `url` is the page to open; the default is the plain Title page. #304's third tab opens the lobby's copied join link.
 async function tab(name, url = SERVED ? `http://127.0.0.1:${hostPort}/` : `http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${hostPort}`) {
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  // A listed size is a touch phone with its safe-area insets applied the way win-sheet-prove does.
+  const ctx = SIZE ? await browser.newContext({ viewport: VIEWPORT, hasTouch: true, isMobile: true }) : null;
+  const page = ctx ? await ctx.newPage() : await browser.newPage({ viewport: VIEWPORT });
+  if (SIZE) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: SIZE.insets });
   // Four 1280x720 islands under software GL can block a tab's renderer past Playwright's 30 s default for one
   // click or read; the proof's own waits (`until`) set their own windows.
   page.setDefaultTimeout(90_000);
@@ -320,7 +341,8 @@ try {
   const beforeC = await me(c);
   await c.page.reload();
   const afterC = await until(async () => {
-    const m = await me(c);
+    // #2477: right after the reload the page may not have its store yet; that is "not back yet", not a failure.
+    const m = await me(c).catch(() => ({}));
     return m.screen === "play" && !m.error && m.you === beforeC.you ? m : null;
   }, "tab C back after reload", 90_000); // the reloaded page may block on its cold render first (see the first roll below)
   console.log(`tab C reloaded: back as ${afterC.you} (was ${beforeC.you})`);
@@ -579,7 +601,7 @@ try {
   }
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
   console.log(`boards match on ${SEATS} tabs`);
-  console.log(SERVED ? `tabs prove ok (served by the host on :${hostPort}, no ?host=)` : "tabs prove ok");
+  console.log(SERVED ? `tabs prove ok (served by the host on :${hostPort}, no ?host=)` : `tabs prove ok${SIZE ? ` at ${SIZE_TAG}` : ""}`);
 } catch (e) {
   console.log("FAIL", e.message);
   if (errors.length) console.log(errors.join("\n"));
@@ -589,5 +611,20 @@ try {
   await vite?.close();
   host.kill();
   if (host.exitCode === null && host.signalCode === null) await Promise.race([once(host, "exit"), new Promise((r) => setTimeout(r, 3000).unref())]);
+}
+// The plain three-seat run then repeats the whole flow at each listed size, one process each.
+// CI passes --no-sizes and runs each size as its own step on the shorter browser-a legs (the sizes would otherwise
+// push one leg past its timeout).
+if (code === 0 && !SIZE && SEATS === 3 && !SERVED && !process.argv.includes("--no-sizes")) {
+  const ran = ["800x500"];
+  for (const tag of Object.keys(EXTRA_SIZES)) {
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--size", tag], { stdio: "inherit" });
+    if (r.status !== 0) {
+      console.log(`FAIL tabs prove at ${tag} (exit ${r.status})`);
+      process.exit(1);
+    }
+    ran.push(tag);
+  }
+  console.log(`tabs prove: 0 failures at ${ran.length} sizes: ${ran.join(", ")}`);
 }
 process.exit(code);

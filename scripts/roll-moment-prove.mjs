@@ -70,14 +70,15 @@ function recorders() {
   let current = null;
   let subscribed = false;
   let said = "";
-  // Visible roll numbers outside the hand, seats, owned-number strip and header.
+  // Visible roll numbers outside the hand, seats, owned-number strip and header. #2556: and outside the game log card over a
+  // tall sideways column (GapLog.tsx, owner card 2026-12-01, #2018), which lists each turn's roll as a record, as the log sheet does.
   window.__sumShown = (sum) => {
     const out = [];
     for (const el of document.querySelectorAll("body *")) {
       if (el.children.length) continue;
       const t = (el.textContent ?? "").trim();
       if (t !== String(sum) && !/\b\d\+\d\b/.test(t)) continue;
-      if (el.closest('header, aside, [data-testid^="resource-"], [data-testid^="seat-"], [data-testid^="trade-"], [data-testid="turn-countdown"], [data-testid="my-numbers"]')) continue;
+      if (el.closest('header, aside, [data-testid^="resource-"], [data-testid^="seat-"], [data-testid^="trade-"], [data-testid="turn-countdown"], [data-testid="my-numbers"], [data-testid="gap-log"]')) continue;
       const r = el.getBoundingClientRect();
       if (r.width <= 1 || r.height <= 1 || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       out.push(el.dataset.testid ?? el.parentElement?.dataset.testid ?? el.tagName);
@@ -157,7 +158,11 @@ function recorders() {
 }
 
 async function open(viewport, { reduced = false, touch = false } = {}) {
-  const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference" });
+  // #2537: a size may carry safe-area `insets`, applied the way win-sheet-prove does.
+  const { insets, ...size } = viewport;
+  const context = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference" });
+  const page = await context.newPage();
+  if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
@@ -212,13 +217,24 @@ async function clickRoll(page) {
 // Two frames, so whatever the last state change rendered has committed.
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
+// #2556: the app's own sideways-column test (src/lib/viewport.ts; docs/design/mobile-hud.md, "Breakpoint"): a phone (a coarse
+// pointer, or narrower than 768 px) held sideways. The iPhone Duo opened sideways (890x626) is a column, though over 500 px tall.
+const isColumn = (page) => page.evaluate(() => (matchMedia("(pointer: coarse)").matches || innerWidth < 768) && innerHeight <= innerWidth);
+// #2556: in the column the roll also rests in the tray's dice row until the next roll (#1539). Each 7 case first checks the
+// exact list of places the 7 shows, with the row where the column has one, then takes the row out so the case's own checks
+// (written for screens with no column) still run unchanged on what is left.
+function restCheck(column, shown, tag, moved) {
+  const want = moved ? (column ? "dice-row" : "") : column ? "log-roll-sum,dice-row" : "log-roll-sum";
+  check(shown.join() === want, `${tag}: ${moved ? "after that move" : "once the moment has gone"} the 7 shows ${want ? `in ${want.replace(",", " and ")}` : "nowhere"}, ${column ? "the dice row being the column's resting row" : "with no column"} (${JSON.stringify(shown)})`);
+  return column ? shown.filter((id) => id !== "dice-row") : shown;
+}
+
 async function settleChecks(page, tag, { applied, dice }, { reduced = false } = {}) {
   const sum = dice[0] + dice[1];
   const t0 = applied.at;
   // #1539: only the sideways-phone column keeps a dice row in the HUD. Elsewhere the moment holds and goes, and the tray's
   // newest-event line (log-line) is where the roll rests.
-  const vp = page.viewportSize();
-  const column = vp.height < 500 && vp.width > vp.height;
+  const column = await isColumn(page);
   await page.waitForFunction((n) => window.__moments.find((m) => m.n === n)?.gone, applied.n, { timeout: STEP_MS, polling: 50 });
   await frames(page);
   const { m, flights, stall } = await page.evaluate((n) => {
@@ -398,7 +414,7 @@ async function practice(viewport, touch) {
   const skipped = skip.m.gone - skip.at;
   console.log(`${tag}: ${touch ? "tap" : "key"} skip, gone ${skipped.toFixed(0)} ms after the press, page heard it ${skip.pressed}×`);
   check(skipped < 100 && skip.flights === 0 && skip.pressed === 1, `${tag}: a ${touch ? "touch pointerdown" : "key press"} skips the moment and still reaches the page`);
-  const column = viewport.height < 500 && viewport.width > viewport.height;
+  const column = await isColumn(page);
   // The roll comes to rest within a second of the skip (the line can be a frame behind the moment leaving); on a miss the
   // message says what was on screen.
   // #1591: in the sideways column a discard or take-from owns the tray and its extra row (the dice) steps aside, so on a 7
@@ -609,6 +625,8 @@ async function discardSeven(viewport, { reduced = false, touch = false } = {}) {
   check(drop?.log.join("|") === [...rolled, line].join("|"), `${tag}: the log's newest line is the discard, with the roll's line still before it (${JSON.stringify(drop?.log)})`);
   check(rows.every((r) => r.ms < 0 || r.banner === null), `${tag}: no goods banner at any point from the roll on`);
   check(after.lineVisible && after.line === `${bot.me} rolled 7!` && after.lineRoll === "7" && after.log.join("|") === [...rolled, line].join("|"), `${tag}: once the moment has gone the event line still shows the roll, and the log still ends with the discard (#1699) (${JSON.stringify(after.line)})`);
+  const column = await isColumn(page);
+  after.shown = restCheck(column, after.shown, tag, false);
   check(after.shown.join() === "log-roll-sum" && after.banner === null, `${tag}: once the moment has gone the 7 shows once, in the event line, and no banner (${JSON.stringify(after.shown)})`);
   // #1699: the roll holds the event line in every state drawn from the moment up to the person's move, and the move takes it.
   check(rows.every((r) => r.ms < up.ms || (r.line === `${bot.me} rolled 7!` && r.lineRoll === "7")), `${tag}: every frame from the moment on shows the roll in the event line, through the discard (${JSON.stringify([...new Set(rows.filter((r) => r.ms >= up.ms).map((r) => r.line))])})`);
@@ -634,6 +652,7 @@ async function discardSeven(viewport, { reduced = false, touch = false } = {}) {
     const line = document.querySelector('[data-testid="log-line"]');
     return { line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(), lineRoll: line?.dataset.roll ?? null, last: window.__emberisle.getState().gameLog.at(-1)?.text, shown: window.__sumShown(7) };
   });
+  moved.shown = restCheck(column, moved.shown, tag, true);
   check(moved.lineRoll === null && moved.line === moved.last && !/ rolled 7!$/.test(moved.line) && moved.shown.length === 0, `${tag}: once the person moves the wayfarer the event line shows the newest log line, as before (${JSON.stringify(moved)})`);
   await page.close();
 }
@@ -786,6 +805,7 @@ async function myDiscardSeven(viewport, { touch = false, botRoll = false } = {})
   check(up?.moment === "7" && up.line === `${seats.roller} rolled 7!` && up.lineRoll === "7", `${tag}: as the moment comes up the event line shows the roll (${JSON.stringify(up)})`);
   check(drop?.line === `${seats.roller} rolled 7!` && drop.lineRoll === "7" && drop.log.join("|") === [...rolled, line].join("|"), `${tag}: the frame the person's discard lands, the event line shows the roll and the log ends with the discard (#1699) (${JSON.stringify(drop)})`);
   check(!!move && !!up && rows.every((r) => r.ms < up.ms || r.ms >= move.ms || (r.line === `${seats.roller} rolled 7!` && r.lineRoll === "7")), `${tag}: every frame from the moment until the wayfarer moves shows the roll in the event line, through the discard (${JSON.stringify([...new Set(rows.filter((r) => r.ms >= (up?.ms ?? 0) && r.ms < (move?.ms ?? Infinity)).map((r) => r.line))])})`);
+  if (move) move.shown = restCheck(await isColumn(page), move.shown, tag, true);
   check(move?.lineRoll === null && move.line === move.log.at(-1) && !/ rolled 7!$/.test(move.line) && move.shown.length === 0, `${tag}: once ${seats.roller} moves the wayfarer the event line shows the newest log line and no 7 shows (${JSON.stringify(move)})`);
   await page.close();
 }
@@ -925,8 +945,11 @@ async function discardInMoment(viewport, { touch = false } = {}) {
   const held = d.frames.filter((f) => f.at < m.gone);
   check(d.frames.every((f) => f.botGoods === 5 && seven(f) && f.lineVisible) && d.frames[1].frame > d.frames[0].frame, `${tag}: in the next two frames drawn after the discard, the event line shows the roll (${JSON.stringify(d.frames.map((f) => [f.frame, Math.round(f.at - t0), f.moment, f.line]))})`);
   check(held.length >= 1 && held.every((f) => f.moment === "7"), `${tag}: of those frames, every one drawn before the moment went (${(m.gone - t0).toFixed(0)} ms) shows the centre 7, and at least one was (${held.length} of ${d.frames.length})`);
+  const column = await isColumn(page);
+  after.shown = restCheck(column, after.shown, tag, false);
   check(after.lineVisible && seven(after) && after.log.join("|") === [...rolled, line].join("|") && after.shown.join() === "log-roll-sum", `${tag}: once the moment has gone the event line still shows the roll, the 7 shows once there, and the log ends with the discard (${JSON.stringify(after.line)})`);
   check(!!up && !!move && rows.every((r) => r.ms < up.ms || r.ms >= move.ms || seven(r)), `${tag}: every frame from the moment until the wayfarer moves shows the roll in the event line (${JSON.stringify([...new Set(rows.filter((r) => r.ms >= (up?.ms ?? 0) && r.ms < (move?.ms ?? Infinity)).map((r) => r.line))])})`);
+  if (move) move.shown = restCheck(column, move.shown, tag, true);
   check(move?.lineRoll === null && move.line === move.log.at(-1) && !/ rolled 7!$/.test(move.line) && move.shown.length === 0, `${tag}: once the person moves the wayfarer the event line shows the newest log line and no 7 shows (${JSON.stringify(move)})`);
   await page.close();
 }
@@ -1043,6 +1066,7 @@ async function wayfarerOff(viewport, { touch = false } = {}) {
   check(before.phase === "main" && before.mine, `${tag}: after the discard the turn is back in the person's main phase (${before.phase})`);
   check(seven(up) && up.moment === "7", `${tag}: as the moment comes up the event line shows the roll (${JSON.stringify(up?.line)})`);
   check(seven(drop) && drop.lineVisible, `${tag}: the frame the discard lands, the event line shows the roll, not the discard (#1699) (${JSON.stringify(drop?.line)})`);
+  before.shown = restCheck(await isColumn(page), before.shown, tag, false);
   check(seven(before) && before.lineVisible && before.log.join("|") === [...rolled, line].join("|") && before.shown.join() === "log-roll-sum", `${tag}: once the moment has gone, before the next move, the event line still shows the roll and the 7 shows once there (${JSON.stringify(before.line)})`);
   check(!!up && !!move && rows.every((r) => r.ms < up.ms || r.ms >= move.ms || seven(r)), `${tag}: every frame from the moment until the next move that logs shows the roll in the event line (${JSON.stringify([...new Set(rows.filter((r) => r.ms >= (up?.ms ?? 0) && r.ms < (move?.ms ?? Infinity)).map((r) => r.line))])})`);
   check(move?.lineRoll === null && move.line === move.log.at(-1) && !/ rolled 7!$/.test(move.line) && move.shown.length === 0, `${tag}: once the person ends the turn the event line shows that line and no 7 shows (${JSON.stringify(move)})`);
@@ -1071,6 +1095,24 @@ try {
   await discardInMoment({ width: 390, height: 844 }, { touch: true });
   await wayfarerOff({ width: 1280, height: 720 });
   await wayfarerOff({ width: 390, height: 844 }, { touch: true });
+  // #2537: the Duo upright and the 320x568 phone, each with its safe-area insets. #2556: and the three sideways ones (the Duo's
+  // inner and outer screens and the small phone), where the roll rests in the column's dice row.
+  const extra = [
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  ];
+  for (const vp of extra) {
+    console.log(`size ${vp.width}x${vp.height}`);
+    await practice(vp, true);
+    await discardSeven(vp, { touch: true });
+    await myDiscardSeven(vp, { touch: true });
+    await discardInMoment(vp, { touch: true });
+    await wayfarerOff(vp, { touch: true });
+  }
   check(errors.length === 0, `zero console errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
 } catch (e) {
   console.error(e);

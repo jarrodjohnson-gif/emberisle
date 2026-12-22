@@ -14,11 +14,13 @@ const { values } = parseArgs({ options: {
   run: { type: "string" }, out: { type: "string", default: "test-results/lobby-text-capture" },
   // Pictures at other sizes, e.g. --sizes 440x956,956x440. The proof always runs the five issue viewports.
   sizes: { type: "string", default: "320x568,375x667,390x844,844x390,1280x720" },
+  // Touch phones with safe-area insets, "WxH:top/right/bottom/left,...". They are recorded apart, in `phones`.
+  phones: { type: "string", default: "" },
 } });
 assert.ok(values.run, "--run must name the capture");
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
-const records = [], errors = [];
+const records = [], phones = [], errors = [];
 const metadata = {
   run: values.run,
   sourceCommit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
@@ -27,7 +29,7 @@ const metadata = {
   node: process.version,
   fixture: "real host/guest/bot/empty seat; desktop Chromium CSS viewports; reduced motion; device scale 1",
 };
-const save = () => writeFileSync(join(out, "measurements.json"), JSON.stringify({ ...metadata, records, errors }, null, 2) + "\n");
+const save = () => writeFileSync(join(out, "measurements.json"), JSON.stringify({ ...metadata, records, phones, errors }, null, 2) + "\n");
 const rooms = mkdtempSync(join(tmpdir(), "emberisle-lobby-text-"));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
@@ -47,45 +49,54 @@ try {
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   metadata.browser = browser.version();
-  async function client(name) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  const contexts = [];
+  async function client(name, phone) {
+    const context = await browser.newContext({
+      viewport: phone ? { width: phone.width, height: phone.height } : { width: 1280, height: 720 }, deviceScaleFactor: 1, reducedMotion: "reduce",
+      ...(phone ? { hasTouch: true, isMobile: true } : {}),
+    });
+    contexts.push(context);
     await context.addInitScript(name => {
       localStorage.setItem("emberisle-name", name);
       localStorage.setItem("emberisle-water", "simple");
     }, name);
     const page = await context.newPage();
+    // Safe-area insets, applied the way win-sheet-prove does.
+    if (phone) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: phone.insets });
     page.on("pageerror", error => errors.push(String(error)));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     await page.goto(url);
     await page.waitForFunction(() => window.__emberisle, null, { timeout: 60_000 });
     return page;
   }
-  const page = await client("Jarrod");
-  await page.evaluate(() => window.__emberisle.getState().hostTable());
-  await page.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
-  const code = (await page.getByTestId("table-code").textContent()).trim();
-  assert.match(code, JOIN_CODE); // Validate the real protocol, which permits letters and digits.
-  const guest = await client("Josh");
-  await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
-  await guest.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
-  await page.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
-  await page.getByTestId("add-bot").first().click();
-  await page.waitForFunction(() => window.__emberisle.getState().seats.length === 3);
-  await guest.locator("#chat-input").fill("Ready when you are!");
-  await guest.getByRole("button", { name: "Send", exact: true }).click();
-  await page.getByTestId("chat-log").getByText("Ready when you are!").waitFor();
-  await page.getByRole("button", { name: "Ready", exact: true }).click();
-  await page.waitForFunction(() => { const g = window.__emberisle.getState(); return g.seats.find(s => s.id === g.seatId)?.ready; });
-  const base = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-
-  for (const [width, height] of values.sizes.split(",").map(size => size.split("x").map(Number))) {
+  async function fixture(phone) {
+    const page = await client("Jarrod", phone);
+    await page.evaluate(() => window.__emberisle.getState().hostTable());
+    await page.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
+    const code = (await page.getByTestId("table-code").textContent()).trim();
+    assert.match(code, JOIN_CODE); // Validate the real protocol, which permits letters and digits.
+    const guest = await client("Josh", phone);
+    await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
+    await guest.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+    await page.getByTestId("add-bot").first().click();
+    await page.waitForFunction(() => window.__emberisle.getState().seats.length === 3);
+    await guest.locator("#chat-input").fill("Ready when you are!");
+    await guest.getByRole("button", { name: "Send", exact: true }).click();
+    await page.getByTestId("chat-log").getByText("Ready when you are!").waitFor();
+    await page.getByRole("button", { name: "Ready", exact: true }).click();
+    await page.waitForFunction(() => { const g = window.__emberisle.getState(); return g.seats.find(s => s.id === g.seatId)?.ready; });
+    const base = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    return { page, base, code };
+  }
+  async function measure({ page, base, code }, width, height, phone) {
     await page.setViewportSize({ width, height });
     for (const scale of [1, 1.25, 1.5]) {
       await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, base * scale);
       await page.evaluate(() => { document.querySelector(".lobby-cover").scrollTop = 0; });
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const observed = await page.evaluate(() => {
+      const observed = await page.evaluate(inset => {
         const rect = element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; };
         const range = element => { const r = document.createRange(); r.selectNodeContents(element); return rect(r); };
         const overflow = element => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight });
@@ -136,12 +147,19 @@ try {
           documentOverflowY: Math.max(0, document.documentElement.scrollHeight - innerHeight),
           root: parseFloat(getComputedStyle(document.documentElement).fontSize), code: code.textContent.trim(),
           codeFits: glyphs.x >= box.x - 0.5 && glyphs.right <= box.right + 0.5 && glyphs.y >= button.y - 0.5 && glyphs.bottom <= button.bottom + 0.5,
+          card: rect(document.querySelector(".lobby-cover")),
           cardOverflow: overflow(document.querySelector(".lobby-cover")),
           peopleOverflow: overflow(document.querySelector('[data-testid="lobby-players"]')),
           documentOverflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+          // The pinned bar's buttons and the room code stay inside the safe area (no insets: the whole window).
+          outsideSafeArea: [...document.querySelectorAll('.lobby-actions button, [data-testid="table-code"]')]
+            .filter(e => e.getClientRects().length && getComputedStyle(e).visibility === "visible")
+            .map(e => ({ label: e.getAttribute("aria-label") || e.textContent.trim(), ...rect(e) }))
+            .filter(e => e.x < inset.left - 0.5 || e.right > innerWidth - inset.right + 0.5 || e.y < inset.top - 0.5 || e.bottom > innerHeight - inset.bottom + 0.5)
+            .map(e => e.label),
           fonts: Object.fromEntries(Object.entries(selectors).map(([key, selector]) => [key, parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)])),
         };
-      });
+      }, phone?.insets ?? { top: 0, right: 0, bottom: 0, left: 0 });
       observed.unreachableControls = await page.evaluate(async () => {
         // #1235 design: scroll each control to the middle of the card. It is reachable when nothing covers its centre
         // (not the pinned bar, not a clip) and it lies inside the card.
@@ -174,10 +192,20 @@ try {
       assert.equal(observed.root, base * scale);
       const tag = `${width}x${height}-${Math.round(scale * 100)}`;
       await page.screenshot({ path: join(out, `${tag}.png`) });
-      records.push({ width, height, scale, tag, ...observed });
+      (phone ? phones : records).push({ width, height, scale, tag, ...(phone ? { phone: true, insets: phone.insets } : {}), ...observed });
       save();
       console.log(JSON.stringify({ run: values.run, tag, ...observed }));
     }
+  }
+  const main = await fixture();
+  for (const [width, height] of values.sizes.split(",").map(size => size.split("x").map(Number))) await measure(main, width, height);
+  // Phones with safe-area insets, one fresh real host/guest/bot room each, in a touch + mobile context. "WxH:top,right,bottom,left".
+  for (const spec of values.phones.split(",").filter(Boolean)) {
+    const [size, edges] = spec.split(":");
+    const [width, height] = size.split("x").map(Number);
+    const [top, right, bottom, left] = edges.split("/").map(Number);
+    const phone = { width, height, insets: { top, right, bottom, left } };
+    await measure(await fixture(phone), width, height, phone);
   }
   assert.equal(errors.length, 0, "capture must have no console or page errors");
   console.log(`${values.run}: ${records.length} captures complete; this records observations, not layout compliance`);

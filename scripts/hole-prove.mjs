@@ -16,6 +16,15 @@ const browser = await chromium.launch({
 const errors = [];
 const failures = [];
 const frames = (page, n) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); }, n);
+// Waits until the declared hole, the live insets and the HUD stack box have held the same values for 4 frames in a row (10 s ceiling), instead of a fixed 150 ms.
+// The predicate is synchronous on purpose: an async one returns a Promise, which is truthy, so the wait would end on the first poll.
+const settled = (page) => page.waitForFunction(() => {
+  const r = document.querySelector("[data-hud-stack]")?.getBoundingClientRect();
+  const sig = JSON.stringify([window.__isle.liveInsets(), window.__isle.insets(), r && [r.left, r.right, r.top, r.bottom]]);
+  const q = window.__holeSettled;
+  if (!q || q.sig !== sig) { window.__holeSettled = { sig, n: 0 }; return false; }
+  return ++q.n >= 4;
+}, null, { timeout: 10_000, polling: "raf" });
 const PHASES = ["roll", "main", "robber", "setupSettle", "setupRoad"];
 let code = 0;
 try {
@@ -59,7 +68,7 @@ try {
         g.setState({ state: st, localId: st.current, banner: null, error: null });
       }, [ph, held]);
       await frames(page, 6);
-      await page.waitForTimeout(150);
+      await settled(page);
       const m = await page.evaluate(() => ({ live: window.__isle.liveInsets(), hole: window.__isle.insets() }));
       const over = ["top", "right", "bottom", "left"].filter((k) => m.live[k] > m.hole[k] + 0.5);
       checked++;
@@ -92,7 +101,7 @@ try {
         g.setState({ state: st, localId: st.current, banner: null, error: null });
       }, [ph, held]);
       await frames(page, 6);
-      await page.waitForTimeout(150);
+      await settled(page);
       const m = await page.evaluate(() => ({ live: window.__isle.liveInsets(), hole: window.__isle.insets() }));
       if (insets.left > 0 && (m.hole.left < 284 + Math.max(0, insets.left - 12) || m.hole.right < 12 + insets.right)) throw new Error(`safe-area landscape side overrides did not take effect: ${JSON.stringify(m.hole)}`);
       if (insets.top > 0 && m.hole.top > 68) safeTopGrew = true;
@@ -130,7 +139,7 @@ try {
         g.setState({ state: st, localId: st.current, banner: null, error: null });
       }, [ph, held]);
       await frames(page, 6);
-      await page.waitForTimeout(150);
+      await settled(page);
       const m = await page.evaluate(() => {
         const r = document.querySelector("[data-hud-stack]").getBoundingClientRect();
         return { live: window.__isle.liveInsets(), hole: window.__isle.insets(), stack: { left: r.left, right: r.right }, root: document.documentElement.dataset.controls };
@@ -158,7 +167,7 @@ try {
     for (const { w, h, tall } of [{ w: 890, h: 626, tall: true }, { w: 844, h: 390, tall: false }, { w: 678, h: 466, tall: false }]) {
       await page.setViewportSize({ width: w, height: h });
       await frames(page, 6);
-      await page.waitForTimeout(150);
+      await settled(page);
       const m = await page.evaluate(() => {
         const box = (el) => el && (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(el.getBoundingClientRect());
         return { head: box(document.querySelector("[data-head=column]")), strip: box(document.querySelector("[data-testid=seat-strip]")), stack: box(document.querySelector("[data-hud-stack]")), hole: window.__isle.insets(), live: window.__isle.liveInsets() };

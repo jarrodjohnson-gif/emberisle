@@ -215,11 +215,14 @@ try{
  console.log('ok explicit local settlements: newline bank, direct acceptance and askTable; nonmatching/refused/declined trades and Plenty/ordinary gains preserve Needs');
  // Four seats and two published needs are the worst narrow-card case from desk review6409765942.
  // Keep the protocol/trade/expiry assertions above intact; this adds real rendered geometry coverage.
+ // #2703: the Duo, the SE-class sideways phone and their safe areas, after the original four sizes (insets as in win-sheet-prove).
+ const SIZES=[[320,568],[390,844],[844,390],[1280,720],[890,626,{top:0,right:0,bottom:20,left:0}],[626,890,{top:0,right:0,bottom:20,left:0}],[678,466,{top:44,right:0,bottom:20,left:0}],[466,678,{top:0,right:44,bottom:20,left:0}],[568,320,{top:0,right:0,bottom:0,left:0}]];
  const geometryProblems=[],geometry=[];
  const captureDirectory=process.env.NEEDS_CAPTURE_DIR||'test-results';mkdirSync(captureDirectory,{recursive:true});
- for(const [width,height] of [[320,568],[390,844],[844,390],[1280,720]]){
+ for(const [width,height,insets] of SIZES){
   const context=await browser.newContext({viewport:{width,height},hasTouch:width!==1280,isMobile:width!==1280});
   const page=await context.newPage();
+  if(insets)await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride',{insets});
   await page.addInitScript(()=>{for(const method of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced'])WebGL2RenderingContext.prototype[method]=()=>{};});
   await page.goto(`http://127.0.0.1:${port}/`);await page.waitForFunction(()=>window.__emberisle);
   await page.evaluate(()=>window.__emberisle.getState().startHotseat(4));
@@ -297,13 +300,14 @@ try{
  writeFileSync(path.join(captureDirectory,'needs-geometry.json'),JSON.stringify(geometry,null,2));
  console.log('four-seat needs geometry',JSON.stringify(geometry));
  assert.deepEqual(geometryProblems,[],'four-seat dots match approved geometry, clear public information and menu chips meet approved type/spacing');
- console.log('ok four-seat needs table and Get-row need dots:320x568,390x844,844x390,1280x720');
+ console.log('ok four-seat needs table and Get-row need dots:320x568,390x844,844x390,1280x720,890x626,626x890,678x466,466x678,568x320');
  // #646 Others need, #1537 one tray: the list became need dots on the Get tokens. The sheet, its Close button and every token sit in the same place whatever the seats share.
  const fixedProblems=[],fixedSummary=[];
  const configs={none:{},oneSeatOne:{p1:['timber']},twoSeatsBoth:{p1:['timber','ore'],p2:['grain','clay']},sharedFirst:{p1:['timber','ore'],p2:['timber'],p3:['timber']}};
- for(const [width,height] of [[320,568],[390,844],[844,390],[1280,720]]){
+ for(const [width,height,insets] of SIZES){
   const context=await browser.newContext({viewport:{width,height},hasTouch:width!==1280,isMobile:width!==1280});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  if(insets)await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride',{insets});
   await page.addInitScript(()=>{localStorage.setItem('emberisle-chat-open','0');for(const method of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced'])WebGL2RenderingContext.prototype[method]=()=>{};});
   await page.goto(`http://127.0.0.1:${port}/`);await page.waitForFunction(()=>window.__emberisle);
   for(const names of [['Jarrod','Ashfield Wandere','Dune','Ember'],['Jarrod','WWWWWWWWWWWWWWWW','Ashfield Wandere','Dune']]){
@@ -367,7 +371,7 @@ try{
  }
  console.log('fixed Get tokens with need dots',JSON.stringify(fixedSummary));
  assert.deepEqual(fixedProblems,[],'Others need rows keep the Trade window, Close and every row still across 0/1/2 needs and shared firsts, with 16-letter names');
- console.log('ok need dots: 8px labelled dots inside fixed 64px Get tokens, window and Close identical across needs, no overflow, tab order:320x568,390x844,844x390,1280x720');
+ console.log('ok need dots: 8px labelled dots inside fixed 64px Get tokens, window and Close identical across needs, no overflow, tab order:320x568,390x844,844x390,1280x720,890x626,626x890,678x466,466x678,568x320');
  assert.deepEqual(errors,[]);console.log('needs browser prove ok');
 }finally{
  await browser?.close();await vite?.close();
