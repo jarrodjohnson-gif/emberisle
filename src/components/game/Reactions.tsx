@@ -112,7 +112,7 @@ const TAIL: Record<BubbleAt, string> = {
   lobby: "hidden",
 };
 
-function SeatBubble({ bubble, at, shift }: { bubble: Bubble; at: BubbleAt; shift?: number }) {
+function SeatBubble({ bubble, at, shift }: { bubble: Bubble; at: BubbleAt; shift?: number | undefined }) {
   const inner = useRef<HTMLDivElement>(null);
   const life = LIFE[bubble.kind];
   useLayoutEffect(() => {
