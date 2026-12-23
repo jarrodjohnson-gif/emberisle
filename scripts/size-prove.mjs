@@ -79,7 +79,7 @@ const CEILINGS = [
   { name: "harbor-jelly", gzipBytes: 11500 },
   { name: "online", gzipBytes: 9000 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
-  { name: "Reactions", gzipBytes: 2600 },
+  { name: "Reactions", gzipBytes: 2900 },
   // #1107: owner-supplied clips are looked up only when one is first played.
   { name: "sound-extra", gzipBytes: 600 },
   // #1107: trade-specific clip selection loads with the first offer.
@@ -121,7 +121,9 @@ const CEILINGS = [
   // #1352, 2026-12-19: raised from 6,200 B to 6,300 B under Jarrod's size delegation: the sheet's client keeps the title chip's
   // name and colour current; measured 6,228 B (main 6,103 B).
   { name: "ProfileSheet", gzipBytes: 6300 },
-  { name: "focus-trap", gzipBytes: 550 },
+  // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
+  // (2026-11-30, "you have full control over game size").
+  { name: "focus-trap", gzipBytes: 600 },
   // #766 slice 2, 2026-11-07. ProfileForms: measured 2,182 B. eye-off (the EyeOff icon the bundler split out): measured
   // 292 B. Ceilings decided by Opus per q-size-standing (PR #1401 review).
   { name: "ProfileForms", gzipBytes: 2350 },
@@ -221,6 +223,9 @@ const ALLOWANCE = {
   // #2182, for this change only: the counter name's 3-letter floor (+796 B in all with #1762); dispatch size call 2026-12-12
   // under Jarrod's size delegation.
   TradeToast: 900,
+  // #2173 (PR #2762), 2026-12-22, for this change only: a seat bubble moves out of a scrolling strip (+395 B), kept here so
+  // index stays inside its 400 B. Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  Reactions: 450,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;

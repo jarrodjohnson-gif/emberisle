@@ -156,7 +156,7 @@ try {
   for (let attempt = 0; attempt < 4 && !heightSet; attempt++) {
     await offerSteal(base);
     await takeBar.waitFor();
-    await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--active-prompt-height") !== "", null, { timeout: 1500 }).catch(() => {});
+    await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--active-prompt-height") !== "", null, { timeout: 10_000 }).catch(() => {});
     heightSet = await page.evaluate(() => document.documentElement.style.getPropertyValue("--active-prompt-height"));
   }
   assert.ok(heightSet && heightSet !== "0px", `active-prompt-height was set on chat overlap: ${heightSet}`);

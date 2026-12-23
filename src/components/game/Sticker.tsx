@@ -56,7 +56,7 @@ function motion(url: string) {
 
 const CALM = "(prefers-reduced-motion: reduce)";
 
-export function Sticker({ id, once, className }: { id: string; once?: boolean; className?: string }) {
+export function Sticker({ id, once, className }: { id: string; once?: boolean | undefined; className?: string | undefined }) {
   const url = EMOTES[id];
   const [calm, setCalm] = useState(() => matchMedia(CALM).matches);
   // undefined while the file is read, null for a static sticker.

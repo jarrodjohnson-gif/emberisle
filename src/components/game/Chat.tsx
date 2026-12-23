@@ -88,7 +88,7 @@ const TABS: [ChatTab, string, typeof MessageSquare][] = [
 // #1940: with enlarged text (root font size above 16 px, from a setting or a zoom) the tabs wrap onto a second line and a label stays one line.
 // #2175: at 100%, a tab name that cannot fit wraps inside the tab instead of ending in an ellipsis. Below 360 px wide the tabs
 // and Close give up some side padding, so "Sounds & stickers" takes two lines inside the 44 px tab, not three.
-function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string; dense?: boolean; narrow?: boolean }) {
+function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string | undefined; dense?: boolean | undefined; narrow?: boolean | undefined }) {
   const tab = useTalk((s) => s.tab);
   const list = useRef<HTMLDivElement>(null);
   const enlarged = () => parseFloat(getComputedStyle(document.documentElement).fontSize) > 16;
@@ -254,7 +254,8 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
         <Tabs actions={actions} testid={headerTestId} dense={dense} narrow={narrow} />
       )}
       {tab === "sounds" ? (
-        <div id="chat-tabpanel" role="tabpanel" aria-labelledby="chat-tab-sounds" className="flex min-h-0 flex-1 flex-col">
+        // #2281: as the log does with `minRows`, the phone sheet's panel keeps 6rem (a full row of sounds under its caption) and the sheet scrolls.
+        <div id="chat-tabpanel" role="tabpanel" aria-labelledby="chat-tab-sounds" className={cn("flex flex-1 flex-col", minRows ? "min-h-24" : "min-h-0")}>
           <LazyBoundary failed={null}>
             <SoundsTab dense={dense} />
           </LazyBoundary>
