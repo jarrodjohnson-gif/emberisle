@@ -61,11 +61,12 @@ function assertNoRuffleModule() {
   }
 }
 
-async function client(viewport, touch) {
+async function client(viewport, touch, insets) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
   const session = await context.newCDPSession(page);
   await session.send("Emulation.setEmulatedMedia", { features: [{ name: "pointer", value: touch ? "coarse" : "fine" }] });
+  if (insets) await session.send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("pageerror", (e) => problems.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
   page.on("requestfailed", (r) => problems.push(`failed ${r.url()}`));
@@ -267,6 +268,16 @@ async function landscape(page, label) {
       controls: controls.map((el) => ({ label: el.getAttribute("aria-label") || el.textContent.trim(), ...rect(el) })),
     };
   });
+  // #2663: on a 320 px tall phone Left and Right share one row with the status line between them (their row is
+  // `display: contents`), so they leave the stack and must sit below the stage, either side of the status line.
+  if (data.parts[2].width === 0) {
+    const [left, right] = ["Left", "Right"].map((name) => data.controls.find((c) => c.label === name));
+    const [st, status] = [data.parts[1], data.parts[3]];
+    assert.ok(left && right && left.y >= st.bottom - 0.5 && right.y >= st.bottom - 0.5, `${label}: Left and Right below the stage`);
+    assert.ok(left.right <= status.x + 0.5 && right.x >= status.right - 0.5, `${label}: the status line sits between Left and Right`);
+    assert.ok(status.y >= left.y - 0.5 && status.bottom <= left.bottom + 0.5, `${label}: the status line level with Left and Right`);
+    data.parts.splice(2, 1);
+  }
   for (let i = 1; i < data.parts.length; i++) {
     const [a, b] = [data.parts[i - 1], data.parts[i]];
     assert.ok(a.height > 0 && a.bottom <= b.y + 0.5, `${label}: ${a.label} bottom ${a.bottom} above ${b.label} top ${b.y}`);
@@ -410,6 +421,11 @@ try {
   const small = await client({ width: 320, height: 568 }, true);
   await openShelf(small);
   await openStacker(small);
+  // #2683: the smallest portrait phone (the 4-inch SE, no notch, insets 0) gets the same layout checks as 390x844,
+  // not only a picture: game and stage inside the screen and above the Ready row, 580:320 stage, 44 px targets 8 px apart, contrast.
+  await geometry(small, "320x568");
+  await contrast(small, "game 320");
+  console.log("ok  320x568: game and stage above the footer, inside the view, targets and contrast");
   await small.screenshot({ path: `${out}/320x568.png` });
   await small.context().close();
   console.log("ok  320x568: picture saved");
@@ -425,6 +441,36 @@ try {
   await sideways.screenshot({ path: "docs/proofs/1639/844x390.png" });
   await sideways.context().close();
   console.log("ok  844x390: shelf, header logo, stack without overlap, 44 px targets inside the view");
+
+  // #2649: the Duo, both ways round and its outer screen, with the safe areas each one has.
+  // 320x568 is run above and needs no second pass. 568x320 (the SE on its side, no notch, no insets) follows below (#2663).
+  const EXTRA = [
+    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  ];
+  for (const { width, height, insets } of EXTRA) {
+    const size = `${width}x${height}`;
+    const page = await client({ width, height }, true, insets);
+    await openShelf(page);
+    await openStacker(page);
+    if (width > height) await landscape(page, size);
+    else await geometry(page, size);
+    await contrast(page, `game ${width}`);
+    await page.context().close();
+    console.log(`ok  ${size}: shelf, header logo, game above the footer, targets and contrast with insets ${JSON.stringify(insets)}`);
+  }
+
+  // #2663: the 4-inch SE on its side has no notch, so its safe-area insets are 0. The stage was 78 px tall here.
+  const se = await client({ width: 568, height: 320 }, true, { top: 0, right: 0, bottom: 0, left: 0 });
+  await openShelf(se);
+  await openStacker(se);
+  await landscape(se, "568x320");
+  await contrast(se, "game 568");
+  await se.screenshot({ path: `${out}/568x320.png` });
+  await se.context().close();
+  console.log("ok  568x320: Left/Right either side of the hint, a 120 px+ stage, stack without overlap, 44 px targets inside the view");
 
   assert.deepEqual(problems, [], `browser errors:\n${problems.join("\n")}`);
   console.log("lobby-wait-box-prove: ok");

@@ -10,9 +10,18 @@ const errors=[];
 try{
  browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  mkdirSync('test-results',{recursive:true});
- for(const [width,height,phone]of [[1280,720,false],[1920,1080,false],[390,844,true]]){
+ // #2592: the Duo (inner and outer, both ways) and the 320x568 phone, with safe-area insets.
+ const sizes=[[1280,720,false],[1920,1080,false],[390,844,true],
+  [890,626,true,{top:0,right:0,bottom:20,left:0}],[626,890,true,{top:0,right:0,bottom:20,left:0}],
+  [678,466,true,{top:44,right:0,bottom:20,left:0}],[466,678,true,{top:0,right:44,bottom:20,left:0}],
+  [320,568,true,{top:0,right:0,bottom:0,left:0}],
+  // #2606: the 4-inch SE on its side. It has no notch, so no safe area: 44 px side insets at 568 px wide match no iPhone.
+  [568,320,true,{top:0,right:0,bottom:0,left:0}]];
+ for(const [width,height,phone,insets]of sizes){
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,...(phone?{hasTouch:true,isMobile:true}:{})});
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  const page=await context.newPage();
+  if(phone&&insets)await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride',{insets});
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.addInitScript(()=>{localStorage.setItem('emberisle-jelly','full');localStorage.setItem('emberisle-water','simple');});
   await page.goto(`http://127.0.0.1:${port}`);await page.waitForFunction(()=>window.__emberisle);
   await page.getByRole('button',{name:'Pass and play',exact:true}).click();
