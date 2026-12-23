@@ -211,10 +211,12 @@ try {
     };
   };
   const open = async (opts, init = []) => {
-    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...opts });
+    const { insets, ...ctxOpts } = opts;
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...ctxOpts });
     await ctx.addInitScript(observe);
     for (const [script, arg] of init) await ctx.addInitScript(script, arg);
     const page = await ctx.newPage();
+    if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && !/WebSocket connection|ERR_CONNECTION_REFUSED/.test(m.text()) && errors.push(m.text()));
     return page;
@@ -278,11 +280,17 @@ try {
   const focusOn = (page) => page.evaluate(() => [document.activeElement?.tagName, document.activeElement?.getAttribute("data-opens"), document.activeElement?.textContent]);
   const returned = (page, to) => page.waitForFunction((to) => document.activeElement?.getAttribute("data-opens") === to, to, { timeout: 5000 });
 
-  // --- The sheet at the three sizes -----------------------------------------------------------------------------------------
+  // --- The sheet at nine sizes -----------------------------------------------------------------------------------------
   const sizes = [
     { name: "440x956", opts: { viewport: { width: 440, height: 956 }, isMobile: true, hasTouch: true } },
     { name: "956x440", opts: { viewport: { width: 956, height: 440 }, isMobile: true, hasTouch: true } },
     { name: "1280x720", opts: { viewport: { width: 1280, height: 720 } } },
+    { name: "890x626", opts: { viewport: { width: 890, height: 626 }, isMobile: true, hasTouch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } } },
+    { name: "626x890", opts: { viewport: { width: 626, height: 890 }, isMobile: true, hasTouch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } } },
+    { name: "678x466", opts: { viewport: { width: 678, height: 466 }, isMobile: true, hasTouch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } } },
+    { name: "466x678", opts: { viewport: { width: 466, height: 678 }, isMobile: true, hasTouch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } } },
+    { name: "320x568", opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } } },
+    { name: "568x320", opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } } },
   ];
   for (const size of sizes) {
     const page = await signIn(size.opts, "ann-user");
@@ -326,7 +334,7 @@ try {
     assert.ok(await page.getByRole("button", { name: "Host a table" }).isVisible(), `${size.name}: guest Host stays usable`);
     await page.context().close();
   }
-  ok("sheet: Wins and Your games fit at 440x956, 956x440 and 1280x720 with 44 px controls and the Back row flush with the card's bottom; 66.7% beside 3 games; ties share rank; Show more pages; focus moves in, stays in and returns");
+  ok("sheet: Wins and Your games fit at 440x956, 956x440, 1280x720, 890x626, 626x890, 678x466, 466x678, 320x568 and 568x320 (safe-area insets applied) with 44 px controls and the Back row flush with the card's bottom; 66.7% beside 3 games; ties share rank; Show more pages; focus moves in, stays in and returns");
 
   // --- Loading, refusal, a stale reply, paging history and an empty record ------------------------------------------------
   {

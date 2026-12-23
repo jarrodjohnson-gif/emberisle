@@ -503,7 +503,11 @@ function partnerRoom(code, g, human) {
 }
 
 // ---- 7. A full online expanded game: one person and five host bots, with a watcher. ----
-{
+// The game is unseeded, and now and then no bot asks for a trade (#2818). Such a game is followed by another, up to this
+// many; every check here runs on each game played, and the last game must have the asks.
+const MAX_FULL_GAMES = 5;
+async function fullGame(n) {
+  const began = Date.now();
   const h = await client(port, { name: "Ember", variant: "expanded", ...CAPS });
   const code = h.welcome.code;
   for (let i = 0; i < 5; i++) h.send({ type: "addBot" });
@@ -604,12 +608,24 @@ function partnerRoom(code, g, human) {
     }
   }
   eq(offTrades, [], "no player trade went through on a partner activation");
-  ok(asks > 0 && partnerTurns > 0, `full game exercised asks (${asks}) and partner activations (${partnerTurns})`);
   // Privacy all game long: the person never sees another hand, the watcher sees none until the win.
   for (const st of h.all.filter((m) => m.type === "state" && m.game.phase !== "over")) for (const p of st.game.players) if (p.id !== me) assert.ok(!("resources" in p), `seat view leaked ${p.id}'s goods`);
   for (const st of watcher.all.filter((m) => m.type === "state" && m.game.phase !== "over")) for (const p of st.game.players) assert.ok(!("resources" in p), `watcher view leaked ${p.id}'s goods`);
   checks += 2;
-  summary.push(`full game: 1 person + 5 host bots, ${g.winner} won at turn ${g.turn} (seq ${g.seq}); ${asks} bot asks, all on primary activations; ${trades} player trades, none on ${partnerTurns} partner activations; ${answered} asks answered No by the person; no hand leaked to the seat or the watcher`);
+  summary.push(`full game ${n}: 1 person + 5 host bots, ${g.winner} won at turn ${g.turn} (seq ${g.seq}); ${asks} bot asks, all on primary activations; ${trades} player trades, none on ${partnerTurns} partner activations; ${answered} asks answered No by the person; no hand leaked to the seat or the watcher`);
+  h.ws.terminate();
+  watcher.ws.terminate();
+  console.log(`full game ${n} of at most ${MAX_FULL_GAMES}: ${asks} bot asks, ${partnerTurns} partner activations, ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  return { asks, partnerTurns };
+}
+{
+  let asks, partnerTurns;
+  // A game with no partner activations is a failure of its own, so it is not played over.
+  for (let n = 1; ; n++) {
+    ({ asks, partnerTurns } = await fullGame(n));
+    if (asks > 0 || partnerTurns === 0 || n === MAX_FULL_GAMES) break;
+  }
+  ok(asks > 0 && partnerTurns > 0, `full game exercised asks (${asks}) and partner activations (${partnerTurns})`);
 }
 
 // ---- 8. Rematch. ----
