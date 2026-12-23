@@ -26,6 +26,7 @@ import { getOpenTables, maybeReleaseOpenSlot, registerOpenTable, unregisterOpenT
 import { OUTCOME_V, isTime, openJournal, validOutcome, writeDurable } from "./result-journal.mjs";
 import { playbackOf, readPlayback } from "./outcome-playback.mjs";
 import { extensionBudget, turnExtensions } from "./turn-extension.mjs";
+import { backupRooms, redactBackups } from "./room-backup.mjs";
 import { closeTtt, resendTtt, tictactoe, TTT_CAP, TTT_RATE, TTT_TYPES } from "./tictactoe.mjs";
 import { viewFor, watchView } from "./views.mjs";
 // finish-prove imports viewFor from the host (#1287).
@@ -2550,7 +2551,12 @@ const pinger = setInterval(() => {
 pinger.unref();
 wss.on("close", () => clearInterval(pinger));
 
+// The saved rooms are copied aside before load() can rewrite, rename or drop one (#2400).
+// This must stay synchronous: load() sweeps temp files first, and an await before it lets the profile store start a write
+// whose temp file the sweep would then delete.
+backupRooms(ROOMS);
 await load();
+await redactBackups(ROOMS, profiles.tombstoned);
 // Pending outcomes are replayed once before the host listens (#890); anything left retries in the background.
 await recordPending();
 server.listen(PORT, () => console.log(`host listening ${server.address().port}`));
