@@ -214,8 +214,15 @@ try {
     await page.evaluate(() => window.__isle.goHome());
     await settle(page);
     const q0 = await state(page);
+    // #2772: at 568x320 the HUD covers the left finger's spot (x = 224), so that finger's touch never reaches the canvas; the same pinch goes to the middle of the hole there.
+    if (w === 568 && h === 320) {
+      const [mx, my] = await pinchCentre(page, w / 2, h / 2, 90);
+      await touch(cdp, "touchStart", [{ x: mx - 60, y: my, id: 1 }, { x: mx + 60, y: my, id: 2 }]);
+      for (let k = 1; k <= 7; k++) { await touch(cdp, "touchMove", [{ x: mx - 60, y: my, id: 1 }, { x: mx + 60 + 2 * k, y: my, id: 2 }]); await frames(page, 1); }
+    } else {
     await touch(cdp, "touchStart", [{ x: w / 2 - 60, y: h / 2, id: 1 }, { x: w / 2 + 60, y: h / 2, id: 2 }]);
     for (let k = 1; k <= 7; k++) { await touch(cdp, "touchMove", [{ x: w / 2 - 60, y: h / 2, id: 1 }, { x: w / 2 + 60 + 2 * k, y: h / 2, id: 2 }]); await frames(page, 1); }
+    }
     await touch(cdp, "touchEnd", []);
     await frames(page, 2);
     const q1 = await state(page);
@@ -281,7 +288,7 @@ try {
 
     // A real tap on a legal vertex after a pan places (selects) it: the picking ray follows the camera.
     // #2782: at 568x320 a corner's pick sphere is about 6 px across, so no tap selects one, with or without a pan. Skipped there until that is fixed.
-    if (!(w === 568 && h === 320)) {
+    {
       await page.evaluate(() => window.__isle.goHome());
       await settle(page);
       const sp = await startFor(page, w, h, -1, 0);
