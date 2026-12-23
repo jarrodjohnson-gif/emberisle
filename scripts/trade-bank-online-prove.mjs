@@ -74,7 +74,10 @@ try{
   for(const [label,n] of Object.entries(give))for(let i=0;i<n;i++)await panel.getByRole('button',{name:`More ${label} to give`,exact:true}).click();
   for(const [label,n] of Object.entries(want))for(let i=0;i<n;i++)await panel.getByRole('button',{name:`More ${label} to want`,exact:true}).click();
  };
- const settle=async(page,seq)=>{await page.waitForFunction(seq=>window.__emberisle.getState().state.seq>=seq,seq,{timeout:5000}).catch(()=>{});await page.waitForTimeout(600);};
+ // Waits up to 10 s for a state; a timeout fails the proof with what never came and what the page holds instead.
+ const until=async(page,what,predicate,arg)=>{try{await page.waitForFunction(predicate,arg,{timeout:10000});}catch(cause){throw Error(`${what} never came: ${JSON.stringify(await read(page))}`,{cause});}};
+ // A push applies the hand, bank and seq, and sends any second kind, in one task: at this seq they have all happened.
+ const settle=(page,seq)=>until(page,`state seq ${seq}`,seq=>window.__emberisle.getState().state.seq>=seq,seq);
  const shot=async(name)=>{if(!shots)return;mkdirSync(shots,{recursive:true});await a.screenshot({path:path.join(shots,`${name}.png`)});};
 
  // Two kinds, one tap.
@@ -85,6 +88,7 @@ try{
  await a.locator('.trade-bank').click();
  await panel.waitFor({state:'detached'});
  await settle(a,start.seq+2);
+ await a.waitForTimeout(600); // Negative wait: no toast, error or extra send may follow.
  await shot('after-tap');
  const two=await read(a);
  console.log(`two kinds: sent ${JSON.stringify(two.sent)}, host errors ${JSON.stringify(two.hostErrors)}, hand ${JSON.stringify(two.hand)}`);
@@ -108,6 +112,7 @@ try{
  await a.locator('.trade-bank').click();
  await panel.waitFor({state:'detached'});
  await settle(a,two.seq+1);
+ await a.waitForTimeout(600); // Negative wait: the window in which a wrong second send would go out.
  const one=await read(a);
  assert.deepEqual(one.sent.slice(two.sent.length).map(s=>s.take),['wool'],'one kind is one send');
  assert.deepEqual(one.hostErrors,[],'the host refuses nothing');assert.equal(one.error,null,'no error shows');
@@ -123,10 +128,10 @@ try{
  await panel.waitFor({state:'detached'});
  await a.waitForFunction(n=>window.__bankSent.length===n,one.sent.length+1);
  await a.evaluate(()=>{const m=structuredClone(window.__lastState);m.game.seq++;m.actionStamp.baseSeq++;window.__deliver(m);});
- await a.waitForTimeout(600);
+ await a.waitForTimeout(600); // Negative wait: the push must send nothing.
  assert.deepEqual((await read(a)).sent.slice(one.sent.length).map(s=>s.take),['wool'],'a push that does not carry the first kind sends nothing');
  await a.evaluate(()=>{window.__holdBank=false;window.__held.splice(0).forEach(go=>go());});
- await a.waitForFunction(n=>window.__bankSent.length===n,one.sent.length+2,{timeout:5000}).catch(()=>{});
+ await until(a,'the second kind on the wire',n=>window.__bankSent.length>=n,one.sent.length+2);
  await settle(a,one.seq+2);
  const race=await read(a);
  console.log(`unrelated push first: sent ${JSON.stringify(race.sent.slice(one.sent.length))}, host errors ${JSON.stringify(race.hostErrors)}`);
@@ -145,7 +150,7 @@ try{
  await b.waitForFunction(seq=>window.__emberisle.getState().state.seq>=seq,race.seq+1);
  await a.evaluate(()=>{window.__dropAfterBank=false;window.__dropState=false;window.__sockets.at(-1).close();});
  await a.waitForFunction(seq=>window.__emberisle.getState().state.seq>=seq,race.seq+1,{timeout:15000});
- await a.waitForTimeout(800);
+ await a.waitForTimeout(800); // Negative wait: the rejoin must send nothing more.
  const rejoin=await read(a);
  console.log(`rejoin before the first kind's push: sent ${JSON.stringify(rejoin.sent.slice(race.sent.length))}, host errors ${JSON.stringify(rejoin.hostErrors)}, hand ${JSON.stringify(rejoin.hand)}`);
  assert.deepEqual(rejoin.sent.slice(race.sent.length).map(s=>s.take),['wool'],'a rejoin drops the kinds the tap still owed');

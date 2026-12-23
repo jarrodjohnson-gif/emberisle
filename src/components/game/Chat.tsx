@@ -85,7 +85,9 @@ const TABS: [ChatTab, string, typeof MessageSquare][] = [
 // The panel's two tabs (at most two, README), then the dock's own actions (Mute, Minimize) at the right.
 // #736 (P4A): the tabs pattern. Only the selected tab is in the Tab order, and Left and Right pick and focus the other tab.
 // Each tab is at least 44 px wide (P2A), so "Chat" is too in the 300 px desktop panel.
-// #1940: with enlarged text (root font size above 16 px, from a setting or a zoom) the tabs wrap onto a second line and a label is never cut; at 100% they stay as they were.
+// #1940: with enlarged text (root font size above 16 px, from a setting or a zoom) the tabs wrap onto a second line and a label stays one line.
+// #2175: at 100%, a tab name that cannot fit wraps inside the tab instead of ending in an ellipsis. Below 360 px wide the tabs
+// and Close give up some side padding, so "Sounds & stickers" takes two lines inside the 44 px tab, not three.
 function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string; dense?: boolean; narrow?: boolean }) {
   const tab = useTalk((s) => s.tab);
   const list = useRef<HTMLDivElement>(null);
@@ -122,15 +124,15 @@ function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?
             tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
             className={cn(
-              dense ? "h-8" : "h-11",
-              "flex min-w-[44px] cursor-pointer items-center gap-1 rounded-control bg-glass px-1.5 text-sm text-zinc-700 hover:text-zinc-900",
+              "flex min-w-[44px] cursor-pointer items-center gap-1 overflow-visible whitespace-normal rounded-control bg-glass px-1.5 text-clip text-left text-sm text-zinc-700 hover:text-zinc-900 max-[359px]:px-1",
+              dense ? "h-8" : "h-auto min-h-11",
               (id === "chat" || big) && "shrink-0",
               big && "max-w-full",
               tab === id && "font-semibold text-zinc-900 underline underline-offset-4",
             )}
           >
             {narrow ? null : <Icon aria-hidden="true" className="size-4 shrink-0" />}
-            <span className={big ? "whitespace-nowrap" : "truncate"}>{label}</span>
+            <span className={big ? "whitespace-nowrap" : "min-w-0 overflow-visible whitespace-normal text-clip"}>{label}</span>
           </button>
         ))}
       </div>
@@ -252,7 +254,8 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
         <Tabs actions={actions} testid={headerTestId} dense={dense} narrow={narrow} />
       )}
       {tab === "sounds" ? (
-        <div id="chat-tabpanel" role="tabpanel" aria-labelledby="chat-tab-sounds" className="flex min-h-0 flex-1 flex-col">
+        // #2281: as the log does with `minRows`, the phone sheet's panel keeps 6rem (a full row of sounds under its caption) and the sheet scrolls.
+        <div id="chat-tabpanel" role="tabpanel" aria-labelledby="chat-tab-sounds" className={cn("flex flex-1 flex-col", minRows ? "min-h-24" : "min-h-0")}>
           <LazyBoundary failed={null}>
             <SoundsTab dense={dense} />
           </LazyBoundary>
@@ -635,7 +638,7 @@ export function ChatDock() {
       type="button"
       aria-label="Close chat"
       onClick={close}
-      className={cn("flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-control bg-glass text-zinc-700 hover:text-zinc-900", phone && open && "px-3 text-sm")}
+      className={cn("flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-control bg-glass text-zinc-700 hover:text-zinc-900", phone && open && "px-3 text-sm max-[359px]:px-2")}
     >
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-minus size-4" aria-hidden="true"><path d="M5 12h14" /></svg>
       {phone && open ? <span>Close</span> : null}

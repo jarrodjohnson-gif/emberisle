@@ -66,7 +66,8 @@ try {
     // #2728: Duo, SE-class and small phones, each with the safe-area insets its device reports (the SE has no notch).
     // 890x626 and 626x890 are left out: the contrast samples there read only the page background (see the issue filed from #2728).
     ...[[678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
-      [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }], [320, 568, { top: 0, right: 0, bottom: 0, left: 0 }], [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }]]
+      [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
+      [890, 626, { top: 0, right: 0, bottom: 20, left: 0 }], [626, 890, { top: 0, right: 0, bottom: 20, left: 0 }], [320, 568, { top: 0, right: 0, bottom: 0, left: 0 }], [568, 320, { top: 0, right: 0, bottom: 0, left: 0 }]]
       .map(([width, height, insets]) => ({ width, height, reduce: false, lead: "p2", insets })),
   ];
   for (const test of cases) {
@@ -137,14 +138,19 @@ try {
             const normal = { x: -(tip.y - center.y) / length, y: (tip.x - center.x) / length };
             const terrainSide = i.screenAt(m.position.x + across.x * sign, m.position.y, m.position.z + across.z * sign);
             if ((terrainSide.x - center.x) * normal.x + (terrainSide.y - center.y) * normal.y < 0) { normal.x *= -1; normal.y *= -1; }
+            // The dark rim is wider than the bar and scales with the board, so at Duo sizes it is thicker than 4 px:
+            // ground is read beyond the rim's own projected outline, and never nearer than the original 4 px.
+            const rimBox = instances.find(r => Math.hypot(r.x - m.position.x, r.z - m.position.z) < 1e-4);
+            let rimGap = 0;
             const boundary = [-0.18, -0.09, 0, 0.09, 0.18].map(t => {
               const core = i.screenAt(m.position.x + along.x * t * span, m.position.y, m.position.z + along.z * t * span);
-              const corners = [-1, 1].flatMap(side => [-1, 1].map(top => i.screenAt(m.position.x + along.x * t * span + across.x * side * 0.08, m.position.y + top * 0.035, m.position.z + along.z * t * span + across.z * side * 0.08)));
-              const extent = Math.max(...corners.map(p => (p.x - core.x) * normal.x + (p.y - core.y) * normal.y));
+              const reach = (half, low, high) => Math.max(...[-1, 1].flatMap(side => [low, high].map(top => i.screenAt(m.position.x + along.x * t * span + across.x * side * half, m.position.y + top, m.position.z + along.z * t * span + across.z * side * half))).map(p => (p.x - core.x) * normal.x + (p.y - core.y) * normal.y));
+              const extent = reach(0.08, -0.035, 0.035);
+              if (rimBox) rimGap = Math.max(rimGap, reach(rimBox.width / 2, rimBox.y - m.position.y - rimBox.height / 2, rimBox.y - m.position.y + rimBox.height / 2) - extent);
               return { x: core.x + normal.x * extent, y: core.y + normal.y * extent };
             });
             const points = distance => boundary.map(p => ({ x: p.x + normal.x * distance, y: p.y + normal.y * distance }));
-            samples.push({ edge: edge.id, terrain: h.terrain, rim: points(1), ground: points(4) });
+            samples.push({ edge: edge.id, terrain: h.terrain, rim: points(1), ground: points(Math.max(4, rimGap + 2)) });
           }
           return { id: edge.id, x: m.position.x, y: m.position.y, z: m.position.z, width: m.geometry.parameters.width, height: m.geometry.parameters.height, length: m.geometry.parameters.depth, span, color: m.material.color.getHexString(), emissive: m.material.emissive.getHexString() };
         });

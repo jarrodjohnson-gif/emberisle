@@ -20,8 +20,26 @@ const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 
-async function openTable(reducedMotion) {
-  const page = await browser.newPage({ viewport: { width: 960, height: 540 }, reducedMotion: reducedMotion ? "reduce" : "no-preference" });
+// #2729: 960x540 stays first and unchanged. The rest are the Duo, the SE-class sideways phone and the 320x568 phone, with the safe
+// area applied the way win-sheet-prove does. The SE has no notch, so its insets are 0.
+const SIZES = [
+  { tag: "960x540", width: 960, height: 540 },
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+];
+
+// The extra sizes take about four more minutes, so they run as their own CI leg: `--sizes=phones`. With no flag only 960x540 runs.
+const ONLY_PHONES = process.argv.includes("--sizes=phones");
+const RUN = ONLY_PHONES ? SIZES.slice(1) : SIZES.slice(0, 1);
+
+async function openTable(reducedMotion, size) {
+  const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: !!size.touch, isMobile: !!size.touch, reducedMotion: reducedMotion ? "reduce" : "no-preference" });
+  const page = await ctx.newPage();
+  if (size.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
@@ -96,8 +114,18 @@ async function openTable(reducedMotion) {
     };
   });
   await page.waitForFunction(() => window.__isle?.lastSeq === window.__emberisle.getState().state.seq, null, { timeout: STEP_MS });
+  if (size.insets) {
+    // The table waits for a roll: its Roll button must sit inside the safe area, not under the notch or the home bar.
+    const box = await roll_(page);
+    const { top, right, bottom, left } = size.insets;
+    if (!box || box.x < left - 0.5 || box.y < top - 0.5 || box.x + box.width > size.width - right + 0.5 || box.y + box.height > size.height - bottom + 0.5) {
+      throw new Error(`${size.tag}: Roll button ${JSON.stringify(box)} outside the safe area ${JSON.stringify(size.insets)}`);
+    }
+    console.log(`${size.tag}: Roll button inside the safe area`);
+  }
   return page;
 }
+const roll_ = (page) => page.getByRole("button", { name: "Roll", exact: true }).boundingBox({ timeout: STEP_MS });
 
 // Pushes the pre-roll table with the given rng, bank and wayfarer hex, rolls through dispatch, waits for the glow to be over.
 async function roll(page, { dice, bank, robber }) {
@@ -345,8 +373,9 @@ async function payerClockProof(page, reduced) {
 }
 
 try {
-  for (const reduced of [false, true]) {
-    const page = await openTable(reduced);
+  for (const size of RUN) for (const reduced of [false, true]) {
+    console.log(`-- ${size.tag}, ${reduced ? "reduced motion" : "motion"}`);
+    const page = await openTable(reduced, size);
     await pieceProof(page, reduced);
     const tag = reduced ? "reduced motion" : "motion";
     const hexes = await layout(page);
@@ -502,7 +531,7 @@ try {
     }
     await coalescedBuildProof(page, reduced);
     await payerClockProof(page, reduced);
-    await page.close();
+    await page.context().close();
   }
 } catch (e) {
   console.error("flash-prove failed:", e);
