@@ -9,6 +9,8 @@
 // #2089: a view with `insets` (Emulation.setSafeAreaInsetsOverride) keeps the Play page's title card, and every visible
 // button, link and field on it, inside that safe rect.
 // #2109: at 640x360, 568x320 and 667x375 with side insets, Code under Host a table keeps an 8 px row gap.
+// #1352: at 1280x720, 1280x500, 390x844 and 844x390, a signed-in profile's chip (name and colour, a temporary PIN, offline)
+// is at least 44 px, sits inside the card and the viewport with its words whole, and leaves the card without a scroll.
 // Zero console errors. Run: npm run title-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -139,6 +141,38 @@ try {
       assert.match(loaded.background, /rgba\(0, 0, 0, 0\)|transparent/, `${tag}: Open table remains a transparent ghost`);
       assert.ok(loaded.width >= 44 && loaded.height >= 44, `${tag}: loaded Open table target is 44px`);
       assert.ok(loaded.inside, `${tag}: loaded Open table is inside the card and viewport`);
+
+      // #1352: the signed-in chip, in each of its three states, at the four sizes the issue names.
+      if (!v.insets && ["1280x720", "1280x500", "390x844", "844x390"].includes(`${v.width}x${v.height}`)) {
+        const guestHeight = await page.evaluate(() => document.querySelector('[data-testid="title-card"]').getBoundingClientRect().height);
+        for (const [state, chip, words] of [
+          ["signed in", { displayName: "Ember", color: "#2d6ee8", pinMustChange: false, offline: false }, "Ember"],
+          ["temporary PIN", { displayName: "Coral Reef", color: "#2d6ee8", pinMustChange: true, offline: false }, "Coral Reef: Change your PIN"],
+          ["offline", { displayName: "Coral Reef Ranger", color: "#2d6ee8", pinMustChange: false, offline: true }, "Coral Reef Ranger: Offline. You can still play as a guest."],
+        ]) {
+          await page.evaluate((chip) => window.__emberisle.setState({ profileChip: chip }), chip);
+          const box = await page.evaluate(() => {
+            const card = document.querySelector('[data-testid="title-card"]'), c = card.getBoundingClientRect();
+            const el = document.querySelector('[data-testid="profile-chip"]'), r = el.getBoundingClientRect();
+            const t = el.querySelector("span.min-w-0"), tr = t.getBoundingClientRect();
+            return {
+              card: c.height, w: r.width, h: r.height, words: t.textContent, seat: !!card.querySelector("details.seat-settings"), scroll: card.scrollHeight - card.clientHeight,
+              label: el.getAttribute("aria-label"), wide: el.scrollWidth > el.clientWidth + 0.5 || t.scrollWidth > t.clientWidth + 0.5,
+              inside: r.top >= Math.max(0, c.top) - 0.5 && r.left >= Math.max(0, c.left) - 0.5 && r.bottom <= Math.min(innerHeight, c.bottom) + 0.5 && r.right <= Math.min(innerWidth, c.right) + 0.5 && tr.right <= r.right + 0.5,
+            };
+          });
+          assert.ok(box.w >= 44 && box.h >= 44, `${tag}: ${state} chip is ${box.w}x${box.h}`);
+          assert.equal(box.words, words, `${tag}: ${state} chip words`);
+          assert.ok(box.label.endsWith("Open Profile.") && !box.label.includes(".."), `${tag}: ${state} chip name ${box.label}`);
+          assert.ok(!box.label.includes(". ."), `${tag}: ${state} chip name has no doubled full stop`);
+          assert.ok(!box.seat && !box.wide && box.inside, `${tag}: ${state} chip replaces Your seat, whole and inside the card and viewport`);
+          if (state != "offline") assert.ok(Math.abs(box.card - guestHeight) <= 1, `${tag}: ${state} chip changes the card height from ${guestHeight} to ${box.card}`);
+          assert.ok(box.scroll <= 1, `${tag}: ${state} chip leaves the card scrolling ${box.scroll} px`);
+        }
+        await page.evaluate(() => window.__emberisle.setState({ profileChip: null }));
+        assert.equal(await page.locator("details.seat-settings").count(), 1, `${tag}: no chip, Your seat is back`);
+        console.log(`ok   ${tag}: profile chip fits in its three states`);
+      }
 
       // #2493 (replaces the #2109 block; old/new table in the PR): the joined Code row sits 8 px under the Pass and
       // play / Host a table row at every size, #code-help is the field's visually hidden description, and the card keeps

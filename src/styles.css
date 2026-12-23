@@ -354,6 +354,12 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-gap-box > * { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
   .hud-gap-box > p, .hud-gap-box > * > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 }
+/* #2174: beside the column the tip needs 10rem. --tip-short is 1 when the room there (the `beside` width in Hud.tsx) is less, which
+   only larger text causes on a supported phone; the tip is hidden then, not squeezed to a word a line. A browser without style queries still shows it. */
+@property --tip-short { syntax: "<number>"; inherits: true; initial-value: 0; }
+.hud-col { --tip-short: sign(31.5rem + max(0.75rem, env(safe-area-inset-left)) + max(0.75rem, env(safe-area-inset-right)) - 100vw); }
+@container style(--tip-short: 1) { .hud-gap-box > [data-testid='first-game-coach'] { display: none; } }
+@container hud-gap (min-height: 100px) { .hud-gap-box > [data-testid='first-game-coach'] { display: block; } }
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -519,6 +525,14 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .title-foot > .title-foot-howto { flex-basis: 100%; order: 2; }
 .title-foot > details { min-width: 0; }
 .title-foot > details[open] { flex-basis: 100%; order: 1; }
+/* #1352 with #2493: a signed-in chip takes the seat's place on a line of its own, and How to play moves up beside Game options,
+   so the footer keeps its two lines and the card its height. */
+.title-foot > .title-foot-chip { flex-basis: 100%; min-width: 0; }
+.title-foot > .title-foot-chip ~ .title-foot-howto { flex-basis: auto; order: 1; }
+.title-foot > .title-foot-chip ~ details { order: 2; }
+/* In the wide card the chip moves How to play down to the footer and the 20 px wordmark into the header line. That
+   line is 56 px tall (not 44), so the left column, and the card, stay as tall as they are without a chip. */
+.title-head-chip { min-height: 56px; }
 /* #2242: the four colour swatches (2.75rem each, 0.5rem gaps) sit four across, or two by two when four do not fit: never three and one.
    Under 12.5rem the second swatch's right margin fills the rest of its line, so the third and fourth wrap together. */
 [aria-label="Your color"] > :nth-child(2) { margin-right: clamp(0px, (12.5rem - 100%) * 999, 100% - 6rem - 1px); }

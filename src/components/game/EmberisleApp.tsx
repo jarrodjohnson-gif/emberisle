@@ -198,6 +198,15 @@ function Title({ arrive }: { arrive: boolean }) {
   }, [open]);
   // #766: the Profile sheet is open while this holds the button that opened it, where focus returns on close.
   const [profileOpener, setProfileOpener] = useState<HTMLElement | null>(null);
+  // #1352: the chip replaces "Your seat" while a profile is signed in; closing the sheet puts focus on it when the opener is gone.
+  const chip = useGame((s) => s.profileChip);
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const chipWords = chip ? (chip.pinMustChange ? `${chip.displayName}: Change your PIN` : chip.offline ? `${chip.displayName}: Offline. You can still play as a guest.` : `Signed in as ${chip.displayName}`) : "";
+  const closeProfile = () => {
+    // The opener is gone when the sheet signed the player in: focus the chip at once, before the sheet unmounts.
+    if (!profileOpener?.isConnected) chipRef.current?.focus();
+    setProfileOpener(null);
+  };
   const watchTable = useGame.getState().watchTable;
   // A ?watch= link makes Watch the primary button for this visit (docs/design/spectator.md).
   const [watchLink, setWatchLink] = useState(false);
@@ -259,6 +268,9 @@ function Title({ arrive }: { arrive: boolean }) {
   // A join link's one primary is Join table. Watch only shows once there is a code.
   const showWatch = watchLink || (!linkedCode && join.length === 4);
   const wide = landscape && open && !linkedCode;
+  // #2493 with #1352: the wide card's 56 px wordmark line leaves no room for a signed-in chip, so with a chip the left
+  // column takes the upright header (Back, the 20 px wordmark, sound) and footer (chip, then How to play and Game options).
+  const markWide = wide && !chip;
   const alert = shortCode || error ? (
     <p role="alert" className="text-sm text-accent-ink">
       {shortCode ? "Enter the 4-letter code." : error}
@@ -357,12 +369,12 @@ function Title({ arrive }: { arrive: boolean }) {
           <>
             {/* #2493 (option B, Fable's pick for Jarrod): the Play page keeps the wordmark between Back and sound; in the wide
                 sideways card it takes its own 56 px line under them, and How to play moves up beside Back. */}
-            <div className={cn("flex flex-wrap items-center", wide && "title-head-wide")}>
+            <div className={cn("flex flex-wrap items-center", markWide && "title-head-wide", wide && chip && "title-head-chip")}>
               <Button ref={backButton} variant="ghost" size="icon" back onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 <ChevronLeft className="size-5" aria-hidden />
                 <span className="sr-only">Back</span>
               </Button>
-              {wide ? howToButton("px-3") : null}
+              {markWide ? howToButton("px-3") : null}
               <h1 className="title-play-wordmark flex-1 font-display">Emberisle</h1>
               {soundButton("ml-auto")}
             </div>
@@ -447,6 +459,24 @@ function Title({ arrive }: { arrive: boolean }) {
             </div>
             {/* #2493: the footer: seat and Game options on one row, How to play centred under them. An open one takes its own line. */}
             <div className={cn("title-foot", wide && "self-end")}>
+              {chip ? (
+                <div className="seat-settings title-foot-chip">
+                  <Button
+                    ref={chipRef}
+                    variant="ghost"
+                    data-testid="profile-chip"
+                    className="h-auto min-h-11 w-full items-start justify-start gap-2 px-0 py-3 text-left text-sm font-semibold"
+                    aria-label={`${chipWords}${chipWords.endsWith(".") ? "" : "."} Open Profile.`}
+                    onPointerEnter={profileSheet.prefetch}
+                    onFocus={profileSheet.prefetch}
+                    onClick={(e) => setProfileOpener(e.currentTarget)}
+                  >
+                    <SeatDot color={chip.color} className="mt-0.5 size-4 shrink-0" />
+                    <span className="min-w-0 break-words">{chip.pinMustChange || chip.offline ? chipWords : chip.displayName}</span>
+                    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto mt-0.5 size-4 shrink-0"><path d="m9 6 6 6-6 6" /></svg>
+                  </Button>
+                </div>
+              ) : (
               <details className="seat-settings">
                 <summary aria-label="Your seat">
                   <SeatDot color={color ?? PLAYER_COLORS[0]!} className="size-4" />
@@ -465,6 +495,7 @@ function Title({ arrive }: { arrive: boolean }) {
                   Profile
                 </Button>
               </details>
+              )}
               <details data-testid="wayfarer-setup" className="group">
                 <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold">
                   Game options<svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 group-open:rotate-180"><path d="m6 9 6 6 6-6" /></svg>
@@ -476,7 +507,7 @@ function Title({ arrive }: { arrive: boolean }) {
                   <NumberChoice />
                 </LazyBoundary>
               </details>
-              {wide ? null : howToButton("title-foot-howto px-3")}
+              {markWide ? null : howToButton("title-foot-howto px-3")}
             </div>
           </>
         )}
@@ -489,8 +520,8 @@ function Title({ arrive }: { arrive: boolean }) {
         </LazyBoundary>
       ) : null}
       {profileOpener ? (
-        <LazyBoundary failed={<Closed close={() => setProfileOpener(null)} />}>
-          <ProfileSheet opener={profileOpener} onClose={() => setProfileOpener(null)} />
+        <LazyBoundary failed={<Closed close={closeProfile} />}>
+          <ProfileSheet opener={profileOpener} onClose={closeProfile} />
         </LazyBoundary>
       ) : null}
     </>
