@@ -141,6 +141,7 @@
     "tokens-prove": "node scripts/tokens-prove.mjs",
     "idle-prove": "node scripts/idle-prove.mjs",
     "upgrade-prove": "node --import ./server/register.mjs scripts/upgrade-prove.mjs",
+    "upgrade-small-prove": "node --import ./server/register.mjs scripts/upgrade-prove.mjs --sizes small",
     "keyboard-place-prove": "node scripts/keyboard-place-prove.mjs",
     "placement-glow-prove": "node scripts/placement-glow-prove.mjs",
     "stronghold-upgrade-prove": "node --import ./server/register.mjs scripts/stronghold-upgrade-prove.mjs",
