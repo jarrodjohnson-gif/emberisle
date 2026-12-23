@@ -279,6 +279,7 @@
     "tray-large-text-prove": "node scripts/tray-large-text-prove.mjs",
     "game-log-prove": "node --import ./server/register.mjs scripts/game-log-prove.mjs",
     "rotate-overlays-prove": "node scripts/rotate-overlays-prove.mjs",
+    "rotate-overlays-sizes-prove": "node scripts/rotate-overlays-prove.mjs --sizes=extra",
     "make-icons": "node scripts/make-icons.mjs",
     "board-look-prove": "node scripts/board-look-prove.mjs",
     "land-layout-prove": "node --import ./server/register.mjs scripts/land-layout-prove.mjs",

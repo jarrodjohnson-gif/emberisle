@@ -1234,6 +1234,9 @@ jobs:
         run: npm run fog-options-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run code-alphabet-prove
+      # #2705: the added sizes about double the proof's time, so they run apart from the base sizes in browser-a a5.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run rotate-overlays-sizes-prove
       - if: always()
         uses: actions/upload-artifact@v4
         with:
