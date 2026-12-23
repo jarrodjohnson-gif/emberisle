@@ -230,6 +230,7 @@
     "my-numbers-prove": "node scripts/my-numbers-prove.mjs",
     "my-numbers-glow-prove": "node --import ./server/register.mjs scripts/my-numbers-glow-prove.mjs",
     "pan-prove": "node scripts/pan-prove.mjs",
+    "pan-prove-small": "node scripts/pan-prove.mjs --sizes=extra",
     "keyboard-fit-prove": "node scripts/keyboard-fit-prove.mjs",
     "board-touch-prove": "node scripts/board-touch-prove.mjs",
     "banner-stable-prove": "node scripts/banner-stable-prove.mjs",
