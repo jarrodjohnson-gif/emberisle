@@ -843,6 +843,8 @@ try {
   await me.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
   assert.deepEqual(await seatsOf(guest), await seatsOf(me), "both pages see the same seats");
   assert.deepEqual((await seatsOf(me)).map((s) => s[0]), ["Ember", "Skipper"], "the guest's seat keeps the typed name");
+  // Two live boards at a time: a slow machine times out with four.
+  for (const page of [me, guest]) await page.context().close();
   const lonely = await open(desk);
   await goto(lonely, A);
   await typed(lonely, "Hosty", "#2d6ee8");
@@ -861,7 +863,21 @@ try {
   assert.equal(taken[1][0], "Ember", "the signed-in player joins under the profile name");
   assert.notEqual(taken[1][1], "#2d6ee8", "the taken profile colour joins as a free one");
   assert.equal(await second.evaluate(() => window.__emberisle.getState().error), null, "no Color taken. error");
-  for (const page of [me, guest, lonely, second]) await page.context().close();
+  for (const page of [lonely, second]) await page.context().close();
+  const other = await open(desk);
+  await goto(other, A);
+  await typed(other, "Skipper", "#f3ecd9");
+  await other.getByRole("button", { name: "Host a table" }).click();
+  await other.waitForFunction(() => window.__emberisle.getState().seats[0]);
+  const otherCode = await other.evaluate(() => window.__emberisle.getState().code);
+  const joiner = await open(desk);
+  await goto(joiner, A);
+  await signIn(joiner);
+  await typed(joiner, "Typed", "#8a4fd3");
+  await joiner.evaluate((c) => window.__emberisle.getState().joinTable(c), otherCode);
+  await joiner.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+  assert.deepEqual((await seatsOf(joiner))[1], ["Ember", "#2d6ee8"], "a joined seat shows the profile's name and its free colour, not the typed ones");
+  for (const page of [other, joiner]) await page.context().close();
   ok("chip: the seat takes the profile's name and colour hosted and joined, a taken colour joins as a free one, practice and a guest keep the typed ones");
 
   // #1352, completion test 5: an Edit profile save shows the new name and colour on the chip, at the four sizes.
