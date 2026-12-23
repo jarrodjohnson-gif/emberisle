@@ -188,7 +188,7 @@ const EXTRA_SIZES = [
   { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
-  // 568x320 is left out: its open-table row sits below the 320 px card (#2453 follow-up issue).
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 for (const size of EXTRA_SIZES) {
 const phone = await openTab("Phone", { width: size.width, height: size.height }, size);
