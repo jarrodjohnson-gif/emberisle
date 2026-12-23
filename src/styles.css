@@ -654,7 +654,8 @@ input, select, textarea { border-color: var(--control-line); }
 .ss-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--paper); box-shadow: var(--shadow-control); transition: transform var(--duration-quick) var(--ease-out); }
 .ss-switch[aria-checked="true"] span { background: var(--ink); }
 .ss-switch[aria-checked="true"] span::after { transform: translateX(20px); }
-.ss-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; }
+/* 9.375rem is 150px at 100% text; at large text the list drops to one column before two would squeeze the names (#2850). */
+.ss-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.375rem), 1fr)); gap: 4px 8px; }
 .ss-seat { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ss-seat .ss-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sideways, two columns with each name beside its slider, while the panel is at least 28rem wide inside. Large text (#2842) takes
