@@ -34,7 +34,7 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
     const resize = new ResizeObserver(update);
     resize.observe(el);
     const mutate = new MutationObserver(update);
-    mutate.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style"] });
+    mutate.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "data-big"] });
     return () => {
       el.removeEventListener("scroll", update);
       resize.disconnect();

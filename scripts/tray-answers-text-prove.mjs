@@ -236,6 +236,25 @@ try {
     await ember.page.evaluate(() => { const s = window.__emberisle.getState(); const e = s.net.getTurnExtension(); s.net.requestTurnExtension(e.target, e.key); });
     await page.getByRole("button", { name: "Yes, more time" }).waitFor();
     await sweep(page, "vote", vp, '[data-testid="turn-extension-vote"] button', 2);
+    // The vote wraps when data-big is set, which can come with no text change: the tray must make room for the taller row at once.
+    // Read inside one task, so no tick of the vote's clock can run and hide a miss.
+    if (vp[0] === 320) {
+      await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+      await page.waitForFunction(() => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big"), null, { timeout: STEP });
+      const floor = await page.evaluate(async () => {
+        const stack = document.querySelector("[data-hud-stack]"), vote = document.querySelector('[data-testid="turn-extension-vote"]');
+        vote.removeAttribute("data-big");
+        stack.dispatchEvent(new Event("scroll"));
+        await null;
+        const oneLine = [vote.parentElement.offsetHeight, parseFloat(stack.style.minHeight)];
+        vote.setAttribute("data-big", "true");
+        await null;
+        return { oneLine, twoLines: [vote.parentElement.offsetHeight, parseFloat(stack.style.minHeight)] };
+      });
+      console.log(`vote 320x568 200% wrap: ${JSON.stringify(floor)}`);
+      if (floor.twoLines[0] <= floor.oneLine[0] || floor.oneLine[1] !== floor.oneLine[0] + 26 || floor.twoLines[1] !== floor.twoLines[0] + 26) fails.push(`vote 320x568 200%: the tray's floor follows the row when it wraps ${JSON.stringify(floor)}`);
+      await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+    }
     await ctx.close();
     await ember.ctx.close();
     await pine.ctx.close();
