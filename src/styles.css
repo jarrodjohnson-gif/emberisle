@@ -430,6 +430,16 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-stack[data-pin-held] ~ [data-testid="hud-more-below"] { display: none; }
 .hud-stack[data-pin-off] .trade-answers, .hud-stack[data-pin-off]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { position: static; z-index: auto; }
 .hud-col:has(> .end-footer) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { bottom: 56px; }
+/* #2866: upright and sideways, the action buttons keep their 100% sizes (the fortune's label too) at large text: grown in rem,
+   a held fortune pushed End turn off the tray. */
+.hud-tray .hud-roll > div { gap: 8px; }
+.hud-tray .hud-roll > div > [data-after-fortune] { height: 48px; padding-inline: 20px; }
+.hud-tray .hud-roll > div > [data-after-fortune] > svg { width: 20px; height: 20px; }
+.hud-tray .action-utilities button { min-width: 44px; gap: 8px; padding-inline: 12px; }
+.hud-tray .action-utilities button > svg { width: 16px; height: 16px; }
+.hud-tray .build-ready-mark { width: 16px; height: 16px; }
+.hud-tray .build-ready-mark > svg { width: 10px; height: 10px; }
+.hud-tray [data-testid="fortunes-button"] { min-width: 44px; padding-inline: 12px; font-size: 14px; line-height: 20px; }
 /* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
    this seat only watches, or its result, takes the same room. */
 .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: 62px; }
@@ -440,14 +450,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    way (32 px to 16, Hud.tsx). The ground under End turn is solid, so rows that scroll never show below it.
    An offer to answer keeps its 62 px at every text size: its words take three lines, and the hand's -1/+2 tags stand right under them. */
 .hud-col > .tray-top > .tray-event { line-height: 20px; }
-.hud-col .hud-roll > div > [data-after-fortune] { height: 48px; padding-inline: 20px; }
-.hud-col .hud-roll > div > [data-after-fortune] > svg { width: 20px; height: 20px; }
-.hud-col .action-utilities button { min-width: 44px; gap: 8px; padding-inline: 12px; }
-.hud-col .action-utilities button > svg { width: 16px; height: 16px; }
-.hud-col .build-ready-mark { width: 16px; height: 16px; }
-.hud-col .build-ready-mark > svg { width: 10px; height: 10px; }
 .hud-col .trade-line > span { width: 12px; height: 12px; margin-right: 6px; }
-.hud-col [data-testid="fortunes-button"] { font-size: 14px; line-height: 20px; }
 .hud-col [data-testid="die"] { width: 36px; height: 36px; padding: 4px; }
 .hud-col [data-pip] { width: 6px; height: 6px; }
 .hud-col .end-footer [data-testid="die"] { width: 24px; height: 24px; padding: 2px; }

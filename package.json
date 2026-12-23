@@ -280,6 +280,7 @@
     "tray-answers-text-prove": "node --import ./server/register.mjs scripts/tray-answers-text-prove.mjs",
     "tray-large-text-prove": "node scripts/tray-large-text-prove.mjs",
     "hud-column-text-prove": "node scripts/hud-column-text-prove.mjs",
+    "hud-upright-text-prove": "node scripts/hud-upright-text-prove.mjs",
     "game-log-prove": "node --import ./server/register.mjs scripts/game-log-prove.mjs",
     "rotate-overlays-prove": "node scripts/rotate-overlays-prove.mjs",
     "rotate-overlays-sizes-prove": "node scripts/rotate-overlays-prove.mjs --sizes=extra",
