@@ -156,6 +156,7 @@
     "chat-text-prove": "node scripts/chat-text-prove.mjs --sizes=desktop",
     "chat-text-phones-prove": "node scripts/chat-text-prove.mjs --sizes=phones",
     "chat-sheet-text-prove": "node scripts/chat-sheet-text-prove.mjs",
+    "chat-bubble-large-text-prove": "node scripts/chat-bubble-large-text-prove.mjs",
     "hud-chat-guards-prove": "node scripts/hud-chat-guards-prove.mjs",
     "chat-sheet-reactions-prove": "node scripts/chat-sheet-reactions-prove.mjs",
     "game-helper-guards-prove": "node scripts/game-helper-guards-prove.mjs",

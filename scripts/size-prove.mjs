@@ -79,7 +79,8 @@ const CEILINGS = [
   { name: "harbor-jelly", gzipBytes: 11500 },
   { name: "online", gzipBytes: 9000 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
-  { name: "Reactions", gzipBytes: 2900 },
+  // #2867: 2,900 to 3,300 B for placing a large-text bubble beside Open chat; measured 3.20 kB.
+  { name: "Reactions", gzipBytes: 3300 },
   // #1107: owner-supplied clips are looked up only when one is first played.
   { name: "sound-extra", gzipBytes: 600 },
   // #1107: trade-specific clip selection loads with the first offer.
