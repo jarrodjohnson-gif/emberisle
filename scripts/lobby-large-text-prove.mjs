@@ -1,0 +1,169 @@
+// #2849: at 150% and 200% text on a small sideways phone, no waiting-room control or label overlaps another or is cut; what
+// does not fit is reached by scrolling. A real host and two guests, touch + mobile, no safe-area insets (#2606).
+// Run: npm run lobby-large-text-prove
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { chromium } from "./proof-browser.mjs";
+import { createServer } from "vite";
+
+const out = resolve(process.env.LOBBY_LARGE_TEXT_OUT || "test-results/lobby-large-text-prove");
+mkdirSync(out, { recursive: true });
+const SIZES = [[568, 320], [667, 375], [956, 440]]; // 956x440: the owner's phone on its side
+const SCALES = [1.5, 2];
+const TABS = ["Table", "Sounds & stickers", "Play games"];
+const rooms = mkdtempSync(join(tmpdir(), "emberisle-lobby-large-text-"));
+const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+  cwd: new URL("../server/", import.meta.url),
+  env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: join(rooms, "results"), PROFILES_DIR: join(rooms, "profiles") },
+});
+const failures = [], errors = [];
+let vite, browser, cases = 0;
+try {
+  const port = await new Promise((done, fail) => {
+    host.on("error", fail);
+    host.stdout.on("data", data => { const m = String(data).match(/listening (\d+)/); if (m) done(Number(m[1])); });
+    host.on("exit", code => fail(new Error(`host exited ${code}`)));
+  });
+  // Scan every source file first, so a chunk that loads late (Play games) never makes Vite reload the page mid-run.
+  vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { entries: ["index.html", "src/**/*.{ts,tsx}"] }, logLevel: "error" });
+  await vite.listen();
+  const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
+  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  for (const [width, height] of SIZES) {
+    const contexts = [];
+    const client = async name => {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+      contexts.push(context);
+      await context.addInitScript(name => {
+        localStorage.setItem("emberisle-name", name);
+        localStorage.setItem("emberisle-water", "simple");
+      }, name);
+      const page = await context.newPage();
+      page.on("pageerror", error => errors.push(String(error)));
+      page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+      await page.goto(url);
+      await page.waitForFunction(() => window.__emberisle, null, { timeout: 60_000 });
+      return page;
+    };
+    const page = await client("Jarrod");
+    await page.evaluate(() => window.__emberisle.getState().hostTable());
+    await page.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
+    const code = (await page.getByTestId("table-code").textContent()).trim();
+    for (const name of ["Josh", "Sam"]) {
+      const guest = await client(name);
+      await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
+      await guest.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
+    }
+    await page.waitForFunction(() => window.__emberisle.getState().seats.length === 3);
+    for (const scale of SCALES) {
+      await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
+      for (const tab of TABS) {
+        // "Sounds & stickers" is the chat card's second tab, shown beside the Table tab.
+        if (tab === "Sounds & stickers") await page.getByRole("tab", { name: "Table" }).click();
+        await page.getByRole("tab", { name: tab }).click();
+        if (tab === "Play games") await page.getByText("While you wait").waitFor();
+        if (tab === "Sounds & stickers") await page.getByTestId("soundboard").waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const tag = `${width}x${height}-${scale * 100}-${tab.split(" ")[0]}`;
+        await page.evaluate(() => { document.querySelector(".lobby-cover").scrollTop = 0; });
+        await page.screenshot({ path: join(out, `${tag}.png`) });
+        const found = await page.evaluate(measure);
+        for (const message of found) { failures.push(`${tag}: ${message}`); console.error(`FAIL ${tag}: ${message}`); }
+        await page.evaluate(() => { const c = document.querySelector(".lobby-cover"); c.scrollTop = c.scrollHeight; });
+        await page.screenshot({ path: join(out, `${tag}-end.png`) });
+        await page.evaluate(() => { document.querySelector(".lobby-cover").scrollTop = 0; });
+        cases++;
+      }
+      await page.getByRole("tab", { name: "Table" }).click();
+      await page.getByRole("tab", { name: "Chat" }).click();
+    }
+    for (const context of contexts) await context.close();
+  }
+  assert.equal(cases, SIZES.length * SCALES.length * TABS.length, "every size, text size and tab is measured");
+  assert.deepEqual(errors, [], "no console or page errors");
+  assert.equal(failures.length, 0, `${failures.length} waiting-room overlap/cut failures; evidence: ${out}`);
+  console.log(`lobby-large-text-prove: PASS (${cases} cases)`);
+} finally {
+  await browser?.close();
+  await vite?.close();
+  host.kill();
+}
+
+// Runs in the page. Returns one line per control or label that overlaps another, is cut, or cannot be scrolled into view.
+async function measure() {
+  const root = document.querySelector(".lobby-layout"), cover = document.querySelector(".lobby-cover"), bad = [];
+  const frame = () => new Promise(done => requestAnimationFrame(done));
+  const faded = e => { for (let a = e; a && a !== root; a = a.parentElement) if (Number(getComputedStyle(a).opacity) === 0) return true; return false; };
+  const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility === "visible"
+    && !e.closest('.sr-only, [aria-hidden="true"]') && !faded(e); // the hidden "Copied" sits under the code
+  const name = e => e.getAttribute("aria-label") || e.getAttribute("placeholder") || e.textContent.trim() || e.tagName;
+  const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  // The part that stays put while the card scrolls. It covers what is under it, so it is compared only with itself.
+  const pinned = e => { for (let a = e; a && a !== cover; a = a.parentElement) if (getComputedStyle(a).position === "sticky" && getComputedStyle(a).display !== "contents") return true; return false; };
+  // A scrolling list hides what is scrolled out of it: compare only the part that can be seen.
+  const seen = (e, box) => {
+    let { left, top, right, bottom } = box;
+    for (let a = e.parentElement; a && a !== cover; a = a.parentElement) {
+      const css = getComputedStyle(a), r = a.getBoundingClientRect();
+      if (css.overflowX !== "visible") { left = Math.max(left, r.left); right = Math.min(right, r.right); }
+      if (css.overflowY !== "visible") { top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); }
+    }
+    return { left, top, right, bottom };
+  };
+  const controls = [...root.querySelectorAll('button, input, [role="tab"]')].filter(shown);
+  const labels = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walker.nextNode());) {
+    const element = node.parentElement;
+    if (!node.textContent.trim() || !shown(element)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    labels.push({ element, text: node.textContent.trim(), lines: [...range.getClientRects()] });
+  }
+  const boxes = [
+    ...controls.map(e => ({ e, what: name(e), lines: [e.getBoundingClientRect()] })),
+    ...labels.map(l => ({ e: l.element, what: l.text, lines: l.lines })),
+  ];
+  for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+    if (a.e.contains(b.e) || b.e.contains(a.e) || pinned(a.e) !== pinned(b.e)) continue;
+    if (a.lines.some(x => b.lines.some(y => overlap(seen(a.e, x), seen(b.e, y))))) bad.push(`"${a.what}" overlaps "${b.what}"`);
+  }
+  for (const l of labels) {
+    // Cut: an ellipsis, or a box that hides part of its own text (sideways always; up and down unless it scrolls).
+    for (let a = l.element; a && a !== cover; a = a.parentElement) {
+      const css = getComputedStyle(a), r = a.getBoundingClientRect();
+      const hidesX = ["hidden", "clip"].includes(css.overflowX), hidesY = ["hidden", "clip"].includes(css.overflowY);
+      if ((hidesX && l.lines.some(x => x.left < r.left - 1 || x.right > r.right + 1))
+        || (hidesY && l.lines.some(x => x.top < r.top - 1 || x.bottom > r.bottom + 1))) { bad.push(`"${l.text}" is cut`); break; }
+    }
+  }
+  for (const input of controls.filter(e => e.placeholder)) {
+    const css = getComputedStyle(input), pen = document.createElement("canvas").getContext("2d");
+    pen.font = `${css.fontWeight} ${getComputedStyle(input, "::placeholder").fontSize} ${css.fontFamily}`;
+    const room = input.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    if (pen.measureText(input.placeholder).width > room + 0.5) bad.push(`placeholder "${input.placeholder}" is cut (${Math.round(pen.measureText(input.placeholder).width)} in ${room} px)`);
+  }
+  // Reached: scrolled to the middle, its centre is on top and inside the card.
+  for (const [e, what] of [...controls.map(e => [e, name(e)]), ...labels.map(l => [l.element, l.text])]) {
+    e.scrollIntoView({ block: "center", inline: "nearest" });
+    await frame();
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const r = e.matches("input, button") ? e.getBoundingClientRect() : range.getClientRects()[0];
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const card = cover.getBoundingClientRect();
+    // A label that ignores the pointer (the seat status) is hit through to its parent, which contains it.
+    const owner = e.closest("button") || e; // a tap on the code lands on its button, whichever span is on top
+    if (!(hit && (owner.contains(hit) || hit.contains(e))) || r.left < card.left - 1 || r.right > card.right + 1) bad.push(`"${what}" cannot be reached`);
+  }
+  cover.scrollTop = 0;
+  if (document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight) bad.push("the page overflows");
+  // Ready, Start and Leave table stay in reach without scrolling, and leave at least half the card to the rest.
+  const card = cover.getBoundingClientRect(), actions = document.querySelector(".lobby-action-buttons").getBoundingClientRect();
+  if (actions.bottom > card.bottom + 1 || actions.top < card.top + card.height / 2) bad.push(`the pinned buttons are not in the lower half of the card (${Math.round(actions.top)}..${Math.round(actions.bottom)} of ${Math.round(card.top)}..${Math.round(card.bottom)})`);
+  return [...new Set(bad)];
+}

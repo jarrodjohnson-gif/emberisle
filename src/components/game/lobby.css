@@ -571,3 +571,57 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
 @keyframes lobby-seats-fade { from, 99% { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); } }
 /* #2767: the sticky Actions bar covers the foot of the card, so a button scrolled to (or focused) stops above it, not under it. */
 html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom: 96px; }
+
+/* #2849: 150% and 200% text on a small sideways phone. Everything below is for text above the default size; 100% is unchanged.
+   The seat list's one column keeps "Empty" whole, and the chat's Send drops below the box before the placeholder is cut. */
+@container style(--lobby-big: 1) {
+  @container seats (max-width: calc(15.8rem + 7.9px)) {
+    html .lobby-player:has(> [data-testid="add-bot"]) { grid-template-columns: 0 minmax(min-content, 1fr) auto auto; }
+  }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  @container style(--lobby-big: 1) {
+    html .lobby-chat-panel [role="tabpanel"] > div:has(> #chat-input) { flex-wrap: wrap; }
+    html .lobby-chat-panel #chat-input { flex: 1 0 9.5em; max-width: 100%; }
+    html .lobby-chat-panel #chat-input + button { flex: 1 0 auto; }
+    html .lobby-chat-panel [data-testid="sounds-tab"] > p { flex-wrap: wrap; column-gap: 8px; }
+    html .lobby-chat-panel #chat-input { padding-inline: 8px; }
+    /* Only the hint stops growing at 26 px (150% and more of its size): at 34 px "Say something…" is wider than the box. Typed text keeps growing. */
+    html .lobby-chat-panel #chat-input::placeholder { font-size: min(1em, 26px); }
+    html .lobby-chat-panel [data-testid="soundboard"] button { max-width: 100%; height: auto; white-space: normal; }
+    html .lobby-layout .lobby-rules > .lm { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+    /* Play games scrolls the card as the Table tab does; its names and the line above them wrap instead of ending in an ellipsis. */
+    html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: max-content max-content minmax(min-content, 1fr) max-content; overflow-y: auto; overscroll-behavior: contain; }
+    html .lobby-layout-cover > .lobby-rules { height: auto; min-height: 44px; flex-wrap: wrap; }
+    html .lobby-layout-cover > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; height: auto; min-height: 44px; }
+    html .lobby-layout-cover .lobby-summary { height: auto; min-height: 44px; flex-wrap: wrap; }
+    html .lobby-layout .ly { min-height: min-content; }
+    /* Numbers stays in its column: its two lines wrap (DejaVu, the CI font, made it wider than the column). */
+    html .lobby-layout button.lobby-numbers, html .lobby-layout .lobby-numbers { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+    html .lobby-numbers-text { min-width: 0; }
+    html .lobby-layout .lr { white-space: normal; }
+    html .lobby-layout .lt, html .lobby-layout .lx-tile { flex-wrap: wrap; }
+    html .lobby-layout .lt > span:nth-child(2), html .lobby-layout .lx-tile > span:nth-child(2) { min-width: min-content; }
+    html .lobby-layout .lt b, html .lobby-layout .lx-tile b { white-space: normal; overflow-wrap: normal; }
+    html .lobby-layout-cover:has(> .ly) > .lobby-actions { position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 var(--pad) 0 #f3f6f5; }
+    /* The "Win at" buttons take the width they need, so they never run under Ready or Leave table. */
+    html .lobby-layout-cover > .lobby-actions { grid-template-columns: minmax(min-content, 44fr) minmax(0, 56fr); }
+  }
+}
+/* Above 175% the pinned bar took half of a 320 px tall screen. Only Ready, Start and Leave table stay pinned (design rule 2: always
+   in reach); the ready count and "Win at" take their own full-width row above them and scroll with the card. */
+@property --lobby-huge { syntax: "<number>"; inherits: true; initial-value: 0; }
+html .lobby-layout { --lobby-huge: sign(1rem - 28px); }
+@media (max-height: 600px) and (orientation: landscape) {
+  @container style(--lobby-huge: 1) {
+    /* A seat's status takes its own line under the name; on one line a wide font ran the two together. */
+    @container seats (max-width: calc(15.8rem + 7.9px)) {
+      html .lobby-player > .lobby-player-status:is(span, p, div) { grid-column: 2 / -1; grid-row: 2; justify-self: start; text-align: start; }
+      html .lobby-player > .lobby-name > button { max-width: 100%; }
+    }
+    html .lobby-layout .lobby-layout-cover { grid-template-rows: max-content max-content minmax(min-content, 1fr) max-content max-content; }
+    html .lobby-layout-cover > .lobby-actions { display: contents; }
+    html .lobby-layout-cover .lobby-summary { grid-column: 1 / -1; grid-row: 4; }
+    html .lobby-layout-cover .lobby-action-buttons { grid-column: 1 / -1; grid-row: 5; position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 -1px 0 #cbd3d3, 0 var(--pad) 0 #f3f6f5; padding-top: 8px; }
+  }
+}
