@@ -752,8 +752,10 @@ try {
     ]);
     await page.getByRole("tab", { name: "Sounds & stickers" }).click();
     await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
-    await guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click();
-    await clearOfName(page, "sound-bubble");
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
     await page.getByRole("tab", { name: "Chat", exact: true }).click();
     // The card and every visible control stay inside the safe rect. safeArea re-applies the insets, then resets them.
     await safeArea(page, label, {}, insets);
