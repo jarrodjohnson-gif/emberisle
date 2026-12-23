@@ -1,0 +1,137 @@
+// #2929: on a sideways screen with room for the log card over the controls (890x626, the iPhone Duo's inner screen), the card
+// still tells the player something at large text. A practice game, your main phase, a long seat name, at 100%, 150% and 200%:
+// - the card shows, with See all at least 44x44 px;
+// - the newest log line is wholly inside the card's list and the screen, for a short line and for the longest the rules write;
+// - the card ends above the controls, and a new turn's lines move neither the card nor End turn nor the hand, and the line stays whole on a bot's turn;
+// - zero console errors.
+// Run: npm run gap-log-text-prove. Port from VITE_PORT, default 8478. Screenshots to test-results/gap-log-text-*.png.
+import { mkdirSync } from "node:fs";
+import { chromium } from "./proof-browser.mjs";
+import { createServer } from "vite";
+
+const PORT = Number(process.env.VITE_PORT) || 8478;
+const STEP_MS = 120_000;
+const NAME = "Wilhelmina-Marie"; // 16 characters, the longest a seat may have
+const SHORT = `${NAME} lays a path.`;
+const LONG = "The bank is short of timber and grain; nobody gathers it.";
+mkdirSync("test-results", { recursive: true });
+
+const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+await vite.listen();
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+
+let oks = 0;
+const fails = [];
+const check = (name, ok, detail) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${name} ${JSON.stringify(detail)}`);
+  if (ok) oks++;
+  else fails.push(name);
+};
+
+const read = (page) =>
+  page.evaluate(() => {
+    const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height), w: Math.round(r.width) }; };
+    const card = document.querySelector('[data-testid="gap-log"]');
+    const lines = card?.querySelectorAll(".gap-lines p");
+    const end = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "End turn");
+    return {
+      card: box(card),
+      list: box(card?.querySelector(".gap-lines")),
+      newest: box(lines?.[lines.length - 1]),
+      all: box(card?.querySelector('[data-testid="gap-log-all"]')),
+      stack: box(document.querySelector("[data-hud-stack]")),
+      end: box(end),
+      hand: box(document.querySelector('[data-testid="hand-dock"]')),
+      h: innerHeight,
+    };
+  });
+
+// The newest line is the last one written; wait until the card shows it and two frames agree.
+const say = async (page, texts) => {
+  await page.evaluate((texts) => {
+    const g = window.__emberisle;
+    g.setState({ gameLog: [...g.getState().gameLog, ...texts.map((text) => ({ text, at: Date.now() }))] });
+  }, texts);
+  await page.waitForFunction(
+    (last) => {
+      const p = [...document.querySelectorAll('[data-testid="gap-log"] .gap-lines p')].at(-1);
+      if (p?.textContent !== last) return false;
+      const sig = [...document.querySelectorAll('[data-testid="gap-log"], [data-testid="gap-log"] *, [data-hud-stack] button')]
+        .map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.top)},${Math.round(r.height)}`; }).join("|");
+      const w = window.__gapSig;
+      window.__gapSig = { sig, n: w && w.sig === sig ? w.n + 1 : 0 };
+      return window.__gapSig.n >= 2;
+    },
+    texts.at(-1),
+    { timeout: STEP_MS, polling: "raf" },
+  );
+};
+
+try {
+  for (const scale of [1, 1.5, 2]) {
+    const tag = `890x626@${scale * 100}%`;
+    const context = await browser.newContext({ viewport: { width: 890, height: 626 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(STEP_MS);
+    const errors = [];
+    page.on("console", (e) => e.type() === "error" && errors.push(e.text()));
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript((name) => {
+      localStorage.setItem("emberisle-name", name);
+      localStorage.setItem("emberisle-first-game-coach", '"done"');
+    }, NAME);
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => !!window.__emberisle);
+    await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; }, scale);
+    await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+    await page.waitForFunction(() => window.__emberisle.getState().state);
+    await page.evaluate(async (name) => {
+      const game = window.__emberisle;
+      const { createGame } = await import("/src/lib/game/board.ts");
+      const st = createGame({ seed: 20261223, humans: [{ name }], bots: 3 });
+      st.players[0].resources = { timber: 5, clay: 5, wool: 5, grain: 5, ore: 5 };
+      st.phase = "main";
+      st.rollOff = null;
+      st.current = st.players[0].id;
+      st.seq++;
+      game.setState({ state: st, localId: st.players[0].id, mode: "ai", spectator: false, buildMode: "none", banner: null, error: null, menuFor: null, gameLog: [] });
+    }, NAME);
+    await page.getByTestId("gap-log").waitFor();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="resource-flash"]'), undefined, { timeout: STEP_MS });
+
+    let first;
+    for (const [moment, texts] of [
+      ["short", [`${NAME}'s turn.`, `${NAME} rolled 8!`, SHORT]],
+      ["long", ["Tide's turn.", "Tide rolled 6!", LONG]],
+    ]) {
+      await say(page, texts);
+      const m = await read(page);
+      await page.screenshot({ path: `test-results/gap-log-text-${scale * 100}-${moment}.png` });
+      const { card, list, newest, all, stack, end, hand } = m;
+      check(`${tag} ${moment}: See all is at least 44x44 px inside the card`, all.w >= 44 && all.h >= 44 && all.top >= card.top && all.bottom <= card.bottom, { all, card });
+      check(`${tag} ${moment}: the newest line is wholly inside the card's list`, newest.h >= 20 && newest.top >= list.top && newest.bottom <= list.bottom && list.bottom <= card.bottom && newest.left >= list.left && newest.right <= list.right, { newest, list });
+      check(`${tag} ${moment}: the card ends above the controls, End turn and the hand on screen`, card.bottom <= stack.top && end.bottom <= m.h && hand.bottom <= m.h, { card, stack, end, hand });
+      if (first) check(`${tag} ${moment}: a new turn moves neither the card, End turn nor the hand`, JSON.stringify([card, end, hand]) === JSON.stringify([first.card, first.end, first.hand]), { card, end, hand });
+      else first = m;
+    }
+    // The turn itself passes to a bot, as End turn would hand it on. (At 150% and 200% the hand sits 10 to 20 px lower then, as before #2929.)
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      const st = structuredClone(g.getState().state);
+      st.current = st.players[1].id;
+      st.seq++;
+      g.setState({ state: st });
+    });
+    await say(page, [`${NAME} builds a path.`]);
+    const bot = await read(page);
+    await page.screenshot({ path: `test-results/gap-log-text-${scale * 100}-bot.png` });
+    check(`${tag} a bot's turn: the newest line stays whole and the card ends above the controls`, bot.newest.top >= bot.list.top && bot.newest.bottom <= bot.list.bottom && bot.card.bottom <= bot.stack.top, { card: bot.card, hand: bot.hand, newest: bot.newest, list: bot.list });
+    check(`${tag}: no console errors`, errors.length === 0, errors);
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  await vite.close();
+}
+console.log(`gap-log-text-prove: ${oks} ok, ${fails.length} FAIL`);
+process.exit(fails.length ? 1 : 0);
