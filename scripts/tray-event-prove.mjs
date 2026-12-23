@@ -2,9 +2,9 @@
 // and at the device sizes with safe-area insets (375x667, 430x932, 440x956, 626x890, 466x678, 568x320, 667x375, 844x390, 852x393, 890x626, 678x466),
 // with Outpost and then Upgrade armed on my main turn, the line lies within the tray's edges. At 390x844 (#2061) it also
 // stays one line (an ellipsis, not a wrap); at 320x568 and at 667x375 with 200% text (#2920) it stays inside too; at 320x568 (#2041) it may drop to its own line, so the height check is for
-// 390 only. #2868: in the sideways column a cut line takes a second line where that adds no scroll: a long-name wayfarer
-// line is whole at 667x375 and 956x440, no line takes more than two, the card, hand and End turn do not move, and at
-// 568x320 with 200% text it stays one line. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes a picture per size and mode at device scale 2.
+// 390 only. #2868: the sideways column keeps two lines for the event where that adds no scroll: a long-name wayfarer
+// line is whole at 667x375 and 956x440, no line takes more than two, the card, hand and End turn are where they are for a
+// short line (also at 150% text), and at 568x320 with 200% text it stays one line. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes a picture per size and mode at device scale 2.
 // Run: npm run tray-event-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -103,6 +103,8 @@ try {
   for (const c of [
     { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 }, whole: [NO_STEAL], lines: 2 },
     { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 }, whole: [NO_STEAL], lines: 2 },
+    { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 }, scale: 1.5, whole: [NO_STEAL], lines: 2 },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 }, scale: 1.5, whole: [NO_STEAL], lines: 2 },
     { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 }, scale: 2, whole: [], lines: 1 },
   ]) {
     const at = `${c.width}x${c.height}${c.scale ? `@${c.scale * 100}%` : ""} wayfarer`;
