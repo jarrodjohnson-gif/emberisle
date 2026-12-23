@@ -22,6 +22,7 @@ import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, red
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
 import { FOG, fogOn, revealedFor, revealedLoad, syncReveals, wayfarerMoved } from "./fog.mjs";
 import { ipKey } from "./ip-key.mjs";
+import { openMetrics } from "./metrics.mjs";
 import { getOpenTables, maybeReleaseOpenSlot, registerOpenTable, unregisterOpenTable } from "./open-table.mjs";
 import { OUTCOME_V, isTime, openJournal, validOutcome, writeDurable } from "./result-journal.mjs";
 import { playbackOf, readPlayback } from "./outcome-playback.mjs";
@@ -51,6 +52,7 @@ function hear(name) {
 const PORT = Number(process.env.PORT ?? 8787);
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const rooms = new Map();
+const metrics = openMetrics(); // numbers only, read at GET /metrics (#2399)
 const avatars = new Map(); // avatarId -> { body }
 const AVATAR_BYTES = 256 * 1024;
 // An env limit, or its default when the variable is unset or not a number.
@@ -217,10 +219,12 @@ function code() {
 // Every frame to a client goes out here. terminate() fires "close" later, so leave() runs as for any other drop.
 function ship(ws, raw) {
   ws.send(raw);
+  metrics.counters.messagesOut++;
   if (ws.bufferedAmount > SEND_BACKLOG_MAX) ws.terminate();
 }
 
 function send(ws, msg) {
+  if (ws && msg.type === "error") ws.refused = true;
   if (ws && ws.readyState === ws.OPEN) ship(ws, JSON.stringify(msg));
 }
 
@@ -437,6 +441,7 @@ async function flush(room) {
   room.dirty = false;
   const file = path.join(ROOMS, `${room.code}.json`);
   const tmp = `${file}.tmp`;
+  const began = performance.now();
   const run = (async () => {
     const json = snapshot(room);
     await mkdir(ROOMS, { recursive: true });
@@ -446,6 +451,7 @@ async function flush(room) {
   room.saving = run;
   try {
     await run;
+    metrics.save.add(performance.now() - began);
   } catch (err) {
     room.dirty = true;
     await rm(tmp, { force: true }).catch(() => {});
@@ -467,6 +473,7 @@ async function commitRoom(room, label, over) {
     room.saveTimer = null;
     room.dirty = false;
   }
+  const began = performance.now();
   const run = (async () => {
     fault(`${label}-before`);
     await writeDurable(ROOMS, `${room.code}.json`, snapshot(room, over));
@@ -475,6 +482,7 @@ async function commitRoom(room, label, over) {
   room.saving = run;
   try {
     await run;
+    metrics.save.add(performance.now() - began);
   } catch (err) {
     if (!over) room.dirty = true;
     throw err;
@@ -1029,6 +1037,7 @@ function turnOut(room, seat) {
   const intent = room.game.phase === "main" ? { type: "pass" } : toIntent(chooseBotAction(room.game, seat.pid));
   // A phase the bot has no move for yet: wait another window rather than send a move play() would refuse.
   if (!intent) return armTurns(room);
+  metrics.counters.turnOut++;
   say(room, `${seat.name} took too long; the table moved on.`);
   play(seat.ws, room, intent, true);
 }
@@ -1096,6 +1105,11 @@ function pushState(room) {
       result,
       outcome,
     }));
+  }
+  // Every seat has the state an accepted action led to. A win waits for its durable save above, and that wait counts (#2399).
+  if (room.actedAt !== undefined) {
+    metrics.broadcast.add(performance.now() - room.actedAt);
+    room.actedAt = undefined;
   }
   if (!room.watchers.size) return;
   const watched = { type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result, outcome };
@@ -1294,6 +1308,13 @@ function forgetAvatar(seat) {
   seat.avatarId = null;
 }
 
+// #2399: a loopback connection that no proxy relayed, the rule OPEN_IP_CAP uses. The tunnel also connects from loopback, but it
+// always adds these headers, so a player who comes through it is never taken for the person at the host PC.
+function fromThisMachine(req) {
+  const relayed = ["cf-connecting-ip", "x-forwarded-for", "forwarded"].some((name) => req.headers[name] !== undefined);
+  return !relayed && Boolean(req.socket.remoteAddress) && ipKey(req.socket.remoteAddress) === null;
+}
+
 function route(req, res) {
   // #368: a target like "//" or "//[" makes new URL throw, which used to take the whole host down.
   const url = URL.parse(req.url, "http://127.0.0.1");
@@ -1385,6 +1406,14 @@ function route(req, res) {
       "cache-control": "no-cache",
     });
     res.end(req.method === "HEAD" ? undefined : body);
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/metrics" && fromThisMachine(req)) {
+    const seated = [...rooms.values()].reduce((n, room) => n + room.seats.filter((s) => !s.bot).length, 0);
+    const watchers = [...rooms.values()].reduce((n, room) => n + room.watchers.size, 0);
+    const body = JSON.stringify(metrics.read({ rooms: rooms.size, seated, watchers, sockets: wss.clients.size }));
+    res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body), "cache-control": "no-store" });
+    res.end(body);
     return;
   }
   if (req.method === "GET" || req.method === "HEAD") {
@@ -2189,6 +2218,8 @@ wss.on("connection", (ws, req) => {
   ws.bucket = { tokens: 5, at: Date.now() };
   ws.on("pong", () => (ws.alive = true));
   ws.on("message", (raw) => {
+    metrics.counters.messagesIn++;
+    ws.heardAt = performance.now();
     try {
       handle(ws, raw);
     } catch (err) {
@@ -2292,7 +2323,10 @@ function handle(ws, raw) {
     const error = tictactoe(room, ws.seat, msg, send);
     return error ? send(ws, { type: "error", message: error }) : undefined;
   }
-  if (!allow(ws.seat.act, Date.now(), ACT_CAP, ACT_RATE)) return send(ws, { type: "error", message: "Slow down.", ...(msg.type === "need" ? { request: "need" } : {}) });
+  if (!allow(ws.seat.act, Date.now(), ACT_CAP, ACT_RATE)) {
+    if (room.game) metrics.counters.actionsRefused++;
+    return send(ws, { type: "error", message: "Slow down.", ...(msg.type === "need" ? { request: "need" } : {}) });
+  }
   // A new game is being written to disk (#889): nothing else changes the table until it is in place or refused.
   if (room.busy) return send(ws, { type: "error", message: "The table has updated. Please try again.", ...(msg.type === "need" ? { request: "need" } : {}) });
   if (msg.type === "need") {
@@ -2336,7 +2370,21 @@ function handle(ws, raw) {
   if (msg.type === "start") return room.game ? send(ws, { type: "error", message: "Game already started." }) : void startGame(ws, room).catch((err) => console.error("start failed:", err));
   if (msg.type === "again") return void rematch(ws, room, msg.choice).catch((err) => console.error("again failed:", err));
   if (!room.game) return send(ws, { type: "error", message: "not ready" });
-  if (!freshAction(ws, room, msg)) return;
+  if (!freshAction(ws, room, msg)) return void metrics.counters.actionsRefused++;
+  // Every refusal of an intent is one `error` frame to its sender, so that is what tells a refused action from an accepted one.
+  ws.refused = false;
+  room.actedAt ??= ws.heardAt;
+  try {
+    intent(ws, room, msg);
+  } finally {
+    // An action that pushed no state has no broadcast to time. A win still being saved is timed when it goes out.
+    if (!unsettled(room)) room.actedAt = undefined;
+  }
+  metrics.counters[ws.refused ? "actionsRefused" : "actionsAccepted"]++;
+}
+
+// One fresh gameplay intent from a seat: a time vote, a table trade or a move.
+function intent(ws, room, msg) {
   if (msg.type === "turnExtensionAsk" || msg.type === "turnExtensionAnswer") {
     const error = msg.type === "turnExtensionAsk" ? extensions(room).ask(ws.seat, msg) : extensions(room).answer(ws.seat, msg);
     if (error) return send(ws, { type: "error", message: error });
@@ -2378,6 +2426,7 @@ function rejoin(ws, msg) {
   seat.ws = ws;
   seat.caps = Array.isArray(msg.caps) ? msg.caps.filter((c) => typeof c === "string") : [];
   seat.gone = null;
+  metrics.counters.rejoins++;
   // Restore discovery after a reload, beside any newer open table.
   if (room.visibility === "open" && room.game?.phase !== "over") registerOpenTable(room);
   ws.room = room;
@@ -2461,6 +2510,7 @@ function takeOver(room, seat) {
   if (!room.game || room.game.phase === "over") return;
   const p = room.game.players.find((x) => x.id === seat.pid);
   if (!p || p.kind === "bot") return;
+  metrics.counters.takeOver++;
   if (room.offer?.from === seat.pid) {
     const tradeId = room.offer.tradeId;
     closeOffer(room);
@@ -2487,6 +2537,7 @@ function takeOver(room, seat) {
 
 // The hold is over: the seat is let go for good. The bot keeps playing the player.
 function letGo(room, seat) {
+  metrics.counters.letGo++;
   clearTimeout(seat.graceTimer);
   forgetAvatar(seat);
   closeTtt([seat], "left", seat, send);
