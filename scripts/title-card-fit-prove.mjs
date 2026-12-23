@@ -1,7 +1,7 @@
-// #2242 and #2702 (Duo, 568x320 with insets): the title card's header row and colour row stay inside the card at 100%, 150% and 200% of the root size.
+// #2242 and #2711 (890x626, 678x466 and 568x320 with insets): the title card's header row and colour row stay inside the card at 100%, 150% and 200% of the root size.
 // At 320x568, 375x667 and 440x956, Your seat open: the card has no horizontal scroll, the Table sounds button and every colour
 // swatch end inside the card's padding, and each swatch keeps its full 44 px (scaled) size. Every swatch row holds four or two,
-// never a lone swatch. When the header wraps, Table sounds still ends on the card's inner edge. At 100% the header and the
+// never a lone swatch. When the header wraps, Table sounds still ends on the card's inner edge. Sideways the card is two columns: Table sounds ends on the left column's inner edge. At 100% the header and the
 // colours are still one row each, as before. Game options stays closed here: its selects are #2167's proof (options-select-fit-prove).
 // Run: npm run title-card-fit-prove. Port from VITE_PORT, default any free port.
 import assert from "node:assert/strict";
@@ -14,11 +14,11 @@ const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const failures = [], errors = [];
 try {
-  // #2702: the Duo, the SE-class sideways phone and their safe-area insets, after the three original sizes.
+  // #2711: the sideways sizes, with the safe-area insets the Duo and the sideways phone get (568x320 has none, as on the SE).
   const none = { top: 0, right: 0, bottom: 0, left: 0 };
   const SIZES = [[320, 568], [375, 667], [440, 956],
-    [626, 890, { ...none, bottom: 20 }], [466, 678, { ...none, right: 44, bottom: 20 }]];
-  // Left out until the sideways case is settled: 890x626, 678x466 and 568x320 fail "Table sounds on the inner edge" (issue #2702 PR body).
+    [890, 626, { ...none, bottom: 20 }], [678, 466, { ...none, top: 44, bottom: 20 }], [568, 320],
+    [626, 890, { ...none, bottom: 20 }], [466, 678, { ...none, right: 44, bottom: 20 }]];  // #2702: the Duo upright
   for (const [width, height, insets] of SIZES) {
     for (const scale of [1, 1.5, 2]) {
       const tag = `${width}x${height}@${scale * 100}%`;
@@ -39,7 +39,10 @@ try {
         const back = [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "Back");
         const sound = box(card.querySelector('[data-testid="sound-toggle"]'));
         const swatches = [...card.querySelectorAll('[aria-label="Your color"] [role="radio"]')].map((b) => ({ name: b.getAttribute("aria-label"), r: box(b) }));
+        // #2711: sideways the card is two columns (a grid), and the header row is the left column.
+        const columns = getComputedStyle(card).display === "grid";
         return {
+          columns, headerRight: box(back.parentElement).right,
           scroll: card.scrollWidth, client: card.clientWidth, inner,
           backTop: box(back).top, sound: { top: sound.top, right: sound.right },
           swatches: swatches.map((s) => ({ name: s.name, right: s.r.right, top: s.r.top, width: s.r.width })),
@@ -58,6 +61,10 @@ try {
       }
       const rows = Object.values(Object.groupBy(m.swatches, (s) => Math.round(s.top))).map((r) => r.length);
       check(rows.every((n) => n === 4 || n === 2), `swatch rows of ${rows.join(" + ")}`);
+      if (m.columns) {
+        check(Math.abs(m.sound.right - m.headerRight) <= 0.5, `two columns: Table sounds on the left column's inner edge: ${m.sound.right} vs ${m.headerRight}`);
+        check(m.headerRight < m.inner, `two columns: the header row is the left column, ends at ${m.headerRight}, card inner edge ${m.inner}`);
+      } else
       check(Math.abs(m.sound.right - m.inner) < 0.5, `Table sounds on the inner edge${Math.abs(m.sound.top - m.backTop) < 1 ? "" : " (header wrapped)"}: ${m.sound.right} vs ${m.inner}`);
       if (scale === 1) {
         check(Math.abs(m.sound.top - m.backTop) < 1, `100%: Table sounds on Back's row (top ${m.sound.top} vs ${m.backTop})`);

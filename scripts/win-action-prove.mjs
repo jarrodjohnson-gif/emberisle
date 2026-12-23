@@ -20,7 +20,7 @@ process.on("exit", () => {
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 // `--sizes=small` runs the Duo and small-phone sizes (its own CI leg); the default runs the original six.
-const sizes=process.argv.includes('--sizes=small')?[[890,626,false,{top:0,right:0,bottom:20,left:0}],[626,890,false,{top:0,right:0,bottom:20,left:0}],[678,466,false,{top:44,right:0,bottom:20,left:0}],[466,678,false,{top:0,right:44,bottom:20,left:0}],[320,568,false,{top:0,right:0,bottom:0,left:0}]]:[[390,844,false],[440,956,false],[1280,720,false],[844,390,true],[956,440,false],[667,375,false,{top:0,right:44,bottom:21,left:44}]];
+const sizes=process.argv.includes('--sizes=small')?[[890,626,false,{top:0,right:0,bottom:20,left:0}],[626,890,false,{top:0,right:0,bottom:20,left:0}],[678,466,false,{top:44,right:0,bottom:20,left:0}],[466,678,false,{top:0,right:44,bottom:20,left:0}],[320,568,false,{top:0,right:0,bottom:0,left:0}],[568,320,false,{top:0,right:0,bottom:0,left:0}]]:[[390,844,false],[440,956,false],[1280,720,false],[844,390,true],[956,440,false],[667,375,false,{top:0,right:44,bottom:21,left:44}]];
 const cases=[['WAAB','outpost','Built an outpost',7],['WAAC','stronghold','Upgraded to a stronghold',7],['WAAD','longestPath','Took longest path',7],['WAAE','largestArmy','Took largest army',7],['WAAF','pointFortune','Drew a point fortune',7],['WAAG','pointFortune','Drew a point fortune',10],['WAAH','largestArmy','Took largest army',7,8]];
 const fixtures=[];
 function trail(g,n,avoid=new Set()){
