@@ -14,6 +14,12 @@
 // (a late soft-shadow chunk, resize, live reduced motion, newer roll, snapshot jump, disposal, a reduced-motion start:
 // payout-flight-life-prove).
 // With no part named, all three run.
+// #2573: the sizes part also runs on the iPhone Duo (890x626, 626x890, 678x466, 466x678), the SE-class sideways phone
+// (568x320) and the 320x568 phone, each touch with its safe-area insets. `--sizes=WxH,...` picks which sizes the sizes part
+// plays. The Duo's inner screen takes about 6.5 minutes a size in CI, so payout-flight-sizes2-prove (890x626) and
+// payout-flight-sizes3-prove (626x890) run alone, and payout-flight-sizes4-prove (678x466, 466x678, 320x568, 568x320) takes
+// the rest, each on its own browser-b leg. With --sizes the planner checks (part 1) are left to the default run; with no
+// flag, the first three.
 import { mkdirSync } from "node:fs";
 import { createServer } from "vite";
 import { chromium } from "./proof-browser.mjs";
@@ -22,6 +28,8 @@ import { pauseHealthClock } from "./health-clock.mjs";
 const PART_NAMES = ["sizes", "cancel", "life"];
 const PARTS = process.argv[2] ? [process.argv[2]] : PART_NAMES;
 if (!PARTS.every((x) => PART_NAMES.includes(x))) throw new Error(`unknown part ${process.argv[2]}; one of ${PART_NAMES.join(", ")}`);
+// #2573: `sizes --sizes=WxH,...`; the part name stays first.
+const SIZES_ARG = process.argv.slice(3).find((x) => x.startsWith("--sizes="))?.slice(8).split(",").filter(Boolean);
 const fails = [];
 const ok = (cond, msg) => {
   console.log(`${cond ? "ok  " : "FAIL"} ${msg}`);
@@ -30,7 +38,7 @@ const ok = (cond, msg) => {
 
 // ---------- Part 1: the planner ----------
 const P = await import("../src/lib/scene/payout-flight.ts");
-if (PARTS.includes("sizes")) {
+if (PARTS.includes("sizes") && !SIZES_ARG) {
   const hexes = ["h1", "h2", "h3"].map((id) => ({ id, terrain: "wool", pip: 6, q: 0, r: 0 }));
   const vertices = [
     { id: "v1", x: 1, z: 0, hexes: ["h1"] },
@@ -113,8 +121,15 @@ await vite.listen();
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 
-async function openTable({ width, height, dpr = 2, reduced = false, hold }) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: reduced ? "reduce" : "no-preference" });
+async function openTable({ width, height, dpr = 2, reduced = false, touch = false, insets, hold }) {
+  let page;
+  if (touch) {
+    // A phone: touch input and the device's safe-area insets, applied as win-sheet-prove does. Closing the page closes its context.
+    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true, reducedMotion: reduced ? "reduce" : "no-preference" });
+    page = await ctx.newPage();
+    if (insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
+    page.on("close", () => ctx.close().catch(() => {}));
+  } else page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: reduced ? "reduce" : "no-preference" });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.addInitScript(() => {
@@ -220,6 +235,30 @@ async function openTable({ width, height, dpr = 2, reduced = false, hold }) {
       };
     });
   }
+  // #2573: what can end a batch mid-roll (a window or visual-viewport resize, a canvas size change, a font arriving), with
+  // the page's time, so a canceled live roll says why and the live roll starts on a settled layout.
+  await page.evaluate(() => {
+    window.__layout = [];
+    const c = document.querySelector("canvas");
+    const log = (what) => window.__layout.push({ t: performance.now(), what: `${what} canvas ${c.clientWidth}x${c.clientHeight}` });
+    addEventListener("resize", () => log("window resize"));
+    visualViewport?.addEventListener("resize", () => log("viewport resize"));
+    new ResizeObserver(() => log("canvas size")).observe(c);
+    document.fonts.addEventListener("loadingdone", () => log("fonts loaded"));
+    // The water probe's choice can change the pixel ratio, which resizes the renderer.
+    const r = window.__isle.renderer;
+    const setRatio = r.setPixelRatio.bind(r);
+    r.setPixelRatio = (v) => (log(`pixel ratio ${v} (water ${window.__isle.waterPath})`), setRatio(v));
+  });
+  // #2573: a batch that ends early says who ended it (the renderer's resize, a session change, reduced motion...).
+  if (!reduced) await page.evaluate(() => {
+    const f = window.__isle.flights;
+    const cancel = f.cancel.bind(f);
+    f.cancel = (why) => {
+      if (f.batch || f.live.length) window.__layout.push({ t: performance.now(), what: `cancel(${why ?? ""}) from ${new Error().stack.split("\n").slice(2, 6).map((l) => l.trim().replace(/^at /, "").replace(/\s*\(.*\/([^/]+)\)$/, " $1")).join(" < ")}` });
+      return cancel(why);
+    };
+  });
   // The roll moment's life on screen, from the page's own DOM.
   await page.evaluate(() => {
     window.__moment = [];
@@ -338,10 +377,22 @@ const expectGoods = (r) => {
 
 // One live roll at a size: start, wait, travel, land and counts.
 async function liveRoll(page, label) {
+  // #2573: a settled layout first: the fonts are in, the water probe has chosen, and 30 frames pass with no resize, canvas
+  // size change, pixel-ratio change or font load.
+  await page.evaluate(() => document.fonts.ready);
+  await until(page, () => !window.__isle.probe, null, 20_000);
+  for (let quiet = 0, seen = -1; quiet < 30; ) {
+    const n = await page.evaluate(() => window.__layout.length);
+    quiet = n === seen ? quiet + 1 : 0;
+    seen = n;
+    await frame(page);
+  }
   const r = await roll(page, 6);
   ok(r.ok, `${label}: the roll is accepted (dice ${r.dice})`);
   await flightEnd(page);
-  const out = await page.evaluate(() => ({ frames: window.__frames, moment: window.__moment, last: window.__isle.flights.last, admitted: window.__isle.flights.last && window.__frames.find((f) => f.goods.length)?.t }));
+  const out = await page.evaluate(() => ({ frames: window.__frames, moment: window.__moment, last: window.__isle.flights.last, admitted: window.__isle.flights.last && window.__frames.find((f) => f.goods.length)?.t, layout: window.__layout }));
+  const during = out.layout.filter((x) => x.t >= r.t0).map((x) => `${x.what} +${Math.round(x.t - r.t0)}`);
+  if (out.last.end !== "landed") console.log(`  ${label}: layout events since the roll: ${during.join("; ") || "none"}`);
   console.log(`  ${label}: moment ${out.moment.map((m) => `${m.up ? "up" : "down"} +${Math.round(m.t - r.t0)}`).join(", ")}; frames ${out.frames.length}`);
   const want = expectGoods(r);
   const wantCounts = { ...r.h0 };
@@ -477,7 +528,23 @@ try {
     { width: 390, height: 844, dpr: 2, shot: "390x844" },
     { width: 844, height: 390, dpr: 2, shot: "844x390" },
   ];
-  for (const size of PARTS.includes("sizes") ? sizes.filter((x) => !only || String(x.width) === only) : []) {
+  // #2573: the Duo's inner and outer screens, the SE-class sideways phone and the 320x568 phone, as hud-safe-area-prove
+  // has them. Only --sizes plays these.
+  const more = [
+    { width: 890, height: 626, dpr: 2, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 }, shot: "890x626" },
+    { width: 626, height: 890, dpr: 2, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 }, shot: "626x890" },
+    { width: 678, height: 466, dpr: 2, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 }, shot: "678x466" },
+    { width: 466, height: 678, dpr: 2, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 }, shot: "466x678" },
+    { width: 320, height: 568, dpr: 2, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 }, shot: "320x568" },
+    { width: 568, height: 320, dpr: 2, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 }, shot: "568x320" },
+  ];
+  const named = (x) => `${x.width}x${x.height}`;
+  if (SIZES_ARG) {
+    const unknown = SIZES_ARG.filter((n) => ![...sizes, ...more].some((x) => named(x) === n));
+    if (unknown.length) throw new Error(`unknown --sizes ${unknown.join(", ")}; one of ${[...sizes, ...more].map(named).join(", ")}`);
+  }
+  const playing = SIZES_ARG ? [...sizes, ...more].filter((x) => SIZES_ARG.includes(named(x))) : sizes;
+  for (const size of PARTS.includes("sizes") ? playing.filter((x) => !only || String(x.width) === only) : []) {
     const label = `${size.width}x${size.height}@${size.dpr}`;
     const page = await openTable(size);
     await liveRoll(page, label);
