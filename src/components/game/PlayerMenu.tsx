@@ -116,15 +116,17 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
       className={cn("@container flex flex-col gap-1 overflow-y-auto overscroll-contain rounded-sheet border border-border bg-surface p-2", className)}
     >
       {sheet ? (
-        <div className="flex shrink-0 items-center justify-between gap-2">
-          <p data-testid="menu-seat" className="flex min-w-0 items-center gap-2 px-2 text-sm font-medium text-zinc-900">
+        // #2841: when the name can't fit beside Close (large text on a small phone), it takes its own line under Close
+        // (wrap-reverse) and wraps there, so it is never cut. Close, its gaps and padding are in px: large text must not grow them.
+        <div className="flex shrink-0 flex-wrap-reverse items-center justify-between gap-x-2">
+          <p data-testid="menu-seat" className="flex min-w-0 max-w-full flex-auto items-center gap-[8px] px-[8px] text-sm font-medium text-zinc-900">
             <SeatDot color={p.color} className="size-3" />
             <SeatNo n={p.seat} />
-            <span className="truncate">{p.name}</span>
+            <span className="min-w-0 break-words">{p.name}</span>
           </p>
           <Button
             variant="ghost"
-            className="size-11 p-0"
+            className="ml-auto size-[44px] p-0"
             aria-label="Close"
             data-menu-close
             back

@@ -92,7 +92,7 @@ export function CounterSheet({ offer, opener, onClose }: { offer: { tradeId: str
               );
             })}
           </LazyBoundary>
-          <p className="trade-sentence" data-testid="counter-preview" aria-live="polite">
+          <p className="trade-sentence counter-sentence" data-testid="counter-preview" aria-live="polite">
             To {to}:{" "}
             {giveText ? <span className="trade-give-text">Give {giveText}</span> : null}
             {giveText && getText ? " · " : null}

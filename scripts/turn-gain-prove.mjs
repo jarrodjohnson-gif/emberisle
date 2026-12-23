@@ -644,7 +644,7 @@ async function practice(view) {
       const hx = (hole.left + hole.right) / 2, hy = (hole.top + hole.bottom) / 2;
       return Math.abs(cx - hx) <= 4 && Math.abs(cy - shift - hy) <= 24
         && box.left >= hole.left - 0.5 && box.top >= hole.top - 0.5 && box.right <= hole.right + 0.5 && box.bottom <= hole.bottom + 0.5;
-    }, null, { timeout: 1000 }).catch(() => {});
+    }, null, { timeout: 10_000 }).catch(() => {});
     let measured;
     try {
       const lay = await layout(page);

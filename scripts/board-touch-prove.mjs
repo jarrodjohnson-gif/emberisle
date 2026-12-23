@@ -5,7 +5,8 @@
 //  - a tap on open water plays plop (#1543);
 //  - a one-finger drag, a two-finger pan and a pinch (on hexes or water) play nothing;
 //  - during setup (legal marks showing) and with a build armed, a tap on a Pasture hex plays nothing;
-//  - muted, a tap plays nothing.
+//  - muted, a tap plays nothing;
+//  - a corner's touch reach grows only where its own pick volume is tiny, at 568x320 (#2782).
 // HTMLMediaElement.play is stubbed to record { file, volume }. Run: npm run board-touch-prove
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -269,6 +270,62 @@ await sleep(600);
 assert.deepEqual(await plays(), [], "muted: a tap plays nothing");
 await page.evaluate(async () => (await import("/src/lib/sound.ts")).setMuted(false));
 ok("muted: silent");
+
+// #2782: at 568x320 (SE sideways, no notch) a corner's pick volume is about 6 px in radius, so a touch reaches 11 px there.
+// A finger 9 px off a legal corner selects it; 14 px off does not; at 390x844 9 px past the volume's edge still picks nothing.
+for (const [w, h, small] of [[568, 320, true], [390, 844, false]]) {
+  const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true });
+  await c.addInitScript(() => localStorage.setItem("emberisle-water", "simple"));
+  const p = await c.newPage();
+  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  p.on("pageerror", (e) => errors.push(String(e)));
+  await p.goto(`http://127.0.0.1:${PORT}/`);
+  await p.waitForFunction(() => window.__isle?.renders > 0, null, { timeout: STEP_MS });
+  await p.getByRole("button", { name: "Pass and play" }).click();
+  await p.waitForFunction(() => window.__emberisle?.getState().state && window.__isle.lastState, null, { timeout: STEP_MS });
+  await p.evaluate(() => { const g = window.__emberisle; while (g.getState().state.phase === "rollOff") g.getState().dispatch({ type: "roll" }); });
+  await p.waitForFunction(() => !document.querySelector('[data-testid="banner"]') && window.__isle.legalIds.size > 0, null, { timeout: STEP_MS });
+  await p.evaluate(() => window.__isle.remeasure());
+  await p.waitForFunction(() => !window.__isle.refitDue && !window.__isle.glide, null, { timeout: STEP_MS });
+  await p.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); });
+  // A legal corner and, `off` px from it in one of eight directions, a spot on the bare canvas, away from every dock mark.
+  const find = (off) => p.evaluate(async (off) => {
+    const { PICK_VERTEX_RADIUS } = await import("/src/lib/scene/mobile-fit.ts");
+    const i = window.__isle, canvas = document.querySelector("canvas");
+    const sphere = PICK_VERTEX_RADIUS * i.pxPerUnit(0, 0.35, 0);
+    for (const id of i.legalIds) {
+      const at = i.screenOf(id);
+      for (let k = 0; k < 8; k++) {
+        const d = off.abs ?? sphere + off.past;
+        const x = at.x + d * Math.cos((k * Math.PI) / 4), y = at.y + d * Math.sin((k * Math.PI) / 4);
+        if (document.elementFromPoint(x, y) !== canvas) continue;
+        if (i.dockPositions.some((q) => Math.abs(x - q.x) <= 22 && Math.abs(y - q.y) <= 22)) continue;
+        if ([...i.legalIds].some((o) => o !== id && Math.hypot(i.screenOf(o).x - x, i.screenOf(o).y - y) < d)) continue;
+        return { id, x, y, sphere };
+      }
+    }
+    return null;
+  }, off);
+  const tapped = async (spot) => {
+    assert.ok(spot, `${w}x${h}: a corner with bare canvas beside it`);
+    await p.touchscreen.tap(spot.x, spot.y);
+    await p.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); });
+    return p.evaluate(() => window.__emberisle.getState().pendingPlace?.id ?? null);
+  };
+  if (small) {
+    const far = await find({ abs: 14 });
+    assert.equal(await tapped(far), null, `${w}x${h}: a tap 14 px off a corner selects nothing`);
+    const near = await find({ abs: 9 });
+    assert.ok(near.sphere < 7, `${w}x${h}: the corner's own volume is under 7 px (${near.sphere.toFixed(1)})`);
+    assert.equal(await tapped(near), near.id, `${w}x${h}: a tap 9 px off a corner selects it`);
+    ok(`${w}x${h}: a corner is picked from 9 px off (its volume is ${near.sphere.toFixed(1)} px), not from 14`);
+  } else {
+    const near = await find({ past: 3 });
+    assert.equal(await tapped(near), null, `${w}x${h}: a tap just past a corner's volume selects nothing, as before`);
+    ok(`${w}x${h}: corner picking unchanged`);
+  }
+  await c.close();
+}
 
 assert.deepEqual(errors, [], "no console errors");
 console.log("PASS board-touch-prove");

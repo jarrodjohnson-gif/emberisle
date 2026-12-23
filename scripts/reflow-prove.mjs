@@ -26,6 +26,13 @@ const VIEWPORTS = [
   { width: 844, height: 390, touch: true },
   // Phone portrait, four seats in the strip (#420, #419).
   { width: 390, height: 844, touch: true, strip: true },
+  // #2748: the Duo (inner 890x626 / 626x890, outer 678x466 / 466x678) and the SE-class sideways phone (568x320, no notch),
+  // each with the safe-area insets hud-safe-area-prove uses. The checks below also keep the HUD inside those insets.
+  { width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
@@ -44,6 +51,7 @@ try {
   for (const viewport of VIEWPORTS) {
     const tag = `${viewport.width}x${viewport.height}`;
     const page = await browser.newPage({ viewport: { width: viewport.width, height: viewport.height }, hasTouch: !!viewport.touch, isMobile: !!viewport.touch });
+    if (viewport.insets) await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: viewport.insets });
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
@@ -87,6 +95,7 @@ try {
     check(title.joinVisible, `${tag} title: Join fully visible`, title.join);
     check(title.over.length === 0, `${tag} title: no button past the right edge`, title.over);
     check(title.scrollWidth <= title.innerWidth, `${tag} title: no horizontal scroll`, { scrollWidth: title.scrollWidth });
+    if (viewport.insets) check(title.join[0] >= viewport.insets.left && title.join[2] <= viewport.width - viewport.insets.right && title.join[1] >= viewport.insets.top, `${tag} title: Join inside the safe area`, { insets: viewport.insets, join: title.join });
 
     await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
     await page.waitForFunction(() => window.__emberisle?.getState().state);
@@ -175,6 +184,8 @@ try {
         uncovered: Math.round(Math.min(gapBottom - gapTop, canvas.right - gapLeft)),
         hits,
         scrollWidth: document.documentElement.scrollWidth,
+        // #2748: the HUD pieces' own edges, for the safe-area check below.
+        box: { stack: [stack.left, stack.top, stack.right, stack.bottom], header: [header.left, header.top, header.right, header.bottom] },
       };
     });
     if (viewport.strip) {
@@ -205,6 +216,15 @@ try {
     check(hud.stackTop >= floor, `${tag} hud: bottom stack starts below the ${hud.stripBottom ? "seat strip" : "header + 8 px"}`, hud);
     check(hud.uncovered >= BOARD_MIN && hud.hits.length > 0 && hud.hits.every((t) => t === "CANVAS"), `${tag} hud: >= ${BOARD_MIN} px of island uncovered and pointer-reachable`, { uncovered: hud.uncovered, hits: hud.hits });
     check(hud.scrollWidth <= viewport.width, `${tag} hud: no horizontal scroll`, { scrollWidth: hud.scrollWidth });
+    if (viewport.insets) {
+      // #2748: insets only matter if something reads them. The bottom stack stays out of the left, right and bottom insets,
+      // and the header's own box starts below the top inset.
+      const { top, right, bottom, left } = viewport.insets;
+      const [sl, , sr, sb] = hud.box.stack;
+      const [, ht] = hud.box.header;
+      check(sl >= left - 0.5 && sr <= viewport.width - right + 0.5 && sb <= viewport.height - bottom + 0.5, `${tag} hud: bottom stack inside the safe area`, { insets: viewport.insets, stack: hud.box.stack.map(Math.round) });
+      check(ht >= top - 0.5, `${tag} hud: header starts below the top inset`, { top, header: hud.box.header.map(Math.round) });
+    }
     await page.screenshot({ path: `test-results/reflow-${tag}.png` });
     // #402: the cue tracks overflow. The scroller is the stack's `overflow-y-auto` element.
     const stackState = () =>

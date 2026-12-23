@@ -116,12 +116,20 @@ async function open(view, { reduced = false, scale = 1 } = {}) {
 
 // Plays the person's seat through the store until `until` holds: roll-off, the first legal setup marks, a roll, End turn,
 // the AI's own pick for a wayfarer or a discard, No to any ask.
+// #2830: in setup the person picks only once every piece on the board has knocked. play() (src/lib/sound.ts) makes one sound
+// of a clip asked for twice within 150 ms, and on a stalled runner two knock timers, picks 120 ms apart, fire together. After
+// 50 passes (6 s or more) it picks anyway, so a knock that never comes fails the counts below instead of hanging here.
 async function playUntil(page, until) {
   const ok = await page.evaluate(async ({ until }) => {
     const { chooseBotAction } = await import("/src/lib/game/ai.ts");
     const done = new Function("s", `return (${until})(s)`);
     const g = window.__emberisle;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let held = 0;
+    const knocked = (st) => {
+      const heard = (f) => window.__rec.plays.filter((p) => p.file === f).length;
+      return heard("drop_003") >= st.vertices.filter((v) => v.building).length && heard("drop_002") >= st.edges.filter((e) => e.path).length;
+    };
     for (let i = 0; i < 1500; i++) {
       const s = g.getState();
       if (s.state && done(s)) return true;
@@ -130,6 +138,11 @@ async function playUntil(page, until) {
       if (st && (st.current === s.localId || (st.discardNeeded?.[s.localId] ?? 0) > 0)) {
         if (st.phase === "rollOff" || st.phase === "roll") s.dispatch({ type: "roll" });
         else if (st.phase.startsWith("setup")) {
+          if (!knocked(st) && held++ < 50) {
+            await sleep(120);
+            continue;
+          }
+          held = 0;
           // No fixed wait: a seat with nothing to pick yet has no highlights, and the next pass (120 ms poll) looks again.
           const h = g.getState().highlights();
           if (h.vertices.length) g.getState().pickVertex(h.vertices[0]);
