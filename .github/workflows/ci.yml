@@ -764,6 +764,8 @@ jobs:
         run: npm run hud-safe-area-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run hud-safe-area-right-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+        run: npm run hud-column-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run hand-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
