@@ -317,10 +317,44 @@ try {
       console.log(`header vote ${label}: ${JSON.stringify(got)}`);
       assert(got.seats === 3 && got.covered.length === 0, `${label}: the vote row covers no seat card: ${JSON.stringify(got)}`);
       assert(got.chip && got.chip.every((d) => Math.abs(d) <= 1), `${label}: the countdown chip stays put: ${JSON.stringify(got)}`);
-      assert(got.name[1] > 0 && got.name[0] <= got.name[1], `${label}: asker name reads in full: ${JSON.stringify(got)}`);
+      assert(got.name[1] > 0 && got.name[0] <= got.name[1], `${label}: asker name sits right of the rail and reads in full: ${JSON.stringify(got)}`);
       assert(got.buttons.length === 2 && got.buttons.every((x) => x.width >= 44 && x.height >= 44 && x.inside && x.hit && x.whole), `${label}: No and Yes are whole: ${JSON.stringify(got)}`);
       await b.screenshot({ path: `test-results/vote-header-${label.replace(" ", "-")}.png` });
     }
+  }
+  // A long name wraps to a second line beside the countdown chip: the column must still start right of the seat rail.
+  await b.setViewportSize({ width: 956, height: 440 });
+  await b.waitForFunction(() => innerWidth === 956 && document.querySelector('[data-testid^="rail-"]'));
+  await b.evaluate(() => { document.documentElement.style.fontSize = "24px"; });
+  await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big") && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+  const long = await b.getByTestId("turn-extension-vote").evaluate((el) => {
+    const name = el.querySelector("p");
+    const was = name.textContent;
+    name.textContent = "WWWWWWWWWWWWWWWW +60s?"; // 16 wide letters, the longest name a seat can hold
+    const r = el.getBoundingClientRect();
+    const covered = [...document.querySelectorAll('[data-testid^="rail-"]')].filter((c) => {
+      const s = c.getBoundingClientRect();
+      return Math.min(r.right, s.right) - Math.max(r.left, s.left) > 0.5 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 0.5;
+    }).map((c) => c.getAttribute("data-testid"));
+    const rail = Math.max(...[...document.querySelectorAll('[data-testid^="rail-"]')].map((c) => c.getBoundingClientRect().right));
+    const got = { rail, row: [r.left, r.top, r.right, r.bottom].map(Math.round), covered, name: [name.scrollWidth, name.clientWidth] };
+    name.textContent = was;
+    return got;
+  });
+  console.log(`header vote long name 956x440 24px: ${JSON.stringify(long)}`);
+  assert(long.covered.length === 0 && long.row[0] >= long.rail && long.name[0] <= long.name[1], `long name 956x440 24px: covers no seat card, sits right of the rail and reads in full: ${JSON.stringify(long)}`);
+  // At 200% text a small window has no room for the column: the buttons must still be on screen with nothing over them. At
+  // 844x390 the seat strip leaves the vote 32 px and No is under Open chat with or without this layout, so only Yes is held.
+  for (const [width, height] of [[768, 440], [844, 390]]) {
+    await b.setViewportSize({ width, height });
+    await b.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await b.waitForFunction((w) => innerWidth === w && document.querySelector('header [data-testid="turn-extension-vote"][data-big]') && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, width);
+    const free = await b.getByTestId("turn-extension-vote").evaluate((el) => [...el.querySelectorAll("button")].map((x) => {
+      const q = x.getBoundingClientRect();
+      return q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight && x.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2));
+    }));
+    console.log(`header vote ${width}x${height} 32px: ${JSON.stringify(free)}`);
+    assert(free.length === 2 && free[1] && (free[0] || width === 844), `${width}x${height} 32px: the vote buttons can be pressed: ${JSON.stringify(free)}`);
   }
   await b.evaluate(() => { document.documentElement.style.fontSize = ""; });
   await b.setViewportSize({ width: 1280, height: 720 });
