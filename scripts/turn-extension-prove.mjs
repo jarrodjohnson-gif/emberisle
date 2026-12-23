@@ -308,11 +308,15 @@ try {
           const q = x.getBoundingClientRect();
           return { width: q.width, height: q.height, inside: q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5, hit: x.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)), whole: x.scrollWidth <= x.clientWidth };
         });
-        return { row: [r.left, r.top, r.right, r.bottom].map(Math.round), seats: document.querySelectorAll('[data-testid^="rail-"]').length, covered, name: [name.scrollWidth, name.clientWidth], buttons };
+        // The countdown chip sits at the header slot's left and top edges, as it does with no vote open.
+        const slot = el.parentElement.parentElement.getBoundingClientRect();
+        const chip = el.parentElement.querySelector('[data-testid="turn-countdown"]')?.getBoundingClientRect();
+        return { chip: chip && [chip.left - slot.left, chip.top - slot.top], row: [r.left, r.top, r.right, r.bottom].map(Math.round), seats: document.querySelectorAll('[data-testid^="rail-"]').length, covered, name: [name.scrollWidth, name.clientWidth], buttons };
       });
       const label = `${width}x${height} ${px}px`;
       console.log(`header vote ${label}: ${JSON.stringify(got)}`);
       assert(got.seats === 3 && got.covered.length === 0, `${label}: the vote row covers no seat card: ${JSON.stringify(got)}`);
+      assert(got.chip && got.chip.every((d) => Math.abs(d) <= 1), `${label}: the countdown chip stays put: ${JSON.stringify(got)}`);
       assert(got.name[1] > 0 && got.name[0] <= got.name[1], `${label}: asker name reads in full: ${JSON.stringify(got)}`);
       assert(got.buttons.length === 2 && got.buttons.every((x) => x.width >= 44 && x.height >= 44 && x.inside && x.hit && x.whole), `${label}: No and Yes are whole: ${JSON.stringify(got)}`);
       await b.screenshot({ path: `test-results/vote-header-${label.replace(" ", "-")}.png` });
