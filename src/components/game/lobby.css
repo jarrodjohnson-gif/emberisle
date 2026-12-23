@@ -642,6 +642,9 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     @container seats (max-width: calc(15.8rem + 7.9px)) {
       html .lobby-player:not(:has(> [data-testid="add-bot"])) { grid-template-columns: 12px minmax(0, 1fr) auto auto; }
       html .lobby-player > .lobby-name { min-width: 0; }
+      /* The status takes its own line under the name, so a short name is never cut to make room for it. */
+      html .lobby-player > .lobby-player-status:is(span, p, div) { grid-column: 2 / -1; grid-row: 2; justify-self: start; text-align: start; }
+      html .lobby-player > .lobby-name > button { max-width: 100%; }
     }
     /* The tic-tac-toe picker's name buttons wrap. */
     html .lobby-layout .lx-pick { flex-shrink: 1; min-width: 0; }
@@ -681,11 +684,6 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
 html .lobby-layout { --lobby-huge: sign(1rem - 27px); }
 @media (max-height: 600px) and (orientation: landscape) {
   @container style(--lobby-huge: 1) {
-    /* A seat's status takes its own line under the name; on one line a wide font ran the two together. */
-    @container seats (max-width: calc(15.8rem + 7.9px)) {
-      html .lobby-player > .lobby-player-status:is(span, p, div) { grid-column: 2 / -1; grid-row: 2; justify-self: start; text-align: start; }
-      html .lobby-player > .lobby-name > button { max-width: 100%; }
-    }
     html .lobby-layout .lobby-layout-cover { grid-template-rows: max-content max-content minmax(min-content, 1fr) max-content max-content; }
     html .lobby-layout-cover > .lobby-actions { display: contents; }
     html .lobby-layout-cover .lobby-summary { grid-column: 1 / -1; grid-row: 4; }
