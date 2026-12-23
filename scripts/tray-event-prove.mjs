@@ -2,8 +2,8 @@
 // and at the device sizes with safe-area insets (375x667, 430x932, 440x956, 626x890, 466x678, 568x320, 667x375, 844x390, 852x393, 890x626, 678x466),
 // with Outpost and then Upgrade armed on my main turn, the line lies within the tray's edges. At 390x844 (#2061) it also
 // stays one line (an ellipsis, not a wrap); at 320x568 and at 667x375 with 200% text (#2920) it stays inside too; at 320x568 (#2041) it may drop to its own line, so the height check is for
-// 390 only. #2868: in the sideways column a cut line wraps where that adds no scroll: a long-name wayfarer line is whole at
-// 667x375 and 956x440, a steal line that names both seats is whole at 956x440, the hand and End turn do not move, and at
+// 390 only. #2868: in the sideways column a cut line takes a second line where that adds no scroll: a long-name wayfarer
+// line is whole at 667x375 and 956x440, no line takes more than two, the card, hand and End turn do not move, and at
 // 568x320 with 200% text it stays one line. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes a picture per size and mode at device scale 2.
 // Run: npm run tray-event-prove
 import { mkdirSync } from "node:fs";
@@ -102,7 +102,7 @@ try {
   const STEAL = "Bartholomew moves the wayfarer — Bartholomew gains 1 good; Maximiliana loses 1 good; Maximiliana is the public leader.";
   for (const c of [
     { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 }, whole: [NO_STEAL], lines: 2 },
-    { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 }, whole: [NO_STEAL, STEAL], lines: 4 },
+    { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 }, whole: [NO_STEAL], lines: 2 },
     { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 }, scale: 2, whole: [], lines: 1 },
   ]) {
     const at = `${c.width}x${c.height}${c.scale ? `@${c.scale * 100}%` : ""} wayfarer`;
@@ -129,6 +129,7 @@ try {
         return {
           whole: ev.scrollWidth <= ev.clientWidth && ev.scrollHeight <= ev.clientHeight + 1,
           lines: Math.round(ev.getBoundingClientRect().height / parseFloat(getComputedStyle(ev).lineHeight)),
+          card: top("[data-hud-stack]"),
           hand: top('[data-testid="hand-dock"]'),
           end: top(".hud-stack > .end-footer"),
         };
@@ -141,6 +142,7 @@ try {
       if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${c.width}x${c.height}-wayfarer-${text === STEAL ? "steal" : "plain"}.png` });
       if (c.whole.includes(text) && !m.whole) failures.push(`${at}: "${text}" is cut off`);
       if (m.lines > c.lines) failures.push(`${at}: "${text}" takes ${m.lines} lines, over ${c.lines}`);
+      if (Math.abs(m.card - short.card) > 0.5) failures.push(`${at}: "${text}" moved the card's top (${short.card} -> ${m.card})`);
       if (Math.abs(m.hand - short.hand) > 0.5 || Math.abs(m.end - short.end) > 0.5) failures.push(`${at}: "${text}" moved the hand (${short.hand} -> ${m.hand}) or End turn (${short.end} -> ${m.end})`);
     }
     await ctx.close();
