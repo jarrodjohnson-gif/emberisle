@@ -290,6 +290,36 @@ try {
   assert.deepEqual(desktopVoter.overflow, [], `desktop voter fits: ${JSON.stringify(desktopVoter)}`);
   console.log(`desktop voter: ${JSON.stringify(desktopVoter)}`);
   await b.screenshot({ path: "test-results/turn-extension-desktop-voter.png" });
+  // #2838: with a mouse and text above 16 px the header has room for one line; wrapped, the vote covered the top seat card.
+  for (const [width, height] of [[956, 440], [1280, 720]]) {
+    await b.setViewportSize({ width, height });
+    await b.waitForFunction((w) => innerWidth === w && document.querySelector('header [data-testid="turn-extension-vote"]') && document.querySelector('[data-testid^="rail-"]'), width);
+    for (const px of [16.5, 17, 24]) {
+      await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, px);
+      await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big") && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      const got = await b.getByTestId("turn-extension-vote").evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const name = el.querySelector("p");
+        const covered = [...document.querySelectorAll('[data-testid^="rail-"]')].filter((c) => {
+          const s = c.getBoundingClientRect();
+          return Math.min(r.right, s.right) - Math.max(r.left, s.left) > 0.5 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 0.5;
+        }).map((c) => c.getAttribute("data-testid"));
+        const buttons = [...el.querySelectorAll("button")].map((x) => {
+          const q = x.getBoundingClientRect();
+          return { width: q.width, height: q.height, inside: q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5, hit: x.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)), whole: x.scrollWidth <= x.clientWidth };
+        });
+        return { row: [r.left, r.top, r.right, r.bottom].map(Math.round), seats: document.querySelectorAll('[data-testid^="rail-"]').length, covered, name: [name.scrollWidth, name.clientWidth], buttons };
+      });
+      const label = `${width}x${height} ${px}px`;
+      console.log(`header vote ${label}: ${JSON.stringify(got)}`);
+      assert(got.seats === 3 && got.covered.length === 0, `${label}: the vote row covers no seat card: ${JSON.stringify(got)}`);
+      assert(got.name[1] > 0 && got.name[0] <= got.name[1], `${label}: asker name reads in full: ${JSON.stringify(got)}`);
+      assert(got.buttons.length === 2 && got.buttons.every((x) => x.width >= 44 && x.height >= 44 && x.inside && x.hit && x.whole), `${label}: No and Yes are whole: ${JSON.stringify(got)}`);
+      await b.screenshot({ path: `test-results/vote-header-${label.replace(" ", "-")}.png` });
+    }
+  }
+  await b.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await b.setViewportSize({ width: 1280, height: 720 });
   await b.getByRole("button", { name: "Yes, more time" }).click();
   for (const page of tabs) {
     await page.getByTestId("turn-extension-result").filter({ hasText: "Ember gets 60 seconds more." }).waitFor();

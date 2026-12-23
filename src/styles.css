@@ -238,7 +238,15 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 [data-testid="turn-extension-vote"][data-big] > p { flex-basis: 100%; }
 /* #2257: under it the seconds, No and Yes keep one line (No and Yes share what is left, 44 px at least), so the vote is two
    lines and fits the tray's room when it pins to the foot, the 260 px column too. */
-[data-testid="turn-extension-vote"][data-big] > button { flex: 1 1 0; min-width: 44px; padding-inline: 0.25rem; }
+[data-testid="turn-extension-vote"][data-big] button { flex: 1 1 0; min-width: 44px; padding-inline: 0.25rem; }
+/* #2838: in the desktop header the vote stays on one line when it fits. When it has to wrap, it starts right of the seat
+   rail (12.75rem wide with its margin), so no line of it covers a seat card. */
+.hud-header [data-testid="turn-extension-vote"][data-big] { flex-basis: auto; }
+.hud-header [data-testid="turn-extension-vote"][data-big] > p { flex-basis: auto; white-space: normal; overflow-wrap: anywhere; }
+.hud-header [data-testid="turn-extension-vote"][data-big] button { flex: none; padding-inline: 0.75rem; }
+.hud-header [data-testid="turn-extension-vote"][data-big] > [data-answers] { display: flex; flex: none; gap: 4px; }
+body:has(aside [data-testid^="rail-"]) .hud-header div:has(> div > [data-testid="turn-extension-vote"][data-big]) { padding-left: 12.25rem; }
+.hud-header div:has(> div > [data-testid="turn-extension-vote"][data-big]) [data-testid="turn-countdown"] { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
