@@ -271,7 +271,8 @@
   .lobby-layout.lg { top: max(0px, env(safe-area-inset-top)); }
 }
 .lobby-layout .ly { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
-.lobby-layout .lr { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8125rem; font-weight: 500; line-height: 1.125rem; color: #46524e; }
+/* #2859: never shrink. overflow: hidden lets this flex item go under its line height when the open board overfills .ly, which cut the letters. */
+.lobby-layout .lr { flex-shrink: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8125rem; font-weight: 500; line-height: 1.125rem; color: #46524e; }
 .lobby-layout .ls { display: flex; min-height: 0; flex-direction: column; gap: 8px; }
 .lobby-layout .ls h2 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.375rem; color: #263b3b; }
 .lobby-layout .lt, .lobby-layout .lx-tile { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px; border: 1px solid #cbd3d3; border-radius: 12px; background: #fff; }

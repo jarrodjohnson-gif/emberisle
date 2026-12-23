@@ -197,6 +197,9 @@ async function scenario(view) {
     assert.equal(await cell(tide, 8).isDisabled(), true, "no move after the win");
     const desk = await geometry(ember, "1280x720");
     const phone = await geometry(tide, tag, view.scrolls);
+    // #2859: the open board must not squash the player line above it and cut its letters.
+    const players = await tide.locator(".ly > .lr").evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
+    assert.ok(players.height >= players.line - 0.5, `${tag}: the player line keeps its full height ${JSON.stringify(players)}`);
     assert.ok(phone.card.y < 16, "phone card grows upward while the board is open");
     await contrast(ember, "board 1280");
     await contrast(tide, `board ${tag}`);
