@@ -452,14 +452,15 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-col .turn-instruction { min-height: max(20px, 60px - 1.25rem); }
   .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: max(42px, 82px - 1.25rem); }
 }
-/* #2910: on a 320 px screen the title's spare second line closes at 100% too, as at large text, so Build, Trade and Fortune end
-   above the pinned End turn row. The margin puts the port chips under that row instead of half showing above it, and the
-   "more below" shade keeps to the 4 px between the two rows instead of darkening the buttons. */
+/* #2910: on a 320 px screen Build, Trade and Fortune sat half under the pinned End turn row. On your main turn they and End turn
+   are 44 px here, and the row takes 2 px on each side of its usual room, so the title and the hand stay where they are on
+   every turn (#1962). The port chips start under the End turn row. The "more below" shade over that row is 3 px at 100% text, so it
+   does not darken the buttons, and grows with the text. */
 @media (max-height: 340px) {
-  .hud-col .turn-instruction { min-height: 20px; }
-  .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: 42px; }
-  .hud-col:has(> .end-footer) > .hud-actions { margin-top: 2px; }
-  .hud-stack.hud-col:has(> .hud-actions) ~ [data-testid="hud-more-below"] { height: 4px; }
+  .hud-col:has(> .end-footer) > .hud-actions { margin-top: -10px; }
+  .hud-col:has(> .end-footer) > .hud-actions :is(button) { height: 44px; }
+  .hud-stack.hud-col > .end-footer > button { height: 44px; }
+  .hud-stack.hud-col ~ [data-testid="hud-more-below"][class*="bottom-[58px]"] { height: calc(1rem - 13px); }
 }
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }

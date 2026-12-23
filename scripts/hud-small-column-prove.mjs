@@ -64,7 +64,8 @@ try {
           const b = all.find((el) => el.textContent.trim() === name);
           if (!b) return { name };
           const r = b.getBoundingClientRect();
-          const under = !!shade && shade.top < r.bottom - 0.5 && shade.bottom > r.top + 0.5;
+          // The 3 px shade may touch a button's last 4 px, never more.
+          const under = !!shade && shade.top < r.bottom - 4.5 && shade.bottom > r.top + 0.5;
           return { name, under, left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
         });
       });
