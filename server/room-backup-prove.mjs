@@ -1,0 +1,185 @@
+// #2400: every boot copies the saved rooms to a ring of 3 backups in `<ROOMS_DIR>.bak/`, before load() touches them.
+// The real host, killed -9 and restarted. Run from the repo root: npm run room-backup-prove
+//  1. Four boots on one folder. After each, the newest backup holds a byte-identical copy of every room file present before
+//     that boot (a file that does not parse and one load() deletes included) and nothing else. Older backups do not change.
+//     After the 4th boot exactly the 3 newest are left.
+//  2. A copy that fails half way: one line is logged, the saved table is served, and the 3 whole backups are untouched.
+//  3. With no saved room, a boot leaves the ring as it is, and brings no table back from it.
+//  4. A room file copied back by hand from a backup, the README's steps, is served again.
+//  5. A backup target that cannot be written: one line is logged, no room file is lost, and the saved table is served.
+//  6. A profile deleted while the host was down (#891) is out of every backup before the host listens. A backup file that
+//     does not name it keeps its bytes.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import WebSocket from "ws";
+import { chooseBotAction } from "../src/lib/game/ai.ts";
+import { createGame } from "../src/lib/game/board.ts";
+import { applyAction } from "../src/lib/game/rules.ts";
+
+const base = mkdtempSync(path.join(tmpdir(), "emberisle-backup-"));
+let host;
+process.on("exit", () => { host?.kill("SIGKILL"); rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
+
+function folders(name) {
+  const rooms = path.join(base, name, "rooms");
+  mkdirSync(rooms, { recursive: true });
+  return { rooms, bak: `${rooms}.bak`, results: path.join(base, name, "results"), profiles: path.join(base, name, "profiles") };
+}
+
+function seed(dir, code, over = {}) {
+  let g = createGame({ humans: [{ name: "Ember" }, { name: "Tide" }, { name: "Pine" }], bots: 0, seed: 11 });
+  while (g.phase !== "roll") {
+    const r = applyAction(g, g.current, chooseBotAction(g, g.current));
+    assert.ifError(r.error);
+    g = r.state;
+  }
+  // The roll-off orders the players at random; sorted, seat 0 is always p0.
+  g.players.sort((x, y) => x.id.localeCompare(y.id));
+  const seats = g.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `${code}-${p.id}`, ...over.seats?.[i] }));
+  writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game: g, seats, shape: 2, savedAt: over.savedAt ?? Date.now() }));
+}
+
+// Every file in a folder, as { name: bytes in hex }.
+const files = (dir) => Object.fromEntries(readdirSync(dir).sort().map((n) => [n, readFileSync(path.join(dir, n)).toString("hex")]));
+const ring = (d) => (existsSync(d.bak) ? readdirSync(d.bak).sort() : []);
+const whole = (d) => Object.fromEntries(ring(d).map((n) => [n, files(path.join(d.bak, n))]));
+
+// Resolves once the host listens, so everything the boot does to the rooms and the backups is over.
+async function boot(d) {
+  const h = { log: "", port: 0 };
+  host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+    cwd: new URL(".", import.meta.url),
+    env: { ...process.env, PORT: "0", ROOMS_DIR: d.rooms, RESULTS_DIR: d.results, PROFILES_DIR: d.profiles, TURN_MS: "600000", GRACE_MS: "600000", HOLD_MS: "600000" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  host.stderr.on("data", (x) => { h.log += x; });
+  h.port = await new Promise((resolve, reject) => {
+    const late = setTimeout(() => reject(new Error(`the host did not listen in 20 s: ${h.log}`)), 20_000);
+    host.stdout.on("data", (x) => { h.log += x; const m = h.log.match(/host listening (\d+)/); if (m) { clearTimeout(late); resolve(Number(m[1])); } });
+    host.once("exit", (c) => { clearTimeout(late); reject(new Error(`host exited ${c}: ${h.log}`)); });
+  });
+  return h;
+}
+
+async function kill9() {
+  const h = host;
+  h.removeAllListeners("exit");
+  const gone = new Promise((r) => h.once("exit", r));
+  h.kill("SIGKILL");
+  await gone;
+}
+
+// Rejoins a saved seat by its secret, so an answer means the table was restored.
+async function served(h, code) {
+  const ws = new WebSocket(`ws://127.0.0.1:${h.port}`);
+  const state = await new Promise((resolve, reject) => {
+    const late = setTimeout(() => reject(new Error(`table ${code} was not served`)), 5000);
+    ws.on("error", reject);
+    ws.on("open", () => ws.send(JSON.stringify({ type: "hello", code, secret: `${code}-p0` })));
+    ws.on("message", (raw) => { const m = JSON.parse(String(raw)); if (m.type === "state") { clearTimeout(late); resolve(m); } });
+  });
+  assert.equal(state.game.phase, "roll", `${code}: the saved game is back`);
+  ws.terminate();
+}
+const failures = (h) => h.log.split("\n").filter((l) => /backup/.test(l));
+
+try {
+  // 1. The ring over four boots.
+  const d = folders("ring");
+  seed(d.rooms, "BKAA");
+  for (let n = 1; n <= 4; n++) {
+    writeFileSync(path.join(d.rooms, "TORN.json"), `{"code":"TORN","boot":${n}`);
+    seed(d.rooms, "GONE", { savedAt: 1 });
+    writeFileSync(path.join(d.rooms, "KEPT.json.unsupported"), "not a room file");
+    const before = files(d.rooms);
+    delete before["KEPT.json.unsupported"];
+    const older = whole(d);
+    const h = await boot(d);
+    assert.equal(existsSync(path.join(d.rooms, "GONE.json")), false, "load() deleted the expired room, so the copy came first");
+    assert.deepEqual(files(path.join(d.bak, String(n))), before, `boot ${n}: the newest backup is the rooms as they were, byte for byte`);
+    const want = [1, 2, 3, 4].filter((k) => k <= n && k > n - 3).map(String);
+    assert.deepEqual(ring(d), want, `boot ${n}: backups ${want}`);
+    for (const k of want.slice(0, -1)) assert.deepEqual(files(path.join(d.bak, k)), older[k], `boot ${n}: backup ${k} did not change`);
+    assert.deepEqual(failures(h), [], "no failure logged");
+    await served(h, "BKAA");
+    await kill9();
+  }
+  console.log(`ring: 4 boots, each newest backup byte-identical to the rooms before it, backups left: ${ring(d).join(" ")}`);
+
+  // 2. A failure half way. The link sorts after BKAA, so one file is already copied when the copy of ZZZZ fails.
+  const kept = whole(d);
+  symlinkSync(path.join(base, "nowhere"), path.join(d.rooms, "ZZZZ.json"));
+  let h = await boot(d);
+  assert.deepEqual(whole(d), kept, "the 3 whole backups are untouched and no partial copy is left");
+  assert.equal(failures(h).length, 1, `one line logged: ${h.log}`);
+  await served(h, "BKAA");
+  await kill9();
+  rmSync(path.join(d.rooms, "ZZZZ.json"));
+  console.log(`half way: "${failures(h)[0]}", backups still ${ring(d).join(" ")}, table served`);
+
+  // 3. Nothing to copy, and nothing restored.
+  for (const name of readdirSync(d.rooms)) rmSync(path.join(d.rooms, name));
+  h = await boot(d);
+  assert.deepEqual(whole(d), kept, "an empty room folder pushes out no backup");
+  assert.deepEqual(files(d.rooms), {}, "the host restored nothing by itself");
+  assert.deepEqual(failures(h), []);
+  await kill9();
+  console.log("empty: a boot with no saved room left the ring alone and restored nothing");
+
+  // 4. By hand.
+  copyFileSync(path.join(d.bak, "4", "BKAA.json"), path.join(d.rooms, "BKAA.json"));
+  h = await boot(d);
+  await served(h, "BKAA");
+  await kill9();
+  console.log("restore: BKAA.json copied back from backup 4 is served");
+
+  // 5. A plain file where the backup folder goes. Unlike a file mode, it stops root too.
+  const u = folders("unwritable");
+  seed(u.rooms, "BKBB");
+  writeFileSync(u.bak, "in the way");
+  h = await boot(u);
+  assert.equal(failures(h).length, 1, `one line logged: ${h.log}`);
+  await served(h, "BKBB");
+  await kill9();
+  assert.equal(JSON.parse(readFileSync(path.join(u.rooms, "BKBB.json"), "utf8")).code, "BKBB", "the room file is still there");
+  assert.equal(readFileSync(u.bak, "utf8"), "in the way");
+  console.log(`unwritable: "${failures(h)[0]}", table served`);
+
+  // 6. A deleted profile.
+  const p = folders("deleted");
+  const id = randomUUID();
+  seed(p.rooms, "BKCC", { seats: [{ profileId: id, name: "Doomed Dana" }] });
+  seed(p.rooms, "BKDD");
+  h = await boot(p);
+  await kill9();
+  const named = whole(p)["1"];
+  assert(readFileSync(path.join(p.bak, "1", "BKCC.json"), "utf8").includes(id), "the first backup names the profile");
+  mkdirSync(p.profiles, { recursive: true });
+  const now = Date.now();
+  writeFileSync(path.join(p.profiles, "profiles.json"), JSON.stringify({ schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: { [id]: now }, devices: {}, unknownLogins: {} }));
+  // The room as it stood before the deletion, so the new backup starts out naming the profile too.
+  copyFileSync(path.join(p.bak, "1", "BKCC.json"), path.join(p.rooms, "BKCC.json"));
+  h = await boot(p);
+  assert.deepEqual(ring(p), ["1", "2"]);
+  for (const n of ring(p)) {
+    const text = readFileSync(path.join(p.bak, n, "BKCC.json"), "utf8");
+    assert(!text.includes(id) && !text.includes("Doomed Dana"), `backup ${n} no longer names the deleted profile`);
+    assert.equal(JSON.parse(text).seats[0].secret, "BKCC-p0", `backup ${n} can still be restored`);
+    assert.deepEqual(readdirSync(path.join(p.bak, n)).sort(), ["BKCC.json", "BKDD.json"], "no temp file is left");
+  }
+  assert.equal(files(path.join(p.bak, "1"))["BKDD.json"], named["BKDD.json"], "a room that does not name it keeps its bytes");
+  await served(h, "BKCC");
+  await kill9();
+  console.log("deleted profile: out of both backups before the host listened, the other room's copy unchanged");
+
+  console.log("room-backup prove ok");
+  process.exit(0);
+} catch (e) {
+  console.log("FAIL", e.message);
+  process.exit(1);
+}

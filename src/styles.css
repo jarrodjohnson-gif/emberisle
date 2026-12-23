@@ -428,6 +428,30 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
    this seat only watches, or its result, takes the same room. */
 .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: 62px; }
+/* #2284: at large text on a sideways phone the header takes up to 112 of 320 px, so the column keeps to its px sizes. The event
+   line, the dice and the buttons keep their 100% size (their labels, but for the fortune's, were px already): grown, Roll
+   sat below the fold and a held fortune ran off the column's side. The title's spare second line closes as the text grows (40 px at 100%, 20 at 200%), so the
+   hand shows above the pinned End turn; a title that needs two lines still takes them. The "more below" shade thins the same
+   way (32 px to 16, Hud.tsx). The ground under End turn is solid, so rows that scroll never show below it.
+   An offer to answer keeps its 62 px at every text size: its words take three lines, and the hand's -1/+2 tags stand right under them. */
+.hud-col > .tray-top > .tray-event { line-height: 20px; }
+.hud-col .hud-roll > div > [data-after-fortune] { height: 48px; padding-inline: 20px; }
+.hud-col .hud-roll > div > [data-after-fortune] > svg { width: 20px; height: 20px; }
+.hud-col .action-utilities button { min-width: 44px; gap: 8px; padding-inline: 12px; }
+.hud-col .action-utilities button > svg { width: 16px; height: 16px; }
+.hud-col .build-ready-mark { width: 16px; height: 16px; }
+.hud-col .build-ready-mark > svg { width: 10px; height: 10px; }
+.hud-col .trade-line > span { width: 12px; height: 12px; margin-right: 6px; }
+.hud-col [data-testid="fortunes-button"] { font-size: 14px; line-height: 20px; }
+.hud-col [data-testid="die"] { width: 36px; height: 36px; padding: 4px; }
+.hud-col [data-pip] { width: 6px; height: 6px; }
+.hud-col .end-footer [data-testid="die"] { width: 24px; height: 24px; padding: 2px; }
+.hud-col .end-footer [data-pip] { width: 4px; height: 4px; }
+.hud-col > .end-footer { box-shadow: 0 10px #fbfdfc, 10px 0 #fbfdfc, -10px 0 #fbfdfc; }
+@media (max-height: 480px) {
+  .hud-col .turn-instruction { min-height: max(20px, 60px - 1.25rem); }
+  .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: max(42px, 82px - 1.25rem); }
+}
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }
 .trade-above-chat { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
