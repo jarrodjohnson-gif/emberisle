@@ -587,7 +587,14 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
     html .lobby-layout-cover:not(:has(> .ly)) > .lobby-players:has(> :nth-child(5)) { contain: size; contain-intrinsic-size: 0 48px; overflow-y: auto; overscroll-behavior: contain; animation: lobby-seats-fade linear both !important; animation-timeline: scroll(self y) !important; }
   }
 }
-/* #2337: there the host's "Need 2 more players" has about 80 px beside Win at and took three 22 px lines, so the bar grew over the
+/* #2337 look check (PR #2896): at 568x320 the host's 56 px list shows one row, and the 16 px fade hid all there was of the next. Rows
+   4 px apart and no fade leave 8 px of the next row, its edge and corners drawn in full, so the list reads as one that scrolls. */
+@media (max-height: 359px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout-cover:not(:has(> .ly)) > .lobby-players:has(> :nth-child(5)) { row-gap: 4px; animation: none !important; }
+  }
+}
+/* #2337: on these screens the host's "Need 2 more players" has about 80 px beside Win at and took three 22 px lines, so the bar grew over the
    seats and the chat. The 13 px it has on an upright phone, on 14.5 px lines, keeps even three lines inside the bar's 44 px. */
 @media (max-width: 700px) and (max-height: 600px) and (orientation: landscape) {
   @container not style(--lobby-big: 1) {
