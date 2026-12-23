@@ -243,6 +243,19 @@ async function openTable({ width, height, dpr = 2, reduced = false, touch = fals
     visualViewport?.addEventListener("resize", () => log("viewport resize"));
     new ResizeObserver(() => log("canvas size")).observe(c);
     document.fonts.addEventListener("loadingdone", () => log("fonts loaded"));
+    // The water probe's choice can change the pixel ratio, which resizes the renderer.
+    const r = window.__isle.renderer;
+    const setRatio = r.setPixelRatio.bind(r);
+    r.setPixelRatio = (v) => (log(`pixel ratio ${v} (water ${window.__isle.waterPath})`), setRatio(v));
+  });
+  // #2573: a batch that ends early says who ended it (the renderer's resize, a session change, reduced motion...).
+  if (!reduced) await page.evaluate(() => {
+    const f = window.__isle.flights;
+    const cancel = f.cancel.bind(f);
+    f.cancel = (why) => {
+      if (f.batch || f.live.length) window.__layout.push({ t: performance.now(), what: `cancel(${why ?? ""}) from ${new Error().stack.split("\n").slice(2, 6).map((l) => l.trim().replace(/^at /, "").replace(/\s*\(.*\/([^/]+)\)$/, " $1")).join(" < ")}` });
+      return cancel(why);
+    };
   });
   // The roll moment's life on screen, from the page's own DOM.
   await page.evaluate(() => {
@@ -362,8 +375,10 @@ const expectGoods = (r) => {
 
 // One live roll at a size: start, wait, travel, land and counts.
 async function liveRoll(page, label) {
-  // #2573: a settled layout first: the fonts are in and 30 frames pass with no resize, canvas size change or font load.
+  // #2573: a settled layout first: the fonts are in, the water probe has chosen, and 30 frames pass with no resize, canvas
+  // size change, pixel-ratio change or font load.
   await page.evaluate(() => document.fonts.ready);
+  await until(page, () => !window.__isle.probe, null, 20_000);
   for (let quiet = 0, seen = -1; quiet < 30; ) {
     const n = await page.evaluate(() => window.__layout.length);
     quiet = n === seen ? quiet + 1 : 0;
