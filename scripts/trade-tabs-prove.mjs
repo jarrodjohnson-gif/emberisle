@@ -25,6 +25,7 @@ const DUO_VIEWS = [
   { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { tag: "320x568-0", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 const DUO = process.argv.includes("--duo");
 let base = createGame({ humans: [{ name: "Jarrod" }], bots: 3, seed: 11 });
