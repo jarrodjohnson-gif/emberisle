@@ -23,6 +23,7 @@ import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
 import { FOG, fogOn, revealedFor, revealedLoad, syncReveals, wayfarerMoved } from "./fog.mjs";
 import { ipKey } from "./ip-key.mjs";
 import { getOpenTables, maybeReleaseOpenSlot, registerOpenTable, unregisterOpenTable } from "./open-table.mjs";
+import { drawTableCode } from "./table-code.mjs";
 import { OUTCOME_V, isTime, openJournal, validOutcome, writeDurable } from "./result-journal.mjs";
 import { playbackOf, readPlayback } from "./outcome-playback.mjs";
 import { extensionBudget, turnExtensions } from "./turn-extension.mjs";
@@ -208,9 +209,7 @@ if (EMOTES.size > 24) {
 }
 
 function code() {
-  let out = "";
-  for (let i = 0; i < 4; i++) out += ALPHABET[randomInt(ALPHABET.length)];
-  return rooms.has(out) ? code() : out;
+  return drawTableCode(ALPHABET, randomInt, (out) => rooms.has(out));
 }
 
 // Every frame to a client goes out here. terminate() fires "close" later, so leave() runs as for any other drop.
