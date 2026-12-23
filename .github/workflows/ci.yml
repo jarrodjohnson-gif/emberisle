@@ -157,8 +157,10 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && steps.dependencies.outputs.cache-hit != 'true'
         run: npm ci --prefix server
       # #2877: `playwright install --with-deps` fetches about 22 MB of fonts and libraries with apt, and a slow mirror
-      # has made that take 16 minutes. This job saves those files and the browser jobs hand them to apt, which still checks
-      # each one against its index. It runs on main pushes too: a cache saved by one PR is not visible to another.
+      # has made that take 16 minutes. This job saves those files and the browser jobs put them in apt's archive folder.
+      # apt checks only the size of a file already there, not its hash. What makes this safe is that a cache saved by a PR
+      # stays with that PR, so only runs on main write the copy other PRs read. It runs on main pushes for that reason.
+      # A damaged cached file would be reused by the retry: raise v1 in all three cache keys to clear it.
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/cache@v4
         id: debs
