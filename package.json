@@ -187,6 +187,7 @@
     "pr-signal-prove": "node scripts/pr-signal-prove.mjs",
     "ci-install-prove": "node scripts/ci-install-prove.mjs",
     "ci-changes-prove": "node scripts/ci-changes-prove.mjs",
+    "ci-legs-prove": "node scripts/ci-legs-prove.mjs",
     "proof-host-port-prove": "node scripts/proof-host-port-prove.mjs",
     "clock-pause-prove": "node scripts/clock-pause-prove.mjs",
     "registered-prove": "node scripts/registered-prove.mjs",
