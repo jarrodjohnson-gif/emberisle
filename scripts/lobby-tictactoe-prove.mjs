@@ -200,6 +200,21 @@ async function scenario(view) {
       await shot(tide, "844x390-board.png");
       await tide.setViewportSize({ width: 390, height: 844 });
       console.log("ok  844x390: picture saved");
+
+      // #2663: the 4-inch SE on its side (568x320, touch, no notch). The Stacker's tighter rows must not reach this board: its three
+      // columns keep their 48 px squares and Hide and Play again stay reachable. (The Ready row's overlap here is a separate bug.)
+      await tide.setViewportSize({ width: 568, height: 320 });
+      const se = {};
+      for (const name of ["Hide", "Play again"]) {
+        await tide.getByTestId("ttt").getByRole("button", { name, exact: true }).scrollIntoViewIfNeeded();
+        se[name] = await tide.getByTestId("ttt").getByRole("button", { name, exact: true }).boundingBox();
+      }
+      const grid = await tide.getByTestId("ttt").locator(".lx-grid").boundingBox();
+      const square = await tide.getByTestId("ttt").locator(".lx-grid button").first().boundingBox();
+      assert.ok(grid.width >= 3 * 48 && square.width >= 48 && square.height >= 48, `568x320: board keeps its squares ${JSON.stringify(grid)}`);
+      for (const [name, b] of Object.entries(se)) assert.ok(b.x >= 0 && b.x + b.width <= 568.5 && b.y >= 0 && b.y + b.height <= 320.5, `568x320: ${name} inside the screen ${JSON.stringify(b)}`);
+      await tide.setViewportSize({ width: 390, height: 844 });
+      console.log("ok  568x320: the board keeps 48 px squares, Hide and Play again on screen");
     }
 
     // Play again: Tide goes first. Hide keeps the game; Quit ends it for both.

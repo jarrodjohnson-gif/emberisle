@@ -40,6 +40,15 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
   const skipped = useRef(false);
   const [skipSlot, setSkipSlot] = useState<Element | null>(null);
   useEffect(() => { setSkipSlot(document.querySelector("[data-coach-skip-slot]")); }, []);
+  // #2174: styles.css hides the card when large text leaves it no room; Skip, in the header, goes and comes back with it.
+  const [card, setCard] = useState<HTMLElement | null>(null);
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    if (!card) return;
+    const observer = new ResizeObserver(() => setShown(card.getClientRects().length > 0));
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [card]);
   useEffect(() => {
     let previous: GameState | null = null;
     let saved = read();
@@ -108,10 +117,10 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
   }
   if (!text || hidden) return null;
   return (
-    <div data-testid="first-game-coach" data-step={step} data-steps="3" data-setup-lesson={step === 1 ? "pips" : undefined} className={cn("pointer-events-none rounded-control border border-accent/40 bg-surface px-3 py-1 text-sm text-fg", className)}>
+    <div ref={setCard} data-testid="first-game-coach" data-step={step} data-steps="3" data-setup-lesson={step === 1 ? "pips" : undefined} className={cn("pointer-events-none rounded-control border border-accent/40 bg-surface px-3 py-1 text-sm text-fg", className)}>
       <p role="status"><span className="text-xs text-muted">Tip {step} of 3 · </span>{text}</p>
       {/* Only pointer-transparent text floats over the island. Skip shares the header's existing reserved footprint. */}
-      {skipSlot ? createPortal(
+      {skipSlot && shown ? createPortal(
         <button type="button" className="pointer-events-auto min-h-11 w-11 shrink-0 text-xs text-fg underline" onClick={() => { skipped.current = true; save("done"); setProgress("done"); }}>Skip tips</button>,
         skipSlot,
       ) : null}
