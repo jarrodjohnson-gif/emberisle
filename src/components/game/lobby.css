@@ -582,7 +582,8 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
 @media (max-height: 600px) and (orientation: landscape) {
   @container style(--lobby-big: 1) {
     html .lobby-chat-panel [role="tabpanel"] > div:has(> #chat-input) { flex-wrap: wrap; }
-    html .lobby-chat-panel #chat-input { flex: 1 0 9.5em; max-width: 100%; }
+    /* The box takes the spare width; Send fills a row only when it has dropped below the box. */
+    html .lobby-chat-panel #chat-input { flex: 999 0 9.5em; max-width: 100%; }
     html .lobby-chat-panel #chat-input + button { flex: 1 0 auto; }
     html .lobby-chat-panel [data-testid="sounds-tab"] > p { flex-wrap: wrap; column-gap: 8px; }
     html .lobby-chat-panel #chat-input { padding-inline: 8px; }
@@ -604,6 +605,9 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-layout .lt > span:nth-child(2), html .lobby-layout .lx-tile > span:nth-child(2) { min-width: min-content; }
     html .lobby-layout .lt b, html .lobby-layout .lx-tile b { white-space: normal; overflow-wrap: normal; }
     html .lobby-layout-cover:has(> .ly) > .lobby-actions { position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 var(--pad) 0 #f3f6f5; }
+    /* The same hairline as the Table tab while the card scrolls (design rule 2). */
+    html .lobby-layout .lobby-layout-cover:has(> .ly) { scroll-timeline: --lobby-card y; }
+    html .lobby-layout-cover:has(> .ly) > .lobby-actions { animation: lobby-bar-line linear both !important; animation-timeline: --lobby-card !important; }
     /* The "Win at" buttons take the width they need, so they never run under Ready or Leave table. */
     html .lobby-layout-cover > .lobby-actions { grid-template-columns: minmax(min-content, 44fr) minmax(0, 56fr); }
   }
