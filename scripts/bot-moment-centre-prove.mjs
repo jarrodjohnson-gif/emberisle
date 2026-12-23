@@ -442,7 +442,7 @@ async function shot(view, name) {
 
 // #2180: the bank-trade lines on short, wide holes, at a table on a real host: a seat, two bots and a watcher. The game is held
 // at the seat's main phase, and the lines go in through the queue. A mouse window this short has the shortest hole (the desktop
-// tray is under the island); a phone on its side has its tray beside the island.  The bot with the longest name plays the line.
+// tray is under the island); a phone on its side has its tray beside the island. The bot with the longest name plays the line.
 async function wide(touch) {
   const kind = touch ? "touch" : "mouse";
   const rooms = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
