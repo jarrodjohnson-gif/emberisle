@@ -632,14 +632,14 @@ input, select, textarea { border-color: var(--control-line); }
 .ss-card { background: var(--paper); border-radius: var(--radius-chip); padding: 8px; display: flex; flex-direction: column; gap: 4px; flex: none; }
 .ss-card h3 { margin: 0; padding: 0 4px; font-size: var(--text-body); line-height: 20px; font-weight: 600; }
 .ss-note { margin: 0; padding: 0 4px; font-size: var(--text-caption); line-height: var(--text-caption--line-height); color: var(--muted); }
-.ss-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-areas: "label label label" "mute range val"; column-gap: 8px; align-items: center; }
-.ss-row .ss-label { grid-area: label; padding: 0 4px; line-height: 20px; }
+.ss-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) max(44px, 2.75rem); grid-template-areas: "label label label" "mute range val"; column-gap: 8px; align-items: center; }
+.ss-row .ss-label { grid-area: label; padding: 0 4px; line-height: max(20px, 1.25em); }
 .ss-row .ss-mute { grid-area: mute; }
 .ss-row .ss-range { grid-area: range; }
 .ss-row .ss-val { grid-area: val; }
 .ss-master { border-bottom: 1px solid var(--line); }
 .ss-master .ss-label { font-weight: 600; }
-.ss-sub { grid-template-columns: 56px minmax(0, 1fr) 44px; grid-template-areas: "label label label" "switch range val"; min-height: 44px; }
+.ss-sub { grid-template-columns: 56px minmax(0, 1fr) max(44px, 2.75rem); grid-template-areas: "label label label" "switch range val"; min-height: 44px; }
 .ss-val { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
 .ss-mute { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none; border-radius: var(--radius-control); background: var(--ground); }
 .ss-mute[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
@@ -657,13 +657,17 @@ input, select, textarea { border-color: var(--control-line); }
 .ss-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; }
 .ss-seat { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ss-seat .ss-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Sideways, two columns with each name beside its slider, while the panel is at least 28rem wide inside. Large text (#2842) takes
+   the panel under that, and it stacks as it does upright, so names and sliders keep their room. */
 @media (orientation: landscape) and (max-height: 480px) {
-  .ss { width: min(552px, calc(100vw - 1.5rem)); }
-  .ss-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
-  .ss-mix { grid-row: 1 / 3; }
-  .ss-mix .ss-row { grid-template-columns: 44px 5.5rem minmax(0, 1fr) 40px; grid-template-areas: "mute label range val"; }
-  .ss-mix .ss-label { line-height: 18px; padding: 0; }
+  .ss { width: min(552px, calc(100vw - 1.5rem)); container-type: inline-size; }
   .ss-note { display: none; }
+  @container (width >= 28rem) {
+    .ss-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+    .ss-mix { grid-row: 1 / 3; }
+    .ss-mix .ss-row { grid-template-columns: 44px 5.5rem minmax(0, 1fr) max(40px, 3.5rem - 16px); grid-template-areas: "mute label range val"; }
+    .ss-mix .ss-label { line-height: max(18px, 1.2em); padding: 0; }
+  }
 }
 @media (min-width: 1000px) and (min-height: 481px) { .ss { width: 360px; } }
 @media (prefers-reduced-motion: reduce) { .ss-switch span, .ss-switch span::after { transition: none; } }
