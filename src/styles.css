@@ -571,7 +571,7 @@ input, select, textarea { border-color: var(--control-line); }
 @media (pointer: coarse) {
   input, select, textarea { font-size: 16px !important; }
 }
-.seat-card .seat-bubble [class*='text-zinc-700'] { color: var(--ink); }
+.seat-card .seat-bubble [class*='text-zinc-700'], .seat-bubble-anchor [class*='text-zinc-700'] { color: var(--ink); }
 /* #899: typing on a short (sideways) phone, the emoji row gives its room to the log and the input, as the presets did before. */
 @media (max-height: 480px) {
   [data-keyboard-open='true'] [data-testid='emoji-row'] { display: none; }

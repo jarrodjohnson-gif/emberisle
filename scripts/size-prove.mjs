@@ -79,7 +79,7 @@ const CEILINGS = [
   { name: "harbor-jelly", gzipBytes: 11500 },
   { name: "online", gzipBytes: 9000 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
-  { name: "Reactions", gzipBytes: 2600 },
+  { name: "Reactions", gzipBytes: 2900 },
   // #1107: owner-supplied clips are looked up only when one is first played.
   { name: "sound-extra", gzipBytes: 600 },
   // #1107: trade-specific clip selection loads with the first offer.
@@ -221,6 +221,9 @@ const ALLOWANCE = {
   // #2182, for this change only: the counter name's 3-letter floor (+796 B in all with #1762); dispatch size call 2026-12-12
   // under Jarrod's size delegation.
   TradeToast: 900,
+  // #2173 (PR #2762), 2026-12-22, for this change only: a seat bubble moves out of a scrolling strip (+395 B), kept here so
+  // index stays inside its 400 B. Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  Reactions: 450,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;
