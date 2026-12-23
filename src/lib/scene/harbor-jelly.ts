@@ -787,8 +787,9 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
           for (let l = 0; l < 3; l++) for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++)
             pallet(K.part(box, (i + j + l) % 2 ? "#c8573a" : "#d86a46", [(i - 1) * 0.034 + (l % 2) * 0.006, gy + 0.016 + l * 0.018, pv + (j - 0.5) * 0.034], [0, 0, 0], [0.032, 0.016, 0.032]));
         } else {
-          pallet(K.part(box, "#8a6040", [0, gy + 0.02, pv], [0, 0, 0], [0.1, 0.04, 0.07]));
-          pallet(K.part(box, "#5e4028", [0, gy + 0.02, pv], [0, 0, 0], [0.104, 0.006, 0.074]));
+          // #2606: an ore bin in the ore paint (palette.ts), so the pile reads grey, not as a brown crate, on a small phone.
+          pallet(K.part(box, "#5f6771", [0, gy + 0.02, pv], [0, 0, 0], [0.1, 0.04, 0.07]));
+          pallet(K.part(box, "#3e434a", [0, gy + 0.02, pv], [0, 0, 0], [0.104, 0.006, 0.074]));
           for (let k = 0; k < 7; k++)
             pallet(K.part(K.blobGeo(860 + k + di), k === 3 ? "#dfeaf2" : ["#7a8088", "#9aa0a6", "#5a6068"][k % 3]!, [(r() - 0.5) * 0.07, gy + 0.045 + r() * 0.01, pv + (r() - 0.5) * 0.045], [r(), r(), r()], [0.015, 0.012, 0.014]));
         }

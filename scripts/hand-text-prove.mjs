@@ -19,6 +19,10 @@ const cases = [
     { width: 678, height: 466, scale, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
     { width: 890, height: 626, scale, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   ]),
+  // The Duo held upright, with the safe-area insets Apple's inner and outer screens report (#2651). The sideways Duo sizes are above (#2684), the
+  // SE and the smallest phone are in SIZES.
+  ...[[626, 890, { top: 0, right: 0, bottom: 20, left: 0 }], [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }]].flatMap(([width, height, insets]) =>
+    [1, 1.5, 2].map((scale) => ({ width, height, scale, insets }))),
 ];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
