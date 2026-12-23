@@ -9,6 +9,10 @@
 //  5. A backup target that cannot be written: one line is logged, no room file is lost, and the saved table is served.
 //  6. A profile deleted while the host was down (#891) is out of every backup before the host listens. A backup file that
 //     does not name it keeps its bytes.
+//  7. A `partial/` folder left by a host killed while copying is gone after the next boot, with no saved room and with one
+//     (#2913). The whole backups and the saved room keep their bytes.
+//  8. Four boots with unchanged rooms make no new backup, so the older ones stay. A changed, an added or a removed room file
+//     makes one again.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -41,7 +45,7 @@ function seed(dir, code, over = {}) {
   // The roll-off orders the players at random; sorted, seat 0 is always p0.
   g.players.sort((x, y) => x.id.localeCompare(y.id));
   const seats = g.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `${code}-${p.id}`, ...over.seats?.[i] }));
-  writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game: g, seats, shape: 2, savedAt: over.savedAt ?? Date.now() }));
+  writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game: g, seats, shape: over.shape ?? 2, savedAt: over.savedAt ?? Date.now() }));
 }
 
 // Every file in a folder, as { name: bytes in hex }.
@@ -176,6 +180,72 @@ try {
   await served(h, "BKCC");
   await kill9();
   console.log("deleted profile: out of both backups before the host listened, the other room's copy unchanged");
+
+  // 7. A copy cut off by a kill. First with no saved room, where nothing is copied.
+  const l = folders("leftover");
+  seed(l.rooms, "BKEE");
+  h = await boot(l);
+  await kill9();
+  const first = whole(l);
+  const cutOff = () => {
+    mkdirSync(path.join(l.bak, "partial"));
+    writeFileSync(path.join(l.bak, "partial", "BKEE.json"), `{"name":"Doomed Dana","profileId":"${id}"`);
+  };
+  rmSync(path.join(l.rooms, "BKEE.json"));
+  cutOff();
+  h = await boot(l);
+  assert.deepEqual(whole(l), first, "no saved room: partial/ is gone and the whole backup is untouched");
+  assert.deepEqual(failures(h), []);
+  await kill9();
+  // No room folder at all.
+  rmSync(l.rooms, { recursive: true });
+  cutOff();
+  h = await boot(l);
+  assert.deepEqual(whole(l), first, "no room folder: partial/ is gone and the whole backup is untouched");
+  assert.deepEqual(failures(h), []);
+  await kill9();
+  // The saved room is the one in the newest backup, so nothing is copied over partial/ either.
+  mkdirSync(l.rooms, { recursive: true });
+  copyFileSync(path.join(l.bak, "1", "BKEE.json"), path.join(l.rooms, "BKEE.json"));
+  cutOff();
+  h = await boot(l);
+  assert.deepEqual(whole(l), first, "a saved room: partial/ is gone and the whole backup is untouched");
+  await served(h, "BKEE");
+  await kill9();
+  console.log("leftover: a planted partial/ is gone after a boot with no room, no room folder and an unchanged room, backup 1 untouched");
+
+  // 8. Unchanged rooms, in the current shape: load() rewrites a shape 2 file once. Backups 1 to 3 differ from each other, so a lost one shows.
+  const c = folders("crashloop");
+  for (let n = 1; n <= 3; n++) {
+    seed(c.rooms, "BKFF", { shape: 3, savedAt: Date.now() - n });
+    await boot(c);
+    await kill9();
+  }
+  const three = whole(c);
+  assert.deepEqual(Object.keys(three), ["1", "2", "3"]);
+  assert.equal(new Set(Object.values(three).map((b) => b["BKFF.json"])).size, 3, "the three backups differ");
+  for (let n = 1; n <= 4; n++) {
+    h = await boot(c);
+    assert.deepEqual(whole(c), three, `restart ${n} with unchanged rooms keeps all three backups`);
+    assert.deepEqual(failures(h), []);
+    await kill9();
+  }
+  const changes = {
+    changed: () => seed(c.rooms, "BKFF", { shape: 3, savedAt: Date.now() - 4 }),
+    added: () => seed(c.rooms, "BKGG", { shape: 3 }),
+    removed: () => rmSync(path.join(c.rooms, "BKGG.json")),
+  };
+  let newest = 3;
+  for (const [what, change] of Object.entries(changes)) {
+    change();
+    const now = files(c.rooms);
+    h = await boot(c);
+    newest++;
+    assert.deepEqual(ring(c), [newest - 2, newest - 1, newest].map(String), `a room file ${what}: a new backup`);
+    assert.deepEqual(files(path.join(c.bak, String(newest))), now, `a room file ${what}: the new backup is the rooms as they are`);
+    await kill9();
+  }
+  console.log("crash loop: 4 boots with unchanged rooms kept backups 1 2 3; a changed, an added and a removed room file each made a new one");
 
   console.log("room-backup prove ok");
   process.exit(0);

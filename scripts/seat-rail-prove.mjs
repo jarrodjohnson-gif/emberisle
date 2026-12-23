@@ -118,19 +118,32 @@ async function shortWindow(v) {
   await roll.waitFor({ timeout: SHORT_MS });
   await check("roll-off");
   moments.push("roll-off");
+  // #2907: neither loop may run to the job limit; a state they do not get out of fails here and says what it is.
+  const stuck = async (loop) =>
+    assert.fail(`short ${v.tag}: ${loop} still going after ${SHORT_MS / 1000} s ${await page.evaluate(() => {
+      const g = window.__emberisle.getState();
+      const s = g.state;
+      return JSON.stringify({ phase: s.phase, turn: s.turn, current: s.current, mine: s.current === g.localId, pendingSteal: g.pendingSteal, pendingPlace: g.pendingPlace, discardNeeded: s.discardNeeded, offer: g.offer, rollOff: s.rollOff, error: g.error });
+    })}`);
+  const rollOffEnd = Date.now() + SHORT_MS;
   while ((await phase()) === "rollOff") {
+    if (Date.now() > rollOffEnd) await stuck("the roll-off");
     if (await roll.isVisible()) await roll.click().catch(() => {});
     await page.waitForTimeout(200);
   }
   // Setup and the bots' turns by the store, as the board's pick would; every own setup step is checked.
   const drive = async (stop) => {
+    const end = Date.now() + SHORT_MS;
     for (;;) {
+      if (Date.now() > end) await stuck(`drive("${stop}")`);
       const s = await page.evaluate(() => {
         const g = window.__emberisle.getState();
         return { phase: g.state.phase, mine: g.state.current === g.localId, steal: g.pendingSteal?.targets[0] ?? null, discard: g.state.discardNeeded[g.localId] ?? 0 };
       });
       if (s.phase === stop && s.mine) return;
-      if (s.mine && (s.phase === "setupSettle" || s.phase === "setupRoad" || s.phase === "robber")) {
+      // #2907: a hex with two seats to rob waits for the choice with the phase still "robber", so the choice comes first.
+      if (s.steal) await page.evaluate((id) => window.__emberisle.getState().chooseSteal(id), s.steal);
+      else if (s.mine && (s.phase === "setupSettle" || s.phase === "setupRoad" || s.phase === "robber")) {
         const moment = s.phase === "robber" ? "wayfarer" : "setup";
         if (!moments.includes(`${moment} ${s.phase}`)) {
           await check(`${moment} (${s.phase})`);
@@ -144,8 +157,7 @@ async function shortWindow(v) {
           else g.pickHex(hi.hexes[0]);
           if (window.__emberisle.getState().pendingPlace) window.__emberisle.getState().confirmPlace();
         }, s.phase);
-      } else if (s.steal) await page.evaluate((id) => window.__emberisle.getState().chooseSteal(id), s.steal);
-      else if (s.phase === "discard" && s.discard > 0) {
+      } else if (s.phase === "discard" && s.discard > 0) {
         await page.evaluate((n) => {
           const g = window.__emberisle.getState();
           const me = g.state.players.find((x) => x.id === g.localId);

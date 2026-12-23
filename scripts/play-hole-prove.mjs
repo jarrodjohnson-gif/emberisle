@@ -18,9 +18,9 @@ assert.deepEqual(playHole(890, TALL_COLUMN, true, {}, false, false), { top: 68, 
 assert.deepEqual(playHole(890, TALL_COLUMN, true, {}, true, true), { top: 12, right: 284, bottom: 12, left: 12 }, "sideways mirrored to right column");
 console.log("ok   playHole: sideways phone respects TALL_COLUMN (560 px), headOver, and right mirror");
 
-// 3. Safe-area offsets clamp top by -12 (non-negative) and add right/bottom/left directly.
-assert.deepEqual(playHole(390, 844, true, { top: 8, right: 4, bottom: 34, left: 6 }), { top: 68, right: 16, bottom: 266, left: 18 }, "safe.top 8 clamps to 0");
-assert.deepEqual(playHole(390, 844, true, { top: 47, right: 4, bottom: 34, left: 6 }), { top: 103, right: 16, bottom: 266, left: 18 }, "safe.top 47 adds 35");
+// 3. Safe-area offsets clamp top by -12 (non-negative), add right/left directly, and add the upright bottom only past 12 px (#2601: 34 adds 22, measured 258 vs 236 at rest).
+assert.deepEqual(playHole(390, 844, true, { top: 8, right: 4, bottom: 34, left: 6 }), { top: 68, right: 16, bottom: 254, left: 18 }, "safe.top 8 clamps to 0");
+assert.deepEqual(playHole(390, 844, true, { top: 47, right: 4, bottom: 34, left: 6 }), { top: 103, right: 16, bottom: 254, left: 18 }, "safe.top 47 adds 35");
 console.log("ok   playHole: safe-area top clamps (safe.top - 12, 0) while adding other insets");
 
 // 4. Desktop right hole interpolates linearly across 960..1024 px.

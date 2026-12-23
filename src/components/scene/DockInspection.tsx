@@ -45,9 +45,9 @@ export default function DockInspection({ docks, selected, setSelected }: Props) 
         aria-label={d.kind === "any" ? "Inspect 3:1 any goods dock" : `Inspect 2:1 ${RESOURCE_LABEL[d.kind].toLowerCase()} dock`}
         aria-expanded={selected === d.id}
         onClick={() => setSelected((s) => s === d.id ? null : d.id)}
-        className="pointer-events-none absolute size-11 rounded-full border border-transparent bg-transparent opacity-0 focus-visible:opacity-100"
+        className="pointer-events-none absolute size-[44px] rounded-full border border-transparent bg-transparent opacity-0 focus-visible:opacity-100"
         style={{
-          left: `max(env(safe-area-inset-left), min(${d.x - 22}px, 100% - env(safe-area-inset-right) - 2.75rem))`,
+          left: `max(env(safe-area-inset-left), min(${d.x - 22}px, 100% - env(safe-area-inset-right) - 44px))`,
           top: d.y - 22,
         }}
       />)}

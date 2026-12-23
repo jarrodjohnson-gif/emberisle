@@ -253,6 +253,11 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   body:has(aside [data-testid^="rail-"]) .hud-header [data-testid="turn-extension-vote"][data-big] { grid-column: 2; }
   body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-extension-vote"][data-big]) > [data-testid="turn-countdown"] { justify-self: start; min-width: 0; overflow-wrap: anywhere; }
 }
+/* #2885: beside the seat strip (a short window) large text left the header slot 32 px, with No under Open chat. The slot keeps
+   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. */
+.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-testid="turn-extension-vote"][data-big]) { min-width: 7.5rem; }
+.hud-header > div:has([data-testid="turn-extension-vote"][data-big]) > [data-testid="seat-strip"] { flex-shrink: 100; }
+.hud-header > div:has(> [data-testid="seat-strip"]) [data-testid="turn-extension-vote"][data-big] > p { white-space: normal; overflow-wrap: anywhere; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
@@ -425,6 +430,16 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-stack[data-pin-held] ~ [data-testid="hud-more-below"] { display: none; }
 .hud-stack[data-pin-off] .trade-answers, .hud-stack[data-pin-off]:not(:has(.trade-answers)) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { position: static; z-index: auto; }
 .hud-col:has(> .end-footer) > div:has(> button[data-testid^="turn-extension-"]:not([data-quiet]), > [data-testid="turn-extension-vote"] button) { bottom: 56px; }
+/* #2866: upright and sideways, the action buttons keep their 100% sizes (the fortune's label too) at large text: grown in rem,
+   a held fortune pushed End turn off the tray. */
+.hud-tray .hud-roll > div { gap: 8px; }
+.hud-tray .hud-roll > div > [data-after-fortune] { height: 48px; padding-inline: 20px; }
+.hud-tray .hud-roll > div > [data-after-fortune] > svg { width: 20px; height: 20px; }
+.hud-tray .action-utilities button { min-width: 44px; gap: 8px; padding-inline: 12px; }
+.hud-tray .action-utilities button > svg { width: 16px; height: 16px; }
+.hud-tray .build-ready-mark { width: 16px; height: 16px; }
+.hud-tray .build-ready-mark > svg { width: 10px; height: 10px; }
+.hud-tray [data-testid="fortunes-button"] { min-width: 44px; padding-inline: 12px; font-size: 14px; line-height: 20px; }
 /* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
    this seat only watches, or its result, takes the same room. */
 .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: 62px; }
@@ -435,14 +450,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    way (32 px to 16, Hud.tsx). The ground under End turn is solid, so rows that scroll never show below it.
    An offer to answer keeps its 62 px at every text size: its words take three lines, and the hand's -1/+2 tags stand right under them. */
 .hud-col > .tray-top > .tray-event { line-height: 20px; }
-.hud-col .hud-roll > div > [data-after-fortune] { height: 48px; padding-inline: 20px; }
-.hud-col .hud-roll > div > [data-after-fortune] > svg { width: 20px; height: 20px; }
-.hud-col .action-utilities button { min-width: 44px; gap: 8px; padding-inline: 12px; }
-.hud-col .action-utilities button > svg { width: 16px; height: 16px; }
-.hud-col .build-ready-mark { width: 16px; height: 16px; }
-.hud-col .build-ready-mark > svg { width: 10px; height: 10px; }
 .hud-col .trade-line > span { width: 12px; height: 12px; margin-right: 6px; }
-.hud-col [data-testid="fortunes-button"] { font-size: 14px; line-height: 20px; }
 .hud-col [data-testid="die"] { width: 36px; height: 36px; padding: 4px; }
 .hud-col [data-pip] { width: 6px; height: 6px; }
 .hud-col .end-footer [data-testid="die"] { width: 24px; height: 24px; padding: 2px; }
@@ -552,6 +560,39 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .seat-settings > summary::-webkit-details-marker { display: none; }
 .seat-settings > summary::after { content: '+'; margin-left: auto; font-size: 20px; }
 .seat-settings[open] > summary::after { content: '−'; }
+/* #2493 (option B): the Play page's wordmark, the joined Code field, and one footer row for seat, Game options and How to play. */
+.title-play-wordmark { font: 400 20px/26px Georgia, "Times New Roman", serif; letter-spacing: -0.01em; text-align: center; }
+.title-head-wide { column-gap: 8px; }
+.title-head-wide > .title-play-wordmark { order: 1; flex-basis: 100%; font-size: 56px; line-height: 64px; letter-spacing: -1.5px; text-align: left; }
+/* While the seat or Game options is open, the wide card's wordmark gives its 64 px to them, so the card does not scroll on a short phone. */
+.title-cover:has(.title-foot > details[open]) .title-head-wide > .title-play-wordmark { display: none; }
+.title-join { border: 1px solid var(--control-line); border-radius: var(--radius-control); overflow: hidden; }
+.title-join > input { border: 0; border-radius: 0; height: 46px; }
+.title-join > button { border-width: 0 0 0 1px; border-radius: 0; height: 46px; }
+.title-cover .title-join > button { border-left-color: var(--control-line); }
+/* The joined box clips anything outside it, so the keyboard ring draws inside the focused part. */
+.title-join > :focus-visible { outline-offset: -2px; }
+.title-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.title-foot > .seat-settings { margin-top: 0; border-top: 0; padding-top: 0; }
+.title-foot > .seat-settings > summary::after { margin-left: 0; }
+.title-foot > details > summary { font-size: 15px; line-height: 22px; }
+.title-foot > [data-testid=wayfarer-setup] > summary { gap: 4px; }
+.title-foot > [data-testid=wayfarer-setup]:not([open]) { margin-left: auto; }
+/* How to play takes its own centred line, as on the front page, so the row above never depends on the system font's width.
+   Everything here keeps the page's order, so Tab runs as the eye does: an open section takes its own line where it is. */
+.title-foot > .title-foot-howto { flex-basis: 100%; }
+.title-foot > details { min-width: 0; }
+.title-foot > details[open] { flex-basis: 100%; }
+/* #1352 with #2493: a signed-in chip takes the seat's place on a line of its own. Then, and while the seat is open, Game options
+   and How to play share the line under it (Game options first, as in the page), so the footer keeps its two lines and the
+   card its height. How to play is 8 px in from each side there (not 12), so the two fit at 320 px in a wider font. */
+.title-foot > .title-foot-chip { flex-basis: 100%; min-width: 0; }
+.title-foot:has(> .seat-settings[open], > .title-foot-chip) > [data-testid=wayfarer-setup]:not([open]) { margin-left: 0; }
+.title-foot:has(> .seat-settings[open], > .title-foot-chip) > .title-foot-howto { flex-basis: auto; margin-left: auto; padding-inline: 8px; }
+/* In the wide card the chip moves How to play down to the footer and the 20 px wordmark into the header line. That line
+   gets 6 px above and below its 44 px buttons (56 px, not 44), so the left column, and the card, stay as tall as they are
+   without a chip; at large text it grows with the buttons. */
+.title-head-chip { padding-block: 6px; }
 /* #2549: on a 320 px wide phone or a sideways phone 360 px tall or less, the open seat pushed Game options out of the tray.
    There Profile sits beside the name field, one 44 px row instead of two. Everywhere else .seat-body is a plain block. */
 @media (max-height: 360px), (max-width: 359px) {
@@ -752,7 +793,8 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-tray .hud-place > [data-testid='place-chip'] { background: #1f3d3b; color: #fff; }
 /* the newest event always keeps room in the top line; the numbers strip gives way and scrolls */
 .hud-tray .tray-top > .my-numbers { flex-shrink: 1; }
-.hud-tray .tray-top > .tray-event:not(:empty) { min-width: 9rem; }
+/* #2920: 9 rem is wider than a small phone's tray at 200% text, so never more than the row */
+.hud-tray .tray-top > .tray-event:not(:empty) { min-width: min(9rem, 100%); }
 /* #2041: on a 320 px phone the status can leave no room for the newest event (9 rem): it drops to its own line instead of running past the tray */
 @media (max-width: 359px) {
   .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) { flex-wrap: wrap; row-gap: 2px; }
@@ -780,3 +822,12 @@ input, select, textarea { border-color: var(--control-line); }
   /* the floor keeps its overflow visible: a clipped grid item would have no minimum width */
   .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::before, .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::after { grid-area: 1 / 1; height: 0; visibility: hidden; }
 }
+
+/* #2908: the Profile sheet when large text leaves no room between its title and its action bar (ProfileSheet, fitSheet).
+   The whole sheet scrolls, the bar stays at its foot, and two buttons share a row where they fit. */
+[data-testid='profile-sheet'][data-flow] { max-height: 100%; overflow-y: auto; }
+[data-testid='profile-sheet'][data-flow] > :first-child { padding-top: 12px; }
+[data-testid='profile-sheet'][data-flow] > :first-child > button { width: 44px; height: 44px; margin-right: -12px; }
+[data-testid='profile-sheet'][data-flow] > :last-child { flex: none; overflow: visible; padding-top: 8px; }
+[data-testid='profile-sheet'][data-flow] .sticky { bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+[data-testid='profile-sheet'][data-flow] .sticky > * { flex: 1 1 0; width: auto; min-width: fit-content; height: 3rem; margin: 0; }

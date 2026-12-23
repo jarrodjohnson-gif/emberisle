@@ -112,6 +112,27 @@ const TAIL: Record<BubbleAt, string> = {
   lobby: "hidden",
 };
 
+// #2867: upright with large text the bubble is wider than the screen and runs under Open chat, with no room below that row
+// above the turn tray. It takes the free space beside Open chat and wraps onto more lines, tighter than usual. It hangs
+// where it did, below a goods tag, unless it would reach under the tray: then it rises as far as it needs.
+const BESIDE = ["px-[8px]", "leading-[1.2]", "[&>.line-clamp-2]:line-clamp-6"];
+function besideChat(element: HTMLElement) {
+  const outer = element.parentElement!;
+  outer.style.marginTop = element.style.maxWidth = element.style.minWidth = "";
+  element.classList.remove(...BESIDE);
+  if (parseFloat(getComputedStyle(document.documentElement).fontSize) <= 16 || !matchMedia("(orientation: portrait)").matches) return;
+  const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+  const right = (rect(".hud-utilities")?.left ?? innerWidth) - 8;
+  element.classList.add(...BESIDE);
+  // A sticker's picture loads after this runs: hold its room now, so it is not placed as an empty bubble.
+  if (outer.dataset["seatBubble"] === "react") element.style.minWidth = "calc(2rem + 16px)";
+  element.style.maxWidth = `${right - 8}px`;
+  const over = element.getBoundingClientRect().bottom + 4 - (rect(".hud-tray")?.top ?? innerHeight);
+  if (over > 0) outer.style.marginTop = `${parseFloat(getComputedStyle(outer).marginTop) - over}px`;
+  const cell = outer.parentElement!.getBoundingClientRect();
+  return { right, cell: cell.left + cell.width / 2 };
+}
+
 function SeatBubble({ bubble, at, shift }: { bubble: Bubble; at: BubbleAt; shift?: number | undefined }) {
   const inner = useRef<HTMLDivElement>(null);
   const life = LIFE[bubble.kind];
@@ -124,8 +145,13 @@ function SeatBubble({ bubble, at, shift }: { bubble: Bubble; at: BubbleAt; shift
       if (!element) return;
       // Keep the whole bubble 8 px inside the viewport: a phone's end cell would otherwise push it off the edge.
       element.style.left = "0px";
+      const fit = at === "strip" ? besideChat(element) : undefined;
       const box = element.getBoundingClientRect();
-      element.style.left = `${Math.max(8 - box.left, Math.min(0, innerWidth - 8 - box.right))}px`;
+      const shiftBy = Math.max(8 - box.left, Math.min(0, (fit?.right ?? innerWidth - 8) - box.right));
+      element.style.left = `${shiftBy}px`;
+      // The tail still points at the speaker's cell when the bubble has been pushed along.
+      const tail = element.querySelector<HTMLElement>(":scope > [aria-hidden]")!;
+      tail.style.left = fit ? `clamp(12px, calc(50% + ${fit.cell - box.left - shiftBy - box.width / 2}px), calc(100% - 12px))` : "";
       // Reduced motion: the bubble appears and goes with no movement and no fade.
       if (preference.matches) return;
       animation = element.animate(
