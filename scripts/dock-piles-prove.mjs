@@ -14,8 +14,9 @@ try{
  const sizes=[[1280,720,false],[1920,1080,false],[390,844,true],
   [890,626,true,{top:0,right:0,bottom:20,left:0}],[626,890,true,{top:0,right:0,bottom:20,left:0}],
   [678,466,true,{top:44,right:0,bottom:20,left:0}],[466,678,true,{top:0,right:44,bottom:20,left:0}],
-  [320,568,true,{top:0,right:0,bottom:0,left:0}]];
- // 568x320 (SE-class sideways, 44 px side insets) is left out: one pile shows 11 good-colour pixels there, under the phone minimum of 12 (#2606).
+  [320,568,true,{top:0,right:0,bottom:0,left:0}],
+  // #2606: the 4-inch SE on its side. It has no notch, so no safe area: 44 px side insets at 568 px wide match no iPhone.
+  [568,320,true,{top:0,right:0,bottom:0,left:0}]];
  for(const [width,height,phone,insets]of sizes){
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,...(phone?{hasTouch:true,isMobile:true}:{})});
   const page=await context.newPage();
