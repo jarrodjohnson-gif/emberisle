@@ -18,6 +18,7 @@ name: CI
 # Replayed on those 27 runs, each leg averages about 12 minutes and peaks at about 13.6.
 # #2864: a1 and a2 reached 22 minutes on recent runs and up to 27. countdown-prove and rotate-overlays-prove moved to
 # a5 and lobby-wait-box-prove to a3, on PR run step times from Dec 22 and 23. Each leg's steps now total about 19-20 minutes.
+# #2876: presentation-4 reached 29.6 minutes. dock-piles-visibility-small-prove (about 6 min) moved to presentation-8.
 # the browser-a job itself only reports whether every leg passed, or that the run was cancelled, because the ruleset requires that name.
 # `checks` requires every browser suite on pull requests and verifies browsers are skipped on main pushes.
 # The advisory `loosen` job is not required.
@@ -1174,7 +1175,7 @@ jobs:
         run: npm run dock-piles-visibility-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run dock-piles-visibility-duo-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
         run: npm run dock-piles-visibility-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run dock-marks-prove
