@@ -363,6 +363,16 @@ try {
     await page.waitForFunction(() => window.__emberisle.getState().playView === "overhead", null, { timeout: STEP_MS });
     await targets(page, `${view.tag} overhead`);
     await inspectDock(page, "timber", `${view.tag} overhead`);
+    // #2915: at large text the dock buttons stay 44 px, on the screen and centred on their docks (they grew with the root size).
+    for (const scale of [1.5, 2]) {
+      await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; }, scale);
+      await page.waitForFunction(() => window.__isle.dockPositions.every((d) => {
+        const r = document.querySelector(`[data-testid="dock-rate-target"][data-dock="${d.id}"]`)?.getBoundingClientRect();
+        // Sideways the button is held inside the screen, so only an unclamped one must sit on its dock.
+        return r && Math.abs(r.width - 44) < 0.5 && Math.abs(r.height - 44) < 0.5 && Math.abs(r.top + 22 - d.y) < 1 && (r.left < 1 || r.right > innerWidth - 1 || Math.abs(r.left + 22 - d.x) < 1);
+      }), null, { timeout: STEP_MS });
+      await targets(page, `${view.tag} text ${scale * 100}%`);
+    }
     assert.deepEqual(errors, [], `${view.tag}: zero console, page, and HTTP errors`);
     console.log(`${view.tag} ${view.width}x${view.height}: nine 44px docks, labels ${latencies.map((n) => n.toFixed(1)).join("/")}ms, owned rates, Enter/contextmenu/hold/synthesized click, live ownership, dismissal, armed/owner lifecycle, placement, resize/views, screenshot; zero errors`);
     await ctx.close();
