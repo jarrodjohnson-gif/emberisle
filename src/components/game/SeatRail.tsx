@@ -262,6 +262,8 @@ export function SeatStrip({ actor, className, desk }: { actor: string; className
     const row = scroller.current!;
     const cards = [...row.querySelectorAll<HTMLElement>(":scope > .seat-card")];
     const size = new ResizeObserver(() => {
+      // #2909: the seat on turn stays in view when the row narrows (the More time vote opening); a row that fits does not move.
+      show(row.querySelector(".seat-turn"));
       // Rects, not offsetLeft: whole-pixel rounding reads a row of 74.5 px chips as 1 px too wide.
       setOver(cards.at(-1)!.getBoundingClientRect().right - cards[0]!.getBoundingClientRect().left > row.parentElement!.getBoundingClientRect().width + 0.5);
     });

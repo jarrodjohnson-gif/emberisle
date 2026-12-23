@@ -254,10 +254,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-extension-vote"][data-big]) > [data-testid="turn-countdown"] { justify-self: start; min-width: 0; overflow-wrap: anywhere; }
 }
 /* #2885: beside the seat strip (a short window) large text left the header slot 32 px, with No under Open chat. The slot keeps
-   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. */
-.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-testid="turn-extension-vote"][data-big]) { min-width: 7.5rem; }
-.hud-header > div:has([data-testid="turn-extension-vote"][data-big]) > [data-testid="seat-strip"] { flex-shrink: 100; }
-.hud-header > div:has(> [data-testid="seat-strip"]) [data-testid="turn-extension-vote"][data-big] > p { white-space: normal; overflow-wrap: anywhere; }
+   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. #2909: so does the button that opens it. */
+.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-big]) { min-width: 7.5rem; }
+.hud-header > div:has([data-big]) > [data-testid="seat-strip"] { flex-shrink: 100; }
+.hud-header > div:has(> [data-testid="seat-strip"]) [data-big] > p, .hud-header button[data-big] { white-space: normal; overflow-wrap: anywhere; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
