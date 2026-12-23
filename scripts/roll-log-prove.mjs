@@ -13,6 +13,7 @@
 //   2 to 12 by the three seats, read from the open chat box (text, line ink, name weight, the sum's ink, ratio on paper).
 // Also: one roll is one roll line (the old "rolls a+b = n." is gone), the roll-off line is unchanged, bankShort still finds the
 // roll event (a bank-short roll), and the screen-reader log region and the HUD's last-line chip read the new line. Zero console errors.
+// Sizes: 1280x720, 390x844, the four Duo screens, 667x375, 320x568 and 568x320, phones with touch and safe-area insets.
 // Saves test-results/roll-log-390x844.png and test-results/roll-log-1280x720.png (a red 6 and 8, your own green roll).
 // Run: node scripts/roll-log-prove.mjs
 import assert from "node:assert/strict";
@@ -33,6 +34,7 @@ const VIEWS = [
   { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "667x375", width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
   { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 
