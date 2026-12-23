@@ -459,6 +459,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @media (max-height: 340px) {
   .hud-col:has(> .end-footer) > .hud-actions { margin-top: -10px; }
   .hud-col:has(> .end-footer) > .hud-actions :is(button) { height: 44px; }
+  .hud-stack.hud-col > .end-footer { padding-top: 4px; }
   .hud-stack.hud-col > .end-footer > button { height: 44px; }
   .hud-stack.hud-col ~ [data-testid="hud-more-below"][class*="bottom-[58px]"] { height: calc(1rem - 13px); }
 }
