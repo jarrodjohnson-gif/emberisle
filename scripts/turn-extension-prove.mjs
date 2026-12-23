@@ -257,6 +257,11 @@ try {
       for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
     }
   }
+  // #2304: the root size is compared as a number. As strings "9px" sorts above "16px" and "16.5px" below it.
+  for (const [px, big] of [[9, false], [16, false], [16.5, true]]) {
+    await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, px);
+    await b.waitForFunction((big) => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big") === big, big, { timeout: 5000 });
+  }
   // #2291: the asker's own row has no buttons, so the sideways line rule leaves it beside the countdown chip and its tray keeps the height it had.
   await a.setViewportSize({ width: 568, height: 320 });
   await a.waitForFunction(() => innerWidth === 568 && document.querySelector('[data-testid="turn-extension-vote"]'));
