@@ -190,6 +190,10 @@ async function measure() {
     const box = e.getBoundingClientRect(), r = range.getBoundingClientRect();
     if (r.left < box.left - 1 || r.right > box.right + 1) bad.push(`the emoji of "${name(e)}" is wider than its button`);
   }
+  // The reactions sit side by side: at most three rows, never one tall column.
+  const reactions = controls.filter(e => e.matches('[data-testid="emoji-row"] button'));
+  const rows = new Set(reactions.map(e => Math.round(e.getBoundingClientRect().top))).size;
+  if (rows > 3) bad.push(`the reactions take ${rows} rows`);
   for (const card of root.querySelectorAll(".lobby-player")) {
     const box = card.getBoundingClientRect();
     for (const e of card.querySelectorAll(".lobby-name, .lobby-name > *, .lobby-player-status")) {
