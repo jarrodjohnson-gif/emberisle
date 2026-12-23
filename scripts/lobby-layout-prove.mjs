@@ -507,7 +507,7 @@ try {
   rooms = mkdtempSync(path.join(tmpdir(), "emberisle-1103-rooms-"));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, PROFILES_DIR: path.join(rooms, "profiles"), RESULTS_DIR: `${rooms}/results` },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, PROFILES_DIR: path.join(rooms, "profiles"), RESULTS_DIR: `${rooms}/results`, OPEN_CAP: "100" },
   });
   const hostPort = await waitForHostPort(host);
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
