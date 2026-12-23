@@ -238,7 +238,21 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 [data-testid="turn-extension-vote"][data-big] > p { flex-basis: 100%; }
 /* #2257: under it the seconds, No and Yes keep one line (No and Yes share what is left, 44 px at least), so the vote is two
    lines and fits the tray's room when it pins to the foot, the 260 px column too. */
-[data-testid="turn-extension-vote"][data-big] > button { flex: 1 1 0; min-width: 44px; padding-inline: 0.25rem; }
+[data-testid="turn-extension-vote"][data-big] button { flex: 1 1 0; min-width: 44px; padding-inline: 0.25rem; }
+/* #2838: in the desktop header the vote stays on one line when it fits. When the seat rail shows, it starts right of the
+   rail (12.75rem wide with its margin), so no line of it covers a seat card. Only while the header has 22.5rem for it (the two
+   columns below): narrower, as at 200% text in a small window, the wrapped layout above keeps No and Yes clear of the buttons. */
+.hud-header div:has(> div > [data-testid="turn-extension-vote"][data-big]) { container: vote-slot / inline-size; }
+@container vote-slot (width >= 22.5rem) {
+  .hud-header [data-testid="turn-extension-vote"][data-big] { flex-basis: auto; }
+  .hud-header [data-testid="turn-extension-vote"][data-big] > p { flex-basis: auto; white-space: normal; overflow-wrap: anywhere; }
+  .hud-header [data-testid="turn-extension-vote"][data-big] button { flex: none; padding-inline: 0.75rem; }
+  .hud-header [data-testid="turn-extension-vote"][data-big] > [data-answers] { display: flex; flex: none; gap: 4px; }
+  /* The countdown chip stays where it is at the left; only the vote takes the column right of the rail. */
+  body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-extension-vote"][data-big]) { display: grid; grid-template-columns: minmax(12.25rem, auto) minmax(10rem, 1fr); align-items: start; }
+  body:has(aside [data-testid^="rail-"]) .hud-header [data-testid="turn-extension-vote"][data-big] { grid-column: 2; }
+  body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-extension-vote"][data-big]) > [data-testid="turn-countdown"] { justify-self: start; min-width: 0; overflow-wrap: anywhere; }
+}
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
@@ -527,6 +541,16 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .seat-settings > summary::-webkit-details-marker { display: none; }
 .seat-settings > summary::after { content: '+'; margin-left: auto; font-size: 20px; }
 .seat-settings[open] > summary::after { content: '−'; }
+/* #2549: on a 320 px wide phone or a sideways phone 360 px tall or less, the open seat pushed Game options out of the tray.
+   There Profile sits beside the name field, one 44 px row instead of two. Everywhere else .seat-body is a plain block. */
+@media (max-height: 360px), (max-width: 359px) {
+  .seat-body { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+  .seat-body > input { grid-area: 1 / 1; }
+  .seat-body > .seat-profile { grid-area: 1 / 2; margin-top: 4px; }
+  .seat-body > [role="radiogroup"] { grid-area: 2 / 1 / 3 / 3; }
+}
+/* #2549: at 568x320 a typed code adds Watch, 8 px past the tray. There the choices are 44 px tall, not 48; the 8 px gaps stay. */
+@media (max-height: 340px) { .title-choices button, .title-choices input { height: 44px; } }
 /* #2242: the four colour swatches (2.75rem each, 0.5rem gaps) sit four across, or two by two when four do not fit: never three and one.
    Under 12.5rem the second swatch's right margin fills the rest of its line, so the third and fourth wrap together. */
 [aria-label="Your color"] > :nth-child(2) { margin-right: clamp(0px, (12.5rem - 100%) * 999, 100% - 6rem - 1px); }
@@ -678,7 +702,8 @@ input, select, textarea { border-color: var(--control-line); }
 .ss-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--paper); box-shadow: var(--shadow-control); transition: transform var(--duration-quick) var(--ease-out); }
 .ss-switch[aria-checked="true"] span { background: var(--ink); }
 .ss-switch[aria-checked="true"] span::after { transform: translateX(20px); }
-.ss-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; }
+/* 9.375rem is 150px at 100% text; at large text the list drops to one column before two would squeeze the names (#2850). */
+.ss-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.375rem), 1fr)); gap: 4px 8px; }
 .ss-seat { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ss-seat .ss-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sideways, two columns with each name beside its slider, while the panel is at least 28rem wide inside. Large text (#2842) takes
