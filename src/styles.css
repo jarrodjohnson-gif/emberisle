@@ -458,7 +458,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @media (max-height: 340px) {
   .hud-col .turn-instruction { min-height: 20px; }
   .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: 42px; }
-  .hud-col > .hud-actions { margin-top: 2px; }
+  .hud-col:has(> .end-footer) > .hud-actions { margin-top: 2px; }
   .hud-stack.hud-col:has(> .hud-actions) ~ [data-testid="hud-more-below"] { height: 4px; }
 }
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
