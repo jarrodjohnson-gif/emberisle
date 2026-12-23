@@ -300,6 +300,20 @@
 @media (pointer: coarse) {
   .lobby-wait-holds { display: flex; }
 }
+/* #2663: a 320 px tall phone on its side (the 4-inch SE, no notch). The rows were too many for it, and the stage was left 78 px.
+   Left and Right share one row with the hint between them, and the player-list caption steps aside while the game is open,
+   so the stage keeps 130 px. */
+@media (pointer: coarse) and (max-height: 340px) and (orientation: landscape) {
+  .lobby-layout .ly:has(> .lobby-wait) > .lr { display: none; }
+  .lobby-wait:not(.lx) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(120px, 1fr) auto; }
+  .lobby-wait:not(.lx) .lobby-wait-head { grid-column: 1 / -1; }
+  .lobby-wait-stage { grid-column: 1 / -1; grid-row: 2; height: 100%; aspect-ratio: auto; }
+  .lobby-wait-holds { display: contents; }
+  .lobby-wait-holds > button { grid-row: 3; width: 88px; }
+  .lobby-wait-holds > button:first-child { grid-column: 1; }
+  .lobby-wait-holds > button:last-child { grid-column: 3; }
+  .lobby-wait-keys { grid-column: 2; grid-row: 3; align-self: center; text-align: center; }
+}
 
 /* #1280: original title art, contained without changing the existing tile/header footprints. */
 .lobby-wait-head .stacker-title { display: flex; align-items: center; gap: 8px; }
@@ -325,6 +339,28 @@
 @media (max-width: 600px) and (orientation: portrait) {
   .lobby-layout .lx-grid { grid-template-columns: repeat(3, 68px); grid-auto-rows: 68px; }
   .lobby-layout .lx-grid button { font-size: 1.75rem; }
+}
+/* #2661: with the board open the column is taller than its row on the smallest phones, and the board ran under the Ready row.
+   320x568 (portrait, 312 px for the board's 329): the 48 px cells the wider layouts use and 4 px gaps give back the 17 px it was
+   short; the 8 px above the buttons stays. 568x320 (sideways, 209 px for 292): the column scrolls inside its own row, as the
+   wider card already does at 844x390 ("The sideways phone", docs/design/mini-games-shelf), so the Ready row never covers it. */
+@media (max-width: 340px) and (max-height: 600px) and (orientation: portrait) {
+  .lobby-layout .lx { gap: 4px; }
+  .lobby-layout .lx-foot { margin-top: 4px; }
+  .lobby-layout .lx-grid { grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; }
+}
+@media (max-width: 700px) and (max-height: 340px) and (orientation: landscape) {
+  .lobby-layout .ly { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; }
+  @supports (animation-timeline: scroll()) {
+    .lobby-layout .ly { animation: lobby-ly-fade linear both !important; animation-timeline: scroll(self y) !important; }
+  }
+}
+/* Edge fades say the column scrolls: 16 px at the bottom while more lies below (as lobby-seats-fade), 12 px at the top once scrolled
+   (as the chat log). The scroll timeline is active only while the column can scroll, so nothing shows at a size that fits. Not motion. */
+@keyframes lobby-ly-fade {
+  from { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); }
+  2%, 98% { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 16px), transparent); }
+  to { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px); mask-image: linear-gradient(to bottom, transparent, #000 12px); }
 }
 
 /* #1235: larger text sizes. Design: docs/design/lobby-text-size (Fable 5.2). Owner answers 2026-11-22: card 1 A, card 2 "ask Fable",
@@ -394,7 +430,9 @@ html .lobby-layout .lm button { height: auto; }
    That is where two 7.9rem cells and the 8 px gap stop fitting. The query says 7.9px: a 0.1 px allowance, so it never lags the grid. */
 html .lobby-players { container: seats / inline-size; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.9rem, calc(50% - 4px))), 1fr)); }
 @container seats (max-width: calc(15.8rem + 7.9px)) {
-  html .lobby-player { grid-template: minmax(44px, auto) / 12px minmax(0, 1fr) auto auto; padding-block: 0; --seat-pad: 0px; }
+  html .lobby-player { grid-template: minmax(44px, auto) / 12px minmax(min-content, 1fr) auto auto; padding-block: 0; --seat-pad: 0px; }
+  html .lobby-name > button { max-width: 50cqw; }
+  html .lobby-player-status { white-space: normal; overflow: visible; text-overflow: clip; text-align: end; }
   html .lobby-player > .lobby-name { height: auto; align-self: center; }
   html .lobby-name > button, html .lobby-name > input[data-testid="rename-input"] { height: 44px; margin: 0; padding: 0; line-height: 1.3; }
   html .lobby-player-status { grid-column: 3; grid-row: 1; }

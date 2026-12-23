@@ -1,7 +1,7 @@
 // #1235: actual lobby text follows the root size at 100/125/150%, without clipping or horizontal overflow.
 // Five issue viewports; real host/guest/bot/empty seat and chat. Intentional card scrolling must keep controls reachable.
 // #2727: also the Duo and the small phones, each in a fresh touch + mobile room with its safe-area insets (the SE is a 320x568 / 568x320 phone with none).
-// 568x320 is left out until #2736: the sideways SE clips the host's name at the 150% text size.
+// 568x320 (#2736) is captured apart below, with the lobby fix.
 // Run: npm run lobby-text-prove. The capture utility retains the full observations and screenshots on failure.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -16,6 +16,13 @@ assert.equal(result.records.length, 15, "all five viewports and three text sizes
 assert.equal(result.errors.length, 0, "no console or page errors");
 assert.equal(result.phones.length, 15, "all five phone sizes and three text sizes must be recorded");
 result.records.push(...result.phones); // the old checks below then run on every size, the phones after the first five
+// #2736: 568x320, the sideways 4-inch SE (no notch, so no insets), is captured apart and checked by the same loop below.
+const outSE = `${out}-568x320`;
+execFileSync(process.execPath, ["scripts/lobby-text-capture.mjs", "--run", "lobby-text-prove-568x320", "--out", outSE, "--sizes", "568x320"], { stdio: "inherit" });
+const se = JSON.parse(readFileSync(`${outSE}/measurements.json`, "utf8"));
+assert.equal(se.records.length, 3, "568x320 at three text sizes must be recorded");
+assert.equal(se.errors.length, 0, "no console or page errors at 568x320");
+result.records.push(...se.records);
 const failures = [];
 const check = (ok, message) => { if (!ok) { failures.push(message); console.error(`FAIL ${message}`); } };
 for (const row of result.records) {
