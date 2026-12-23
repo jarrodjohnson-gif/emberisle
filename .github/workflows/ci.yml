@@ -48,6 +48,8 @@ jobs:
       docs_only: ${{ steps.check.outputs.docs_only }}
       # #1174: 'false' only when every changed file is one no browser leg can fail on.
       browser: ${{ steps.check.outputs.browser }}
+      # The browser legs a proof-only PR can affect, or 'all'. scripts/ci-legs.mjs has the rules.
+      legs: ${{ steps.legs.outputs.legs }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -114,6 +116,15 @@ jobs:
             done
           fi
           echo "browser=$BROWSER" >> "$GITHUB_OUTPUT"
+      # A PR that changes only proofs runs only the browser legs those proofs are in. Every other PR runs them all.
+      - id: legs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != pull_request ]; then echo "legs=all" >> "$GITHUB_OUTPUT"; exit 0; fi
+          node scripts/ci-legs.mjs --base "$(git merge-base "origin/$BASE_REF" HEAD || true)" | tee -a "$GITHUB_OUTPUT"
 
   dependencies:
     needs: changes
@@ -296,6 +307,8 @@ jobs:
         run: npm run ci-install-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run ci-changes-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run ci-legs-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run registered-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -607,6 +620,10 @@ jobs:
     runs-on: ubuntu-latest
     # The browser jobs run about 19-20 minutes on a busy runner; 20 cancelled them mid-proof.
     timeout-minutes: 30
+    # Skips each command when changes.legs says this PR cannot affect this leg. The leg still reports.
+    defaults:
+      run:
+        shell: bash scripts/ci-leg-step.sh legs=${{ needs.changes.outputs.legs }} ${{ matrix.suite }} {0}
     strategy:
       fail-fast: false
       matrix:
@@ -839,6 +856,10 @@ jobs:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Skips each command when changes.legs says this PR cannot affect this leg. The leg still reports.
+    defaults:
+      run:
+        shell: bash scripts/ci-leg-step.sh legs=${{ needs.changes.outputs.legs }} ${{ matrix.suite }} {0}
     strategy:
       fail-fast: false
       matrix:
