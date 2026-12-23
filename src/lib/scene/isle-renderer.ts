@@ -559,7 +559,7 @@ export class IsleRenderer {
   }
 
   // #1857: build the soft shadows in their own chunk and slot them between the scene pass and the output pass.
-  // addPass-style sizing: setSize below gives them the free-view half size (#330) before their first frame.
+  // Only the new pass is sized: a resize() here would end the payout goods of a roll that beat the chunk (#2886).
   private async attachSsao() {
     const { makeSsao } = await import("./ssao-attach.ts");
     if (this.stopped) return;
@@ -569,7 +569,7 @@ export class IsleRenderer {
     ssao.enabled = !this.titleMode && !this.play();
     this.composer.insertPass(ssao, 1);
     this.ssao = ssao;
-    this.resize();
+    this.sizeSsao();
     this.wake();
   }
 
@@ -1154,9 +1154,7 @@ export class IsleRenderer {
     this.composer?.setSize(w, h);
     const ratio = this.renderer.getPixelRatio();
     this.under?.setSize(Math.round(w * ratio), Math.round(h * ratio));
-    // #330: free view (title, lobby, and the free camera) runs SSAO at half the CSS size. Play views keep the full CSS size.
-    const half = this.view === "free";
-    this.ssao?.setSize(half ? Math.ceil(w / 2) : w, half ? Math.ceil(h / 2) : h);
+    this.sizeSsao();
     if (this.keyboardShrunk) {
       // #627: keep world-per-pixel scale and crop to top of hole so the island never squashes while typing.
       if (this.view === "overhead") {
@@ -1182,6 +1180,13 @@ export class IsleRenderer {
       this.relayout = RELAYOUT_FRAMES;
     }
   };
+
+  // #330: free view (title, lobby, and the free camera) runs SSAO at half the CSS size. Play views keep the full CSS size.
+  private sizeSsao() {
+    const half = this.view === "free";
+    const [w, h] = [this.sizeW, this.sizeH];
+    this.ssao?.setSize(half ? Math.ceil(w / 2) : w, half ? Math.ceil(h / 2) : h);
+  }
 
   // Recheck the declared hole on the next frame. HUD events may call this, but they do not define the hole.
   // An unchanged hole does not refit the island or wake the loop.

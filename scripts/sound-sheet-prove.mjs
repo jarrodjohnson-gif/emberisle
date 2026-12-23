@@ -9,6 +9,7 @@
 // - Sea sounds is a saved switch and a saved volume (#1163; playback is #662's). Muted players mutes one seat for this device, and the chat's
 //   Mute players list has a shortcut here.
 // - At 100%, 150% and 200% text the volume numbers are whole and the panel never scrolls sideways (#2842).
+// - At 390x844 and 200% text the muted-player names are whole (#2850).
 // - Settings survive a reload. Zero console errors.
 // Run: npm run sound-sheet-prove. Pictures go to test-results/, or to $PIC_DIR (docs/proofs/669 for the PR).
 import assert from "node:assert/strict";
@@ -229,6 +230,25 @@ try {
     }
     await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
     console.log(`${v.tag}: at 100%, 150% and 200% text every volume number is whole and the panel has no sideways scroll`);
+
+    // #2850: at 200% text on a 390 px phone a muted player's name is whole, short or mid-length.
+    if (v.tag === "390x844") {
+      const mid = { id: "mid", name: "Margaret", color: "#2e8b57", avatarId: null, ready: true, host: false, url: null };
+      await page.evaluate((seats) => { window.__emberisle.setState({ seats }); document.documentElement.style.fontSize = "200%"; }, [...SEATS, mid]);
+      await trigger.click();
+      await menu.getByTestId("sound-entry").click();
+      await sheet.waitFor();
+      const names = await sheet.locator(".ss-seat .ss-name").evaluateAll((els) => els.map((el) => ({ name: el.textContent, cut: Math.max(0, el.scrollWidth - el.clientWidth) })));
+      await sheet.locator(".ss-seats").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${PIC_DIR}/sound-names-200-${v.tag}.png` });
+      assert.deepEqual(names, [{ name: "Josh", cut: 0 }, { name: "Bot", cut: 0 }, { name: "Margaret", cut: 0 }], `${v.tag} at 200% text: every muted-player name is whole`);
+      await page.keyboard.press("Escape");
+      await menu.waitFor();
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      await page.evaluate((seats) => { window.__emberisle.setState({ seats }); document.documentElement.style.fontSize = ""; }, SEATS);
+      console.log(`${v.tag}: at 200% text the muted-player names are whole (short and mid-length)`);
+    }
 
     if (v.tag === "440x956") {
       await trigger.click();

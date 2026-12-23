@@ -11,6 +11,8 @@
 // Board targets are not checked here: while the sheet is open its backdrop covers the whole board by design, and a tap on
 // the board only closes the sheet (chat-prove); once it is closed nothing but the prompt or toast is on screen. End turn is
 // not checked either: an offer only exists on the asker's turn, so it and the phone's End turn are never on screen together.
+// #2705: `--sizes=extra` (npm run rotate-overlays-sizes-prove, its own CI step) runs the same checks at the iPhone Duo's inner
+// screen (626x890) and outer screen (466x678) and the first iPhone SE (320x568), each held both ways with its own insets.
 // Zero console errors. Run: npm run rotate-overlays-prove. Port from VITE_PORT, default 8557.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -25,17 +27,27 @@ const NOTCH = {
   portrait: { top: 47, right: 0, bottom: 34, left: 0 },
   landscape: { top: 0, right: 47, bottom: 21, left: 47 },
 };
-const SIZES = [
-  { width: 390, height: 844 },
-  { width: 360, height: 640 },
-];
+const FLAT = { top: 0, right: 0, bottom: 0, left: 0 };
+const EXTRA_ONLY = process.argv.includes("--sizes=extra");
+// A size without its own `insets` is a notched phone (NOTCH).
+const SIZES = EXTRA_ONLY
+  ? [
+      { width: 626, height: 890, insets: { portrait: { ...FLAT, bottom: 20 }, landscape: { ...FLAT, bottom: 20 } } },
+      { width: 466, height: 678, insets: { portrait: { ...FLAT, right: 44, bottom: 20 }, landscape: { ...FLAT, top: 44, bottom: 20 } } },
+      { width: 320, height: 568, insets: { portrait: FLAT, landscape: FLAT } },
+    ]
+  : [
+      { width: 390, height: 844 },
+      { width: 360, height: 640 },
+    ];
 const SEATS = [3, 4];
 mkdirSync("test-results", { recursive: true });
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
-  env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
+  // The host allows 8 new tables, then one per 30 s (OPEN_CAP). The extra sizes open 12, so a fast machine could be refused.
+  env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, OPEN_CAP: "100" },
 });
 // G5: stop the host before its rooms dir goes, or a SIGTERM flush recreates the dir.
 process.on("exit", () => {
@@ -65,7 +77,7 @@ const check = (name, ok, detail) => {
 const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: STEP_MS });
 
 // A phone with notch insets for its current orientation; `turn` rotates it and swaps the insets with it.
-async function phone(width, height) {
+async function phone(width, height, held) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   page.setDefaultTimeout(STEP_MS);
@@ -73,7 +85,8 @@ async function phone(width, height) {
   page.on("console", (m) => m.type() === "error" && errors.push(`${p.tag}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${p.tag}: ${e}`));
   p.tag = `@${width}x${height}`;
-  p.insets = NOTCH[width > height ? "landscape" : "portrait"];
+  p.held = held;
+  p.insets = held[width > height ? "landscape" : "portrait"];
   await p.cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: p.insets });
   await page.goto(URL_);
   await page.waitForFunction(() => window.__emberisle);
@@ -81,7 +94,7 @@ async function phone(width, height) {
 }
 
 async function turn(p, width, height) {
-  const insets = NOTCH[width > height ? "landscape" : "portrait"];
+  const insets = p.held[width > height ? "landscape" : "portrait"];
   p.insets = insets;
   p.tag = p.tag.replace(/@.*/, "") + `@${width}x${height}`;
   // Set insets before viewport resize so target orientation insets apply immediately, avoiding intermediate notch crush
@@ -115,8 +128,8 @@ async function turn(p, width, height) {
   }, null, { timeout: STEP_MS });
 }
 
-async function table(seats, width, height) {
-  const p = await phone(width, height);
+async function table(seats, width, height, held) {
+  const p = await phone(width, height, held);
   const { page } = p;
   p.guests = [];
   await page.getByRole("button", { name: "Host a table" }).click();
@@ -284,7 +297,7 @@ async function openChat(p) {
 async function run(seats, size, from) {
   const first = from === "portrait" ? size : { width: size.height, height: size.width };
   const second = { width: first.height, height: first.width };
-  const p = await table(seats, first.width, first.height);
+  const p = await table(seats, first.width, first.height, size.insets ?? NOTCH);
   p.seats = seats;
   const { page } = p;
   for (const kind of ["trade", "steal"]) {

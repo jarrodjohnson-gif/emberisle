@@ -3,6 +3,7 @@
 // 2. For every browser proof, a change to it selects every leg that runs it.
 // 3. scripts/ci-leg-step.sh runs a step, and passes its exit code on, unless the leg is not in a well-formed list.
 // 4. ci.yml routes both browser jobs, and only them, through that shell.
+// 5. ci.yml gives every server step to one of the server job's two parts (#2891).
 // No network. Run: npm run ci-legs-prove
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -105,4 +106,18 @@ const jobs = Object.fromEntries([...ci.matchAll(/^  ([\w-]+):\n([\s\S]*?)(?=^  [
 for (const [name, job] of Object.entries(jobs)) assert.equal(job.includes("ci-leg-step.sh"), ["browser-a-suites", "browser-b"].includes(name), `${name}: only the browser legs can skip`);
 for (const name of ["browser-a-suites", "browser-b"]) assert.ok(jobs[name].includes(SHELL), `${name}: uses the step shell`);
 assert.match(jobs.changes, /^      legs: \$\{\{ steps\.legs\.outputs\.legs \}\}$/m, "changes exposes legs");
+
+// #2891: the server job has two parts. A step that names neither would run in both.
+assert.match(jobs.server, /^    name: \$\{\{ matrix\.part == 'main' && 'server' \|\| 'server-rules' \}\}$/m, "server: the main part keeps the required check name");
+assert.match(jobs.server, /^        part: \[main, rules\]$/m, "server: two parts");
+const parts = { main: [], rules: [] };
+for (const step of jobs.server.split(/(?=^      - )/m).slice(1)) {
+  if (/uses: actions\/(checkout|setup-node)@|id: dependencies|run: npm ci( --prefix server)?$|name: Desk gate proof/m.test(step)) continue;
+  const part = step.match(/^      - if: needs\.changes\.outputs\.docs_only != 'true' && matrix\.part == '(main|rules)'$/m)?.[1];
+  assert.ok(part, `server: a step names no part: ${step.trim()}`);
+  parts[part].push(step);
+}
+assert.ok(parts.main.length && parts.rules.length, "server: both parts have steps");
+assert.ok(parts.rules.every((step) => !step.includes(" &\n")), "server: nothing runs beside dice-prove (#1862)");
+console.log("ok   every server step runs in one part");
 console.log("ci-legs-prove ok");
