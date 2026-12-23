@@ -16,6 +16,8 @@ name: CI
 # #2267: the three legs had reached 21-25 minutes (27 green PR runs, Dec 13; proofs about 54 minutes in all).
 # Four legs would still average about 14.5 minutes, so a4 and a5 were added and 18 steps moved.
 # Replayed on those 27 runs, each leg averages about 12 minutes and peaks at about 13.6.
+# #2864: a1 and a2 reached 22 minutes on recent runs and up to 27. countdown-prove and rotate-overlays-prove moved to
+# a5 and lobby-wait-box-prove to a3, on PR run step times from Dec 22 and 23. Each leg's steps now total about 19-20 minutes.
 # the browser-a job itself only reports whether every leg passed, or that the run was cancelled, because the ruleset requires that name.
 # `checks` requires every browser suite on pull requests and verifies browsers are skipped on main pushes.
 # The advisory `loosen` job is not required.
@@ -33,9 +35,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels that PR's older run, so stale commits stop holding runners. Runs on main are never cancelled.
+# A new push to a PR cancels that PR's older run, so stale commits stop holding runners. Runs on main share one group and
+# are never cancelled once started; a newer one replaces the one still waiting, so they cannot pile up.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -47,6 +50,8 @@ jobs:
       docs_only: ${{ steps.check.outputs.docs_only }}
       # #1174: 'false' only when every changed file is one no browser leg can fail on.
       browser: ${{ steps.check.outputs.browser }}
+      # The browser legs a proof-only PR can affect, or 'all'. scripts/ci-legs.mjs has the rules.
+      legs: ${{ steps.legs.outputs.legs }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -113,6 +118,15 @@ jobs:
             done
           fi
           echo "browser=$BROWSER" >> "$GITHUB_OUTPUT"
+      # A PR that changes only proofs runs only the browser legs those proofs are in. Every other PR runs them all.
+      - id: legs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != pull_request ]; then echo "legs=all" >> "$GITHUB_OUTPUT"; exit 0; fi
+          node scripts/ci-legs.mjs --base "$(git merge-base "origin/$BASE_REF" HEAD || true)" | tee -a "$GITHUB_OUTPUT"
 
   dependencies:
     needs: changes
@@ -142,6 +156,28 @@ jobs:
         run: npm ci
       - if: needs.changes.outputs.docs_only != 'true' && steps.dependencies.outputs.cache-hit != 'true'
         run: npm ci --prefix server
+      # #2877: `playwright install --with-deps` fetches about 22 MB of fonts and libraries with apt, and a slow mirror
+      # has made that take 16 minutes. This job saves those files and the browser jobs put them in apt's archive folder.
+      # apt checks only the size of a file already there, not its hash. What makes this safe is that a cache saved by a PR
+      # stays with that PR, so only runs on main write the copy other PRs read. It runs on main pushes for that reason.
+      # A damaged cached file would be reused by the retry: raise v1 in all three cache keys to clear it.
+      - if: needs.changes.outputs.docs_only != 'true'
+        uses: actions/cache@v4
+        id: debs
+        with:
+          path: ~/playwright-debs
+          key: playwright-debs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # Nothing is saved unless the whole download worked: the folder is only made after it.
+      - if: needs.changes.outputs.docs_only != 'true' && steps.debs.outputs.cache-hit != 'true'
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          sudo apt-get clean
+          npx playwright install-deps chromium
+          mkdir ~/playwright-debs
+          cp /var/cache/apt/archives/*.deb ~/playwright-debs/ || { rmdir ~/playwright-debs; exit 1; }
+          ls -l ~/playwright-debs
 
   build:
     needs: [changes, dependencies]
@@ -219,6 +255,8 @@ jobs:
         run: npm run append-log-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run saved-seat-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run unused-prove
       # #1817: apt mirror flakes kept turning main red. Cache a pinned static ffmpeg; the apt step below is the fallback.
       - if: needs.changes.outputs.docs_only != 'true'
         id: ffmpeg-cache
@@ -295,6 +333,8 @@ jobs:
         run: npm run ci-install-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run ci-changes-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run ci-legs-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run registered-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -606,6 +646,10 @@ jobs:
     runs-on: ubuntu-latest
     # The browser jobs run about 19-20 minutes on a busy runner; 20 cancelled them mid-proof.
     timeout-minutes: 30
+    # Skips each command when changes.legs says this PR cannot affect this leg. The leg still reports.
+    defaults:
+      run:
+        shell: bash scripts/ci-leg-step.sh legs=${{ needs.changes.outputs.legs }} ${{ matrix.suite }} {0}
     strategy:
       fail-fast: false
       matrix:
@@ -646,6 +690,13 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: needs.changes.outputs.browser != 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/playwright-debs
+          key: playwright-debs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - if: needs.changes.outputs.browser != 'false'
+        run: sudo cp ~/playwright-debs/*.deb /var/cache/apt/archives/ || true
+      - if: needs.changes.outputs.browser != 'false'
         run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       # Give a new proof one suite's condition (the shortest leg in the latest runs); without one it runs in all five.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
@@ -675,7 +726,7 @@ jobs:
         run: npm run tabs-prove -- --size 320x568
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run tabs-prove -- --size 568x320
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
         run: npm run countdown-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run turn-extension-prove
@@ -718,6 +769,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run tray-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run tray-large-text-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run tray-event-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run tray-offers-prove
@@ -753,7 +806,7 @@ jobs:
         run: npm run render-recovery-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run webgl-recovery-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
         run: npm run rotate-overlays-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run fortune-count-prove
@@ -765,7 +818,7 @@ jobs:
         run: npm run fortune-cue-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run lobby-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run lobby-wait-box-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run lobby-tictactoe-prove
@@ -838,6 +891,10 @@ jobs:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Skips each command when changes.legs says this PR cannot affect this leg. The leg still reports.
+    defaults:
+      run:
+        shell: bash scripts/ci-leg-step.sh legs=${{ needs.changes.outputs.legs }} ${{ matrix.suite }} {0}
     strategy:
       fail-fast: false
       matrix:
@@ -880,6 +937,13 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: needs.changes.outputs.browser != 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/playwright-debs
+          key: playwright-debs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - if: needs.changes.outputs.browser != 'false'
+        run: sudo cp ~/playwright-debs/*.deb /var/cache/apt/archives/ || true
       - if: needs.changes.outputs.browser != 'false'
         run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       - if: needs.changes.outputs.browser != 'false'

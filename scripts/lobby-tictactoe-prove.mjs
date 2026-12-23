@@ -197,6 +197,9 @@ async function scenario(view) {
     assert.equal(await cell(tide, 8).isDisabled(), true, "no move after the win");
     const desk = await geometry(ember, "1280x720");
     const phone = await geometry(tide, tag, view.scrolls);
+    // #2859: the open board must not squash the player line above it and cut its letters.
+    const players = await tide.locator(".ly > .lr").evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
+    assert.ok(players.height >= players.line - 0.5, `${tag}: the player line keeps its full height ${JSON.stringify(players)}`);
     assert.ok(phone.card.y < 16, "phone card grows upward while the board is open");
     await contrast(ember, "board 1280");
     await contrast(tide, `board ${tag}`);
@@ -209,6 +212,28 @@ async function scenario(view) {
       await tide.setViewportSize({ width: 844, height: 390 });
       await tide.getByTestId("ttt").locator(".lx-foot").scrollIntoViewIfNeeded();
       await shot(tide, "844x390-board.png");
+      // #2859: the board's buttons stand beside it, above the Ready row, with no scrolling, so a tap on one can't land on
+      // the footer. Checked with and without a home bar, and on the 375 px tall phone.
+      const safe = await tide.context().newCDPSession(tide);
+      for (const [width, height, side, bottom] of [[844, 390, 0, 0], [844, 390, 47, 21], [667, 375, 0, 0]]) {
+        await tide.setViewportSize({ width, height });
+        await safe.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: side, right: side, bottom } });
+        await tide.locator(".ly").evaluate((el) => { el.scrollTop = 0; });
+        const bad = await tide.evaluate(() => {
+          const foot = document.querySelector('[data-testid="lobby-actions"]').getBoundingClientRect().top;
+          const squares = [...document.querySelectorAll(".lx-grid button")].map((el) => el.getBoundingClientRect());
+          return [...document.querySelectorAll(".lx-foot button")].flatMap((el) => {
+            const b = el.getBoundingClientRect();
+            const gap = Math.min(...squares.map((s) => Math.max(s.x - b.right, b.x - s.right, s.y - b.bottom, b.y - s.bottom)));
+            const hit = el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+            return b.bottom <= foot + 0.5 && gap >= 7.99 && hit && b.width >= 44 && b.height >= 44 ? [] : [{ name: el.textContent, bottom: b.bottom, foot, gap, hit }];
+          });
+        });
+        assert.equal(await tide.locator(".lx-foot button").count(), 2, `${width}x${height}: Play again and Quit game`);
+        assert.deepEqual(bad, [], `${width}x${height} inset ${bottom}: buttons clear of the footer and the squares`);
+      }
+      await safe.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+      await tide.setViewportSize({ width: 844, height: 390 });
       await tide.setViewportSize({ width: 390, height: 844 });
       console.log("ok  844x390: picture saved");
 

@@ -274,7 +274,7 @@ interface OpenOffer {
   give: Bag;
   want: Bag;
   until: number | null;
-  counter?: true;
+  counter?: true | undefined;
 }
 
 export interface TradeCounter {
@@ -438,6 +438,9 @@ interface GameStore {
   // #766: the title's profile client, set when its sheet first opens. It gives Host and Join a credential only for its own
   // confirmed host, at the moment of sending; nothing of it reaches game state or the saved seat.
   profile: ProfileAttachment | null;
+  // #1352: what the title chip shows while a profile is signed in on this page: name and colour only, never a credential, login
+  // or ID. The profile sheet's chunk keeps it current (docs/design/title-profile-bootstrap.md); it starts null on every load.
+  profileChip: { displayName: string; color: string; pinMustChange: boolean; offline: boolean } | null;
   // #767: the host's word on a finished online game's profile result, or null (no profiled seat, or not over).
   gameResult: GameResult | null;
   toast: string | null;
@@ -497,9 +500,9 @@ interface GameStore {
   isHost: boolean;
   tableVictoryTarget: VictoryTarget;
   // #1611: set at an expanded table (five or six seats), from its seat list.
-  tableVariant?: "expanded";
+  tableVariant?: "expanded" | undefined;
   // #1611: the host is choosing how to rematch an expanded game with fewer than five at the table, from these.
-  rematchChoice?: Rematch[];
+  rematchChoice?: Rematch[] | undefined;
   setVictoryTarget: (value: VictoryTarget) => void;
   seats: Seat[];
   legal: Legal | null;
@@ -700,7 +703,7 @@ function savedColor(): string | null {
 }
 
 // #1350: the open profile card listens here for the host's answer; the lazy card chunk sets and clears `on`.
-export const cardReply: { on?: (msg: ProfileCardReply) => void } = {};
+export const cardReply: { on?: ((msg: ProfileCardReply) => void) | undefined } = {};
 
 // #720: committed changes for bot moments (src/lib/game/bot-moments.ts sets `on`). A note is sent after the change is in the
 // store; the listener can never dispatch, delay or refuse it, and a throw is swallowed so play goes on. `deal` changes with
@@ -711,11 +714,11 @@ export const cardReply: { on?: (msg: ProfileCardReply) => void } = {};
 export type CommitNote =
   | { deal: number; before: GameState; after: GameState; action: Action; actor: string; automated: boolean }
   | { deal: number; offer: { tradeId: string; from: string; fromName: string; give: Bag; want: Bag }; automated: boolean | null }
-  | { deal: number; before: GameState | null; after: GameState; first: boolean; feed?: FeedEnvelope };
-export const commitTap: { on?: (note: CommitNote) => void; last?: Extract<CommitNote, { first: boolean }> } = {};
+  | { deal: number; before: GameState | null; after: GameState; first: boolean; feed?: FeedEnvelope | undefined };
+export const commitTap: { on?: ((note: CommitNote) => void) | undefined; last?: Extract<CommitNote, { first: boolean }> } = {};
 // #1924: a committed local theft's public record (src/lib/game/robbery.ts), sent after the store holds the state. Practice and
 // hotseat only: online seats and watchers get none. `gameId` is the deal, so every new game and rematch has its own.
-export const robberyTap: { on?: (robbery: PublicRobbery) => void } = {};
+export const robberyTap: { on?: ((robbery: PublicRobbery) => void) | undefined } = {};
 function tap(note: CommitNote) {
   if ("first" in note) commitTap.last = note;
   try {
@@ -747,6 +750,7 @@ export const useGame = create<GameStore>((set, get) => ({
   costs: false,
   costsOpener: null,
   profile: null,
+  profileChip: null,
   gameResult: null,
   toast: null,
   banner: null,
@@ -1147,7 +1151,8 @@ export const useGame = create<GameStore>((set, get) => ({
   joinTable: (code) => {
     get().commitName();
     // A color the peek showed taken at this table is sent as no color, so the host seats the first free one.
-    const { code: peeked, seats, color } = get();
+    const { code: peeked, seats, profileChip } = get();
+    const color = profileChip?.color ?? get().color;
     const free = color && !(peeked === code.toUpperCase() && seats.some((s) => s.color === color));
     connect(set, get, (t, me) => t.join(code, { ...me, color: free ? me.color : undefined }));
   },
@@ -1417,7 +1422,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   // Not a leave: a rejoin after a crash dials the same seat, which the host must still be holding.
   get().net?.close(false);
   const selectedHost = new URL(window.location.href);
-  const selectedMe: Me = { name: get().name.trim() || "Ember", color: get().color ?? undefined, profile: get().profile ?? undefined };
+  // #1352: signed in, the seat takes the profile's name and colour in place of the typed ones.
+  const chip = get().profileChip;
+  const selectedMe: Me = { name: chip?.displayName ?? (get().name.trim() || "Ember"), color: chip?.color ?? get().color ?? undefined, profile: get().profile ?? undefined };
   let cancelled = false;
   let removeListeners = () => {};
   let restoreTimer: ReturnType<typeof setTimeout> | undefined;

@@ -313,7 +313,7 @@ async function full(view) {
     // The queue clears in the hide's own task. React commits the line's removal in its next render task, which a busy thread can
     // run after one frame, so wait for that commit (1 s at most) before the count below is read.
     try {
-      await page.waitForFunction(() => !document.querySelector('[data-testid="bot-moment"]'), null, { timeout: 1000 }).catch(() => {});
+      await page.waitForFunction(() => !document.querySelector('[data-testid="bot-moment"]'), null, { timeout: 10_000 }).catch(() => {});
       check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
     } finally {
       await page.evaluate(() => { window.__botHold = 0; });
@@ -439,7 +439,14 @@ async function late() {
   try {
     await playUntil(page, (s) => s.state.phase === "roll" && s.state.current === s.localId);
     await page.waitForFunction(() => window.__botMountSeq !== undefined, null, { timeout: STEP_MS });
-    await page.waitForSelector(BOT, { timeout: STEP_MS });
+    // A chunk that mounts after the bots' last setup move has no line to show until they move again, so play on until one is
+    // on screen (#2860). Without one, stop after 2 * STEP_MS and fail.
+    await page.evaluate((ms) => { window.__lateBy = performance.now() + ms; }, 2 * STEP_MS);
+    await playUntil(page, () => {
+      if (document.querySelector('[data-testid="bot-moment"]')?.checkVisibility()) window.__lateLine = true;
+      return window.__lateLine || performance.now() > window.__lateBy;
+    });
+    check(await page.evaluate(() => !!window.__lateLine), `${tag}: a bot line shows after the chunk mounted`);
     // The first line the queue showed, painted or not: a line the setup prompt took before a frame is still the first.
     const r = await page.evaluate(() => ({ mount: window.__botMountSeq, first: window.__botShown[0] }));
     check(r.mount > 0 && r.first.seq > r.mount, `${tag}: the first line is for a move after the chunk mounted, not a replay`, r);

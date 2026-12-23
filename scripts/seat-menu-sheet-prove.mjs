@@ -9,7 +9,9 @@
 // - keyboard: focus lands on the first row (Close when there is none), Shift+Tab from the first row reaches Close and Tab
 //   comes back; Escape, Close, a tap outside and the same card again all shut it, and the first three hand focus back to the card;
 // - #2225: in "Your fortunes" a kind and its count stay together, so no line of the value starts with "×";
-// - a watcher's sheet holds only Close; online, every trade route is still there.
+// - a watcher's sheet holds only Close; online, every trade route is still there;
+// - #2841: at 100%, 150% and 200% text the sheet shows the seat's name whole, Close stays on screen and at least 44x44, every
+//   row can be scrolled to, and at 100% the name stays on Close's line.
 // Run: npm run seat-menu-sheet-prove. Screenshots to test-results/seat-menu-sheet-*.png.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -17,6 +19,9 @@ import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
 const HINT = "Hidden fortunes may add points.";
+// #2841: the sizes that also get large text.
+const TEXT_SIZES = ["568x320", "667x375", "320x568", "844x390", "390x844", "890x626", "678x466"];
+
 const sizes = [
   { width: 430, height: 932, insets: { top: 59, right: 0, bottom: 34, left: 0 } },
   { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
@@ -343,6 +348,62 @@ try {
     const oppOnline = await open("p2", "opponent online");
     for (const row of ["Trade…", "Mention @Mira"]) assert.ok(oppOnline.buttons.some((b) => b.name === row), `${tag}: "${row}" on an opponent online`);
     await shut("Escape", "p2", "opponent online");
+
+    if (TEXT_SIZES.includes(tag)) {
+      // p1 takes a name of the 16 characters the game allows.
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[1].name = "Bartholomew Long";
+        g.setState({ state: st, mode: "ai" });
+      });
+      for (const text of [100, 150, 200]) {
+        await page.evaluate((text) => { document.documentElement.style.fontSize = `${text}%`; }, text);
+        // p0 has the rows, p1 the long name.
+        for (const id of ["p0", "p1"]) {
+          const at = `${tag} ${text}% text ${id}`;
+          await page.locator(`[data-menu-trigger="${id}"]`).evaluate((el) => el.click());
+          await menu.waitFor();
+          await page.waitForTimeout(250);
+          const n = await page.evaluate((insets) => {
+            const menu = document.querySelector('[data-testid="player-menu"]');
+            const name = menu.querySelector('[data-testid="menu-seat"]').lastElementChild;
+            const close = menu.querySelector("[data-menu-close]");
+            const safe = { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom };
+            const inside = (el) => {
+              const b = el.getBoundingClientRect(), m = menu.getBoundingClientRect();
+              const t = Math.max(safe.t, m.top + menu.clientTop), end = Math.min(safe.b, m.top + menu.clientTop + menu.clientHeight);
+              return b.left >= safe.l - 0.5 && b.right <= safe.r + 0.5 && b.top >= t - 0.5 && b.bottom <= end + 0.5;
+            };
+            menu.scrollTop = 0;
+            const nb = name.getBoundingClientRect(), cb = close.getBoundingClientRect();
+            const out = {
+              name: name.textContent,
+              cut: name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight ? `${name.clientWidth}x${name.clientHeight} of ${name.scrollWidth}x${name.scrollHeight}` : null,
+              nameInside: inside(name),
+              boxes: [nb, cb, menu.getBoundingClientRect()].map((b) => [b.left, b.top, b.right, b.bottom].map(Math.round)),
+              closeInside: inside(close),
+              close: [cb.width, cb.height],
+              sameLine: nb.top < cb.bottom && nb.bottom > cb.top,
+              unreachable: [...menu.querySelectorAll("button:not([data-menu-close])")].filter((b) => { b.scrollIntoView({ block: "nearest" }); return !inside(b); }).map((b) => b.textContent.trim()),
+              overflowX: menu.scrollWidth > menu.clientWidth + 1 ? `${menu.scrollWidth}>${menu.clientWidth}` : null,
+            };
+            menu.scrollTop = 0;
+            return out;
+          }, insets);
+          assert.equal(n.cut, null, `${at}: the name "${n.name}" is whole (${n.cut})`);
+          assert.ok(n.nameInside, `${at}: the name is in view ${JSON.stringify(n.boxes)}`);
+          assert.ok(n.closeInside && n.close[0] >= 44 && n.close[1] >= 44, `${at}: Close on screen and at least 44x44 ${JSON.stringify(n.close)}`);
+          assert.deepEqual(n.unreachable, [], `${at}: every row can be scrolled to`);
+          assert.equal(n.overflowX, null, `${at}: no horizontal overflow`);
+          if (text === 100) assert.ok(n.sameLine, `${at}: the name stays on Close's line`);
+          if (id === "p0") await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-text-${text}.png` });
+          await page.keyboard.press("Escape");
+          await menu.waitFor({ state: "detached" });
+        }
+        console.log(`ok ${tag} ${text}% text: name whole, Close >= 44 px on screen, every row in reach`);
+      }
+      await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+    }
 
     console.log(`ok ${tag}${phone ? ` (insets ${JSON.stringify(insets)})` : ""}: no reminder on the seats; reminder last in every ledger; ${phone ? `no seat moves; sheet ${JSON.stringify(own.box)} own, ${JSON.stringify(ownOnline.box)} online, inside the safe area, rows and Close >= 44 px` : "rail menu unchanged"}; focus, Escape, Close, tap outside and the card work; watcher has no actions; all four trade routes`);
     await context.close();

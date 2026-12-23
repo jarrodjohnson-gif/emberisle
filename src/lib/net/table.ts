@@ -117,7 +117,7 @@ export interface TableEvents {
   seats(msg: { code: string; seats: Seat[] | PeekSeat[]; watching?: number; victoryTarget?: VictoryTarget; wayfarerMode?: WayfarerMode; numberTokens?: NumberTokens; variant?: "expanded"; fog?: "on"; choose?: Rematch[] }): void;
   // `you` is null on a watcher's state. `turnDeadline` is the host's clock (epoch ms) for the seat `turnPlayer`;
   // `serverNow` is the host's clock as it sent this.
-  state(msg: { you: string | null; game: GameState; legal: Legal; actionStamp?: ActionStamp; turnDeadline?: number | null; turnPlayer?: string | null; serverNow?: number; result?: unknown; outcome?: unknown; feed?: FeedEnvelope }): void;
+  state(msg: { you: string | null; game: GameState; legal: Legal; actionStamp?: ActionStamp; turnDeadline?: number | null; turnPlayer?: string | null; serverNow?: number | undefined; result?: unknown; outcome?: unknown; feed?: FeedEnvelope }): void;
   rolled(msg: { dice: [number, number]; sum: number; gains: Gain[]; short: Resource[] }): void;
   chat(line: ChatLine): void;
   react(r: Reaction): void;
@@ -149,9 +149,9 @@ export interface ProfileCardReply {
 
 export interface Me {
   name: string;
-  color?: string;
+  color?: string | undefined;
   avatarId?: string;
-  profile?: ProfileAttachment;
+  profile?: ProfileAttachment | undefined;
 }
 
 // An open table entry from the server's openTables list (never includes private table codes).

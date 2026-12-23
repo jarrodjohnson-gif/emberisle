@@ -409,6 +409,13 @@ export function pickReach(depth: number, focal: number, coarse: boolean, floor =
   return Math.min(PICK_MAX, Math.max(floor, (px * depth) / focal));
 }
 
+// Overhead view (#2782): on a screen so small that a corner's pick volume is under PICK_SMALL px in radius (568x320 sideways),
+// a touch gets the diorama's reach, `ppu` being CSS px per world unit. 0 where the volume is big enough: nothing changes there.
+export const PICK_SMALL = 6.5;
+export function overheadReach(ppu: number, coarse: boolean): number {
+  return coarse && ppu > 0 && PICK_VERTEX_RADIUS * ppu < PICK_SMALL ? pickReach(1, ppu, true) : 0;
+}
+
 const FOV = (32 * Math.PI) / 180;
 
 // Free-mode farthest dolly: far enough to see the whole isle inside the hole, never below 18. Desktop keeps 18
