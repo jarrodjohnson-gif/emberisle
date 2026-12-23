@@ -7,7 +7,7 @@
 // the win screen; and at a real three-seat online table through server/host.mjs, the chat button and the open chat sheet.
 // Every time:
 // - every visible interactive element (button, link, field, [role=button], tab stop), as far as it shows past any
-//   scrolling ancestor, lies inside the safe rect;
+//   scrolling ancestor (overflow auto or scroll; hidden does not count), lies inside the safe rect;
 // - the hole the HUD leaves (`__isle.insets()`) lies inside the safe rect, and every corner of the island, docks
 //   included, projects inside that hole once the fit has settled (not checked over a full-screen sheet);
 // - every visible control is at least 44x44 px and no visible text is under 11 px (Apple HIG: 44 pt targets, 11 pt
@@ -153,15 +153,17 @@ async function prove(p, moment, { island = true } = {}) {
       let seen = 0;
       for (const el of document.querySelectorAll(sel)) {
         if (!el.checkVisibility({ visibilityProperty: true }) || el.closest(".sr-only")) continue;
-        // What is on screen: the box clipped by every scrolling or clipping ancestor; scrolled out of view is not visible.
+        // What is on screen: the box clipped, per axis, by every scrolling ancestor; scrolled out of view is not visible.
+        // overflow: hidden or clip does not trim (#2916): the page wrapper has it, so a control off the screen would pass.
         const b = el.getBoundingClientRect();
         const label = () => (el.getAttribute("aria-label") || el.getAttribute("data-testid") || el.textContent.trim() || el.tagName).slice(0, 28);
         if (b.width >= 1 && b.height >= 1 && (b.width < 44 - 0.5 || b.height < 44 - 0.5)) small.push(`${label()} ${Math.round(b.width)}x${Math.round(b.height)}`);
         const r = { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
         for (let a = el.parentElement; a; a = a.parentElement) {
-          if (getComputedStyle(a).overflow === "visible") continue;
+          const { overflowX, overflowY } = getComputedStyle(a);
           const c = a.getBoundingClientRect();
-          Object.assign(r, { left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) });
+          if (/auto|scroll/.test(overflowX)) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
+          if (/auto|scroll/.test(overflowY)) Object.assign(r, { top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) });
         }
         if (r.right - r.left < 1 || r.bottom - r.top < 1) continue;
         seen++;
