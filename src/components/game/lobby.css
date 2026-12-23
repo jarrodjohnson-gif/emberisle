@@ -615,6 +615,14 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-layout button.lobby-numbers, html .lobby-layout .lobby-numbers { flex: 0 1 auto; min-width: 0; max-width: 100%; }
     html .lobby-numbers-text { min-width: 0; }
     html .lobby-layout .lr { white-space: normal; }
+    /* A long name ends in "…" inside its seat card: the name column no longer grows to the whole name. */
+    @container seats (max-width: calc(15.8rem + 7.9px)) {
+      html .lobby-player:not(:has(> [data-testid="add-bot"])) { grid-template-columns: 12px minmax(0, 1fr) auto auto; }
+      html .lobby-player > .lobby-name { min-width: 0; }
+    }
+    /* The tic-tac-toe picker's name buttons wrap. */
+    html .lobby-layout .lx-pick { flex-shrink: 1; min-width: 0; }
+    html .lobby-layout .lx-pick button { flex-shrink: 1; height: auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
     /* A focused button stops above the pinned bar, as on the Table tab (#2767). */
     html .lobby-layout .lobby-layout-cover:has(> .ly) { scroll-padding-bottom: 96px; }
     /* The two open games: their title, score and button rows wrap, so nothing runs past the column. */

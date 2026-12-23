@@ -11,6 +11,8 @@ import { createServer } from "vite";
 
 const out = resolve(process.env.LOBBY_LARGE_TEXT_OUT || "test-results/lobby-large-text-prove");
 mkdirSync(out, { recursive: true });
+// Two 16-letter names, the longest a seat holds (#2898 review).
+const HOST = "Maximiliana Wood", GUEST = "Bartholomeus Fox";
 const SIZES = [[568, 320], [667, 375], [956, 440]]; // 956x440: the owner's phone on its side
 const SCALES = [1.5, 1.75, 2];
 const STATES = ["Table", "Sounds", "Play", "picker", "invite", "tictactoe", "stacker"];
@@ -48,14 +50,14 @@ try {
       await page.waitForFunction(() => window.__emberisle, null, { timeout: 60_000 });
       return page;
     };
-    const page = await client("Jarrod");
+    const page = await client(HOST);
     await page.evaluate(() => window.__emberisle.getState().hostTable());
     await page.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
     const code = (await page.getByTestId("table-code").textContent()).trim();
     let josh;
-    for (const name of ["Josh", "Sam"]) {
+    for (const name of [GUEST, "Sam"]) {
       const guest = await client(name);
-      if (name === "Josh") josh = guest;
+      if (name === GUEST) josh = guest;
       await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
       await guest.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
     }
@@ -88,12 +90,12 @@ try {
     await check("Play");
     const tile = page.getByTestId("ttt-tile");
     await tile.getByRole("button", { name: "Play", exact: true }).click();
-    await tile.getByRole("button", { name: "Josh" }).waitFor();
+    await tile.getByRole("button", { name: GUEST }).waitFor();
     await check("picker");
     await tile.getByRole("button", { name: "Cancel" }).click();
     await josh.getByRole("tab", { name: "Play games" }).click();
     await josh.getByTestId("ttt-tile").getByRole("button", { name: "Play", exact: true }).click();
-    await josh.getByTestId("ttt-tile").getByRole("button", { name: "Jarrod" }).click();
+    await josh.getByTestId("ttt-tile").getByRole("button", { name: HOST }).click();
     await tile.getByRole("button", { name: "No" }).waitFor();
     await check("invite");
     await tile.getByRole("button", { name: "Play", exact: true }).click();
@@ -139,9 +141,9 @@ async function measure() {
   // The part that stays put while the card scrolls. It covers what is under it, so it is compared only with itself.
   const pinned = e => { for (let a = e; a && a !== cover; a = a.parentElement) if (getComputedStyle(a).position === "sticky" && getComputedStyle(a).display !== "contents") return true; return false; };
   // A scrolling list hides what is scrolled out of it: compare only the part that can be seen.
-  const seen = (e, box) => {
+  const seen = (e, box, own) => {
     let { left, top, right, bottom } = box;
-    for (let a = e.parentElement; a && a !== cover; a = a.parentElement) {
+    for (let a = own ? e : e.parentElement; a && a !== cover; a = a.parentElement) {
       const css = getComputedStyle(a), r = a.getBoundingClientRect();
       if (css.overflowX !== "visible") { left = Math.max(left, r.left); right = Math.min(right, r.right); }
       if (css.overflowY !== "visible") { top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); }
@@ -160,19 +162,28 @@ async function measure() {
   }
   const boxes = [
     ...controls.map(e => ({ e, what: name(e), lines: [e.getBoundingClientRect()] })),
-    ...labels.map(l => ({ e: l.element, what: l.text, lines: l.lines })),
+    ...labels.map(l => ({ e: l.element, what: l.text, lines: l.lines, own: true })), // a label is also cut by its own box
   ];
   for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
     if (a.e.contains(b.e) || b.e.contains(a.e) || pinned(a.e) !== pinned(b.e)) continue;
-    if (a.lines.some(x => b.lines.some(y => overlap(seen(a.e, x), seen(b.e, y))))) bad.push(`"${a.what}" overlaps "${b.what}"`);
+    if (a.lines.some(x => b.lines.some(y => overlap(seen(a.e, x, a.own), seen(b.e, y, b.own))))) bad.push(`"${a.what}" overlaps "${b.what}"`);
   }
   for (const l of labels) {
+    // A player's name may end in "…" (as at 100%); nothing else may.
+    if (l.element.matches(".lobby-name > button") && getComputedStyle(l.element).textOverflow === "ellipsis") continue;
     // Cut: an ellipsis, or a box that hides part of its own text (sideways always; up and down unless it scrolls).
     for (let a = l.element; a && a !== cover; a = a.parentElement) {
       const css = getComputedStyle(a), r = a.getBoundingClientRect();
       const hidesX = ["hidden", "clip"].includes(css.overflowX), hidesY = ["hidden", "clip"].includes(css.overflowY);
       if ((hidesX && l.lines.some(x => x.left < r.left - 1 || x.right > r.right + 1))
         || (hidesY && l.lines.some(x => x.top < r.top - 1 || x.bottom > r.bottom + 1))) { bad.push(`"${l.text}" is cut`); break; }
+    }
+  }
+  for (const card of root.querySelectorAll(".lobby-player")) {
+    const box = card.getBoundingClientRect();
+    for (const e of card.querySelectorAll(".lobby-name, .lobby-name > *, .lobby-player-status")) {
+      const r = e.getBoundingClientRect();
+      if (shown(e) && (r.left < box.left - 1 || r.right > box.right + 1)) bad.push(`"${name(e)}" runs ${Math.round(Math.max(box.left - r.left, r.right - box.right))} px out of its seat card`);
     }
   }
   for (const input of controls.filter(e => e.placeholder)) {
