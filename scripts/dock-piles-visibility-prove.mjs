@@ -12,6 +12,23 @@ const vite = await createServer({
 });
 await vite.listen();
 
+// Sizes: the 1280x720 desktop plus the supported phone and Duo sizes (insets as in scripts/win-sheet-prove.mjs).
+// `--sizes=a,b` runs only those tags, so CI can split the proof into legs.
+// #2610-#2612: the smallest phones are held to `minimum`, the phone minimum scripts/dock-piles-prove.mjs uses (12 px), since a
+// pile there is a quarter of its 1280x720 area. 568x320 is the 4-inch SE on its side: no notch, so no safe area.
+const VIEWS = [
+  { tag: "1280x720", width: 1280, height: 720 },
+  { tag: "890x626", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 }, minimum: 12 },
+  { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 }, minimum: 12 },
+  { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 }, minimum: 12 },
+];
+const only = process.argv.find((a) => a.startsWith("--sizes="))?.slice(8).split(",");
+const sizes = only ? VIEWS.filter((v) => only.includes(v.tag)) : VIEWS;
+assert(sizes.length > 0 && (!only || sizes.length === only.length), `--sizes must name tags from ${VIEWS.map((v) => v.tag).join(",")}`);
+
 let browser;
 const errors = [];
 
@@ -22,8 +39,10 @@ try {
 
   mkdirSync("test-results", { recursive: true });
 
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  for (const v of sizes) {
+  const context = await browser.newContext({ viewport: { width: v.width, height: v.height }, deviceScaleFactor: 1, reducedMotion: "reduce", hasTouch: !!v.touch, isMobile: !!v.touch });
   const page = await context.newPage();
+  if (v.insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
@@ -194,8 +213,9 @@ try {
     testCases.push({ seed: s, mode: "official" });
   }
 
-  const MIN_VISIBLE_PIXELS = 20;
+  const MIN_VISIBLE_PIXELS = v.minimum ?? 20;
 
+  console.log(`size ${v.tag}`);
   for (const { seed, mode } of testCases) {
     const piles = await testBoard(seed, mode);
     assert.equal(piles.length, 9, `seed ${seed} (${mode}): must have 9 goods piles`);
@@ -206,17 +226,21 @@ try {
       );
     }
     console.log(
-      `ok   seed ${seed} (${mode}): all 9 piles visible (min ${Math.min(...piles.map((p) => p.colour)).toFixed(1)} px, max ${Math.max(...piles.map((p) => p.colour)).toFixed(1)} px)`,
+      `ok   ${v.tag} seed ${seed} (${mode}): all 9 piles visible (min ${Math.min(...piles.map((p) => p.colour)).toFixed(1)} px, max ${Math.max(...piles.map((p) => p.colour)).toFixed(1)} px)`,
     );
   }
 
-  // Capture proof screenshot for Seed 14 official
-  await testBoard(14, "official");
-  await page.screenshot({ path: "test-results/dock-piles-seed-14.png" });
+  if (v.tag === "1280x720") {
+    // Capture proof screenshot for Seed 14 official
+    await testBoard(14, "official");
+    await page.screenshot({ path: "test-results/dock-piles-seed-14.png" });
+  }
 
   assert.deepEqual(errors, []);
-  console.log("dock piles visibility prove ok");
+  console.log(`dock piles visibility ${v.tag} ok`);
   await context.close();
+  }
+  console.log(`dock piles visibility prove ok (${sizes.map((v) => v.tag).join(", ")})`);
 } finally {
   await browser?.close();
   await vite.close();

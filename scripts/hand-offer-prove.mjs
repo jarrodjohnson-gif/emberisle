@@ -21,10 +21,21 @@ const browser = await chromium.launch({
 });
 const errors = [];
 let code = 0;
+// #2450: the Duo, SE and small-phone sizes, each touch, with the safe-area insets from hud-safe-area-prove.mjs.
+const VIEWS = [
+  { size: "1280x720", width: 1280, height: 720 },
+  { size: "890x626", width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { size: "626x890", width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { size: "678x466", width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { size: "466x678", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { size: "320x568", width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { size: "568x320", width: 568, height: 320, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
+];
 try {
-  for (const reduced of [false, true]) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: reduced ? "reduce" : "no-preference" });
+  for (const v of VIEWS) for (const reduced of [false, true]) {
+    const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, reducedMotion: reduced ? "reduce" : "no-preference", ...(v.insets ? { hasTouch: true, isMobile: true } : {}) });
     const page = await ctx.newPage();
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -83,7 +94,7 @@ try {
         } else assert.ok(!g.edge.includes(RED) && !g.edge.includes(GREEN), `${tag}: ${r} has no edge`);
       }
     };
-    const tag = reduced ? "reduced" : "motion";
+    const tag = `${v.size} ${reduced ? "reduced" : "motion"}`;
 
     // Another seat offers 1 clay for 1 timber: this seat gives timber and gets clay.
     await setOffer({ give: { clay: 1 }, want: { timber: 1 } });

@@ -41,6 +41,8 @@ try {
     const line = page.getByTestId("turn-banner");
     const moving = () => line.evaluate((el) => el.classList.contains("turn-instruction-move"));
     const clearBanner = () => page.evaluate(() => window.__emberisle.setState({ banner: null }));
+    // #2516: wait on the state the next assertion reads (10 s ceiling), not on a fixed sleep.
+    const bannerMoving = (want) => page.waitForFunction((w) => document.querySelector('[data-testid="turn-banner"]')?.classList.contains("turn-instruction-move") === w, want, { timeout: 10000 });
 
     // A real roll: the dice come from crypto.getRandomValues (value % 6 + 1), so 2 then 3 gives 3 and 4.
     await page.evaluate(() => {
@@ -68,7 +70,14 @@ try {
     await clearBanner();
 
     // The mover: dark, white ink, on screen, over no goods tile, and every legal hex still takes the tap.
-    await page.waitForTimeout(800);
+    await bannerMoving(true);
+    await page.waitForFunction(() => {
+      const r = document.querySelector('[data-testid="turn-banner"]').getBoundingClientRect();
+      const key = [r.left, r.top, r.width, r.height].join();
+      const same = window.__bannerKey === key;
+      window.__bannerKey = key;
+      return same && r.width > 0;
+    }, undefined, { polling: "raf", timeout: 10000 });
     const mover = await page.evaluate(() => {
       const el = document.querySelector('[data-testid="turn-banner"]');
       const r = el.getBoundingClientRect();
@@ -102,11 +111,11 @@ try {
       g.setState({ localId: s.state.players.find((p) => p.id !== s.localId).id });
       return { mover: s.state.players.find((p) => p.id === s.localId).name };
     });
-    await page.waitForTimeout(300);
+    await bannerMoving(false);
     assert.equal(await moving(), false, `${tag}: another seat gets no prompt`);
     assert.match(await line.innerText(), new RegExp(`^Wait for ${others.mover} to move the wayfarer$`), `${tag}: another seat waits`);
     await page.evaluate((id) => window.__emberisle.setState({ localId: id }), await page.evaluate(() => window.__emberisle.getState().state.current));
-    await page.waitForTimeout(300);
+    await bannerMoving(true);
     assert.equal(await moving(), true, `${tag}: back on the mover's seat the prompt returns`);
 
     // Two victims on one hex: the Take-from bar opens and replaces the prompt.
@@ -150,10 +159,10 @@ try {
 
     // A played Knight is the other way to move him: the prompt shows while it is armed and goes when it is not.
     await page.evaluate(() => window.__emberisle.getState().setBuildMode("knight"));
-    await page.waitForTimeout(300);
+    await bannerMoving(true);
     assert.equal(await moving(), true, `${tag}: an armed Knight shows the prompt`);
     await page.evaluate(() => window.__emberisle.getState().setBuildMode("none"));
-    await page.waitForTimeout(300);
+    await bannerMoving(false);
     assert.equal(await moving(), false, `${tag}: a cancelled Knight clears it`);
     console.log(`ok   ${tag}: mover prompt, others wait, Take-from replaces it, gone after the move, Knight`);
     await context.close();
