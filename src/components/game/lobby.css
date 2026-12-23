@@ -623,6 +623,9 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-chat-panel #chat-input { flex: 999 0 9.5em; max-width: 100%; }
     html .lobby-chat-panel #chat-input + button { flex: 1 0 auto; }
     html .lobby-chat-panel [data-testid="sounds-tab"] > p { flex-wrap: wrap; column-gap: 8px; }
+    /* Each reaction is at least as wide as its emoji, and the six wrap: in a narrow column they ran into each other. */
+    html .lobby-chat-panel [data-testid="emoji-row"] { display: flex; flex-wrap: wrap; justify-content: center; }
+    html .lobby-chat-panel [data-testid="emoji-row"] button { flex: 0 0 auto; min-width: max(44px, 2.25rem); }
     html .lobby-chat-panel #chat-input { padding-inline: 8px; }
     /* Only the hint stops growing at 26 px (150% and more of its size): at 34 px "Say something…" is wider than the box. Typed text keeps growing. */
     html .lobby-chat-panel #chat-input::placeholder { font-size: min(1em, 26px); }

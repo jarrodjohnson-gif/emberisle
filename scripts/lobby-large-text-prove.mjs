@@ -183,6 +183,13 @@ async function measure() {
         || (hidesY && l.lines.some(x => x.top < r.top - 1 || x.bottom > r.bottom + 1))) { bad.push(`"${l.text}" is cut`); break; }
     }
   }
+  // A reaction's emoji stays inside its own button, so it never runs into its neighbour.
+  for (const e of controls.filter(e => e.matches('[data-testid="emoji-row"] button'))) {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const box = e.getBoundingClientRect(), r = range.getBoundingClientRect();
+    if (r.left < box.left - 1 || r.right > box.right + 1) bad.push(`the emoji of "${name(e)}" is wider than its button`);
+  }
   for (const card of root.querySelectorAll(".lobby-player")) {
     const box = card.getBoundingClientRect();
     for (const e of card.querySelectorAll(".lobby-name, .lobby-name > *, .lobby-player-status")) {
