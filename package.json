@@ -325,6 +325,7 @@
     "expanded-persist-prove": "node --import ./server/register.mjs server/expanded-persist-prove.mjs",
     "number-tokens-host-prove": "node --import ./server/register.mjs server/number-tokens-host-prove.mjs",
     "fog-prove": "node --import ./server/register.mjs server/fog-prove.mjs",
+    "fog-frames-prove": "node --import ./server/register.mjs server/fog-frames-prove.mjs",
     "views-prove": "node --import ./server/register.mjs server/views-prove.mjs",
     "fog-helpers-prove": "node --import ./server/register.mjs server/fog-helpers-prove.mjs",
     "expanded-lobby-prove": "node --import ./server/register.mjs server/expanded-lobby-prove.mjs",
