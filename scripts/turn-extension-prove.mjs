@@ -491,6 +491,23 @@ try {
       await b.screenshot({ path: `test-results/ask-strip-${width}x390-${px}px.png` });
     }
   }
+  // A wider short window has room for the countdown chip and the button side by side, where the button was squeezed to a
+  // letter or two a line and pushed Open chat down over the board.
+  await size(b, 880, 24);
+  const side = await b.getByTestId("turn-extension-ask").evaluate((el) => {
+    const text = el.firstChild;
+    const split = [...text.textContent.matchAll(/\S+/g)].filter((word) => {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      return range.getClientRects().length !== 1;
+    }).map((word) => word[0]);
+    const chip = document.querySelector('header [data-testid="turn-countdown"]');
+    return { split, short: !el.hasAttribute("data-quiet") && !!chip, height: Math.round(el.getBoundingClientRect().height) };
+  });
+  console.log(`strip ask 880x390 24px, last 30 s: ${JSON.stringify(side)}`);
+  assert(side.short && side.split.length === 0 && side.height <= 100, `880x390 24px: the last-30-s button keeps its words whole in two lines at most: ${JSON.stringify(side)}`);
+  await b.screenshot({ path: "test-results/ask-strip-880x390-24px.png" });
   await size(a, 844, 32);
   await size(b, 844, 32);
   // The size checks spend much of the 25-second window; one accepted action restarts it.
