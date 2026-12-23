@@ -356,6 +356,34 @@ try {
     console.log(`header vote ${width}x${height} 32px: ${JSON.stringify(free)}`);
     assert(free.length === 2 && free[1] && (free[0] || width === 844), `${width}x${height} 32px: the vote buttons can be pressed: ${JSON.stringify(free)}`);
   }
+  // #2885: beside the seat strip (a short window) the header slot was 32 px at 200% text: No was under Open chat and the name had no width.
+  for (const [width, height] of [[844, 390], [768, 390]]) {
+    await b.setViewportSize({ width, height });
+    await b.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await b.waitForFunction((w) => innerWidth === w && document.querySelector('header [data-testid="seat-strip"]') && document.querySelector('header [data-testid="turn-extension-vote"][data-big]') && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, width);
+    // The strip learns it must scroll from a ResizeObserver, a frame after the resize.
+    await b.waitForFunction(() => document.querySelector('[data-testid="seat-strip"] > [data-scroll]'));
+    const got = await b.getByTestId("turn-extension-vote").evaluate((el) => {
+      const name = el.querySelector("p");
+      // 16 wide letters, the longest name a seat can hold, must read in full as well as this table's own.
+      const read = () => ({ scroll: name.scrollWidth, client: name.clientWidth, height: name.scrollHeight - name.clientHeight });
+      const own = read();
+      const was = name.textContent;
+      name.textContent = "WWWWWWWWWWWWWWWW +60s?";
+      const long = read();
+      name.textContent = was;
+      const free = (x) => {
+        const q = x.getBoundingClientRect();
+        return q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight && q.width >= 44 && q.height >= 44 && [[q.x + q.width / 2, q.y + q.height / 2], [q.left + 8, q.y + q.height / 2], [q.right - 8, q.y + q.height / 2]].every(([px, py]) => x.contains(document.elementFromPoint(px, py)));
+      };
+      return { own, long, buttons: [...el.querySelectorAll("button")].map(free), header: [...document.querySelectorAll('header [data-testid="turn-countdown"], header button[aria-label^="Open chat"], header button[aria-label="Table menu"]')].map(free) };
+    });
+    console.log(`strip vote ${width}x${height} 32px: ${JSON.stringify(got)}`);
+    assert(got.buttons.length === 2 && got.buttons.every(Boolean), `${width}x${height} 32px: No and Yes can both be pressed: ${JSON.stringify(got)}`);
+    for (const n of [got.own, got.long]) assert(n.client > 0 && n.scroll <= n.client && n.height <= 0, `${width}x${height} 32px: the asker's name reads in full: ${JSON.stringify(got)}`);
+    assert(got.header.length === 3 && got.header.every(Boolean), `${width}x${height} 32px: the chip, Open chat and the menu stay clear: ${JSON.stringify(got)}`);
+    await b.screenshot({ path: `test-results/vote-strip-${width}x${height}-32px.png` });
+  }
   await b.evaluate(() => { document.documentElement.style.fontSize = ""; });
   await b.setViewportSize({ width: 1280, height: 720 });
   await b.getByRole("button", { name: "Yes, more time" }).click();

@@ -3,6 +3,7 @@
 // swatch end inside the card's padding, and each swatch keeps its full 44 px (scaled) size. Every swatch row holds four or two,
 // never a lone swatch. When the header wraps, Table sounds still ends on the card's inner edge. Sideways the card is two columns: Table sounds ends on the left column's inner edge. At 100% the header and the
 // colours are still one row each, as before. Game options stays closed in the first pass: its selects are #2167's proof (options-select-fit-prove).
+// #2493 with #1352: sideways and upright, at 100%, 150% and 200%, a signed-in chip sits below Back and sound, Join stays whole, and Tab follows the reading order.
 // Run: npm run title-card-fit-prove. Port from VITE_PORT, default any free port.
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -104,6 +105,56 @@ try {
       assert.ok(m.scroll <= m.client, `${tag}: card scrollWidth ${m.scroll} <= clientWidth ${m.client}`);
       assert.ok(m.right <= m.edge, `${tag}: choices end at ${m.right}, card edge ${m.edge}`);
       console.log(`ok   ${tag} no sideways overflow`);
+      await context.close();
+    }
+  }
+  // #2493 with #1352: at 100%, 150% and 200% text, a signed-in chip (each of its three states) sits below Back and Table
+  // sounds, never over them; Join ends inside the joined Code box; and Tab runs from the chip through the footer in the order
+  // the eye reads it (each next control on the same line to the right, or on a lower line).
+  for (const [width, height] of [[568, 320], [667, 375], [844, 390], [390, 844]]) {
+    for (const scale of [1, 1.5, 2]) {
+      const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      page.on("pageerror", (e) => errors.push(`${width}x${height}@${scale * 100}% chip: ${e.message}`));
+      await page.goto(url);
+      await page.getByRole("button", { name: "Host a table", exact: true }).waitFor();
+      await page.evaluate((s) => { document.documentElement.style.fontSize = 16 * s + "px"; }, scale);
+      for (const [state, chip] of [
+        ["signed in", { displayName: "Ember", color: "#2d6ee8", pinMustChange: false, offline: false }],
+        ["temporary PIN", { displayName: "Coral Reef", color: "#2d6ee8", pinMustChange: true, offline: false }],
+        ["offline", { displayName: "Coral Reef Ranger", color: "#2d6ee8", pinMustChange: false, offline: true }],
+      ]) {
+        const tag = `${width}x${height}@${scale * 100}% ${state} chip`;
+        await page.evaluate((chip) => window.__emberisle.setState({ profileChip: chip }), chip);
+        await page.getByTestId("profile-chip").waitFor();
+        const m = await page.evaluate(() => {
+          const card = document.querySelector('[data-testid="title-card"]');
+          const back = [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "Back").getBoundingClientRect();
+          const sound = card.querySelector('[data-testid="sound-toggle"]').getBoundingClientRect();
+          const chip = card.querySelector('[data-testid="profile-chip"]').getBoundingClientRect();
+          const join = card.querySelector(".title-join > button").getBoundingClientRect();
+          const box = card.querySelector(".title-join").getBoundingClientRect();
+          return { gap: chip.top - Math.max(back.bottom, sound.bottom), join: join.right, box: box.right, scroll: card.scrollWidth, client: card.clientWidth };
+        });
+        assert.ok(m.gap >= -0.5, `${tag}: the chip starts ${m.gap.toFixed(1)} px below Back and Table sounds, want 0 or more`);
+        assert.ok(m.join <= m.box + 0.5, `${tag}: Join ends at ${m.join}, inside its joined box at ${m.box}`);
+        assert.ok(m.scroll <= m.client, `${tag}: card scrollWidth ${m.scroll} <= clientWidth ${m.client}`);
+        await page.getByTestId("profile-chip").focus();
+        const stops = [];
+        for (let i = 0; i < 3; i++) {
+          stops.push(await page.evaluate(() => {
+            // Focus can scroll the card, so positions are taken in the card's content, not the viewport.
+            const el = document.activeElement, r = el.getBoundingClientRect(), y = document.querySelector('[data-testid="title-card"]').scrollTop;
+            return { name: (el.getAttribute("aria-label") ?? el.textContent).trim().slice(0, 24), left: r.left, top: r.top + y, bottom: r.bottom + y };
+          }));
+          await page.keyboard.press("Tab");
+        }
+        for (let i = 1; i < stops.length; i++) {
+          const [a, b] = [stops[i - 1], stops[i]];
+          assert.ok(b.top >= a.bottom - 0.5 || (Math.abs(b.top - a.top) <= 0.5 && b.left > a.left), `${tag}: Tab goes from ${a.name} to ${b.name}, against the reading order`);
+        }
+        console.log(`ok   ${tag} below the header, Join whole, Tab ${stops.map((s) => s.name).join(" > ")}`);
+      }
       await context.close();
     }
   }

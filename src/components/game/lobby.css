@@ -579,9 +579,46 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
     html .lobby-layout-cover:not(:has(> .ly)) > .lobby-players { contain: size; contain-intrinsic-size: 0 96px; overflow-y: auto; overscroll-behavior: contain; animation: lobby-seats-fade linear both !important; animation-timeline: scroll(self y) !important; }
   }
 }
+/* #2337: an expanded table's six rows never fit a sideways phone, so its list always scrolls inside itself, at 568x320 too. It asks
+   its row for one 44 px seat row and 4 px, and takes whatever height is left (98 px for the host at 667x375, 56 px at 568x320).
+   The card then does not scroll, so no seat slides under the sticky Actions bar. 48 px is the most that still fits at 568x320 with the
+   8 px the bar adds while the card scrolls, so a card that scrolled once (four seats with a wrapped header) goes back to fitting. */
+@media (max-height: 600px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout-cover:not(:has(> .ly)) > .lobby-players:has(> :nth-child(5)) { contain: size; contain-intrinsic-size: 0 48px; overflow-y: auto; overscroll-behavior: contain; animation: lobby-seats-fade linear both !important; animation-timeline: scroll(self y) !important; }
+  }
+}
+/* #2337 look check (PR #2896): at 568x320 the host's 56 px list shows one row, and the 16 px fade hid all there was of the next. Rows
+   4 px apart and no fade leave 8 px of the next row, its edge and corners drawn in full, so the list reads as one that scrolls. */
+@media (max-height: 359px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout-cover:not(:has(> .ly)) > .lobby-players:has(> :nth-child(5)) { row-gap: 4px; animation: none !important; }
+  }
+}
+/* #2337: on these screens the host's "Need 2 more players" has about 80 px beside Win at and took three 22 px lines, so the bar grew over the
+   seats and the chat. The 13 px it has on an upright phone, on 14.5 px lines, keeps even three lines inside the bar's 44 px. */
+@media (max-width: 700px) and (max-height: 600px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout-cover:has(> .lobby-players > :nth-child(5)) .lobby-summary > p { font-size: 0.8125rem; line-height: 0.90625rem; }
+  }
+}
 /* #2194 look check: a 16 px bottom fade, as the chat log's top mask, while seats lie below the fold. The list's own scroll timeline
    is active only while it can scroll, and the last keyframe drops the fade at the end. Not motion, so like lobby-bar-line it is
    exempt from the reduced-motion reset. A browser without scroll timelines shows no fade. */
 @keyframes lobby-seats-fade { from, 99% { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); } }
 /* #2767: the sticky Actions bar covers the foot of the card, so a button scrolled to (or focused) stops above it, not under it. */
 html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom: 96px; }
+/* #2870: an 11-letter name reads whole. With two narrow seat columns the card gives up some side room, and the name takes the
+   bubble's column until a bubble shows (100% text only; larger text has its own layout). */
+@container not style(--lobby-big: 1) {
+  @container seats (min-width: calc(15.8rem + 8px)) and (max-width: 340px) {
+    html .lobby-player { column-gap: 6px; padding-inline: 6px; }
+    html .lobby-player:not(:has(> button, [data-seat-bubble])) > .lobby-name { grid-column: 2 / 4; grid-row: 1; }
+    html .lobby-player:has(> [data-testid="add-bot"]) { column-gap: 0; }
+  }
+}
+/* #2870: on the narrowest seats (320x568, 667x375, 678x466) names are 13 px, as upright phones already ask for. In px, not rem, so
+   the same seats match at every text size and the names still scale with the text (lobby-text-prove). */
+@container seats (min-width: 261px) and (max-width: 290px) {
+  html .lobby-layout .lobby-player > .lobby-name, html .lobby-layout .lobby-player > .lobby-name > button { font-size: 0.8125rem; }
+}

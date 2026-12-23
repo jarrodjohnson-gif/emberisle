@@ -49,6 +49,9 @@ const TOUCH = [
   [678, 466, { top: 44, right: 0, bottom: 20, left: 0 }],
   [466, 678, { top: 0, right: 44, bottom: 20, left: 0 }],
   [667, 375, { top: 0, right: 44, bottom: 21, left: 44 }],
+  // Small phones: the SE upright (its status bar is outside the page) and sideways; neither has a notch or a home bar (as in scripts/hud-safe-area-prove.mjs).
+  [320, 568],
+  [568, 320],
 ];
 const STORY_CHUNK = /\/ResultsStory\.tsx/;
 

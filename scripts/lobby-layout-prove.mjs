@@ -224,6 +224,19 @@ async function renameTappable(page, label) {
   });
   assert.ok(hit.centre && hit.low, `${label}: the rename button receives taps at its centre and 8 px above its bottom`);
 }
+// #2870: an 11-letter name is whole on your own seat. It takes the name in this table and puts the old one back.
+async function ownNameWhole(page, label) {
+  const m = await page.getByTestId("rename-seat").evaluate(el => {
+    const old = el.textContent;
+    el.textContent = "Bartholomew";
+    const range = document.createRange(); range.selectNodeContents(el);
+    const m = { need: range.getBoundingClientRect().width, shown: el.getBoundingClientRect().width };
+    el.textContent = old;
+    return m;
+  });
+  assert.ok(m.need <= m.shown + .1, `${label}: an 11-letter own name is whole ${JSON.stringify(m)}`);
+  console.log(`${label}: an 11-letter own name is whole (${m.need.toFixed(1)} of ${m.shown.toFixed(1)} px)`);
+}
 async function centred(page, label) {
   const m = await page.evaluate(() => {
     const card = document.querySelector('[data-testid="lobby-card"]');
@@ -581,6 +594,7 @@ try {
       try {
         await safeArea(page, "667x375", { top: 47, right: 21, bottom: 34, left: 59 });
         await howToPlayFits(page, "667x375");
+        await ownNameWhole(page, "667x375");
         await cardFits(page, "667x375", { top: 0, right: 44, bottom: 21, left: 44 });
         await seatFade(page, "667x375", { top: 0, right: 44, bottom: 21, left: 44 }, true);
         await page.screenshot({ path: `${out}/667x375.png` });
@@ -687,6 +701,7 @@ try {
       assert.ok(log >= 22, `${width}x${height}: chat log shows one line (${log} px)`);
     }
     if (width === 375) await centred(page, `${width}x${height}`);
+    if (width === 320) await ownNameWhole(page, `${width}x${height}`);
     if (width !== 390) await supportedCodeFits(page, `${width}x${height}`);
     try {
       for (const stress of ["WWWW", "MMMM"]) {
