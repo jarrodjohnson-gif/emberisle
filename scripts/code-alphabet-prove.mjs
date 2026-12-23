@@ -25,7 +25,7 @@ for (const c of host) assert.ok(JOIN_CODE.test(c.repeat(4)), `JOIN_CODE refuses 
 for (const bad of ["0000", "IIII", "abcd", "ABC", "ABCDE"]) assert.ok(!JOIN_CODE.test(bad), `JOIN_CODE accepts ${bad}`);
 
 // 3. A new code never spells a blocked word, plain or with look-alike digits; it is drawn again (#2918).
-for (const bad of ["RAPE", "R4P3", "FUCK", "CUNT", "ASSB", "BASS", "A55Z", "XKKK"]) assert.ok(blockedCode(bad), `${bad} is not blocked`);
+for (const bad of ["RAPE", "R4P3", "FUCK", "CUNT", "ASSB", "BASS", "A55Z", "XKKK", "FA66", "FA99", "N66A", "CUN7", "7WAT", "JAPS", "HEEB", "HEBE", "KYKE", "GYPS", "TARD", "FCKU", "FKUA"]) assert.ok(blockedCode(bad), `${bad} is not blocked`);
 for (const good of ["ABCD", "RAPB", "H7KQ", "EMBR"]) assert.ok(!blockedCode(good), `${good} is blocked`);
 const script = [..."RAPE", ..."R4P3", ..."BBBB", ..."CDEF"].map((c) => host.indexOf(c));
 let next = 0;
