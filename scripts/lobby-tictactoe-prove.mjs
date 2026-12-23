@@ -94,7 +94,9 @@ async function contrast(page, label) {
 }
 
 // The open board ends above the footer, inside the screen; every control is 44 px and 8 px from its neighbours.
-async function geometry(page, label) {
+async function geometry(page, label, scrolls = false) {
+  // Where the column scrolls inside its row (568x320), the board and its buttons are measured scrolled to the end.
+  await page.getByTestId("ttt").locator(".lx-foot").scrollIntoViewIfNeeded();
   const data = await page.evaluate(() => {
     const rect = (el) => {
       const r = el.getBoundingClientRect();
@@ -104,6 +106,7 @@ async function geometry(page, label) {
     const controls = [...card.querySelectorAll("button, input, [role=tab]")].filter((el) => el.getBoundingClientRect().width > 0);
     return {
       board: rect(document.querySelector('[data-testid="ttt"]')),
+      grid: rect(document.querySelector('[data-testid="ttt"] .lx-grid')),
       foot: rect(document.querySelector('[data-testid="lobby-actions"]')),
       card: rect(card),
       viewH: innerHeight,
@@ -112,7 +115,13 @@ async function geometry(page, label) {
     };
   });
   assert.ok(data.board.bottom <= data.foot.y + 0.5, `${label}: board bottom ${data.board.bottom} above footer ${data.foot.y}`);
-  assert.ok(data.board.y >= 0 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: board inside the screen ${JSON.stringify(data.board)}`);
+  // Where the column scrolls (568x320), the panel's title row sits above the column's edge once it is scrolled to its end, so the
+  // panel is not asserted on screen there; the squares are, with the same left and right edges.
+  if (!scrolls) {
+    assert.ok(data.board.y >= 0 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: board inside the screen ${JSON.stringify(data.board)}`);
+  } else {
+    assert.ok(data.grid.y >= 0 && data.grid.x >= 0 && data.grid.right <= data.viewW + 0.5 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: squares inside the screen ${JSON.stringify(data.grid)}`);
+  }
   for (const c of data.controls) assert.ok(c.width >= 44 && c.height >= 44, `${label}: ${c.label} target ${c.width}x${c.height}`);
   for (let i = 0; i < data.controls.length; i++) for (const b of data.controls.slice(i + 1)) {
     const a = data.controls[i];
@@ -124,10 +133,12 @@ async function geometry(page, label) {
 
 // The first view is the original run and stays as it was. The rest put Tide's phone at the Duo, the SE-class sideways phone and the
 // 320x568 phone, with the safe-area insets those screens report (#2648). Each runs the same scenario in fresh contexts on one host.
-// Left out because a real check fails there (bugs filed): 890x626, 626x890 and 678x466 ("phone card grows upward"), 320x568 and 568x320 (control overlap).
+// Left out because a real check fails there (bugs filed): 890x626, 626x890 and 678x466 ("phone card grows upward").
 const VIEWS = [
   { tag: "390x844", width: 390, height: 844, insets: null, first: true },
   { tag: "466x678", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, insets: null },
+  { tag: "568x320", width: 568, height: 320, insets: null, scrolls: true },
 ];
 
 async function scenario(view) {
@@ -185,7 +196,10 @@ async function scenario(view) {
     assert.equal(await ember.locator(".lx-win").count(), 3, "the winning line is marked");
     assert.equal(await cell(tide, 8).isDisabled(), true, "no move after the win");
     const desk = await geometry(ember, "1280x720");
-    const phone = await geometry(tide, tag);
+    const phone = await geometry(tide, tag, view.scrolls);
+    // #2859: the open board must not squash the player line above it and cut its letters.
+    const players = await tide.locator(".ly > .lr").evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
+    assert.ok(players.height >= players.line - 0.5, `${tag}: the player line keeps its full height ${JSON.stringify(players)}`);
     assert.ok(phone.card.y < 16, "phone card grows upward while the board is open");
     await contrast(ember, "board 1280");
     await contrast(tide, `board ${tag}`);
@@ -198,8 +212,45 @@ async function scenario(view) {
       await tide.setViewportSize({ width: 844, height: 390 });
       await tide.getByTestId("ttt").locator(".lx-foot").scrollIntoViewIfNeeded();
       await shot(tide, "844x390-board.png");
+      // #2859: the board's buttons stand beside it, above the Ready row, with no scrolling, so a tap on one can't land on
+      // the footer. Checked with and without a home bar, and on the 375 px tall phone.
+      const safe = await tide.context().newCDPSession(tide);
+      for (const [width, height, side, bottom] of [[844, 390, 0, 0], [844, 390, 47, 21], [667, 375, 0, 0]]) {
+        await tide.setViewportSize({ width, height });
+        await safe.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: side, right: side, bottom } });
+        await tide.locator(".ly").evaluate((el) => { el.scrollTop = 0; });
+        const bad = await tide.evaluate(() => {
+          const foot = document.querySelector('[data-testid="lobby-actions"]').getBoundingClientRect().top;
+          const squares = [...document.querySelectorAll(".lx-grid button")].map((el) => el.getBoundingClientRect());
+          return [...document.querySelectorAll(".lx-foot button")].flatMap((el) => {
+            const b = el.getBoundingClientRect();
+            const gap = Math.min(...squares.map((s) => Math.max(s.x - b.right, b.x - s.right, s.y - b.bottom, b.y - s.bottom)));
+            const hit = el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+            return b.bottom <= foot + 0.5 && gap >= 7.99 && hit && b.width >= 44 && b.height >= 44 ? [] : [{ name: el.textContent, bottom: b.bottom, foot, gap, hit }];
+          });
+        });
+        assert.equal(await tide.locator(".lx-foot button").count(), 2, `${width}x${height}: Play again and Quit game`);
+        assert.deepEqual(bad, [], `${width}x${height} inset ${bottom}: buttons clear of the footer and the squares`);
+      }
+      await safe.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+      await tide.setViewportSize({ width: 844, height: 390 });
       await tide.setViewportSize({ width: 390, height: 844 });
       console.log("ok  844x390: picture saved");
+
+      // #2663: the 4-inch SE on its side (568x320, touch, no notch). The Stacker's tighter rows must not reach this board: its three
+      // columns keep their 48 px squares and Hide and Play again stay reachable. (The Ready row's overlap here is a separate bug.)
+      await tide.setViewportSize({ width: 568, height: 320 });
+      const se = {};
+      for (const name of ["Hide", "Play again"]) {
+        await tide.getByTestId("ttt").getByRole("button", { name, exact: true }).scrollIntoViewIfNeeded();
+        se[name] = await tide.getByTestId("ttt").getByRole("button", { name, exact: true }).boundingBox();
+      }
+      const grid = await tide.getByTestId("ttt").locator(".lx-grid").boundingBox();
+      const square = await tide.getByTestId("ttt").locator(".lx-grid button").first().boundingBox();
+      assert.ok(grid.width >= 3 * 48 && square.width >= 48 && square.height >= 48, `568x320: board keeps its squares ${JSON.stringify(grid)}`);
+      for (const [name, b] of Object.entries(se)) assert.ok(b.x >= 0 && b.x + b.width <= 568.5 && b.y >= 0 && b.y + b.height <= 320.5, `568x320: ${name} inside the screen ${JSON.stringify(b)}`);
+      await tide.setViewportSize({ width: 390, height: 844 });
+      console.log("ok  568x320: the board keeps 48 px squares, Hide and Play again on screen");
     }
 
     // Play again: Tide goes first. Hide keeps the game; Quit ends it for both.

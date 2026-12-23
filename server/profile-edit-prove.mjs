@@ -390,8 +390,10 @@ PINS.add(tempPin2);
 
 h = await startHost();
 // Make 5 wrong guesses against the temp PIN - should hit cooldown
-for (let i = 0; i < 5; i++) {
-  const r = await (await client(h, tunnel())).req({ type: "profileLogin", login: "pine", pin: String(5000 + i) });
+// The temp PIN is random, so take six candidates and drop it if it is one of them.
+const wrongPins = Array.from({ length: 6 }, (_, i) => String(5000 + i)).filter((pin) => pin !== tempPin2).slice(0, 5);
+for (const [i, pin] of wrongPins.entries()) {
+  const r = await (await client(h, tunnel())).req({ type: "profileLogin", login: "pine", pin });
   check(`wrong guess ${i + 1} against temp PIN fails`, isErr(r, "signInFailed"), r);
 }
 check("5 wrong guesses against temp PIN are counted", byLogin(store(), "pine").guard.lifetime === 5);

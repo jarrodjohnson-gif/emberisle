@@ -64,7 +64,7 @@ function Tally({ testid, Icon, n, name, held }: { testid: string; Icon: LucideIc
 // player menu says it), then "N pts" in quiet ink; the short form is left for a name too long for its line (#1509). The rail
 // is a row: the dot, the name ("Name · you" on your own seat) and the points at the right, then one quiet line of the hand in
 // words and the two public tallies (#645).
-function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: string }) {
+function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: string | undefined }) {
   const state = useGame((s) => s.state)!;
   const away = seatAway(useGame((s) => s.seats), p);
   const strip = short !== undefined;
@@ -161,7 +161,7 @@ function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: 
 
 // One seat's card: the menu's trigger (docs/design/chat.md "The player action menu") with its seat bubble beside it (#899). The rail
 // gives it `rail-<id>`, the strip `seat-<id>` and a short name. Each is one button, at least 44 px each way.
-function SeatCard({ p, actor, short, className }: { p: PlayerState; actor: string; short?: string; className: string }) {
+function SeatCard({ p, actor, short, className }: { p: PlayerState; actor: string; short?: string | undefined; className: string }) {
   const current = useGame((s) => s.state!.current);
   const menuFor = useGame((s) => s.menuFor);
   const openMenu = useGame((s) => s.openMenu);
@@ -248,14 +248,47 @@ function shortNames(players: PlayerState[]) {
 
 // Phone seat strip (docs/design/mobile-hud.md): 44 px, one cell per seat. #2302: on a short desktop window (`desk`) it sits
 // at the rail's corner, each cell at most 96 px, so the names stay together instead of spreading across the header.
+// #2173: chips grow to fill the row and do not shrink under 2.75rem. A row that fits clips nothing. One that cannot fit (large
+// text, or six seats on a narrow phone) scrolls instead of painting under the next control: the scroller is padded for the
+// need dot and the goods tag, the margins put the row back, and the bubbles move out of it (Reactions.tsx, `data-scroll`).
 export function SeatStrip({ actor, className, desk }: { actor: string; className: string; desk?: boolean }) {
   const players = useGame((s) => s.state!.players);
+  const current = useGame((s) => s.state!.current);
   const short = shortNames(players);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  // Widths change with the window and the text size; the observer reports once on the way in.
+  useLayoutEffect(() => {
+    const row = scroller.current!;
+    const cards = [...row.querySelectorAll<HTMLElement>(":scope > .seat-card")];
+    const size = new ResizeObserver(() => {
+      // Rects, not offsetLeft: whole-pixel rounding reads a row of 74.5 px chips as 1 px too wide.
+      setOver(cards.at(-1)!.getBoundingClientRect().right - cards[0]!.getBoundingClientRect().left > row.parentElement!.getBoundingClientRect().width + 0.5);
+    });
+    for (const el of [row.parentElement!, ...cards]) size.observe(el);
+    return () => size.disconnect();
+  }, [players.length]);
+  // Instant under reduced motion: the scroller's own scroll-behavior says so.
+  const show = (el?: Element | null) => el?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  useLayoutEffect(() => {
+    if (over) show(scroller.current!.querySelector(".seat-turn"));
+  }, [current, over]);
   return (
-    <div data-testid="seat-strip" className={cn("pointer-events-auto flex h-11 gap-1", className)}>
-      {players.map((p, i) => (
-        <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container h-11 min-w-11 flex-1 rounded-[14px]", desk && "w-24 flex-none")} />
-      ))}
+    <div data-testid="seat-strip" className={cn("pointer-events-auto relative h-11 min-w-0", className)}>
+      <div
+        ref={scroller}
+        data-scroll={over || undefined}
+        // The browser leaves a chip that is only partly in view on Tab, and its own scroll cancels a smooth one.
+        onFocus={(e) => {
+          const chip = e.target.closest(".seat-card");
+          requestAnimationFrame(() => show(chip));
+        }}
+        className={cn("flex gap-1", over ? "pointer-events-none -ml-1 -mt-1 -mb-10 h-22 scroll-pl-1 overflow-x-auto overflow-y-hidden scroll-smooth pl-1 pt-1 pb-10 [scrollbar-width:none] motion-reduce:scroll-auto [&_button]:-outline-offset-2" : "h-11")}
+      >
+        {players.map((p, i) => (
+          <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-24 flex-none")} />
+        ))}
+      </div>
       <LazyBoundary failed={null}><SeatPublicGains scope="seat" /></LazyBoundary>
       <LazyBoundary failed={null}><SeatNeeds scope="seat" /></LazyBoundary>
     </div>

@@ -70,6 +70,10 @@
 /* #1762: the counter sheet's footer is Send counter across the width, and its reason line always keeps 20 px. */
 .counter-footer { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
 .counter-why { min-height: 20px; color: #52625f; font-size: 13px; line-height: 20px; text-align: center; }
+/* #2717: on a 320 px phone the sentence takes two rows with both sides filled and one when a side is empty, so the sheet jumped 24 px under the finger. It keeps two rows there. */
+@media (max-width: 359px) {
+  .counter-sentence { min-height: 48px; }
+}
 /* Desktop: the sheet floats 16 px above the bottom edge with all four corners round. */
 @media (min-width: 768px) and (pointer: fine) {
   .trade-composer { max-height: calc(100dvh - 28px - env(safe-area-inset-top)); margin-bottom: 16px; border-radius: 22px; }

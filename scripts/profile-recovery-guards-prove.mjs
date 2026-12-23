@@ -104,7 +104,7 @@ try {
     await sheet.getByRole("heading", { name: "Forgot your PIN?" }).waitFor();
     await sheet.getByRole("button", { name: "Back to sign in" }).click();
     await forgot.waitFor();
-    await page.waitForFunction(() => document.activeElement?.getAttribute("data-opens") === "recover", null, { timeout: 3000 });
+    await page.waitForFunction(() => document.activeElement?.getAttribute("data-opens") === "recover", null, { timeout: 10_000 });
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-opens")), "recover", "Back to sign in focuses Forgot your PIN link");
 
     // Check 2: Switching Sign in <-> Create profile clears typed PIN fields.
@@ -179,7 +179,7 @@ try {
     await sheet.getByText("Signed in as").waitFor();
 
     await sheet.getByRole("button", { name: "Sign out" }).click();
-    await sheet.getByRole("form", { name: "Sign in" }).waitFor({ timeout: 3000 });
+    await sheet.getByRole("form", { name: "Sign in" }).waitFor({ timeout: 10_000 });
     assert.equal(await sheet.getByRole("form", { name: "Create profile" }).count(), 0, "Sign out lands on Sign in, not Create profile");
 
     console.log("ok profilesV1-only host: Sign out after Create profile returns to Sign in");

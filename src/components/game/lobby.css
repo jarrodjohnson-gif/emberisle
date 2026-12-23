@@ -121,10 +121,11 @@
 .lobby-layout .lobby-player > button[data-testid="remove-bot"] { padding: 0; }
 .lobby-player > button svg { width: 16px; height: 16px; }
 /* an empty seat has an invisible dot: drop its column so "Empty" and Add bot both fit on a 320 px phone */
-.lobby-player:has(> [data-testid="add-bot"]) { grid-template-columns: 0 minmax(max-content, 1fr) minmax(44px, auto); column-gap: 0; }
+.lobby-player:has(> [data-testid="add-bot"]) { grid-template-columns: 0 minmax(max-content, 1fr) minmax(46px, auto); column-gap: 0; }
 .lobby-player:has(> [data-testid="add-bot"]) > .lobby-name { grid-column: 2; grid-row: 1 / 3; align-self: center; height: auto; }
 .lobby-player:has(> [data-testid="add-bot"]) > span.rounded-full { visibility: hidden; }
-.lobby-layout .lobby-player:has(> [data-testid="add-bot"]) > button { margin-left: 8px; padding: 0 7px; }
+/* #2852: the column keeps 46 px. At 44 px, "Add" and "bot" sat 7.7 px from the edges in DejaVu (678x466, 667x375). */
+.lobby-layout .lobby-player:has(> [data-testid="add-bot"]) > button { min-width: 46px; margin-left: 8px; padding: 0 7px; }
 .lobby-player:not(:has(> button)) .lobby-player-status { grid-column: 2 / 4; }
 @media (min-width: 361px) and (orientation: portrait), (min-height: 601px) {
   .lobby-layout .lobby-player > button:not([data-emote]) { font-size: 0.9375rem; line-height: 1.25rem; }
@@ -271,7 +272,8 @@
   .lobby-layout.lg { top: max(0px, env(safe-area-inset-top)); }
 }
 .lobby-layout .ly { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
-.lobby-layout .lr { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8125rem; font-weight: 500; line-height: 1.125rem; color: #46524e; }
+/* #2859: never shrink. overflow: hidden lets this flex item go under its line height when the open board overfills .ly, which cut the letters. */
+.lobby-layout .lr { flex-shrink: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8125rem; font-weight: 500; line-height: 1.125rem; color: #46524e; }
 .lobby-layout .ls { display: flex; min-height: 0; flex-direction: column; gap: 8px; }
 .lobby-layout .ls h2 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.375rem; color: #263b3b; }
 .lobby-layout .lt, .lobby-layout .lx-tile { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px; border: 1px solid #cbd3d3; border-radius: 12px; background: #fff; }
@@ -300,6 +302,20 @@
 @media (pointer: coarse) {
   .lobby-wait-holds { display: flex; }
 }
+/* #2663: a 320 px tall phone on its side (the 4-inch SE, no notch). The rows were too many for it, and the stage was left 78 px.
+   Left and Right share one row with the hint between them, and the player-list caption steps aside while the game is open,
+   so the stage keeps 130 px. */
+@media (pointer: coarse) and (max-height: 340px) and (orientation: landscape) {
+  .lobby-layout .ly:has(> .lobby-wait) > .lr { display: none; }
+  .lobby-wait:not(.lx) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(120px, 1fr) auto; }
+  .lobby-wait:not(.lx) .lobby-wait-head { grid-column: 1 / -1; }
+  .lobby-wait-stage { grid-column: 1 / -1; grid-row: 2; height: 100%; aspect-ratio: auto; }
+  .lobby-wait-holds { display: contents; }
+  .lobby-wait-holds > button { grid-row: 3; width: 88px; }
+  .lobby-wait-holds > button:first-child { grid-column: 1; }
+  .lobby-wait-holds > button:last-child { grid-column: 3; }
+  .lobby-wait-keys { grid-column: 2; grid-row: 3; align-self: center; text-align: center; }
+}
 
 /* #1280: original title art, contained without changing the existing tile/header footprints. */
 .lobby-wait-head .stacker-title { display: flex; align-items: center; gap: 8px; }
@@ -325,6 +341,41 @@
 @media (max-width: 600px) and (orientation: portrait) {
   .lobby-layout .lx-grid { grid-template-columns: repeat(3, 68px); grid-auto-rows: 68px; }
   .lobby-layout .lx-grid button { font-size: 1.75rem; }
+}
+/* #2661: with the board open the column is taller than its row on the smallest phones, and the board ran under the Ready row.
+   320x568 (portrait, 312 px for the board's 329): the 48 px cells the wider layouts use and 4 px gaps give back the 17 px it was
+   short; the 8 px above the buttons stays. Sideways (209 px for 292 at 568x320): the column scrolls inside its own row
+   ("The sideways phone", docs/design/mini-games-shelf), so the board's buttons never sit on the Ready row. #2859: every
+   sideways height that puts .ly in the right column, not just 568x320: at 844x390, Quit game's centre hit Leave table.
+   The 4 px of margin and padding keep the scroll box from clipping focus rings; nothing moves sideways.
+   Where the column is 21.5rem or wider (two 84 px buttons, the 160 px board and 8 px gaps), Play again and Quit game stand
+   beside the board's bottom row, so nothing needs scrolling to quit at 375 px tall and up. */
+@media (max-width: 340px) and (max-height: 600px) and (orientation: portrait) {
+  .lobby-layout .lx { gap: 4px; }
+  .lobby-layout .lx-foot { margin-top: 4px; }
+  .lobby-layout .lx-grid { grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .lobby-layout .ly { overflow-y: auto; overscroll-behavior: contain; margin-inline: -4px; padding: 0 4px 4px; }
+  .lobby-layout .ly { container: ly / inline-size; }
+  @container ly (min-width: 21.5rem) {
+    .lobby-layout .lx { display: grid; grid-template-columns: 1fr auto 1fr; align-content: start; }
+    .lobby-layout .lx > * { grid-column: 1 / -1; }
+    .lobby-layout .lx > .lx-grid { grid-area: 3 / 2; }
+    .lobby-layout .lx > .lx-foot { display: contents; }
+    .lobby-layout .lx-foot > button { grid-area: 3 / 1; align-self: end; justify-self: start; padding-inline: 4px; border: 1px solid #cbd3d3; border-radius: 12px; }
+    .lobby-layout .lx-foot > :last-child { grid-area: 3 / 3; justify-self: end; }
+  }
+  @supports (animation-timeline: scroll()) {
+    .lobby-layout .ly { animation: lobby-ly-fade linear both !important; animation-timeline: scroll(self y) !important; }
+  }
+}
+/* Edge fades say the column scrolls: 16 px at the bottom while more lies below (as lobby-seats-fade), 12 px at the top once scrolled
+   (as the chat log). The scroll timeline is active only while the column can scroll, so nothing shows at a size that fits. Not motion. */
+@keyframes lobby-ly-fade {
+  from { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); }
+  2%, 98% { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 16px), transparent); }
+  to { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px); mask-image: linear-gradient(to bottom, transparent, #000 12px); }
 }
 
 /* #1235: larger text sizes. Design: docs/design/lobby-text-size (Fable 5.2). Owner answers 2026-11-22: card 1 A, card 2 "ask Fable",
@@ -394,7 +445,9 @@ html .lobby-layout .lm button { height: auto; }
    That is where two 7.9rem cells and the 8 px gap stop fitting. The query says 7.9px: a 0.1 px allowance, so it never lags the grid. */
 html .lobby-players { container: seats / inline-size; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.9rem, calc(50% - 4px))), 1fr)); }
 @container seats (max-width: calc(15.8rem + 7.9px)) {
-  html .lobby-player { grid-template: minmax(44px, auto) / 12px minmax(0, 1fr) auto auto; padding-block: 0; --seat-pad: 0px; }
+  html .lobby-player { grid-template: minmax(44px, auto) / 12px minmax(min-content, 1fr) auto auto; padding-block: 0; --seat-pad: 0px; }
+  html .lobby-name > button { max-width: 50cqw; }
+  html .lobby-player-status { white-space: normal; overflow: visible; text-overflow: clip; text-align: end; }
   html .lobby-player > .lobby-name { height: auto; align-self: center; }
   html .lobby-name > button, html .lobby-name > input[data-testid="rename-input"] { height: 44px; margin: 0; padding: 0; line-height: 1.3; }
   html .lobby-player-status { grid-column: 3; grid-row: 1; }
@@ -530,3 +583,5 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
    is active only while it can scroll, and the last keyframe drops the fade at the end. Not motion, so like lobby-bar-line it is
    exempt from the reduced-motion reset. A browser without scroll timelines shows no fade. */
 @keyframes lobby-seats-fade { from, 99% { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); } }
+/* #2767: the sticky Actions bar covers the foot of the card, so a button scrolled to (or focused) stops above it, not under it. */
+html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom: 96px; }

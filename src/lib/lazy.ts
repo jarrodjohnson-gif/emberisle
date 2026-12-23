@@ -124,7 +124,7 @@ export function preloadOnIdle(prefetch: () => void) {
 // it fails, `failed` shows instead: null for a dock or a sheet, so the rest of the table stands. A failed chunk tries
 // again when `retryKey` changes (the next open) or on the next mount.
 type BoundaryProps = { failed: ReactNode; retryKey?: string; children: ReactNode };
-export class LazyBoundary extends Component<BoundaryProps, { failed: boolean; retryKey?: string }> {
+export class LazyBoundary extends Component<BoundaryProps, { failed: boolean; retryKey?: string | undefined }> {
   override state = { failed: false, retryKey: this.props.retryKey };
   static getDerivedStateFromError() {
     return { failed: true };

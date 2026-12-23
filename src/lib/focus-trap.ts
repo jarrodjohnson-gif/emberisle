@@ -23,12 +23,14 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true, 
   useEffect(() => {
     if (active) {
       if (stack.push(ref) == 1) addEventListener("keydown", onKey, true);
+      // #2548: a sheet is a fixed overlay, its first control sits in its header, and its opener was on screen when it opened.
+      // Neither focus may scroll the page behind: at 568x320 the sideways column scrolled 8 px and the hand slid up with it.
       const back = opener ?? (document.activeElement as HTMLElement | null);
-      ((initial && ref.current?.querySelector<HTMLElement>(initial)) || focusableIn(ref.current)[0])?.focus();
+      ((initial && ref.current?.querySelector<HTMLElement>(initial)) || focusableIn(ref.current)[0])?.focus({ preventScroll: true });
       return () => {
         stack.splice(stack.indexOf(ref), 1);
         if (!stack.length) removeEventListener("keydown", onKey, true);
-        if (back?.isConnected) back.focus();
+        if (back?.isConnected) back.focus({ preventScroll: true });
       };
     }
     return undefined;

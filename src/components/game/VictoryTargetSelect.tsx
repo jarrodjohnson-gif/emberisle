@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import type { VictoryTarget } from "@/lib/game/types";
 
 // A public table rule. The same compact control is used before the first game and before a rematch.
-export function VictoryTargetSelect({ value, onChange, label = "Win at" }: { value: VictoryTarget; onChange?: (value: VictoryTarget) => void; label?: string }) {
+export function VictoryTargetSelect({ value, onChange, label = "Win at" }: { value: VictoryTarget; onChange?: ((value: VictoryTarget) => void) | undefined; label?: string }) {
   return (
     <div data-testid="victory-target" data-value={value} aria-live={onChange ? undefined : "polite"} className="flex h-11 shrink-0 items-center gap-1 text-xs text-muted">
       <span>{label}{onChange ? "" : ` ${value} points`}</span>

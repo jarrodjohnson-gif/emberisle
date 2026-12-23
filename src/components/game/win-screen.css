@@ -25,3 +25,8 @@ body:has(.win-screen) [data-hud-stack] { visibility: hidden; }
   .win-how { font-size: 12px; line-height: 16px; }
   .win-actions > button { height: 44px; }
 }
+/* #2628: 568x320 (the notchless SE sideways) is 10 px short of four 44 px rows under two rows of actions; tighten the spacing, not the buttons. */
+@media (max-height: 340px) {
+  .win-sheet { gap: 0; padding-top: 4px; padding-bottom: 4px; }
+  .win-actions { row-gap: 4px; }
+}

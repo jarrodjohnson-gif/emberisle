@@ -198,6 +198,15 @@ function Title({ arrive }: { arrive: boolean }) {
   }, [open]);
   // #766: the Profile sheet is open while this holds the button that opened it, where focus returns on close.
   const [profileOpener, setProfileOpener] = useState<HTMLElement | null>(null);
+  // #1352: the chip replaces "Your seat" while a profile is signed in; closing the sheet puts focus on it when the opener is gone.
+  const chip = useGame((s) => s.profileChip);
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const chipWords = chip ? (chip.pinMustChange ? `${chip.displayName}: Change your PIN` : chip.offline ? `${chip.displayName}: Offline. You can still play as a guest.` : `Signed in as ${chip.displayName}`) : "";
+  const closeProfile = () => {
+    // The opener is gone when the sheet signed the player in: focus the chip at once, before the sheet unmounts.
+    if (!profileOpener?.isConnected) chipRef.current?.focus();
+    setProfileOpener(null);
+  };
   const watchTable = useGame.getState().watchTable;
   // A ?watch= link makes Watch the primary button for this visit (docs/design/spectator.md).
   const [watchLink, setWatchLink] = useState(false);
@@ -265,8 +274,8 @@ function Title({ arrive }: { arrive: boolean }) {
     </p>
   ) : null;
   const tools = (
-    <div className="flex items-center justify-center">
-      <Button variant="ghost" className="px-3" onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
+    <div className={cn("flex flex-wrap items-center", open ? "justify-end" : "justify-center")}>
+      <Button variant="ghost" className={open ? "px-2" : "px-3"} onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
         How to play
       </Button>
       <Button
@@ -301,7 +310,7 @@ function Title({ arrive }: { arrive: boolean }) {
         className={cn(
           "title-cover absolute z-10 max-h-[calc(100dvh_-_max(0.75rem,env(safe-area-inset-top))_-_max(0.75rem,env(safe-area-inset-bottom)))] overflow-y-auto",
           arrive && "title-arrive",
-          wide && "grid grid-cols-2 grid-rows-[auto_1fr] items-start gap-x-6",
+          wide && "grid grid-cols-[minmax(228px,1fr)_minmax(0,1fr)] grid-rows-[auto_1fr] items-start gap-x-6",
           sheet
             ? "left-safe right-safe bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
             : phone
@@ -348,6 +357,8 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
+            {/* #2549, #2873: sideways the left column is never under 228 px, so at 100% Back, How to play and sound fit one line even in a
+                wider fallback font. A fixed floor, not min-content, so large text or an open panel cannot widen it. */}
             <div className="flex flex-wrap items-center *:last:ml-auto">
               <Button ref={backButton} variant="ghost" back className="-ml-2 px-3" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 Back
@@ -355,7 +366,7 @@ function Title({ arrive }: { arrive: boolean }) {
               {tools}
             </div>
             <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1 title-split")}>
-              <div className="flex flex-col gap-2">
+              <div className="title-choices flex flex-col gap-2">
               <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
                 Play with bots
               </Button>
@@ -432,24 +443,45 @@ function Title({ arrive }: { arrive: boolean }) {
               </LazyBoundary>
             </div>
             <div>
+              {chip ? (
+                <div className="seat-settings">
+                  <Button
+                    ref={chipRef}
+                    variant="ghost"
+                    data-testid="profile-chip"
+                    className="h-auto min-h-11 w-full items-start justify-start gap-2 px-0 py-3 text-left text-sm font-semibold"
+                    aria-label={`${chipWords}${chipWords.endsWith(".") ? "" : "."} Open Profile.`}
+                    onPointerEnter={profileSheet.prefetch}
+                    onFocus={profileSheet.prefetch}
+                    onClick={(e) => setProfileOpener(e.currentTarget)}
+                  >
+                    <SeatDot color={chip.color} className="mt-0.5 size-4 shrink-0" />
+                    <span className="min-w-0 break-words">{chip.pinMustChange || chip.offline ? chipWords : chip.displayName}</span>
+                    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto mt-0.5 size-4 shrink-0"><path d="m9 6 6 6-6 6" /></svg>
+                  </Button>
+                </div>
+              ) : (
               <details className="seat-settings">
                 <summary aria-label="Your seat">
                   <SeatDot color={color ?? PLAYER_COLORS[0]!} className="size-4" />
                   <span>{name || "Your seat"}</span>
                 </summary>
-                <input
-                  value={name}
-                  onChange={(e) => useGame.getState().setName(e.target.value)}
-                  onBlur={useGame.getState().commitName}
-                  placeholder="Your name"
-                  aria-label="Your name"
-                  className="mt-1 h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg"
-                />
-                <SeatColors taken={taken} color={color} />
-                <Button variant="ghost" className="mt-2 px-3" onPointerEnter={profileSheet.prefetch} onFocus={profileSheet.prefetch} onClick={(e) => setProfileOpener(e.currentTarget)}>
-                  Profile
-                </Button>
+                <div className="seat-body">
+                  <input
+                    value={name}
+                    onChange={(e) => useGame.getState().setName(e.target.value)}
+                    onBlur={useGame.getState().commitName}
+                    placeholder="Your name"
+                    aria-label="Your name"
+                    className="mt-1 h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg"
+                  />
+                  <SeatColors taken={taken} color={color} />
+                  <Button variant="ghost" className="seat-profile mt-2 px-3" onPointerEnter={profileSheet.prefetch} onFocus={profileSheet.prefetch} onClick={(e) => setProfileOpener(e.currentTarget)}>
+                    Profile
+                  </Button>
+                </div>
               </details>
+              )}
               <details data-testid="wayfarer-setup" className="group border-t border-border">
                 <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold">
                   Game options<svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 group-open:rotate-180"><path d="m6 9 6 6 6-6" /></svg>
@@ -473,8 +505,8 @@ function Title({ arrive }: { arrive: boolean }) {
         </LazyBoundary>
       ) : null}
       {profileOpener ? (
-        <LazyBoundary failed={<Closed close={() => setProfileOpener(null)} />}>
-          <ProfileSheet opener={profileOpener} onClose={() => setProfileOpener(null)} />
+        <LazyBoundary failed={<Closed close={closeProfile} />}>
+          <ProfileSheet opener={profileOpener} onClose={closeProfile} />
         </LazyBoundary>
       ) : null}
     </>

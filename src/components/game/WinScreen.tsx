@@ -15,7 +15,7 @@ import "./win-screen.css";
 
 // `note` is the row's profile line (#767), only when a seat in this game started bound to a profile; `tag` says who wants to play again (#1411);
 // `award` is the player's island award (#1452), from its own lazy chunk.
-export type Row = { p: PlayerState; outposts: number; strongholds: number; path: boolean; army: boolean; hiddenVp: number; total: number; note?: string; tag?: ReactNode; award?: ReactNode };
+export type Row = { p: PlayerState; outposts: number; strongholds: number; path: boolean; army: boolean; hiddenVp: number; total: number; note?: string | undefined; tag?: ReactNode | undefined; award?: ReactNode };
 
 // #1452 and #1453: a part of the results story; if its chunk cannot load, the results show without it.
 const story = (el: ReactNode) => <LazyBoundary failed={null}>{el}</LazyBoundary>;

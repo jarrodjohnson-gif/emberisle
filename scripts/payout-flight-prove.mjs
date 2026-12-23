@@ -11,7 +11,8 @@
 // Every virtual frame waits for CI's software GL to finish drawing (about half a second there), so CI runs the proof in three
 // parts on two browser-b legs, each well inside the job's 30 minutes: `sizes` (part 1 and the three sizes, npm run
 // payout-flight-prove), `cancel` (effect on/off, opponent, handover, hidden page: payout-flight-cancel-prove) and `life`
-// (resize, live reduced motion, newer roll, snapshot jump, disposal, a reduced-motion start: payout-flight-life-prove).
+// (a late soft-shadow chunk, resize, live reduced motion, newer roll, snapshot jump, disposal, a reduced-motion start:
+// payout-flight-life-prove).
 // With no part named, all three run.
 import { mkdirSync } from "node:fs";
 import { createServer } from "vite";
@@ -112,7 +113,7 @@ await vite.listen();
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 
-async function openTable({ width, height, dpr = 2, reduced = false }) {
+async function openTable({ width, height, dpr = 2, reduced = false, hold }) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: reduced ? "reduce" : "no-preference" });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -126,6 +127,7 @@ async function openTable({ width, height, dpr = 2, reduced = false }) {
   // Playwright's clock from the first script, flowing in real time until the table is set (see the pause below).
   await page.clock.install();
   await page.clock.resume();
+  if (hold) await page.route(hold.url, async (route) => { hold.asked = true; await hold.released; await route.continue(); });
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.getByRole("button", { name: "Pass and play" }).focus();
   await page.keyboard.press("Enter");
@@ -564,6 +566,33 @@ try {
     await page.close();
   }
   if (PARTS.includes("life")) {
+    // #2886: the soft-shadow chunk lands late, with a live roll's goods waiting. It only adds a pass, so they still land.
+    {
+      let release;
+      const hold = { url: /\/ssao-attach\.ts/, asked: false, released: new Promise((done) => (release = done)) };
+      const late = await openTable({ width: 390, height: 844, dpr: 2, hold });
+      const held = await late.evaluate(() => !window.__isle.ssao);
+      await roll(late, 6);
+      const before = await late.evaluate(() => window.__isle.flights.last.end);
+      ok(hold.asked && held && before === "waiting", `${L}: the soft-shadow chunk is held while a live roll's goods wait (asked ${hold.asked}, no pass ${held}, batch "${before}")`);
+      release();
+      // Real time only: the virtual clock stands still, so the goods are still waiting when the pass attaches.
+      for (const stop = Date.now() + STEP_MS; !(await late.evaluate(() => !!window.__isle.ssao)); ) {
+        if (Date.now() > stop) throw new Error("the soft-shadow pass never attached");
+        await new Promise((done) => setTimeout(done, 20));
+      }
+      const at = await late.evaluate(() => {
+        const c = document.querySelector("canvas");
+        const { ssao, flights } = window.__isle;
+        return { end: flights.last.end, pass: `${ssao.width}x${ssao.height}`, canvas: `${c.clientWidth}x${c.clientHeight}` };
+      });
+      ok(at.end === "waiting", `${L}: attaching the pass keeps the waiting batch (batch "${at.end}")`);
+      ok(at.pass === at.canvas, `${L}: the late pass takes the canvas's CSS size (pass ${at.pass}, canvas ${at.canvas})`);
+      await flightEnd(late);
+      const out = await late.evaluate(() => ({ end: window.__isle.flights.last.end, drew: window.__frames.some((f) => f.goods.length) }));
+      ok(out.end === "landed" && out.drew, `${L}: the goods still fly and land (ended "${out.end}", drew ${out.drew})`);
+      await late.close();
+    }
     const page = await openTable({ width: 390, height: 844, dpr: 2 });
     // A resize mid-flight cancels the whole batch.
     {

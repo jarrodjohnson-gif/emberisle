@@ -8,6 +8,8 @@
 //   pressing and dragging does not.
 // - Sea sounds is a saved switch and a saved volume (#1163; playback is #662's). Muted players mutes one seat for this device, and the chat's
 //   Mute players list has a shortcut here.
+// - At 100%, 150% and 200% text the volume numbers are whole and the panel never scrolls sideways (#2842).
+// - At 390x844 and 200% text the muted-player names are whole (#2850).
 // - Settings survive a reload. Zero console errors.
 // Run: npm run sound-sheet-prove. Pictures go to test-results/, or to $PIC_DIR (docs/proofs/669 for the PR).
 import assert from "node:assert/strict";
@@ -194,6 +196,59 @@ try {
     await page.getByRole("dialog").waitFor({ state: "detached" });
     assert.ok(await trigger.evaluate((el) => document.activeElement === el), `${v.tag}: Close closes it all and refocuses the menu button`);
     assert.equal(await geometry(page), before, `${v.tag}: the map is where it was after closing`);
+
+    // #2842: at large text every volume number is whole, the panel has no sideways scroll, no name's lines sit on each other,
+    // and the controls stay 44 px (a slider stays 44 px wide too).
+    for (const pct of [100, 150, 200]) {
+      await page.evaluate((p) => { document.documentElement.style.fontSize = `${p}%`; }, pct);
+      await trigger.click();
+      await menu.getByTestId("sound-entry").click();
+      await sheet.waitFor();
+      const big = await sheet.evaluate((el) => {
+        const body = el.querySelector(".ss-body");
+        const cut = [...el.querySelectorAll(".ss-val")].map((val) => {
+          const range = document.createRange();
+          range.selectNodeContents(val);
+          const text = range.getBoundingClientRect();
+          const card = val.closest(".ss-card").getBoundingClientRect();
+          const box = body.getBoundingClientRect();
+          return { text: val.textContent, past: Math.round(text.right - Math.min(card.right, box.right)) };
+        }).filter((c) => c.past > 0);
+        const tight = [...el.querySelectorAll(".ss-label")].map((l) => ({ name: l.textContent, line: parseFloat(getComputedStyle(l).lineHeight), size: parseFloat(getComputedStyle(l).fontSize), wide: l.scrollWidth - l.clientWidth }))
+          // The wider CI font runs "Soundboard" 3 px past its sideways column, inside the 8 px gap before the slider.
+          .filter((l) => l.line < l.size * 1.2 || l.wide > 8);
+        const small = [...el.querySelectorAll("button, input")].map((c) => ({ name: c.getAttribute("aria-label"), w: Math.round(c.getBoundingClientRect().width), h: Math.round(c.getBoundingClientRect().height) }))
+          .filter((c) => c.w < 44 || c.h < 44);
+        return { cut, tight, small, sideways: body.scrollWidth - body.clientWidth };
+      });
+      await page.screenshot({ path: `${PIC_DIR}/sound-text-${pct}-${v.tag}.png` });
+      assert.deepEqual(big, { cut: [], tight: [], small: [], sideways: 0 }, `${v.tag} at ${pct}% text: every volume number is whole, no sideways scroll, names have room, controls 44 px`);
+      await page.keyboard.press("Escape");
+      await menu.waitFor();
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+    }
+    await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+    console.log(`${v.tag}: at 100%, 150% and 200% text every volume number is whole and the panel has no sideways scroll`);
+
+    // #2850: at 200% text on a 390 px phone a muted player's name is whole, short or mid-length.
+    if (v.tag === "390x844") {
+      const mid = { id: "mid", name: "Margaret", color: "#2e8b57", avatarId: null, ready: true, host: false, url: null };
+      await page.evaluate((seats) => { window.__emberisle.setState({ seats }); document.documentElement.style.fontSize = "200%"; }, [...SEATS, mid]);
+      await trigger.click();
+      await menu.getByTestId("sound-entry").click();
+      await sheet.waitFor();
+      const names = await sheet.locator(".ss-seat .ss-name").evaluateAll((els) => els.map((el) => ({ name: el.textContent, cut: Math.max(0, el.scrollWidth - el.clientWidth) })));
+      await sheet.locator(".ss-seats").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${PIC_DIR}/sound-names-200-${v.tag}.png` });
+      assert.deepEqual(names, [{ name: "Josh", cut: 0 }, { name: "Bot", cut: 0 }, { name: "Margaret", cut: 0 }], `${v.tag} at 200% text: every muted-player name is whole`);
+      await page.keyboard.press("Escape");
+      await menu.waitFor();
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      await page.evaluate((seats) => { window.__emberisle.setState({ seats }); document.documentElement.style.fontSize = ""; }, SEATS);
+      console.log(`${v.tag}: at 200% text the muted-player names are whole (short and mid-length)`);
+    }
 
     if (v.tag === "440x956") {
       await trigger.click();
