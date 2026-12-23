@@ -507,7 +507,7 @@ try {
   rooms = mkdtempSync(path.join(tmpdir(), "emberisle-1103-rooms-"));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, PROFILES_DIR: path.join(rooms, "profiles"), RESULTS_DIR: `${rooms}/results` },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, PROFILES_DIR: path.join(rooms, "profiles"), RESULTS_DIR: `${rooms}/results`, OPEN_CAP: "100" },
   });
   const hostPort = await waitForHostPort(host);
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -712,9 +712,74 @@ try {
     await page.context().close();
     await guest.context().close();
   }
+  // #2742: the Duo, the SE-class sideways phone and the 466x678 / 678x466 outer-screen sizes, each with the safe-area insets
+  // win-sheet-prove applies over CDP. 320x568 already runs in the loop above (insets 0).
+  const extraSizes = [
+    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    // #2767: the SE-class sideways phone has no notch, so its insets are 0.
+    { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 }, scrolls: true },
+  ];
+  for (const { width, height, insets, scrolls } of extraSizes) {
+    const label = `${width}x${height}`;
+    const page = await client("Jarrod", { width, height }, true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.evaluate(() => window.__emberisle.getState().hostTable());
+    await page.getByTestId("lobby-card").waitFor();
+    await startState(page, true, "Need 2 more players");
+    await howToPlayFits(page, label);
+    const code = (await page.getByTestId("table-code").textContent()).trim();
+    const guest = await client("Josh", { width: 390, height: 844 }, true);
+    await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
+    await guest.getByTestId("lobby-card").waitFor();
+    await page.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+    await guest.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+    await page.evaluate(() => document.fonts.ready);
+    if (scrolls) {
+      // #2767: the card scrolls here under its sticky Actions bar (#2697), so the seat list is reached by scrolling and geometry() (the card never
+      // scrolls) does not apply. scrollIntoView honours the card's scroll-padding, so the button stops clear of the bar and must take taps.
+      await page.getByTestId("rename-seat").evaluate(el => el.scrollIntoView({ block: "nearest" }));
+      await renameTappable(page, label);
+      console.log(`${label}: rename button tappable once scrolled to (the other checks do not run at this size yet)`);
+      await cdp.detach().catch(() => {});
+      await page.context().close();
+      await guest.context().close();
+      continue;
+    }
+    await renameTappable(page, label);
+    await emptySeatsFit(page, label);
+    const data = await geometry(page, 0);
+    results.push({ viewport: label, ...data });
+    await centred(page, label);
+    await supportedCodeFits(page, label);
+    await Promise.all([
+      clearOfName(page, "reaction"),
+      (async () => {
+        await page.getByTestId("emoji-row").locator("button").first().click();
+        await guest.getByTestId("react-line").waitFor();
+      })(),
+    ]);
+    await page.getByRole("tab", { name: "Sounds & stickers" }).click();
+    await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
+    await page.getByRole("tab", { name: "Chat", exact: true }).click();
+    // The card and every visible control stay inside the safe rect. safeArea re-applies the insets, then resets them.
+    await safeArea(page, label, {}, insets);
+    console.log(`${label}: with insets ${JSON.stringify(insets)}: geometry, rename, centring, code fit, bubbles and safe-area rect passed`);
+    await cdp.detach().catch(() => {});
+    await page.context().close();
+    await guest.context().close();
+  }
   assert.deepEqual(errors, [], "zero browser errors");
   writeFileSync(`${out}/code-fit.json`, JSON.stringify(fitResults, null, 2) + "\n");
   writeFileSync(`${out}/measurements.json`, JSON.stringify(results, null, 2) + "\n");
+  console.log(`lobby-layout-prove: ${extraSizes.length} added sizes with safe-area insets ran too`);
   console.log("lobby-layout-prove: ok; real host, two clients, eight viewports; zero browser errors");
 } finally {
   if (browser) await browser.close().catch(() => {});
