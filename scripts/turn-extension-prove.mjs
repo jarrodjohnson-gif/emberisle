@@ -27,6 +27,9 @@ const seats = game.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.
 writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now() }));
 const secondCode = "XVAB";
 writeFileSync(path.join(dir, `${secondCode}.json`), JSON.stringify({ code: secondCode, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now() }));
+// #2909: the third seat on turn, so its card is past the end of a narrowed strip.
+const thirdCode = "XVAC";
+writeFileSync(path.join(dir, `${thirdCode}.json`), JSON.stringify({ code: thirdCode, host: "s0", next: 3, chat: [], chatSeq: 0, game: { ...game, current: "p2", players: game.players.map((p, i) => (i === 2 ? { ...p, resources: game.players[0].resources } : p)) }, seats, shape: 2, savedAt: Date.now() }));
 let host, vite, browser;
 const errors = [];
 let hostErrors = "";
@@ -433,8 +436,101 @@ try {
   await a.getByRole("button", { name: "No", exact: true }).click();
   await b.getByTestId("turn-extension-result").filter({ hasText: "More time vote did not pass." }).waitFor();
   assert.equal(await b.getByTestId("turn-extension-ask").count(), 0, "failed vote consumes request");
+  // #2909: beside the seat strip at large text the ask button sat under Open chat, and the opening vote pushed the seat on
+  // turn out of the strip.
+  const size = async (page, width, px) => {
+    await page.setViewportSize({ width, height: 390 });
+    await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, px);
+    await page.waitForFunction((width) => innerWidth === width && document.querySelector('header [data-testid="seat-strip"]') && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, width);
+    // The button reads the text size on its 250 ms tick. A build that never marks it goes on to fail the press check.
+    await page.waitForFunction(() => document.querySelector('header [data-testid="turn-extension-ask"]')?.hasAttribute("data-big"), null, { timeout: 2000 }).catch(() => {});
+    // The strip learns it must scroll from a ResizeObserver, a frame after the resize; until then its cards paint past it.
+    await page.waitForFunction(() => {
+      const strip = document.querySelector('[data-testid="seat-strip"]');
+      return strip.firstElementChild.hasAttribute("data-scroll") || [...strip.querySelectorAll(".seat-card")].at(-1).getBoundingClientRect().right <= strip.getBoundingClientRect().right + 1;
+    });
+  };
+  for (const [page, secret] of [[a, "ui-p2"], [b, "ui-p0"]]) {
+    await page.evaluate(({ code, secret }) => {
+      document.documentElement.style.fontSize = "";
+      localStorage.setItem("emberisle-seat", JSON.stringify({ code, secret }));
+      localStorage.setItem("emberisle-seat-live", code);
+    }, { code: thirdCode, secret });
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.reload();
+    await page.getByTestId("turn-extension-ask").waitFor();
+  }
+  // A second voter: with one, the asker's own yes passes the vote at once.
+  const c = await browser.newPage({ viewport: { width: 844, height: 390 }, reducedMotion: "reduce" });
+  c.on("pageerror", (e) => errors.push(String(e)));
+  await c.addInitScript(({ code, secret }) => {
+    localStorage.setItem("emberisle-seat", JSON.stringify({ code, secret }));
+    localStorage.setItem("emberisle-seat-live", code);
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+  }, { code: thirdCode, secret: "ui-p1" });
+  await c.goto(url);
+  await c.getByTestId("turn-extension-ask").waitFor();
+  for (const width of [768, 844]) {
+    for (const px of [24, 32]) {
+      await size(b, width, px);
+      const got = await b.getByTestId("turn-extension-ask").evaluate((el) => {
+        const free = (x) => {
+          const q = x.getBoundingClientRect();
+          return q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight && q.width >= 44 && q.height >= 44 && [[q.x + q.width / 2, q.y + q.height / 2], [q.left + 8, q.y + q.height / 2], [q.right - 8, q.y + q.height / 2]].every(([px, py]) => x.contains(document.elementFromPoint(px, py)));
+        };
+        const read = () => ({ free: free(el), fits: el.scrollWidth <= el.clientWidth, header: [...document.querySelectorAll('header button[aria-label^="Open chat"], header button[aria-label="Table menu"]')].map(free) });
+        const own = read();
+        const was = el.textContent;
+        el.textContent = "Give WWWWWWWWWWWWWWWW more time";
+        const long = read();
+        el.textContent = was;
+        return { own, long };
+      });
+      console.log(`strip ask ${width}x390 ${px}px: ${JSON.stringify(got)}`);
+      for (const n of [got.own, got.long]) assert(n.free && n.fits && n.header.length === 2 && n.header.every(Boolean), `${width}x390 ${px}px: the ask button, Open chat and the menu can all be pressed: ${JSON.stringify(got)}`);
+      await b.screenshot({ path: `test-results/ask-strip-${width}x390-${px}px.png` });
+    }
+  }
+  // A wider short window has room for the countdown chip and the button side by side, where the button was squeezed to a
+  // letter or two a line and pushed Open chat down over the board.
+  await size(b, 880, 24);
+  const side = await b.getByTestId("turn-extension-ask").evaluate((el) => {
+    const text = el.firstChild;
+    const split = [...text.textContent.matchAll(/\S+/g)].filter((word) => {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      return range.getClientRects().length !== 1;
+    }).map((word) => word[0]);
+    const chip = document.querySelector('header [data-testid="turn-countdown"]');
+    return { split, short: !el.hasAttribute("data-quiet") && !!chip, height: Math.round(el.getBoundingClientRect().height) };
+  });
+  console.log(`strip ask 880x390 24px, last 30 s: ${JSON.stringify(side)}`);
+  assert(side.short && side.split.length === 0 && side.height <= 100, `880x390 24px: the last-30-s button keeps its words whole in two lines at most: ${JSON.stringify(side)}`);
+  await b.screenshot({ path: "test-results/ask-strip-880x390-24px.png" });
+  await size(a, 844, 32);
+  await size(b, 844, 32);
+  // The size checks spend much of the 25-second window; one accepted action restarts it.
+  const before = await view(a);
+  await a.evaluate(() => window.__emberisle.getState().net.act({ type: "bankTrade", give: "timber", want: "grain" }));
+  await until(async () => (await view(b)).seq > before.seq, "accepted bank trade before the last vote");
+  const inView = () => {
+    const strip = document.querySelector('[data-testid="seat-strip"] > div').getBoundingClientRect();
+    const card = document.querySelector('[data-testid="seat-strip"] .seat-turn').getBoundingClientRect();
+    return { strip: [strip.left, strip.right].map(Math.round), card: [card.left, card.right].map(Math.round), ok: card.left >= strip.left - 1 && card.right <= strip.right + 1 };
+  };
+  await b.getByTestId("turn-extension-ask").click();
+  for (const [page, who] of [[a, "seat on turn"], [b, "voter"]]) {
+    await page.getByTestId("turn-extension-vote").waitFor();
+    // The scroll follows a ResizeObserver, a frame after the vote is drawn.
+    await page.waitForFunction((read) => new Function(`return (${read})()`)().ok, inView.toString(), { timeout: 5000 }).catch(() => {});
+    const got = await page.evaluate(inView);
+    console.log(`strip seat on turn, ${who}: ${JSON.stringify(got)}`);
+    assert(got.ok, `${who}: the card of the player on turn stays in view when the vote opens: ${JSON.stringify(got)}`);
+    await page.screenshot({ path: `test-results/vote-seat-${who.replaceAll(" ", "-")}-844x390-32px.png` });
+  }
   assert.deepEqual(errors, []);
-  console.log("PASS turn-extension-prove: two tabs, 1280x720 and 390x844; connected electorate, target excluded, 44px unobscured vote controls, phone safe area, 4px row gap and board fit with ballot hidden/shown, desktop voter fit; one countdown owner, full desktop instruction and unobscured header with chat open/closed, timed-player fit with vote shown/hidden; exact +60000ms, normal later action window/reload retention, once per turn, next-turn requester auto-yes, cancelled-vote recovery and No result; zero page errors");
+  console.log("PASS turn-extension-prove: two tabs, 1280x720 and 390x844; connected electorate, target excluded, 44px unobscured vote controls, phone safe area, 4px row gap and board fit with ballot hidden/shown, desktop voter fit; one countdown owner, full desktop instruction and unobscured header with chat open/closed, timed-player fit with vote shown/hidden; exact +60000ms, normal later action window/reload retention, once per turn, next-turn requester auto-yes, cancelled-vote recovery and No result; large-text ask button clear of Open chat beside the seat strip and the seat on turn kept in view as the vote opens; zero page errors");
 } finally {
   await browser?.close();
   await vite?.close();
