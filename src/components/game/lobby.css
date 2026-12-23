@@ -583,3 +583,5 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
    is active only while it can scroll, and the last keyframe drops the fade at the end. Not motion, so like lobby-bar-line it is
    exempt from the reduced-motion reset. A browser without scroll timelines shows no fade. */
 @keyframes lobby-seats-fade { from, 99% { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); } }
+/* #2767: the sticky Actions bar covers the foot of the card, so a button scrolled to (or focused) stops above it, not under it. */
+html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom: 96px; }
