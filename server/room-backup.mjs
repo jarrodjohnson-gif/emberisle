@@ -10,13 +10,32 @@ export const BACKUPS = 3;
 
 const numbered = (dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && /^\d+$/.test(e.name)).map((e) => Number(e.name)).sort((a, b) => a - b);
 
+// True when `backup` holds exactly the room files `names`, byte for byte. One that cannot be read does not count as a copy.
+function holds(backup, rooms, names) {
+  try {
+    const kept = new Set(readdirSync(backup));
+    return kept.size === names.length && names.every((n) => kept.has(n) && readFileSync(path.join(backup, n)).equals(readFileSync(path.join(rooms, n))));
+  } catch {
+    return false;
+  }
+}
+
 // Copies every room file of `rooms` to `<rooms>.bak/<n>/`, one number above the newest, and keeps the newest BACKUPS.
 // The copy is built in `partial/` and renamed once it is whole, and only then is an old one removed, so a copy that fails
 // (a full or read-only disk) costs no backup. With no saved room there is nothing to copy, and an empty backup would push
-// out a real one, so the ring stays as it is. It only reads `rooms`, and a failure never stops the host.
+// out a real one, so the ring stays as it is. Rooms the newest backup already holds are not copied again either: a host
+// that keeps crashing would replace every older backup with the same one. It only reads `rooms`, and a failure never stops the host.
 export function backupRooms(rooms) {
   const bak = `${rooms}.bak`;
   const partial = path.join(bak, "partial");
+  // A host killed while copying leaves `partial/`. redactBackups() does not read it, so it could keep a profile deleted
+  // since. It goes first, on every boot, whether or not there is a room to copy (#2913).
+  try {
+    rmSync(partial, { recursive: true, force: true });
+  } catch (e) {
+    // ENOTDIR: a plain file stands where the backup folder goes, so there is no copy in it. Making a backup reports that.
+    if (e.code !== "ENOTDIR") console.error(`rooms: cannot remove a half-written backup (${e.message})`);
+  }
   let names;
   try {
     names = readdirSync(rooms).filter((n) => n.endsWith(".json"));
@@ -28,10 +47,11 @@ export function backupRooms(rooms) {
   try {
     // Room files hold seat secrets, so the copies are private to the host's user.
     mkdirSync(bak, { recursive: true, mode: 0o700 });
-    rmSync(partial, { recursive: true, force: true });
+    const newest = numbered(bak).at(-1) ?? 0;
+    if (newest && holds(path.join(bak, String(newest)), rooms, names)) return;
     mkdirSync(partial, { mode: 0o700 });
     for (const name of names) copyFileSync(path.join(rooms, name), path.join(partial, name));
-    renameSync(partial, path.join(bak, String((numbered(bak).at(-1) ?? 0) + 1)));
+    renameSync(partial, path.join(bak, String(newest + 1)));
     for (const n of numbered(bak).slice(0, -BACKUPS)) rmSync(path.join(bak, String(n)), { recursive: true, force: true });
   } catch (e) {
     console.error(`rooms: backup failed (${e.message})`);
