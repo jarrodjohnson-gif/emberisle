@@ -2,7 +2,7 @@
 // At 320x568, 375x667 and 440x956, Your seat open: the card has no horizontal scroll, the Table sounds button and every colour
 // swatch end inside the card's padding, and each swatch keeps its full 44 px (scaled) size. Every swatch row holds four or two,
 // never a lone swatch. When the header wraps, Table sounds still ends on the card's inner edge. Sideways the card is two columns: Table sounds ends on the left column's inner edge. At 100% the header and the
-// colours are still one row each, as before. Game options stays closed here: its selects are #2167's proof (options-select-fit-prove).
+// colours are still one row each, as before. Game options stays closed in the first pass: its selects are #2167's proof (options-select-fit-prove).
 // Run: npm run title-card-fit-prove. Port from VITE_PORT, default any free port.
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -17,7 +17,8 @@ try {
   // #2711: the sideways sizes, with the safe-area insets the Duo and the sideways phone get (568x320 has none, as on the SE).
   const none = { top: 0, right: 0, bottom: 0, left: 0 };
   const SIZES = [[320, 568], [375, 667], [440, 956],
-    [890, 626, { ...none, bottom: 20 }], [678, 466, { ...none, top: 44, bottom: 20 }], [568, 320]];
+    [890, 626, { ...none, bottom: 20 }], [678, 466, { ...none, top: 44, bottom: 20 }], [568, 320],
+    [626, 890, { ...none, bottom: 20 }], [466, 678, { ...none, right: 44, bottom: 20 }]];  // #2702: the Duo upright
   for (const [width, height, insets] of SIZES) {
     for (const scale of [1, 1.5, 2]) {
       const tag = `${width}x${height}@${scale * 100}%`;
@@ -69,6 +70,40 @@ try {
         check(Math.abs(m.sound.top - m.backTop) < 1, `100%: Table sounds on Back's row (top ${m.sound.top} vs ${m.backTop})`);
         check(m.swatches.every((s) => s.top === m.swatches[0].top), "100%: colours in one row");
       }
+      await context.close();
+    }
+  }
+  // #2873: sideways, the seat panel, Game options and an open-table list never widen the left column, so the choices stay on the card.
+  for (const [width, height, insets] of [[568, 320], [667, 375], [678, 466, { ...none, top: 44, bottom: 20 }]]) {
+    for (const scale of [1, 1.5, 2]) {
+      const tag = `${width}x${height}@${scale * 100}% options open`;
+      const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
+      page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
+      await page.goto(url);
+      await page.getByRole("button", { name: "Host a table", exact: true }).waitFor();
+      await page.evaluate((s) => { document.documentElement.style.fontSize = 16 * s + "px"; }, scale);
+      await page.locator(".seat-settings > summary").click();
+      await page.getByRole("radiogroup", { name: "Your color" }).waitFor();
+      await page.locator('[data-testid="wayfarer-setup"] > summary').click();
+      await page.locator('[data-testid="wayfarer-setup"] select').first().waitFor();
+      // No host here, so no list loads: stand in one long unbroken table name, as its truncated line is.
+      await page.evaluate(() => {
+        const list = document.createElement("div");
+        list.dataset.testid = "open-tables";
+        list.innerHTML = '<p class="truncate text-sm">A very long open table name that never wraps at all</p>';
+        document.querySelector(".title-split").append(list);
+      });
+      const m = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="title-card"]');
+        // The card's own edge, not its padding's: at 568x320 and 200% Join runs 5 px into the padding, as on main before #2549.
+        const right = Math.max(...[...card.querySelectorAll(".title-choices button, .title-choices input")].map((el) => el.getBoundingClientRect().right));
+        return { scroll: card.scrollWidth, client: card.clientWidth, right, edge: card.getBoundingClientRect().right };
+      });
+      assert.ok(m.scroll <= m.client, `${tag}: card scrollWidth ${m.scroll} <= clientWidth ${m.client}`);
+      assert.ok(m.right <= m.edge, `${tag}: choices end at ${m.right}, card edge ${m.edge}`);
+      console.log(`ok   ${tag} no sideways overflow`);
       await context.close();
     }
   }

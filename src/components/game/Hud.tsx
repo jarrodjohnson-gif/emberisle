@@ -484,7 +484,7 @@ export function Hud() {
               // #422, #1539: the column's room runs from under the header to the bottom edge; the tray sits at its foot, as tall as its rows.
               column
                 ? "max-h-full scroll-pb-16"
-                : portrait ? "max-h-[calc(100dvh-16rem)]" : "max-h-[calc(100dvh-13rem)]",
+                : portrait ? "max-h-[calc(100dvh-min(16rem,3rem+208px))]" : "max-h-[calc(100dvh-13rem)]",
             )}
           >
             {/* #1539: a picked spot is confirmed in the action row (Cancel and Place); PlaceChip keeps Enter and Esc. */}

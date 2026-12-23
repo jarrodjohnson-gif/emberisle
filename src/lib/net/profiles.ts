@@ -35,8 +35,8 @@ interface ProfileSnapshot {
   // #1437: the host offers recovery codes (caps recoveryV1); when the signed-in profile's code was made (null: none yet);
   // and a code just made, kept in page memory only until the player presses Done on "Save your recovery code".
   recovery?: boolean;
-  setAt?: number | null;
-  code?: string | null;
+  setAt?: number | null | undefined;
+  code?: string | null | undefined;
 }
 // A signed-in session outlives a dropped profile socket (#1929): the host was verified when it began, so a Host or Join still
 // attaches the credential. Only a host that was never verified, or an insecure link, falls back to a guest.
