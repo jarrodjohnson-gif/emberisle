@@ -35,7 +35,7 @@ function mention(id) {
 }
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
-// The first leak in a parsed frame, or null. `veiled` is empty for a socket that has had no state yet.
+// The first leak in a parsed frame, or null. For a socket that has had no state yet, every hex is veiled.
 function leak(frame, veiled) {
   let found = null;
   const report = (why, at) => { found ??= `${why} in ${JSON.stringify(at).slice(0, 300)}`; };
@@ -125,11 +125,14 @@ function table([count, seed], i) {
 
 const kinds = new Map(); // frame types and feed event kinds seen before a win, over all six games
 
+// The veiled hexes `ids`, each with the words for its true terrain.
+const veil = (t, ids) => new Map(ids.map((id) => [id, WORDS[t.truth.get(id).terrain]]));
+
 // A socket at table `t` that checks every frame as it lands. `won` resolves at its win frame and rejects at the first leak.
 async function listen(t, who, hello, onState = () => {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${host.port}`);
   sockets.push(ws);
-  const c = { who, ws, frames: 0, states: 0, view: null, veiled: new Map() };
+  const c = { who, ws, frames: 0, states: 0, veiled: veil(t, [...t.truth.keys()]) };
   c.won = new Promise((resolve, reject) => {
     ws.on("close", () => reject(Error(`${t.code} ${who}: closed before the win ${stderr}`)));
     ws.on("message", (raw) => {
@@ -163,7 +166,7 @@ function check(t, c, m) {
     assert.equal(m.game.hexes.length, t.truth.size, `${at}: every hex is on the wire`);
     const shown = m.game.hexes.filter((h) => !h.veiled);
     for (const h of shown) assert.ok(h.terrain === t.truth.get(h.id).terrain && h.pip === t.truth.get(h.id).pip, `${at}: shown ${h.id} is the truth`);
-    c.veiled = new Map(m.game.hexes.filter((h) => h.veiled).map((h) => [h.id, WORDS[t.truth.get(h.id).terrain]]));
+    c.veiled = veil(t, m.game.hexes.filter((h) => h.veiled).map((h) => h.id));
     // Several bot turns can share one state, so a hex the wayfarer only passed through shows in the feed alone.
     if (m.feed) {
       assert.ok(m.feed.complete || m.feed.fromSeq === null, `${at}: the feed has every event since the last state`);
