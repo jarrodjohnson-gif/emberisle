@@ -11,7 +11,7 @@ import { inspect, isDeepStrictEqual } from "node:util";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { EXPANDED_BANK, createAnyGame } from "../src/lib/game/expanded.ts";
 import { mulberry32 } from "../src/lib/game/random.ts";
-import { applyAction, totalVP } from "../src/lib/game/rules.ts";
+import { applyAction, playable, totalVP } from "../src/lib/game/rules.ts";
 import { POINTS, RESOURCES } from "../src/lib/game/types.ts";
 
 const GAMES = 80;
@@ -71,12 +71,30 @@ const source = readFileSync(new URL("../src/lib/game/types.ts", import.meta.url)
 const union = /export type Action =([\s\S]*?);\n\n/.exec(source)[1];
 assert.deepEqual([...union.matchAll(/\| \{ type: "(\w+)"/g)].map((m) => m[1]).sort(), [...TYPES].sort(), "the fuzz covers every type in the Action union");
 
-function randomAction(g) {
-  const type = pick(TYPES);
+const CARD_OF = { playKnight: "knight", playRoad: "road", playPlenty: "plenty", playMonopoly: "monopoly" };
+
+// Often a fortune the actor could play now, since otherwise its fields are rarely read before a refusal.
+function randomAction(g, actor) {
+  const me = g.players.find((p) => p.id === actor);
+  const live = g.phase === "main" && g.current === actor && !g.playedCard ? Object.keys(CARD_OF).filter((t) => playable(me, CARD_OF[t]) > 0) : [];
+  const type = live.length && rand() < 0.5 ? pick(live) : pick(TYPES);
   return { type, ...FIELDS[type](g) };
 }
 
-const PLAYED = { playRoad: "road", playPlenty: "plenty", playMonopoly: "monopoly" };
+// Mostly the seat on turn, half bot moves and half random actions. Two extras make table trades happen: the seat asked
+// often says Yes, and an offer sometimes names all the seat holds of a good, so it can go stale before the answer.
+function nextMove(g) {
+  if (g.trade && rand() < 0.3) return [g.trade.to, { type: "respondTrade", accept: true }];
+  const actor = rand() < 0.7 ? g.current : pick(g.players).id;
+  if (!g.trade && g.phase === "main" && rand() < 0.1) {
+    const r = pick(RESOURCES);
+    const held = g.players.find((p) => p.id === actor).resources[r];
+    if (held) return [actor, { type: "offerTrade", to: pick(g.players).id, give: { [r]: held }, want: rand() < 0.5 ? {} : { [pick(RESOURCES)]: 1 } }];
+  }
+  // A bot with nothing to do here chooses null; a random action takes its place.
+  return [actor, (rand() < 0.5 && chooseBotAction(g, actor)) || randomAction(g, actor)];
+}
+
 const PIECES = [["pathsLeft", (g, id) => g.edges.filter((e) => e.path === id).length]];
 for (const kind of ["outpost", "stronghold"])
   PIECES.push([`${kind}sLeft`, (g, id) => g.vertices.filter((v) => v.building?.playerId === id && v.building.kind === kind).length]);
@@ -95,7 +113,7 @@ const deckOf = (g) => Object.fromEntries(Object.keys(g.players[0].hidden).map((k
 const ownPoints = (g, id) =>
   totalVP(g, id) - (g.longestRoad === id ? POINTS.longestPath : 0) - (g.largestArmy === id ? POINTS.largestArmy : 0);
 
-// `deal` is the fresh game and `played` counts the fortunes played so far, by kind; wayfarers are on the seats.
+// `deal` is the fresh game and `played` counts the fortunes played so far, by kind.
 function checkBooks(g, deal, played) {
   for (const r of RESOURCES) {
     whole(g.bank[r], `the bank's ${r}`);
@@ -105,9 +123,9 @@ function checkBooks(g, deal, played) {
   const left = deckOf(g);
   for (const [k, dealt] of Object.entries(deckOf(deal))) {
     for (const p of g.players) whole(p.hidden[k], `${p.id}'s ${k} fortunes`);
-    const used = k === "knight" ? g.players.reduce((n, p) => n + p.knightsPlayed, 0) : (played[k] ?? 0);
-    assert.equal(g.players.reduce((n, p) => n + p.hidden[k], left[k] + used), dealt, `case 3: ${k} fortunes in the deck, held and played`);
+    assert.equal(g.players.reduce((n, p) => n + p.hidden[k], left[k] + (played[k] ?? 0)), dealt, `case 3: ${k} fortunes in the deck, held and played`);
   }
+  assert.equal(g.players.reduce((n, p) => n + p.knightsPlayed, 0), played.knight ?? 0, "case 3: wayfarers played, on the seats");
   for (const p of g.players)
     for (const [stock, placed] of PIECES) {
       whole(p[stock], `${p.id}'s ${stock}`);
@@ -121,41 +139,44 @@ const refused = { ...accepted };
 let calls = 0;
 let wins = 0;
 let trades = 0;
+let stale = 0;
+let offDiscards = 0;
 for (let seed = 0; seed < GAMES; seed++) {
   rand = mulberry32(seed);
   dice = mulberry32(seed + GAMES);
   const seats = 3 + (seed % 4);
-  let g = createAnyGame({ humans: [], bots: seats, seed });
+  let g = createAnyGame({ humans: [], bots: seats, seed, wayfarerMode: seed % 5 ? "on" : "off" });
   const deal = structuredClone(g);
   const played = {};
   if (seats > 4) for (const r of RESOURCES) assert.equal(deal.bank[r], EXPANDED_BANK, `${seats} seats: the bank's ${r}`);
   checkBooks(g, deal, played);
   let before = copy(g);
   for (let step = 0; step < MAX_STEPS && g.phase !== "over"; step++) {
-    // Mostly the seat on turn. An open offer gets extra answers from the seat asked, or it is nearly always gone first.
-    const asked = g.trade && rand() < 0.3;
-    const actor = asked ? g.trade.to : rand() < 0.7 ? g.current : pick(g.players).id;
-    // A bot with nothing to do here chooses null; a random action takes its place.
-    const action = asked ? { type: "respondTrade", accept: true } : (rand() < 0.5 && chooseBotAction(g, actor)) || randomAction(g);
+    let actor;
+    let action;
     try {
+      [actor, action] = nextMove(g);
       const { state: next, error } = applyAction(g, actor, action);
       calls++;
       if (!isDeepStrictEqual(g, before)) assert.deepEqual(g, before, "case 2: the state passed in changed");
       if (error) {
         refused[action.type]++;
+        if (error === "Offer stale.") stale++;
         assert.equal(next, g, "case 2: a refusal returns the state it was given");
         continue;
       }
       accepted[action.type]++;
-      if (PLAYED[action.type]) played[PLAYED[action.type]] = (played[PLAYED[action.type]] ?? 0) + 1;
+      const card = CARD_OF[action.type];
+      if (card) played[card] = (played[card] ?? 0) + 1;
       assert.equal(next.seq, g.seq + 1, "case 3: seq grows by exactly 1");
       checkBooks(next, deal, played);
       if (action.type === "respondTrade" && action.accept) trades++;
+      if (action.type === "discard" && g.wayfarerMode === "off") offDiscards++;
       for (const { id } of g.players) assert.ok(ownPoints(next, id) >= ownPoints(g, id), `case 3: ${id}'s points went down with no award lost`);
       g = next;
       before = copy(g); // a refusal needs no new copy: `g` was just checked against this one
     } catch (error) {
-      console.error(`seed ${seed} (${seats} seats), step ${step}, phase ${before.phase}: ${actor} ${inspect(action)}`);
+      console.error(`seed ${seed} (${seats} seats), step ${step}, phase ${before.phase}: ${action ? `${actor} ${inspect(action)}` : "choosing a move"}`);
       throw error;
     }
   }
@@ -165,7 +186,7 @@ for (let seed = 0; seed < GAMES; seed++) {
 const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 console.log(`accepted: ${TYPES.map((t) => `${t} ${accepted[t]}`).join(", ")}`);
 console.log(`refused: ${TYPES.map((t) => `${t} ${refused[t]}`).join(", ")}`);
-console.log(`${GAMES} games, ${calls} calls, ${sum(refused)} refused, ${trades} table trades, ${wins} wins, ${((Date.now() - started) / 1000).toFixed(1)} s`);
+console.log(`${GAMES} games, ${calls} calls, ${sum(refused)} refused, ${trades} table trades, ${stale} stale offers, ${offDiscards} discards with the wayfarer off, ${wins} wins, ${((Date.now() - started) / 1000).toFixed(1)} s`);
 for (const t of TYPES) assert.ok(accepted[t] && refused[t], `the run both accepts and refuses ${t}`);
-assert.ok(trades && wins, "some offers are taken and some games reach a win");
+assert.ok(trades && stale && offDiscards && wins, "the run reaches a trade, a stale offer, a discard with the wayfarer off and a win");
 console.log("rules-fuzz-prove: ok");

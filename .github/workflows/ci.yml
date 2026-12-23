@@ -233,6 +233,9 @@ jobs:
         run: npm run append-log-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run saved-seat-prove
+      # #2338: here, not beside engine-guards-prove, because the server job is close to its 15 minutes.
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run rules-fuzz-prove
       # #1817: apt mirror flakes kept turning main red. Cache a pinned static ffmpeg; the apt step below is the fallback.
       - if: needs.changes.outputs.docs_only != 'true'
         id: ffmpeg-cache
@@ -335,8 +338,6 @@ jobs:
         run: npm run expanded-board-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run engine-guards-prove
-      - if: needs.changes.outputs.docs_only != 'true'
-        run: npm run rules-fuzz-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run board-helpers-prove
       - if: needs.changes.outputs.docs_only != 'true'
