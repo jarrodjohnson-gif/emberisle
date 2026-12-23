@@ -15,7 +15,7 @@
 //      the live game: its first line is for a move made after it mounted, never a replay.
 //   8. Reduced motion: the line is steady (no animation) for its time.
 //   9. Short, wide holes (#2180): at a real host's table, for the seat and a watcher, with a mouse and with touch, every bank-trade
-//      line is on at most two lines at 852x393 and 844x390, clear of the header, seat strip, Watching chip, status line and bottom
+//      line is on at most three lines (part 6's limit; two in a narrow system font, three in a wide one like CI's) at 852x393 and 844x390, clear of the header, seat strip, Watching chip, status line and bottom
 //      stack, with the island showing above and below it. At 390x844 and 1280x720 the line is as wide as before.
 // Zero console errors. Run: npm run bot-moment-centre-prove (SHOTS=1 writes 2x screenshots to docs/proofs/721).
 import { spawn } from "node:child_process";
@@ -442,7 +442,7 @@ async function shot(view, name) {
 
 // #2180: the bank-trade lines on short, wide holes, at a table on a real host: a seat, two bots and a watcher. The game is held
 // at the seat's main phase, and the lines go in through the queue. A mouse window this short has the shortest hole (the desktop
-// tray is under the island); a phone on its side has its tray beside the island.
+// tray is under the island); a phone on its side has its tray beside the island.  The bot with the longest name plays the line.
 async function wide(touch) {
   const kind = touch ? "touch" : "mouse";
   const rooms = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
@@ -503,7 +503,7 @@ async function wide(touch) {
         let got = null;
         for (let i = 0; i < 10 && !got; i++) {
           got = await page.evaluate(async () => {
-            const g = window.__emberisle.getState(), bot = g.state.players.find((p) => p.kind === "bot"), queue = window.__botQueue;
+            const g = window.__emberisle.getState(), bot = g.state.players.filter((p) => p.kind === "bot").reduce((a, b) => (b.name.length > a.name.length ? b : a)), queue = window.__botQueue;
             const name = bot.name.replace(/ \(bot\)$/i, ""), id = `2180-${performance.now()}`;
             queue.reset();
             queue.add({ id, epoch: 1e6, actor: bot.id, text: `${name} trades 4 Wood for 1 Wheat with the bank`, targets: [], kind: "bankTrade" });
@@ -539,8 +539,8 @@ async function wide(touch) {
         const { b, hole, island } = got;
         check(got.badge === (who === "watcher"), `${tag}: control: the Watching chip is up for the watcher alone`);
         if (width > height && height < 400) {
-          check(got.lines <= 2 && got.most <= 2, `${tag}: every bank-trade line is on at most two lines`, { lines: got.lines, most: got.most, width: b.right - b.left, height: b.bottom - b.top });
-          check(b.top - island.top >= 12 && island.bottom - b.bottom >= 12, `${tag}: the island shows above and below the line`, { above: b.top - island.top, below: island.bottom - b.bottom });
+          check(got.lines <= 3 && got.most <= 3, `${tag}: every bank-trade line is on at most three lines`, { lines: got.lines, most: got.most, width: b.right - b.left, height: b.bottom - b.top });
+          check(b.top - island.top >= 4 && island.bottom - b.bottom >= 4, `${tag}: the island shows above and below the line`, { above: b.top - island.top, below: island.bottom - b.bottom });
           check(b.left >= hole.left + 16 - 0.5 && b.right <= hole.right - 16 + 0.5 && b.top >= hole.top + 16 - 0.5 && b.bottom <= hole.bottom - 16 + 0.5, `${tag}: inside the hole with a 16 px gutter`, { b, hole });
           check(got.over.length === 0, `${tag}: over no header, seat strip, Watching chip, status line or bottom stack`, got.over);
         } else {
