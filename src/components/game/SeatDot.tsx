@@ -16,4 +16,4 @@ export function SeatDot({ color, className }: { color: string; className?: strin
 
 // #1608: the seat's number beside its dot, so a seat never rests on colour alone (red and green, orange and brown). It
 // reads "Seat 3" aloud. A classic seat has none (`seat` unset), so it draws nothing. Its type is in styles.css.
-export const SeatNo = ({ n }: { n?: number }) => (typeof n === "number" && Number.isInteger(n) && n > 0 ? <span className="seat-no"><span className="sr-only">Seat </span>{n}</span> : null);
+export const SeatNo = ({ n }: { n?: number | undefined }) => (typeof n === "number" && Number.isInteger(n) && n > 0 ? <span className="seat-no"><span className="sr-only">Seat </span>{n}</span> : null);

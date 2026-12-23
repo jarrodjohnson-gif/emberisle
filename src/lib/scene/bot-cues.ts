@@ -27,7 +27,7 @@ export interface CueRequest {
   // Stable edge, vertex or hex ids. A Path fortune passes both edges.
   targets: readonly string[];
   // The actor's seat colour, #rrggbb; none draws nothing.
-  color?: string;
+  color?: string | undefined;
   // The line's end on the performance.now() clock. The cue is gone from the first step at or after it.
   until: number;
 }
