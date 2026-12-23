@@ -330,7 +330,7 @@ try {
     await returned(page, "history");
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "detached" });
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Profile", `${size.name}: Escape returns focus to Profile`);
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.testid), "profile-chip", `${size.name}: Escape returns focus to the chip (#1352)`);
     assert.ok(await page.getByRole("button", { name: "Host a table" }).isVisible(), `${size.name}: guest Host stays usable`);
     await page.context().close();
   }
