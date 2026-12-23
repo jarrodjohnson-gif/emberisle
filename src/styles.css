@@ -810,3 +810,12 @@ input, select, textarea { border-color: var(--control-line); }
   /* the floor keeps its overflow visible: a clipped grid item would have no minimum width */
   .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::before, .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::after { grid-area: 1 / 1; height: 0; visibility: hidden; }
 }
+
+/* #2908: the Profile sheet when large text leaves no room between its title and its action bar (ProfileSheet, fitSheet).
+   The whole sheet scrolls, the bar stays at its foot, and two buttons share a row where they fit. */
+[data-testid='profile-sheet'][data-flow] { max-height: 100%; overflow-y: auto; }
+[data-testid='profile-sheet'][data-flow] > :first-child { padding-top: 12px; }
+[data-testid='profile-sheet'][data-flow] > :first-child > button { width: 44px; height: 44px; margin-right: -12px; }
+[data-testid='profile-sheet'][data-flow] > :last-child { flex: none; overflow: visible; padding-top: 8px; }
+[data-testid='profile-sheet'][data-flow] .sticky { bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+[data-testid='profile-sheet'][data-flow] .sticky > * { flex: 1 1 0; width: auto; min-width: fit-content; height: 3rem; margin: 0; }
