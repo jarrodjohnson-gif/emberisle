@@ -3,6 +3,7 @@
 // screen once scrolled into view, and the input and Send are whole on screen, at once or after scrolling the sheet to its end.
 // At 100% the sheet does not scroll on either tab (it fits, as before), and the sheet, log and input rects print at 375x667,
 // 390x844 and 667x375 so they can be compared with main.
+// #2175: at 100% and 150% each tab is at least 44 px each way with its whole label showing, and at 100% no taller than 44 px.
 // Online play is faked in the store (as hud-chat-guards-prove does), so no host runs. Run: npm run chat-sheet-text-prove
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -108,6 +109,12 @@ const measure = () => {
     scrolls: sheet.scrollHeight > sheet.clientHeight + 0.5,
   };
 };
+// #2175: each tab is at least 44 px each way and its whole label shows; at 100% a long name wraps inside the 44 px tab.
+const tabRects = () => [...document.querySelectorAll('[data-testid="chat-sheet"] [role="tab"]')].map((tab) => {
+  const label = tab.querySelector("span");
+  const r = tab.getBoundingClientRect();
+  return { name: label.textContent, w: r.width, h: r.height, over: label.scrollWidth - label.clientWidth };
+});
 const toEnd = () => {
   const sheet = document.querySelector('[data-testid="chat-sheet"]');
   sheet.scrollTop = sheet.scrollHeight;
@@ -156,8 +163,16 @@ try {
       const end = await page.evaluate(measure);
       check(end.inputWhole && end.sendWhole, `${at}: the input and Send are whole on screen${top.inputWhole && top.sendWhole ? "" : " after scrolling the sheet"} (input ${end.inputWhole}, Send ${end.sendWhole})`);
       if (scale === 2) await page.screenshot({ path: `test-results/chat-sheet-text-${tag}-200.png` });
+      const checkTabs = async (selected) => {
+        if (scale > 1.5) return;
+        const tabs = await page.evaluate(tabRects);
+        const fits = tabs.length === 2 && tabs.every((t) => t.w >= 43.99 && t.h >= 43.99 && t.over <= 0 && (scale > 1 || t.h <= 44.5));
+        check(fits, `${at}, ${selected} selected: the tab names are whole in 44 px tabs (${tabs.map((t) => `${t.name} ${t.w.toFixed(1)}x${t.h.toFixed(1)} over ${t.over}`).join("; ")})`);
+      };
+      await checkTabs("Chat");
       await page.getByRole("tab", { name: /Sounds/ }).click();
       await page.getByTestId("soundboard").waitFor({ timeout: 5000 });
+      await checkTabs("Sounds");
       if (scale === 1) check(!(await page.evaluate(measure)).scrolls, `${at}: the sheet fits without scrolling on the Sounds & stickers tab`);
       if (scale === 2) await page.screenshot({ path: `test-results/chat-sheet-text-${tag}-200-sounds.png` });
       await page.getByRole("tab", { name: /^Chat/ }).click();

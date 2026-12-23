@@ -14,6 +14,14 @@
 //   number chips; the last-event line follows the status on the tray's top line and runs to the tray's right padding (#1539);
 // - the empty space between the seat strip and the dock is at least 58.3 % of the height at 390x844 with a 34 px home bar;
 // - no text in the seat strip, the turn line or the log line is under 12 px.
+// #2706: `--sizes small` runs the Duo, SE and small-phone sizes, each with its safe-area insets. Where the table differs there by design, the
+// size is held to that design instead:
+// - `short` hole (466x678, 320x568): the island is as large as the hole's height allows and sits midway between the safe sides;
+// - a gutter is the safe-area inset where that is over 16 px;
+// - `shortNames` (320x568, 890x626): a name too long for its cell shows its first three letters, uncut, and stays whole for screen readers;
+// - under 360 px the last event may drop to its own line under the status (#2041);
+// - sideways: the lean is OVERHEAD_LEAN and the hand and build row are a column on the left (#422), with the last event under the
+//   status and the number chips (my-numbers-prove checks those); the island keeps clear of the column.
 // Zero console errors. Screenshots to test-results/upright-table-<size>.png. Run: npm run upright-table-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -27,6 +35,19 @@ const SIZES = [
   { width: 390, height: 844, insets: { top: 0, right: 0, bottom: 34, left: 0 } },
   { width: 375, height: 812, insets: { top: 44, right: 0, bottom: 34, left: 0 } },
 ];
+const SMALL = [
+  { width: 890, height: 626, shortNames: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  { width: 466, height: 678, short: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 320, height: 568, short: true, shortNames: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+];
+// #2706: `--sizes small` (npm run upright-table-small-prove) runs these sizes on their own CI leg; no flag runs SIZES.
+const sizesAt = process.argv.indexOf("--sizes");
+assert.ok(sizesAt < 0 || process.argv[sizesAt + 1] === "small", "--sizes takes small");
+const cases = sizesAt < 0 ? SIZES : SMALL;
+console.log(`upright-table-prove: sizes ${cases.map((c) => `${c.width}x${c.height}`).join(", ")}`);
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
 const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
@@ -66,6 +87,7 @@ const lookAt = (page) =>
     const c = document.querySelector("canvas");
     const st = window.__emberisle.getState().state;
     const pts = st.vertices.map((v) => isle.screenOf(v.id));
+    const want = fit.playOrtho(c.clientWidth, c.clientHeight, isle.insets(), true);
     const xs = pts.map((p) => p.x);
     const ys = pts.map((p) => p.y);
     // The polar angle of the eye in use (overhead: the orthographic camera around the orbit target).
@@ -107,6 +129,8 @@ const lookAt = (page) =>
       hole: isle.insets(),
       // World units per CSS px across: the frustum's width over the canvas's.
       unit: c.clientWidth / (isle.ortho.right - isle.ortho.left) * isle.ortho.zoom,
+      // The scale the declared hole asks for (#2706).
+      wantUnit: c.clientWidth / (want.right - want.left),
       left: Math.min(...xs),
       right: Math.max(...xs),
       top: Math.min(...ys),
@@ -115,8 +139,9 @@ const lookAt = (page) =>
   });
 
 try {
-  for (const size of SIZES) {
+  for (const size of cases) {
     const tag = `${size.width}x${size.height}`;
+    const sideways = size.width > size.height;
     const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, isMobile: true, hasTouch: true });
     // First-game tips off: their "Skip tips" chip shares the strip's row (on a first game a 375 px strip falls back to short names).
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
@@ -134,15 +159,26 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="dock-rate-target"]').length === 9, null, { timeout: 30_000 });
     const a = await lookAt(page);
     assert.equal(a.view, "overhead", `${tag}: the upright default view is overhead`);
-    assert.ok(Math.abs(a.polar - a.UPRIGHT_LEAN) < 1e-3, `${tag}: the eye leans ${((a.polar * 180) / Math.PI).toFixed(1)}°, not the upright ${((a.UPRIGHT_LEAN * 180) / Math.PI).toFixed(0)}°`);
+    if (sideways) {
+      assert.ok(Math.abs(a.polar - a.OVERHEAD_LEAN) < 1e-3, `${tag}: the eye leans ${((a.polar * 180) / Math.PI).toFixed(1)}°, not the sideways ${((a.OVERHEAD_LEAN * 180) / Math.PI).toFixed(0)}°`);
+    } else {
+      assert.ok(Math.abs(a.polar - a.UPRIGHT_LEAN) < 1e-3, `${tag}: the eye leans ${((a.polar * 180) / Math.PI).toFixed(1)}°, not the upright ${((a.UPRIGHT_LEAN * 180) / Math.PI).toFixed(0)}°`);
+    }
     const shore = 0.42 * a.unit;
     const gapL = a.left - shore;
     const gapR = a.w - (a.right + shore);
     // The shore comes EDGE_GAP from the edges unless the goods piles would leave the screen first; then the piles set the scale.
     const scale = Math.min((a.w - 2 * a.EDGE_GAP) / (2 * a.SHORE_HALF_X), (a.w / 2 - a.PILE_GAP) / a.PILE_HALF_X);
-    assert.ok(Math.abs(a.unit / scale - 1) < 0.005, `${tag}: ${a.unit.toFixed(2)} px a world unit, not ${scale.toFixed(2)}`);
-    assert.ok(Math.abs(gapL - gapR) <= 1 && gapL >= a.EDGE_GAP - 1, `${tag}: the shore is ${gapL.toFixed(1)} px from the left edge and ${gapR.toFixed(1)} px from the right`);
-    assert.ok(gapL <= a.EDGE_GAP + 1 && gapR <= a.EDGE_GAP + 1, `${tag}: shore stopped short of ${a.EDGE_GAP} px (${gapL.toFixed(1)} / ${gapR.toFixed(1)} px)`);
+    if (sideways || size.short) {
+      assert.ok(Math.abs(a.unit / a.wantUnit - 1) < 0.005 && a.unit < scale, `${tag}: ${a.unit.toFixed(2)} px a world unit, not the hole's ${a.wantUnit.toFixed(2)} (at most ${scale.toFixed(2)})`);
+      // Sideways the island is midway in the hole beside the column; upright, midway between the safe-area sides.
+      const [sideL, sideR] = sideways ? [a.hole.left, a.hole.right] : [size.insets.left, size.insets.right];
+      assert.ok(Math.abs(gapL - sideL - (gapR - sideR)) <= 1 && gapL >= sideL && gapR >= sideR, `${tag}: the shore is ${gapL.toFixed(1)} px from the left edge and ${gapR.toFixed(1)} px from the right, not midway between ${sideL} and ${sideR}`);
+    } else {
+      assert.ok(Math.abs(a.unit / scale - 1) < 0.005, `${tag}: ${a.unit.toFixed(2)} px a world unit, not ${scale.toFixed(2)}`);
+      assert.ok(Math.abs(gapL - gapR) <= 1 && gapL >= a.EDGE_GAP - 1, `${tag}: the shore is ${gapL.toFixed(1)} px from the left edge and ${gapR.toFixed(1)} px from the right`);
+      assert.ok(gapL <= a.EDGE_GAP + 1 && gapR <= a.EDGE_GAP + 1, `${tag}: shore stopped short of ${a.EDGE_GAP} px (${gapL.toFixed(1)} / ${gapR.toFixed(1)} px)`);
+    }
     assert.ok(a.piles.length === 9 && a.piles.every((q) => q.l >= 0 && q.r <= a.w && q.t >= 0 && q.b <= a.h), `${tag}: goods piles off screen ${JSON.stringify(a.piles.filter((q) => q.l < 0 || q.r > a.w))}`);
     assert.ok(a.docks.length === 18 && a.docks.every((d) => d >= -0.5), `${tag}: a dock leaves the hole's top or bottom by ${Math.min(...a.docks).toFixed(1)} px`);
     assert.ok(a.buttons.length === 9 && a.buttons.every((b) => b.w >= 44 && b.l >= 0 && b.t >= 0 && b.r <= a.w && b.b <= a.h), `${tag}: dock buttons off screen ${JSON.stringify(a.buttons)}`);
@@ -164,6 +200,7 @@ try {
         const dot = cell.querySelector(".seat-dot");
         return {
           name: name?.textContent,
+          full: cell.querySelector('[data-testid="seat-name"]:not([aria-hidden])')?.textContent,
           cut: !name || name.scrollWidth > name.clientWidth,
           // #1544: the dot and the full name share the first line; the points sit on their own line under the name.
           below: !!name && Math.abs((box(dot).top + box(dot).bottom) / 2 - (box(name).top + box(name).bottom) / 2) <= 2 && box(vp).top >= box(name).bottom - 1,
@@ -191,15 +228,31 @@ try {
         fills: { banner: fill(banner), tray: fill(tray), actions: fill(actions) },
         pads: { banner: getComputedStyle(banner).paddingLeft, tray: getComputedStyle(tray).paddingLeft, actions: getComputedStyle(actions).paddingLeft },
         numbers: document.querySelectorAll('[data-testid="my-numbers"], .my-numbers').length,
-        log: { l: box(log).left, r: box(log).right, deckL: box(deck).left, mid: box(log).top + box(log).height / 2, bannerR: box(banner).right, bannerMid: box(banner).top + box(banner).height / 2, innerR: box(stack).right - parseFloat(getComputedStyle(stack).paddingRight) },
+        log: { t: box(log).top, bannerB: box(banner).bottom, l: box(log).left, r: box(log).right, deckL: box(deck).left, mid: box(log).top + box(log).height / 2, bannerR: box(banner).right, bannerMid: box(banner).top + box(banner).height / 2, innerR: box(stack).right - parseFloat(getComputedStyle(stack).paddingRight) },
         small,
       };
     });
-    assert.equal(ui.strip.l, 16, `${tag}: the seat strip starts ${ui.strip.l} px from the left`);
-    assert.equal(ui.w - ui.strip.r, 16, `${tag}: the header ends ${ui.w - ui.strip.r} px from the right`);
-    assert.equal(ui.stack.l, 16, `${tag}: the dock starts ${ui.stack.l} px from the left`);
-    assert.equal(ui.w - ui.stack.r, 16, `${tag}: the dock ends ${ui.w - ui.stack.r} px from the right`);
-    assert.deepEqual(ui.seats.map((s) => s.name), NAMES, `${tag}: seats show the full names`);
+    if (sideways) {
+      const { left, right } = size.insets;
+      assert.ok(ui.strip.l === left + 12 && ui.strip.r <= ui.w - right - 12, `${tag}: the seat strip runs ${ui.strip.l}..${ui.strip.r} px, not inside the 12 px gutters`);
+      assert.ok(ui.stack.l === left + 12 && ui.stack.r <= a.hole.left, `${tag}: the column runs ${ui.stack.l}..${ui.stack.r} px, not from the 12 px gutter to clear of the hole at ${a.hole.left}`);
+    } else {
+      assert.equal(ui.strip.l, 16, `${tag}: the seat strip starts ${ui.strip.l} px from the left`);
+      if (size.insets.right > 16) {
+        assert.equal(ui.w - ui.strip.r, size.insets.right, `${tag}: the header ends ${ui.w - ui.strip.r} px from the right, not at the safe area`);
+        assert.equal(ui.w - ui.stack.r, size.insets.right, `${tag}: the dock ends ${ui.w - ui.stack.r} px from the right, not at the safe area`);
+      } else {
+        assert.equal(ui.w - ui.strip.r, 16, `${tag}: the header ends ${ui.w - ui.strip.r} px from the right`);
+        assert.equal(ui.w - ui.stack.r, 16, `${tag}: the dock ends ${ui.w - ui.stack.r} px from the right`);
+      }
+      assert.equal(ui.stack.l, 16, `${tag}: the dock starts ${ui.stack.l} px from the left`);
+    }
+    if (size.shortNames) {
+      assert.deepEqual(ui.seats.map((s) => s.full), NAMES, `${tag}: seats keep the full names for screen readers`);
+      assert.ok(ui.seats.every((s, i) => s.name === NAMES[i] || s.name === NAMES[i].slice(0, 3)), `${tag}: seats show ${ui.seats.map((s) => s.name)}, not a full name or its first three letters`);
+    } else {
+      assert.deepEqual(ui.seats.map((s) => s.name), NAMES, `${tag}: seats show the full names`);
+    }
     for (const s of ui.seats) {
       assert.ok(!s.cut, `${tag}: ${s.name} is cut off`);
       assert.ok(s.below, `${tag}: ${s.name} is not on the dot's line with the points under it`);
@@ -207,15 +260,23 @@ try {
     }
     for (const [k, v] of Object.entries(ui.fills)) assert.equal(v, "rgba(0, 0, 0, 0)", `${tag}: the ${k} has a fill (${v})`);
     for (const [k, v] of Object.entries(ui.pads)) assert.equal(v, "0px", `${tag}: the ${k} has a ${v} side padding`);
-    assert.equal(ui.numbers, 0, `${tag}: the "pays on" number chips are on the table`);
+    if (!sideways) {
+      assert.equal(ui.numbers, 0, `${tag}: the "pays on" number chips are on the table`);
+    }
     // #1539: the last event is the right side of the tray's top line, after the status; the deck count is read out only.
-    assert.ok(ui.log.l >= ui.log.bannerR && Math.abs(ui.log.mid - ui.log.bannerMid) <= 2, `${tag}: the last event starts at ${ui.log.l} px, after the status (ends ${ui.log.bannerR}) on its line`);
+    const under = ui.log.t >= ui.log.bannerB - 1;
+    if (sideways || (size.width < 360 && under)) {
+      assert.ok(under && ui.log.l >= ui.stack.l, `${tag}: the last event (top ${ui.log.t}, left ${ui.log.l} px) is not on its own line under the status (bottom ${ui.log.bannerB} px)`);
+    } else {
+      assert.ok(ui.log.l >= ui.log.bannerR && Math.abs(ui.log.mid - ui.log.bannerMid) <= 2, `${tag}: the last event starts at ${ui.log.l} px, after the status (ends ${ui.log.bannerR}) on its line`);
+    }
     // The tray's own right padding sits after it.
     assert.ok(Math.abs(ui.log.r - ui.log.innerR) <= 0.5, `${tag}: the last event ends ${(ui.log.innerR - ui.log.r).toFixed(1)} px short of the tray's inner right edge`);
     assert.deepEqual(ui.small, [], `${tag}: text under 12 px`);
     const clear = (ui.stack.t - ui.strip.b) / ui.h;
     if (tag === "390x844") assert.ok(clear >= 0.583, `${tag}: the clear height is ${(clear * 100).toFixed(1)} %, under 58.3 %`);
-    console.log(`${tag}: 16 px gutters, full names on their own line, no tallies, no boxes, no number chips, the last event ${Math.round(ui.log.r - ui.log.l)} px wide; clear height ${(clear * 100).toFixed(1)} %`);
+    if (sideways || size.short) console.log(`${tag}: header ${ui.strip.l}..${ui.strip.r} px, ${sideways ? "column" : "dock"} ${ui.stack.l}..${ui.stack.r} px, names ${ui.seats.map((s) => s.name).join(" ")}, no tallies, no boxes, the last event ${Math.round(ui.log.r - ui.log.l)} px wide${under ? " under the status" : ""}; clear height ${(clear * 100).toFixed(1)} %`);
+    else console.log(`${tag}: 16 px gutters, full names on their own line, no tallies, no boxes, no number chips, the last event ${Math.round(ui.log.r - ui.log.l)} px wide; clear height ${(clear * 100).toFixed(1)} %`);
 
     // The seat sheet carries the tallies: the counts the rules hold, and the award's name on the seat that holds it.
     const sheet = async (id) => {
