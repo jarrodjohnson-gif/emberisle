@@ -212,6 +212,14 @@ async function scenario(view) {
       await tide.setViewportSize({ width: 844, height: 390 });
       await tide.getByTestId("ttt").locator(".lx-foot").scrollIntoViewIfNeeded();
       await shot(tide, "844x390-board.png");
+      // #2859: scrolled to, the board's buttons end above the Ready row, so a tap on one can't land on the footer.
+      for (const name of ["Quit game", "Play again"]) {
+        const button = tide.getByTestId("ttt").getByRole("button", { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        const b = await button.boundingBox();
+        const foot = await tide.getByTestId("lobby-actions").boundingBox();
+        assert.ok(b.y + b.height <= foot.y + 0.5, `844x390: ${name} ends ${b.y + b.height}, footer top ${foot.y}`);
+      }
       await tide.setViewportSize({ width: 390, height: 844 });
       console.log("ok  844x390: picture saved");
 

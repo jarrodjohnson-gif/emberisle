@@ -343,15 +343,17 @@
 }
 /* #2661: with the board open the column is taller than its row on the smallest phones, and the board ran under the Ready row.
    320x568 (portrait, 312 px for the board's 329): the 48 px cells the wider layouts use and 4 px gaps give back the 17 px it was
-   short; the 8 px above the buttons stays. 568x320 (sideways, 209 px for 292): the column scrolls inside its own row, as the
-   wider card already does at 844x390 ("The sideways phone", docs/design/mini-games-shelf), so the Ready row never covers it. */
+   short; the 8 px above the buttons stays. Sideways (209 px for 292 at 568x320): the column scrolls inside its own row
+   ("The sideways phone", docs/design/mini-games-shelf), so the board's buttons never sit on the Ready row. #2859: every
+   sideways height that puts .ly in the right column, not just 568x320: at 844x390, Quit game's centre hit Leave table.
+   The 4 px of margin and padding keep the scroll box from clipping focus rings; nothing moves sideways. */
 @media (max-width: 340px) and (max-height: 600px) and (orientation: portrait) {
   .lobby-layout .lx { gap: 4px; }
   .lobby-layout .lx-foot { margin-top: 4px; }
   .lobby-layout .lx-grid { grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; }
 }
-@media (max-width: 700px) and (max-height: 340px) and (orientation: landscape) {
-  .lobby-layout .ly { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; }
+@media (max-height: 600px) and (orientation: landscape) {
+  .lobby-layout .ly { overflow-y: auto; overscroll-behavior: contain; margin-inline: -4px; padding: 0 4px 4px; }
   @supports (animation-timeline: scroll()) {
     .lobby-layout .ly { animation: lobby-ly-fade linear both !important; animation-timeline: scroll(self y) !important; }
   }
