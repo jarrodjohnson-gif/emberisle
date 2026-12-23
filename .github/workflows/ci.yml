@@ -225,6 +225,9 @@ jobs:
         run: npm run scene-motion-guards-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run nearest-coast-prove
+      # #2338: here, not beside engine-guards-prove, because the server job is close to its 15 minutes.
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run rules-fuzz-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run profiles-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
