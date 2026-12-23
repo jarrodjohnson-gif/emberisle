@@ -30,7 +30,7 @@ const SOUNDBOARD: [string, string][] = [
 // Tab 2: all fifteen sound chips in a wrapping grid (14 px labels, no sideways scroll), the text presets, then the stickers.
 const PRESETS = ["gg", "nice roll", "your turn", "one sec", "ty"];
 
-export function SoundsTab({ dense }: { dense?: boolean }) {
+export function SoundsTab({ dense }: { dense?: boolean | undefined }) {
   const resting = useTalk((s) => s.resting);
   const cooling = useTalk((s) => s.cooling);
   const [stickers, setStickers] = useState<string[]>([]);
@@ -112,7 +112,7 @@ const TAIL: Record<BubbleAt, string> = {
   lobby: "hidden",
 };
 
-function SeatBubble({ bubble, at, shift }: { bubble: Bubble; at: BubbleAt; shift?: number }) {
+function SeatBubble({ bubble, at, shift }: { bubble: Bubble; at: BubbleAt; shift?: number | undefined }) {
   const inner = useRef<HTMLDivElement>(null);
   const life = LIFE[bubble.kind];
   useLayoutEffect(() => {

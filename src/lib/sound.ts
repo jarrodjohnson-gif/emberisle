@@ -156,7 +156,7 @@ const GAP_MS = 150;
 const MAX_QUEUE = 8;
 const UI: ReadonlySet<SoundName> = new Set<SoundName>(["ui_click", "ui_back", "ui_error"]);
 const asked = new Map<SoundName, number>();
-const queue: [SoundName, number, SoundCategory, number?][] = [];
+const queue: [SoundName, number, SoundCategory, (number | undefined)?][] = [];
 let pacing = false;
 
 function pump() {
@@ -229,7 +229,7 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
 // nothing. The background loop stays separate (it ducks under these, as before).
 type Foreground = "outcome" | "start" | "match" | "board" | "end";
 const RANK: Record<Foreground, number> = { outcome: 4, start: 3, match: 2, board: 1, end: 0 };
-type Owner = { role: Foreground; category: SoundCategory; token?: number; clip?: HTMLAudioElement; then?: () => void; fail?: () => void };
+type Owner = { role: Foreground; category: SoundCategory; token?: number; clip?: HTMLAudioElement; then?: () => void; fail?: (() => void) | undefined };
 let owner: Owner | null = null;
 let tokens = 0;
 

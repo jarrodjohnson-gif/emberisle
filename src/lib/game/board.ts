@@ -74,7 +74,7 @@ export function createGame(opts: {
   // A rematch (#266): the first human is the last winner. It places first and sits out the roll-off.
   winnerFirst?: boolean;
   wayfarerMode?: import("./types").WayfarerMode;
-  victoryTarget?: VictoryTarget;
+  victoryTarget?: VictoryTarget | undefined;
   numberTokens?: import("./types").NumberTokens;
 }): GameState {
   const seed = typeof opts.seed === "number" && Number.isFinite(opts.seed) ? opts.seed : (Math.floor(Math.random() * 1e9) | 0);

@@ -371,7 +371,7 @@ export function createBotMomentFeed(emit: (moment: BotMoment) => void, now: () =
 }
 
 // Connects a feed to store.ts. Returns the undo, which leaves a newer listener in place.
-export function listenBotMoments(emit: (moment: BotMoment) => void, tap: { on?: (note: CommitNote) => void; last?: Extract<CommitNote, { first: boolean }> }, now?: () => number) {
+export function listenBotMoments(emit: (moment: BotMoment) => void, tap: { on?: ((note: CommitNote) => void) | undefined; last?: Extract<CommitNote, { first: boolean }> }, now?: () => number) {
   const feed = createBotMomentFeed(emit, now);
   const on = feed.note;
   tap.on = on;

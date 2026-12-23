@@ -17,7 +17,8 @@ try {
   // #2711: the sideways sizes, with the safe-area insets the Duo and the sideways phone get (568x320 has none, as on the SE).
   const none = { top: 0, right: 0, bottom: 0, left: 0 };
   const SIZES = [[320, 568], [375, 667], [440, 956],
-    [890, 626, { ...none, bottom: 20 }], [678, 466, { ...none, top: 44, bottom: 20 }], [568, 320]];
+    [890, 626, { ...none, bottom: 20 }], [678, 466, { ...none, top: 44, bottom: 20 }], [568, 320],
+    [626, 890, { ...none, bottom: 20 }], [466, 678, { ...none, right: 44, bottom: 20 }]];  // #2702: the Duo upright
   for (const [width, height, insets] of SIZES) {
     for (const scale of [1, 1.5, 2]) {
       const tag = `${width}x${height}@${scale * 100}%`;

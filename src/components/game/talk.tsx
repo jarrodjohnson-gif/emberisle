@@ -136,7 +136,7 @@ export function sendBoard(id: string) {
 
 // Tab 1's row of the six basic emoji, right above the composer: one tap sends. In the game dock, keys 1-6 send them too
 // while the panel is open and the focus is not in a text field.
-export function EmojiRow({ keys, dense }: { keys?: boolean; dense?: boolean }) {
+export function EmojiRow({ keys, dense }: { keys?: boolean | undefined; dense?: boolean | undefined }) {
   const cooling = useTalk((s) => s.cooling);
   useEffect(() => {
     if (!keys) return;

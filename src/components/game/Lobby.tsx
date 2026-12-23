@@ -31,7 +31,7 @@ function fitLobbyCode(el: HTMLElement, code: string) {
 
 // #1350: another player's name is a button that opens their card. A bot or an empty seat stays plain text. The card
 // belongs to one seat and one profile: when either changes under it, it is gone.
-function SeatName({ seat }: { seat?: Seat }) {
+function SeatName({ seat }: { seat?: Seat | undefined }) {
   const [open, setOpen] = useState<{ el: HTMLElement; key: string }>();
   const key = seat && !seat.bot ? `${seat.id}:${seat.profile?.profileId ?? ""}` : "";
   useEffect(() => {

@@ -88,7 +88,7 @@ const TABS: [ChatTab, string, typeof MessageSquare][] = [
 // #1940: with enlarged text (root font size above 16 px, from a setting or a zoom) the tabs wrap onto a second line and a label stays one line.
 // #2175: at 100%, a tab name that cannot fit wraps inside the tab instead of ending in an ellipsis. Below 360 px wide the tabs
 // and Close give up some side padding, so "Sounds & stickers" takes two lines inside the 44 px tab, not three.
-function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string; dense?: boolean; narrow?: boolean }) {
+function Tabs({ actions, testid, dense, narrow }: { actions?: ReactNode; testid?: string | undefined; dense?: boolean | undefined; narrow?: boolean | undefined }) {
   const tab = useTalk((s) => s.tab);
   const list = useRef<HTMLDivElement>(null);
   const enlarged = () => parseFloat(getComputedStyle(document.documentElement).fontSize) > 16;
