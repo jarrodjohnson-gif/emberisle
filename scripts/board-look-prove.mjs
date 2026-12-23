@@ -830,9 +830,9 @@ try {
         g.setState({ state: st });
         const t0 = performance.now();
         await new Promise((res) => { const p = () => (isle.lastSeq === st.seq || performance.now() - t0 > 8000 ? res() : requestAnimationFrame(p)); p(); });
-        await new Promise((r) => setTimeout(r, 700));
         const size = (key) => {
           const o = isle.pieces.children.find((c) => c.userData.key === key);
+          if (!o) return null;
           const box = new isle.ortho.position.constructor();
           o.updateMatrixWorld(true);
           const pts = [];
@@ -849,6 +849,19 @@ try {
           const h = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
           return { w: +w.toFixed(1), h: +h.toFixed(1) };
         };
+        // Wait for both pieces to exist and for their measured boxes to hold still for 15 frames (10 s ceiling), instead of a fixed 700 ms.
+        const keys = [`e:${edge.id}`, `v:${corner.id}`];
+        const t1 = performance.now();
+        let still = 0;
+        let last = "";
+        while (still < 15) {
+          if (performance.now() - t1 > 10000) throw new Error(`pieces ${keys.join(", ")} did not settle in 10 s: ${last}`);
+          await new Promise((r) => requestAnimationFrame(r));
+          const now = keys.map(size);
+          const sig = JSON.stringify(now);
+          still = now.every((x) => x) && sig === last ? still + 1 : 0;
+          last = sig;
+        }
         const { pickReach } = await import("/src/lib/scene/mobile-fit.ts");
         const depth = new isle.ortho.position.constructor(corner.x, 0.35, corner.z).sub(isle.persp.position).dot(isle.persp.getWorldDirection(new isle.ortho.position.constructor()));
         const reachPx = (pickReach(depth, isle.lens.focal, true) * isle.lens.focal) / depth;
