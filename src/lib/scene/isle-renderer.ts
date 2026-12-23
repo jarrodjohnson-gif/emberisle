@@ -282,6 +282,7 @@ export class IsleRenderer {
   private jellyT = 0;
   private lastLand: string | null = null;
   private seedOf = dealSeeder();
+  private oceanSeed: string | null = null;
   private lastSeq = -1;
   private lastState: GameState | null = null;
   // Scene proofs read these by property (pieces-land, landing-dust, tokens, watch-ui).
@@ -2162,7 +2163,9 @@ export class IsleRenderer {
     this.caps.clear();
     this.flashes = [];
     this.dust.clear();
-    this.oceanLife.reset(landKey(state));
+    // #2144: a fog reveal rebuilds the land but keeps the deal's seed, so the sea life plays on.
+    const sea = this.seedOf(state, landKey(state));
+    if (sea !== this.oceanSeed) this.oceanLife.reset((this.oceanSeed = sea));
 
     // Each hex: an unseen block to pick it by, a stand-in slab in its terrain's paint, and its token.
     const slabs = (this.slabs = new THREE.InstancedMesh(SLAB_GEO, new THREE.MeshStandardMaterial({ roughness: 0.85 }), state.hexes.length));
