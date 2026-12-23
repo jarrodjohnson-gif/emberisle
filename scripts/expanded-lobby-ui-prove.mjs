@@ -6,7 +6,10 @@
 // - the status asks for five ("Need N more players"), Start stays hidden at four even with everyone ready, the host's empty
 //   rows offer Add bot up to the sixth seat and a guest's offer nothing;
 // - the six rows sit inside the screen and the lobby card, do not overlap each other or the chat, every button in them is at
-//   least 44x44 px and no text is under 12 px, also with the UI in the wide DejaVu Sans face (six-seats-prove's override);
+//   least 44x44 px (at 667x375 and 568x320 the list scrolls inside itself: each row in turn is scrolled to and then sits
+//   whole inside the list, the card and the screen, clear of the chat and actions, while the card itself does not scroll; the
+//   host's lobby is also measured while it still needs players)
+//   and no text is under 12 px, also with the UI in the wide DejaVu Sans face (six-seats-prove's override);
 // - Start opens a six-seat expanded game in every tab; the first turns are played (roll-off, setup), and a partner turn is
 //   seen from two tabs: "Your partner turn" on the partner's, "<name>'s partner turn" on another;
 // - a page that leaves the expanded capability out of its hello (stripped in that tab) is refused with "Update Emberisle
@@ -40,6 +43,9 @@ const VIEWS = [
   { tag: "678x466", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { tag: "466x678", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { tag: "320x568", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  // #2337: sideways phones where six rows never fit. `scrolls`: the seat list scrolls inside itself, see `scrolledRows`.
+  { tag: "667x375", width: 667, height: 375, touch: true, scrolls: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "568x320", width: 568, height: 320, touch: true, scrolls: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-xlobby-ui-"));
@@ -162,6 +168,39 @@ const rows = (page) =>
   );
 const statusText = (page) => page.getByTestId("lobby-status").textContent();
 
+// #2337: a seat list that scrolls inside itself. The card has nothing to scroll, the list's box holds at least one whole row and
+// stays clear of the chat and the actions, and each row, once the list alone is scrolled to it, is whole inside the list, the card
+// and the screen, and is what a tap at its corners and centre lands on. The list ends where it began.
+const scrolledRows = (page) =>
+  page.evaluate(() => {
+    const q = (s) => document.querySelector(s);
+    const list = q('[data-testid="lobby-players"]');
+    const card = q('[data-testid="lobby-card"] .lobby-layout-cover');
+    const box = (el) => el.getBoundingClientRect();
+    const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const inside = (a, b) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
+    const others = ["lobby-chat", "lobby-actions"].map((id) => q(`[data-testid="${id}"]`));
+    const start = list.scrollTop;
+    const bad = [];
+    const l = box(list);
+    const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    if (others.some((o) => !o)) bad.push("no chat or actions to measure");
+    for (const [i, li] of [...list.children].entries()) {
+      list.scrollTop += box(li).top - l.top;
+      const r = box(li);
+      const say = (what) => bad.push(`row ${i + 1} ${what} (${[r.top, r.bottom, l.top, l.bottom].map(Math.round)})`);
+      if (!inside(r, l)) say("not whole inside the list");
+      if (!inside(r, box(card))) say("outside the card");
+      if (!inside(r, screen)) say("outside the screen");
+      if (others.some((o) => o && hit(r, box(o)))) say("under the chat or the actions");
+      // 12 px in from the corners: the row's own corners are round.
+      for (const [x, y] of [[r.left + 12, r.top + 6], [r.right - 12, r.top + 6], [r.left + 12, r.bottom - 6], [r.right - 12, r.bottom - 6], [(r.left + r.right) / 2, (r.top + r.bottom) / 2]])
+        if (!li.contains(document.elementFromPoint(x, y))) say(`covered at ${Math.round(x)},${Math.round(y)}`);
+    }
+    list.scrollTop = start;
+    return { bad, over: card.scrollHeight - card.clientHeight, clips: getComputedStyle(list).overflowY, clear: !others.some((o) => o && hit(l, box(o))) };
+  });
+
 // Layout of the seat rows: inside the screen and the card, no overlap with each other or the chat and actions, 44 px
 // buttons, no text under 12 px.
 async function layout(t, label) {
@@ -187,10 +226,20 @@ async function layout(t, label) {
   });
   const hit = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
   check(m.lis.length === 6, `${label}: ${m.lis.length} seat rows`);
-  check(m.lis.every((r) => r.l >= 0 && r.t >= 0 && r.r <= m.vw && r.b <= m.vh), `${label}: every seat row inside the screen`);
-  check(m.lis.every((r) => r.l >= m.card.l && r.r <= m.card.r && r.t >= m.card.t && r.b <= m.card.b), `${label}: every seat row inside the lobby card`);
+  if (t.v.scrolls) {
+    const s = await scrolledRows(t.page);
+    check(s.over <= 0, `${label}: the card itself does not scroll (${s.over} px over)`);
+    check(s.clips === "auto" && s.clear, `${label}: the seat list scrolls inside its own box, clear of the chat and the actions`);
+    check(!s.bad.length, `${label}: every seat row can be scrolled whole into the list ${s.bad.join("; ")}`);
+  } else {
+    check(m.lis.every((r) => r.l >= 0 && r.t >= 0 && r.r <= m.vw && r.b <= m.vh), `${label}: every seat row inside the screen`);
+    check(m.lis.every((r) => r.l >= m.card.l && r.r <= m.card.r && r.t >= m.card.t && r.b <= m.card.b), `${label}: every seat row inside the lobby card`);
+  }
   check(!m.lis.some((a, i) => m.lis.some((b, j) => i < j && hit(a, b))), `${label}: seat rows do not overlap`);
-  check(!m.lis.some((a) => m.others.some((b) => hit(a, b))), `${label}: seat rows do not overlap the chat or the actions`);
+  // Rows scrolled out of the list are not drawn, so there `scrolledRows` checks each row where it is.
+  if (!t.v.scrolls) {
+    check(!m.lis.some((a) => m.others.some((b) => hit(a, b))), `${label}: seat rows do not overlap the chat or the actions`);
+  }
   check(m.buttons.every((b) => b.w >= 44 - 0.5 && b.h >= 44 - 0.5), `${label}: buttons in the seat rows are at least 44x44 (${m.buttons.map((b) => `${Math.round(b.w)}x${Math.round(b.h)}`).join(" ")})`);
   check(!m.small.length, `${label}: no text under 12 px ${m.small.join(", ")}`);
   check(!m.cut.length, `${label}: seat numbers not cut ${m.cut.join(", ")}`);
@@ -274,6 +323,12 @@ try {
     check(JSON.stringify(gr.map((r) => r.n)) === '["1","2","3","4","5","6"]', `${v.tag}: guest sees six rows numbered 1 to 6`);
     check(!gr.some((r) => r.add), `${v.tag}: a guest's empty rows offer nothing`);
     check((await statusText(g1.page)) === "Need 2 more players", `${v.tag}: guest status "${await statusText(g1.page)}"`);
+
+    // #2337: while seats are empty the host's status is its longest, and the bar must not grow over the seats.
+    if (v.scrolls) {
+      await layout(h, `${v.tag} waiting host lobby`);
+      await wideLayout(h, `${v.tag} waiting host lobby`);
+    }
 
     // An old page is refused on the Play page and gets no seat.
     const old = await tab(v, "Olaf", { old: true });

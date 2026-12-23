@@ -310,7 +310,7 @@ function Title({ arrive }: { arrive: boolean }) {
         className={cn(
           "title-cover absolute z-10 max-h-[calc(100dvh_-_max(0.75rem,env(safe-area-inset-top))_-_max(0.75rem,env(safe-area-inset-bottom)))] overflow-y-auto",
           arrive && "title-arrive",
-          wide && "grid grid-cols-2 grid-rows-[auto_1fr] items-start gap-x-6",
+          wide && "grid grid-cols-[minmax(228px,1fr)_minmax(0,1fr)] grid-rows-[auto_1fr] items-start gap-x-6",
           sheet
             ? "left-safe right-safe bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
             : phone
@@ -357,6 +357,8 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
+            {/* #2549, #2873: sideways the left column is never under 228 px, so at 100% Back, How to play and sound fit one line even in a
+                wider fallback font. A fixed floor, not min-content, so large text or an open panel cannot widen it. */}
             <div className="flex flex-wrap items-center *:last:ml-auto">
               <Button ref={backButton} variant="ghost" back className="-ml-2 px-3" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 Back
@@ -364,7 +366,7 @@ function Title({ arrive }: { arrive: boolean }) {
               {tools}
             </div>
             <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1 title-split")}>
-              <div className="flex flex-col gap-2">
+              <div className="title-choices flex flex-col gap-2">
               <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
                 Play with bots
               </Button>
@@ -464,18 +466,20 @@ function Title({ arrive }: { arrive: boolean }) {
                   <SeatDot color={color ?? PLAYER_COLORS[0]!} className="size-4" />
                   <span>{name || "Your seat"}</span>
                 </summary>
-                <input
-                  value={name}
-                  onChange={(e) => useGame.getState().setName(e.target.value)}
-                  onBlur={useGame.getState().commitName}
-                  placeholder="Your name"
-                  aria-label="Your name"
-                  className="mt-1 h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg"
-                />
-                <SeatColors taken={taken} color={color} />
-                <Button variant="ghost" className="mt-2 px-3" onPointerEnter={profileSheet.prefetch} onFocus={profileSheet.prefetch} onClick={(e) => setProfileOpener(e.currentTarget)}>
-                  Profile
-                </Button>
+                <div className="seat-body">
+                  <input
+                    value={name}
+                    onChange={(e) => useGame.getState().setName(e.target.value)}
+                    onBlur={useGame.getState().commitName}
+                    placeholder="Your name"
+                    aria-label="Your name"
+                    className="mt-1 h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg"
+                  />
+                  <SeatColors taken={taken} color={color} />
+                  <Button variant="ghost" className="seat-profile mt-2 px-3" onPointerEnter={profileSheet.prefetch} onFocus={profileSheet.prefetch} onClick={(e) => setProfileOpener(e.currentTarget)}>
+                    Profile
+                  </Button>
+                </div>
               </details>
               )}
               <details data-testid="wayfarer-setup" className="group border-t border-border">
