@@ -172,13 +172,15 @@ async function geometry(page, minimum) {
   }
   return { ...data, share };
 }
+// #1887: a bubble lives 2 to 3 s, so call this before the tap that sends it. One in-page step finds and measures it: on a
+// slow runner it can be gone before a second call reaches the page.
 async function clearOfName(page, kind) {
   let stage = "wait";
   try {
-  const bubble = page.locator(`[data-testid="${kind}"] > div`).first();
-  await bubble.waitFor();
-  stage = "geometry";
-  const bounds = await bubble.evaluate(el => {
+  const measured = await page.waitForFunction(kind => {
+    const el = document.querySelector(`[data-testid="${kind}"] > div`);
+    const shown = el?.getBoundingClientRect();
+    if (!shown?.width || !shown.height || getComputedStyle(el).visibility !== "visible") return null;
     const seat = el.closest("li");
     const name = seat.querySelector('[data-testid="lobby-name"]');
     const st = seat.querySelector(".lobby-player-status").getBoundingClientRect();
@@ -190,7 +192,9 @@ async function clearOfName(page, kind) {
       clearStatus: b.right <= st.left || b.left >= st.right || b.bottom <= st.top || b.top >= st.bottom,
       inside: b.left >= s.left && b.right <= s.right && b.top >= s.top && b.bottom <= s.bottom,
     };
-  });
+  }, kind);
+  stage = "geometry";
+  const bounds = await measured.jsonValue();
   assert.ok(bounds.clearStatus, `${kind}: bubble clear of the seat status ${JSON.stringify(bounds)}`);
   assert.ok(bounds.clear && bounds.inside, `${kind}: whole bubble stays inside its seat and clear of the name`);
   } catch (error) {
@@ -424,14 +428,14 @@ async function supportedCodeFits(page, label) {
       await page.evaluate(value => { window.__codeFocus = document.activeElement; window.__emberisle.setState({ code: value }); }, value);
       await page.waitForFunction(value => document.querySelector('[data-testid="table-code"]').textContent === value, value);
       await codeFits(page, `${label} ${value} ready`);
-      await page.locator(".lobby-code").click();
-      await page.locator(".lobby-code[data-copied]").waitFor();
+      // #1887: Copied shows for 1.5 s, so wait for it from before the tap.
+      await Promise.all([page.locator(".lobby-code[data-copied]").waitFor(), page.locator(".lobby-code").click()]);
       await page.evaluate(() => { window.__codeFocus = document.activeElement; });
       await codeFits(page, `${label} ${value} code → Copied`);
     }
     await page.evaluate(() => window.__emberisle.setState({ code: "WWWW" }));
-    await page.locator(".lobby-code").click();
-    await page.locator(".lobby-code[data-copied]").waitFor();
+    await page.locator(".lobby-code:not([data-copied])").waitFor();
+    await Promise.all([page.locator(".lobby-code[data-copied]").waitFor(), page.locator(".lobby-code").click()]);
     await page.evaluate(() => { window.__codeFocus = document.activeElement; });
     await codeFits(page, `${label} before responsive change`);
     const beforeFont = await page.getByTestId("table-code").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
@@ -507,7 +511,7 @@ try {
   rooms = mkdtempSync(path.join(tmpdir(), "emberisle-1103-rooms-"));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, PROFILES_DIR: path.join(rooms, "profiles"), RESULTS_DIR: `${rooms}/results` },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, PROFILES_DIR: path.join(rooms, "profiles"), RESULTS_DIR: `${rooms}/results`, OPEN_CAP: "100" },
   });
   const hostPort = await waitForHostPort(host);
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -637,8 +641,10 @@ try {
     await page.getByTestId("sounds-tab").waitFor();
     assert.ok(await page.getByTestId("soundboard").locator("button").count() > 0);
     await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
-    await guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click();
-    await clearOfName(page, "sound-bubble");
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
     await guest.getByRole("tab", { name: "Chat", exact: true }).click();
     await page.getByRole("tab", { name: "Chat", exact: true }).click();
     await page.getByRole("button", { name: "Ready", exact: true }).click();
@@ -706,15 +712,82 @@ try {
     ]);
     await page.getByRole("tab", { name: "Sounds & stickers" }).click();
     await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
-    await guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click();
-    await clearOfName(page, "sound-bubble");
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
     console.log(`${width}x${height}: rename button tappable; bubbles clear of the name and status`);
+    await page.context().close();
+    await guest.context().close();
+  }
+  // #2742: the Duo, the SE-class sideways phone and the 466x678 / 678x466 outer-screen sizes, each with the safe-area insets
+  // win-sheet-prove applies over CDP. 320x568 already runs in the loop above (insets 0).
+  const extraSizes = [
+    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    // #2767: the SE-class sideways phone has no notch, so its insets are 0.
+    { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 }, scrolls: true },
+  ];
+  for (const { width, height, insets, scrolls } of extraSizes) {
+    const label = `${width}x${height}`;
+    const page = await client("Jarrod", { width, height }, true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.evaluate(() => window.__emberisle.getState().hostTable());
+    await page.getByTestId("lobby-card").waitFor();
+    await startState(page, true, "Need 2 more players");
+    await howToPlayFits(page, label);
+    const code = (await page.getByTestId("table-code").textContent()).trim();
+    const guest = await client("Josh", { width: 390, height: 844 }, true);
+    await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
+    await guest.getByTestId("lobby-card").waitFor();
+    await page.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+    await guest.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+    await page.evaluate(() => document.fonts.ready);
+    if (scrolls) {
+      // #2767: the card scrolls here under its sticky Actions bar (#2697), so the seat list is reached by scrolling and geometry() (the card never
+      // scrolls) does not apply. scrollIntoView honours the card's scroll-padding, so the button stops clear of the bar and must take taps.
+      await page.getByTestId("rename-seat").evaluate(el => el.scrollIntoView({ block: "nearest" }));
+      await renameTappable(page, label);
+      console.log(`${label}: rename button tappable once scrolled to (the other checks do not run at this size yet)`);
+      await cdp.detach().catch(() => {});
+      await page.context().close();
+      await guest.context().close();
+      continue;
+    }
+    await renameTappable(page, label);
+    await emptySeatsFit(page, label);
+    const data = await geometry(page, 0);
+    results.push({ viewport: label, ...data });
+    await centred(page, label);
+    await supportedCodeFits(page, label);
+    await Promise.all([
+      clearOfName(page, "reaction"),
+      (async () => {
+        await page.getByTestId("emoji-row").locator("button").first().click();
+        await guest.getByTestId("react-line").waitFor();
+      })(),
+    ]);
+    await page.getByRole("tab", { name: "Sounds & stickers" }).click();
+    await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
+    await page.getByRole("tab", { name: "Chat", exact: true }).click();
+    // The card and every visible control stay inside the safe rect. safeArea re-applies the insets, then resets them.
+    await safeArea(page, label, {}, insets);
+    console.log(`${label}: with insets ${JSON.stringify(insets)}: geometry, rename, centring, code fit, bubbles and safe-area rect passed`);
+    await cdp.detach().catch(() => {});
     await page.context().close();
     await guest.context().close();
   }
   assert.deepEqual(errors, [], "zero browser errors");
   writeFileSync(`${out}/code-fit.json`, JSON.stringify(fitResults, null, 2) + "\n");
   writeFileSync(`${out}/measurements.json`, JSON.stringify(results, null, 2) + "\n");
+  console.log(`lobby-layout-prove: ${extraSizes.length} added sizes with safe-area insets ran too`);
   console.log("lobby-layout-prove: ok; real host, two clients, eight viewports; zero browser errors");
 } finally {
   if (browser) await browser.close().catch(() => {});

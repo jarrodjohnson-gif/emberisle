@@ -2,6 +2,7 @@
 // Run: npm run dice-resource-guards-prove
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
+import { pauseHealthClock } from "./health-clock.mjs";
 import { createServer } from "vite";
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -169,20 +170,27 @@ try {
   ok("Dice and RollMoment clamp out-of-range or NaN values");
 
   // 5. Dice.tsx: Rematch / roll reset clears RollMoment immediately.
-  // Stretch the moment's own 900 ms timer so it can never fire first: the moment can then only go because the reset cleared it.
-  await page.evaluate(() => {
-    const real = window.setTimeout.bind(window);
-    window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 900 ? 600000 : ms, ...rest);
+  // The 100 ms paint wait above needs the real clock. This page pauses time before the roll,
+  // the same way health-clock-prove does, so the moment's 900 ms timer cannot fire by itself.
+  const resetPage = await ctx.newPage();
+  resetPage.on("pageerror", (e) => unexpectedErrors.push(`pageerror: ${e.message}`));
+  resetPage.on("console", (m) => { if (m.type() === "error") unexpectedErrors.push(`console: ${m.text()}`); });
+  await resetPage.goto(url);
+  await resetPage.waitForFunction(() => !!window.__emberisle);
+  await setupOnlineMain(resetPage);
+  await resetPage.clock.install();
+  await pauseHealthClock(resetPage);
+  await resetPage.evaluate(() => {
     const s = window.__emberisle.getState();
     window.__emberisle.setState({ state: { ...s.state, rolls: (s.state.rolls ?? 0) + 1, dice: [2, 3] } });
   });
-  await page.waitForSelector('[data-testid="roll-moment"]', { timeout: 5000 });
-  await page.evaluate(() => {
+  await resetPage.waitForSelector('[data-testid="roll-moment"]', { timeout: 5000 });
+  await resetPage.evaluate(() => {
     const s = window.__emberisle.getState();
     window.__emberisle.setState({ state: { ...s.state, rolls: 0 } });
   });
-  // The 900 ms timer is stretched above, so only the reset can remove it; a generous wait cannot hide a missing clear.
-  await page.waitForSelector('[data-testid="roll-moment"]', { state: "detached", timeout: 10000 });
+  // The clock stays paused, so only the reset can remove the moment. This real-time bound cannot hide a missing clear.
+  await resetPage.waitForSelector('[data-testid="roll-moment"]', { state: "detached", timeout: 5000 });
   ok("Rematch or roll reset clears active RollMoment, not its own 900 ms timer");
 
   await ctx.close();
