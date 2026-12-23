@@ -57,9 +57,27 @@ export interface RecoveryUi {
 // down, so this runs on focus and again whenever the body's contents change. #2469: a press focuses a button on mouse down, and
 // moving it before the mouse comes up loses the click, so only a focus the keyboard made (:focus-visible) scrolls.
 const clearBar = (s: HTMLElement) => {
-  const t = document.activeElement, bar = s.querySelector(".sticky");
-  if (t && s.contains(t) && !bar?.contains(t) && t.matches(":focus-visible"))
-    s.scrollTop += Math.max(0, t.getBoundingClientRect().bottom + 8 - (bar && bar.compareDocumentPosition(t) & 2 ? bar.getBoundingClientRect().top : s.getBoundingClientRect().bottom));
+  const t = document.activeElement, bar = s.querySelector<HTMLElement>(".sticky");
+  if (!t || !s.contains(t) || bar?.contains(t) || !t.matches(":focus-visible")) return;
+  // Where the bar comes to rest: it may still sit lower, held under the top of its form, until the sheet has scrolled (#2908).
+  let edge = s.getBoundingClientRect().bottom;
+  if (bar && bar.compareDocumentPosition(t) & 2) edge = Math.min(bar.getBoundingClientRect().top, edge - parseFloat(getComputedStyle(s).paddingBottom) - bar.offsetHeight);
+  s.scrollTop += Math.max(0, t.getBoundingClientRect().bottom + 8 - edge);
+};
+// #2908: at large text on a short screen the title and the action bar can leave no room for a field between them. Then the
+// whole sheet scrolls, the title with it, and the bar stays at its foot (styles.css, data-flow). Measured with the usual
+// layout, and only above the default text size. Returns whichever element scrolls.
+const fitSheet = (d: HTMLElement) => {
+  const head = d.firstElementChild as HTMLElement, body = d.lastElementChild as HTMLElement;
+  const top = d.scrollTop;
+  d.removeAttribute("data-flow");
+  const bar = body.querySelector<HTMLElement>(".sticky");
+  const field = Math.max(0, ...Array.from(body.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), select'), (f) => f.offsetHeight));
+  const flow = parseFloat(getComputedStyle(document.documentElement).fontSize) > 16 && head.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom) + (bar?.offsetHeight ?? 0) + field + 16 > parseFloat(getComputedStyle(d).maxHeight);
+  if (!flow) return body;
+  d.setAttribute("data-flow", "");
+  d.scrollTop = top;
+  return d;
 };
 // One client per page: it keeps the session in memory between openings so Host and Join can attach it.
 let client: Client | null = null;
@@ -128,9 +146,15 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
 
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const s = scroller.current!, m = new MutationObserver(() => clearBar(s));
+    const s = scroller.current!, d = root.current!, fit = () => clearBar(fitSheet(d)), m = new MutationObserver(fit), r = new ResizeObserver(fit);
     m.observe(s, { childList: true, subtree: true });
-    return () => m.disconnect();
+    r.observe(d.firstElementChild!);
+    addEventListener("resize", fit);
+    return () => {
+      m.disconnect();
+      r.disconnect();
+      removeEventListener("resize", fit);
+    };
   }, []);
   // A refused field takes the focus, so its message beside it is in view and read out.
   useEffect(() => root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [errors]);
@@ -300,7 +324,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
           </Button>
           {create ? null : rc("link")}
           {create ? (
-            <div role="radiogroup" aria-label="Favourite colour" className="flex gap-2">
+            <div role="radiogroup" aria-label="Favourite colour" className="flex flex-wrap gap-2">
               {PLAYER_COLORS.map((col, i) => (
                 <button
                   key={col}
@@ -362,7 +386,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
           ref={scroller}
           className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5 pt-3"
           aria-busy={busy || snap.status == "connecting"}
-          onFocus={(e) => clearBar(e.currentTarget)}
+          onFocus={() => clearBar(fitSheet(root.current!))}
         >
           {body}
         </div>
