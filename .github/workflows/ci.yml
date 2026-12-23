@@ -156,6 +156,26 @@ jobs:
         run: npm ci
       - if: needs.changes.outputs.docs_only != 'true' && steps.dependencies.outputs.cache-hit != 'true'
         run: npm ci --prefix server
+      # #2877: `playwright install --with-deps` fetches about 22 MB of fonts and libraries with apt, and a slow mirror
+      # has made that take 16 minutes. This job saves those files and the browser jobs hand them to apt, which still checks
+      # each one against its index. It runs on main pushes too: a cache saved by one PR is not visible to another.
+      - if: needs.changes.outputs.docs_only != 'true'
+        uses: actions/cache@v4
+        id: debs
+        with:
+          path: ~/playwright-debs
+          key: playwright-debs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # Nothing is saved unless the whole download worked: the folder is only made after it.
+      - if: needs.changes.outputs.docs_only != 'true' && steps.debs.outputs.cache-hit != 'true'
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          sudo apt-get clean
+          npx playwright install-deps chromium
+          mkdir ~/playwright-debs
+          cp /var/cache/apt/archives/*.deb ~/playwright-debs/ || { rmdir ~/playwright-debs; exit 1; }
+          ls -l ~/playwright-debs
 
   build:
     needs: [changes, dependencies]
@@ -666,6 +686,13 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - if: needs.changes.outputs.browser != 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/playwright-debs
+          key: playwright-debs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - if: needs.changes.outputs.browser != 'false'
+        run: sudo cp ~/playwright-debs/*.deb /var/cache/apt/archives/ || true
+      - if: needs.changes.outputs.browser != 'false'
         run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       # Give a new proof one suite's condition (the shortest leg in the latest runs); without one it runs in all five.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
@@ -904,6 +931,13 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: needs.changes.outputs.browser != 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/playwright-debs
+          key: playwright-debs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - if: needs.changes.outputs.browser != 'false'
+        run: sudo cp ~/playwright-debs/*.deb /var/cache/apt/archives/ || true
       - if: needs.changes.outputs.browser != 'false'
         run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       - if: needs.changes.outputs.browser != 'false'
