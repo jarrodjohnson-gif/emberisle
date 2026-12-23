@@ -72,7 +72,8 @@ const fitSheet = (d: HTMLElement) => {
   const top = d.scrollTop;
   d.removeAttribute("data-flow");
   const bar = body.querySelector<HTMLElement>(".sticky");
-  const field = Math.max(0, ...Array.from(body.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), select'), (f) => f.offsetHeight));
+  // Buttons count too: "Save your recovery code" and the signed-in summary have no text field. The bar's own are in its height.
+  const field = Math.max(0, ...Array.from(body.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), select, button'), (f) => (bar?.contains(f) ? 0 : f.offsetHeight)));
   const flow = parseFloat(getComputedStyle(document.documentElement).fontSize) > 16 && head.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom) + (bar?.offsetHeight ?? 0) + field + 16 > parseFloat(getComputedStyle(d).maxHeight);
   if (!flow) return body;
   d.setAttribute("data-flow", "");
@@ -249,7 +250,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
         <>
           <p className="flex items-center gap-2 text-base text-fg">
             <SeatDot color={profile.color} className="size-4" />
-            <span>Signed in as <strong>{profile.displayName}</strong></span>
+            <span className="min-w-0 break-words">Signed in as <strong>{profile.displayName}</strong></span>
           </p>
           {profile.catchphrase ? <p className="break-words text-sm text-fg">“{profile.catchphrase}”</p> : null}
           <p className="text-sm text-muted">Login: {profile.login}</p>

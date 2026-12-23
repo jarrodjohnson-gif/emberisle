@@ -1,6 +1,6 @@
 // #2908: the Profile sheet at 150% and 200% text, at every size in profiles-ui-prove and against a real rules host. In the
-// sign-in, remembered, create, Edit profile and Change PIN views, the main button shows whole when the view opens, Close stays
-// off the title, and every
+// sign-in, remembered, create, recovery-code, summary, Wins, Your games, Edit profile and Change PIN views, the main button shows whole when the view opens, Close stays
+// off the title, nothing scrolls sideways, and every
 // control Tab reaches shows whole: on screen, inside the sheet and clear of the action bar. The names are as long as the
 // fields allow. At 100% the sheet keeps its usual layout at every size. With SHOTS=<dir> it saves a picture of each view.
 // Run: npm run profiles-large-text-prove
@@ -109,6 +109,8 @@ try {
       return Math.round(title.getBoundingClientRect().right - document.querySelector('[data-testid="profile-sheet"] [aria-label="Close"]').getBoundingClientRect().left);
     });
     if (overlap > 1) problems.push(`${label}: Close covers ${overlap} px of the title`);
+    const sideways = await page.evaluate(() => Math.max(...[document.querySelector('[data-testid="profile-sheet"]'), document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto')].map((el) => el.scrollWidth - el.clientWidth)));
+    if (sideways > 1) problems.push(`${label}: the sheet scrolls ${sideways} px sideways`);
     await button("Close").focus();
     let seen = 0;
     for (let i = 0; i < 24; i++) {
@@ -121,7 +123,7 @@ try {
       const cut = await hidden(el);
       if (cut > 1) problems.push(`${label}: ${name} has ${cut} px out of view when focused`);
     }
-    assert.ok(seen >= 2, `${label}: Tab walks the sheet`);
+    assert.ok(seen >= 1, `${label}: Tab walks the sheet`); // An empty Wins list has only Back.
   };
   // Every size at 100%, 150% and 200%. At 100% only the layout is pinned: profiles-ui-prove checks the rest.
   const sweep = async (view, main) => {
@@ -152,8 +154,17 @@ try {
   await sheet.getByLabel("Confirm PIN").fill("4821");
   await sheet.locator('button[type="submit"]').click();
   await sheet.getByLabel("I've written it down").check();
+  await sweep("recovery-code", "Done");
   await button("Done").click();
   await sheet.getByText("Signed in as").waitFor();
+  await button("New recovery code").waitFor();
+  await sweep("summary", "Sign out");
+  for (const [name, view] of [["Wins", "wins"], ["Your games", "history"]]) {
+    await button(name).click();
+    await sheet.getByTestId("records-empty").first().waitFor();
+    await sweep(view, "Back");
+    await button("Back").click();
+  }
   await button("Edit profile").click();
   await sheet.getByRole("form", { name: "Edit profile" }).waitFor();
   await sweep("edit", "Save");
