@@ -18,13 +18,14 @@ const VIEWS = [
   // #2534: the iPhone Duo (inner and outer screens, both ways) and the 320x568 phone, each with the safe-area insets
   // hud-safe-area-prove uses. The Duo's outer screen held sideways is under 480 px tall, so it takes the short layout and
   // the `short` tag; the others take the upright card type under their own tag (SIZE, LIFT and TAB below). The 568x320
-  // SE-class sideways phone has no notch and is the 568x320 row below (#2548: the hand stayed put during a bank trade).
+  // SE-class sideways phone has no notch, but the 568x320 row below keeps the 44 px sides #2821 asks for, a stricter case
+  // than any real phone (#2548: the hand stayed put during a bank trade).
   { tag: "duo-inner-sideways", width: 890, height: 626, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { tag: "duo-inner-upright", width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { tag: "short", shot: "duo-outer-sideways", width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { tag: "duo-outer-upright", width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { tag: "small-upright", width: 320, height: 568, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
-  { tag: "short", width: 568, height: 320, touch: true }, // #2548
+  { tag: "short", width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } }, // #2548
 ];
 
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
