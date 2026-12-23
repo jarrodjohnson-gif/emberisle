@@ -14,6 +14,18 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
       const more = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
       setMore(more);
       if (!el.querySelector) return;
+      // #2868: in the sideways column a cut newest-event line wraps (data-wrap, styles.css): whole, else two lines, if that
+      // adds no scroll; else it stays one line.
+      const line = el.classList.contains("hud-col") && el.querySelector<HTMLElement>(".tray-event");
+      if (line) {
+        line.removeAttribute("data-wrap");
+        const over = el.scrollHeight - el.clientHeight;
+        for (const wrap of line.scrollWidth > line.clientWidth ? ["all", "2"] : []) {
+          line.setAttribute("data-wrap", wrap);
+          if (el.scrollHeight - el.clientHeight <= over) break;
+          line.removeAttribute("data-wrap");
+        }
+      }
       // #2257: the pinned answer row (styles.css), never the quiet More time link or a vote with no buttons. Upright, the tray
       // keeps room for all of it (the vote is two lines at 200%); the column keeps its own floor. Held at the foot (its bottom
       // within the bottom padding, 14 px or 10 in the column, of where its sticky bottom holds it) the row takes the shade.

@@ -431,6 +431,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    way (32 px to 16, Hud.tsx). The ground under End turn is solid, so rows that scroll never show below it.
    An offer to answer keeps its 62 px at every text size: its words take three lines, and the hand's -1/+2 tags stand right under them. */
 .hud-col > .tray-top > .tray-event { line-height: 20px; }
+/* #2868: a wrapped line takes the title's spare one first, so with a one-line title two lines move nothing below. */
+.hud-col > .tray-top > .tray-event[data-wrap] { white-space: normal; overflow-wrap: anywhere; }
+.hud-col > .tray-top > .tray-event[data-wrap="2"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hud-col > .tray-top:has(> [data-wrap]) > .turn-instruction { min-height: 20px; }
 .hud-col .trade-line > span { width: 12px; height: 12px; margin-right: 6px; }
 .hud-col [data-testid="die"] { width: 36px; height: 36px; padding: 4px; }
 .hud-col [data-pip] { width: 6px; height: 6px; }
