@@ -23,9 +23,10 @@ export function GapLog() {
   const turns = turnsOf(log).slice(0, TURNS).reverse();
   return (
     <section aria-label="Game log" data-testid="gap-log" className="gap-card">
+      {/* #2929: See all and its margins are in px (44 px at every text size). In rem it was 88 px at 200% text and left the lines 24 px. */}
       <div className="flex shrink-0 items-center justify-between">
         <h2 className="text-caption font-semibold text-muted">Game log</h2>
-        <Button variant="ghost" size="sm" data-testid="gap-log-all" className="-mr-2 h-11 min-w-11 px-2 text-caption" onClick={(e) => setOpen(e.currentTarget)}>
+        <Button variant="ghost" size="sm" data-testid="gap-log-all" className="-mr-[8px] h-[44px] min-w-[44px] px-[8px] text-caption" onClick={(e) => setOpen(e.currentTarget)}>
           See all
         </Button>
       </div>
