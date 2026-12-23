@@ -11,18 +11,19 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
       return;
     }
     const update = () => {
+      // #2868: in the sideways column the newest event has two lines (data-wrap, styles.css) if that adds no scroll and
+      // leaves the top rows no taller, so the hand stays put (a two-line title or large text leaves it one line). Not by the
+      // line's own length: the card keeps one size from event to event.
+      const line = el.querySelector && el.classList.contains("hud-col") && el.querySelector<HTMLElement>(".tray-event");
+      if (line) {
+        line.removeAttribute("data-wrap");
+        const top = line.parentElement!, over = el.scrollHeight - el.clientHeight, tall = top.offsetHeight;
+        line.setAttribute("data-wrap", "");
+        if (el.scrollHeight - el.clientHeight > over || top.offsetHeight > tall) line.removeAttribute("data-wrap");
+      }
       const more = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
       setMore(more);
       if (!el.querySelector) return;
-      // #2868: in the sideways column the newest event has two lines (data-wrap, styles.css) if that adds no scroll, else
-      // one. Not by the line's own length: the card keeps one size from event to event.
-      const line = el.classList.contains("hud-col") && el.querySelector<HTMLElement>(".tray-event");
-      if (line) {
-        line.removeAttribute("data-wrap");
-        const over = el.scrollHeight - el.clientHeight;
-        line.setAttribute("data-wrap", "");
-        if (el.scrollHeight - el.clientHeight > over) line.removeAttribute("data-wrap");
-      }
       // #2257: the pinned answer row (styles.css), never the quiet More time link or a vote with no buttons. Upright, the tray
       // keeps room for all of it (the vote is two lines at 200%); the column keeps its own floor. Held at the foot (its bottom
       // within the bottom padding, 14 px or 10 in the column, of where its sticky bottom holds it) the row takes the shade.

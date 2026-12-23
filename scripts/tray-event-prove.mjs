@@ -4,7 +4,8 @@
 // stays one line (an ellipsis, not a wrap); at 320x568 and at 667x375 with 200% text (#2920) it stays inside too; at 320x568 (#2041) it may drop to its own line, so the height check is for
 // 390 only. #2868: the sideways column keeps two lines for the event where that adds no scroll: a long-name wayfarer
 // line is whole at 667x375 and 956x440, no line takes more than two, the card, hand and End turn are where they are for a
-// short line (also at 150% text), and at 568x320 with 200% text it stays one line. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes a picture per size and mode at device scale 2.
+// short line, and the hand stays put from your turn to Roll (at 100% also on a bot's turn). With 150% text on 956x440 and
+// 678x466, and 200% on 568x320, there is no spare line and it stays one line. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes a picture per size and mode at device scale 2.
 // Run: npm run tray-event-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -103,8 +104,8 @@ try {
   for (const c of [
     { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 }, whole: [NO_STEAL], lines: 2 },
     { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 }, whole: [NO_STEAL], lines: 2 },
-    { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 }, scale: 1.5, whole: [NO_STEAL], lines: 2 },
-    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 }, scale: 1.5, whole: [NO_STEAL], lines: 2 },
+    { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 }, scale: 1.5, whole: [], lines: 1 },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 }, scale: 1.5, whole: [], lines: 1 },
     { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 }, scale: 2, whole: [], lines: 1 },
   ]) {
     const at = `${c.width}x${c.height}${c.scale ? `@${c.scale * 100}%` : ""} wayfarer`;
@@ -116,13 +117,13 @@ try {
     await page.goto(`http://127.0.0.1:${PORT}/`);
     await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
     if (c.scale) await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; }, c.scale);
-    const show = async (text) => {
+    const show = async (text, turn = {}) => {
       await page.evaluate(({ g, text }) => {
         const e = window.__emberisle;
         if (e.getState().screen !== "play") e.getState().startAi();
         e.setState({ runBots: () => {}, state: g, buildMode: "none", pendingPlace: null, error: null, banner: null, toast: null, gameLog: [{ id: text.length, text }] });
-      }, { g: game(), text });
-      await page.getByTestId("build-open").waitFor();
+      }, { g: Object.assign(game(), turn), text });
+      await page.getByTestId(turn.current || turn.phase ? "turn-banner" : "build-open").waitFor();
       await page.waitForFunction((text) => document.querySelector('[data-testid="log-line"]').textContent === text, text);
       await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); });
       return page.evaluate(() => {
@@ -133,11 +134,18 @@ try {
           lines: Math.round(ev.getBoundingClientRect().height / parseFloat(getComputedStyle(ev).lineHeight)),
           card: top("[data-hud-stack]"),
           hand: top('[data-testid="hand-dock"]'),
-          end: top(".hud-stack > .end-footer"),
+          end: document.querySelector(".hud-stack > .end-footer")?.getBoundingClientRect().top,
         };
       });
     };
     const short = await show(SHORT);
+    // The hand stays put from your turn to your roll and, at 100% text, to a bot's build turn, whose title takes two lines
+    // (with larger text that title moved the hand before #2868 too).
+    for (const [name, turn] of [["your roll", { phase: "roll", dice: null }], ...(c.scale ? [] : [["a bot's turn", { current: "p1" }]])]) {
+      const m = await show(SHORT, turn);
+      console.log(`${at}: ${name}: hand ${short.hand} -> ${m.hand}`);
+      if (Math.abs(m.hand - short.hand) > 0.5) failures.push(`${at}: the hand moved on ${name} (${short.hand} -> ${m.hand})`);
+    }
     for (const text of [NO_STEAL, STEAL]) {
       const m = await show(text);
       console.log(`${at}: "${text}" ${m.lines} line(s), whole ${m.whole}, hand ${short.hand} -> ${m.hand}, End turn ${short.end} -> ${m.end}`);
