@@ -74,6 +74,10 @@ try {
         for (const message of found) { failures.push(`${tag}: ${message}`); console.error(`FAIL ${tag}: ${message}`); }
         await page.evaluate(() => { const c = document.querySelector(".lobby-cover"); c.scrollTop = c.scrollHeight; });
         await page.screenshot({ path: join(out, `${tag}-end.png`) });
+        if (name === "Table") {
+          await page.evaluate(() => document.querySelector(".lobby-player").scrollIntoView({ block: "start" }));
+          await page.screenshot({ path: join(out, `${tag}-seats.png`) });
+        }
         await page.evaluate(() => { document.querySelector(".lobby-cover").scrollTop = 0; });
         cases++;
       }
@@ -184,6 +188,8 @@ async function measure() {
     for (const e of card.querySelectorAll(".lobby-name, .lobby-name > *, .lobby-player-status")) {
       const r = e.getBoundingClientRect();
       if (shown(e) && (r.left < box.left - 1 || r.right > box.right + 1)) bad.push(`"${name(e)}" runs ${Math.round(Math.max(box.left - r.left, r.right - box.right))} px out of its seat card`);
+      // The status text stays above the card's bottom border.
+      if (shown(e) && e.matches(".lobby-player-status") && (r.top < box.top - 1 || r.bottom > box.bottom + 1)) bad.push(`"${name(e)}" runs out of the bottom of its seat card`);
     }
   }
   for (const input of controls.filter(e => e.placeholder)) {

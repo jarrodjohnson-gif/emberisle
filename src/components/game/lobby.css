@@ -638,6 +638,8 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-layout button.lobby-numbers, html .lobby-layout .lobby-numbers { flex: 0 1 auto; min-width: 0; max-width: 100%; }
     html .lobby-numbers-text { min-width: 0; }
     html .lobby-layout .lr { white-space: normal; }
+    /* A seat card grows to hold both its lines. */
+    html .lobby-layout .lobby-players { grid-auto-rows: minmax(max(44px, 2.75rem), max-content); }
     /* A long name ends in "…" inside its seat card: the name column no longer grows to the whole name. */
     @container seats (max-width: calc(15.8rem + 7.9px)) {
       html .lobby-player:not(:has(> [data-testid="add-bot"])) { grid-template-columns: 12px minmax(0, 1fr) auto auto; }
