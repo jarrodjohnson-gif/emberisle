@@ -12,6 +12,7 @@ name: CI
 # and steps moved, on PR run step times from Dec 22, after several proofs had gained phone sizes.
 # #2573: presentation-9 holds payout-flight-sizes4-prove (about 13.5 min), which would have taken presentation-8 to 25-28 minutes,
 # and payout-flight-sizes2-prove (about 6 min), which would have taken scene-water to 27-29 minutes on a slow runner.
+# #2948: scene-life was cut off at 30 minutes, so payout-flight-sizes3-prove (about 6 min) moved to presentation-9 too.
 # The four existing required browser-b names stay; checks gates the result of the entire matrix.
 # Heavy scene proofs are isolated from UI proofs; #1034 tracks measured timing and full-green-run acceptance.
 # browser-a is split five ways (a1, a2, a3, a4, a5) by measured step time.
@@ -1069,7 +1070,7 @@ jobs:
         run: npm run payout-flight-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes2-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes3-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes4-prove
