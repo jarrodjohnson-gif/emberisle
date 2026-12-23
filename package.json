@@ -13,6 +13,7 @@
     "dock-piles-prove": "node scripts/dock-piles-prove.mjs",
     "dock-piles-visibility-prove": "node scripts/dock-piles-visibility-prove.mjs --sizes=1280x720,890x626",
     "dock-piles-visibility-duo-prove": "node scripts/dock-piles-visibility-prove.mjs --sizes=626x890,466x678",
+    "dock-piles-visibility-small-prove": "node scripts/dock-piles-visibility-prove.mjs --sizes=678x466,320x568,568x320",
     "dock-marks-prove": "node scripts/dock-marks-prove.mjs",
     "next-up-prove": "node scripts/next-up-prove.mjs",
     "host": "npm --prefix server run host",
