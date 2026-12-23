@@ -357,9 +357,9 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
-            {/* #2549, #2873: sideways the left column is never under 228 px, so Back, How to play and sound keep one line in a
+            {/* #2549, #2873: sideways the left column is never under 228 px, so at 100% Back, How to play and sound fit one line even in a
                 wider fallback font. A fixed floor, not min-content, so large text or an open panel cannot widen it. */}
-            <div className={cn("flex items-center *:last:ml-auto", wide ? "flex-nowrap whitespace-nowrap" : "flex-wrap")}>
+            <div className="flex flex-wrap items-center *:last:ml-auto">
               <Button ref={backButton} variant="ghost" back className="-ml-2 px-3" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
                 Back
               </Button>
