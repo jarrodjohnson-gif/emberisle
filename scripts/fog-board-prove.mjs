@@ -291,6 +291,8 @@ try {
       const veilOf = (page) => page.evaluate(() => { const iso = window.__isle, s = window.__emberisle.getState().state, slab = iso.land.children.find((o) => o.isInstancedMesh && o.userData.fog && o.userData.ids); return { veiled: s.hexes.filter((h) => h.veiled).map((h) => h.id), fog: slab ? [...slab.userData.ids] : [], tokens: iso.land.children.filter((o) => o.userData?.token != null).map((o) => o.userData.hex), pips: Object.fromEntries(s.hexes.map((h) => [h.id, h.pip ?? null])) }; });
       const before = await Promise.all([veilOf(a.page), veilOf(b.page)]);
       check("before the build, the hexes the path will touch are veiled on both boards", before.every((v) => lifts.every((h) => v.veiled.includes(h) && v.fog.includes(h) && !v.tokens.includes(h))), `${lifts.join(", ")}`);
+      // #2144: count the sea life's resets across the reveal, with a visit tally it would lose to one.
+      await a.page.evaluate(() => { const sea = window.__isle.oceanLife, reset = sea.reset.bind(sea); window.__seaResets = 0; sea.visits = 7; sea.reset = (seed) => { window.__seaResets++; reset(seed); }; });
       const sent = await a.page.evaluate((id) => window.__emberisle.getState().dispatch({ type: "buildPath", edgeId: id }).ok, pick.id);
       check("p0's build is accepted", sent);
       // Poll on a timer, not on animation frames: a page busy drawing under software GL starves the default rAF polling.
@@ -306,6 +308,22 @@ try {
         check(`${who}: every other veiled hex stays veiled, under fog`, stay.every((h) => v.veiled.includes(h) && v.fog.includes(h)) && v.veiled.length === stay.length, `${v.veiled.length} veiled, expected ${stay.length}`);
       }
       check("both boards show the same veil", [...after[0].veiled].sort() + "" === [...after[1].veiled].sort() + "");
+      const sea = await a.page.evaluate(() => ({ resets: window.__seaResets, visits: window.__isle.oceanLife.snapshot().visits }));
+      check("the reveal does not reset the sea life (#2144)", sea.resets === 0 && sea.visits >= 7, `${sea.resets} resets, ${sea.visits} visits`);
+      // A new deal: its docks are dealt differently (so it seeds differently) and its land reads differently (so the land is
+      // rebuilt). Read in the same task, before the page redraws its own state.
+      const dealt = await a.page.evaluate(() => {
+        const g = window.__emberisle.getState(), s = g.state, open = s.hexes.find((h) => !h.veiled && h.pip != null);
+        const next = {
+          ...s,
+          hexes: s.hexes.map((h) => (h === open ? { ...h, pip: h.pip === 2 ? 3 : 2 } : h)),
+          vertices: s.vertices.map((v) => (v.harbor ? { ...v, harbor: v.harbor === "any" ? "ore" : "any" } : v)),
+        };
+        window.__seaResets = 0;
+        window.__isle.setBoard(next, g.highlights(), false);
+        return window.__seaResets;
+      });
+      check("a new deal resets the sea life once (#2144)", dealt === 1, `${dealt} resets`);
     }
     await a.context.close(); await b.context.close();
   }
