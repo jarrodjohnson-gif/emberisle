@@ -873,10 +873,13 @@ try {
   const joiner = await open(desk);
   await goto(joiner, A);
   await signIn(joiner);
-  await typed(joiner, "Typed", "#8a4fd3");
+  // The typed colour is the host's: the free profile colour must be the one checked and sent, not the typed one.
+  await typed(joiner, "Typed", "#f3ecd9");
+  await joiner.evaluate((c) => window.__emberisle.getState().peekTable(c), otherCode);
+  await joiner.waitForFunction(() => window.__emberisle.getState().seats.length === 1);
   await joiner.evaluate((c) => window.__emberisle.getState().joinTable(c), otherCode);
   await joiner.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
-  assert.deepEqual((await seatsOf(joiner))[1], ["Ember", "#2d6ee8"], "a joined seat shows the profile's name and its free colour, not the typed ones");
+  assert.deepEqual((await seatsOf(joiner))[1], ["Ember", "#2d6ee8"], "a joined seat shows the profile's name and its free colour, not the taken typed one");
   for (const page of [other, joiner]) await page.context().close();
   ok("chip: the seat takes the profile's name and colour hosted and joined, a taken colour joins as a free one, practice and a guest keep the typed ones");
 
