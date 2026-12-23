@@ -94,7 +94,9 @@ async function contrast(page, label) {
 }
 
 // The open board ends above the footer, inside the screen; every control is 44 px and 8 px from its neighbours.
-async function geometry(page, label) {
+async function geometry(page, label, scrolls = false) {
+  // Where the column scrolls inside its row (568x320), the board and its buttons are measured scrolled to the end.
+  await page.getByTestId("ttt").locator(".lx-foot").scrollIntoViewIfNeeded();
   const data = await page.evaluate(() => {
     const rect = (el) => {
       const r = el.getBoundingClientRect();
@@ -104,6 +106,7 @@ async function geometry(page, label) {
     const controls = [...card.querySelectorAll("button, input, [role=tab]")].filter((el) => el.getBoundingClientRect().width > 0);
     return {
       board: rect(document.querySelector('[data-testid="ttt"]')),
+      grid: rect(document.querySelector('[data-testid="ttt"] .lx-grid')),
       foot: rect(document.querySelector('[data-testid="lobby-actions"]')),
       card: rect(card),
       viewH: innerHeight,
@@ -112,7 +115,13 @@ async function geometry(page, label) {
     };
   });
   assert.ok(data.board.bottom <= data.foot.y + 0.5, `${label}: board bottom ${data.board.bottom} above footer ${data.foot.y}`);
-  assert.ok(data.board.y >= 0 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: board inside the screen ${JSON.stringify(data.board)}`);
+  // Where the column scrolls (568x320), the panel's title row sits above the column's edge once it is scrolled to its end, so the
+  // panel is not asserted on screen there; the squares are, with the same left and right edges.
+  if (!scrolls) {
+    assert.ok(data.board.y >= 0 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: board inside the screen ${JSON.stringify(data.board)}`);
+  } else {
+    assert.ok(data.grid.y >= 0 && data.grid.x >= 0 && data.grid.right <= data.viewW + 0.5 && data.board.x >= 0 && data.board.right <= data.viewW + 0.5, `${label}: squares inside the screen ${JSON.stringify(data.grid)}`);
+  }
   for (const c of data.controls) assert.ok(c.width >= 44 && c.height >= 44, `${label}: ${c.label} target ${c.width}x${c.height}`);
   for (let i = 0; i < data.controls.length; i++) for (const b of data.controls.slice(i + 1)) {
     const a = data.controls[i];
@@ -124,10 +133,12 @@ async function geometry(page, label) {
 
 // The first view is the original run and stays as it was. The rest put Tide's phone at the Duo, the SE-class sideways phone and the
 // 320x568 phone, with the safe-area insets those screens report (#2648). Each runs the same scenario in fresh contexts on one host.
-// Left out because a real check fails there (bugs filed): 890x626, 626x890 and 678x466 ("phone card grows upward"), 320x568 and 568x320 (control overlap).
+// Left out because a real check fails there (bugs filed): 890x626, 626x890 and 678x466 ("phone card grows upward").
 const VIEWS = [
   { tag: "390x844", width: 390, height: 844, insets: null, first: true },
   { tag: "466x678", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, insets: null },
+  { tag: "568x320", width: 568, height: 320, insets: null, scrolls: true },
 ];
 
 async function scenario(view) {
@@ -185,7 +196,7 @@ async function scenario(view) {
     assert.equal(await ember.locator(".lx-win").count(), 3, "the winning line is marked");
     assert.equal(await cell(tide, 8).isDisabled(), true, "no move after the win");
     const desk = await geometry(ember, "1280x720");
-    const phone = await geometry(tide, tag);
+    const phone = await geometry(tide, tag, view.scrolls);
     assert.ok(phone.card.y < 16, "phone card grows upward while the board is open");
     await contrast(ember, "board 1280");
     await contrast(tide, `board ${tag}`);
