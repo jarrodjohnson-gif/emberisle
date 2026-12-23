@@ -661,3 +661,17 @@ html .lobby-layout { --lobby-huge: sign(1rem - 27px); }
     html .lobby-layout-cover .lobby-action-buttons { grid-column: 1 / -1; grid-row: 5; position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 -1px 0 #cbd3d3, 0 var(--pad) 0 #f3f6f5; padding-top: 8px; }
   }
 }
+/* #2870: an 11-letter name reads whole. With two narrow seat columns the card gives up some side room, and the name takes the
+   bubble's column until a bubble shows (100% text only; larger text has its own layout). */
+@container not style(--lobby-big: 1) {
+  @container seats (min-width: calc(15.8rem + 8px)) and (max-width: 340px) {
+    html .lobby-player { column-gap: 6px; padding-inline: 6px; }
+    html .lobby-player:not(:has(> button, [data-seat-bubble])) > .lobby-name { grid-column: 2 / 4; grid-row: 1; }
+    html .lobby-player:has(> [data-testid="add-bot"]) { column-gap: 0; }
+  }
+}
+/* #2870: on the narrowest seats (320x568, 667x375, 678x466) names are 13 px, as upright phones already ask for. In px, not rem, so
+   the same seats match at every text size and the names still scale with the text (lobby-text-prove). */
+@container seats (min-width: 261px) and (max-width: 290px) {
+  html .lobby-layout .lobby-player > .lobby-name, html .lobby-layout .lobby-player > .lobby-name > button { font-size: 0.8125rem; }
+}
