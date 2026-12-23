@@ -777,4 +777,4 @@ input, select, textarea { border-color: var(--control-line); }
 [data-testid='profile-sheet'][data-flow] > :first-child > button { width: 44px; height: 44px; margin-right: -12px; }
 [data-testid='profile-sheet'][data-flow] > :last-child { flex: none; overflow: visible; padding-top: 8px; }
 [data-testid='profile-sheet'][data-flow] .sticky { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
-[data-testid='profile-sheet'][data-flow] .sticky > * { flex: 1 1 0; width: auto; min-width: fit-content; margin: 0; }
+[data-testid='profile-sheet'][data-flow] .sticky > * { flex: 1 1 0; width: auto; min-width: fit-content; height: 3rem; margin: 0; }
