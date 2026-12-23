@@ -585,3 +585,13 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
 @keyframes lobby-seats-fade { from, 99% { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); } }
 /* #2767: the sticky Actions bar covers the foot of the card, so a button scrolled to (or focused) stops above it, not under it. */
 html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom: 96px; }
+/* #2870: an 11-letter name reads whole. On a narrow seat grid the card gives up some side room, and the name takes the
+   bubble's column until a bubble shows. On the narrowest (320x568, 667x375, 678x466) the names drop to 13 px. */
+.lobby-players { container-type: inline-size; }
+@container (max-width: 340px) {
+  .lobby-player { column-gap: 6px; padding-inline: 6px; }
+  .lobby-player:not(:has(> button, [data-seat-bubble])) > .lobby-name { grid-column: 2 / 4; grid-row: 1; }
+}
+@container (max-width: 290px) {
+  .lobby-layout .lobby-player > .lobby-name, .lobby-layout .lobby-player > .lobby-name > button { font-size: 0.8125rem; }
+}
