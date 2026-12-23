@@ -62,6 +62,20 @@ try {
     await page.waitForFunction(() => window.__emberisle.getState().code.length === 4);
     return page.evaluate(() => window.__emberisle.getState().code);
   };
+  // #2869: with Game options open, the first four dropdowns sit at least 8 px apart and each stays a 44 px control.
+  const spaced = async (page, tag) => {
+    const rows = [];
+    for (const name of ["Seats", "Practice wayfarer", "Online wayfarer", "Hotseat wayfarer"]) rows.push(await page.getByLabel(name, { exact: true }).boundingBox());
+    const gaps = rows.slice(1).map((r, i) => r.y - (rows[i].y + rows[i].height));
+    assert.ok(rows.every((r) => r.height >= 44) && gaps.every((g) => g >= 8), `${tag}: 8 px between 44 px dropdowns: ${JSON.stringify(gaps)}`);
+  };
+  // 956x440 is measured on the title only: two more hosted tables would pass the host's limit of 8 new tables.
+  const wide = await browser.newPage({ viewport: { width: 956, height: 440 }, hasTouch: true, reducedMotion: "reduce" });
+  wide.on("pageerror", (e) => errors.push(`956x440: ${e.message}`));
+  await wide.goto(url());
+  await wide.locator('[data-testid="wayfarer-setup"] > summary').click();
+  await spaced(wide, "956x440");
+  await wide.close();
   const views = [[320, 568], [390, 844], [844, 390], [1280, 720]];
   for (const [width, height] of views) {
     const tag = `${width}x${height}`;
@@ -74,6 +88,7 @@ try {
     const select = page.getByLabel("Online fog of war", { exact: true });
     const help = () => page.locator("#fog-help").innerText();
     await select.scrollIntoViewIfNeeded();
+    await spaced(page, tag);
     assert.equal(await select.inputValue(), "off", `${tag}: Off is the default`);
     assert.deepEqual(await select.locator("option").allTextContents(), ["Off", "On"], `${tag}: two choices`);
     assert.equal(await help(), OFF, `${tag}: the Off sentence`);
