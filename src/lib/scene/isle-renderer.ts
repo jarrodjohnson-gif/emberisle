@@ -17,6 +17,7 @@ import {
   playHole,
   isSelectTap,
   pickBest,
+  overheadReach,
   pickReach,
   tapSlop,
   type DioramaFit,
@@ -1552,10 +1553,32 @@ export class IsleRenderer {
     // draw brings up to date: a tap between a push and the next frame (12 fps idle, or a software GPU behind) met nothing.
     this.land.updateMatrixWorld();
     this.marks.updateMatrixWorld();
-    return this.view === "diorama" ? this.reachHits(coarse) : this.raycaster
+    if (this.view === "diorama") return this.reachHits(coarse);
+    const hits = this.raycaster
       .intersectObjects(this.pickables, true)
       .filter((h) => h.object.userData["id"])
       .map((h) => ({ kind: h.object.userData["kind"] as "hex" | "vertex" | "edge", id: h.object.userData["id"] as string, distance: h.distance }));
+    // #2782: only a ray that met no corner or path looks further, so whatever a tap picked before, it still picks.
+    if (hits.every((h) => h.kind === "hex")) {
+      const near = this.nearCorner(coarse);
+      if (near) hits.push(near);
+    }
+    return hits;
+  }
+
+  // The legal corner nearest the ray within `overheadReach`, on screens where the corners' own volumes are tiny.
+  private nearCorner(coarse: boolean) {
+    const o = this.ortho;
+    let best = overheadReach((this.sizeW * o.zoom) / (o.right - o.left), coarse);
+    let near: { kind: "vertex"; id: string; distance: number } | undefined;
+    for (const m of this.pickables) {
+      if (m.userData["kind"] !== "vertex") continue;
+      const miss = this.raycaster.ray.distanceToPoint(m.position);
+      if (miss > best) continue;
+      best = miss;
+      near = { kind: "vertex", id: m.userData["id"] as string, distance: miss };
+    }
+    return near;
   }
 
   // Where the last ray meets the sea, if that is open water and not the beach.
