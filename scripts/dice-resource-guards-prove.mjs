@@ -184,7 +184,9 @@ try {
     const s = window.__emberisle.getState();
     window.__emberisle.setState({ state: { ...s.state, rolls: (s.state.rolls ?? 0) + 1, dice: [2, 3] } });
   });
-  await resetPage.waitForSelector('[data-testid="roll-moment"]', { timeout: 5000 });
+  // #2942: locator.waitFor ends once the moment is visible. waitForSelector then goes back to the page for an element handle
+  // nothing here reads, inside the same 5 s, and a slow renderer can spend the rest of the limit on that.
+  await resetPage.locator('[data-testid="roll-moment"]').waitFor({ timeout: 5000 });
   await resetPage.evaluate(() => {
     const s = window.__emberisle.getState();
     window.__emberisle.setState({ state: { ...s.state, rolls: 0 } });
