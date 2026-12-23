@@ -252,7 +252,8 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
         <Tabs actions={actions} testid={headerTestId} dense={dense} narrow={narrow} />
       )}
       {tab === "sounds" ? (
-        <div id="chat-tabpanel" role="tabpanel" aria-labelledby="chat-tab-sounds" className="flex min-h-0 flex-1 flex-col">
+        // #2281: as the log does with `minRows`, the phone sheet's panel keeps 6rem (a full row of sounds under its caption) and the sheet scrolls.
+        <div id="chat-tabpanel" role="tabpanel" aria-labelledby="chat-tab-sounds" className={cn("flex flex-1 flex-col", minRows ? "min-h-24" : "min-h-0")}>
           <LazyBoundary failed={null}>
             <SoundsTab dense={dense} />
           </LazyBoundary>
