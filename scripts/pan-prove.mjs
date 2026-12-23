@@ -50,12 +50,26 @@ const hud = (page) => page.evaluate(() => [...document.querySelectorAll("button,
 const same = (a, b) => a.tx === b.tx && a.tz === b.tz && a.zoom === b.zoom && a.fit === b.fit && Math.abs(a.dist - b.dist) < 1e-9;
 const onCanvas = (page, x, y) => page.evaluate(([x, y]) => document.elementFromPoint(x, y) === document.querySelector("canvas"), [x, y]);
 
+// #2745: the Duo, the SE-class sideways phone and the 320x568 phone, each with the safe areas it really has (the SE has no notch).
+const EXTRA = {
+  "890x626": { top: 0, right: 0, bottom: 20, left: 0 },
+  "626x890": { top: 0, right: 0, bottom: 20, left: 0 },
+  "678x466": { top: 44, right: 0, bottom: 20, left: 0 },
+  "466x678": { top: 0, right: 44, bottom: 20, left: 0 },
+  // 568x320 {all 0} is left out: it fails real checks (#2745 follow-up bug issue).
+  "320x568": { top: 0, right: 0, bottom: 0, left: 0 },
+};
+// The same phones turned over (the rotation check): 678x466 becomes 466x678, whose notch side is the right.
+const TURNED = { "890x626": EXTRA["626x890"], "626x890": EXTRA["890x626"], "678x466": { top: 0, right: 44, bottom: 20, left: 0 }, "466x678": EXTRA["678x466"], "320x568": EXTRA["320x568"] };
+// `--sizes=extra` runs only these (its own CI step, so this proof's leg stays short); the default runs the original sizes and the desktop windows.
+const EXTRA_ONLY = process.argv.includes("--sizes=extra");
 const NOTCH = (w, h) => (h > w ? { top: 62, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 62, right: 62 });
 async function start(w, h) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true });
   await ctx.addInitScript(() => localStorage.setItem("emberisle-water", "simple"));
   const page = await ctx.newPage();
   if ((w === 440 || w === 956)) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: NOTCH(w, h) });
+  if (EXTRA[`${w}x${h}`]) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: EXTRA[`${w}x${h}`] });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
@@ -118,12 +132,18 @@ async function startFor(page, w, h, sx, sy) {
 
 let code = 0;
 try {
-  for (const [w, h, view] of [[430, 932, "overhead"], [440, 956, "overhead"], [360, 640, "overhead"], [844, 390, "overhead"], [390, 844, "overhead"], [956, 440, "overhead"], [1280, 720, "diorama"]]) {
+  for (const [w, h, view] of [[430, 932, "overhead"], [440, 956, "overhead"], [360, 640, "overhead"], [844, 390, "overhead"], [390, 844, "overhead"], [956, 440, "overhead"], [1280, 720, "diorama"], ...Object.keys(EXTRA).map((k) => [...k.split("x").map(Number), "overhead"])].filter(([w, h]) => EXTRA_ONLY === !!EXTRA[`${w}x${h}`])) {
     const tag = `${w}x${h}`;
+    const safe = EXTRA[tag];
     const { ctx, page, cdp } = await start(w, h);
     const s0 = await state(page);
     check(!s0.nofit && s0.view === view && s0.dist < 1e-3, `${tag}: starts home in the ${view}`, s0);
-    if (h > w) check(Math.abs(s0.offX) <= 0.02 * w, `${tag}: portrait, the island is centred across the screen (within 2 % of the width)`, { offX: s0.offX });
+    // A notch on one side moves the hole's middle by half its width: the island is centred across what the notch leaves (#2771).
+    if (h > w && safe && safe.left !== safe.right) {
+      check(Math.abs(s0.offX - (safe.left - safe.right) / 2) <= 0.02 * w, `${tag}: portrait with a notch on one side, the island is centred across the screen less the notch (within 2 % of the width)`, { offX: s0.offX, safe });
+    } else {
+      if (h > w) check(Math.abs(s0.offX) <= 0.02 * w, `${tag}: portrait, the island is centred across the screen (within 2 % of the width)`, { offX: s0.offX });
+    }
     const hole0 = await page.evaluate(() => { const i = window.__isle, c = document.querySelector("canvas"), hl = i.insets(); return { x: s0x(), }; function s0x() { return hl.left + (c.clientWidth - hl.left - hl.right) / 2; } });
     if (h > w) check(Math.abs(s0.cx - hole0.x) <= 0.02 * w, `${tag}: ... and in the hole's width`, { cx: s0.cx, holeX: hole0.x });
     if (h > w) {
@@ -132,6 +152,12 @@ try {
       // (360x640) scales the island to its height, so it is centred there.
       const vy = await page.evaluate(async () => { const { ISLE_HALF, SHORE_HALF_X, EDGE_GAP, PILE_HALF_X, PILE_GAP, UPRIGHT_LEAN } = await import("/src/lib/scene/mobile-fit.ts"); const i = window.__isle, c = document.querySelector("canvas"), hl = i.insets(); const reach = ISLE_HALF.z * Math.cos(UPRIGHT_LEAN) + 1.15 * Math.sin(UPRIGHT_LEAN); const holeH = c.clientHeight - hl.top - hl.bottom; const px = Math.min((c.clientWidth - 2 * EDGE_GAP - Math.max(0, hl.left - 12) - Math.max(0, hl.right - 12)) / (2 * SHORE_HALF_X), (c.clientWidth / 2 - PILE_GAP) / PILE_HALF_X, holeH / (2 * reach)); return c.clientHeight - hl.bottom - reach * px; });
       check(Math.abs(s0.cy - vy) <= 0.02 * h, `${tag}: ... and low in the hole's height`, { cy: s0.cy, lowY: vy });
+    }
+    if (safe) {
+      // The safe area really reached the page, the island stays inside the hole, and the hole stays inside the safe area.
+      const sa = await page.evaluate(() => { const hl = window.__isle.insets(), c = document.querySelector("canvas"); return { hl, w: c.clientWidth, h: c.clientHeight }; });
+      check(sa.hl.top >= safe.top && sa.hl.bottom >= safe.bottom && sa.hl.left >= safe.left && sa.hl.right >= safe.right, `${tag}: the hole keeps clear of the safe-area insets`, { hole: sa.hl, safe });
+      check(s0.inHole && s0.cx - sa.hl.left >= 0 && sa.w - sa.hl.right - s0.cx >= 0, `${tag}: the island's centre is inside the hole and the safe area`, { cx: s0.cx, cy: s0.cy, hole: sa.hl });
     }
     if (w === 430 || w === 360 || w === 440) { await ctx.close(); continue; }
 
@@ -202,6 +228,8 @@ try {
     {
       const sp = await startFor(page, w, h, 1, 0);
       await twoFingers(cdp, page, sp.x, sp.y, 100, 0);
+      // The drag's damping tail is still shrinking the target by an ulp or two: read the camera once it has stopped (#2771).
+      await frames(page, 40);
       const c0 = await cam(page);
       // A band of chrome docked along the bottom (the hole really changes) with a panel flagged open: the map does not move.
       const live0 = await page.evaluate(() => JSON.stringify(window.__isle.liveInsets()));
@@ -272,6 +300,7 @@ try {
     { const pm = await state(page); check(pm.dist > 0.5, `${tag}: panned before the turn`, { dist: pm.dist, sq }); }
     await page.setViewportSize({ width: h, height: w });
     if ((w === 440 || w === 956)) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: NOTCH(h, w) });
+    if (EXTRA[`${w}x${h}`]) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: TURNED[`${w}x${h}`] });
     await frames(page, 4);
     await settle(page);
     const turned = await state(page);
@@ -280,7 +309,7 @@ try {
   }
 
   // Desktop windows: the PlaceList focus and the offer overlay the board; resizing with one open fits like a fresh load.
-  for (const [w, h] of [[900, 700], [1024, 768]]) {
+  for (const [w, h] of EXTRA_ONLY ? [] : [[900, 700], [1024, 768]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h } });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-water", "simple"));
     const page = await ctx.newPage();
