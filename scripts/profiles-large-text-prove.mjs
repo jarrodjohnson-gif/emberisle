@@ -2,7 +2,8 @@
 // sign-in, remembered, create, recovery-code, summary, Wins, Your games, Edit profile and Change PIN views, the main button shows whole when the view opens, Close stays
 // off the title, nothing scrolls sideways, and every
 // control Tab reaches shows whole: on screen, inside the sheet and clear of the action bar. The names are as long as the
-// fields allow. At 100% the sheet keeps its usual layout at every size. With SHOTS=<dir> it saves a picture of each view.
+// fields allow. At 100% the sheet keeps its usual layout at every size, except that Edit profile and Change PIN get the
+// same checks at 568x320 (#2926). With SHOTS=<dir> it saves a picture of each view.
 // Run: npm run profiles-large-text-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -133,6 +134,11 @@ try {
       for (const text of [150, 200, 100]) {
         await page.evaluate((text) => { document.documentElement.style.fontSize = `${text}%`; }, text);
         await frames();
+        // #2926: at 100% text the two signed-in forms don't fit a 320 px tall screen either, so they are checked in full there.
+        if (text === 100 && size.name === "568x320" && (view === "edit" || view === "change-pin")) {
+          await check(size, text, view, main);
+          continue;
+        }
         if (text === 100) assert.equal(await sheet.getAttribute("data-flow"), null, `${size.name} ${view}: the usual layout at 100% text`);
         else await check(size, text, view, main);
       }
