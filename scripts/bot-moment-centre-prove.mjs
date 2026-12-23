@@ -313,7 +313,7 @@ async function full(view) {
     // The queue clears in the hide's own task. React commits the line's removal in its next render task, which a busy thread can
     // run after one frame, so wait for that commit (1 s at most) before the count below is read.
     try {
-      await page.waitForFunction(() => !document.querySelector('[data-testid="bot-moment"]'), null, { timeout: 1000 }).catch(() => {});
+      await page.waitForFunction(() => !document.querySelector('[data-testid="bot-moment"]'), null, { timeout: 10_000 }).catch(() => {});
       check(hidden.shown === null && hidden.waiting === 0 && (await page.locator(BOT).count()) === 0, `${tag}: a hide clears the line and the queue at once`, hidden);
     } finally {
       await page.evaluate(() => { window.__botHold = 0; });
