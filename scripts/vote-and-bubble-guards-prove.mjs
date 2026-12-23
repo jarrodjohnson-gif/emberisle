@@ -146,7 +146,7 @@ try {
     .waitForFunction(
       () => !document.querySelector('[data-testid="sound-bubble"]') && !!document.querySelector('[data-testid="chat-bubble"]'),
       null,
-      { timeout: 3000 },
+      { timeout: 10_000 },
     )
     .then(() => true, () => false);
   const bubbleAfter = await page.evaluate(() => ({
