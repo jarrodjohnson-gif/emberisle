@@ -1,8 +1,10 @@
 // #2284: at 150% and 200% text the sideways phone column keeps the hand, End turn and Roll in reach. The header grows with the
 // text, and the column's rows grew too: at 568x320 and 200% the hand sat wholly under the pinned End turn row, and a held
 // fortune ran off the column's side. A practice game holding every good, the root size set as hand-text-prove does,
-// in six states (your turn with dice, your turn with a fortune, Roll, Roll with a fortune, another seat's turn after its roll, a discard):
+// in seven states (your turn with dice, your turn with a fortune, Roll, Roll with a fortune, another seat's turn after its roll,
+// that seat's trade offer to answer, a discard):
 // - with no scrolling the hand is whole and above End turn, and End turn and Roll are whole and on top;
+// - with no scrolling an offer's words are whole, clear of the hand's cards and their -1/+2 tags, and No and Yes are whole and on top;
 // - every button's words fit inside it;
 // - every other control in the column can be scrolled to where it is whole and on top, clear of End turn;
 // - nothing shows through under End turn at any scroll position;
@@ -26,7 +28,7 @@ const SIZES = [
   { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 }, at100: [144, 446, 224, 288, 388] },
   { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 }, at100: [280, 606, 360, 448, 548] },
 ];
-const STATES = ["main-dice", "main", "roll", "roll-fortune", "wait", "discard"];
+const STATES = ["main-dice", "main", "roll", "roll-fortune", "wait", "offer", "discard"];
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
@@ -36,11 +38,12 @@ const errors = [];
 const failures = [];
 const check = (ok, message) => { if (!ok) { failures.push(message); console.error(`FAIL ${message}`); } };
 
-// Runs in the page. `whole` is inside the column's box and the screen on all four sides, and above End turn's row unless it is in it.
+// Runs in the page. `whole` is inside the column's box and the screen on all four sides, and above the pinned row (End turn's, or an
+// offer's answers) unless it is in it.
 const measure = () => {
   const stack = document.querySelector("[data-hud-stack]");
   const box = stack.getBoundingClientRect();
-  const foot = stack.querySelector(":scope > .end-footer");
+  const foot = stack.querySelector(".trade-answers") ?? stack.querySelector(":scope > .end-footer");
   const floor = (el) => Math.min(innerHeight, foot && !foot.contains(el) ? foot.getBoundingClientRect().top : box.bottom);
   const spot = (el) => {
     const r = el.getBoundingClientRect();
@@ -50,8 +53,22 @@ const measure = () => {
   };
   const named = (text) => [...stack.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   const rest = {};
-  for (const [name, el] of [["hand", stack.querySelector('[data-testid="hand-dock"]')], ["End turn", named("End turn")], ["Roll", named("Roll")]]) {
+  for (const [name, el] of [["hand", stack.querySelector('[data-testid="hand-dock"]')], ["End turn", named("End turn")], ["Roll", named("Roll")], ["No", named("No")], ["Yes", named("Yes")]]) {
     if (el && el.getBoundingClientRect().height) rest[name] = spot(el);
+  }
+  // An offer's words, line by line, against the hand's cards and the tags that stand over them, before any scrolling.
+  const covered = [];
+  const line = stack.querySelector(".trade-line");
+  if (line) {
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    const over = [...stack.querySelectorAll('[data-testid="hand-dock"] [role="button"], [data-testid="offer-delta"]')].map((el) => [el, el.getBoundingClientRect()]);
+    for (const t of range.getClientRects()) {
+      if (t.top < box.top - 0.5 || t.bottom > floor(line) + 0.5) covered.push(`a line at ${Math.round(t.top)}-${Math.round(t.bottom)} is cut off`);
+      for (const [el, r] of over) {
+        if (r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top) covered.push(`a line at ${Math.round(t.top)}-${Math.round(t.bottom)} is under ${el.getAttribute("aria-label") || el.textContent.trim()} at ${Math.round(r.top)}`);
+      }
+    }
   }
   const scrolled = [];
   for (const el of stack.querySelectorAll('button, [data-testid="hand-dock"] [role="button"], [data-testid="my-numbers"]')) {
@@ -80,9 +97,9 @@ const measure = () => {
   const y = (el) => el && el.getBoundingClientRect();
   const hand = y(stack.querySelector('[data-testid="hand-dock"]'));
   return {
-    rest, scrolled, spill, shown: stack.clientHeight, content: stack.scrollHeight,
+    rest, scrolled, spill, covered, words: line?.textContent, shown: stack.clientHeight, content: stack.scrollHeight,
     rows: [box.top, box.bottom, hand?.top, hand?.bottom, y(foot)?.top].map((n) => n === undefined ? null : Math.round(n)),
-    strip: foot ? { x: box.left + 20, y: y(foot).bottom + 1, width: box.width - 40, height: box.bottom - y(foot).bottom - 2 } : null,
+    strip: foot?.matches(".end-footer") ? { x: box.left + 20, y: y(foot).bottom + 1, width: box.width - 40, height: box.bottom - y(foot).bottom - 2 } : null,
     max: stack.scrollHeight - stack.clientHeight,
   };
 };
@@ -111,12 +128,13 @@ const run = async ({ width, height, insets, at100 }) => {
       // Two buildings, so the seat's numbers have chips.
       for (const v of st.vertices.filter((v) => v.hexes.length === 3).slice(0, 2)) v.building = { playerId: me.id, kind: "outpost" };
       st.phase = state.startsWith("roll") ? "roll" : state === "discard" ? "discard" : "main";
-      if (state === "main-dice" || state === "wait") st.dice = [3, 5];
+      if (state === "main-dice" || state === "wait" || state === "offer") st.dice = [3, 5];
       if (state === "discard") st.discardNeeded = { [me.id]: 28 };
       st.rollOff = null;
-      st.current = st.players[state === "wait" ? 1 : 0].id;
+      st.current = st.players[state === "wait" || state === "offer" ? 1 : 0].id;
       st.seq++;
-      window.__emberisle.setState({ state: st, localId: me.id, mode: "ai", spectator: false, buildMode: "none", banner: null, error: null, menuFor: null });
+      const offer = state === "offer" ? { tradeId: "column-offer", from: st.current, fromName: st.players[1].name, give: { clay: 2, wool: 1 }, want: { timber: 1, ore: 2 }, until: null } : null;
+      window.__emberisle.setState({ offer, declined: [], state: st, localId: me.id, mode: "ai", spectator: false, buildMode: "none", banner: null, error: null, menuFor: null });
     }, state);
     await page.getByTestId(state === "discard" ? "discard-pick" : "hand-dock").waitFor();
     // The +N tabs over the cards leave after 3 s.
@@ -128,12 +146,14 @@ const run = async ({ width, height, insets, at100 }) => {
       const m = await page.evaluate(measure);
       const says = (o) => JSON.stringify(o);
       console.log(`${tag}: column ${m.shown}/${m.content}; ${Object.entries(m.rest).map(([k, v]) => `${k} ${v.at[1]}-${v.at[3]}`).join(", ")}; ${m.scrolled.length} controls`);
-      const wants = state.startsWith("main") ? ["hand", "End turn"] : state.startsWith("roll") ? ["hand", "Roll"] : state === "wait" ? ["hand"] : [];
+      const wants = state.startsWith("main") ? ["hand", "End turn"] : state.startsWith("roll") ? ["hand", "Roll"] : state === "wait" ? ["hand"] : state === "offer" ? ["No", "Yes"] : [];
       for (const name of wants) check(m.rest[name]?.whole && m.rest[name].top, `${tag}: ${name} is whole and on top with no scrolling ${says(m.rest[name])}`);
-      // The numbers, plus: main 5 cards, Build, Trade, (the fortune), End turn; roll 5 cards and Roll; wait 5 cards; discard its confirm at least.
-      const least = { "main-dice": 9, main: 10, roll: 7, "roll-fortune": 8, wait: 6, discard: 7 }[state];
+      // The numbers, plus: main 5 cards, Build, Trade, (the fortune), End turn; roll 5 cards and Roll; wait 5 cards; an offer 5 cards, No and Yes and no numbers; discard its confirm at least.
+      const least = { "main-dice": 9, main: 10, roll: 7, "roll-fortune": 8, wait: 6, offer: 7, discard: 7 }[state];
       check(m.scrolled.length >= least, `${tag}: found ${m.scrolled.length} controls, wants ${least} (${m.scrolled.map((s) => s.name).join(", ")})`);
       for (const s of m.scrolled) check(s.whole && s.top, `${tag}: ${s.name} can be scrolled into the clear ${says(s)}`);
+      if (state === "offer") check(/give 1 .+, 2 .+get 2 .+, 1 /.test(m.words ?? ""), `${tag}: the offer names its goods (${m.words})`);
+      for (const s of m.covered) check(false, `${tag}: the offer's words: ${s}`);
       for (const s of m.spill) check(false, `${tag}: ${s}`);
       if (scale === 1 && state === "main-dice") assert.deepEqual(m.rows, at100, `${tag}: the column and its rows sit where they did`);
       if (m.strip && m.max > 0) {
