@@ -541,6 +541,39 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .seat-settings > summary::-webkit-details-marker { display: none; }
 .seat-settings > summary::after { content: '+'; margin-left: auto; font-size: 20px; }
 .seat-settings[open] > summary::after { content: '−'; }
+/* #2493 (option B): the Play page's wordmark, the joined Code field, and one footer row for seat, Game options and How to play. */
+.title-play-wordmark { font: 400 20px/26px Georgia, "Times New Roman", serif; letter-spacing: -0.01em; text-align: center; }
+.title-head-wide { column-gap: 8px; }
+.title-head-wide > .title-play-wordmark { order: 1; flex-basis: 100%; font-size: 56px; line-height: 64px; letter-spacing: -1.5px; text-align: left; }
+/* While the seat or Game options is open, the wide card's wordmark gives its 64 px to them, so the card does not scroll on a short phone. */
+.title-cover:has(.title-foot > details[open]) .title-head-wide > .title-play-wordmark { display: none; }
+.title-join { border: 1px solid var(--control-line); border-radius: var(--radius-control); overflow: hidden; }
+.title-join > input { border: 0; border-radius: 0; height: 46px; }
+.title-join > button { border-width: 0 0 0 1px; border-radius: 0; height: 46px; }
+.title-cover .title-join > button { border-left-color: var(--control-line); }
+/* The joined box clips anything outside it, so the keyboard ring draws inside the focused part. */
+.title-join > :focus-visible { outline-offset: -2px; }
+.title-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.title-foot > .seat-settings { margin-top: 0; border-top: 0; padding-top: 0; }
+.title-foot > .seat-settings > summary::after { margin-left: 0; }
+.title-foot > details > summary { font-size: 15px; line-height: 22px; }
+.title-foot > [data-testid=wayfarer-setup] > summary { gap: 4px; }
+.title-foot > [data-testid=wayfarer-setup]:not([open]) { margin-left: auto; }
+/* How to play takes its own centred line, as on the front page, so the row above never depends on the system font's width.
+   Everything here keeps the page's order, so Tab runs as the eye does: an open section takes its own line where it is. */
+.title-foot > .title-foot-howto { flex-basis: 100%; }
+.title-foot > details { min-width: 0; }
+.title-foot > details[open] { flex-basis: 100%; }
+/* #1352 with #2493: a signed-in chip takes the seat's place on a line of its own. Then, and while the seat is open, Game options
+   and How to play share the line under it (Game options first, as in the page), so the footer keeps its two lines and the
+   card its height. How to play is 8 px in from each side there (not 12), so the two fit at 320 px in a wider font. */
+.title-foot > .title-foot-chip { flex-basis: 100%; min-width: 0; }
+.title-foot:has(> .seat-settings[open], > .title-foot-chip) > [data-testid=wayfarer-setup]:not([open]) { margin-left: 0; }
+.title-foot:has(> .seat-settings[open], > .title-foot-chip) > .title-foot-howto { flex-basis: auto; margin-left: auto; padding-inline: 8px; }
+/* In the wide card the chip moves How to play down to the footer and the 20 px wordmark into the header line. That line
+   gets 6 px above and below its 44 px buttons (56 px, not 44), so the left column, and the card, stay as tall as they are
+   without a chip; at large text it grows with the buttons. */
+.title-head-chip { padding-block: 6px; }
 /* #2549: on a 320 px wide phone or a sideways phone 360 px tall or less, the open seat pushed Game options out of the tray.
    There Profile sits beside the name field, one 44 px row instead of two. Everywhere else .seat-body is a plain block. */
 @media (max-height: 360px), (max-width: 359px) {
