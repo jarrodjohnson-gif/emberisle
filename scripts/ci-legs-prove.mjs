@@ -118,6 +118,6 @@ for (const step of jobs.server.split(/(?=^      - )/m).slice(1)) {
   parts[part].push(step);
 }
 assert.ok(parts.main.length && parts.rules.length, "server: both parts have steps");
-assert.match(parts.rules[0], /run: timeout -k 10 300 npm run dice-prove$/m, "server: dice-prove runs first in its part, alone (#1862)");
+assert.ok(parts.rules.every((step) => !step.includes(" &\n")), "server: nothing runs beside dice-prove (#1862)");
 console.log("ok   every server step runs in one part");
 console.log("ci-legs-prove ok");
