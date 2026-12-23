@@ -20,7 +20,7 @@ const SIZES = [
   { width: 440, height: 956, insets: { top: 62, right: 0, bottom: 34, left: 0 } },
 ];
 const SCALES = [1, 1.5, 2];
-// The longest quick line, a short one, and a sentence a player typed (#2867).
+// A sentence a player typed (#2867) and the shortest kind of quick line.
 const LINES = ["Anyone have some brick to spare for me?", "nice roll"];
 
 let host, vite, browser;
@@ -66,6 +66,19 @@ function measure(insets) {
     size: parseFloat(getComputedStyle(text).fontSize),
     // What a 100% screen must keep: the bubble's widest and its type.
     maxWidth: getComputedStyle(bubble).maxWidth,
+  };
+}
+
+// A sound or sticker bubble: its tail points at the speaker, and nothing covers it.
+function measureOther({ testid, speaker }) {
+  const bubble = document.querySelector(`[data-testid="${testid}"] > div`);
+  const box = (el) => el.getBoundingClientRect();
+  const b = box(bubble), tail = box(bubble.querySelector(":scope > [aria-hidden]")), cell = box(document.querySelector(`.seat-card[data-testid="seat-${speaker}"]`));
+  const chat = box(document.querySelector('button[aria-label^="Open chat"]'));
+  return {
+    tailOff: Math.round(tail.left + tail.width / 2 - (cell.left + cell.width / 2)),
+    underChat: b.right > chat.left + 0.5 && b.bottom > chat.top + 0.5 && b.top < chat.bottom - 0.5,
+    rule: testid === "sound-bubble" ? box(bubble.querySelector(".h-0\\.5")).height : null,
   };
 }
 
@@ -146,6 +159,30 @@ try {
           }
           await bubble.waitFor({ state: "detached", timeout: 10000 });
         }
+      }
+    }
+    // Sounds and stickers share the placing code. One size at 200% is enough for them.
+    if (width === 320) {
+      await mine.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+      for (const testid of ["sound-bubble", "reaction"]) {
+        await guest.evaluate(async (testid) => {
+          const talk = await import("/src/components/game/talk.tsx");
+          if (testid === "sound-bubble") talk.sendBoard("sb_perfect");
+          else talk.sendReaction(Object.keys(await talk.loadEmotes())[0]);
+        }, testid);
+        const bubble = mine.getByTestId(testid);
+        await bubble.waitFor({ timeout: 10000 });
+        if (testid === "reaction") await bubble.locator("img, svg, canvas").first().waitFor({ state: "attached", timeout: 10000 });
+        await bubble.evaluate((el) => el.firstElementChild.getAnimations().forEach((a) => { a.pause(); a.currentTime = 500; }));
+        await mine.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const speaker = await guest.evaluate(() => window.__emberisle.getState().localId);
+        const m = await mine.evaluate(measureOther, { testid, speaker });
+        if (SHOTS) await mine.screenshot({ path: `${SHOTS}/${width}x${height}-200-${testid}.png` });
+        const tag = `${width}x${height} 200% ${testid}`;
+        console.log(tag, JSON.stringify(m));
+        if (Math.abs(m.tailOff) > 4) failures.push(`${tag}: the tail is ${m.tailOff} px off the speaker`);
+        if (m.underChat) failures.push(`${tag}: under Open chat`);
+        if (m.rule === 0) failures.push(`${tag}: the line under the label is gone`);
       }
     }
     for (const context of contexts) await context.close();
