@@ -12,8 +12,8 @@ import { createServer } from "vite";
 const out = resolve(process.env.LOBBY_LARGE_TEXT_OUT || "test-results/lobby-large-text-prove");
 mkdirSync(out, { recursive: true });
 const SIZES = [[568, 320], [667, 375], [956, 440]]; // 956x440: the owner's phone on its side
-const SCALES = [1.5, 2];
-const TABS = ["Table", "Sounds & stickers", "Play games"];
+const SCALES = [1.5, 1.75, 2];
+const STATES = ["Table", "Sounds", "Play", "picker", "invite", "tictactoe", "stacker"];
 const rooms = mkdtempSync(join(tmpdir(), "emberisle-lobby-large-text-"));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
@@ -52,23 +52,20 @@ try {
     await page.evaluate(() => window.__emberisle.getState().hostTable());
     await page.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
     const code = (await page.getByTestId("table-code").textContent()).trim();
+    let josh;
     for (const name of ["Josh", "Sam"]) {
       const guest = await client(name);
+      if (name === "Josh") josh = guest;
       await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
       await guest.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
     }
     await page.waitForFunction(() => window.__emberisle.getState().seats.length === 3);
-    for (const scale of SCALES) {
-      await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
-      for (const tab of TABS) {
-        // "Sounds & stickers" is the chat card's second tab, shown beside the Table tab.
-        if (tab === "Sounds & stickers") await page.getByRole("tab", { name: "Table" }).click();
-        await page.getByRole("tab", { name: tab }).click();
-        if (tab === "Play games") await page.getByText("While you wait").waitFor();
-        if (tab === "Sounds & stickers") await page.getByTestId("soundboard").waitFor();
+    const check = async name => {
+      for (const scale of SCALES) {
+        await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
         await page.evaluate(() => document.fonts.ready);
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-        const tag = `${width}x${height}-${scale * 100}-${tab.split(" ")[0]}`;
+        const tag = `${width}x${height}-${scale * 100}-${name}`;
         await page.evaluate(() => { document.querySelector(".lobby-cover").scrollTop = 0; });
         await page.screenshot({ path: join(out, `${tag}.png`) });
         const found = await page.evaluate(measure);
@@ -78,12 +75,49 @@ try {
         await page.evaluate(() => { document.querySelector(".lobby-cover").scrollTop = 0; });
         cases++;
       }
-      await page.getByRole("tab", { name: "Table" }).click();
-      await page.getByRole("tab", { name: "Chat" }).click();
+    };
+    await check("Table");
+    await page.getByRole("tab", { name: "Sounds & stickers" }).click();
+    await page.getByTestId("soundboard").waitFor();
+    await check("Sounds");
+    await page.getByRole("tab", { name: "Chat" }).click();
+
+    // The Play games tab: the shelf, then every state of its two games.
+    await page.getByRole("tab", { name: "Play games" }).click();
+    await page.getByText("While you wait").waitFor();
+    await check("Play");
+    const tile = page.getByTestId("ttt-tile");
+    await tile.getByRole("button", { name: "Play", exact: true }).click();
+    await tile.getByRole("button", { name: "Josh" }).waitFor();
+    await check("picker");
+    await tile.getByRole("button", { name: "Cancel" }).click();
+    await josh.getByRole("tab", { name: "Play games" }).click();
+    await josh.getByTestId("ttt-tile").getByRole("button", { name: "Play", exact: true }).click();
+    await josh.getByTestId("ttt-tile").getByRole("button", { name: "Jarrod" }).click();
+    await tile.getByRole("button", { name: "No" }).waitFor();
+    await check("invite");
+    await tile.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByTestId("ttt").waitFor();
+    await josh.getByTestId("ttt-tile").getByRole("button", { name: "Open" }).click().catch(() => {}); // the inviter's board may need opening
+    await josh.getByTestId("ttt").waitFor();
+    // Whoever starts takes the top row and wins: "Play again" and "Quit game" are both up, the widest state.
+    const first = await page.evaluate(() => { const s = window.__emberisle.getState(); return s.ttt.game.turn === s.seatId; }) ? [page, josh] : [josh, page];
+    for (const [i, cell] of [0, 3, 1, 4, 2].entries()) {
+      await first[i % 2].getByTestId("ttt").getByRole("button", { name: new RegExp(`^Square ${cell + 1}(,|$)`) }).click();
+      for (const p of [page, josh]) await p.waitForFunction(n => window.__emberisle.getState().ttt?.game?.board[n] !== ".", cell);
     }
+    await page.getByTestId("ttt").getByRole("button", { name: "Play again" }).waitFor();
+    await check("tictactoe");
+    await page.getByTestId("ttt").getByRole("button", { name: "Quit game" }).click();
+    await page.getByTestId("ttt-tile").waitFor();
+    await page.getByRole("button", { name: /Sandwich Stacker/ }).or(page.locator(".lt").getByRole("button", { name: "Play" })).first().click();
+    await page.getByTestId("lobby-wait").waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-testid="lobby-wait-status"]').textContent !== "Loading…", null, { timeout: 60_000 });
+    assert.equal(await page.getByTestId("lobby-wait-status").textContent(), "Hold to move.", "Sandwich Stacker loaded");
+    await check("stacker");
     for (const context of contexts) await context.close();
   }
-  assert.equal(cases, SIZES.length * SCALES.length * TABS.length, "every size, text size and tab is measured");
+  assert.equal(cases, SIZES.length * SCALES.length * STATES.length, "every size, text size and state is measured");
   assert.deepEqual(errors, [], "no console or page errors");
   assert.equal(failures.length, 0, `${failures.length} waiting-room overlap/cut failures; evidence: ${out}`);
   console.log(`lobby-large-text-prove: PASS (${cases} cases)`);
@@ -159,6 +193,20 @@ async function measure() {
     // A label that ignores the pointer (the seat status) is hit through to its parent, which contains it.
     const owner = e.closest("button") || e; // a tap on the code lands on its button, whichever span is on top
     if (!(hit && (owner.contains(hit) || hit.contains(e))) || r.left < card.left - 1 || r.right > card.right + 1) bad.push(`"${what}" cannot be reached`);
+  }
+  cover.scrollTop = 0;
+  // The Play games column never scrolls sideways.
+  const column = root.querySelector(".ly");
+  if (column && column.scrollWidth > column.clientWidth + 1) bad.push(`the Play games column is ${column.scrollWidth - column.clientWidth} px wider than its box`);
+  // A focused control is never wholly under the pinned bar.
+  for (const e of controls.filter(e => !pinned(e) && !e.disabled)) {
+    cover.scrollTop = 0;
+    e.focus();
+    await frame();
+    const r = e.getBoundingClientRect(), bar = document.querySelector(".lobby-action-buttons").closest(".lobby-actions");
+    const edge = [bar, ...bar.children].map(x => x.getBoundingClientRect()).filter((x, i) => x.height > 0 && getComputedStyle([bar, ...bar.children][i]).position === "sticky");
+    if (edge.length && r.top >= edge[0].top - 1) bad.push(`"${name(e)}" is focused under the pinned bar`);
+    e.blur();
   }
   cover.scrollTop = 0;
   if (document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight) bad.push("the page overflows");

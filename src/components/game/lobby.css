@@ -615,6 +615,16 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-layout button.lobby-numbers, html .lobby-layout .lobby-numbers { flex: 0 1 auto; min-width: 0; max-width: 100%; }
     html .lobby-numbers-text { min-width: 0; }
     html .lobby-layout .lr { white-space: normal; }
+    /* A focused button stops above the pinned bar, as on the Table tab (#2767). */
+    html .lobby-layout .lobby-layout-cover:has(> .ly) { scroll-padding-bottom: 96px; }
+    /* The two open games: their title, score and button rows wrap, so nothing runs past the column. */
+    html .lobby-layout .lobby-wait { min-width: 0; }
+    html .lobby-layout .lobby-wait-head, html .lobby-layout .lx-who, html .lobby-layout .lx-foot, html .lobby-layout .lobby-wait-holds { flex-wrap: wrap; }
+    html .lobby-layout .lobby-wait-head b, html .lobby-layout .lobby-wait-keys { white-space: normal; }
+    html .lobby-layout .lobby-wait-head button, html .lobby-layout .lx-foot button { height: auto; max-width: 100%; white-space: normal; }
+    html .lobby-layout .lx-who { justify-content: center; column-gap: 16px; }
+    /* The squares grow with their marks: in 48 px cells the 200% X and O ran into each other. */
+    html .lobby-layout .lx-grid { grid-template-columns: repeat(3, max(48px, 2.75rem)); grid-auto-rows: max(48px, 2.75rem); }
     html .lobby-layout .lt, html .lobby-layout .lx-tile { flex-wrap: wrap; }
     html .lobby-layout .lt > span:nth-child(2), html .lobby-layout .lx-tile > span:nth-child(2) { min-width: min-content; }
     html .lobby-layout .lt b, html .lobby-layout .lx-tile b { white-space: normal; overflow-wrap: normal; }
@@ -626,10 +636,18 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-layout-cover > .lobby-actions { grid-template-columns: minmax(min-content, 44fr) minmax(0, 56fr); }
   }
 }
-/* Above 175% the pinned bar took half of a 320 px tall screen. Only Ready, Start and Leave table stay pinned (design rule 2: always
+@media (pointer: coarse) and (max-height: 340px) and (orientation: landscape) {
+  @container style(--lobby-big: 1) {
+    html .lobby-layout .lobby-wait:not(.lx) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(120px, 1fr) auto auto; }
+    html .lobby-layout .lobby-wait-holds > button { width: 100%; min-width: 0; }
+    html .lobby-layout .lobby-wait-holds > button:last-child { grid-column: 2; }
+    html .lobby-layout .lobby-wait-keys { grid-column: 1 / -1; grid-row: 4; }
+  }
+}
+/* From 175% the pinned bar took half of a 320 px tall screen. Only Ready, Start and Leave table stay pinned (design rule 2: always
    in reach); the ready count and "Win at" take their own full-width row above them and scroll with the card. */
 @property --lobby-huge { syntax: "<number>"; inherits: true; initial-value: 0; }
-html .lobby-layout { --lobby-huge: sign(1rem - 28px); }
+html .lobby-layout { --lobby-huge: sign(1rem - 27px); }
 @media (max-height: 600px) and (orientation: landscape) {
   @container style(--lobby-huge: 1) {
     /* A seat's status takes its own line under the name; on one line a wide font ran the two together. */
