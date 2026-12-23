@@ -1,6 +1,7 @@
 // #2255: the phone chat sheet at large text. At 320x568, 375x667, 568x320 and 667x375, at 100%, 150% and 200% root size
 // (the lobby-text-prove rule), with six lines in the log: the log is at least two 22 px lines (44 px) tall and whole on
 // screen once scrolled into view, and the input and Send are whole on screen, at once or after scrolling the sheet to its end.
+// #2281: at 150% and 200% the Sounds & stickers tab shows a whole row of sound buttons, at once or after scrolling to it.
 // At 100% the sheet does not scroll on either tab (it fits, as before), and the sheet, log and input rects print at 375x667,
 // 390x844 and 667x375 so they can be compared with main.
 // #2175: at 100% and 150% each tab is at least 44 px each way with its whole label showing, and at 100% no taller than 44 px.
@@ -119,6 +120,23 @@ const toEnd = () => {
   const sheet = document.querySelector('[data-testid="chat-sheet"]');
   sheet.scrollTop = sheet.scrollHeight;
 };
+// The buttons of the soundboard's first row, and how many of them are whole on screen.
+const firstRow = () => {
+  const buttons = [...document.querySelectorAll('[data-testid="soundboard"] button')];
+  const row = buttons.filter((b) => b.offsetTop === buttons[0].offsetTop);
+  const whole = row.filter((b) => {
+    const r = b.getBoundingClientRect();
+    let top = 0, bottom = innerHeight, left = 0, right = innerWidth;
+    for (let p = b.parentElement; p; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+      const q = p.getBoundingClientRect();
+      top = Math.max(top, q.top); bottom = Math.min(bottom, q.bottom); left = Math.max(left, q.left); right = Math.min(right, q.right);
+    }
+    return r.top >= top - 0.5 && r.bottom <= bottom + 0.5 && r.left >= left - 0.5 && r.right <= right + 0.5;
+  });
+  return { n: row.length, whole: whole.length };
+};
 
 try {
   for (const [width, height] of VIEWS) {
@@ -174,6 +192,11 @@ try {
       await page.getByTestId("soundboard").waitFor({ timeout: 5000 });
       await checkTabs("Sounds");
       if (scale === 1) check(!(await page.evaluate(measure)).scrolls, `${at}: the sheet fits without scrolling on the Sounds & stickers tab`);
+      if (scale > 1) {
+        await page.evaluate(() => document.querySelector('[data-testid="soundboard"] button').scrollIntoView({ block: "nearest" }));
+        const row = await page.evaluate(firstRow);
+        check(row.n > 0 && row.whole === row.n, `${at}: a full row of sound buttons is on screen (${row.whole} of ${row.n} whole)`);
+      }
       if (scale === 2) await page.screenshot({ path: `test-results/chat-sheet-text-${tag}-200-sounds.png` });
       await page.getByRole("tab", { name: /^Chat/ }).click();
       await page.evaluate(() => { document.querySelector('[data-testid="chat-sheet"]').scrollTop = 0; });
