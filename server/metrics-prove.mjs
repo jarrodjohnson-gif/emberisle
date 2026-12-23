@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
+import http from "node:http";
 import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
@@ -45,7 +46,15 @@ function player(name) {
 }
 
 let port;
-const ask = (init, at = "127.0.0.1") => fetch(`http://${at}:${port}/metrics`, init);
+const ask = (init) => fetch(`http://127.0.0.1:${port}/metrics`, init);
+// fetch sets its own Host, so these cases go out through node:http. Headers are sent in the order given.
+const raw = (headers, at = "127.0.0.1") => new Promise((resolve, reject) => {
+  http.get({ host: at, port, path: "/metrics", headers, setHost: false }, (res) => {
+    let text = "";
+    res.on("data", (d) => { text += d; });
+    res.on("end", () => resolve({ status: res.statusCode, text }));
+  }).on("error", reject);
+});
 async function read() {
   const res = await ask();
   assert.equal(res.status, 200);
@@ -142,13 +151,29 @@ try {
     ["cf-connecting-ip", { headers: { "cf-connecting-ip": "203.0.113.7" } }],
     ["an empty cf-connecting-ip", { headers: { "cf-connecting-ip": "" } }],
     ["x-forwarded-for", { headers: { "x-forwarded-for": "203.0.113.7" } }],
+    ["forwarded", { headers: { forwarded: "for=203.0.113.7" } }],
     ["POST", { method: "POST" }],
-    ...(lan ? [["a network address", {}, lan]] : []),
   ];
-  for (const [what, init, at] of outside) {
-    const res = await ask(init, at);
+  for (const [what, init] of outside) {
+    const res = await ask(init);
     assert.equal(res.status, 404, what);
     assert.equal(await res.text(), "", what);
+  }
+  // Node drops headers past its default count without a word, which would hide the tunnel's own behind a visitor's padding.
+  const padding = Array.from({ length: 1100 }, (_, i) => [`a${i}`, "1"]).flat();
+  const own = ["Host", `127.0.0.1:${port}`];
+  const byHeader = [
+    ["1,100 headers ahead of cf-connecting-ip", [...own, ...padding, "cf-connecting-ip", "203.0.113.7"], 404],
+    ["the tunnel's host name", ["Host", "play.example.com"], 404],
+    ["a host name that starts like this machine's", ["Host", "localhost.example.com"], 404],
+    ...(lan ? [["a network address", own, 404, lan]] : []),
+    ["localhost", ["Host", `localhost:${port}`], 200],
+  ];
+  for (const [what, headers, status, at] of byHeader) {
+    const res = await raw(headers, at);
+    assert.equal(res.status, status, what);
+    if (status === 404) assert.equal(res.text, "", what);
+    if (status === 404) outside.push([what]);
   }
   console.log(`404 for ${outside.map(([what]) => what).join(", ")}`);
 

@@ -1309,10 +1309,12 @@ function forgetAvatar(seat) {
 }
 
 // #2399: a loopback connection that no proxy relayed, the rule OPEN_IP_CAP uses. The tunnel also connects from loopback, but it
-// always adds these headers, so a player who comes through it is never taken for the person at the host PC.
+// always adds these headers and keeps the public host name, so a player who comes through it is never taken for the person at the
+// host PC.
 function fromThisMachine(req) {
   const relayed = ["cf-connecting-ip", "x-forwarded-for", "forwarded"].some((name) => req.headers[name] !== undefined);
-  return !relayed && Boolean(req.socket.remoteAddress) && ipKey(req.socket.remoteAddress) === null;
+  const here = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? "");
+  return here && !relayed && Boolean(req.socket.remoteAddress) && ipKey(req.socket.remoteAddress) === null;
 }
 
 function route(req, res) {
@@ -1434,6 +1436,9 @@ const server = http.createServer((req, res) => {
     res.end();
   }
 });
+// Node keeps only the first 1,000 or so headers and drops the rest silently, so padding could hide cf-connecting-ip from the checks
+// that trust it. 0 keeps them all; Node's own 16 KB limit on the header block still bounds a request.
+server.maxHeadersCount = 0;
 
 // One address carries the page, the socket and the avatars, so a single tunnel reaches all three.
 async function serveStatic(req, res) {
@@ -2323,10 +2328,7 @@ function handle(ws, raw) {
     const error = tictactoe(room, ws.seat, msg, send);
     return error ? send(ws, { type: "error", message: error }) : undefined;
   }
-  if (!allow(ws.seat.act, Date.now(), ACT_CAP, ACT_RATE)) {
-    if (room.game) metrics.counters.actionsRefused++;
-    return send(ws, { type: "error", message: "Slow down.", ...(msg.type === "need" ? { request: "need" } : {}) });
-  }
+  if (!allow(ws.seat.act, Date.now(), ACT_CAP, ACT_RATE)) return send(ws, { type: "error", message: "Slow down.", ...(msg.type === "need" ? { request: "need" } : {}) });
   // A new game is being written to disk (#889): nothing else changes the table until it is in place or refused.
   if (room.busy) return send(ws, { type: "error", message: "The table has updated. Please try again.", ...(msg.type === "need" ? { request: "need" } : {}) });
   if (msg.type === "need") {
