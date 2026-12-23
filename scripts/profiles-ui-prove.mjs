@@ -58,7 +58,7 @@ c.randomUUID = (...a) => { let id = real(...a); for (let i = 0; i < 20 && pins.t
 require("node:module").syncBuiltinESMExports();`);
   const proc = spawn(process.execPath, ["--require", noPinIds, "--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: "", SAVE_MS: "20" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: "", SAVE_MS: "20", OPEN_IP_CAP: "100" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const item = { proc };
