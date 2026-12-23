@@ -25,6 +25,8 @@ const VIEWS = [
   { width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 320, height: 568, touch: true },
+  { width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 if (SHOTS) mkdirSync(OUT, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -150,7 +152,7 @@ try {
     assert.equal(play.page, "play", `${tag}: Play opens the Play page`);
     // Play removed the button that was pressed: focus moves to the Play page's first control, Back.
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Back", `${tag}: after Play, focus is on Back`);
-    assert.deepEqual(play.headings, [], `${tag} play: no wordmark`);
+    assert.deepEqual(play.headings, [`Emberisle ${v.touch && v.width > v.height ? "56px" : "20px"}`], `${tag} play: the wordmark, 56 px in the wide sideways card, 20 px in the header elsewhere (#2493)`);
     assert.deepEqual(play.primary, ["Play with bots"], `${tag} play: Play with bots is the primary`);
     for (const name of ["Back", "How to play", "Play with bots", "Pass and play", "Host a table", "Join"]) {
       assert.ok(play.buttons.includes(name), `${tag} play: ${name} is there, found ${JSON.stringify(play.buttons)}`);

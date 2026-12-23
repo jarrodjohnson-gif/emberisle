@@ -1,0 +1,188 @@
+// #2908: the Profile sheet at 150% and 200% text, at every size in profiles-ui-prove and against a real rules host. In the
+// sign-in, remembered, create, recovery-code, summary, Wins, Your games, Edit profile and Change PIN views, the main button shows whole when the view opens, Close stays
+// off the title, nothing scrolls sideways, and every
+// control Tab reaches shows whole: on screen, inside the sheet and clear of the action bar. The names are as long as the
+// fields allow. At 100% the sheet keeps its usual layout at every size. With SHOTS=<dir> it saves a picture of each view.
+// Run: npm run profiles-large-text-prove
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { chromium } from "./proof-browser.mjs";
+import { createServer } from "vite";
+
+
+const root = new URL("../", import.meta.url);
+const dir = mkdtempSync(path.join(tmpdir(), "emberisle-profile-text-"));
+const SHOTS = process.env.SHOTS;
+const ok = (message) => console.log(`ok ${message}`);
+let proc, browser, vite;
+try {
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", path.join(dir, "key.pem"), "-out", path.join(dir, "cert.pem"), "-days", "1", "-subj", "/CN=localhost"], { stdio: "ignore" });
+  proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+    cwd: new URL("../server/", import.meta.url),
+    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, "rooms"), PROFILES_DIR: path.join(dir, "profiles"), PROFILES_DEV: "", SAVE_MS: "20" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const port = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error("profile host startup timed out")), 10000);
+    let output = "";
+    proc.stdout.on("data", (data) => { output += data; const m = output.match(/listening (\d+)/); if (m) { clearTimeout(timer); resolve(Number(m[1])); } });
+    proc.once("exit", () => { clearTimeout(timer); reject(Error("profile host exited before startup")); });
+  });
+  vite = await createServer({
+    root: root.pathname, logLevel: "silent",
+    server: { host: "127.0.0.1", port: 0, hmr: false, https: { key: readFileSync(path.join(dir, "key.pem")), cert: readFileSync(path.join(dir, "cert.pem")) },
+      proxy: { "^/a(?:[/?]|$)": { target: `ws://127.0.0.1:${port}`, ws: true, changeOrigin: false, headers: { "cf-connecting-ip": "198.51.100.25", "x-forwarded-proto": "https" } } } },
+  });
+  await vite.listen();
+  const origin = `https://127.0.0.1:${vite.httpServer.address().port}`;
+  const url = `${origin}/?host=${encodeURIComponent(`${origin.replace("https:", "wss:")}/a`)}`;
+  browser = await chromium.launch({ args: ["--disable-3d-apis"] }); // No 3D board behind the sheet: it isn't measured, and software GL makes every frame slow.
+  const errors = [];
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && !/WebSocket connection|ERR_CONNECTION_REFUSED|WebGL/.test(m.text()) && errors.push(m.text()));
+  const cdp = await context.newCDPSession(page);
+  const sheet = page.getByRole("dialog", { name: "Profile" });
+  const button = (name) => sheet.getByRole("button", { name, exact: true });
+  const frames = () => page.evaluate(() => document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  const openSheet = async () => {
+    await page.goto(url);
+    await page.waitForFunction(() => window.__emberisle);
+    await page.locator("details.seat-settings > summary").click();
+    await page.getByRole("button", { name: "Profile", exact: true }).click();
+    await sheet.waitFor();
+  };
+
+  const sizes = [
+    { name: "390x844", opts: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    { name: "844x390", opts: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true } },
+    { name: "440x956", opts: { viewport: { width: 440, height: 956 }, isMobile: true, hasTouch: true } },
+    { name: "956x440", opts: { viewport: { width: 956, height: 440 }, isMobile: true, hasTouch: true } },
+    { name: "1280x720", opts: { viewport: { width: 1280, height: 720 } } },
+    { name: "667x375", opts: { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+    { name: "852x393", opts: { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+    { name: "874x402", opts: { viewport: { width: 874, height: 402 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 62, bottom: 21, left: 62 } },
+    { name: "890x626", opts: { viewport: { width: 890, height: 626 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { name: "626x890", opts: { viewport: { width: 626, height: 890 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { name: "678x466", opts: { viewport: { width: 678, height: 466 }, isMobile: true, hasTouch: true }, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { name: "466x678", opts: { viewport: { width: 466, height: 678 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { name: "568x320", opts: { viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { name: "320x568", opts: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  ];
+
+  // What of a control is missing from view, in px: cut by the screen, the sheet or the scrolling body, or under the bar.
+  const hidden = (el) => el.evaluate((el) => {
+    const d = document.querySelector('[data-testid="profile-sheet"]'), bar = d.querySelector(".sticky");
+    const r = el.getBoundingClientRect();
+    const boxes = [{ top: 0, left: 0, right: innerWidth, bottom: innerHeight }, d.getBoundingClientRect()];
+    for (let p = el.parentElement; p && p !== d; p = p.parentElement) if (getComputedStyle(p).overflowY !== "visible") boxes.push(p.getBoundingClientRect());
+    const by = { left: "left", top: "top", right: "right", bottom: "bottom" };
+    for (const b of boxes) {
+      by.left = Math.max(0, +by.left || 0, b.left - r.left);
+      by.top = Math.max(0, +by.top || 0, b.top - r.top);
+      by.right = Math.max(0, +by.right || 0, r.right - b.right);
+      by.bottom = Math.max(0, +by.bottom || 0, r.bottom - b.bottom);
+    }
+    const a = bar && !bar.contains(el) && d.querySelector(".overflow-y-auto").contains(el) ? bar.getBoundingClientRect() : null;
+    const under = a ? Math.max(0, Math.min(r.bottom, a.bottom) - Math.max(r.top, a.top)) : 0;
+    return Math.round(Math.max(by.left, by.top, by.right, by.bottom, under));
+  });
+  const problems = [];
+  const check = async (size, text, view, main) => {
+    const label = `${size.name} ${text}% ${view}`;
+    // Back to the top, as the view opens: the main button is on screen before anything is scrolled.
+    await page.evaluate(() => {
+      document.activeElement?.blur();
+      for (const el of [document.querySelector('[data-testid="profile-sheet"]'), document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto')]) el.scrollTop = 0;
+    });
+    await frames();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${view}-${size.name}-${text}.png` });
+    const cut = await hidden(button(main));
+    if (cut > 1) problems.push(`${label}: ${main} has ${cut} px out of view as the view opens`);
+    const overlap = await page.evaluate(() => {
+      const title = document.createRange();
+      title.selectNodeContents(document.querySelector("#profile-title"));
+      return Math.round(title.getBoundingClientRect().right - document.querySelector('[data-testid="profile-sheet"] [aria-label="Close"]').getBoundingClientRect().left);
+    });
+    if (overlap > 1) problems.push(`${label}: Close covers ${overlap} px of the title`);
+    const sideways = await page.evaluate(() => Math.max(...[document.querySelector('[data-testid="profile-sheet"]'), document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto')].map((el) => el.scrollWidth - el.clientWidth)));
+    if (sideways > 1) problems.push(`${label}: the sheet scrolls ${sideways} px sideways`);
+    await button("Close").focus();
+    let seen = 0;
+    for (let i = 0; i < 24; i++) {
+      await page.keyboard.press("Tab");
+      await frames();
+      const el = page.locator('[data-testid="profile-sheet"] :focus');
+      const name = await el.evaluate((el) => el.getAttribute("aria-label") || el.closest("label")?.textContent.trim() || el.textContent.trim());
+      if (name === "Close") break;
+      seen++;
+      const cut = await hidden(el);
+      if (cut > 1) problems.push(`${label}: ${name} has ${cut} px out of view when focused`);
+    }
+    assert.ok(seen >= 1, `${label}: Tab walks the sheet`); // An empty Wins list has only Back.
+  };
+  // Every size at 100%, 150% and 200%. At 100% only the layout is pinned: profiles-ui-prove checks the rest.
+  const sweep = async (view, main) => {
+    for (const size of sizes) {
+      await page.setViewportSize(size.opts.viewport);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets ?? { top: 0, right: 0, bottom: 0, left: 0 } });
+      for (const text of [150, 200, 100]) {
+        await page.evaluate((text) => { document.documentElement.style.fontSize = `${text}%`; }, text);
+        await frames();
+        if (text === 100) assert.equal(await sheet.getAttribute("data-flow"), null, `${size.name} ${view}: the usual layout at 100% text`);
+        else await check(size, text, view, main);
+      }
+    }
+    ok(`${view}: swept ${sizes.length} sizes`);
+  };
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+  await openSheet();
+  await button("Sign in").waitFor();
+  await sweep("sign-in", "Sign in");
+  await button("Create profile").click();
+  await sheet.getByRole("form", { name: "Create profile" }).waitFor();
+  await sweep("create", "Create profile");
+
+  await sheet.getByLabel("Display name").fill("WWWWWWWWWWWWWWWW");
+  await sheet.getByLabel("Login").fill("abcdefghij-klmnopqrst-uv");
+  await sheet.getByLabel("PIN", { exact: true }).fill("4821");
+  await sheet.getByLabel("Confirm PIN").fill("4821");
+  await sheet.locator('button[type="submit"]').click();
+  await sheet.getByLabel("I've written it down").check();
+  await sweep("recovery-code", "Done");
+  await button("Done").click();
+  await sheet.getByText("Signed in as").waitFor();
+  await button("New recovery code").waitFor();
+  await sweep("summary", "Sign out");
+  for (const [name, view] of [["Wins", "wins"], ["Your games", "history"]]) {
+    await button(name).click();
+    await sheet.getByTestId("records-empty").first().waitFor();
+    await sweep(view, "Back");
+    await button("Back").click();
+  }
+  await button("Edit profile").click();
+  await sheet.getByRole("form", { name: "Edit profile" }).waitFor();
+  await sweep("edit", "Save");
+  await button("Cancel").click();
+  await button("Change PIN").click();
+  await sheet.getByRole("form", { name: "Change PIN" }).waitFor();
+  await sweep("change-pin", "Save PIN");
+
+  await openSheet();
+  await button("Continue with remembered profile").waitFor();
+  await sweep("remembered", "Continue with remembered profile");
+
+  assert.deepEqual(problems, [], "every control can be seen whole at large text");
+  assert.deepEqual(errors, [], "no browser errors");
+  console.log("profiles-large-text-prove: pass");
+} finally {
+  await browser?.close();
+  await vite?.close();
+  if (proc && proc.exitCode === null) { proc.kill("SIGTERM"); await new Promise((resolve) => { proc.once("exit", resolve); setTimeout(() => { proc.kill("SIGKILL"); resolve(); }, 5000).unref(); }); }
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}

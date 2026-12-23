@@ -79,7 +79,8 @@ const CEILINGS = [
   { name: "harbor-jelly", gzipBytes: 11500 },
   { name: "online", gzipBytes: 9000 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
-  { name: "Reactions", gzipBytes: 2900 },
+  // #2867: 2,900 to 3,300 B for placing a large-text bubble beside Open chat; measured 3.20 kB.
+  { name: "Reactions", gzipBytes: 3300 },
   // #1107: owner-supplied clips are looked up only when one is first played.
   { name: "sound-extra", gzipBytes: 600 },
   // #1107: trade-specific clip selection loads with the first offer.
@@ -120,8 +121,12 @@ const CEILINGS = [
   // Opus under Jarrod's size delegation (2026-11-30, "you have full control over game size").
   // #1352, 2026-12-19: raised from 6,200 B to 6,300 B under Jarrod's size delegation: the sheet's client keeps the title chip's
   // name and colour current; measured 6,228 B (main 6,103 B).
-  { name: "ProfileSheet", gzipBytes: 6300 },
-  { name: "focus-trap", gzipBytes: 550 },
+  // #2908, 2026-12-23: raised from 6,300 B to 6,600 B under Jarrod's size delegation: at large text the whole sheet scrolls
+  // when its title and action bar leave a field no room; measured 6,524 B (main 6,244 B).
+  { name: "ProfileSheet", gzipBytes: 6600 },
+  // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
+  // (2026-11-30, "you have full control over game size").
+  { name: "focus-trap", gzipBytes: 600 },
   // #766 slice 2, 2026-11-07. ProfileForms: measured 2,182 B. eye-off (the EyeOff icon the bundler split out): measured
   // 292 B. Ceilings decided by Opus per q-size-standing (PR #1401 review).
   { name: "ProfileForms", gzipBytes: 2350 },
@@ -199,6 +204,8 @@ const CEILINGS = [
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
 const ALLOWANCE = {
+  // #2908, 2026-12-23: the Profile sheet's large-text layout, +280 B measured.
+  ProfileSheet: 300,
   // index is 400 B. #1892 (q1892-size-limit, A) had 420 B for that change only; it merged 2026-11-28, so this is back to 400 B.
   index: 400,
   // hex-jelly is 600 B per owner decision card q1255-size (2026-11-12).

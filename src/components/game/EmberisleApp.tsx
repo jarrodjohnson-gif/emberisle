@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Volume2, VolumeX } from "lucide-react";
+import { ChevronLeft, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FogChoice, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, WayfarerOptions } from "@/components/game/chunks";
 import { Hud } from "@/components/game/Hud";
@@ -268,16 +268,20 @@ function Title({ arrive }: { arrive: boolean }) {
   // A join link's one primary is Join table. Watch only shows once there is a code.
   const showWatch = watchLink || (!linkedCode && join.length === 4);
   const wide = landscape && open && !linkedCode;
+  // #2493 with #1352: the wide card's 56 px wordmark line leaves no room for a signed-in chip, so with a chip the left
+  // column takes the upright header (Back, the 20 px wordmark, sound) and footer (chip, then How to play and Game options).
+  const markWide = wide && !chip;
   const alert = shortCode || error ? (
     <p role="alert" className="text-sm text-accent-ink">
       {shortCode ? "Enter the 4-letter code." : error}
     </p>
   ) : null;
-  const tools = (
-    <div className={cn("flex flex-wrap items-center", open ? "justify-end" : "justify-center")}>
-      <Button variant="ghost" className={open ? "px-2" : "px-3"} onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
-        How to play
-      </Button>
+  const howToButton = (className: string) => (
+    <Button variant="ghost" className={className} onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
+      How to play
+    </Button>
+  );
+  const soundButton = (className?: string) => (
       <Button
         variant="ghost"
         size="icon"
@@ -286,6 +290,7 @@ function Title({ arrive }: { arrive: boolean }) {
         aria-pressed={!muted}
         title={muted ? "Table sounds off" : "Table sounds on"}
         silent
+        className={className}
         onClick={() => {
           setMuted(!muted);
           if (muted) play("ui_click");
@@ -293,6 +298,11 @@ function Title({ arrive }: { arrive: boolean }) {
       >
         {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
       </Button>
+  );
+  const tools = (
+    <div className="flex items-center justify-center">
+      {howToButton("px-3")}
+      {soundButton()}
     </div>
   );
 
@@ -310,7 +320,7 @@ function Title({ arrive }: { arrive: boolean }) {
         className={cn(
           "title-cover absolute z-10 max-h-[calc(100dvh_-_max(0.75rem,env(safe-area-inset-top))_-_max(0.75rem,env(safe-area-inset-bottom)))] overflow-y-auto",
           arrive && "title-arrive",
-          wide && "grid grid-cols-2 grid-rows-[auto_1fr] items-start gap-x-6",
+          wide && "grid grid-cols-[minmax(228px,1fr)_minmax(0,1fr)] grid-rows-[auto_1fr] items-start gap-x-6",
           sheet
             ? "left-safe right-safe bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
             : phone
@@ -357,63 +367,70 @@ function Title({ arrive }: { arrive: boolean }) {
           </>
         ) : (
           <>
-            <div className="flex flex-wrap items-center *:last:ml-auto">
-              <Button ref={backButton} variant="ghost" back className="-ml-2 px-3" onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
-                Back
+            {/* #2493 (option B, Fable's pick for Jarrod): the Play page keeps the wordmark between Back and sound; in the wide
+                sideways card it takes its own 56 px line under them, and How to play moves up beside Back. */}
+            <div className={cn("flex flex-wrap items-center", markWide && "title-head-wide", wide && chip && "title-head-chip")}>
+              <Button ref={backButton} variant="ghost" size="icon" back onClick={() => (dropDeal(), setOpen((pastFront = false)))}>
+                <ChevronLeft className="size-5" aria-hidden />
+                <span className="sr-only">Back</span>
               </Button>
-              {tools}
+              {markWide ? howToButton("px-3") : null}
+              <h1 className="title-play-wordmark flex-1 font-display">Emberisle</h1>
+              {soundButton("ml-auto")}
             </div>
             <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1 title-split")}>
-              <div className="flex flex-col gap-2">
+              <div className="title-choices flex flex-col gap-2">
               <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
                 Play with bots
               </Button>
-              <Button size="lg" variant="secondary" className="w-full" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
-                Pass and play
-              </Button>
-              <div>
+              {/* #2493: Pass and play and Host a table share a row while both labels fit on one line (whatever the font); else they stack. */}
+              <div className="flex flex-wrap gap-2">
+                <Button size="lg" variant="secondary" className="min-w-fit flex-[1_1_0] px-3" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
+                  Pass and play
+                </Button>
                 {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
-                <div className="flex flex-wrap gap-2" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
-                  <div className="relative flex min-w-max flex-1 overflow-hidden rounded-control border border-control-line">
-                    <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-2"
-                      onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
-                      Host a table
-                    </Button>
-                    <LazyBoundary failed={null}>
-                      {discoveryReady ? <OpenModeToggle openMode={openMode} setOpenMode={setOpenMode} /> : null}
-                    </LazyBoundary>
-                  </div>
-                  <form
-                    aria-label="Join code"
-                    className="flex flex-1 gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (join.length !== 4) return setShortCode(true);
-                      // Enter does what the primary button does.
-                      if (watchLink) watchTable(join);
-                      else useGame.getState().joinTable(join);
-                    }}
-                  >
-                    <input
-                      value={join}
-                      onChange={(e) => {
-                        setJoin(e.target.value.toUpperCase());
-                        setShortCode(false);
-                      }}
-                      placeholder="Code"
-                      aria-label="Join code"
-                      aria-describedby="code-help"
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                      maxLength={4}
-                      className="h-12 w-0 min-w-[4.5rem] flex-1 rounded-[12px] border border-border bg-surface px-3 tracking-[0.3em]"
-                    />
-                    <Button size="lg" variant="secondary" type="submit" className="px-2">
-                      Join
-                    </Button>
-                  </form>
+                <div className="relative flex min-w-fit flex-[1_1_0] overflow-hidden rounded-control border-control-line" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
+                  <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
+                    onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
+                    Host a table
+                  </Button>
+                  <LazyBoundary failed={null}>
+                    {discoveryReady ? <OpenModeToggle openMode={openMode} setOpenMode={setOpenMode} /> : null}
+                  </LazyBoundary>
                 </div>
-                <p id="code-help" className="text-xs text-muted">Code for private tables</p>
+              </div>
+              <div onPointerEnter={online.prefetch} onFocus={online.prefetch}>
+                {/* #2493: the field and Join are one joined control. */}
+                <form
+                  aria-label="Join code"
+                  className="title-join flex"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (join.length !== 4) return setShortCode(true);
+                    // Enter does what the primary button does.
+                    if (watchLink) watchTable(join);
+                    else useGame.getState().joinTable(join);
+                  }}
+                >
+                  <input
+                    value={join}
+                    onChange={(e) => {
+                      setJoin(e.target.value.toUpperCase());
+                      setShortCode(false);
+                    }}
+                    placeholder="Code"
+                    aria-label="Join code"
+                    aria-describedby="code-help"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    maxLength={4}
+                    className="h-12 w-0 min-w-12 flex-1 bg-surface px-3 tracking-[0.3em] placeholder:tracking-normal"
+                  />
+                  <Button size="lg" variant="secondary" type="submit" className="px-4">
+                    Join
+                  </Button>
+                </form>
+                <p id="code-help" className="sr-only">Code for private tables</p>
               </div>
               {showWatch ? (
                 <Button
@@ -440,9 +457,10 @@ function Title({ arrive }: { arrive: boolean }) {
                 {discoveryReady ? <OpenTables /> : null}
               </LazyBoundary>
             </div>
-            <div>
+            {/* #2493: the footer: seat and Game options on one row, How to play centred under them. An open one takes its own line. */}
+            <div className={cn("title-foot", wide && "self-end")}>
               {chip ? (
-                <div className="seat-settings">
+                <div className="seat-settings title-foot-chip">
                   <Button
                     ref={chipRef}
                     variant="ghost"
@@ -464,21 +482,23 @@ function Title({ arrive }: { arrive: boolean }) {
                   <SeatDot color={color ?? PLAYER_COLORS[0]!} className="size-4" />
                   <span>{name || "Your seat"}</span>
                 </summary>
-                <input
-                  value={name}
-                  onChange={(e) => useGame.getState().setName(e.target.value)}
-                  onBlur={useGame.getState().commitName}
-                  placeholder="Your name"
-                  aria-label="Your name"
-                  className="mt-1 h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg"
-                />
-                <SeatColors taken={taken} color={color} />
-                <Button variant="ghost" className="mt-2 px-3" onPointerEnter={profileSheet.prefetch} onFocus={profileSheet.prefetch} onClick={(e) => setProfileOpener(e.currentTarget)}>
-                  Profile
-                </Button>
+                <div className="seat-body">
+                  <input
+                    value={name}
+                    onChange={(e) => useGame.getState().setName(e.target.value)}
+                    onBlur={useGame.getState().commitName}
+                    placeholder="Your name"
+                    aria-label="Your name"
+                    className="mt-1 h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-base text-fg"
+                  />
+                  <SeatColors taken={taken} color={color} />
+                  <Button variant="ghost" className="seat-profile mt-2 px-3" onPointerEnter={profileSheet.prefetch} onFocus={profileSheet.prefetch} onClick={(e) => setProfileOpener(e.currentTarget)}>
+                    Profile
+                  </Button>
+                </div>
               </details>
               )}
-              <details data-testid="wayfarer-setup" className="group border-t border-border">
+              <details data-testid="wayfarer-setup" className="group">
                 <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold">
                   Game options<svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 group-open:rotate-180"><path d="m6 9 6 6 6-6" /></svg>
                 </summary>
@@ -489,6 +509,7 @@ function Title({ arrive }: { arrive: boolean }) {
                   <NumberChoice />
                 </LazyBoundary>
               </details>
+              {markWide ? null : howToButton("title-foot-howto px-3")}
             </div>
           </>
         )}

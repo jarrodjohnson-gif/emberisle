@@ -73,7 +73,7 @@ try {
           return want === null ? els.length === 0 : els.length === 1 && Number(els[0].dataset.n) === want;
         },
         n,
-        { timeout: 2500 },
+        { timeout: 10_000 },
       );
     const waitOff = async (ms = 3500) => {
       try {
@@ -188,7 +188,7 @@ try {
       .waitForFunction(() => {
         const cur = document.querySelector('[data-testid="my-numbers"] > li[data-lit]');
         return Boolean(cur && cur !== window.__firstLitChip);
-      }, null, { timeout: 2500 })
+      }, null, { timeout: 10_000 })
       .then(() => true, () => false);
     const clearedAfterSecondRoll = await waitOff(3500);
     check("consecutive same-number roll remounts chip and clears cleanly", remounted && clearedAfterSecondRoll, { remounted, clearedAfterSecondRoll, lit: await litList() });

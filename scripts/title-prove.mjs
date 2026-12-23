@@ -174,7 +174,9 @@ try {
         console.log(`ok   ${tag}: profile chip fits in its three states`);
       }
 
-      // #2109: a wrapped Code row keeps gap-2, while #code-help stays 0 px under the row above and unwrapped card heights stay unchanged.
+      // #2493 (replaces the #2109 block; old/new table in the PR): the joined Code row sits 8 px under the Pass and
+      // play / Host a table row at every size, #code-help is the field's visually hidden description, and the card keeps
+      // the height measured for option B.
       const row = await page.evaluate(() => {
         const card = document.querySelector('[data-testid="title-card"]');
         const host = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Host a table");
@@ -186,29 +188,42 @@ try {
         const field = code.getBoundingClientRect();
         const helpBox = help.getBoundingClientRect();
         const wrap = host.parentElement.parentElement;
+        const pass = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Pass and play").getBoundingClientRect();
+        const back = [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "Back").getBoundingClientRect();
         return {
           rowGap: getComputedStyle(wrap).rowGap,
           buttonGap: field.top - button.bottom,
-          helpGap: helpBox.top - Math.max(hostBox.bottom, formBox.bottom),
+          pair: [pass.height, hostBox.height, Math.abs(pass.top - hostBox.top) < 0.5 || pass.bottom <= hostBox.top],
+          pairTop: [pass.top, hostBox.top],
+          back: [back.width, back.height],
+          mark: card.querySelector("h1")?.textContent,
+          gap: formBox.top - hostBox.bottom,
+          helpHidden: helpBox.width <= 1 && helpBox.height <= 1 && code.getAttribute("aria-describedby") === "code-help",
           cardHeight: card.getBoundingClientRect().height,
         };
       });
       const below = row.buttonGap > 0.5;
       const shown = Math.abs(row.buttonGap - Math.round(row.buttonGap)) < 0.05 ? String(Math.round(row.buttonGap)) : row.buttonGap.toFixed(1);
-      const wrapView = (v.width === 640 && v.height === 360) || (v.width === 568 && v.height === 320) || (v.width === 667 && v.height === 375 && v.insets);
+      const gapShown = Number.isInteger(Math.round(row.gap * 10) / 10) ? String(Math.round(row.gap)) : row.gap.toFixed(1);
+      assert.ok(Math.abs(row.pair[0] - row.pair[1]) <= 0.5 && row.pair[2], `${tag}: Pass and play ${row.pair[0]} px and Host a table ${row.pair[1]} px share a height and a row, or stack`);
+      assert.ok(row.back[0] >= 44 && row.back[1] >= 44, `${tag}: the chevron Back is ${row.back.join("x")}, want 44x44`);
+      assert.equal(row.mark, "Emberisle", `${tag}: the Play page carries the Emberisle wordmark`);
+      assert.ok(row.helpHidden, `${tag}: code-help is the Code field's visually hidden description`);
+      assert.ok(Math.abs(row.gap - 8) <= 0.5, `${tag}: Code row is ${gapShown} px under Host a table, want 8`);
+      // #2109's checks, kept: Code sits on a row of its own below Host a table, with an 8 px row gap in the pair.
+      assert.ok(below, `${tag}: Code sits beside Host a table`);
+      assert.equal(row.rowGap, "8px", `${tag}: row gap is ${row.rowGap}, want 8px`);
+      assert.ok(Math.abs(row.buttonGap - 8) <= 0.5 || Math.abs(row.buttonGap - 9) <= 0.5, `${tag}: Code is ${shown} px under Host a table`);
       const besideView = !v.insets && ((v.width === 390 && v.height === 844) || (v.width === 844 && v.height === 390) || (v.width === 667 && v.height === 375) || (v.width === 1280 && v.height === 720));
-      assert.ok(Math.abs(row.helpGap) <= 0.5, `${tag}: code-help is ${row.helpGap.toFixed(1)} px under row above, want 0`);
-      if (wrapView || (besideView && below)) {
-        assert.ok(below, `${tag}: Code sits beside Host a table`);
-        assert.equal(row.rowGap, "8px", `${tag}: row gap is ${row.rowGap}, want 8px`);
-        assert.ok(Math.abs(row.buttonGap - 8) <= 0.5 || Math.abs(row.buttonGap - 9) <= 0.5, `${tag}: Code is ${shown} px under Host a table`);
-        console.log(`ok   ${tag}: Code is ${shown} px under Host a table`);
-      } else if (besideView) {
-        assert.ok(!below, `${tag}: Code is ${shown} px under Host a table`);
-        const wantHeight = (v.width === 667 || v.width === 844) ? 206 : 360;
+      if (besideView) {
+        // When the system font is too wide for both labels on one line, the pair stacks (one 48 px row and an 8 px gap
+        // more): the upright card grows by 56 px, and the wide card takes its height from the right column, 244 px.
+        const stacked = !(Math.abs(row.pairTop[0] - row.pairTop[1]) < 0.5);
+        const wide = v.width === 667 || v.width === 844;
+        const wantHeight = wide ? (stacked ? 244 : 197) : (stacked ? 401 : 345);
         assert.ok(Math.abs(row.cardHeight - wantHeight) <= 0.5, `${tag}: card height is ${row.cardHeight}, want ${wantHeight}`);
-        console.log(`ok   ${tag}: Code sits beside Host a table (card ${Math.round(row.cardHeight)} px)`);
       }
+      console.log(`ok   ${tag}: Code row ${gapShown} px under Host a table (card ${Math.round(row.cardHeight)} px)`);
 
       const watch = page.getByRole("button", { name: "Watch", exact: true });
       assert.equal(await watch.count(), 0, `${tag}: Watch before a code`);

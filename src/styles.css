@@ -238,7 +238,26 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 [data-testid="turn-extension-vote"][data-big] > p { flex-basis: 100%; }
 /* #2257: under it the seconds, No and Yes keep one line (No and Yes share what is left, 44 px at least), so the vote is two
    lines and fits the tray's room when it pins to the foot, the 260 px column too. */
-[data-testid="turn-extension-vote"][data-big] > button { flex: 1 1 0; min-width: 44px; padding-inline: 0.25rem; }
+[data-testid="turn-extension-vote"][data-big] button { flex: 1 1 0; min-width: 44px; padding-inline: 0.25rem; }
+/* #2838: in the desktop header the vote stays on one line when it fits. When the seat rail shows, it starts right of the
+   rail (12.75rem wide with its margin), so no line of it covers a seat card. Only while the header has 22.5rem for it (the two
+   columns below): narrower, as at 200% text in a small window, the wrapped layout above keeps No and Yes clear of the buttons. */
+.hud-header div:has(> div > [data-testid="turn-extension-vote"][data-big]) { container: vote-slot / inline-size; }
+@container vote-slot (width >= 22.5rem) {
+  .hud-header [data-testid="turn-extension-vote"][data-big] { flex-basis: auto; }
+  .hud-header [data-testid="turn-extension-vote"][data-big] > p { flex-basis: auto; white-space: normal; overflow-wrap: anywhere; }
+  .hud-header [data-testid="turn-extension-vote"][data-big] button { flex: none; padding-inline: 0.75rem; }
+  .hud-header [data-testid="turn-extension-vote"][data-big] > [data-answers] { display: flex; flex: none; gap: 4px; }
+  /* The countdown chip stays where it is at the left; only the vote takes the column right of the rail. */
+  body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-extension-vote"][data-big]) { display: grid; grid-template-columns: minmax(12.25rem, auto) minmax(10rem, 1fr); align-items: start; }
+  body:has(aside [data-testid^="rail-"]) .hud-header [data-testid="turn-extension-vote"][data-big] { grid-column: 2; }
+  body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-extension-vote"][data-big]) > [data-testid="turn-countdown"] { justify-self: start; min-width: 0; overflow-wrap: anywhere; }
+}
+/* #2885: beside the seat strip (a short window) large text left the header slot 32 px, with No under Open chat. The slot keeps
+   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. */
+.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-testid="turn-extension-vote"][data-big]) { min-width: 7.5rem; }
+.hud-header > div:has([data-testid="turn-extension-vote"][data-big]) > [data-testid="seat-strip"] { flex-shrink: 100; }
+.hud-header > div:has(> [data-testid="seat-strip"]) [data-testid="turn-extension-vote"][data-big] > p { white-space: normal; overflow-wrap: anywhere; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
@@ -533,6 +552,49 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .seat-settings > summary::-webkit-details-marker { display: none; }
 .seat-settings > summary::after { content: '+'; margin-left: auto; font-size: 20px; }
 .seat-settings[open] > summary::after { content: '−'; }
+/* #2493 (option B): the Play page's wordmark, the joined Code field, and one footer row for seat, Game options and How to play. */
+.title-play-wordmark { font: 400 20px/26px Georgia, "Times New Roman", serif; letter-spacing: -0.01em; text-align: center; }
+.title-head-wide { column-gap: 8px; }
+.title-head-wide > .title-play-wordmark { order: 1; flex-basis: 100%; font-size: 56px; line-height: 64px; letter-spacing: -1.5px; text-align: left; }
+/* While the seat or Game options is open, the wide card's wordmark gives its 64 px to them, so the card does not scroll on a short phone. */
+.title-cover:has(.title-foot > details[open]) .title-head-wide > .title-play-wordmark { display: none; }
+.title-join { border: 1px solid var(--control-line); border-radius: var(--radius-control); overflow: hidden; }
+.title-join > input { border: 0; border-radius: 0; height: 46px; }
+.title-join > button { border-width: 0 0 0 1px; border-radius: 0; height: 46px; }
+.title-cover .title-join > button { border-left-color: var(--control-line); }
+/* The joined box clips anything outside it, so the keyboard ring draws inside the focused part. */
+.title-join > :focus-visible { outline-offset: -2px; }
+.title-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.title-foot > .seat-settings { margin-top: 0; border-top: 0; padding-top: 0; }
+.title-foot > .seat-settings > summary::after { margin-left: 0; }
+.title-foot > details > summary { font-size: 15px; line-height: 22px; }
+.title-foot > [data-testid=wayfarer-setup] > summary { gap: 4px; }
+.title-foot > [data-testid=wayfarer-setup]:not([open]) { margin-left: auto; }
+/* How to play takes its own centred line, as on the front page, so the row above never depends on the system font's width.
+   Everything here keeps the page's order, so Tab runs as the eye does: an open section takes its own line where it is. */
+.title-foot > .title-foot-howto { flex-basis: 100%; }
+.title-foot > details { min-width: 0; }
+.title-foot > details[open] { flex-basis: 100%; }
+/* #1352 with #2493: a signed-in chip takes the seat's place on a line of its own. Then, and while the seat is open, Game options
+   and How to play share the line under it (Game options first, as in the page), so the footer keeps its two lines and the
+   card its height. How to play is 8 px in from each side there (not 12), so the two fit at 320 px in a wider font. */
+.title-foot > .title-foot-chip { flex-basis: 100%; min-width: 0; }
+.title-foot:has(> .seat-settings[open], > .title-foot-chip) > [data-testid=wayfarer-setup]:not([open]) { margin-left: 0; }
+.title-foot:has(> .seat-settings[open], > .title-foot-chip) > .title-foot-howto { flex-basis: auto; margin-left: auto; padding-inline: 8px; }
+/* In the wide card the chip moves How to play down to the footer and the 20 px wordmark into the header line. That line
+   gets 6 px above and below its 44 px buttons (56 px, not 44), so the left column, and the card, stay as tall as they are
+   without a chip; at large text it grows with the buttons. */
+.title-head-chip { padding-block: 6px; }
+/* #2549: on a 320 px wide phone or a sideways phone 360 px tall or less, the open seat pushed Game options out of the tray.
+   There Profile sits beside the name field, one 44 px row instead of two. Everywhere else .seat-body is a plain block. */
+@media (max-height: 360px), (max-width: 359px) {
+  .seat-body { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+  .seat-body > input { grid-area: 1 / 1; }
+  .seat-body > .seat-profile { grid-area: 1 / 2; margin-top: 4px; }
+  .seat-body > [role="radiogroup"] { grid-area: 2 / 1 / 3 / 3; }
+}
+/* #2549: at 568x320 a typed code adds Watch, 8 px past the tray. There the choices are 44 px tall, not 48; the 8 px gaps stay. */
+@media (max-height: 340px) { .title-choices button, .title-choices input { height: 44px; } }
 /* #2242: the four colour swatches (2.75rem each, 0.5rem gaps) sit four across, or two by two when four do not fit: never three and one.
    Under 12.5rem the second swatch's right margin fills the rest of its line, so the third and fourth wrap together. */
 [aria-label="Your color"] > :nth-child(2) { margin-right: clamp(0px, (12.5rem - 100%) * 999, 100% - 6rem - 1px); }
@@ -684,7 +746,8 @@ input, select, textarea { border-color: var(--control-line); }
 .ss-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--paper); box-shadow: var(--shadow-control); transition: transform var(--duration-quick) var(--ease-out); }
 .ss-switch[aria-checked="true"] span { background: var(--ink); }
 .ss-switch[aria-checked="true"] span::after { transform: translateX(20px); }
-.ss-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; }
+/* 9.375rem is 150px at 100% text; at large text the list drops to one column before two would squeeze the names (#2850). */
+.ss-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.375rem), 1fr)); gap: 4px 8px; }
 .ss-seat { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ss-seat .ss-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sideways, two columns with each name beside its slider, while the panel is at least 28rem wide inside. Large text (#2842) takes
@@ -751,3 +814,12 @@ input, select, textarea { border-color: var(--control-line); }
   /* the floor keeps its overflow visible: a clipped grid item would have no minimum width */
   .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::before, .hud-tray:not(.hud-col) .trade-line > bdi[data-head]::after { grid-area: 1 / 1; height: 0; visibility: hidden; }
 }
+
+/* #2908: the Profile sheet when large text leaves no room between its title and its action bar (ProfileSheet, fitSheet).
+   The whole sheet scrolls, the bar stays at its foot, and two buttons share a row where they fit. */
+[data-testid='profile-sheet'][data-flow] { max-height: 100%; overflow-y: auto; }
+[data-testid='profile-sheet'][data-flow] > :first-child { padding-top: 12px; }
+[data-testid='profile-sheet'][data-flow] > :first-child > button { width: 44px; height: 44px; margin-right: -12px; }
+[data-testid='profile-sheet'][data-flow] > :last-child { flex: none; overflow: visible; padding-top: 8px; }
+[data-testid='profile-sheet'][data-flow] .sticky { bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+[data-testid='profile-sheet'][data-flow] .sticky > * { flex: 1 1 0; width: auto; min-width: fit-content; height: 3rem; margin: 0; }

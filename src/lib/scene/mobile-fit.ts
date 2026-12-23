@@ -110,7 +110,10 @@ export function playHole(cssW: number, cssH: number, phone: boolean, safe: Parti
     // #1539: the desktop tray is one row, the hand beside the buttons (measured 164 px with its gaps); it was 186, or 226 with the rail.
     i = { top: 68, right: 12 + 300 * t, bottom: 164 + 4, left: railFits(cssH, seats) ? 216 : 12 };
   }
-  return { top: i.top + Math.max(0, (safe.top ?? 0) - 12), right: i.right + (safe.right ?? 0), bottom: i.bottom + (safe.bottom ?? 0), left: i.left + (safe.left ?? 0) };
+  // #2601: the upright tray pads its bottom by max(12, safe area), so the safe area adds only what it has over 12 px (a 20 px
+  // home bar adds 8, measured 244 against the 236 at rest); the sideways column and the desktop tray sit the whole safe area up.
+  const bottomSafe = phone && cssH > cssW ? Math.max(0, (safe.bottom ?? 0) - 12) : (safe.bottom ?? 0);
+  return { top: i.top + Math.max(0, (safe.top ?? 0) - 12), right: i.right + (safe.right ?? 0), bottom: i.bottom + bottomSafe, left: i.left + (safe.left ?? 0) };
 }
 
 // `lean` is the polar angle the fit was made for, so the eye goes home to it.
