@@ -782,7 +782,8 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-tray .hud-place > [data-testid='place-chip'] { background: #1f3d3b; color: #fff; }
 /* the newest event always keeps room in the top line; the numbers strip gives way and scrolls */
 .hud-tray .tray-top > .my-numbers { flex-shrink: 1; }
-.hud-tray .tray-top > .tray-event:not(:empty) { min-width: 9rem; }
+/* #2920: 9 rem is wider than a small phone's tray at 200% text, so never more than the row */
+.hud-tray .tray-top > .tray-event:not(:empty) { min-width: min(9rem, 100%); }
 /* #2041: on a 320 px phone the status can leave no room for the newest event (9 rem): it drops to its own line instead of running past the tray */
 @media (max-width: 359px) {
   .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) { flex-wrap: wrap; row-gap: 2px; }

@@ -1,7 +1,7 @@
 // #2041, #2061 and #2202: the tray's last-event line stays inside the tray when a build is armed. At 320x568 and 390x844 (touch),
 // and at the device sizes with safe-area insets (375x667, 430x932, 440x956, 626x890, 466x678, 568x320, 667x375, 844x390, 852x393, 890x626, 678x466),
 // with Outpost and then Upgrade armed on my main turn, the line lies within the tray's edges. At 390x844 (#2061) it also
-// stays one line (an ellipsis, not a wrap); at 320x568 (#2041) it may drop to its own line, so the height check is for
+// stays one line (an ellipsis, not a wrap); at 320x568 and at 667x375 with 200% text (#2920) it stays inside too; at 320x568 (#2041) it may drop to its own line, so the height check is for
 // 390 only. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes a picture per size and mode at device scale 2.
 // Run: npm run tray-event-prove
 import { mkdirSync } from "node:fs";
@@ -14,6 +14,8 @@ import { applyAction } from "../src/lib/game/rules.ts";
 const SHOT_DIR = process.env.SHOT_DIR;
 const VIEWS = [
   { width: 320, height: 568 },
+  // #2920: at 200% text the line's 9 rem floor is wider than this tray; the main phase with nothing armed is checked too.
+  { width: 320, height: 568, scale: 2, modes: ["none", "outpost", "stronghold"] },
   { width: 390, height: 844, oneLine: true },
   { width: 375, height: 667, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { width: 430, height: 932, insets: { top: 59, right: 0, bottom: 34, left: 0 } },
@@ -26,6 +28,8 @@ const VIEWS = [
   { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
   { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+  // #2920: the sideways column is narrower than 9 rem at 200% text too.
+  { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 }, scale: 2, modes: ["none"] },
 ];
 const MODES = ["outpost", "stronghold"];
 
@@ -54,7 +58,8 @@ try {
     page.on("pageerror", (e) => failures.push(`${v.width}: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
     await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
-    for (const mode of MODES) {
+    if (v.scale) await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; }, v.scale);
+    for (const mode of v.modes ?? MODES) {
       await page.evaluate((g) => {
         const e = window.__emberisle;
         if (e.getState().screen !== "play") e.getState().startAi();
@@ -62,7 +67,7 @@ try {
       }, game());
       await page.getByTestId("build-open").waitFor();
       await page.evaluate((mode) => window.__emberisle.setState({ buildMode: mode }), mode);
-      await page.getByTestId("build-cancel").waitFor();
+      if (mode !== "none") await page.getByTestId("build-cancel").waitFor();
       await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); });
       const m = await page.evaluate(() => {
         const ev = document.querySelector('[data-testid="log-line"]');
@@ -80,9 +85,9 @@ try {
           evBottom: r.bottom,
         };
       });
-      const at = `${v.width}x${v.height} ${mode}`;
+      const at = `${v.width}x${v.height}${v.scale ? `@${v.scale * 100}%` : ""} ${mode}`;
       console.log(`${at}: event "${m.text}" ${m.evLeft.toFixed(1)}..${m.evRight.toFixed(1)} (${(m.evBottom - m.evTop).toFixed(1)} px), tray ${m.trayLeft.toFixed(1)}..${m.trayRight.toFixed(1)}, cut ${m.cut}`);
-      if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${v.width}x${v.height}-${mode}.png` });
+      if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${v.width}x${v.height}${v.scale ? `-${v.scale * 100}` : ""}-${mode}.png` });
       if (!m.text || m.hidden) failures.push(`${at}: no last-event line shown`);
       if (m.evRight > m.trayRight + 0.5 || m.evLeft < m.trayLeft - 0.5) failures.push(`${at}: the last-event line (${m.evLeft.toFixed(1)}..${m.evRight.toFixed(1)}) leaves the tray (${m.trayLeft.toFixed(1)}..${m.trayRight.toFixed(1)})`);
       if (v.oneLine && m.evBottom - m.evTop > 28) failures.push(`${at}: the last-event line wraps (${(m.evBottom - m.evTop).toFixed(1)} px tall)`);
