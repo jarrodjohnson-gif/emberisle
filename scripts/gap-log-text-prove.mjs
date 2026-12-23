@@ -2,7 +2,7 @@
 // still tells the player something at large text. A practice game, your main phase, a long seat name, at 100%, 150% and 200%:
 // - the card shows, with See all at least 44x44 px;
 // - the newest log line is wholly inside the card's list and the screen, for a short line and for the longest the rules write;
-// - the card ends above the controls, and a new turn's lines move neither the card nor End turn nor the hand;
+// - the card ends above the controls, and a new turn's lines move neither the card nor End turn nor the hand, and the line stays whole on a bot's turn;
 // - zero console errors.
 // Run: npm run gap-log-text-prove. Port from VITE_PORT, default 8478. Screenshots to test-results/gap-log-text-*.png.
 import { mkdirSync } from "node:fs";
@@ -102,7 +102,7 @@ try {
     let first;
     for (const [moment, texts] of [
       ["short", [`${NAME}'s turn.`, `${NAME} rolled 8!`, SHORT]],
-      ["long", [`Ember's turn.`, "Ember rolled 6!", LONG]],
+      ["long", ["Tide's turn.", "Tide rolled 6!", LONG]],
     ]) {
       await say(page, texts);
       const m = await read(page);
@@ -114,6 +114,18 @@ try {
       if (first) check(`${tag} ${moment}: a new turn moves neither the card, End turn nor the hand`, JSON.stringify([card, end, hand]) === JSON.stringify([first.card, first.end, first.hand]), { card, end, hand });
       else first = m;
     }
+    // The turn itself passes to a bot, as End turn would hand it on. (At 150% and 200% the hand sits 10 to 20 px lower then, as before #2929.)
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      const st = structuredClone(g.getState().state);
+      st.current = st.players[1].id;
+      st.seq++;
+      g.setState({ state: st });
+    });
+    await say(page, [`${NAME} builds a path.`]);
+    const bot = await read(page);
+    await page.screenshot({ path: `test-results/gap-log-text-${scale * 100}-bot.png` });
+    check(`${tag} a bot's turn: the newest line stays whole and the card ends above the controls`, bot.newest.top >= bot.list.top && bot.newest.bottom <= bot.list.bottom && bot.card.bottom <= bot.stack.top, { card: bot.card, hand: bot.hand, newest: bot.newest, list: bot.list });
     check(`${tag}: no console errors`, errors.length === 0, errors);
     await context.close();
   }
