@@ -59,9 +59,7 @@ const CEILINGS = [
   // index 130,400 B: counter-offer store wiring (#1761, PR #1872), +306 B, measured 130,258 B. Dispatcher's call under the same 2026-11-30 grant.
   // index 130,700 B: short desktop windows show the seats as the header strip (#2302), +170 B, measured 130,548 B
   // (main 130.38 kB). Claude's call under the same 2026-11-30 grant.
-  // index 131,700 B: the sideways column's two-line event (#2868) measured 130,759 B on main (130,683 B), +76 B, 59 B over.
-  // Claude's call under the 2026-11-28 standing delegation; paired trim #2941.
-  { name: "index", gzipBytes: 131700 },
+  { name: "index", gzipBytes: 130700 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
