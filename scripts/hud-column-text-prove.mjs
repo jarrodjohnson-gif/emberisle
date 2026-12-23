@@ -20,7 +20,8 @@ const SHOTS = process.argv[2] ?? "test-results/hud-column-text";
 mkdirSync(SHOTS, { recursive: true });
 // At 100%, read on main before the change: [stack top, stack bottom, hand top, hand bottom, End turn's row top] on your turn.
 const SIZES = [
-  { width: 568, height: 320, at100: [68, 308, 144, 208, 250] },
+  // #2910: the hand rides 20 px higher here (was 144-208), so the Build row ends above End turn.
+  { width: 568, height: 320, at100: [68, 308, 124, 188, 250] },
   { width: 667, height: 375, at100: [68, 363, 148, 212, 305] },
   { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 }, at100: [70, 372, 150, 214, 314] },
   { width: 956, height: 440, insets: { top: 0, right: 62, bottom: 21, left: 62 }, at100: [117, 419, 197, 261, 361] },
