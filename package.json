@@ -277,6 +277,7 @@
     "profile-recovery-guards-prove": "node scripts/profile-recovery-guards-prove.mjs",
     "profile-records-prove": "node scripts/profile-records-prove.mjs",
     "lobby-records-guards-prove": "node scripts/lobby-records-guards-prove.mjs",
+    "hud-small-column-prove": "node scripts/hud-small-column-prove.mjs",
     "hud-safe-area-prove": "node scripts/hud-safe-area-prove.mjs",
     "hud-safe-area-right-prove": "node scripts/hud-safe-area-prove.mjs --right",
     "hud-text-scale-prove": "node scripts/hud-text-scale-prove.mjs",
