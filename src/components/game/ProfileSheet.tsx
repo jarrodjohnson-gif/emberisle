@@ -66,7 +66,7 @@ const clearBar = (s: HTMLElement) => {
 };
 // #2908: at large text on a short screen the title and the action bar can leave no room for a field between them. Then the
 // whole sheet scrolls, the title with it, and the bar stays at its foot (styles.css, data-flow). Measured with the usual
-// layout, and only above the default text size. Returns whichever element scrolls.
+// layout, at every text size: Edit profile and Change PIN need it at 568x320 even at 100% (#2926). Returns whichever element scrolls.
 const fitSheet = (d: HTMLElement) => {
   const head = d.firstElementChild as HTMLElement, body = d.lastElementChild as HTMLElement;
   const top = d.scrollTop;
@@ -74,7 +74,7 @@ const fitSheet = (d: HTMLElement) => {
   const bar = body.querySelector<HTMLElement>(".sticky");
   // Buttons count too: "Save your recovery code" and the signed-in summary have no text field. The bar's own are in its height.
   const field = Math.max(0, ...Array.from(body.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), select, button'), (f) => (bar?.contains(f) ? 0 : f.offsetHeight)));
-  const flow = parseFloat(getComputedStyle(document.documentElement).fontSize) > 16 && head.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom) + (bar?.offsetHeight ?? 0) + field + 16 > parseFloat(getComputedStyle(d).maxHeight);
+  const flow = head.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom) + (bar?.offsetHeight ?? 0) + field + 16 > parseFloat(getComputedStyle(d).maxHeight);
   if (!flow) return body;
   d.setAttribute("data-flow", "");
   d.scrollTop = top;
