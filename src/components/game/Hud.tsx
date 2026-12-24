@@ -617,7 +617,7 @@ export function Hud() {
 
             {/* #643: on a sideways phone the seat's numbers are one quiet line under the action row. A desktop has them in
                 the tray's top line; the upright phone table has none (#1509). */}
-            {phone && !spectator && !upright && !tradeVisible ? <div className="tray-numbers flex h-5 shrink-0 items-center gap-1">{numbers}</div> : null}
+            {phone && !spectator && !upright && !tradeVisible ? <div className="tray-numbers flex h-[20px] shrink-0 items-center gap-1">{numbers}</div> : null}
             {pinEnd ? endRow : null}
           </div>
           {/* #423: the tray rises over the stack from its bottom edge and may cover the island, like a sheet, but never the

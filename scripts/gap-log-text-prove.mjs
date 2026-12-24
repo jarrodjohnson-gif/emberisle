@@ -129,6 +129,84 @@ try {
     check(`${tag}: no console errors`, errors.length === 0, errors);
     await context.close();
   }
+  // #2944: the control column's seat-numbers row was sized in rem, so at large text the hand moved up in your main phase. With a
+  // 20 px bottom inset, its top is the same in your main phase, your Roll and a bot's turn; the card shows at 890x626; and the
+  // numbers stay inside their row.
+  for (const [width, height] of [[890, 626], [1024, 768], [1180, 820]]) {
+    const size = `${width}x${height}`;
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(STEP_MS);
+    await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 20, left: 0 } });
+    const errors = [];
+    page.on("console", (e) => e.type() === "error" && errors.push(e.text()));
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript((name) => {
+      localStorage.setItem("emberisle-name", name);
+      localStorage.setItem("emberisle-first-game-coach", '"done"');
+    }, NAME);
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => !!window.__emberisle);
+    await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+    await page.waitForFunction(() => window.__emberisle.getState().state);
+    await page.evaluate(async (name) => {
+      const game = window.__emberisle;
+      const { createGame } = await import("/src/lib/game/board.ts");
+      const st = createGame({ seed: 20261223, humans: [{ name }], bots: 3 });
+      st.players[0].resources = { timber: 5, clay: 5, wool: 5, grain: 5, ore: 5 };
+      st.rollOff = null;
+      // Three strongholds, so the row has chips with several goods in it.
+      const paying = new Set(st.hexes.filter((h) => h.pip != null && h.terrain !== "waste").map((h) => h.id));
+      for (const v of st.vertices.filter((v) => v.hexes.filter((id) => paying.has(id)).length === 3).filter((_, i) => i % 7 === 0).slice(0, 3)) v.building = { playerId: st.players[0].id, kind: "stronghold" };
+      game.setState({ localId: st.players[0].id, mode: "ai", spectator: false, buildMode: "none", banner: null, error: null, menuFor: null, gameLog: [] });
+      window.__st = st;
+    }, NAME);
+    for (const scale of [1, 1.5, 2]) {
+      const tag = `${size}@${scale * 100}% inset 20`;
+      await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; }, scale);
+      const tops = {};
+      for (const [moment, seat, phase] of [["main", 0, "main"], ["roll", 0, "roll"], ["bot", 1, "roll"]]) {
+        await page.evaluate(([seat, phase]) => {
+          const st = structuredClone(window.__st);
+          st.current = st.players[seat].id;
+          st.phase = phase;
+          st.dice = null;
+          st.seq = window.__seq = (window.__seq ?? st.seq) + 1;
+          window.__emberisle.setState({ state: st, gameLog: [] });
+          window.__gapSig = null;
+        }, [seat, phase]);
+        await page.getByTestId("my-numbers").waitFor();
+        await page.waitForFunction(() => {
+          if (document.querySelector('[data-testid="resource-flash"]')) return false;
+          const sig = [...document.querySelectorAll('[data-hud-stack] *, [data-testid="gap-log"]')]
+            .map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.top)},${Math.round(r.height)}`; }).join("|");
+          const w = window.__gapSig;
+          window.__gapSig = { sig, n: w && w.sig === sig ? w.n + 1 : 0 };
+          return window.__gapSig.n >= 2;
+        }, undefined, { timeout: STEP_MS, polling: "raf" });
+        const m = await page.evaluate(() => {
+          const r = (e) => e.getBoundingClientRect();
+          const row = document.querySelector(".tray-numbers");
+          const inside = [...row.querySelectorAll(".my-numbers, .my-number, .my-number > *")];
+          const card = document.querySelector('[data-testid="gap-log"]');
+          return {
+            hand: Math.round(r(document.querySelector('[data-testid="hand-dock"]')).top),
+            card: !!card && r(card).height > 0,
+            row: [Math.round(r(row).top), Math.round(r(row).bottom)],
+            spill: inside.filter((e) => r(e).top < r(row).top - 0.5 || r(e).bottom > r(row).bottom + 0.5).length,
+            chips: inside.length,
+          };
+        });
+        await page.screenshot({ path: `test-results/gap-log-text-${size}-${scale * 100}-inset-${moment}.png` });
+        tops[moment] = m.hand;
+        check(`${tag} ${moment}: the seat's numbers stay inside their row`, m.chips > 3 && m.spill === 0, m);
+        if (width === 890) check(`${tag} ${moment}: the card shows`, m.card, m);
+      }
+      check(`${tag}: the hand is in one place in your main phase, your Roll and a bot's turn`, tops.main === tops.roll && tops.roll === tops.bot, tops);
+    }
+    check(`${size} inset 20: no console errors`, errors.length === 0, errors);
+    await context.close();
+  }
 } finally {
   await browser.close();
   await vite.close();
