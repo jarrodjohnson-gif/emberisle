@@ -254,10 +254,13 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-extension-vote"][data-big]) > [data-testid="turn-countdown"] { justify-self: start; min-width: 0; overflow-wrap: anywhere; }
 }
 /* #2885: beside the seat strip (a short window) large text left the header slot 32 px, with No under Open chat. The slot keeps
-   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. */
-.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-testid="turn-extension-vote"][data-big]) { min-width: 7.5rem; }
-.hud-header > div:has([data-testid="turn-extension-vote"][data-big]) > [data-testid="seat-strip"] { flex-shrink: 100; }
-.hud-header > div:has(> [data-testid="seat-strip"]) [data-testid="turn-extension-vote"][data-big] > p { white-space: normal; overflow-wrap: anywhere; }
+   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. #2909: so does the button that opens it. */
+.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-big]) { min-width: 7.5rem; }
+.hud-header > div:has([data-big]) > [data-testid="seat-strip"] { flex-shrink: 100; }
+.hud-header > div:has(> [data-testid="seat-strip"]) [data-big] > p { white-space: normal; overflow-wrap: anywhere; }
+/* Beside the countdown chip the button drops to its own line before it is narrower than the room kept for it. */
+.hud-header > div:has(> [data-testid="seat-strip"]) button[data-big] { overflow-wrap: anywhere; }
+.hud-header > div:has(> [data-testid="seat-strip"]) button[data-big]:not([data-quiet]) { flex-basis: min(7.5rem, 100%); }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
@@ -450,6 +453,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    way (32 px to 16, Hud.tsx). The ground under End turn is solid, so rows that scroll never show below it.
    An offer to answer keeps its 62 px at every text size: its words take three lines, and the hand's -1/+2 tags stand right under them. */
 .hud-col > .tray-top > .tray-event { line-height: 20px; }
+/* #2868: the second line takes the title's spare one, so with a one-line title nothing below moves. */
+.hud-col > .tray-top > .tray-event[data-wrap]:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 40px; white-space: normal; overflow-wrap: anywhere; }
+.hud-col > .tray-top:has(> [data-wrap]) > .turn-instruction { min-height: 20px; }
 .hud-col .trade-line > span { width: 12px; height: 12px; margin-right: 6px; }
 .hud-col [data-testid="die"] { width: 36px; height: 36px; padding: 4px; }
 .hud-col [data-pip] { width: 6px; height: 6px; }
@@ -459,6 +465,17 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @media (max-height: 480px) {
   .hud-col .turn-instruction { min-height: max(20px, 60px - 1.25rem); }
   .hud-col > .tray-top, .hud-col .trade-dock:not(:has(.trade-answers)) { min-height: max(42px, 82px - 1.25rem); }
+}
+/* #2910: on a 320 px screen Build, Trade and Fortune sat half under the pinned End turn row. On your main turn they and End turn
+   are 44 px here, and the row takes 2 px on each side of its usual room, so the title and the hand stay where they are on
+   every turn (#1962). The port chips start under the End turn row. The "more below" shade over that row is 3 px at 100% text, so it
+   does not darken the buttons, and grows with the text. */
+@media (max-height: 340px) {
+  .hud-col:has(> .end-footer) > .hud-actions { margin-top: -10px; }
+  .hud-col:has(> .end-footer) > .hud-actions :is(button) { height: 44px; }
+  .hud-stack.hud-col > .end-footer { padding-top: 4px; }
+  .hud-stack.hud-col > .end-footer > button { height: 44px; }
+  .hud-stack.hud-col ~ [data-testid="hud-more-below"][class*="bottom-[58px]"] { height: calc(1rem - 13px); }
 }
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }

@@ -11,6 +11,16 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
       return;
     }
     const update = () => {
+      // #2868: in the sideways column the newest event has two lines (data-wrap, styles.css) if that adds no scroll and
+      // leaves the top rows no taller, so the hand stays put (a two-line title or large text leaves it one line). Not by the
+      // line's own length: the card keeps one size from event to event.
+      const line = el.querySelector && el.classList.contains("hud-col") && el.querySelector<HTMLElement>(".tray-event");
+      if (line) {
+        line.removeAttribute("data-wrap");
+        const top = line.parentElement!, over = el.scrollHeight - el.clientHeight, tall = top.offsetHeight;
+        line.setAttribute("data-wrap", "");
+        if (el.scrollHeight - el.clientHeight > over || top.offsetHeight > tall) line.removeAttribute("data-wrap");
+      }
       const more = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
       setMore(more);
       if (!el.querySelector) return;
