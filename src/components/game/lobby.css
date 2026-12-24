@@ -324,6 +324,11 @@
 
 /* #1263: tic-tac-toe. The tile shares the shelf tile's look; cells are 68 px on a portrait phone and 48 px elsewhere. */
 .lobby-layout .lm button { position: relative; }
+/* #2931: the badge sits in the tab's top right corner and covered the end of "Play games". While it shows, that tab keeps the
+   badge's width free on that side (the rem term follows the digit at large text), and Table gives back 8 px of its own padding,
+   so the one-line tab row still fits at 844x390 in DejaVu, the CI font. */
+.lobby-layout .lm button:has(> .lb) { padding-inline: 4px max(22px, 0.625rem + 10px); }
+.lobby-layout .lm button:has(~ button > .lb) { padding-inline: 4px; }
 .lobby-layout .lb { position: absolute; top: 0; right: 0; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: #1d5f64; color: #fff; font-size: 0.8125rem; font-weight: 600; line-height: 1.25rem; }
 .lobby-layout .lx-tile { flex-wrap: wrap; }
 .lobby-layout .lx-pic { display: flex; width: 44px; height: 44px; flex: 0 0 44px; align-items: center; justify-content: center; border-radius: 8px; background: #b2ce80; color: #263d3c; font-size: 1.375rem; font-weight: 700; }

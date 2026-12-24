@@ -102,6 +102,7 @@ try {
     await josh.getByTestId("ttt-tile").getByRole("button", { name: HOST }).click();
     await tile.getByRole("button", { name: "No" }).waitFor();
     await check("invite");
+    await badge(page, width, height);
     await tile.getByRole("button", { name: "Play", exact: true }).click();
     await page.getByTestId("ttt").waitFor();
     await josh.getByTestId("ttt-tile").getByRole("button", { name: "Open" }).click().catch(() => {}); // the inviter's board may need opening
@@ -131,6 +132,36 @@ try {
   await browser?.close();
   await vite?.close();
   host.kill();
+}
+
+// #2931: while an invite waits, its "1" badge covers none of "Play games", on either tab, at 100% text too. 844x390 is where the
+// three one-line tabs are tightest at 100%: the tab row stays one row there, and Table keeps a 44 px target.
+async function badge(page, width, height) {
+  for (const [w, h] of [[width, height], [844, 390]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const scale of [1, ...SCALES]) {
+      for (const tab of ["Table", /Play games/]) {
+        await page.getByRole("tab", { name: tab, exact: true }).click();
+        await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const found = await page.evaluate(() => {
+          const mark = document.querySelector(".lobby-layout .lb").getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(document.querySelector(".lobby-layout .lb").previousElementSibling);
+          const covered = [...text.getClientRects()].some(r => Math.min(r.right, mark.right) > Math.max(r.left, mark.left) && Math.min(r.bottom, mark.bottom) > Math.max(r.top, mark.top));
+          const list = document.querySelector(".lobby-layout .lm").getBoundingClientRect();
+          const how = document.querySelector(".lobby-rules > button").getBoundingClientRect();
+          return { covered, oneRow: how.top < list.bottom - 1, table: document.querySelector(".lobby-layout .lm button").getBoundingClientRect().width };
+        });
+        const tag = `${w}x${h}-${scale * 100}-badge-${tab === "Table" ? "Table" : "Play"}`;
+        const fail = message => { failures.push(`${tag}: ${message}`); console.error(`FAIL ${tag}: ${message}`); };
+        if (found.covered) fail(`the invite badge covers "Play games"`);
+        if (w === 844 && scale === 1 && !found.oneRow) fail("the tab row wraps");
+        if (found.table < 44) fail(`the Table tab is ${found.table} px wide`);
+      }
+    }
+  }
+  await page.setViewportSize({ width, height });
 }
 
 // Runs in the page. Returns one line per control or label that overlaps another, is cut, or cannot be scrolled into view.
