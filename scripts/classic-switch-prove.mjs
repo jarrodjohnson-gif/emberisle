@@ -52,6 +52,13 @@ try {
   await page.evaluate(() => window.__isle.setLandLook("jelly"));
   const imported = page.waitForResponse((response) => response.url().includes("/src/lib/scene/classic-board.ts") && response.status() === 200);
   releaseImport(); await imported;
+  // #2932: that response is only classic-board.ts itself; the browser asks for its imports afterwards. Unrouting then, with
+  // those requests starting, is the suspected (unproven) cause of an import that never settled. Load the module first.
+  await page.evaluate(() => {
+    window.__switchStep = "load classic-board before unroute";
+    return Promise.race([import("/src/lib/scene/classic-board.ts").then(() => {}),
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out: ${window.__switchStep}`)), 60_000))]);
+  }).catch(async (error) => { await stalledReport(page); throw error; });
   await page.unroute("**/src/lib/scene/classic-board.ts");
   console.log("ok delayed real import preserves matching land and cancellation retains latest Jelly request");
   // #2270: every in-page await names its step in window.__switchStep and gives up at 120 s, so a stall names itself.

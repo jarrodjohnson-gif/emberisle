@@ -103,6 +103,9 @@ export default defineConfig({
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   build: {
+    // #2941: no modulepreload polyfill in index (about 0.3 kB gzip). A browser without modulepreload (Safari before 17)
+    // skips the early fetch of the preload links and loads each chunk when it is imported.
+    modulePreload: { polyfill: false },
     rolldownOptions: {
       output: {
         // #488: everything the first paint imports stays in the index chunk. Left alone, rolldown moves modules shared by the

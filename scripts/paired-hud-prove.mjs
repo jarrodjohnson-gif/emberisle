@@ -383,7 +383,8 @@ async function dealCases() {
     await page.getByRole("combobox", { name: "Seats", exact: true }).selectOption(String(seats));
     return { ctx, page };
   };
-  // Holds the module's download until `release`; `landed` waits for it to arrive and a few frames more.
+  // Holds the module's download until `release`; `landed` waits for it to arrive, for the page to have loaded the module
+  // (the app's own wait on it was first, so its deal has run or been dropped by then), and a little more.
   const hold = async (page) => {
     let release;
     const gate = new Promise((r) => (release = r));
@@ -395,6 +396,7 @@ async function dealCases() {
       const arrived = page.waitForResponse(EXPANDED_URL);
       release();
       await arrived;
+      await page.evaluate(() => import("/src/lib/game/expanded.ts").then(() => {}));
       await page.waitForTimeout(500);
     };
     return landed;
@@ -432,6 +434,8 @@ async function dealCases() {
     await tap(v, play(page));
     await tap(v, play(page));
     await landed();
+    // A game that never starts is left for the check below to report.
+    await page.waitForFunction(() => window.__emberisle.getState().screen === "play").catch(() => {});
     const s = await now(page);
     const seeds = await store(page, () => window.__seeds.size);
     check(s.screen === "play" && s.seats === 6 && seeds === 1 && s.dealt === 1, `${v.tag}: a double tap dealt ${seeds} games, ${JSON.stringify(s)}`);

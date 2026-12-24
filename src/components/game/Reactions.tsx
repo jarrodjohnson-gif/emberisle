@@ -1,6 +1,7 @@
 // #899: the lazy half of Chat C, its own chunk so the online chunk stays in budget: the Sounds & stickers tab and the
 // seat bubbles. The online chunk prefetches it as it loads (talk.tsx), so it is in memory long before a bubble is due.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Volume2 } from "lucide-react";
 import { CONTROL, Emote, LIFE, loadEmotes, reactArrived, sendBoard, sendReaction, useMutedSeats, useTalk } from "@/components/game/talk";
 import { useGame } from "@/lib/game/store";
@@ -29,7 +30,7 @@ const SOUNDBOARD: [string, string][] = [
 // Tab 2: all fifteen sound chips in a wrapping grid (14 px labels, no sideways scroll), the text presets, then the stickers.
 const PRESETS = ["gg", "nice roll", "your turn", "one sec", "ty"];
 
-export function SoundsTab({ dense }: { dense?: boolean }) {
+export function SoundsTab({ dense }: { dense?: boolean | undefined }) {
   const resting = useTalk((s) => s.resting);
   const cooling = useTalk((s) => s.cooling);
   const [stickers, setStickers] = useState<string[]>([]);
@@ -111,7 +112,28 @@ const TAIL: Record<BubbleAt, string> = {
   lobby: "hidden",
 };
 
-function SeatBubble({ bubble, at }: { bubble: Bubble; at: BubbleAt }) {
+// #2867: upright with large text the bubble is wider than the screen and runs under Open chat, with no room below that row
+// above the turn tray. It takes the free space beside Open chat and wraps onto more lines, tighter than usual. It hangs
+// where it did, below a goods tag, unless it would reach under the tray: then it rises as far as it needs.
+const BESIDE = ["px-[8px]", "leading-[1.2]", "[&>.line-clamp-2]:line-clamp-6"];
+function besideChat(element: HTMLElement) {
+  const outer = element.parentElement!;
+  outer.style.marginTop = element.style.maxWidth = element.style.minWidth = "";
+  element.classList.remove(...BESIDE);
+  if (parseFloat(getComputedStyle(document.documentElement).fontSize) <= 16 || !matchMedia("(orientation: portrait)").matches) return;
+  const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+  const right = (rect(".hud-utilities")?.left ?? innerWidth) - 8;
+  element.classList.add(...BESIDE);
+  // A sticker's picture loads after this runs: hold its room now, so it is not placed as an empty bubble.
+  if (outer.dataset["seatBubble"] === "react") element.style.minWidth = "calc(2rem + 16px)";
+  element.style.maxWidth = `${right - 8}px`;
+  const over = element.getBoundingClientRect().bottom + 4 - (rect(".hud-tray")?.top ?? innerHeight);
+  if (over > 0) outer.style.marginTop = `${parseFloat(getComputedStyle(outer).marginTop) - over}px`;
+  const cell = outer.parentElement!.getBoundingClientRect();
+  return { right, cell: cell.left + cell.width / 2 };
+}
+
+function SeatBubble({ bubble, at, shift }: { bubble: Bubble; at: BubbleAt; shift?: number | undefined }) {
   const inner = useRef<HTMLDivElement>(null);
   const life = LIFE[bubble.kind];
   useLayoutEffect(() => {
@@ -123,8 +145,13 @@ function SeatBubble({ bubble, at }: { bubble: Bubble; at: BubbleAt }) {
       if (!element) return;
       // Keep the whole bubble 8 px inside the viewport: a phone's end cell would otherwise push it off the edge.
       element.style.left = "0px";
+      const fit = at === "strip" ? besideChat(element) : undefined;
       const box = element.getBoundingClientRect();
-      element.style.left = `${Math.max(8 - box.left, Math.min(0, innerWidth - 8 - box.right))}px`;
+      const shiftBy = Math.max(8 - box.left, Math.min(0, (fit?.right ?? innerWidth - 8) - box.right));
+      element.style.left = `${shiftBy}px`;
+      // The tail still points at the speaker's cell when the bubble has been pushed along.
+      const tail = element.querySelector<HTMLElement>(":scope > [aria-hidden]")!;
+      tail.style.left = fit ? `clamp(12px, calc(50% + ${fit.cell - box.left - shiftBy - box.width / 2}px), calc(100% - 12px))` : "";
       // Reduced motion: the bubble appears and goes with no movement and no fade.
       if (preference.matches) return;
       animation = element.animate(
@@ -147,7 +174,7 @@ function SeatBubble({ bubble, at }: { bubble: Bubble; at: BubbleAt }) {
       preference.removeEventListener("change", animate);
       window.removeEventListener("resize", animate);
     };
-  }, [bubble.key, bubble.at, at, life]);
+  }, [bubble.key, bubble.at, at, life, shift]);
   const testid = bubble.kind === "react" ? "reaction" : bubble.kind === "sound" ? "sound-bubble" : "chat-bubble";
   const big = at === "rail";
   return (
@@ -227,5 +254,36 @@ export function SeatBubbles({ by, id, at }: { by: "player" | "seat"; id: string;
     return () => clearTimeout(timer);
   }, [wakeAt]);
 
-  return newest ? <SeatBubble key={newest.key} bubble={newest} at={at} /> : null;
+  const out = useOutside(at === "strip" && newest ? id : undefined);
+  if (!newest) return null;
+  const bubble = <SeatBubble key={newest.key} bubble={newest} at={at} shift={out?.left} />;
+  // #2173: a scrolling strip clips its cards, so the bubble hangs from a stand-in for the card, outside the scroller.
+  return out ? createPortal(
+    <div className="seat-bubble-anchor pointer-events-none absolute top-0 h-11" data-tagged={out.tagged || undefined} style={{ left: out.left, width: out.width }}>{bubble}</div>,
+    out.strip,
+  ) : bubble;
+}
+
+// While a strip seat's row scrolls (SeatRail.tsx marks it `data-scroll`): the strip, and the seat's box inside it.
+function useOutside(id?: string) {
+  const [out, setOut] = useState<{ strip: HTMLElement; left: number; width: number; tagged: boolean }>();
+  useLayoutEffect(() => {
+    const card = id && document.querySelector<HTMLElement>(`.seat-card[data-testid="seat-${id}"]`);
+    if (!card) return;
+    const row = card.parentElement!;
+    const sync = () => setOut(row.dataset["scroll"] ? { strip: row.parentElement!, left: card.offsetLeft - row.scrollLeft, width: card.offsetWidth, tagged: !!card.querySelector(".seat-public-gains") } : undefined);
+    sync();
+    const size = new ResizeObserver(sync);
+    size.observe(card);
+    const change = new MutationObserver(sync);
+    change.observe(row, { attributeFilter: ["data-scroll"], childList: true, subtree: true });
+    row.addEventListener("scroll", sync, { passive: true });
+    return () => {
+      size.disconnect();
+      change.disconnect();
+      row.removeEventListener("scroll", sync);
+      setOut(undefined);
+    };
+  }, [id]);
+  return out;
 }

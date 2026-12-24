@@ -201,15 +201,17 @@ try {
       { width: 390, height: 844, mobile: true, reduce: false },
       { width: 390, height: 844, mobile: true, reduce: true },
     ],
-    // The Duo inside and outside, both ways up, with their safe-area insets, as hud-safe-area-prove treats them. Motion
-    // at each; reduced motion too on a sideways Duo. 568x320 and 320x568 are left out until #2605: the corner accent does
-    // not show the seat colour at 568x320, and at 320x568 only 3-4 of its 16 samples do, so that check passes by luck.
+    // The Duo inside and outside, both ways up, with their safe-area insets, as hud-safe-area-prove treats them, and the
+    // two small phones (568x320 and 320x568, no notch). Motion at each; reduced motion too on a sideways Duo and 568x320.
     phones: [
       { width: 890, height: 626, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 890, height: 626, mobile: true, reduce: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 626, height: 890, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
       { width: 678, height: 466, mobile: true, reduce: false, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
       { width: 466, height: 678, mobile: true, reduce: false, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+      { width: 568, height: 320, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+      { width: 568, height: 320, mobile: true, reduce: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+      { width: 320, height: 568, mobile: true, reduce: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
     ],
   };
   const sizesAt = process.argv.indexOf("--sizes");
@@ -426,6 +428,16 @@ try {
           for (const p of spots) { const got = await patch({ x: p.x, y: p.y }); near.push({ got, off: Math.max(...rgb(got).map((v, k) => Math.abs(v - rgb(want)[k]))) }); }
           const hits = near.filter((n) => n.off <= 12);
           check(`${tag}: ${line.name}: the accent shows as the seat colour ${seat} (${want} through the tone map), not a pale tint`, hits.length >= 3, { want, samples: near.map((n) => n.got) });
+          // #2899: on the two small phones the old narrow band (#2605) still gave up to 4 of 16, so they need 6.
+          // Counted with the rim held still: at its faintest it leaves only 5 with today's band at 320x568.
+          if (Math.min(test.width, test.height) === 320) {
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await drawn();
+            let steady = 0;
+            for (const p of spots) { const got = await patch({ x: p.x, y: p.y }); if (Math.max(...rgb(got).map((v, k) => Math.abs(v - rgb(want)[k]))) <= 12) steady++; }
+            await page.emulateMedia({ reducedMotion: test.reduce ? "reduce" : "no-preference" });
+            check(`${tag}: ${line.name}: at least 6 of 16 accent samples show the seat colour on a small phone`, steady >= 6, { hits: steady, of: spots.length });
+          }
         }
       }
 

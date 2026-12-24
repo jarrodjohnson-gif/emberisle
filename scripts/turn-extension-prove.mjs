@@ -27,6 +27,9 @@ const seats = game.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.
 writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now() }));
 const secondCode = "XVAB";
 writeFileSync(path.join(dir, `${secondCode}.json`), JSON.stringify({ code: secondCode, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now() }));
+// #2909: the third seat on turn, so its card is past the end of a narrowed strip.
+const thirdCode = "XVAC";
+writeFileSync(path.join(dir, `${thirdCode}.json`), JSON.stringify({ code: thirdCode, host: "s0", next: 3, chat: [], chatSeq: 0, game: { ...game, current: "p2", players: game.players.map((p, i) => (i === 2 ? { ...p, resources: game.players[0].resources } : p)) }, seats, shape: 2, savedAt: Date.now() }));
 let host, vite, browser;
 const errors = [];
 let hostErrors = "";
@@ -257,6 +260,11 @@ try {
       for (const r of row.buttons) if (scale > 1) assert(r.left >= row.tray.left - 0.5 && r.right <= row.tray.right + 0.5, `${label}: No and Yes inside the tray: ${JSON.stringify(row)}`);
     }
   }
+  // #2304: the root size is compared as a number. As strings "9px" sorts above "16px" and "16.5px" below it.
+  for (const [px, big] of [[9, false], [16, false], [16.5, true]]) {
+    await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, px);
+    await b.waitForFunction((big) => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big") === big, big, { timeout: 5000 });
+  }
   // #2291: the asker's own row has no buttons, so the sideways line rule leaves it beside the countdown chip and its tray keeps the height it had.
   await a.setViewportSize({ width: 568, height: 320 });
   await a.waitForFunction(() => innerWidth === 568 && document.querySelector('[data-testid="turn-extension-vote"]'));
@@ -285,6 +293,102 @@ try {
   assert.deepEqual(desktopVoter.overflow, [], `desktop voter fits: ${JSON.stringify(desktopVoter)}`);
   console.log(`desktop voter: ${JSON.stringify(desktopVoter)}`);
   await b.screenshot({ path: "test-results/turn-extension-desktop-voter.png" });
+  // #2838: with a mouse and text above 16 px the header has room for one line; wrapped, the vote covered the top seat card.
+  for (const [width, height] of [[956, 440], [1280, 720]]) {
+    await b.setViewportSize({ width, height });
+    await b.waitForFunction((w) => innerWidth === w && document.querySelector('header [data-testid="turn-extension-vote"]') && document.querySelector('[data-testid^="rail-"]'), width);
+    for (const px of [16.5, 17, 24]) {
+      await b.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, px);
+      await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big") && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+      const got = await b.getByTestId("turn-extension-vote").evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const name = el.querySelector("p");
+        const covered = [...document.querySelectorAll('[data-testid^="rail-"]')].filter((c) => {
+          const s = c.getBoundingClientRect();
+          return Math.min(r.right, s.right) - Math.max(r.left, s.left) > 0.5 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 0.5;
+        }).map((c) => c.getAttribute("data-testid"));
+        const buttons = [...el.querySelectorAll("button")].map((x) => {
+          const q = x.getBoundingClientRect();
+          return { width: q.width, height: q.height, inside: q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5, hit: x.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)), whole: x.scrollWidth <= x.clientWidth };
+        });
+        // The countdown chip sits at the header slot's left and top edges, as it does with no vote open.
+        const slot = el.parentElement.parentElement.getBoundingClientRect();
+        const chip = el.parentElement.querySelector('[data-testid="turn-countdown"]')?.getBoundingClientRect();
+        return { chip: chip && [chip.left - slot.left, chip.top - slot.top], row: [r.left, r.top, r.right, r.bottom].map(Math.round), seats: document.querySelectorAll('[data-testid^="rail-"]').length, covered, name: [name.scrollWidth, name.clientWidth], buttons };
+      });
+      const label = `${width}x${height} ${px}px`;
+      console.log(`header vote ${label}: ${JSON.stringify(got)}`);
+      assert(got.seats === 3 && got.covered.length === 0, `${label}: the vote row covers no seat card: ${JSON.stringify(got)}`);
+      assert(got.chip && got.chip.every((d) => Math.abs(d) <= 1), `${label}: the countdown chip stays put: ${JSON.stringify(got)}`);
+      assert(got.name[1] > 0 && got.name[0] <= got.name[1], `${label}: asker name sits right of the rail and reads in full: ${JSON.stringify(got)}`);
+      assert(got.buttons.length === 2 && got.buttons.every((x) => x.width >= 44 && x.height >= 44 && x.inside && x.hit && x.whole), `${label}: No and Yes are whole: ${JSON.stringify(got)}`);
+      await b.screenshot({ path: `test-results/vote-header-${label.replace(" ", "-")}.png` });
+    }
+  }
+  // A long name wraps to a second line beside the countdown chip: the column must still start right of the seat rail.
+  await b.setViewportSize({ width: 956, height: 440 });
+  await b.waitForFunction(() => innerWidth === 956 && document.querySelector('[data-testid^="rail-"]'));
+  await b.evaluate(() => { document.documentElement.style.fontSize = "24px"; });
+  await b.waitForFunction(() => document.querySelector('[data-testid="turn-extension-vote"]')?.hasAttribute("data-big") && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide);
+  const long = await b.getByTestId("turn-extension-vote").evaluate((el) => {
+    const name = el.querySelector("p");
+    const was = name.textContent;
+    name.textContent = "WWWWWWWWWWWWWWWW +60s?"; // 16 wide letters, the longest name a seat can hold
+    const r = el.getBoundingClientRect();
+    const covered = [...document.querySelectorAll('[data-testid^="rail-"]')].filter((c) => {
+      const s = c.getBoundingClientRect();
+      return Math.min(r.right, s.right) - Math.max(r.left, s.left) > 0.5 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 0.5;
+    }).map((c) => c.getAttribute("data-testid"));
+    const rail = Math.max(...[...document.querySelectorAll('[data-testid^="rail-"]')].map((c) => c.getBoundingClientRect().right));
+    const got = { rail, row: [r.left, r.top, r.right, r.bottom].map(Math.round), covered, name: [name.scrollWidth, name.clientWidth] };
+    name.textContent = was;
+    return got;
+  });
+  console.log(`header vote long name 956x440 24px: ${JSON.stringify(long)}`);
+  assert(long.covered.length === 0 && long.row[0] >= long.rail && long.name[0] <= long.name[1], `long name 956x440 24px: covers no seat card, sits right of the rail and reads in full: ${JSON.stringify(long)}`);
+  // At 200% text a small window has no room for the column: the buttons must still be on screen with nothing over them. At
+  // 844x390 the seat strip leaves the vote 32 px and No is under Open chat with or without this layout, so only Yes is held.
+  for (const [width, height] of [[768, 440], [844, 390]]) {
+    await b.setViewportSize({ width, height });
+    await b.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await b.waitForFunction((w) => innerWidth === w && document.querySelector('header [data-testid="turn-extension-vote"][data-big]') && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, width);
+    const free = await b.getByTestId("turn-extension-vote").evaluate((el) => [...el.querySelectorAll("button")].map((x) => {
+      const q = x.getBoundingClientRect();
+      return q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight && x.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2));
+    }));
+    console.log(`header vote ${width}x${height} 32px: ${JSON.stringify(free)}`);
+    assert(free.length === 2 && free[1] && (free[0] || width === 844), `${width}x${height} 32px: the vote buttons can be pressed: ${JSON.stringify(free)}`);
+  }
+  // #2885: beside the seat strip (a short window) the header slot was 32 px at 200% text: No was under Open chat and the name had no width.
+  for (const [width, height] of [[844, 390], [768, 390]]) {
+    await b.setViewportSize({ width, height });
+    await b.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await b.waitForFunction((w) => innerWidth === w && document.querySelector('header [data-testid="seat-strip"]') && document.querySelector('header [data-testid="turn-extension-vote"][data-big]') && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, width);
+    // The strip learns it must scroll from a ResizeObserver, a frame after the resize.
+    await b.waitForFunction(() => document.querySelector('[data-testid="seat-strip"] > [data-scroll]'));
+    const got = await b.getByTestId("turn-extension-vote").evaluate((el) => {
+      const name = el.querySelector("p");
+      // 16 wide letters, the longest name a seat can hold, must read in full as well as this table's own.
+      const read = () => ({ scroll: name.scrollWidth, client: name.clientWidth, height: name.scrollHeight - name.clientHeight });
+      const own = read();
+      const was = name.textContent;
+      name.textContent = "WWWWWWWWWWWWWWWW +60s?";
+      const long = read();
+      name.textContent = was;
+      const free = (x) => {
+        const q = x.getBoundingClientRect();
+        return q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight && q.width >= 44 && q.height >= 44 && [[q.x + q.width / 2, q.y + q.height / 2], [q.left + 8, q.y + q.height / 2], [q.right - 8, q.y + q.height / 2]].every(([px, py]) => x.contains(document.elementFromPoint(px, py)));
+      };
+      return { own, long, buttons: [...el.querySelectorAll("button")].map(free), header: [...document.querySelectorAll('header [data-testid="turn-countdown"], header button[aria-label^="Open chat"], header button[aria-label="Table menu"]')].map(free) };
+    });
+    console.log(`strip vote ${width}x${height} 32px: ${JSON.stringify(got)}`);
+    assert(got.buttons.length === 2 && got.buttons.every(Boolean), `${width}x${height} 32px: No and Yes can both be pressed: ${JSON.stringify(got)}`);
+    for (const n of [got.own, got.long]) assert(n.client > 0 && n.scroll <= n.client && n.height <= 0, `${width}x${height} 32px: the asker's name reads in full: ${JSON.stringify(got)}`);
+    assert(got.header.length === 3 && got.header.every(Boolean), `${width}x${height} 32px: the chip, Open chat and the menu stay clear: ${JSON.stringify(got)}`);
+    await b.screenshot({ path: `test-results/vote-strip-${width}x${height}-32px.png` });
+  }
+  await b.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await b.setViewportSize({ width: 1280, height: 720 });
   await b.getByRole("button", { name: "Yes, more time" }).click();
   for (const page of tabs) {
     await page.getByTestId("turn-extension-result").filter({ hasText: "Ember gets 60 seconds more." }).waitFor();
@@ -332,8 +436,101 @@ try {
   await a.getByRole("button", { name: "No", exact: true }).click();
   await b.getByTestId("turn-extension-result").filter({ hasText: "More time vote did not pass." }).waitFor();
   assert.equal(await b.getByTestId("turn-extension-ask").count(), 0, "failed vote consumes request");
+  // #2909: beside the seat strip at large text the ask button sat under Open chat, and the opening vote pushed the seat on
+  // turn out of the strip.
+  const size = async (page, width, px) => {
+    await page.setViewportSize({ width, height: 390 });
+    await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, px);
+    await page.waitForFunction((width) => innerWidth === width && document.querySelector('header [data-testid="seat-strip"]') && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, width);
+    // The button reads the text size on its 250 ms tick. A build that never marks it goes on to fail the press check.
+    await page.waitForFunction(() => document.querySelector('header [data-testid="turn-extension-ask"]')?.hasAttribute("data-big"), null, { timeout: 2000 }).catch(() => {});
+    // The strip learns it must scroll from a ResizeObserver, a frame after the resize; until then its cards paint past it.
+    await page.waitForFunction(() => {
+      const strip = document.querySelector('[data-testid="seat-strip"]');
+      return strip.firstElementChild.hasAttribute("data-scroll") || [...strip.querySelectorAll(".seat-card")].at(-1).getBoundingClientRect().right <= strip.getBoundingClientRect().right + 1;
+    });
+  };
+  for (const [page, secret] of [[a, "ui-p2"], [b, "ui-p0"]]) {
+    await page.evaluate(({ code, secret }) => {
+      document.documentElement.style.fontSize = "";
+      localStorage.setItem("emberisle-seat", JSON.stringify({ code, secret }));
+      localStorage.setItem("emberisle-seat-live", code);
+    }, { code: thirdCode, secret });
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.reload();
+    await page.getByTestId("turn-extension-ask").waitFor();
+  }
+  // A second voter: with one, the asker's own yes passes the vote at once.
+  const c = await browser.newPage({ viewport: { width: 844, height: 390 }, reducedMotion: "reduce" });
+  c.on("pageerror", (e) => errors.push(String(e)));
+  await c.addInitScript(({ code, secret }) => {
+    localStorage.setItem("emberisle-seat", JSON.stringify({ code, secret }));
+    localStorage.setItem("emberisle-seat-live", code);
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+  }, { code: thirdCode, secret: "ui-p1" });
+  await c.goto(url);
+  await c.getByTestId("turn-extension-ask").waitFor();
+  for (const width of [768, 844]) {
+    for (const px of [24, 32]) {
+      await size(b, width, px);
+      const got = await b.getByTestId("turn-extension-ask").evaluate((el) => {
+        const free = (x) => {
+          const q = x.getBoundingClientRect();
+          return q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight && q.width >= 44 && q.height >= 44 && [[q.x + q.width / 2, q.y + q.height / 2], [q.left + 8, q.y + q.height / 2], [q.right - 8, q.y + q.height / 2]].every(([px, py]) => x.contains(document.elementFromPoint(px, py)));
+        };
+        const read = () => ({ free: free(el), fits: el.scrollWidth <= el.clientWidth, header: [...document.querySelectorAll('header button[aria-label^="Open chat"], header button[aria-label="Table menu"]')].map(free) });
+        const own = read();
+        const was = el.textContent;
+        el.textContent = "Give WWWWWWWWWWWWWWWW more time";
+        const long = read();
+        el.textContent = was;
+        return { own, long };
+      });
+      console.log(`strip ask ${width}x390 ${px}px: ${JSON.stringify(got)}`);
+      for (const n of [got.own, got.long]) assert(n.free && n.fits && n.header.length === 2 && n.header.every(Boolean), `${width}x390 ${px}px: the ask button, Open chat and the menu can all be pressed: ${JSON.stringify(got)}`);
+      await b.screenshot({ path: `test-results/ask-strip-${width}x390-${px}px.png` });
+    }
+  }
+  // A wider short window has room for the countdown chip and the button side by side, where the button was squeezed to a
+  // letter or two a line and pushed Open chat down over the board.
+  await size(b, 880, 24);
+  const side = await b.getByTestId("turn-extension-ask").evaluate((el) => {
+    const text = el.firstChild;
+    const split = [...text.textContent.matchAll(/\S+/g)].filter((word) => {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      return range.getClientRects().length !== 1;
+    }).map((word) => word[0]);
+    const chip = document.querySelector('header [data-testid="turn-countdown"]');
+    return { split, short: !el.hasAttribute("data-quiet") && !!chip, height: Math.round(el.getBoundingClientRect().height) };
+  });
+  console.log(`strip ask 880x390 24px, last 30 s: ${JSON.stringify(side)}`);
+  assert(side.short && side.split.length === 0 && side.height <= 100, `880x390 24px: the last-30-s button keeps its words whole in two lines at most: ${JSON.stringify(side)}`);
+  await b.screenshot({ path: "test-results/ask-strip-880x390-24px.png" });
+  await size(a, 844, 32);
+  await size(b, 844, 32);
+  // The size checks spend much of the 25-second window; one accepted action restarts it.
+  const before = await view(a);
+  await a.evaluate(() => window.__emberisle.getState().net.act({ type: "bankTrade", give: "timber", want: "grain" }));
+  await until(async () => (await view(b)).seq > before.seq, "accepted bank trade before the last vote");
+  const inView = () => {
+    const strip = document.querySelector('[data-testid="seat-strip"] > div').getBoundingClientRect();
+    const card = document.querySelector('[data-testid="seat-strip"] .seat-turn').getBoundingClientRect();
+    return { strip: [strip.left, strip.right].map(Math.round), card: [card.left, card.right].map(Math.round), ok: card.left >= strip.left - 1 && card.right <= strip.right + 1 };
+  };
+  await b.getByTestId("turn-extension-ask").click();
+  for (const [page, who] of [[a, "seat on turn"], [b, "voter"]]) {
+    await page.getByTestId("turn-extension-vote").waitFor();
+    // The scroll follows a ResizeObserver, a frame after the vote is drawn.
+    await page.waitForFunction((read) => new Function(`return (${read})()`)().ok, inView.toString(), { timeout: 5000 }).catch(() => {});
+    const got = await page.evaluate(inView);
+    console.log(`strip seat on turn, ${who}: ${JSON.stringify(got)}`);
+    assert(got.ok, `${who}: the card of the player on turn stays in view when the vote opens: ${JSON.stringify(got)}`);
+    await page.screenshot({ path: `test-results/vote-seat-${who.replaceAll(" ", "-")}-844x390-32px.png` });
+  }
   assert.deepEqual(errors, []);
-  console.log("PASS turn-extension-prove: two tabs, 1280x720 and 390x844; connected electorate, target excluded, 44px unobscured vote controls, phone safe area, 4px row gap and board fit with ballot hidden/shown, desktop voter fit; one countdown owner, full desktop instruction and unobscured header with chat open/closed, timed-player fit with vote shown/hidden; exact +60000ms, normal later action window/reload retention, once per turn, next-turn requester auto-yes, cancelled-vote recovery and No result; zero page errors");
+  console.log("PASS turn-extension-prove: two tabs, 1280x720 and 390x844; connected electorate, target excluded, 44px unobscured vote controls, phone safe area, 4px row gap and board fit with ballot hidden/shown, desktop voter fit; one countdown owner, full desktop instruction and unobscured header with chat open/closed, timed-player fit with vote shown/hidden; exact +60000ms, normal later action window/reload retention, once per turn, next-turn requester auto-yes, cancelled-vote recovery and No result; large-text ask button clear of Open chat beside the seat strip and the seat on turn kept in view as the vote opens; zero page errors");
 } finally {
   await browser?.close();
   await vite?.close();

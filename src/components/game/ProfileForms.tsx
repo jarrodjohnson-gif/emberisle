@@ -102,7 +102,7 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   // Picking the backup as favourite swaps the two, so they never match; the favourite can't also be the backup.
   const colours = (k: "color" | "backupColor", label: string) => [
     <p key={k} className="text-sm font-medium text-fg">{label}</p>,
-    <div key={k + k} role="radiogroup" aria-label={label} className="flex gap-2">
+    <div key={k + k} role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
         {PLAYER_COLORS.map((col, i) => (
           <button
             key={col}

@@ -118,7 +118,10 @@ export function playHole(cssW: number, cssH: number, phone: boolean, safe: Parti
     // #1539: the desktop tray is one row, the hand beside the buttons (measured 164 px with its gaps); it was 186, or 226 with the rail.
     i = { top: 68, right: 12 + 300 * t, bottom: 164 + 4, left: railFits(cssH, seats) ? 216 : 12 };
   }
-  return { top: i.top + Math.max(0, (safe.top ?? 0) - 12), right: i.right + (safe.right ?? 0), bottom: i.bottom + (safe.bottom ?? 0), left: i.left + (safe.left ?? 0) };
+  // #2601: the upright tray pads its bottom by max(12, safe area), so the safe area adds only what it has over 12 px (a 20 px
+  // home bar adds 8, measured 244 against the 236 at rest); the sideways column and the desktop tray sit the whole safe area up.
+  const bottomSafe = phone && cssH > cssW ? Math.max(0, (safe.bottom ?? 0) - 12) : (safe.bottom ?? 0);
+  return { top: i.top + Math.max(0, (safe.top ?? 0) - 12), right: i.right + (safe.right ?? 0), bottom: i.bottom + bottomSafe, left: i.left + (safe.left ?? 0) };
 }
 
 // `lean` is the polar angle the fit was made for, so the eye goes home to it.
@@ -415,6 +418,13 @@ export const PICK_MAX = 0.5;
 export function pickReach(depth: number, focal: number, coarse: boolean, floor = PICK_VERTEX_RADIUS): number {
   const px = coarse ? 14 : 8;
   return Math.min(PICK_MAX, Math.max(floor, (px * depth) / focal));
+}
+
+// Overhead view (#2782): on a screen so small that a corner's pick volume is under PICK_SMALL px in radius (568x320 sideways),
+// a touch gets the diorama's reach, `ppu` being CSS px per world unit. 0 where the volume is big enough: nothing changes there.
+export const PICK_SMALL = 6.5;
+export function overheadReach(ppu: number, coarse: boolean): number {
+  return coarse && ppu > 0 && PICK_VERTEX_RADIUS * ppu < PICK_SMALL ? pickReach(1, ppu, true) : 0;
 }
 
 const FOV = (32 * Math.PI) / 180;

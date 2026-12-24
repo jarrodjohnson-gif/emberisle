@@ -172,13 +172,15 @@ async function geometry(page, minimum) {
   }
   return { ...data, share };
 }
+// #1887: a bubble lives 2 to 3 s, so call this before the tap that sends it. One in-page step finds and measures it: on a
+// slow runner it can be gone before a second call reaches the page.
 async function clearOfName(page, kind) {
   let stage = "wait";
   try {
-  const bubble = page.locator(`[data-testid="${kind}"] > div`).first();
-  await bubble.waitFor();
-  stage = "geometry";
-  const bounds = await bubble.evaluate(el => {
+  const measured = await page.waitForFunction(kind => {
+    const el = document.querySelector(`[data-testid="${kind}"] > div`);
+    const shown = el?.getBoundingClientRect();
+    if (!shown?.width || !shown.height || getComputedStyle(el).visibility !== "visible") return null;
     const seat = el.closest("li");
     const name = seat.querySelector('[data-testid="lobby-name"]');
     const st = seat.querySelector(".lobby-player-status").getBoundingClientRect();
@@ -190,7 +192,9 @@ async function clearOfName(page, kind) {
       clearStatus: b.right <= st.left || b.left >= st.right || b.bottom <= st.top || b.top >= st.bottom,
       inside: b.left >= s.left && b.right <= s.right && b.top >= s.top && b.bottom <= s.bottom,
     };
-  });
+  }, kind);
+  stage = "geometry";
+  const bounds = await measured.jsonValue();
   assert.ok(bounds.clearStatus, `${kind}: bubble clear of the seat status ${JSON.stringify(bounds)}`);
   assert.ok(bounds.clear && bounds.inside, `${kind}: whole bubble stays inside its seat and clear of the name`);
   } catch (error) {
@@ -219,6 +223,19 @@ async function renameTappable(page, label) {
     return { centre: !!top && el.contains(top), low: !!low && el.contains(low) };
   });
   assert.ok(hit.centre && hit.low, `${label}: the rename button receives taps at its centre and 8 px above its bottom`);
+}
+// #2870: an 11-letter name is whole on your own seat. It takes the name in this table and puts the old one back.
+async function ownNameWhole(page, label) {
+  const m = await page.getByTestId("rename-seat").evaluate(el => {
+    const old = el.textContent;
+    el.textContent = "Bartholomew";
+    const range = document.createRange(); range.selectNodeContents(el);
+    const m = { need: range.getBoundingClientRect().width, shown: el.getBoundingClientRect().width };
+    el.textContent = old;
+    return m;
+  });
+  assert.ok(m.need <= m.shown + .1, `${label}: an 11-letter own name is whole ${JSON.stringify(m)}`);
+  console.log(`${label}: an 11-letter own name is whole (${m.need.toFixed(1)} of ${m.shown.toFixed(1)} px)`);
 }
 async function centred(page, label) {
   const m = await page.evaluate(() => {
@@ -424,14 +441,14 @@ async function supportedCodeFits(page, label) {
       await page.evaluate(value => { window.__codeFocus = document.activeElement; window.__emberisle.setState({ code: value }); }, value);
       await page.waitForFunction(value => document.querySelector('[data-testid="table-code"]').textContent === value, value);
       await codeFits(page, `${label} ${value} ready`);
-      await page.locator(".lobby-code").click();
-      await page.locator(".lobby-code[data-copied]").waitFor();
+      // #1887: Copied shows for 1.5 s, so wait for it from before the tap.
+      await Promise.all([page.locator(".lobby-code[data-copied]").waitFor(), page.locator(".lobby-code").click()]);
       await page.evaluate(() => { window.__codeFocus = document.activeElement; });
       await codeFits(page, `${label} ${value} code → Copied`);
     }
     await page.evaluate(() => window.__emberisle.setState({ code: "WWWW" }));
-    await page.locator(".lobby-code").click();
-    await page.locator(".lobby-code[data-copied]").waitFor();
+    await page.locator(".lobby-code:not([data-copied])").waitFor();
+    await Promise.all([page.locator(".lobby-code[data-copied]").waitFor(), page.locator(".lobby-code").click()]);
     await page.evaluate(() => { window.__codeFocus = document.activeElement; });
     await codeFits(page, `${label} before responsive change`);
     const beforeFont = await page.getByTestId("table-code").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
@@ -503,11 +520,24 @@ async function howToPlayFits(page, label) {
   console.log(`${label}: How to play fits its row (${m.lines} line${m.lines === 1 ? "" : "s"}, inside: ${m.inside})`);
 }
 
+// #2900: the host's status takes two lines at most, so the Actions bar stays one 44 px row. The hairline's 8 px top padding, which
+// the bar has while the card scrolls, is not part of the row.
+async function barFits(page, label) {
+  await page.evaluate(() => document.fonts.ready);
+  const m = await page.evaluate(() => {
+    const p = document.querySelector(".lobby-summary > p"), range = document.createRange(), bar = document.querySelector(".lobby-actions");
+    range.selectNodeContents(p);
+    return { text: p.textContent, lines: new Set([...range.getClientRects()].map(r => Math.round(r.y))).size, row: bar.getBoundingClientRect().height - parseFloat(getComputedStyle(bar).paddingTop) };
+  });
+  assert.ok(m.lines <= 2 && m.row <= 44.5, `${label}: the Actions bar is one 44 px row: ${JSON.stringify(m)}`);
+  console.log(`${label}: "${m.text}" takes ${m.lines} line(s) in a ${m.row} px Actions row`);
+}
+
 try {
   rooms = mkdtempSync(path.join(tmpdir(), "emberisle-1103-rooms-"));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, PROFILES_DIR: path.join(rooms, "profiles"), RESULTS_DIR: `${rooms}/results` },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, PROFILES_DIR: path.join(rooms, "profiles"), RESULTS_DIR: `${rooms}/results`, OPEN_CAP: "100" },
   });
   const hostPort = await waitForHostPort(host);
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
@@ -577,6 +607,7 @@ try {
       try {
         await safeArea(page, "667x375", { top: 47, right: 21, bottom: 34, left: 59 });
         await howToPlayFits(page, "667x375");
+        await ownNameWhole(page, "667x375");
         await cardFits(page, "667x375", { top: 0, right: 44, bottom: 21, left: 44 });
         await seatFade(page, "667x375", { top: 0, right: 44, bottom: 21, left: 44 }, true);
         await page.screenshot({ path: `${out}/667x375.png` });
@@ -637,8 +668,10 @@ try {
     await page.getByTestId("sounds-tab").waitFor();
     assert.ok(await page.getByTestId("soundboard").locator("button").count() > 0);
     await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
-    await guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click();
-    await clearOfName(page, "sound-bubble");
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
     await guest.getByRole("tab", { name: "Chat", exact: true }).click();
     await page.getByRole("tab", { name: "Chat", exact: true }).click();
     await page.getByRole("button", { name: "Ready", exact: true }).click();
@@ -681,6 +714,7 @@ try {
       assert.ok(log >= 22, `${width}x${height}: chat log shows one line (${log} px)`);
     }
     if (width === 375) await centred(page, `${width}x${height}`);
+    if (width === 320) await ownNameWhole(page, `${width}x${height}`);
     if (width !== 390) await supportedCodeFits(page, `${width}x${height}`);
     try {
       for (const stress of ["WWWW", "MMMM"]) {
@@ -706,15 +740,86 @@ try {
     ]);
     await page.getByRole("tab", { name: "Sounds & stickers" }).click();
     await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
-    await guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click();
-    await clearOfName(page, "sound-bubble");
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
     console.log(`${width}x${height}: rename button tappable; bubbles clear of the name and status`);
+    await page.context().close();
+    await guest.context().close();
+  }
+  // #2742: the Duo, the SE-class sideways phone and the 466x678 / 678x466 outer-screen sizes, each with the safe-area insets
+  // win-sheet-prove applies over CDP. 320x568 already runs in the loop above (insets 0).
+  const extraSizes = [
+    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    // #2767: the SE-class sideways phone has no notch, so its insets are 0.
+    { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 }, scrolls: true },
+  ];
+  for (const { width, height, insets, scrolls } of extraSizes) {
+    const label = `${width}x${height}`;
+    const page = await client("Jarrod", { width, height }, true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.evaluate(() => window.__emberisle.getState().hostTable());
+    await page.getByTestId("lobby-card").waitFor();
+    await startState(page, true, "Need 2 more players");
+    await howToPlayFits(page, label);
+    if (scrolls) await barFits(page, `${label}, one seat filled`);
+    const code = (await page.getByTestId("table-code").textContent()).trim();
+    const guest = await client("Josh", { width: 390, height: 844 }, true);
+    await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
+    await guest.getByTestId("lobby-card").waitFor();
+    await page.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+    await guest.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+    await page.evaluate(() => document.fonts.ready);
+    if (scrolls) {
+      await barFits(page, `${label}, two seats filled`);
+      // #2767: the seat list is reached by scrolling here, and geometry() does not apply. scrollIntoView honours the card's scroll-padding, so the button stops clear of the bar and must take taps.
+      await page.getByTestId("rename-seat").evaluate(el => el.scrollIntoView({ block: "nearest" }));
+      await renameTappable(page, label);
+      console.log(`${label}: rename button tappable once scrolled to (the other checks do not run at this size yet)`);
+      await page.getByTestId("add-bot").first().click();
+      await page.waitForFunction(() => window.__emberisle.getState().seats.length === 3);
+      await barFits(page, `${label}, three seats filled`);
+      await cdp.detach().catch(() => {});
+      await page.context().close();
+      await guest.context().close();
+      continue;
+    }
+    await renameTappable(page, label);
+    await emptySeatsFit(page, label);
+    const data = await geometry(page, 0);
+    results.push({ viewport: label, ...data });
+    await centred(page, label);
+    await supportedCodeFits(page, label);
+    await Promise.all([
+      clearOfName(page, "reaction"),
+      (async () => {
+        await page.getByTestId("emoji-row").locator("button").first().click();
+        await guest.getByTestId("react-line").waitFor();
+      })(),
+    ]);
+    await page.getByRole("tab", { name: "Sounds & stickers" }).click();
+    await guest.getByRole("tab", { name: "Sounds & stickers" }).click();
+    await Promise.all([
+      clearOfName(page, "sound-bubble"),
+      guest.getByRole("button", { name: "Play sound Wololo", exact: true }).click(),
+    ]);
+    await page.getByRole("tab", { name: "Chat", exact: true }).click();
+    // The card and every visible control stay inside the safe rect. safeArea re-applies the insets, then resets them.
+    await safeArea(page, label, {}, insets);
+    console.log(`${label}: with insets ${JSON.stringify(insets)}: geometry, rename, centring, code fit, bubbles and safe-area rect passed`);
+    await cdp.detach().catch(() => {});
     await page.context().close();
     await guest.context().close();
   }
   assert.deepEqual(errors, [], "zero browser errors");
   writeFileSync(`${out}/code-fit.json`, JSON.stringify(fitResults, null, 2) + "\n");
   writeFileSync(`${out}/measurements.json`, JSON.stringify(results, null, 2) + "\n");
+  console.log(`lobby-layout-prove: ${extraSizes.length} added sizes with safe-area insets ran too`);
   console.log("lobby-layout-prove: ok; real host, two clients, eight viewports; zero browser errors");
 } finally {
   if (browser) await browser.close().catch(() => {});

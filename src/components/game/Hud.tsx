@@ -364,8 +364,8 @@ export function Hud() {
   );
   const endRow = (
     <div className={cn("flex *:self-center", column ? "end-footer sticky z-10 justify-between gap-1 rounded-control bg-surface p-1" : "tray-end ml-auto gap-2")}>
-      {/* The 260 px column has room for End turn and the dice only with the faces shrunk (they are not targets). */}
-      {column ? <div className="[&>div]:gap-1 [&_[data-testid=die]]:size-6 [&_[data-testid=die]]:p-0.5 [&_[data-pip]]:size-1">{dice}</div> : null}
+      {/* The 260 px column has room for End turn and the dice only with the faces shrunk (styles.css; they are not targets). */}
+      {column ? <div className="[&>div]:gap-1">{dice}</div> : null}
       <Button size="sm" variant="primary" className={cn(phone && "h-11", column && "flex-1")} onClick={() => dispatch({ type: "endTurn" })}>
         End turn
       </Button>
@@ -466,9 +466,10 @@ export function Hud() {
         <BotMoment />
       </LazyBoundary>
 
-      <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
-        <div className={cn("relative", column ? cn("flex h-[calc(100dvh-3.5rem-max(0.75rem,env(safe-area-inset-top))-max(0.75rem,env(safe-area-inset-bottom)))] w-[260px] max-w-[46vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
+      <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe", column ? "pt-[12px] pb-[max(12px,env(safe-area-inset-bottom))]" : "pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
+        <div className={cn("relative", column ? cn("flex h-[calc(100dvh-2.75rem-12px-max(0.75rem,env(safe-area-inset-top))-max(12px,env(safe-area-inset-bottom)))] w-[260px] max-w-[46vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
           {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
+          {/* #2284: only the header grows with the text (its 2.75rem row and top room); the margins round the column are px. */}
           {/* #2012: in the column the banner and the tip sit in its empty middle when they fit (styles.css, .hud-gap). */}
           {column ? null : floaters}
           {/* #2018: the room over the column shows the log or the chat when it is tall enough (GapLog.tsx, GapRoom). */}
@@ -484,7 +485,7 @@ export function Hud() {
               // #422, #1539: the column's room runs from under the header to the bottom edge; the tray sits at its foot, as tall as its rows.
               column
                 ? "max-h-full scroll-pb-16"
-                : portrait ? "max-h-[calc(100dvh-16rem)]" : "max-h-[calc(100dvh-13rem)]",
+                : portrait ? "max-h-[calc(100dvh-min(16rem,3rem+208px))]" : "max-h-[calc(100dvh-13rem)]",
             )}
           >
             {/* #1539: a picked spot is confirmed in the action row (Cancel and Place); PlaceChip keeps Enter and Esc. */}
@@ -645,7 +646,7 @@ export function Hud() {
             <div
               data-testid="hud-more-below"
               aria-hidden
-              className={cn("pointer-events-none absolute inset-x-0 h-8 bg-gradient-to-t from-zinc-900/40 to-transparent", pinEnd ? "bottom-[58px]" : "bottom-0")}
+              className={cn("pointer-events-none absolute inset-x-0 bg-gradient-to-t from-zinc-900/40 to-transparent", column ? "h-[max(16px,48px-1rem)]" : "h-8", pinEnd ? "bottom-[58px]" : "bottom-0")}
             />
           ) : null}
         </div>

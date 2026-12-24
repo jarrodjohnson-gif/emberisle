@@ -27,7 +27,7 @@ export interface CueRequest {
   // Stable edge, vertex or hex ids. A Path fortune passes both edges.
   targets: readonly string[];
   // The actor's seat colour, #rrggbb; none draws nothing.
-  color?: string;
+  color?: string | undefined;
   // The line's end on the performance.now() clock. The cue is gone from the first step at or after it.
   until: number;
 }
@@ -40,7 +40,7 @@ export interface CueRequest {
 // 0.03 wider again, and the cue lies LIFT above the ground (`RIM_W` and `LIFT`).
 // A ring's third number is its segments round: 6 makes the hex rim, its corners turned onto the board's.
 export const CUE = {
-  vertex: [0.55, 0.46, 40],
+  vertex: [0.61, 0.45, 40],
   edge: [0.3, 0.42, 0],
   hex: [HEX_SIZE * 0.97, HEX_SIZE * 0.84, 6],
 } as const;

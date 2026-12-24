@@ -8,7 +8,10 @@
 // frame. Second slice, on host B: Edit profile and Change PIN fit at 440x956, 956x440 and 1280x720, take and return the
 // focus, refuse beside their fields, persist across a resume, reject the old login, sign the other device out on a PIN
 // change and still attach on Host a table. On host C, a temporary PIN from a local reset must be changed before anything
-// else. With SHOTS=1 it writes the pictures in docs/proofs/766/ at device scale 2.
+// else. #1352: signed in, the chip replaces "Your seat" at 390x844, 844x390, 1280x720 and 1280x500: 44 px, whole, opens the
+// sheet and takes the focus back; a reload, another host and sign-out show the guest title; the seat takes the profile's name
+// and colour at a hosted and a joined table (a taken colour joins as the first free one), not in practice; a temporary PIN and
+// a dropped profile link show their words. With SHOTS=1 it writes the pictures in docs/proofs/766/ at device scale 2.
 // Run: npm run profiles-ui-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -55,7 +58,7 @@ c.randomUUID = (...a) => { let id = real(...a); for (let i = 0; i < 20 && pins.t
 require("node:module").syncBuiltinESMExports();`);
   const proc = spawn(process.execPath, ["--require", noPinIds, "--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: "", SAVE_MS: "20" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: "", SAVE_MS: "20", OPEN_IP_CAP: "100" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const item = { proc };
@@ -72,10 +75,12 @@ require("node:module").syncBuiltinESMExports();`);
 // Every frame each page sends or receives, with its socket URL. Nothing in the app changes.
 const observe = () => {
   window.__wire = [];
+  window.__socks = [];
   const Native = window.WebSocket;
   window.WebSocket = class extends Native {
     constructor(...args) {
       super(...args);
+      window.__socks.push(this);
       this.addEventListener("message", (e) => window.__wire.push({ url: this.url, dir: "in", raw: String(e.data) }));
     }
     send(raw) { window.__wire.push({ url: this.url, dir: "out", raw: String(raw) }); return super.send(raw); }
@@ -144,7 +149,11 @@ try {
   const reveal = async (page) => {
     if (!(await page.evaluate(() => document.querySelector("details.seat-settings").open))) await page.locator("details.seat-settings > summary").click();
   };
+  // #1352: signed in, the chip replaces "Your seat" and opens the sheet in its place.
+  const chipOf = (page) => page.getByTestId("profile-chip");
   const openSheet = async (page) => {
+    const chip = chipOf(page);
+    if (await chip.count()) { await chip.click(); await sheet(page).waitFor(); return; }
     await reveal(page);
     const button = page.getByRole("button", { name: "Profile", exact: true });
     await button.scrollIntoViewIfNeeded();
@@ -327,8 +336,8 @@ try {
     await one.screenshot({ path: `test-results/profile-single-close-${width}x${height}.png` });
     if (width === 390) await close.click(); else await one.keyboard.press("Escape");
     await sheet(one).waitFor({ state: "hidden" });
-    await one.waitForFunction(el => document.activeElement === el, await one.getByRole("button", { name: "Profile", exact: true }).elementHandle());
-    assert.equal(await one.getByRole("button", { name: "Profile", exact: true }).evaluate(el => document.activeElement === el), true, "close returns focus to Profile");
+    await one.waitForFunction(el => document.activeElement === el, await chipOf(one).elementHandle());
+    assert.equal(await chipOf(one).evaluate(el => document.activeElement === el), true, "close returns focus to the chip (#1352)");
     await openSheet(one);
     await sheet(one).getByText("Signed in as").waitFor();
   }
@@ -695,6 +704,7 @@ try {
   const forced = sheet(kelp).getByRole("form", { name: "Change PIN" });
   await forced.waitFor();
   await forced.getByRole("alert").filter({ hasText: "Change your PIN before continuing." }).waitFor();
+  assert.equal((await chipOf(kelp).textContent()).trim(), "Kelp: Change your PIN", "a temporary PIN shows its words on the chip (#1352)");
   assert.equal(await forced.getByRole("button", { name: "Cancel" }).count(), 0, "no way round the change but Sign out");
   assert.equal(await sheet(kelp).getByRole("button", { name: "Edit profile" }).count(), 0, "no editing before the change");
   assert.equal(await kelp.evaluate((host) => window.__emberisle.getState().profile.credentialForHost(host), C), null, "a table gets no credential before the change");
@@ -716,6 +726,197 @@ try {
   }
   await kelp.context().close();
   ok("a temporary PIN must be changed first: Change PIN opens with Sign out, no table credential until then, Host a table attaches after");
+
+
+  // #1352: the signed-in chip on the real host (host A, ember-user), at the four sizes the issue names.
+  const signIn = async (page) => {
+    await openSheet(page);
+    await sheet(page).getByLabel("Login").fill("ember-user");
+    await sheet(page).getByLabel("PIN", { exact: true }).fill("4821");
+    await sheet(page).getByRole("button", { name: "Sign in", exact: true }).click();
+    await sheet(page).getByText("Signed in as Ember").waitFor();
+    await sheet(page).getByRole("button", { name: "Close", exact: true }).click();
+    await sheet(page).waitFor({ state: "detached" });
+  };
+  // The Open table ghost mounts after first paint, so wait for it before reading the controls.
+  const titleButtons = async (page) => {
+    await page.getByTestId("open-mode-toggle").waitFor();
+    return page.evaluate(() => [...document.querySelector('[data-testid="title-card"]').querySelectorAll("button")].filter((b) => b.checkVisibility()).map((b) => b.textContent.trim()));
+  };
+  for (const [name, opts] of [
+    ["390x844", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+    ["844x390", { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }],
+    ["1280x720", { viewport: { width: 1280, height: 720 } }],
+    ["1280x500", { viewport: { width: 1280, height: 500 } }],
+  ]) {
+    const page = await open(opts);
+    await goto(page, A);
+    const guest = await titleButtons(page);
+    await signIn(page);
+    const chip = chipOf(page);
+    await chip.waitFor();
+    const look = await chip.evaluate((el) => {
+      const card = document.querySelector('[data-testid="title-card"]').getBoundingClientRect(), r = el.getBoundingClientRect();
+      const dot = getComputedStyle(el.querySelector("span")).backgroundColor;
+      return { w: r.width, h: r.height, text: el.textContent.trim(), dot, label: el.getAttribute("aria-label"), whole: el.scrollWidth <= el.clientWidth + 0.5 && r.left >= Math.max(0, card.left) - 0.5 && r.right <= Math.min(innerWidth, card.right) + 0.5 };
+    });
+    assert.ok(look.w >= 44 && look.h >= 44, `${name}: chip is ${look.w}x${look.h}`);
+    assert.equal(look.text, "Ember", `${name}: the chip shows the display name`);
+    assert.equal(look.dot, "rgb(45, 110, 232)", `${name}: the chip dot is the profile colour`);
+    assert.equal(look.label, "Signed in as Ember. Open Profile.", `${name}: the chip's accessible name`);
+    assert.ok(look.whole, `${name}: the chip is whole inside the card`);
+    assert.equal(await page.locator("details.seat-settings").count(), 0, `${name}: the chip replaces Your seat`);
+    await chip.scrollIntoViewIfNeeded();
+    await chip.click();
+    await sheet(page).waitFor();
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "detached" });
+    assert.equal(await chipOf(page).evaluate((el) => document.activeElement === el), true, `${name}: closing the sheet returns focus to the chip`);
+    // A reload is a fresh load: the guest title, nothing sent for the profile before a press, even with the key remembered.
+    await goto(page, A);
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("emberisle-profile:"))), true, `${name}: the key is remembered`);
+    assert.equal(await chipOf(page).count(), 0, `${name}: a reload shows no chip`);
+    assert.deepEqual(await titleButtons(page), guest, `${name}: the guest title has the same controls in the same order`);
+    await page.waitForTimeout(300);
+    assert.equal((await wire(page)).filter((f) => f.dir === "out" && /"profile(?!Hello)/.test(f.raw)).length, 0, `${name}: a fresh load sends no profile request`);
+    await page.context().close();
+  }
+  ok("chip: 44 px, the display name and colour dot, replaces Your seat, opens the sheet and gets the focus back at 390x844, 844x390, 1280x720 and 1280x500; a reload is the guest title with nothing sent");
+
+  // Another host shows no chip and never gets A's credential; sign-out brings Your seat back; a dropped link says Offline.
+  const solo = await open(desk);
+  await goto(solo, A);
+  await signIn(solo);
+  const aCredential = (await wire(solo)).map(frame).find((f) => f.m.type === "profileSession").m.credential;
+  await goto(solo, B);
+  assert.equal(await chipOf(solo).count(), 0, "another ?host= shows no chip");
+  await openSheet(solo);
+  await sheet(solo).getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  assert.equal((await wire(solo)).some((f) => f.raw.includes(aCredential)), false, "no frame to host B carries host A's credential");
+  await goto(solo, A);
+  await openSheet(solo);
+  await sheet(solo).getByRole("button", { name: "Continue with remembered profile" }).click();
+  await sheet(solo).getByText("Signed in as Ember").waitFor();
+  await sheet(solo).getByRole("button", { name: "Close", exact: true }).click();
+  await chipOf(solo).waitFor();
+  await solo.evaluate(() => window.__socks.forEach((s) => s.close()));
+  await solo.waitForFunction(() => document.querySelector('[data-testid="profile-chip"]')?.textContent.includes("Offline"));
+  assert.equal((await chipOf(solo).textContent()).trim(), "Ember: Offline. You can still play as a guest.", "a dropped profile link shows Offline");
+  await openSheet(solo);
+  await sheet(solo).getByRole("button", { name: "Sign out" }).waitFor({ timeout: 10000 });
+  await sheet(solo).getByRole("button", { name: "Sign out" }).click();
+  await sheet(solo).getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  await sheet(solo).getByRole("button", { name: "Close", exact: true }).click();
+  await solo.locator("details.seat-settings").waitFor();
+  assert.equal(await chipOf(solo).count(), 0, "sign-out removes the chip");
+  await reveal(solo);
+  assert.ok(await solo.getByRole("button", { name: "Profile", exact: true }).isVisible(), "sign-out brings Your seat and its Profile button back");
+  await solo.context().close();
+  ok("chip: another host shows none and never sees host A's credential; a dropped profile link says Offline; sign-out brings Your seat back");
+
+  // The seat takes the profile's name and colour at a hosted and a joined table, and a taken colour joins as a free one; practice
+  // keeps the typed name; a guest's hosted seat keeps the typed name and colour.
+  const typed = async (page, name, color) => page.evaluate(([n, c]) => { const g = window.__emberisle.getState(); g.setName(n); g.commitName(); g.setColor(c); }, [name, color]);
+  const seatsOf = (page) => page.evaluate(() => window.__emberisle.getState().seats.map((s) => [s.name, s.color]));
+  const me = await open(desk);
+  await goto(me, A);
+  await signIn(me);
+  await typed(me, "Typed", "#8a4fd3");
+  await me.getByRole("button", { name: "Play with bots", exact: true }).click();
+  await me.waitForFunction(() => window.__emberisle.getState().state?.players?.length);
+  const practice = await me.evaluate(() => { const p = window.__emberisle.getState().state.players[0]; return [p.name, p.color]; });
+  assert.equal(practice[0], "Typed", "practice keeps the typed name");
+  assert.notEqual(practice[1], "#2d6ee8", "practice does not take the profile colour");
+  await goto(me, A);
+  await chipOf(me).count() && assert.fail("reload shows no chip");
+  await signIn(me);
+  await typed(me, "Typed", "#8a4fd3");
+  await me.getByRole("button", { name: "Host a table" }).click();
+  await me.waitForFunction(() => window.__emberisle.getState().seats[0]?.profile);
+  const hostCode = await me.evaluate(() => window.__emberisle.getState().code);
+  assert.deepEqual((await seatsOf(me))[0], ["Ember", "#2d6ee8"], "the hosted seat shows the profile's name and colour, not the typed ones");
+  const guest = await open(desk);
+  await goto(guest, A);
+  await typed(guest, "Skipper", "#f3ecd9");
+  await guest.evaluate((c) => window.__emberisle.getState().joinTable(c), hostCode);
+  await guest.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+  await me.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+  assert.deepEqual(await seatsOf(guest), await seatsOf(me), "both pages see the same seats");
+  assert.deepEqual((await seatsOf(me)).map((s) => s[0]), ["Ember", "Skipper"], "the guest's seat keeps the typed name");
+  // Two live boards at a time: a slow machine times out with four.
+  for (const page of [me, guest]) await page.context().close();
+  const lonely = await open(desk);
+  await goto(lonely, A);
+  await typed(lonely, "Hosty", "#2d6ee8");
+  await lonely.getByRole("button", { name: "Host a table" }).click();
+  await lonely.waitForFunction(() => window.__emberisle.getState().seats[0]);
+  assert.deepEqual((await seatsOf(lonely))[0], ["Hosty", "#2d6ee8"], "a guest's hosted seat keeps the typed name and colour");
+  const lonelyCode = await lonely.evaluate(() => window.__emberisle.getState().code);
+  const second = await open(desk);
+  await goto(second, A);
+  await signIn(second);
+  await second.evaluate((c) => window.__emberisle.getState().peekTable(c), lonelyCode);
+  await second.waitForFunction(() => window.__emberisle.getState().seats.length === 1);
+  await second.evaluate((c) => window.__emberisle.getState().joinTable(c), lonelyCode);
+  await second.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+  const taken = await seatsOf(second);
+  assert.equal(taken[1][0], "Ember", "the signed-in player joins under the profile name");
+  assert.notEqual(taken[1][1], "#2d6ee8", "the taken profile colour joins as a free one");
+  assert.equal(await second.evaluate(() => window.__emberisle.getState().error), null, "no Color taken. error");
+  for (const page of [lonely, second]) await page.context().close();
+  const other = await open(desk);
+  await goto(other, A);
+  await typed(other, "Skipper", "#f3ecd9");
+  await other.getByRole("button", { name: "Host a table" }).click();
+  await other.waitForFunction(() => window.__emberisle.getState().seats[0]);
+  const otherCode = await other.evaluate(() => window.__emberisle.getState().code);
+  const joiner = await open(desk);
+  await goto(joiner, A);
+  await signIn(joiner);
+  // The typed colour is the host's: the free profile colour must be the one checked and sent, not the typed one.
+  await typed(joiner, "Typed", "#f3ecd9");
+  await joiner.evaluate((c) => window.__emberisle.getState().peekTable(c), otherCode);
+  await joiner.waitForFunction(() => window.__emberisle.getState().seats.length === 1);
+  await joiner.evaluate((c) => window.__emberisle.getState().joinTable(c), otherCode);
+  await joiner.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
+  assert.deepEqual((await seatsOf(joiner))[1], ["Ember", "#2d6ee8"], "a joined seat shows the profile's name and its free colour, not the taken typed one");
+  for (const page of [other, joiner]) await page.context().close();
+  ok("chip: the seat takes the profile's name and colour hosted and joined, a taken colour joins as a free one, practice and a guest keep the typed ones");
+
+  // #1352, completion test 5: an Edit profile save shows the new name and colour on the chip, at the four sizes.
+  const editor = await open(desk);
+  await goto(editor, A);
+  await signIn(editor);
+  const dotOf = (page) => chipOf(page).evaluate((el) => getComputedStyle(el.querySelector("span")).backgroundColor);
+  let n = 0, prev = "";
+  for (const [name, size] of [["390x844", { width: 390, height: 844 }], ["844x390", { width: 844, height: 390 }], ["1280x720", { width: 1280, height: 720 }], ["1280x500", { width: 1280, height: 500 }]]) {
+    await editor.setViewportSize(size);
+    n++;
+    const [colour, rgb] = n % 2 ? ["Pine", "rgb(138, 79, 211)"] : ["Tide", "rgb(45, 110, 232)"];
+    await openSheet(editor);
+    await sheet(editor).getByRole("button", { name: "Edit profile" }).click();
+    const form = sheet(editor).getByRole("form", { name: "Edit profile" });
+    await form.waitFor();
+    // The form fills from the signed-in profile: wait for its current colour before choosing another.
+    if (n > 1) await form.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio", { name: prev }).and(editor.locator('[aria-checked="true"]')).waitFor();
+    await form.getByLabel("Display name").fill(`Reef ${n}`);
+    const pick = form.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio", { name: colour });
+    // By keyboard: at 1280x500 a mouse press on a colour scrolls the sheet body under the pointer (the #2301 focus scroll), so
+    // the release lands elsewhere and no click happens. That is a separate bug (#2469).
+    await pick.focus();
+    await editor.keyboard.press("Space");
+    prev = colour;
+    assert.equal(await form.getByRole("radiogroup", { name: "Favourite colour" }).getByRole("radio", { name: colour }).getAttribute("aria-checked"), "true", `${name}: ${colour} is picked`);
+    await form.getByRole("button", { name: "Save" }).click();
+    await sheet(editor).getByText(`Signed in as Reef ${n}`).waitFor();
+    await sheet(editor).getByRole("button", { name: "Close", exact: true }).click();
+    await sheet(editor).waitFor({ state: "detached" });
+    assert.equal((await chipOf(editor).textContent()).trim(), `Reef ${n}`, `${name}: the chip shows the edited name`);
+    assert.equal(await dotOf(editor), rgb, `${name}: the chip dot shows the edited colour`);
+    assert.equal(await chipOf(editor).getAttribute("aria-label"), `Signed in as Reef ${n}. Open Profile.`, `${name}: the chip's accessible name follows the edit`);
+  }
+  await editor.context().close();
+  ok("chip: an Edit profile save shows the new name and colour on the chip at 390x844, 844x390, 1280x720 and 1280x500");
 
   assert.deepEqual(errors, [], "no browser errors");
   console.log("profiles-ui-prove: pass");
