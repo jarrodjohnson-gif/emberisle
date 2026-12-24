@@ -837,3 +837,6 @@ input, select, textarea { border-color: var(--control-line); }
 [data-testid='profile-sheet'][data-flow] > :last-child { flex: none; overflow: visible; padding-top: 8px; }
 [data-testid='profile-sheet'][data-flow] .sticky { bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
 [data-testid='profile-sheet'][data-flow] .sticky > * { flex: 1 1 0; width: auto; min-width: fit-content; height: 3rem; margin: 0; }
+/* #2956: the summary at normal text on a 320 px tall screen: 8 px between its lines, so Wins and Your games sit above the bar. */
+[data-testid='profile-sheet'][data-flow='short'] > :last-child { display: flex; flex-direction: column; gap: 8px; }
+[data-testid='profile-sheet'][data-flow='short'] > :last-child > * { margin-block: 0; align-items: end; }
