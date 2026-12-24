@@ -1,9 +1,9 @@
 name: CI
 
 # Non-draft pull requests run the full suite; main pushes run build and server checks.
-# build, server and browser-a run on separate runners; browser-b has seventeen matrix legs after build's dist/:
+# build, server and browser-a run on separate runners; browser-b has eighteen matrix legs after build's dist/:
 # flows-a, flows-b, flows-c, flows-d, flows-e, presentation, presentation-2, presentation-3, presentation-4,
-# presentation-5, presentation-6, presentation-7, presentation-8, presentation-9, scene-life, scene-water and scene-land.
+# presentation-5, presentation-6, presentation-7, presentation-8, presentation-9, presentation-10, scene-life, scene-water and scene-land.
 # #2243: presentation-2 hit its 30-minute timeout and most legs ran 23-25 minutes. Three legs were added and steps
 # moved by median step time (9 PR runs, Dec 13) so each leg's proofs total about 15-18 minutes.
 # #2377: presentation-3 ran 27-30 of its 30 minutes and other legs peaked at 21-23 minutes on slow runners. flows-e,
@@ -12,6 +12,8 @@ name: CI
 # and steps moved, on PR run step times from Dec 22, after several proofs had gained phone sizes.
 # #2573: presentation-9 holds payout-flight-sizes4-prove (about 13.5 min), which would have taken presentation-8 to 25-28 minutes,
 # and payout-flight-sizes2-prove (about 6 min), which would have taken scene-water to 27-29 minutes on a slow runner.
+# #2948: scene-life was cut off at 30 minutes. payout-flight-sizes3-prove (4 to 7.5 min) moved to its own leg, presentation-10:
+# no other leg had room for it on a slow runner.
 # The four existing required browser-b names stay; checks gates the result of the entire matrix.
 # Heavy scene proofs are isolated from UI proofs; #1034 tracks measured timing and full-green-run acceptance.
 # browser-a is split five ways (a1, a2, a3, a4, a5) by measured step time.
@@ -933,6 +935,7 @@ jobs:
           - suite: presentation-7
           - suite: presentation-8
           - suite: presentation-9
+          - suite: presentation-10
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
@@ -1073,7 +1076,7 @@ jobs:
         run: npm run payout-flight-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes2-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run payout-flight-sizes3-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes4-prove
