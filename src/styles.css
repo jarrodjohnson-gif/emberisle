@@ -837,6 +837,9 @@ input, select, textarea { border-color: var(--control-line); }
 [data-testid='profile-sheet'][data-flow] > :last-child { flex: none; overflow: visible; padding-top: 8px; }
 [data-testid='profile-sheet'][data-flow] .sticky { bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
 [data-testid='profile-sheet'][data-flow] .sticky > * { flex: 1 1 0; width: auto; min-width: fit-content; height: 3rem; margin: 0; }
+/* #2930: Wins and Your games keep their title and first entry above the bar, so the gap and Back stay small there. */
+[data-testid='profile-sheet'][data-flow] [data-testid='profile-records'] > * + * { margin-top: 4px; }
+[data-testid='profile-sheet'][data-flow] [data-testid='profile-records'] .sticky > * { height: 44px; }
 /* #2956: the summary at normal text on a 320 px tall screen: 4 px between its lines and 8 px around its button rows, so Wins
    and Your games sit above the bar. The "more below" shade rides on the bar's top edge until the end of the scroll. */
 [data-testid='profile-sheet'][data-flow='short'] > :last-child { display: flex; flex-direction: column; gap: 4px; }

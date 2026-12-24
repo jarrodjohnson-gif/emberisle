@@ -151,6 +151,23 @@ try {
     if (seen.covered) problems.push(`${label}: the bar covers ${seen.covered} px of the Login line`);
     if (seen.below > 1) problems.push(`${label}: ${seen.below} px of the sheet show below the bar`);
   };
+  // #2930: Wins and Your games open with their list content whole above the bar. On a 320 px tall screen at large text the
+  // title leaves no room for that, so there it must show whole once scrolled to. Back stays on screen either way.
+  const readable = async (size, text, view) => {
+    const label = `${size.name} ${text}% ${view}`;
+    await page.evaluate(() => {
+      document.activeElement?.blur();
+      for (const el of [document.querySelector('[data-testid="profile-sheet"]'), document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto')]) el.scrollTop = 0;
+    });
+    await frames();
+    const content = sheet.getByTestId("records-empty").first();
+    if (size.opts.viewport.height <= 320) await content.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await frames();
+    const cut = await hidden(content);
+    if (cut > 1) problems.push(`${label}: the list content has ${cut} px out of view`);
+    const back = await hidden(button("Back"));
+    if (back > 1) problems.push(`${label}: Back has ${back} px out of view`);
+  };
   // Every size at 100%, 150% and 200%. At 100% only the layout is pinned: profiles-ui-prove checks the rest.
   const sweep = async (view, main) => {
     for (const size of sizes) {
@@ -170,6 +187,7 @@ try {
           await check(size, text, view, main);
           continue;
         }
+        if (text !== 100 && (view === "wins" || view === "history")) await readable(size, text, view);
         if (text === 100) assert.equal(await sheet.getAttribute("data-flow"), null, `${size.name} ${view}: the usual layout at 100% text`);
         else await check(size, text, view, main);
       }
