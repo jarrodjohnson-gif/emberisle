@@ -520,6 +520,19 @@ async function howToPlayFits(page, label) {
   console.log(`${label}: How to play fits its row (${m.lines} line${m.lines === 1 ? "" : "s"}, inside: ${m.inside})`);
 }
 
+// #2900: the host's status takes two lines at most, so the Actions bar stays one 44 px row. The hairline's 8 px top padding, which
+// the bar has while the card scrolls, is not part of the row.
+async function barFits(page, label) {
+  await page.evaluate(() => document.fonts.ready);
+  const m = await page.evaluate(() => {
+    const p = document.querySelector(".lobby-summary > p"), range = document.createRange(), bar = document.querySelector(".lobby-actions");
+    range.selectNodeContents(p);
+    return { text: p.textContent, lines: new Set([...range.getClientRects()].map(r => Math.round(r.y))).size, row: bar.getBoundingClientRect().height - parseFloat(getComputedStyle(bar).paddingTop) };
+  });
+  assert.ok(m.lines <= 2 && m.row <= 44.5, `${label}: the Actions bar is one 44 px row: ${JSON.stringify(m)}`);
+  console.log(`${label}: "${m.text}" takes ${m.lines} line(s) in a ${m.row} px Actions row`);
+}
+
 try {
   rooms = mkdtempSync(path.join(tmpdir(), "emberisle-1103-rooms-"));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
@@ -754,6 +767,7 @@ try {
     await page.getByTestId("lobby-card").waitFor();
     await startState(page, true, "Need 2 more players");
     await howToPlayFits(page, label);
+    if (scrolls) await barFits(page, `${label}, one seat filled`);
     const code = (await page.getByTestId("table-code").textContent()).trim();
     const guest = await client("Josh", { width: 390, height: 844 }, true);
     await guest.evaluate(code => window.__emberisle.getState().joinTable(code), code);
@@ -762,11 +776,14 @@ try {
     await guest.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
     await page.evaluate(() => document.fonts.ready);
     if (scrolls) {
-      // #2767: the card scrolls here under its sticky Actions bar (#2697), so the seat list is reached by scrolling and geometry() (the card never
-      // scrolls) does not apply. scrollIntoView honours the card's scroll-padding, so the button stops clear of the bar and must take taps.
+      await barFits(page, `${label}, two seats filled`);
+      // #2767: the seat list is reached by scrolling here, and geometry() does not apply. scrollIntoView honours the card's scroll-padding, so the button stops clear of the bar and must take taps.
       await page.getByTestId("rename-seat").evaluate(el => el.scrollIntoView({ block: "nearest" }));
       await renameTappable(page, label);
       console.log(`${label}: rename button tappable once scrolled to (the other checks do not run at this size yet)`);
+      await page.getByTestId("add-bot").first().click();
+      await page.waitForFunction(() => window.__emberisle.getState().seats.length === 3);
+      await barFits(page, `${label}, three seats filled`);
       await cdp.detach().catch(() => {});
       await page.context().close();
       await guest.context().close();
