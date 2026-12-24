@@ -5,7 +5,8 @@
 // fields allow. At 100% the sheet keeps its usual layout at every size, except that Edit profile and Change PIN get the
 // same checks at 568x320 (#2926), and so does the summary, which must also open with nothing cut by the bar (#2956). At every
 // size the summary shows nothing below its bar at any scroll position, and at 956x440, 844x390 and 667x375 it gets the
-// other checks at 100% too (#2958). With SHOTS=<dir> it saves a picture of each view.
+// other checks at 100% too (#2958). Sign in, Create profile, the three recovery-code screens, Edit profile and Change PIN
+// show nothing below their bar either, on the six sideways and short sizes (#2961). With SHOTS=<dir> it saves a picture of each view.
 // Run: npm run profiles-large-text-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -96,6 +97,7 @@ try {
   });
   const problems = [];
   const SIDEWAYS = ["956x440", "844x390", "667x375"]; // #2958
+  const SHORT = [...SIDEWAYS, "852x393", "874x402", "678x466"]; // #2961
   const check = async (size, text, view, main) => {
     const label = `${size.name} ${text}% ${view}`;
     // Back to the top, as the view opens: the main button is on screen before anything is scrolled.
@@ -154,8 +156,10 @@ try {
     if (seen.covered) problems.push(`${label}: the bar covers ${seen.covered} px of the Login line`);
     if (seen.below > 1) problems.push(`${label}: ${seen.below} px of the sheet show below the bar`);
   };
-  // #2958: at every scroll position, no part of a line or button shows between the summary's bar and the sheet's bottom edge.
-  const nothingBelow = async (size, who) => {
+  // #2958, #2961: at every scroll position, no part of a line or control shows between the bar and the sheet's bottom edge.
+  // Buttons that follow the bar's form (Create profile, Continue as guest) may, once the form has ended above that edge and
+  // carried the bar up with it.
+  const nothingBelow = async (size, what) => {
     const seen = await page.evaluate(async () => {
       document.activeElement?.blur();
       const d = document.querySelector('[data-testid="profile-sheet"]'), bar = d.querySelector(".sticky");
@@ -165,9 +169,11 @@ try {
         s.scrollTop = y;
         await new Promise(requestAnimationFrame);
         const b = bar.getBoundingClientRect(), e = d.getBoundingClientRect();
+        const form = bar.closest("form"), left = form && form.getBoundingClientRect().bottom < e.bottom - 2;
         for (let py = b.bottom + 1; py < e.bottom; py += 2) {
           for (let px = e.left + 21; px < e.right - 20; px += 6) {
-            const el = document.elementFromPoint(px, py)?.closest("p, button");
+            const el = document.elementFromPoint(px, py)?.closest("p, li, h3, label, input, select, button");
+            if (el && left && !form.contains(el) && form.compareDocumentPosition(el) & 4) continue;
             if (el && d.contains(el) && !bar.contains(el)) found.add(`${el.textContent.trim()} at scroll ${Math.round(y)}`);
           }
         }
@@ -176,7 +182,7 @@ try {
       s.scrollTop = 0;
       return [...found];
     });
-    if (seen.length) problems.push(`${size.name} 100% summary, ${who} name: below the bar show ${seen.join("; ")}`);
+    if (seen.length) problems.push(`${size.name} 100% ${what}: below the bar show ${seen.join("; ")}`);
   };
   // #2930: Wins and Your games open with their list content whole above the bar. On a 320 px tall screen at large text the
   // title leaves no room for that, so there it must show whole once scrolled to. Back stays on screen either way.
@@ -228,20 +234,36 @@ try {
         }
         if (text !== 100 && (view === "wins" || view === "history")) await readable(size, text, view);
         if (text === 100 && view === "summary") {
-          await nothingBelow(size, "long");
+          await nothingBelow(size, "summary, long name");
           if (SIDEWAYS.includes(size.name)) await check(size, text, view, main);
         }
+        if (text === 100 && view !== "summary" && view !== "wins" && view !== "history" && SHORT.includes(size.name)) await nothingBelow(size, view);
         if (text === 100) assert.equal(await sheet.getAttribute("data-flow"), null, `${size.name} ${view}: the usual layout at 100% text`);
         else await check(size, text, view, main);
       }
     }
     ok(`${view}: swept ${sizes.length} sizes`);
   };
+  // #2961: the two recovery screens the sweeps don't reach, at 100% text.
+  const belowOnShort = async (view) => {
+    for (const size of sizes.filter((size) => SHORT.includes(size.name))) {
+      await page.setViewportSize(size.opts.viewport);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets ?? { top: 0, right: 0, bottom: 0, left: 0 } });
+      await page.evaluate(() => { document.documentElement.style.fontSize = "100%"; });
+      await frames();
+      await nothingBelow(size, view);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${view}-${size.name}-100.png`) });
+    }
+  };
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
   await openSheet();
   await button("Sign in").waitFor();
   await sweep("sign-in", "Sign in");
+  await button("Forgot your PIN? Use your recovery code").click();
+  await sheet.getByRole("form", { name: "Use your recovery code" }).waitFor();
+  await belowOnShort("forgot-pin");
+  await button("Back to sign in").click();
   await button("Create profile").click();
   await sheet.getByRole("form", { name: "Create profile" }).waitFor();
   await sweep("create", "Create profile");
@@ -257,6 +279,11 @@ try {
   await sheet.getByText("Signed in as").waitFor();
   await button("New recovery code").waitFor();
   await sweep("summary", "Sign out");
+  await button("New recovery code").click();
+  await sheet.getByRole("form", { name: "New recovery code" }).waitFor();
+  await belowOnShort("new-code");
+  await button("Cancel").click();
+  await sheet.getByText("Signed in as").waitFor();
   for (const [name, view] of [["Wins", "wins"], ["Your games", "history"]]) {
     await button(name).click();
     await sheet.getByTestId("records-empty").first().waitFor();
@@ -288,7 +315,7 @@ try {
     await page.setViewportSize(size.opts.viewport);
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets ?? { top: 0, right: 0, bottom: 0, left: 0 } });
     await frames();
-    await nothingBelow(size, "short");
+    await nothingBelow(size, "summary, short name");
     await check(size, 100, "summary-short", "Sign out");
   }
   await page.setViewportSize(phone.opts.viewport);

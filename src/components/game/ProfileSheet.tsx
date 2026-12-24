@@ -247,6 +247,8 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
   // #2958: nothing follows the summary's row, so it rests on the card's bottom edge, not on the body's pb-5 above it, and no
   // line or button shows beneath it. Its corners follow the card's, as on Wins and Your games. On a short screen it stays there
   // to the end of the scroll; on a tall one, where nothing scrolls, it sits where it always did.
+  // #2961: the other screens' rows do the same on a short screen only. Buttons follow Sign in's and Create profile's, so
+  // those take no short:-mb-5.
   const actions = (children: ReactNode, at = "bottom-0") => (
     <div className={`sticky ${at} -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3`}>{children}</div>
   );
@@ -372,6 +374,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
             <Button size="lg" variant={hasRemembered ? "secondary" : "primary"} type="submit" className="w-full" disabled={busy}>
               {actionLabel}
             </Button>,
+            "bottom-0 short:-bottom-5 short:rounded-b-[19px]",
           )}
         </form>
         <Button variant="secondary" className="w-full" onClick={() => back(create ? "signin" : "create")}>
