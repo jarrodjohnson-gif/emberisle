@@ -30,6 +30,9 @@ writeFileSync(path.join(dir, `${secondCode}.json`), JSON.stringify({ code: secon
 // #2909: the third seat on turn, so its card is past the end of a narrowed strip.
 const thirdCode = "XVAC";
 writeFileSync(path.join(dir, `${thirdCode}.json`), JSON.stringify({ code: thirdCode, host: "s0", next: 3, chat: [], chatSeq: 0, game: { ...game, current: "p2", players: game.players.map((p, i) => (i === 2 ? { ...p, resources: game.players[0].resources } : p)) }, seats, shape: 2, savedAt: Date.now() }));
+// #2940: a long name on turn, for the last-30-s button beside the seat rail.
+const fourthCode = "XVAD";
+writeFileSync(path.join(dir, `${fourthCode}.json`), JSON.stringify({ code: fourthCode, host: "s0", next: 3, chat: [], chatSeq: 0, game: { ...game, players: game.players.map((p, i) => (i === 0 ? { ...p, name: "Bartholomew Wax" } : p)) }, seats: seats.map((s, i) => (i === 0 ? { ...s, name: "Bartholomew Wax" } : s)), shape: 2, savedAt: Date.now() }));
 let host, vite, browser;
 const errors = [];
 let hostErrors = "";
@@ -529,8 +532,56 @@ try {
     assert(got.ok, `${who}: the card of the player on turn stays in view when the vote opens: ${JSON.stringify(got)}`);
     await page.screenshot({ path: `test-results/vote-seat-${who.replaceAll(" ", "-")}-844x390-32px.png` });
   }
+  // #2940: beside the seat rail at 200% text the countdown chip squeezed the last-30-s button narrower than the name in it.
+  for (const [page, secret] of [[a, "ui-p0"], [b, "ui-p1"]]) {
+    await page.evaluate(({ code, secret }) => {
+      document.documentElement.style.fontSize = "";
+      localStorage.setItem("emberisle-seat", JSON.stringify({ code, secret }));
+      localStorage.setItem("emberisle-seat-live", code);
+    }, { code: fourthCode, secret });
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.reload();
+    await page.getByTestId("turn-extension-ask").waitFor();
+  }
+  for (const width of [800, 768]) {
+    await b.setViewportSize({ width, height: 600 });
+    await b.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await b.waitForFunction((width) => innerWidth === width && document.querySelector('header [data-testid="turn-countdown"] + [data-testid="turn-extension-ask"][data-big]:not([data-quiet])') && document.querySelector('[data-testid^="rail-"]') && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide, width);
+    const got = await b.getByTestId("turn-extension-ask").evaluate((el) => {
+      const free = (x) => {
+        const q = x.getBoundingClientRect();
+        return q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight && q.width >= 44 && q.height >= 44 && [[q.x + q.width / 2, q.y + q.height / 2], [q.left + 8, q.y + q.height / 2], [q.right - 8, q.y + q.height / 2]].every(([px, py]) => x.contains(document.elementFromPoint(px, py)));
+      };
+      const read = () => {
+        const r = el.getBoundingClientRect();
+        const chip = document.querySelector('header [data-testid="turn-countdown"]');
+        const covered = [...document.querySelectorAll('[data-testid^="rail-"]')].filter((c) => {
+          const s = c.getBoundingClientRect();
+          return Math.min(r.right, s.right) - Math.max(r.left, s.left) > 0.5 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 0.5;
+        }).map((c) => c.getAttribute("data-testid"));
+        return { free: free(el), fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight, chip: chip.scrollWidth <= chip.clientWidth, covered, header: [chip, ...document.querySelectorAll('header button[aria-label^="Open chat"], header button[aria-label="Table menu"]')].map(free) };
+      };
+      const text = el.firstChild;
+      const split = [...text.textContent.matchAll(/\S+/g)].filter((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return range.getClientRects().length !== 1;
+      }).map((word) => word[0]);
+      const own = read();
+      const was = text.nodeValue;
+      text.nodeValue = "Give WWWWWWWWWWWWWWWW more time"; // the longest name a seat can hold
+      const long = read();
+      text.nodeValue = was;
+      return { label: was, split, own, long };
+    });
+    console.log(`rail ask ${width}x600 32px: ${JSON.stringify(got)}`);
+    assert(got.label === "Give Bartholomew Wax more time" && got.split.length === 0, `${width}x600 32px: the button keeps its words whole: ${JSON.stringify(got)}`);
+    for (const n of [got.own, got.long]) assert(n.free && n.fits && n.chip && n.covered.length === 0 && n.header.length === 3 && n.header.every(Boolean), `${width}x600 32px: the whole label is inside the button, with the chip, Open chat, the menu and the seat cards clear: ${JSON.stringify(got)}`);
+    await b.screenshot({ path: `test-results/ask-rail-${width}x600-32px.png` });
+  }
   assert.deepEqual(errors, []);
-  console.log("PASS turn-extension-prove: two tabs, 1280x720 and 390x844; connected electorate, target excluded, 44px unobscured vote controls, phone safe area, 4px row gap and board fit with ballot hidden/shown, desktop voter fit; one countdown owner, full desktop instruction and unobscured header with chat open/closed, timed-player fit with vote shown/hidden; exact +60000ms, normal later action window/reload retention, once per turn, next-turn requester auto-yes, cancelled-vote recovery and No result; large-text ask button clear of Open chat beside the seat strip and the seat on turn kept in view as the vote opens; zero page errors");
+  console.log("PASS turn-extension-prove: two tabs, 1280x720 and 390x844; connected electorate, target excluded, 44px unobscured vote controls, phone safe area, 4px row gap and board fit with ballot hidden/shown, desktop voter fit; one countdown owner, full desktop instruction and unobscured header with chat open/closed, timed-player fit with vote shown/hidden; exact +60000ms, normal later action window/reload retention, once per turn, next-turn requester auto-yes, cancelled-vote recovery and No result; large-text ask button clear of Open chat beside the seat strip and the seat on turn kept in view as the vote opens; a long name whole inside the last-30-s button beside the seat rail at 200% text; zero page errors");
 } finally {
   await browser?.close();
   await vite?.close();
