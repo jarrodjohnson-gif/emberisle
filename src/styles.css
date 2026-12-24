@@ -253,6 +253,14 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   body:has(aside [data-testid^="rail-"]) .hud-header [data-testid="turn-extension-vote"][data-big] { grid-column: 2; }
   body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-extension-vote"][data-big]) > [data-testid="turn-countdown"] { justify-self: start; min-width: 0; overflow-wrap: anywhere; }
 }
+/* #2940: beside the seat rail the last-30-s button was squeezed narrower than a word by the countdown chip. In a narrow header
+   the button keeps 7.5rem and the chip wraps: dropped to its own line, the button would cover the top seat card. */
+.hud-header div:has(> div > button[data-testid="turn-extension-ask"][data-big]) { container: ask-slot / inline-size; }
+@container ask-slot (width < 22.5rem) {
+  body:has(aside [data-testid^="rail-"]) .hud-header div:has(> [data-testid="turn-countdown"] + button[data-big]:not([data-quiet])) { display: grid; grid-template-columns: minmax(0, auto) minmax(7.5rem, 1fr); }
+  body:has(aside [data-testid^="rail-"]) .hud-header [data-testid="turn-countdown"]:has(+ button[data-big]:not([data-quiet])) { min-width: 0; padding-inline: 0.5rem; overflow-wrap: anywhere; }
+  body:has(aside [data-testid^="rail-"]) .hud-header [data-testid="turn-countdown"] + button[data-big]:not([data-quiet]) { padding-inline: 0.25rem; line-height: 1; overflow-wrap: anywhere; }
+}
 /* #2885: beside the seat strip (a short window) large text left the header slot 32 px, with No under Open chat. The slot keeps
    room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. #2909: so does the button that opens it. */
 .hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-big]) { min-width: 7.5rem; }
