@@ -173,8 +173,8 @@ try {
     const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch, deviceScaleFactor: SHOTS && v.shot ? 2 : 1 });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
     const page = await ctx.newPage();
-    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.setDefaultTimeout(STEP_MS);
+    if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
     page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
     page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
