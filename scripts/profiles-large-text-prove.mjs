@@ -223,6 +223,28 @@ try {
   await opensWhole(phone);
   ok("summary with a short name");
 
+  // #2956: saved from a form scrolled to its end, with no resize after it to measure the sheet again, and then tabbed
+  // down and scrolled back to the top.
+  await button("Edit profile").click();
+  await sheet.getByRole("form", { name: "Edit profile" }).waitFor();
+  await sheet.getByLabel("Catchphrase").fill("Good luck all");
+  await page.evaluate(() => {
+    for (const el of [document.querySelector('[data-testid="profile-sheet"]'), document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto')]) el.scrollTop = el.scrollHeight;
+  });
+  await button("Save").click();
+  await sheet.getByText("Good luck all").waitFor();
+  await button("New recovery code").waitFor();
+  await opensWhole(phone);
+  await button("Close").focus();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    await frames();
+    if (await button("Change PIN").evaluate((el) => el === document.activeElement)) break;
+  }
+  assert.ok(await button("Change PIN").evaluate((el) => el === document.activeElement), "Tab reaches Change PIN");
+  await opensWhole(phone);
+  ok("summary saved from a scrolled form");
+
   await openSheet();
   await button("Continue with remembered profile").waitFor();
   await sweep("remembered", "Continue with remembered profile");

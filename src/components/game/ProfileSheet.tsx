@@ -83,6 +83,7 @@ const fitSheet = (d: HTMLElement) => {
   // Whatever the bar (stuck at the foot here) would cut through starts under it instead, however long the lines above are.
   // A button's neighbour moves down with it (styles.css).
   if (short) {
+    d.scrollTop = 0; // The stuck bar's offsetTop moves with the scroll; the line below puts it back.
     const edge = bar!.offsetTop;
     for (const e of items) {
       const y = e.offsetTop;
