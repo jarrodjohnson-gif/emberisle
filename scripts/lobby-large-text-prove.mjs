@@ -152,8 +152,9 @@ try {
     await check("stacker");
     for (const context of contexts) await context.close();
   }
-  const expected = UPRIGHT ? UPRIGHT_SIZES.length * UPRIGHT_SCALES.length * STATES.slice(2).length : SIZES.length * SCALES.length * STATES.length;
-  assert.equal(cases, expected, "every size, text size and state is measured");
+  if (UPRIGHT) assert.equal(cases, UPRIGHT_SIZES.length * UPRIGHT_SCALES.length * STATES.slice(2).length, "every upright size, text size and Play games state is measured");
+  else
+  assert.equal(cases, SIZES.length * SCALES.length * STATES.length, "every size, text size and state is measured");
   assert.deepEqual(errors, [], "no console or page errors");
   assert.equal(failures.length, 0, `${failures.length} waiting-room overlap/cut failures; evidence: ${out}`);
   console.log(`lobby-large-text-prove: PASS (${cases} cases)`);
