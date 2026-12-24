@@ -564,13 +564,18 @@ export function ChatDock() {
     const el = sheet.current;
     if (!phone || !open || !el) return;
     let settled: ReturnType<typeof setTimeout>;
+    let frame = 0;
     const fit = () => {
       setSpill(el.scrollHeight > el.clientHeight + 1);
       clearTimeout(settled);
+      cancelAnimationFrame(frame);
       // Rotation and keyboard resize land in several frames. Only a stable, unusable height minimizes chat.
+      // #2972: the timer can end after a turn but before its resize event, with the upright prompt's height still in use. That event
+      // comes before the next animation frame, so waiting for one lets fit() start over instead of closing the chat.
       settled = setTimeout(() => {
-        if (!el.isConnected) return;
-        if (el.getBoundingClientRect().height < 128) setOpen(false);
+        frame = requestAnimationFrame(() => {
+          if (el.isConnected && el.getBoundingClientRect().height < 128) setOpen(false);
+        });
       }, 1000);
     };
     window.addEventListener("resize", fit);
@@ -581,6 +586,7 @@ export function ChatDock() {
       window.removeEventListener("resize", fit);
       observer.disconnect();
       clearTimeout(settled);
+      cancelAnimationFrame(frame);
     };
   }, [phone, open, setOpen, tab]);
 
