@@ -160,6 +160,18 @@ try {
       for (const el of [document.querySelector('[data-testid="profile-sheet"]'), document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto')]) el.scrollTop = 0;
     });
     await frames();
+    // The shade on Back's bar (#2956's) says there is more below: there while something is under it, gone at the end.
+    const state = () => sheet.evaluate((d) => {
+      const s = getComputedStyle(d.querySelector(".sticky"), "::before");
+      return { shade: s.content === "none" ? 0 : Number(s.opacity), more: d.scrollHeight - d.clientHeight - d.scrollTop > 1 };
+    });
+    for (const end of [false, true]) {
+      if (end) await sheet.evaluate((d) => { d.scrollTop = d.scrollHeight; });
+      await frames();
+      const { shade, more } = await state();
+      if (more !== shade > 0) problems.push(`${label}: more below is ${more} but the shade is ${shade}${end ? " at the end" : ""}`);
+    }
+    await sheet.evaluate((d) => { d.scrollTop = 0; });
     const content = sheet.getByTestId("records-empty").first();
     if (size.opts.viewport.height <= 320) await content.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await frames();
