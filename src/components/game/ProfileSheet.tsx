@@ -244,8 +244,11 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
   );
   const formError = errors.form ? <p role="alert" className="text-sm text-accent-ink">{errors.form}</p> : null;
   // The main action row sticks to the bottom of the scrolling sheet, so it stays on screen on a short phone.
-  const actions = (children: ReactNode) => (
-    <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3">{children}</div>
+  // #2958: nothing follows the summary's row, so it rests on the card's bottom edge, not on the body's pb-5 above it, and no
+  // line or button shows beneath it. Its corners follow the card's, as on Wins and Your games. On a short screen it stays there
+  // to the end of the scroll; on a tall one, where nothing scrolls, it sits where it always did.
+  const actions = (children: ReactNode, at = "bottom-0") => (
+    <div className={`sticky ${at} -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3`}>{children}</div>
   );
   // Every recovery screen sits in its own boundary: a chunk that fails to load leaves the rest of the sheet working, and the
   // client still holds any new code for the next opening.
@@ -284,6 +287,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
             <Button variant="secondary" className="w-full" disabled={busy} onClick={() => void send(() => c.logout().finally(() => back()))}>
               Sign out
             </Button>,
+            "-bottom-5 rounded-b-[19px] short:-mb-5",
           )}
         </>
       );

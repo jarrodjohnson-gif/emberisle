@@ -3,7 +3,9 @@
 // off the title, nothing scrolls sideways, and every
 // control Tab reaches shows whole: on screen, inside the sheet and clear of the action bar. The names are as long as the
 // fields allow. At 100% the sheet keeps its usual layout at every size, except that Edit profile and Change PIN get the
-// same checks at 568x320 (#2926), and so does the summary, which must also open with nothing cut by the bar (#2956). With SHOTS=<dir> it saves a picture of each view.
+// same checks at 568x320 (#2926), and so does the summary, which must also open with nothing cut by the bar (#2956). At every
+// size the summary shows nothing below its bar at any scroll position, and at 956x440, 844x390 and 667x375 it gets the
+// other checks at 100% too (#2958). With SHOTS=<dir> it saves a picture of each view.
 // Run: npm run profiles-large-text-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -93,6 +95,7 @@ try {
     return Math.round(Math.max(by.left, by.top, by.right, by.bottom, under));
   });
   const problems = [];
+  const SIDEWAYS = ["956x440", "844x390", "667x375"]; // #2958
   const check = async (size, text, view, main) => {
     const label = `${size.name} ${text}% ${view}`;
     // Back to the top, as the view opens: the main button is on screen before anything is scrolled.
@@ -151,6 +154,30 @@ try {
     if (seen.covered) problems.push(`${label}: the bar covers ${seen.covered} px of the Login line`);
     if (seen.below > 1) problems.push(`${label}: ${seen.below} px of the sheet show below the bar`);
   };
+  // #2958: at every scroll position, no part of a line or button shows between the summary's bar and the sheet's bottom edge.
+  const nothingBelow = async (size, who) => {
+    const seen = await page.evaluate(async () => {
+      document.activeElement?.blur();
+      const d = document.querySelector('[data-testid="profile-sheet"]'), bar = d.querySelector(".sticky");
+      const s = d.hasAttribute("data-flow") ? d : d.querySelector(".overflow-y-auto"), end = s.scrollHeight - s.clientHeight;
+      const found = new Set();
+      for (let y = 0; ; y = Math.min(end, y + 10)) {
+        s.scrollTop = y;
+        await new Promise(requestAnimationFrame);
+        const b = bar.getBoundingClientRect(), e = d.getBoundingClientRect();
+        for (let py = b.bottom + 1; py < e.bottom; py += 2) {
+          for (let px = e.left + 21; px < e.right - 20; px += 6) {
+            const el = document.elementFromPoint(px, py)?.closest("p, button");
+            if (el && d.contains(el) && !bar.contains(el)) found.add(`${el.textContent.trim()} at scroll ${Math.round(y)}`);
+          }
+        }
+        if (y >= end) break;
+      }
+      s.scrollTop = 0;
+      return [...found];
+    });
+    if (seen.length) problems.push(`${size.name} 100% summary, ${who} name: below the bar show ${seen.join("; ")}`);
+  };
   // #2930: Wins and Your games open with their list content whole above the bar. On a 320 px tall screen at large text the
   // title leaves no room for that, so there it must show whole once scrolled to. Back stays on screen either way.
   const readable = async (size, text, view) => {
@@ -200,6 +227,10 @@ try {
           continue;
         }
         if (text !== 100 && (view === "wins" || view === "history")) await readable(size, text, view);
+        if (text === 100 && view === "summary") {
+          await nothingBelow(size, "long");
+          if (SIDEWAYS.includes(size.name)) await check(size, text, view, main);
+        }
         if (text === 100) assert.equal(await sheet.getAttribute("data-flow"), null, `${size.name} ${view}: the usual layout at 100% text`);
         else await check(size, text, view, main);
       }
@@ -252,6 +283,18 @@ try {
   await frames();
   await opensWhole(phone);
   ok("summary with a short name");
+  // #2958: a short name brings other lines and buttons down to the bar.
+  for (const size of sizes.filter((size) => SIDEWAYS.includes(size.name))) {
+    await page.setViewportSize(size.opts.viewport);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets ?? { top: 0, right: 0, bottom: 0, left: 0 } });
+    await frames();
+    await nothingBelow(size, "short");
+    await check(size, 100, "summary-short", "Sign out");
+  }
+  await page.setViewportSize(phone.opts.viewport);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: phone.insets });
+  await frames();
+  ok("summary shows nothing below its bar");
 
   // #2956: saved from a form scrolled to its end, with no resize after it to measure the sheet again, and then tabbed
   // down and scrolled back to the top.
