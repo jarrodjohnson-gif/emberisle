@@ -1084,6 +1084,9 @@ jobs:
         run: npm run tabs-prove -- --size 890x626
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run tabs-prove -- --size 626x890
+      # #2968: the Play games tab at large text, about 4 min.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
+        run: npm run lobby-large-text-upright-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes4-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
