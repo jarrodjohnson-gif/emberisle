@@ -246,7 +246,27 @@ try {
   }
   assert.ok(await button("Change PIN").evaluate((el) => el === document.activeElement), "Tab reaches Change PIN");
   await opensWhole(phone);
+  // A one-line name and catchphrase leave Wins and Your games whole above the bar as the summary opens.
+  const atTop = async (y) => { await sheet.evaluate((d, y) => { document.activeElement?.blur(); d.scrollTop = y; }, y); await frames(); };
+  await atTop(0);
+  for (const name of ["Wins", "Your games"]) assert.equal(await hidden(button(name)), 0, `568x320: ${name} shows whole as the summary opens`);
   ok("summary saved from a scrolled form");
+
+  // A two-line name pushes them under the bar: a shade on the bar says there is more, and goes at the end of the scroll.
+  const shade = () => sheet.evaluate((d) => { const s = getComputedStyle(d.querySelector(".sticky"), "::before"); return s.content === "none" ? 0 : Number(s.opacity); });
+  await button("Edit profile").click();
+  await sheet.getByRole("form", { name: "Edit profile" }).waitFor();
+  await sheet.getByLabel("Display name").fill("WWWWWWWWWWWWWWWW");
+  await button("Save").click();
+  await sheet.getByText("WWWWWWWWWWWWWWWW").waitFor();
+  await button("New recovery code").waitFor();
+  await frames();
+  await opensWhole(phone);
+  await atTop(0);
+  assert.equal(await shade(), 1, "568x320: the more-below shade shows as the summary opens");
+  await atTop(9999);
+  assert.equal(await shade(), 0, "568x320: the shade is gone at the end of the scroll");
+  ok("summary shade says there is more below");
 
   await openSheet();
   await button("Continue with remembered profile").waitFor();
