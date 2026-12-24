@@ -580,8 +580,54 @@ try {
     for (const n of [got.own, got.long]) assert(n.free && n.fits && n.chip && n.covered.length === 0 && n.header.length === 3 && n.header.every(Boolean), `${width}x600 32px: the whole label is inside the button, with the chip, Open chat, the menu and the seat cards clear: ${JSON.stringify(got)}`);
     await b.screenshot({ path: `test-results/ask-rail-${width}x600-32px.png` });
   }
+  // #2979: in a phone's tray a long name at large text ran the seconds off the countdown chip, or spilled out of the button.
+  await b.close(); // the phone page below takes its seat
+  const phone = await browser.newContext({ viewport: { width: 956, height: 440 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+  const d = await phone.newPage();
+  d.on("pageerror", (e) => errors.push(String(e)));
+  await d.addInitScript(({ code, secret }) => {
+    localStorage.setItem("emberisle-seat", JSON.stringify({ code, secret }));
+    localStorage.setItem("emberisle-seat-live", code);
+    localStorage.setItem("emberisle-first-game-coach", '"done"');
+  }, { code: fourthCode, secret: "ui-p1" });
+  await d.goto(url);
+  await d.getByTestId("turn-extension-ask").waitFor();
+  const last = await view(a);
+  await a.evaluate(() => window.__emberisle.getState().net.act({ type: "bankTrade", give: "timber", want: "grain" }));
+  await until(async () => (await view(d)).seq > last.seq, "accepted bank trade before the phone tray checks");
+  for (const [width, height, px] of [[956, 440, 32], [390, 844, 32], [440, 956, 24]]) {
+    await d.setViewportSize({ width, height });
+    await d.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, px);
+    await d.waitForFunction(([width, height]) => innerWidth === width && document.querySelector(".hud-stack")?.classList.contains("hud-col") === width > height && document.querySelector('.hud-tray [data-testid="turn-countdown"]') && document.querySelector('.hud-tray [data-testid="turn-extension-ask"][data-big]:not([data-quiet])'), [width, height]);
+    const got = await d.getByTestId("turn-extension-ask").evaluate((el) => {
+      const chip = document.querySelector('.hud-tray [data-testid="turn-countdown"]');
+      const tray = document.querySelector(".hud-tray").getBoundingClientRect();
+      const inside = (x) => { const r = x.getBoundingClientRect(); return r.left >= tray.left - 0.5 && r.right <= tray.right + 0.5 && x.scrollWidth <= x.clientWidth; };
+      const split = (x) => {
+        const walk = document.createTreeWalker(x, NodeFilter.SHOW_TEXT);
+        const text = document.createRange();
+        const words = [];
+        const nodes = [];
+        while (walk.nextNode()) nodes.push(walk.currentNode);
+        const all = nodes.map((n) => n.nodeValue).join("");
+        const at = (i) => { for (const n of nodes) { if (i <= n.nodeValue.length) return [n, i]; i -= n.nodeValue.length; } };
+        for (const word of all.matchAll(/\S+/g)) {
+          text.setStart(...at(word.index));
+          text.setEnd(...at(word.index + word[0].length));
+          if (new Set([...text.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.top))).size !== 1) words.push(word[0]);
+        }
+        return words;
+      };
+      return { chip: chip.textContent, label: el.textContent, chipInside: inside(chip), buttonInside: inside(el) && el.scrollHeight <= el.clientHeight, split: [...split(chip), ...split(el)] };
+    });
+    const label = `${width}x${height} ${px}px`;
+    console.log(`phone tray ${label}: ${JSON.stringify(got)}`);
+    assert(/^Bartholomew Wax: 0:\d\d$/.test(got.chip) && got.label === "Give Bartholomew Wax more time" && got.chipInside && got.buttonInside && got.split.length === 0, `${label}: the chip with its seconds and the button's label are whole: ${JSON.stringify(got)}`);
+    await d.screenshot({ path: `test-results/ask-tray-${width}x${height}-${px}px.png` });
+  }
+  await phone.close();
   assert.deepEqual(errors, []);
-  console.log("PASS turn-extension-prove: two tabs, 1280x720 and 390x844; connected electorate, target excluded, 44px unobscured vote controls, phone safe area, 4px row gap and board fit with ballot hidden/shown, desktop voter fit; one countdown owner, full desktop instruction and unobscured header with chat open/closed, timed-player fit with vote shown/hidden; exact +60000ms, normal later action window/reload retention, once per turn, next-turn requester auto-yes, cancelled-vote recovery and No result; large-text ask button clear of Open chat beside the seat strip and the seat on turn kept in view as the vote opens; a long name whole inside the last-30-s button beside the seat rail at 200% text; zero page errors");
+  console.log("PASS turn-extension-prove: two tabs, 1280x720 and 390x844; connected electorate, target excluded, 44px unobscured vote controls, phone safe area, 4px row gap and board fit with ballot hidden/shown, desktop voter fit; one countdown owner, full desktop instruction and unobscured header with chat open/closed, timed-player fit with vote shown/hidden; exact +60000ms, normal later action window/reload retention, once per turn, next-turn requester auto-yes, cancelled-vote recovery and No result; large-text ask button clear of Open chat beside the seat strip and the seat on turn kept in view as the vote opens; a long name whole inside the last-30-s button beside the seat rail at 200% text; on phones at large text the countdown chip and that button whole in the tray; zero page errors");
 } finally {
   await browser?.close();
   await vite?.close();
