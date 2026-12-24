@@ -20,15 +20,15 @@ const errors = [];
 let seq = 1000;
 
 // kind: none (no row), ask (quiet link), short (last 30 seconds), vote (running). turn: 0 is yours, 1 another seat's.
-async function stage(page, kind, turn = 0) {
-  await page.evaluate(([kind, turn, seq]) => {
+async function stage(page, kind, turn = 0, phase = 'main') {
+  await page.evaluate(([kind, turn, phase, seq]) => {
     const g = window.__emberisle, s = g.getState(), st = structuredClone(window.__base);
     const me = s.localId, mine = st.players.findIndex((p) => p.id === me);
     const target = st.players[(mine + turn) % st.players.length].id;
     for (const p of st.players) p.kind = 'human';
     st.players[mine].resources = { timber: 3, clay: 2, wool: 1, grain: 2, ore: 1 };
     st.players[mine].hidden = { ...st.players[mine].hidden, knight: 1 };
-    Object.assign(st, { phase: 'main', rollOff: null, current: target, dice: [3, 5], seq });
+    Object.assign(st, { phase, rollOff: null, current: target, dice: phase === 'roll' ? null : [3, 5], seq });
     const deadline = Date.now() + (kind === 'short' || kind === 'vote' ? 25_000 : 90_000);
     const voters = st.players.filter((p) => p.id !== target).map((p) => p.id);
     const ext = kind === 'none' ? null : { target, key: 'k', result: null,
@@ -39,15 +39,16 @@ async function stage(page, kind, turn = 0) {
       turnTimer: { player: target, deadline, at: deadline, host: Date.now() }, offer: null, toast: null, banner: null,
       error: null, buildMode: 'none', pendingPlace: null, gameLog: [{ id: 1, text: 'Pine buys a fortune.' }] });
     document.querySelector('[data-hud-stack]').scrollTop = 0;
-  }, [kind, turn, ++seq]);
-  await page.waitForFunction(([kind, turn]) => {
+  }, [kind, turn, phase, ++seq]);
+  await page.waitForFunction(([kind, turn, phase]) => {
     const has = (id) => !!document.querySelector(`[data-hud-stack] [data-testid="${id}"]`);
-    if (turn === 0 && !has('build-open')) return false;
+    if (turn === 0 && phase === 'main' && !has('build-open')) return false;
+    if (phase === 'roll' && has('build-open')) return false;
     if (kind === 'none') return !has('turn-extension-ask') && !has('turn-extension-vote');
     if (kind === 'vote') return has('turn-extension-vote');
     const clock = has('turn-countdown');
     return has('turn-extension-ask') && (kind === 'short' ? clock : !clock);
-  }, [kind, turn]);
+  }, [kind, turn, phase]);
   // Two frames, so the scroller's own measuring (useMoreBelow) has run.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
@@ -56,7 +57,7 @@ async function stage(page, kind, turn = 0) {
 const controls = (page, scroll) => page.evaluate((scroll) => {
   const stack = document.querySelector('[data-hud-stack]');
   const list = [...stack.querySelectorAll('button')].filter((b) => b.matches('[data-testid="build-open"], [data-testid="fortunes-button"], [data-testid^="turn-extension-"], [data-testid="turn-extension-vote"] button')
-    || /^(Trade|End turn)$/.test(b.textContent.trim()));
+    || /^(Trade|Roll|End turn)$/.test(b.textContent.trim()));
   const out = list.map((b) => {
     if (scroll) b.scrollIntoView({ block: 'center' });
     const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 3);
@@ -102,6 +103,16 @@ try {
         assert.ok(apart, `${label}: ${a.name} and ${b.name} overlap`);
       }
       assert.ok(Math.abs(now.hand - hand) <= 2.5, `${label}: the hand moved from ${Math.round(hand)} to ${Math.round(now.hand)}`);
+    }
+    // Before the roll the row takes the same place: Roll and the held fortune stay whole and the hand stays put.
+    await stage(page, 'none', 0, 'roll');
+    const rollHand = (await controls(page, false)).hand;
+    for (const kind of ['ask', 'short', 'vote']) {
+      const label = `${width}x${height} before your roll, ${kind}`;
+      await stage(page, kind, 0, 'roll');
+      const now = await controls(page, false);
+      check(label, now.out, [/^Roll$/, /^Fortune/]);
+      assert.ok(Math.abs(now.hand - rollHand) <= 2.5, `${label}: the hand moved from ${Math.round(rollHand)} to ${Math.round(now.hand)}`);
     }
     for (const kind of ['ask', 'short', 'vote']) {
       await stage(page, kind, 1);

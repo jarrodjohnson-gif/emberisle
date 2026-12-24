@@ -14,6 +14,7 @@ name: CI
 # and payout-flight-sizes2-prove (about 6 min), which would have taken scene-water to 27-29 minutes on a slow runner.
 # #2948: scene-life was cut off at 30 minutes. payout-flight-sizes3-prove (4 to 7.5 min) moved to its own leg, presentation-10:
 # no other leg had room for it on a slow runner.
+# #2947: more-time-row-prove (about 1 min) runs there too.
 # The four existing required browser-b names stay; checks gates the result of the entire matrix.
 # Heavy scene proofs are isolated from UI proofs; #1034 tracks measured timing and full-green-run acceptance.
 # browser-a is split five ways (a1, a2, a3, a4, a5) by measured step time.
@@ -806,8 +807,6 @@ jobs:
         run: npm run game-log-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run health-clock-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
-        run: npm run more-time-row-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run connection-health-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -1080,6 +1079,8 @@ jobs:
         run: npm run payout-flight-sizes2-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run payout-flight-sizes3-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
+        run: npm run more-time-row-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes4-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'

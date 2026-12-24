@@ -479,14 +479,14 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 }
 /* #2947: online, the turn's clock and "Ask for more time" take the newest event's place under the title, so the hand and the
    action rows stay where they are. A title that needs two lines still takes them. Setup's two-line instructions are left as they
-   were, and so are taller phones (430 px and up), where everything already fits. */
+   were, and so are taller phones (430 px and up), where everything already fits, and a watcher, who has no hand or buttons. */
 @media (max-height: 420px) {
-  .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):not(:has(.trade-dock)):has(> div > [data-testid="turn-countdown"], > div > [data-testid^="turn-extension-"]) > .tray-top { min-height: 20px; }
-  .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):not(:has(.trade-dock)):has(> div > [data-testid="turn-countdown"], > div > [data-testid^="turn-extension-"]) > .tray-top > .tray-event { display: none; }
-  .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):not(:has(.trade-dock)):has(> div > [data-testid="turn-countdown"], > div > [data-testid^="turn-extension-"]) > .tray-top > .turn-instruction { min-height: 20px; }
-  .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):not(:has(.trade-dock)) > div:has(> [data-testid="turn-countdown"], > [data-testid^="turn-extension-"]) { flex-shrink: 0; min-height: 44px; margin-block: -8px -4px; }
+  .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock)):has(> div > [data-testid="turn-countdown"], > div > [data-testid^="turn-extension-"]) > .tray-top { min-height: 20px; }
+  .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock)):has(> div > [data-testid="turn-countdown"], > div > [data-testid^="turn-extension-"]) > .tray-top > .tray-event { display: none; }
+  .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock)):has(> div > [data-testid="turn-countdown"], > div > [data-testid^="turn-extension-"]) > .tray-top > .turn-instruction { min-height: 20px; }
+  .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock)) > div:has(> [data-testid="turn-countdown"], > [data-testid^="turn-extension-"]) { flex-shrink: 0; min-height: 44px; margin-block: -8px -4px; }
 }
-@media (max-height: 340px) { .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):not(:has(.trade-dock)) > div:has(> [data-testid="turn-countdown"], > [data-testid^="turn-extension-"]) { margin-block: -4px; } }
+@media (max-height: 340px) { .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock)) > div:has(> [data-testid="turn-countdown"], > [data-testid^="turn-extension-"]) { margin-block: -4px; } }
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }
 .trade-above-chat { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
