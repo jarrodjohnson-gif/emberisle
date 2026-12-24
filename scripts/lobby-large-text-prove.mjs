@@ -181,11 +181,17 @@ async function badge(page, width, height) {
           const covered = [...text.getClientRects()].some(r => Math.min(r.right, mark.right) > Math.max(r.left, mark.left) && Math.min(r.bottom, mark.bottom) > Math.max(r.top, mark.top));
           const list = document.querySelector(".lobby-layout .lm").getBoundingClientRect();
           const how = document.querySelector(".lobby-rules > button").getBoundingClientRect();
-          return { covered, oneRow: how.top < list.bottom - 1, table: document.querySelector(".lobby-layout .lm button").getBoundingClientRect().width };
+          // #2967: the badge grows with the digit, so the "1" stays inside it at every text size.
+          const digit = document.createRange();
+          digit.selectNodeContents(document.querySelector(".lobby-layout .lb"));
+          const d = digit.getBoundingClientRect();
+          const spilled = d.top < mark.top - 0.5 || d.bottom > mark.bottom + 0.5 || d.left < mark.left - 0.5 || d.right > mark.right + 0.5;
+          return { covered, spilled, oneRow: how.top < list.bottom - 1, table: document.querySelector(".lobby-layout .lm button").getBoundingClientRect().width };
         });
         const tag = `${w}x${h}-${scale * 100}-badge-${tab === "Table" ? "Table" : "Play"}`;
         const fail = message => { failures.push(`${tag}: ${message}`); console.error(`FAIL ${tag}: ${message}`); };
         if (found.covered) fail(`the invite badge covers "Play games"`);
+        if (found.spilled) fail("the invite badge's digit leaves the badge");
         if (w === 844 && scale === 1 && !found.oneRow) fail("the tab row wraps");
         if (found.table < 44) fail(`the Table tab is ${found.table} px wide`);
       }
