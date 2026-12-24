@@ -6,7 +6,8 @@
 // same checks at 568x320 (#2926), and so does the summary, which must also open with nothing cut by the bar (#2956). At every
 // size the summary shows nothing below its bar at any scroll position, and at 956x440, 844x390 and 667x375 it gets the
 // other checks at 100% too (#2958). Sign in, Create profile, the three recovery-code screens, Edit profile and Change PIN
-// show nothing below their bar either, on the six sideways and short sizes (#2961). With SHOTS=<dir> it saves a picture of each view.
+// show nothing below their bar either, on the six sideways and short sizes (#2961) and on the taller ones (#2963). With
+// SHOTS=<dir> it saves a picture of each view.
 // Run: npm run profiles-large-text-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -97,7 +98,6 @@ try {
   });
   const problems = [];
   const SIDEWAYS = ["956x440", "844x390", "667x375"]; // #2958
-  const SHORT = [...SIDEWAYS, "852x393", "874x402", "678x466"]; // #2961
   const check = async (size, text, view, main) => {
     const label = `${size.name} ${text}% ${view}`;
     // Back to the top, as the view opens: the main button is on screen before anything is scrolled.
@@ -237,16 +237,16 @@ try {
           await nothingBelow(size, "summary, long name");
           if (SIDEWAYS.includes(size.name)) await check(size, text, view, main);
         }
-        if (text === 100 && view !== "summary" && view !== "wins" && view !== "history" && SHORT.includes(size.name)) await nothingBelow(size, view);
+        if (text === 100 && view !== "summary" && view !== "wins" && view !== "history") await nothingBelow(size, view);
         if (text === 100) assert.equal(await sheet.getAttribute("data-flow"), null, `${size.name} ${view}: the usual layout at 100% text`);
         else await check(size, text, view, main);
       }
     }
     ok(`${view}: swept ${sizes.length} sizes`);
   };
-  // #2961: the two recovery screens the sweeps don't reach, at 100% text.
-  const belowOnShort = async (view) => {
-    for (const size of sizes.filter((size) => SHORT.includes(size.name))) {
+  // #2961, #2963: the two recovery screens the sweeps don't reach, at 100% text.
+  const belowAtAllSizes = async (view) => {
+    for (const size of sizes) {
       await page.setViewportSize(size.opts.viewport);
       await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: size.insets ?? { top: 0, right: 0, bottom: 0, left: 0 } });
       await page.evaluate(() => { document.documentElement.style.fontSize = "100%"; });
@@ -262,7 +262,7 @@ try {
   await sweep("sign-in", "Sign in");
   await button("Forgot your PIN? Use your recovery code").click();
   await sheet.getByRole("form", { name: "Use your recovery code" }).waitFor();
-  await belowOnShort("forgot-pin");
+  await belowAtAllSizes("forgot-pin");
   await button("Back to sign in").click();
   await button("Create profile").click();
   await sheet.getByRole("form", { name: "Create profile" }).waitFor();
@@ -281,7 +281,7 @@ try {
   await sweep("summary", "Sign out");
   await button("New recovery code").click();
   await sheet.getByRole("form", { name: "New recovery code" }).waitFor();
-  await belowOnShort("new-code");
+  await belowAtAllSizes("new-code");
   await button("Cancel").click();
   await sheet.getByText("Signed in as").waitFor();
   for (const [name, view] of [["Wins", "wins"], ["Your games", "history"]]) {
