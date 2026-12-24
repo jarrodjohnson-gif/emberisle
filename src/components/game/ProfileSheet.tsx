@@ -71,12 +71,15 @@ const fitSheet = (d: HTMLElement) => {
   const head = d.firstElementChild as HTMLElement, body = d.lastElementChild as HTMLElement;
   const top = d.scrollTop;
   d.removeAttribute("data-flow");
-  const items = body.querySelectorAll<HTMLElement>("p, button");
+  const items = body.querySelectorAll<HTMLElement>("p:not(li p), button");
   items.forEach((e) => (e.style.marginTop = ""));
   const bar = body.querySelector<HTMLElement>(".sticky");
   // Buttons count too: "Save your recovery code" and the signed-in summary have no text field. The bar's own are in its height.
   const field = Math.max(0, ...Array.from(body.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), select, button'), (f) => (bar?.contains(f) ? 0 : f.offsetHeight)));
-  const short = head.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom) + (bar?.offsetHeight ?? 0) + field + 16 <= parseFloat(getComputedStyle(d).maxHeight);
+  // #2930: Wins and Your games need their title and first entry above the bar, and room for any later row. Large text only.
+  const list = parseFloat(getComputedStyle(d).fontSize) > 16 ? Array.from(body.querySelectorAll<HTMLElement>('dl, li, [data-testid="records-empty"]')) : [];
+  const read = list[0] ? Math.max(list[0].getBoundingClientRect().bottom - body.firstElementChild!.getBoundingClientRect().top, ...list.map((e) => e.offsetHeight)) : 0;
+  const short = head.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom) + (bar?.offsetHeight ?? 0) + Math.max(field, read) + 16 <= parseFloat(getComputedStyle(d).maxHeight);
   // #2956: the signed-in summary on a 320 px tall screen has room for a button and still opens with its lines cut by the bar.
   if (short && !(innerHeight < 360 && body.querySelector(".grid-cols-2"))) return body;
   d.setAttribute("data-flow", short ? "short" : "");
