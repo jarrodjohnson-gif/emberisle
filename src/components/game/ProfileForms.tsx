@@ -26,7 +26,7 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   useEffect(() => {
     setForm((f) => ({ ...f, displayName: profile.displayName, login: profile.login, catchphrase: profile.catchphrase, color: profile.color, backupColor: profile.backupColor ?? "", winSongId: profile.winSongId ?? "", pin: "", newPin: "", pinConfirm: "" }));
     ref.current?.querySelector("input")?.focus();
-    return () => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${kind}"]`)?.focus());
+    return () => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${kind}"]`)?.focus({ preventScroll: innerHeight < 360 }));
   }, [kind, profile, setForm]);
 
   // Like the sheet's own requests: confirm the shown host, then put a refusal beside its field. The host refuses a wrong
@@ -123,7 +123,7 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   ];
   // The sheet's sticky action row. A temporary PIN offers Sign out where the other forms offer Cancel.
   const save = (label: string) => (
-    <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3">
+    <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3 short:-bottom-5 short:-mb-5 short:rounded-b-[19px]">
       <Button size="lg" variant="primary" type="submit" className="w-full" disabled={busy}>
         {label}
       </Button>

@@ -14,7 +14,8 @@ name: CI
 # and payout-flight-sizes2-prove (about 6 min), which would have taken scene-water to 27-29 minutes on a slow runner.
 # #2948: scene-life was cut off at 30 minutes. payout-flight-sizes3-prove (4 to 7.5 min) moved to its own leg, presentation-10:
 # no other leg had room for it on a slow runner.
-# #2947: more-time-row-prove (about 1 min) runs there too.
+# #2964: browser-a's a4 ran up to 27 of its 30 minutes. tabs-prove at 890x626 and 626x890 (5 to 8 min together) moved to presentation-10.
+# #2947: more-time-row-prove (about 1 min) runs on presentation-10 too.
 # The four existing required browser-b names stay; checks gates the result of the entire matrix.
 # Heavy scene proofs are isolated from UI proofs; #1034 tracks measured timing and full-green-run acceptance.
 # browser-a is split five ways (a1, a2, a3, a4, a5) by measured step time.
@@ -729,12 +730,9 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run hotseat-prove
       # #2477: tabs-prove at the Duo, SE and small-phone sizes, one step each on the shorter legs (a5 runs the 800x500 table only).
+      # #2964 moved 890x626 and 626x890 to browser-b's presentation-10.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
         run: npm run tabs-prove -- --no-sizes
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
-        run: npm run tabs-prove -- --size 890x626
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
-        run: npm run tabs-prove -- --size 626x890
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run tabs-prove -- --size 678x466
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
@@ -1081,6 +1079,11 @@ jobs:
         run: npm run payout-flight-sizes3-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run more-time-row-prove
+      # #2964: a4 ran up to 27 of its 30 minutes, so tabs-prove's two large Duo sizes run here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
+        run: npm run tabs-prove -- --size 890x626
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
+        run: npm run tabs-prove -- --size 626x890
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes4-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'

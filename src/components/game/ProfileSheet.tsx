@@ -66,17 +66,33 @@ const clearBar = (s: HTMLElement) => {
 };
 // #2908: at large text on a short screen the title and the action bar can leave no room for a field between them. Then the
 // whole sheet scrolls, the title with it, and the bar stays at its foot (styles.css, data-flow). Measured with the usual
-// layout, and only above the default text size. Returns whichever element scrolls.
+// layout, at every text size: Edit profile and Change PIN need it at 568x320 even at 100% (#2926). Returns whichever element scrolls.
 const fitSheet = (d: HTMLElement) => {
   const head = d.firstElementChild as HTMLElement, body = d.lastElementChild as HTMLElement;
   const top = d.scrollTop;
   d.removeAttribute("data-flow");
+  const items = body.querySelectorAll<HTMLElement>("p:not(li p), button");
+  items.forEach((e) => (e.style.marginTop = ""));
   const bar = body.querySelector<HTMLElement>(".sticky");
   // Buttons count too: "Save your recovery code" and the signed-in summary have no text field. The bar's own are in its height.
   const field = Math.max(0, ...Array.from(body.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), select, button'), (f) => (bar?.contains(f) ? 0 : f.offsetHeight)));
-  const flow = parseFloat(getComputedStyle(document.documentElement).fontSize) > 16 && head.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom) + (bar?.offsetHeight ?? 0) + field + 16 > parseFloat(getComputedStyle(d).maxHeight);
-  if (!flow) return body;
-  d.setAttribute("data-flow", "");
+  // #2930: Wins and Your games need their title and first entry above the bar, and room for any later row. Large text only.
+  const list = parseFloat(getComputedStyle(d).fontSize) > 16 ? Array.from(body.querySelectorAll<HTMLElement>('dl, li, [data-testid="records-empty"]')) : [];
+  const read = list[0] ? Math.max(list[0].getBoundingClientRect().bottom - body.firstElementChild!.getBoundingClientRect().top, ...list.map((e) => e.offsetHeight)) : 0;
+  const short = head.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom) + (bar?.offsetHeight ?? 0) + Math.max(field, read) + 16 <= parseFloat(getComputedStyle(d).maxHeight);
+  // #2956: the signed-in summary on a 320 px tall screen has room for a button and still opens with its lines cut by the bar.
+  if (short && !(innerHeight < 360 && body.querySelector(".grid-cols-2"))) return body;
+  d.setAttribute("data-flow", short ? "short" : "");
+  // Whatever the bar (stuck at the foot here) would cut through starts under it instead, however long the lines above are.
+  // A button's neighbour moves down with it (styles.css).
+  if (short) {
+    d.scrollTop = 0; // The stuck bar's offsetTop moves with the scroll; the line below puts it back.
+    const edge = bar!.offsetTop;
+    for (const e of items) {
+      const y = e.offsetTop;
+      if (y < edge && y + e.offsetHeight > edge) e.style.marginTop = `${edge - y}px`;
+    }
+  }
   d.scrollTop = top;
   return d;
 };
@@ -228,8 +244,13 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
   );
   const formError = errors.form ? <p role="alert" className="text-sm text-accent-ink">{errors.form}</p> : null;
   // The main action row sticks to the bottom of the scrolling sheet, so it stays on screen on a short phone.
-  const actions = (children: ReactNode) => (
-    <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3">{children}</div>
+  // #2958: nothing follows the summary's row, so it rests on the card's bottom edge, not on the body's pb-5 above it, and no
+  // line or button shows beneath it. Its corners follow the card's, as on Wins and Your games. On a short screen it stays there
+  // to the end of the scroll; on a tall one, where nothing scrolls, it sits where it always did.
+  // #2961: the other screens' rows do the same on a short screen only. Buttons follow Sign in's and Create profile's, so
+  // those take no short:-mb-5.
+  const actions = (children: ReactNode, at = "bottom-0") => (
+    <div className={`sticky ${at} -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3`}>{children}</div>
   );
   // Every recovery screen sits in its own boundary: a chunk that fails to load leaves the rest of the sheet working, and the
   // client still holds any new code for the next opening.
@@ -268,6 +289,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
             <Button variant="secondary" className="w-full" disabled={busy} onClick={() => void send(() => c.logout().finally(() => back()))}>
               Sign out
             </Button>,
+            "-bottom-5 rounded-b-[19px] short:-mb-5",
           )}
         </>
       );
@@ -352,6 +374,7 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
             <Button size="lg" variant={hasRemembered ? "secondary" : "primary"} type="submit" className="w-full" disabled={busy}>
               {actionLabel}
             </Button>,
+            "bottom-0 short:-bottom-5 short:rounded-b-[19px]",
           )}
         </form>
         <Button variant="secondary" className="w-full" onClick={() => back(create ? "signin" : "create")}>

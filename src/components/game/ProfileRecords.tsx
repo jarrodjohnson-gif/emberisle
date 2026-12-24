@@ -107,7 +107,7 @@ export function ProfileRecords({ c, kind, back }: { c: Client; kind: "wins" | "h
     return () => {
       seq.current++;
       paging.current = false;
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${kind}"]`)?.focus());
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${kind}"]`)?.focus({ preventScroll: innerHeight < 360 }));
     };
   }, [kind]);
 

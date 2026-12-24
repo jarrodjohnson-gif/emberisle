@@ -123,7 +123,11 @@ const CEILINGS = [
   // name and colour current; measured 6,228 B (main 6,103 B).
   // #2908, 2026-12-23: raised from 6,300 B to 6,600 B under Jarrod's size delegation: at large text the whole sheet scrolls
   // when its title and action bar leave a field no room; measured 6,524 B (main 6,244 B).
-  { name: "ProfileSheet", gzipBytes: 6600 },
+  // #2956, 2026-12-24: raised from 6,600 B to 6,700 B under Jarrod's size delegation: the signed-in summary opens with nothing
+  // cut by Sign out on a 320 px tall screen; measured about 6,620 B (main 6,504 B).
+  // #2930, 2026-12-24: raised from 6,700 B to 6,800 B under the same delegation: Wins and Your games keep their first entry
+  // above Back at large text; measured 6,699 B (main about 6,620 B), and hash names alone move it by several bytes.
+  { name: "ProfileSheet", gzipBytes: 6800 },
   // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
   // (2026-11-30, "you have full control over game size").
   { name: "focus-trap", gzipBytes: 600 },

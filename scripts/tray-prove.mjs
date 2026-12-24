@@ -34,6 +34,11 @@ const VIEWS = [
   { tag: "844x390", width: 844, height: 390, touch: true, full: true, column: true, shot: true },
   { tag: "1280x720", width: 1280, height: 720, full: true, inset: true, shot: true },
   { tag: "430x932", width: 430, height: 932, touch: true, inset: true, shot: true },
+  // #2212: the column's left inset against a sideways notch (insets from hud-safe-area-prove). 844x390 above stays the no-inset row.
+  { tag: "667x375", width: 667, height: 375, touch: true, column: true },
+  { tag: "667x375-inset", width: 667, height: 375, touch: true, column: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
+  { tag: "844x390-inset", width: 844, height: 390, touch: true, column: true, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
+  { tag: "852x393", width: 852, height: 393, touch: true, column: true, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
   // #2746: the Duo, the SE-class phone and the 320x568 phone, each with the safe-area insets the device would report (the
   // SE has no notch, so none). `insets` is applied with Emulation.setSafeAreaInsetsOverride, as win-sheet-prove does.
   { tag: "890x626", width: 890, height: 626, touch: true, full: true, column: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
