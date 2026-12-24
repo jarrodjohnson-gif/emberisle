@@ -26,7 +26,7 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   useEffect(() => {
     setForm((f) => ({ ...f, displayName: profile.displayName, login: profile.login, catchphrase: profile.catchphrase, color: profile.color, backupColor: profile.backupColor ?? "", winSongId: profile.winSongId ?? "", pin: "", newPin: "", pinConfirm: "" }));
     ref.current?.querySelector("input")?.focus();
-    return () => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${kind}"]`)?.focus());
+    return () => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${kind}"]`)?.focus({ preventScroll: innerHeight < 360 }));
   }, [kind, profile, setForm]);
 
   // Like the sheet's own requests: confirm the shown host, then put a refusal beside its field. The host refuses a wrong

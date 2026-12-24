@@ -37,6 +37,8 @@ export function ProfileRecovery({ ui }: { ui: RecoveryUi }) {
 
   // Reset form state and move focus on open; return focus to the opener button on close.
   useEffect(() => {
+    // #2956: the row mounts as the summary opens, and the sheet may still be scrolled from the screen before it.
+    if (kind === "row") document.querySelector('[data-testid="profile-sheet"]')?.scrollTo(0, 0);
     if (kind === "link" || kind === "row") return;
     setV(EMPTY);
     setErrors({});
@@ -44,7 +46,8 @@ export function ProfileRecovery({ ui }: { ui: RecoveryUi }) {
     setCopied(false);
     root.current?.querySelector<HTMLElement>(kind === "save" ? '[role="group"]' : "input")?.focus();
     const opener = kind === "recover" ? "recover" : "code";
-    return () => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${opener}"]`)?.focus());
+    // #2956: after Done, and on a 320 px tall screen, the summary opens at its top (a keyboard focus still scrolls, clearBar).
+    return () => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${opener}"]`)?.focus({ preventScroll: kind === "save" || innerHeight < 360 }));
   }, [kind]);
   useEffect(() => root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [errors]);
 

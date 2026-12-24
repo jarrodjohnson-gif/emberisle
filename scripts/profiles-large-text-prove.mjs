@@ -3,7 +3,7 @@
 // off the title, nothing scrolls sideways, and every
 // control Tab reaches shows whole: on screen, inside the sheet and clear of the action bar. The names are as long as the
 // fields allow. At 100% the sheet keeps its usual layout at every size, except that Edit profile and Change PIN get the
-// same checks at 568x320 (#2926). With SHOTS=<dir> it saves a picture of each view.
+// same checks at 568x320 (#2926), and so does the summary, which must also open with nothing cut by the bar (#2956). With SHOTS=<dir> it saves a picture of each view.
 // Run: npm run profiles-large-text-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -126,6 +126,31 @@ try {
     }
     assert.ok(seen >= 1, `${label}: Tab walks the sheet`); // An empty Wins list has only Back.
   };
+  // #2956: as the summary opens, the action bar cuts through no line or button, the Login line is above it and nothing
+  // shows below it.
+  const opensWhole = async (size) => {
+    await page.evaluate(() => {
+      document.activeElement?.blur();
+      for (const el of [document.querySelector('[data-testid="profile-sheet"]'), document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto')]) el.scrollTop = 0;
+    });
+    await frames();
+    const seen = await page.evaluate(() => {
+      const d = document.querySelector('[data-testid="profile-sheet"]'), bar = d.querySelector(".sticky");
+      const b = bar.getBoundingClientRect(), edge = d.getBoundingClientRect().bottom;
+      const items = [...d.querySelector(".overflow-y-auto").querySelectorAll("p, button")].filter((el) => !bar.contains(el));
+      const name = (el) => el.textContent.trim();
+      const login = items.find((el) => name(el).startsWith("Login:")).getBoundingClientRect();
+      return {
+        cut: items.filter((el) => { const r = el.getBoundingClientRect(); return r.top < b.top - 0.5 && r.bottom > b.top + 0.5; }).map(name),
+        covered: Math.round(Math.max(0, login.bottom - b.top)),
+        below: Math.round(Math.max(0, Math.min(edge, innerHeight) - b.bottom)),
+      };
+    });
+    const label = `${size.name} 100% summary as it opens`;
+    if (seen.cut.length) problems.push(`${label}: the bar cuts through ${seen.cut.join(", ")}`);
+    if (seen.covered) problems.push(`${label}: the bar covers ${seen.covered} px of the Login line`);
+    if (seen.below > 1) problems.push(`${label}: ${seen.below} px of the sheet show below the bar`);
+  };
   // Every size at 100%, 150% and 200%. At 100% only the layout is pinned: profiles-ui-prove checks the rest.
   const sweep = async (view, main) => {
     for (const size of sizes) {
@@ -134,6 +159,12 @@ try {
       for (const text of [150, 200, 100]) {
         await page.evaluate((text) => { document.documentElement.style.fontSize = `${text}%`; }, text);
         await frames();
+        // #2956: at 100% text a 320 px tall screen opens the summary with the whole sheet scrolling, checked in full there.
+        if (text === 100 && size.name === "568x320" && view === "summary") {
+          await opensWhole(size);
+          await check(size, text, view, main);
+          continue;
+        }
         // #2926: at 100% text the two signed-in forms don't fit a 320 px tall screen either, so they are checked in full there.
         if (text === 100 && size.name === "568x320" && (view === "edit" || view === "change-pin")) {
           await check(size, text, view, main);
@@ -178,6 +209,64 @@ try {
   await button("Change PIN").click();
   await sheet.getByRole("form", { name: "Change PIN" }).waitFor();
   await sweep("change-pin", "Save PIN");
+
+  // #2956: a short name moves every line up, so the bar would fall across the second row of buttons.
+  await button("Cancel").click();
+  await button("Edit profile").click();
+  await sheet.getByLabel("Display name").fill("Jo");
+  await button("Save").click();
+  await sheet.getByText("Signed in as").waitFor();
+  const phone = sizes.find((size) => size.name === "568x320");
+  await page.setViewportSize(phone.opts.viewport);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "100%"; });
+  await frames();
+  await opensWhole(phone);
+  ok("summary with a short name");
+
+  // #2956: saved from a form scrolled to its end, with no resize after it to measure the sheet again, and then tabbed
+  // down and scrolled back to the top.
+  await button("Edit profile").click();
+  await sheet.getByRole("form", { name: "Edit profile" }).waitFor();
+  await sheet.getByLabel("Catchphrase").fill("Good luck all");
+  await page.evaluate(() => {
+    for (const el of [document.querySelector('[data-testid="profile-sheet"]'), document.querySelector('[data-testid="profile-sheet"] .overflow-y-auto')]) el.scrollTop = el.scrollHeight;
+  });
+  await button("Save").click();
+  await sheet.getByText("Good luck all").waitFor();
+  await button("New recovery code").waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("data-opens") === "edit");
+  await frames();
+  assert.equal(await sheet.evaluate((d) => d.scrollTop), 0, "568x320: after Save the summary opens at its top");
+  await opensWhole(phone);
+  await button("Close").focus();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    await frames();
+    if (await button("Change PIN").evaluate((el) => el === document.activeElement)) break;
+  }
+  assert.ok(await button("Change PIN").evaluate((el) => el === document.activeElement), "Tab reaches Change PIN");
+  await opensWhole(phone);
+  // A one-line name and catchphrase leave Wins and Your games whole above the bar as the summary opens.
+  const atTop = async (y) => { await sheet.evaluate((d, y) => { document.activeElement?.blur(); d.scrollTop = y; }, y); await frames(); };
+  await atTop(0);
+  for (const name of ["Wins", "Your games"]) assert.equal(await hidden(button(name)), 0, `568x320: ${name} shows whole as the summary opens`);
+  ok("summary saved from a scrolled form");
+
+  // A two-line name pushes them under the bar: a shade on the bar says there is more, and goes at the end of the scroll.
+  const shade = () => sheet.evaluate((d) => { const s = getComputedStyle(d.querySelector(".sticky"), "::before"); return s.content === "none" ? 0 : Number(s.opacity); });
+  await button("Edit profile").click();
+  await sheet.getByRole("form", { name: "Edit profile" }).waitFor();
+  await sheet.getByLabel("Display name").fill("WWWWWWWWWWWWWWWW");
+  await button("Save").click();
+  await sheet.getByText("WWWWWWWWWWWWWWWW").waitFor();
+  await button("New recovery code").waitFor();
+  await frames();
+  await opensWhole(phone);
+  await atTop(0);
+  assert.equal(await shade(), 1, "568x320: the more-below shade shows as the summary opens");
+  await atTop(9999);
+  assert.equal(await shade(), 0, "568x320: the shade is gone at the end of the scroll");
+  ok("summary shade says there is more below");
 
   await openSheet();
   await button("Continue with remembered profile").waitFor();
