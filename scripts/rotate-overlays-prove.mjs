@@ -13,6 +13,8 @@
 // not checked either: an offer only exists on the asker's turn, so it and the phone's End turn are never on screen together.
 // #2705: `--sizes=extra` (npm run rotate-overlays-sizes-prove, its own CI step) runs the same checks at the iPhone Duo's inner
 // screen (626x890) and outer screen (466x678) and the first iPhone SE (320x568), each held both ways with its own insets.
+// #2972: at 320x568 with four seats, the chat also stays open when its one-second "is the sheet too short?" timer ends just as the
+// phone turns, before the page hears of the turn (turnAsTimerEnds).
 // Zero console errors. Run: npm run rotate-overlays-prove. Port from VITE_PORT, default 8557.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -294,6 +296,43 @@ async function openChat(p) {
   }
 }
 
+// #2972: the chat closes itself when its sheet is too short one second after it last changed size. That second can end after the
+// screen has turned but before the resize event, when the sheet still leaves room for the taller upright prompt. This makes that
+// moment happen every time: one-second timers are held from here on, and the first listener of the turn's resize event runs them.
+async function turnAsTimerEnds(p, width, height) {
+  const { page } = p;
+  await page.evaluate(() => {
+    const real = { set: window.setTimeout, clear: window.clearTimeout };
+    const waiting = new Map();
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 1000) return real.set.call(window, fn, ms, ...args);
+      const id = real.set.call(window, () => {}, 2 ** 31 - 1);
+      waiting.set(id, () => fn(...args));
+      return id;
+    };
+    window.clearTimeout = (id) => { waiting.delete(id); real.clear.call(window, id); };
+    window.__timerTurn = null;
+    window.addEventListener("resize", () => {
+      const due = [...waiting];
+      const sheet = document.querySelector('[data-testid="chat-sheet"]')?.getBoundingClientRect().height ?? null;
+      for (const [id, fn] of due) { window.clearTimeout(id); fn(); }
+      window.setTimeout = real.set;
+      window.clearTimeout = real.clear;
+      window.__timerTurn = { ran: due.length, sheet };
+    }, { once: true, capture: true });
+  });
+  await openChat(p);
+  await prove(p, "open, timer waiting", "steal");
+  await turn(p, width, height);
+  const t = await page.evaluate(() => window.__timerTurn);
+  check(`${p.tag}: the chat's timer ended during the turn, with the sheet still short`, t?.ran > 0 && t.sheet !== null && t.sheet < 128, t);
+  // Past the chat's own second, so a close that is only late is seen too.
+  await page.waitForTimeout(1500);
+  const open = await page.getByTestId("chat-sheet").isVisible();
+  check(`${p.tag}: the chat stays open when its timer ends during the turn`, open);
+  if (open) await prove(p, "turned as the timer ended", "steal");
+}
+
 async function run(seats, size, from) {
   const first = from === "portrait" ? size : { width: size.height, height: size.width };
   const second = { width: first.height, height: first.width };
@@ -314,6 +353,7 @@ async function run(seats, size, from) {
     await page.getByTestId("chat-sheet").waitFor({ state: "detached" });
     check(`${p.tag} ${kind}: Escape closes the chat and leaves the ${kind === "trade" ? "toast" : "prompt"}`, await (kind === "trade" ? page.getByTestId("trade-toast") : page.getByText("Take from whom?")).isVisible());
   }
+  if (first.width === 320 && seats === 4) await turnAsTimerEnds(p, second.width, second.height);
   for (const g of p.guests) await g.close();
   await p.ctx.close();
 }
