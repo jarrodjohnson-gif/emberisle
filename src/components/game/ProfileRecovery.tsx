@@ -20,8 +20,9 @@ const title = "font-display text-xl font-bold text-fg";
 type Key = "login" | "code" | "pin" | "newPin" | "pinConfirm" | "form";
 type Errs = Partial<Record<Key, string>>;
 
-// The sheet's sticky action row, as on its other forms.
-const actions = (children: ReactNode) => <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3">{children}</div>;
+// The sheet's sticky action row, as on its other forms. #2961: on a short screen it rests on the card's bottom edge, and
+// stays there to the end of the scroll unless a button follows it (last false).
+const actions = (children: ReactNode, last = true) => <div className={`sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3 short:-bottom-5 short:rounded-b-[19px] ${last ? "short:-mb-5" : ""}`}>{children}</div>;
 
 const EMPTY = { login: "", code: "", pin: "", newPin: "", pinConfirm: "" };
 
@@ -215,6 +216,7 @@ export function ProfileRecovery({ ui }: { ui: RecoveryUi }) {
           <Button size="lg" variant="primary" type="submit" className="w-full" disabled={busy}>
             Reset PIN and sign in
           </Button>,
+          false,
         )}
       </form>
       <Button variant="secondary" className="w-full" onClick={() => go("signin")} back>

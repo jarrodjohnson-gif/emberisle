@@ -123,7 +123,7 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   ];
   // The sheet's sticky action row. A temporary PIN offers Sign out where the other forms offer Cancel.
   const save = (label: string) => (
-    <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3">
+    <div className="sticky bottom-0 -mx-5 space-y-3 border-t border-border bg-surface px-5 pb-5 pt-3 short:-bottom-5 short:-mb-5 short:rounded-b-[19px]">
       <Button size="lg" variant="primary" type="submit" className="w-full" disabled={busy}>
         {label}
       </Button>
