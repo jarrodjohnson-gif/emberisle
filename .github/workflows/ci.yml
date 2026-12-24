@@ -1,9 +1,10 @@
 name: CI
 
 # Non-draft pull requests run the full suite; main pushes run build and server checks.
-# build, server and browser-a run on separate runners; browser-b has eighteen matrix legs after build's dist/:
+# build, server and browser-a run on separate runners; browser-b has nineteen matrix legs after build's dist/:
 # flows-a, flows-b, flows-c, flows-d, flows-e, presentation, presentation-2, presentation-3, presentation-4,
-# presentation-5, presentation-6, presentation-7, presentation-8, presentation-9, presentation-10, scene-life, scene-water and scene-land.
+# presentation-5, presentation-6, presentation-7, presentation-8, presentation-9, presentation-10,
+# presentation-11, scene-life, scene-water and scene-land.
 # #2243: presentation-2 hit its 30-minute timeout and most legs ran 23-25 minutes. Three legs were added and steps
 # moved by median step time (9 PR runs, Dec 13) so each leg's proofs total about 15-18 minutes.
 # #2377: presentation-3 ran 27-30 of its 30 minutes and other legs peaked at 21-23 minutes on slow runners. flows-e,
@@ -16,9 +17,11 @@ name: CI
 # no other leg had room for it on a slow runner.
 # #2964: browser-a's a4 ran up to 27 of its 30 minutes. tabs-prove at 890x626 and 626x890 (5 to 8 min together) moved to presentation-10.
 # #2947: more-time-row-prove (about 1 min) runs on presentation-10 too.
+# #2976: scene-land, flows-c, a1, a3, presentation-5 and presentation-6 ran 26-29 minutes. a6 and presentation-11 were
+# added and steps moved, on PR run step times from Dec 23 and 24.
 # The four existing required browser-b names stay; checks gates the result of the entire matrix.
 # Heavy scene proofs are isolated from UI proofs; #1034 tracks measured timing and full-green-run acceptance.
-# browser-a is split five ways (a1, a2, a3, a4, a5) by measured step time.
+# browser-a is split six ways (a1, a2, a3, a4, a5, a6) by measured step time.
 # #2267: the three legs had reached 21-25 minutes (27 green PR runs, Dec 13; proofs about 54 minutes in all).
 # Four legs would still average about 14.5 minutes, so a4 and a5 were added and 18 steps moved.
 # Replayed on those 27 runs, each leg averages about 12 minutes and peaks at about 13.6.
@@ -671,11 +674,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # #2267: a4 and a5 join through include. ci-install-prove and ci-changes-prove check both lists.
+        # #2267: a4, a5 and a6 (#2976) join through include. ci-install-prove and ci-changes-prove check both lists.
         suite: [a1, a2, a3]
         include:
           - suite: a4
           - suite: a5
+          - suite: a6
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
@@ -716,7 +720,7 @@ jobs:
         run: sudo cp ~/playwright-debs/*.deb /var/cache/apt/archives/ || true
       - if: needs.changes.outputs.browser != 'false'
         run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
-      # Give a new proof one suite's condition (the shortest leg in the latest runs); without one it runs in all five.
+      # Give a new proof one suite's condition (the shortest leg in the latest runs); without one it runs in all six.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run client-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -741,7 +745,7 @@ jobs:
         run: npm run tabs-prove -- --size 320x568
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run tabs-prove -- --size 568x320
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run countdown-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run turn-extension-prove
@@ -759,9 +763,9 @@ jobs:
         run: npm run trade-map-test
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run needs-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run trade-tabs-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run trade-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-bank-stock-prove
@@ -813,7 +817,7 @@ jobs:
         run: npm run turn-panel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run profiles-client-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run profiles-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run profiles-large-text-prove
@@ -847,7 +851,7 @@ jobs:
         run: npm run lobby-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run lobby-wait-box-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run lobby-tictactoe-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run secondary-guards-prove
@@ -868,6 +872,9 @@ jobs:
       # pages-prove rebuilds dist/ under /emberisle/; browser-a has no later dist/ reader.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run pages-prove
+      # #2705: the added sizes about double the proof's time, so they run apart from the base sizes in a5.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
+        run: npm run rotate-overlays-sizes-prove
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -876,7 +883,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  # The ruleset requires a check named exactly "browser-a"; it passes only when all five suites pass.
+  # The ruleset requires a check named exactly "browser-a"; it passes only when all six suites pass.
   # A draft skips it (grey), like every other job; ready_for_review starts the run that must pass.
   # #1862: a push cancels the older run. always() still starts this job, and a failing test would mark it failed.
   # The runner reports the job cancelled only when its own cancellation token fires. A normal cancel does not
@@ -935,6 +942,7 @@ jobs:
           - suite: presentation-8
           - suite: presentation-9
           - suite: presentation-10
+          - suite: presentation-11
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
@@ -1071,7 +1079,7 @@ jobs:
         run: npm run rat-robbery-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run award-markers-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run payout-flight-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes2-prove
@@ -1231,7 +1239,7 @@ jobs:
         run: npm run lobby-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run lobby-code-copy-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run lobby-profile-card-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run turn-copy-prove
@@ -1287,7 +1295,7 @@ jobs:
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run longest-army-prove
@@ -1297,7 +1305,7 @@ jobs:
         run: npm run hud-roll-line-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run public-score-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-5'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-menu-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run seat-menu-text-prove
@@ -1321,9 +1329,6 @@ jobs:
         run: npm run fog-options-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run code-alphabet-prove
-      # #2705: the added sizes about double the proof's time, so they run apart from the base sizes in browser-a a5.
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
-        run: npm run rotate-overlays-sizes-prove
       - if: always()
         uses: actions/upload-artifact@v4
         with:
