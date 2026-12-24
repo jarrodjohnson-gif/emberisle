@@ -1,6 +1,8 @@
 // #2849: at 150% and 200% text on a small sideways phone, no waiting-room control or label overlaps another or is cut; what
 // does not fit is reached by scrolling. A real host and two guests, touch + mobile, no safe-area insets (#2606).
 // Run: npm run lobby-large-text-prove
+// #2968: the Play games tab from 125% to 200% text on upright phones, the unfolded Duo and larger screens: the same checks,
+// and the card never scrolls sideways. 466x678 has the Duo's 44 px side insets. Run: npm run lobby-large-text-upright-prove
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -16,6 +18,10 @@ const HOST = "Maximiliana Wood", GUEST = "Bartholomeus Fox";
 const SIZES = [[568, 320], [667, 375], [956, 440]]; // 956x440: the owner's phone on its side
 const SCALES = [1.5, 1.75, 2];
 const STATES = ["Table", "Sounds", "Play", "picker", "invite", "tictactoe", "stacker"];
+// #2968. One table, resized: [width, height, left and right safe-area inset].
+const UPRIGHT = process.argv[2] === "upright";
+const UPRIGHT_SIZES = [[320, 568], [390, 844], [440, 956], [466, 678, 44], [626, 890], [890, 626], [1180, 820], [1280, 720]];
+const UPRIGHT_SCALES = [1.25, 1.5, 1.75, 2];
 const rooms = mkdtempSync(join(tmpdir(), "emberisle-lobby-large-text-"));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
@@ -34,7 +40,7 @@ try {
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-  for (const [width, height] of SIZES) {
+  for (const [width, height] of UPRIGHT ? [UPRIGHT_SIZES[1]] : SIZES) {
     const contexts = [];
     const client = async name => {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
@@ -62,7 +68,27 @@ try {
       await guest.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
     }
     await page.waitForFunction(() => window.__emberisle.getState().seats.length === 3);
-    const check = async name => {
+    const insets = UPRIGHT && await page.context().newCDPSession(page);
+    const upright = async name => {
+      for (const [w, h, side = 0] of UPRIGHT_SIZES) {
+        await page.setViewportSize({ width: w, height: h });
+        await insets.send("Emulation.setSafeAreaInsetsOverride", { insets: side ? { left: side, right: side } : {} });
+        for (const scale of UPRIGHT_SCALES) {
+          await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
+          await page.evaluate(() => document.fonts.ready);
+          await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+          const tag = `${w}x${h}-${scale * 100}-${name}`;
+          await page.evaluate(() => { document.querySelector(".lobby-cover").scrollTop = 0; });
+          await page.screenshot({ path: join(out, `${tag}.png`) });
+          const found = await page.evaluate(measure);
+          const wide = await page.evaluate(() => { const c = document.querySelector(".lobby-cover"); return c.scrollWidth - c.clientWidth; });
+          if (wide > 0) found.push(`the card scrolls ${wide} px sideways`);
+          for (const message of found) { failures.push(`${tag}: ${message}`); console.error(`FAIL ${tag}: ${message}`); }
+          cases++;
+        }
+      }
+    };
+    const check = UPRIGHT ? upright : async name => {
       for (const scale of SCALES) {
         await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
         await page.evaluate(() => document.fonts.ready);
@@ -82,11 +108,13 @@ try {
         cases++;
       }
     };
-    await check("Table");
-    await page.getByRole("tab", { name: "Sounds & stickers" }).click();
-    await page.getByTestId("soundboard").waitFor();
-    await check("Sounds");
-    await page.getByRole("tab", { name: "Chat" }).click();
+    if (!UPRIGHT) {
+      await check("Table");
+      await page.getByRole("tab", { name: "Sounds & stickers" }).click();
+      await page.getByTestId("soundboard").waitFor();
+      await check("Sounds");
+      await page.getByRole("tab", { name: "Chat" }).click();
+    }
 
     // The Play games tab: the shelf, then every state of its two games.
     await page.getByRole("tab", { name: "Play games" }).click();
@@ -102,7 +130,7 @@ try {
     await josh.getByTestId("ttt-tile").getByRole("button", { name: HOST }).click();
     await tile.getByRole("button", { name: "No" }).waitFor();
     await check("invite");
-    await badge(page, width, height);
+    if (!UPRIGHT) await badge(page, width, height);
     await tile.getByRole("button", { name: "Play", exact: true }).click();
     await page.getByTestId("ttt").waitFor();
     await josh.getByTestId("ttt-tile").getByRole("button", { name: "Open" }).click().catch(() => {}); // the inviter's board may need opening
@@ -124,6 +152,8 @@ try {
     await check("stacker");
     for (const context of contexts) await context.close();
   }
+  if (UPRIGHT) assert.equal(cases, UPRIGHT_SIZES.length * UPRIGHT_SCALES.length * STATES.slice(2).length, "every upright size, text size and Play games state is measured");
+  else
   assert.equal(cases, SIZES.length * SCALES.length * STATES.length, "every size, text size and state is measured");
   assert.deepEqual(errors, [], "no console or page errors");
   assert.equal(failures.length, 0, `${failures.length} waiting-room overlap/cut failures; evidence: ${out}`);

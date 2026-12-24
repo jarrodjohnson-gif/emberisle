@@ -627,6 +627,54 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-player:has(> [data-testid="add-bot"]) { grid-template-columns: 0 minmax(min-content, 1fr) auto auto; }
   }
 }
+/* #2968: from 150% text the Play games tab's fixed rows overlapped on every screen shape, so its card scrolls as the Table
+   tab's does. The sideways block below keeps its own rows. */
+@container style(--lobby-big: 1) {
+  html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: max-content max-content minmax(min-content, 1fr) auto max-content; overflow-y: auto; overscroll-behavior: contain; }
+  html .lobby-layout-cover:has(> .ly) > .lobby-header { height: auto; min-height: 44px; row-gap: 8px; clip-path: none; }
+  html .lobby-layout-cover:has(> .ly) > .lobby-header > .lobby-numbers { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  html .lobby-layout-cover:has(> .ly) .lobby-numbers-text { min-width: 0; }
+  html .lobby-layout-cover:has(> .ly) > .lobby-rules, html .lobby-layout-cover:has(> .ly) .lobby-summary { height: auto; min-height: 44px; flex-wrap: wrap; }
+  html .lobby-layout-cover:has(> .ly) > .lobby-rules > .lm { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  html .lobby-layout-cover:has(> .ly) > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; height: auto; min-height: 44px; }
+    html .lobby-layout .ly { min-height: min-content; }
+    html .lobby-layout .lr { white-space: normal; }
+    /* The tic-tac-toe picker's name buttons wrap. */
+    html .lobby-layout .lx-pick { flex-shrink: 1; min-width: 0; }
+    html .lobby-layout .lx-pick button { flex-shrink: 1; height: auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    /* A focused button stops above the pinned bar, as on the Table tab (#2767). Upright, the bar stacks to 248 px at 200%. */
+    html .lobby-layout .lobby-layout-cover:has(> .ly) { scroll-padding-bottom: 8.5rem; }
+    /* The two open games: their title, score and button rows wrap, so nothing runs past the column. */
+    html .lobby-layout .lobby-wait { min-width: 0; }
+    html .lobby-layout .lobby-wait-head, html .lobby-layout .lx-who, html .lobby-layout .lx-foot, html .lobby-layout .lobby-wait-holds { flex-wrap: wrap; }
+    html .lobby-layout .lobby-wait-head b, html .lobby-layout .lobby-wait-keys { white-space: normal; }
+    html .lobby-layout .lobby-wait-head button, html .lobby-layout .lx-foot button { height: auto; max-width: 100%; white-space: normal; }
+    html .lobby-layout .lx-who { justify-content: center; column-gap: 16px; }
+    /* A player's mark drops under a name that fills the line (320x568 at 200%, DejaVu). */
+    html .lobby-layout .lx-who > span { flex-wrap: wrap; justify-content: center; }
+    /* The squares grow with their marks: in 48 px cells the 200% X and O ran into each other. */
+    html .lobby-layout .lx-grid { grid-template-columns: repeat(3, max(48px, 2.75rem)); grid-auto-rows: max(48px, 2.75rem); }
+    /* Upright phones keep their 68 px squares, which give up width before the column does (320x568 at 200%). */
+    @media (max-width: 600px) and (orientation: portrait) {
+      html .lobby-layout .lx-grid { grid-template-columns: repeat(3, minmax(0, max(68px, 2.75rem))); grid-auto-rows: max(68px, 2.75rem); }
+    }
+    html .lobby-layout .lt, html .lobby-layout .lx-tile { flex-wrap: wrap; }
+    html .lobby-layout .lt > span:nth-child(2), html .lobby-layout .lx-tile > span:nth-child(2) { min-width: min-content; }
+    html .lobby-layout .lt b, html .lobby-layout .lx-tile b { white-space: normal; overflow-wrap: normal; }
+    html .lobby-layout-cover:has(> .ly) > .lobby-actions { position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 var(--pad) 0 #f3f6f5; }
+    /* The same hairline as the Table tab while the card scrolls (design rule 2). */
+    html .lobby-layout .lobby-layout-cover:has(> .ly) { scroll-timeline: --lobby-card y; }
+    html .lobby-layout-cover:has(> .ly) > .lobby-actions { animation: lobby-bar-line linear both !important; animation-timeline: --lobby-card !important; }
+  /* From 175% on an upright or Duo screen 700 px tall or less, only Ready, Start and Leave table stay pinned, as sideways. */
+  @media (max-height: 600px) and (orientation: portrait), (min-height: 601px) and (max-height: 700px) {
+    @container style(--lobby-huge: 1) {
+      html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: max-content max-content minmax(min-content, 1fr) auto max-content max-content; }
+      html .lobby-layout-cover:has(> .ly) > .lobby-actions { display: contents; }
+      html .lobby-layout-cover:has(> .ly) .lobby-summary { grid-row: 5; }
+      html .lobby-layout-cover:has(> .ly) .lobby-action-buttons { grid-row: 6; position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 -1px 0 #cbd3d3, 0 var(--pad) 0 #f3f6f5; padding-top: 8px; }
+    }
+  }
+}
 @media (max-height: 600px) and (orientation: landscape) {
   @container style(--lobby-big: 1) {
     html .lobby-chat-panel [role="tabpanel"] > div:has(> #chat-input) { flex-wrap: wrap; }
@@ -647,11 +695,9 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-layout-cover > .lobby-rules { height: auto; min-height: 44px; flex-wrap: wrap; }
     html .lobby-layout-cover > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; height: auto; min-height: 44px; }
     html .lobby-layout-cover .lobby-summary { height: auto; min-height: 44px; flex-wrap: wrap; }
-    html .lobby-layout .ly { min-height: min-content; }
     /* Numbers stays in its column: its two lines wrap (DejaVu, the CI font, made it wider than the column). */
     html .lobby-layout button.lobby-numbers, html .lobby-layout .lobby-numbers { flex: 0 1 auto; min-width: 0; max-width: 100%; }
     html .lobby-numbers-text { min-width: 0; }
-    html .lobby-layout .lr { white-space: normal; }
     /* A seat card grows to hold both its lines. */
     html .lobby-layout .lobby-players { grid-auto-rows: minmax(max(44px, 2.75rem), max-content); }
     /* A long name ends in "…" inside its seat card: the name column no longer grows to the whole name. */
@@ -662,26 +708,7 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
       html .lobby-player > .lobby-player-status:is(span, p, div) { grid-column: 2 / -1; grid-row: 2; justify-self: start; text-align: start; }
       html .lobby-player > .lobby-name > button { max-width: 100%; }
     }
-    /* The tic-tac-toe picker's name buttons wrap. */
-    html .lobby-layout .lx-pick { flex-shrink: 1; min-width: 0; }
-    html .lobby-layout .lx-pick button { flex-shrink: 1; height: auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-    /* A focused button stops above the pinned bar, as on the Table tab (#2767). */
     html .lobby-layout .lobby-layout-cover:has(> .ly) { scroll-padding-bottom: 96px; }
-    /* The two open games: their title, score and button rows wrap, so nothing runs past the column. */
-    html .lobby-layout .lobby-wait { min-width: 0; }
-    html .lobby-layout .lobby-wait-head, html .lobby-layout .lx-who, html .lobby-layout .lx-foot, html .lobby-layout .lobby-wait-holds { flex-wrap: wrap; }
-    html .lobby-layout .lobby-wait-head b, html .lobby-layout .lobby-wait-keys { white-space: normal; }
-    html .lobby-layout .lobby-wait-head button, html .lobby-layout .lx-foot button { height: auto; max-width: 100%; white-space: normal; }
-    html .lobby-layout .lx-who { justify-content: center; column-gap: 16px; }
-    /* The squares grow with their marks: in 48 px cells the 200% X and O ran into each other. */
-    html .lobby-layout .lx-grid { grid-template-columns: repeat(3, max(48px, 2.75rem)); grid-auto-rows: max(48px, 2.75rem); }
-    html .lobby-layout .lt, html .lobby-layout .lx-tile { flex-wrap: wrap; }
-    html .lobby-layout .lt > span:nth-child(2), html .lobby-layout .lx-tile > span:nth-child(2) { min-width: min-content; }
-    html .lobby-layout .lt b, html .lobby-layout .lx-tile b { white-space: normal; overflow-wrap: normal; }
-    html .lobby-layout-cover:has(> .ly) > .lobby-actions { position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 var(--pad) 0 #f3f6f5; }
-    /* The same hairline as the Table tab while the card scrolls (design rule 2). */
-    html .lobby-layout .lobby-layout-cover:has(> .ly) { scroll-timeline: --lobby-card y; }
-    html .lobby-layout-cover:has(> .ly) > .lobby-actions { animation: lobby-bar-line linear both !important; animation-timeline: --lobby-card !important; }
     /* The "Win at" buttons take the width they need, so they never run under Ready or Leave table. */
     html .lobby-layout-cover > .lobby-actions { grid-template-columns: minmax(min-content, 44fr) minmax(0, 56fr); }
   }
