@@ -269,6 +269,12 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* Beside the countdown chip the button drops to its own line before it is narrower than the room kept for it. */
 .hud-header > div:has(> [data-testid="seat-strip"]) button[data-big] { overflow-wrap: anywhere; }
 .hud-header > div:has(> [data-testid="seat-strip"]) button[data-big]:not([data-quiet]) { flex-basis: min(7.5rem, 100%); }
+/* #2979: in the tray a long name at large text ran the countdown chip off the side, seconds and all, or squeezed the button
+   beside it until its name spilled out. The chip wraps between words, and the button drops under it before it is narrower than one. */
+.hud-tray [data-testid="turn-countdown"] { flex-shrink: 1; min-width: 0; overflow-wrap: break-word; }
+/* The second line costs the rows under it little: above a 16 px root the chip's lines and padding close up (8 px and 20 px at 100%). */
+.hud-tray [data-testid="turn-countdown"] { padding-block: clamp(4px, calc(32px - 1.5rem), 8px); line-height: max(20px, 1.05rem); }
+.hud-tray button[data-testid="turn-extension-ask"][data-big]:not([data-quiet]) { min-width: min-content; padding-inline: 0.25rem; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
