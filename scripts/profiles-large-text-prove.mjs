@@ -234,6 +234,9 @@ try {
   await button("Save").click();
   await sheet.getByText("Good luck all").waitFor();
   await button("New recovery code").waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("data-opens") === "edit");
+  await frames();
+  assert.equal(await sheet.evaluate((d) => d.scrollTop), 0, "568x320: after Save the summary opens at its top");
   await opensWhole(phone);
   await button("Close").focus();
   for (let i = 0; i < 12; i++) {
