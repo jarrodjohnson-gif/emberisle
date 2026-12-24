@@ -6,6 +6,7 @@
 // line is whole at 667x375 and 956x440, no line takes more than two, the card, hand and End turn are where they are for a
 // short line, and the hand stays put from your turn to Roll (at 100% also on a bot's turn). With 150% text on 956x440 and
 // 678x466, and 200% on 568x320, there is no spare line and it stays one line. Every failure is listed before the run fails. SHOT_DIR=<dir> also writes a picture per size and mode at device scale 2.
+// #2935: at 768x1024 and 200% text, on another player's turn, the line stays inside the tray.
 // Run: npm run tray-event-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -33,16 +34,22 @@ const VIEWS = [
   { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   // #2920: the sideways column is narrower than 9 rem at 200% text too.
   { width: 667, height: 375, insets: { top: 0, right: 44, bottom: 21, left: 44 }, scale: 2, modes: ["none"] },
+  // #2935: an upright tablet at 200% text on another player's turn: a 16-wide-letter name leaves the line less than 9 rem.
+  { width: 768, height: 1024, scale: 2, modes: ["none"], rival: "WWWWWWWWWWWWWWWW" },
 ];
 const MODES = ["outpost", "stronghold"];
 
-function game() {
+function game(rival) {
   let g = createGame({ humans: [{ name: "Ember" }], bots: 3, seed: 11 });
   while (g.phase !== "roll") g = applyAction(g, g.current, chooseBotAction(g, g.current)).state;
   g.phase = "main";
   g.current = "p0";
   g.dice = [3, 4];
   g.players.find((p) => p.id === "p0").resources = { timber: 5, clay: 5, wool: 5, grain: 5, ore: 5 };
+  if (rival) {
+    g.current = "p1";
+    g.players.find((p) => p.id === "p1").name = rival;
+  }
   return g;
 }
 
@@ -67,8 +74,8 @@ try {
         const e = window.__emberisle;
         if (e.getState().screen !== "play") e.getState().startAi();
         e.setState({ runBots: () => {}, state: g, buildMode: "none", pendingPlace: null, error: null, banner: null, toast: null });
-      }, game());
-      await page.getByTestId("build-open").waitFor();
+      }, game(v.rival));
+      await page.getByTestId(v.rival ? "turn-banner" : "build-open").waitFor();
       await page.evaluate((mode) => window.__emberisle.setState({ buildMode: mode }), mode);
       if (mode !== "none") await page.getByTestId("build-cancel").waitFor();
       await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); });
@@ -78,6 +85,7 @@ try {
         const t = document.querySelector("[data-hud-stack]").getBoundingClientRect();
         return {
           text: ev.textContent.trim(),
+          status: document.querySelector('[data-testid="turn-banner"]')?.textContent.trim(),
           hidden: ev.hidden,
           cut: ev.scrollWidth > ev.clientWidth + 1,
           evRight: r.right,
@@ -92,6 +100,7 @@ try {
       console.log(`${at}: event "${m.text}" ${m.evLeft.toFixed(1)}..${m.evRight.toFixed(1)} (${(m.evBottom - m.evTop).toFixed(1)} px), tray ${m.trayLeft.toFixed(1)}..${m.trayRight.toFixed(1)}, cut ${m.cut}`);
       if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/${v.width}x${v.height}${v.scale ? `-${v.scale * 100}` : ""}-${mode}.png` });
       if (!m.text || m.hidden) failures.push(`${at}: no last-event line shown`);
+      if (v.rival && !m.status?.startsWith(`Wait for ${v.rival}`)) failures.push(`${at}: not on the other player's turn (status "${m.status}")`);
       if (m.evRight > m.trayRight + 0.5 || m.evLeft < m.trayLeft - 0.5) failures.push(`${at}: the last-event line (${m.evLeft.toFixed(1)}..${m.evRight.toFixed(1)}) leaves the tray (${m.trayLeft.toFixed(1)}..${m.trayRight.toFixed(1)})`);
       if (v.oneLine && m.evBottom - m.evTop > 28) failures.push(`${at}: the last-event line wraps (${(m.evBottom - m.evTop).toFixed(1)} px tall)`);
     }

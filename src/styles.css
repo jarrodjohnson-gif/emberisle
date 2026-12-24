@@ -821,6 +821,11 @@ input, select, textarea { border-color: var(--control-line); }
 @media (min-width: 360px) and (max-width: 767px) {
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
+   the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays. */
+@media (min-width: 768px) {
+  .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) > .tray-event:not(:empty) { min-width: 0; }
+}
 /* #1762: upright, "Pine counters: give 1 wood, get 1 wheat" keeps one row, as above, by cutting the name (its bdi) first: a name over
    5 letters keeps its first 3 and an ellipsis, a shorter one stays whole (#2182 look check). When even that does not fit, the get
    phrase takes a second row. Upright, the line's rows are 16 px apart, so two rows fill the 32 px the top line always has
