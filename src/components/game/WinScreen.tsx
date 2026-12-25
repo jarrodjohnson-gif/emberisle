@@ -153,7 +153,7 @@ function Panel({ wait }: { wait: Wait }) {
         ref={chip}
         data-testid="win-chip"
         style={{ top: `calc(max(12px, env(safe-area-inset-top)) + ${phone && portrait && mode === "online" ? 96 : 48}px)` }}
-        className="absolute left-1/2 z-40 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[20px] border border-border bg-surface p-1"
+        className="absolute left-1/2 z-40 flex w-max max-w-[max(100vw-1rem,432px-6rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[20px] border border-border bg-surface p-1"
       >
         <Button size="sm" variant="secondary" className="whitespace-nowrap" data-testid="win-show" onClick={() => setHidden(false)}>
           Show scores
