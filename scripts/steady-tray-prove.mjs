@@ -137,6 +137,7 @@ const read = (page) =>
     return {
       tray: box(tray), over: [tray.scrollHeight - tray.clientHeight, tray.scrollWidth - tray.clientWidth], hand: shown(hand) ? box(hand).top : null, buttons,
       status: shown(status) ? box(status) : null,
+      event: shown(tray.querySelector('[data-testid="log-line"]')) ? box(tray.querySelector('[data-testid="log-line"]')) : null,
       grey: [...tray.querySelectorAll(".tray-idle > [aria-disabled]")].filter(shown).map((el) => ({ name: el.textContent, wide: el.scrollWidth > el.clientWidth + 1, ...box(el) })),
       extras: ['[data-testid="turn-countdown"]', '[data-testid="turn-extension-ask"]', '[data-testid="turn-extension-vote"]', ".tray-error"].map((q) => [q, root.querySelector(q)]).filter(([, el]) => shown(el)).map(([q, el]) => {
         const range = document.createRange();
@@ -197,6 +198,11 @@ async function run({ width, height, insets, text: px }) {
       if (s.held) check(m.buttons.some((b) => b.name === "Fortune · 1"), `${at}: no Fortune button`);
       // The clock, the vote and the error. The quiet "more time" link waits while an offer, a discard or a take-from is open.
       const busy = s.offer || s.steal || s.owes;
+      // Online, the newest event is where the last roll is read. Only a vote and a rival's last 30 s from 360 px take its place.
+      if (s.online && !s.offer && s.online !== "vote" && !(s.online === "clock" && s.rival && width >= 360)) {
+        check(m.event && m.event.w >= 60 && (!m.status || !cross(m.event, m.status)), `${at}: the newest event does not show ${JSON.stringify([m.event, m.status])}`);
+        for (const x of m.extras) check(!m.event || !cross(x, m.event), `${at}: ${x.q} covers the newest event`);
+      }
       if (s.online || s.error) check(m.extras.length > 0 || (busy && s.online === "ask"), `${at}: nothing shows for ${s.online ?? "the error"}`);
       for (const x of m.extras) {
         check(x.left >= insets.left && x.right <= width - insets.right && x.top >= 0 && x.bottom <= height - insets.bottom, `${at}: ${x.q} leaves the screen ${JSON.stringify(x)}`);

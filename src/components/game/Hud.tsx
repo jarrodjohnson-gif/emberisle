@@ -483,9 +483,14 @@ export function Hud() {
           {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
           {/* #2284: only the header's top room grows with the text (#2984: its row is 44 px); the margins round the column are px. */}
           {/* #2012: in the column the banner and the tip sit in its empty middle when they fit (styles.css, .hud-gap). */}
-          {column ? null : floaters}
-          {clock("over")}
-          {steady && errorLine ? <p className="tray-error">{errorLine}</p> : null}
+          {/* #3016: over the tray they stack, so an error or the clock never lands on the banner. */}
+          {column ? null : (
+            <div className="tray-floats">
+              {floaters}
+              {clock("over")}
+              {steady && errorLine ? <p className="tray-error">{errorLine}</p> : null}
+            </div>
+          )}
           {/* #2018: the room over the column shows the log or the chat when it is tall enough (GapLog.tsx, GapRoom). */}
           {column ? <LazyBoundary failed={null}><GapRoom /></LazyBoundary> : null}
           <div
