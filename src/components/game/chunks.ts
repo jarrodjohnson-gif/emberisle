@@ -21,7 +21,7 @@ export const TurnCountdown = online.pick((m) => m.TurnCountdown);
 export const openTables = chunk(() => import("@/components/game/OpenTables"));
 export const OpenTables = openTables.pick((m) => m.OpenTables);
 export const OpenModeToggle = openTables.pick((m) => m.OpenModeToggle);
-// #2993: the Table menu's open panel; TableMenu fetches it as the table starts.
+// #2993: the Table menu's open panel; the title fetches it on idle, and TableMenu as the table starts (a rejoin).
 export const tableMenuPanel = chunk(() => import("@/components/game/TableMenuPanel"));
 export const TableMenuPanel = tableMenuPanel.pick((m) => m.TableMenuPanel);
 // #669: the Sound panel in the Table menu; the menu asks for it when it opens, so it is in memory before Sound is pressed.

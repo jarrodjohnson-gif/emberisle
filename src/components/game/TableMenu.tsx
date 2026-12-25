@@ -51,7 +51,7 @@ export function TableMenu() {
     setAsking(false);
   };
 
-  // #2993: the panel is fetched with the table, so it is in memory before the first press.
+  // #2993: the title fetches the panel on idle; this covers a rejoin that skips the title.
   useEffect(() => void tableMenuPanel.prefetch(), []);
 
   // The chunk is fetched as the menu opens, so Sound shows at once when it is pressed.
