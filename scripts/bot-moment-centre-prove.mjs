@@ -14,8 +14,16 @@
 //   7. Resets: a hide clears the line and the queue, and the next line starts a new epoch. A chunk that arrives late starts from
 //      the live game: its first line is for a move made after it mounted, never a replay.
 //   8. Reduced motion: the line is steady (no animation) for its time.
+//   9. Short, wide holes (#2180): at a real host's table, for the seat and a watcher, with a mouse and with touch, at 852x393 and
+//      844x390, the line is exactly as wide as the rule allows (310 px, or the hole's height if that is more), and every
+//      bank-trade line is on at most three lines: two in a narrow system font, three in a wide one like CI's. It is clear of the
+//      header, seat strip, Watching chip, status line and bottom stack, with the island showing above and below it. At 390x844
+//      and 1280x720 the line is as wide as before.
 // Zero console errors. Run: npm run bot-moment-centre-prove (SHOTS=1 writes 2x screenshots to docs/proofs/721).
-import { mkdirSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
@@ -434,6 +442,130 @@ async function shot(view, name) {
   }
 }
 
+// #2180: the bank-trade lines on short, wide holes, at a table on a real host: a seat, two bots and a watcher. The game is held
+// at the seat's main phase, and the lines go in through the queue. A mouse window this short has the shortest hole (the desktop
+// tray is under the island); a phone on its side has its tray beside the island. The bot with the longest name plays the line.
+async function wide(touch) {
+  const kind = touch ? "touch" : "mouse";
+  const rooms = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
+  const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+    cwd: new URL("../server/", import.meta.url),
+    env: { ...process.env, PORT: "0", ACT_RATE: "1000", ACT_CAP: "1000", TURN_MS: "3600000", ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results` },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const kill = () => host.kill("SIGKILL");
+  process.on("exit", kill);
+  const contexts = [];
+  try {
+    const hostPort = await new Promise((resolve, reject) => {
+      host.stdout.on("data", (d) => {
+        const m = String(d).match(/listening (\d+)/);
+        if (m) resolve(m[1]);
+      });
+      host.on("exit", (c) => reject(new Error(`host exited ${c}`)));
+    });
+    const tab = async (who) => {
+      const ctx = await browser.newContext({ viewport: { width: 852, height: 393 }, hasTouch: touch, isMobile: touch });
+      contexts.push(ctx);
+      const page = await ctx.newPage();
+      page.on("console", (m) => m.type() === "error" && errors.push(`${kind} ${who}: ${m.text()}`));
+      page.on("pageerror", (e) => errors.push(`${kind} ${who}: ${e}`));
+      await page.goto(`http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${hostPort}`);
+      await page.waitForFunction(() => window.__emberisle);
+      return page;
+    };
+    const seat = await tab("seat");
+    await seat.evaluate(() => window.__emberisle.getState().hostTable());
+    const code = await (await seat.waitForFunction(() => window.__emberisle.getState().code, null, { timeout: STEP_MS })).jsonValue();
+    for (const n of [2, 3]) {
+      await seat.evaluate(() => window.__emberisle.getState().addBot());
+      await seat.waitForFunction((n) => window.__emberisle.getState().seats.length === n, n, { timeout: STEP_MS });
+    }
+    await seat.evaluate(() => {
+      window.__emberisle.getState().setReady(true);
+      window.__emberisle.getState().startTable();
+    });
+    await seat.waitForFunction(() => window.__emberisle.getState().state, null, { timeout: STEP_MS });
+    await playUntil(seat, (s) => s.state.phase === "main" && s.state.current === s.localId);
+    const watcher = await tab("watcher");
+    await watcher.evaluate((c) => window.__emberisle.getState().watchTable(c), code);
+    await watcher.waitForFunction(() => window.__emberisle.getState().spectator && window.__emberisle.getState().state, null, { timeout: STEP_MS });
+    for (const [who, page] of [["seat", seat], ["watcher", watcher]]) {
+      for (const [width, height] of [[852, 393], [844, 390], touch ? [390, 844] : [1280, 720]]) {
+        const tag = `${width}x${height} ${kind} ${who}`;
+        await page.setViewportSize({ width, height });
+        // The renderer has put the new size's hole on the shell, and the presenter is mounted: __botQueue is set while it renders, and
+        // a line added before React commits it is a state update on an unmounted component.
+        await page.waitForFunction(([w, h]) => {
+          const isle = window.__isle, shell = isle?.renderer.domElement.parentElement;
+          if (innerWidth !== w || innerHeight !== h || window.__botMountSeq === undefined || isle.renderer.domElement.clientWidth !== w) return false;
+          return Object.entries(isle.insets()).every(([k, v]) => shell.style.getPropertyValue(`--hole-${k}`) === `${v}px`);
+        }, [width, height], { timeout: STEP_MS });
+        // Up to ten tries: a gain or a stamp on the seat's screen holds the centre for its own time first.
+        let got = null;
+        for (let i = 0; i < 10 && !got; i++) {
+          got = await page.evaluate(async () => {
+            const g = window.__emberisle.getState(), bot = g.state.players.filter((p) => p.kind === "bot").reduce((a, b) => (b.name.length > a.name.length ? b : a)), queue = window.__botQueue;
+            const name = bot.name.replace(/ \(bot\)$/i, ""), id = `2180-${performance.now()}`;
+            queue.reset();
+            queue.add({ id, epoch: 1e6, actor: bot.id, text: `${name} trades 4 Wood for 1 Wheat with the bank`, targets: [], kind: "bankTrade" });
+            const until = performance.now() + 1000;
+            let el;
+            while (!(el = document.querySelector(`[data-line="${id}"]`))) {
+              if (performance.now() > until) return null;
+              await new Promise(requestAnimationFrame);
+            }
+            el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
+            const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+            const b = box(el.getBoundingClientRect()), hole = box(el.parentElement.getBoundingClientRect());
+            const over = [...document.querySelectorAll('header, [data-testid="seat-strip"], [data-testid="watching-badge"], [data-testid="banner"], [data-hud-stack]')]
+              .filter((n) => { const r = n.getBoundingClientRect(); return r.width > 1 && r.height > 1 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; })
+              .map((n) => n.dataset.testid ?? n.tagName);
+            const hexes = window.__isle.cueBoxes(g.state.hexes.map((h) => h.id));
+            const island = { top: Math.min(...hexes.map((r) => r.top)), bottom: Math.max(...hexes.map((r) => r.bottom)) };
+            // Every pair of goods in the same element, all in this task: the most lines any of them takes.
+            const cs = getComputedStyle(el), node = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE), was = node.data;
+            const goods = ["Wood", "Brick", "Sheep", "Wheat", "Stone"];
+            const lines = () => Math.round((el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight));
+            const mine = lines();
+            let most = 0;
+            for (const a of goods) for (const c of goods) if (a !== c) {
+              node.data = `${name} trades 4 ${a} for 1 ${c} with the bank`;
+              most = Math.max(most, lines());
+            }
+            node.data = was;
+            return { text: was, b, hole, lines: mine, most, over, island, badge: !!document.querySelector('[data-testid="watching-badge"]') };
+          });
+        }
+        if (!got) throw new Error(`${tag}: no bank-trade line came up`);
+        const { b, hole, island } = got;
+        check(got.badge === (who === "watcher"), `${tag}: control: the Watching chip is up for the watcher alone`);
+        if (width > height && height < 400) {
+          check(got.lines <= 3 && got.most <= 3, `${tag}: every bank-trade line is on at most three lines`, { lines: got.lines, most: got.most, width: b.right - b.left, height: b.bottom - b.top });
+          const allowed = Math.min(hole.right - hole.left - 32, Math.max(hole.bottom - hole.top, 310), 440);
+          check(Math.abs(b.right - b.left - allowed) < 0.5, `${tag}: the wrapped line is as wide as the rule allows`, { width: b.right - b.left, allowed });
+          const gap = got.most <= 2 ? 12 : 4;
+          check(b.top - island.top >= gap && island.bottom - b.bottom >= gap, `${tag}: the island shows above and below the line`, { above: b.top - island.top, below: island.bottom - b.bottom });
+          check(b.left >= hole.left + 16 - 0.5 && b.right <= hole.right - 16 + 0.5 && b.top >= hole.top + 16 - 0.5 && b.bottom <= hole.bottom - 16 + 0.5, `${tag}: inside the hole with a 16 px gutter`, { b, hole });
+          check(got.over.length === 0, `${tag}: over no header, seat strip, Watching chip, status line or bottom stack`, got.over);
+        } else {
+          const was = Math.min(hole.right - hole.left - 32, hole.bottom - hole.top, 440);
+          check(Math.abs(b.right - b.left - was) < 0.5, `${tag}: the wrapped line is as wide as before #2180`, { width: b.right - b.left, was });
+        }
+      }
+    }
+  } catch (e) {
+    console.error(`wide ${kind}:`, e);
+    failures++;
+  } finally {
+    for (const ctx of contexts) await ctx.close();
+    process.off("exit", kill);
+    host.removeAllListeners("exit");
+    if (host.exitCode === null) await new Promise((r) => { host.once("exit", r); kill(); });
+    rmSync(rooms, { recursive: true, force: true });
+  }
+}
+
 async function late() {
   const { ctx, page, tag } = await open({ width: 1280, height: 720 }, { slowChunk: 6000 });
   try {
@@ -499,6 +631,10 @@ try {
     await shot({ width: 1280, height: 720 }, "1280x720");
     await shot({ width: 390, height: 844, touch: true }, "390x844");
     await shot({ width: 844, height: 390, touch: true }, "844x390");
+  }
+  if (!ONLY || ONLY === "wide") {
+    await wide(false);
+    await wide(true);
   }
   if (!ONLY || ONLY === "late") await late();
   if (!ONLY || ONLY === "reduced") await reduced();
