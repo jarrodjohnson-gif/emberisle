@@ -288,15 +288,17 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* The second line costs the rows under it little: above a 16 px root the chip's lines and padding close up (8 px and 20 px at 100%). */
 .hud-tray [data-testid="turn-countdown"] { padding-block: clamp(4px, calc(32px - 1.5rem), 8px); line-height: max(20px, 1.05rem); }
 .hud-tray button[data-testid="turn-extension-ask"][data-big]:not([data-quiet]) { min-width: min-content; padding-inline: 0.25rem; }
-/* #2994: the desktop chat starts under a header that large text made taller than its 4rem, so it never covers the ask or the vote.
-   Its bottom stays where it was. To fit, its buttons and gaps stop growing at their 100% size (44 px), as in the header above, and
-   it scrolls inside itself, except while the Mute list hangs out of it (its rows keep their height, as a long name takes two lines). Without anchor positioning it is as it was. */
+/* #2994: at large text the desktop chat's buttons and gaps stop growing at their 100% size (44 px), as in the header above, so more
+   of it fits. The Mute list's rows keep theirs, as a long name takes two lines. */
+.hud-header ~ div > section[aria-label="Table chat"]:not([data-testid]) { --spacing: min(0.25rem, 4px); }
+.hud-header ~ div > section[aria-label="Table chat"]:not([data-testid]) #chat-mute-panel { --spacing: 0.25rem; }
+/* The chat starts under a header that large text made taller than its 4rem, so it never covers the ask or the vote. Its bottom stays
+   where it was, and it scrolls inside itself, except while the Mute list hangs out of it. Without anchor positioning it starts where it did. */
 @supports (top: anchor(bottom)) {
   .hud-header:has([data-big]) { anchor-name: --hud-head; }
   .hud-header:has([data-big]) ~ div:has(> section[aria-label="Table chat"]:not([data-testid])) { top: max(4rem, anchor(--hud-head bottom) - 0.5rem); bottom: calc(100% - 4rem - min(360px, 50vh)); pointer-events: none; }
-  .hud-header:has([data-big]) ~ div > section[aria-label="Table chat"]:not([data-testid]) { --spacing: min(0.25rem, 4px); max-height: min(360px, 50vh, 100%) !important; min-height: 3rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; pointer-events: auto; }
+  .hud-header:has([data-big]) ~ div > section[aria-label="Table chat"]:not([data-testid]) { max-height: min(360px, 50vh, 100%) !important; min-height: 3rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; pointer-events: auto; }
   .hud-header:has([data-big]) ~ div > section[aria-label="Table chat"]:not([data-testid]):has(#chat-mute-panel) { overflow: visible; }
-  .hud-header:has([data-big]) ~ div > section[aria-label="Table chat"]:not([data-testid]) #chat-mute-panel { --spacing: 0.25rem; }
 }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {

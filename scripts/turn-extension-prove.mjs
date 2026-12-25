@@ -742,6 +742,22 @@ try {
       await pages[0].page.getByTestId("turn-extension-ask").evaluate((el) => el.click());
       for (const { page } of pages) await page.getByTestId("turn-extension-vote").waitFor();
       await check("vote", [["No or Yes", 'header [data-testid="turn-extension-vote"] button']], (tab) => tab.who === "voter");
+      // When the vote ends the chat's buttons keep their size: they do not jump under the pointer.
+      const voter = pages[1];
+      const closeSize = () => voter.page.getByRole("button", { name: "Close chat" }).evaluate((el) => [el.offsetWidth, el.offsetHeight]);
+      const during = [];
+      for (const sized of cases) { await size(voter, sized); during.push(await closeSize()); }
+      await voter.page.getByRole("button", { name: "Yes, more time" }).click();
+      await voter.page.getByTestId("turn-extension-vote").waitFor({ state: "detached" });
+      for (const [i, [width, height, px]] of cases.entries()) {
+        await voter.page.setViewportSize({ width, height });
+        await voter.cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: Math.round((px * 13) / 16) } });
+        await voter.page.waitForFunction(([width, height, px]) => innerWidth === width && innerHeight === height && getComputedStyle(document.documentElement).fontSize === `${px}px`, [width, height, px]);
+        const after = await closeSize();
+        const label = `${room} ${width}x${height} text ${(px / 16) * 100}%, vote ended: Close chat ${during[i].join("x")} then ${after.join("x")}`;
+        console.log(label);
+        if (`${after}` !== `${during[i]}`) failures.push(label);
+      }
       for (const { page } of pages) await page.context().close();
     }
     assert.deepEqual(failures, [], "with the chat open the ask, the vote and the table's buttons can be pressed");
