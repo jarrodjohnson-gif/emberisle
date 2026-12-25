@@ -26,7 +26,7 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
       if (!el.querySelector) return;
       // #2257: the pinned answer row (styles.css), never the quiet More time link or a vote with no buttons. Upright, the tray
       // keeps room for all of it (the vote is two lines at 200%); the column keeps its own floor. Held at the foot (its bottom
-      // within the bottom padding, 14 px or 10 in the column, of where its sticky bottom holds it) the row takes the shade.
+      // where its sticky bottom holds it, over the bottom padding) the row takes the shade; resting just above that, it does not (#2984).
       const row = el.querySelector<HTMLElement>(".trade-answers,:scope>div:has(>button[data-testid^=turn-ext]:not([data-quiet]),>[data-testid=turn-extension-vote] button)");
       const floor = row && !el.classList.contains("hud-col") ? row.offsetHeight + 26 + "px" : "";
       if (el.style.minHeight != floor) el.style.minHeight = floor;
@@ -37,7 +37,7 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
       const cs = getComputedStyle(el), lift = row && !row.matches(".trade-answers") && el.matches(".hud-col:has(>.end-footer)") ? 56 : 0;
       const off = !!row && row.offsetHeight > el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - lift + 1;
       el.toggleAttribute("data-pin-off", off);
-      el.toggleAttribute("data-pin-held", more && !!row && !off && row.getBoundingClientRect().bottom + lift > el.getBoundingClientRect().bottom - 15);
+      el.toggleAttribute("data-pin-held", more && !!row && !off && row.getBoundingClientRect().bottom + lift > el.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom) - 1);
     };
     update();
     el.addEventListener("scroll", update, { passive: true });

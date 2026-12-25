@@ -214,6 +214,16 @@ body {
 .seat-card [class*='text-zinc-700'] { color: #334744; }
 .seat-card.seat-turn { background: #fbfdfc; box-shadow: 0 2px 10px rgb(14 60 66 / 0.18); }
 @media (hover: hover) { .seat-card:not(.seat-turn) button:hover { background: rgb(251 253 252 / 0.45); } }
+/* #2984: the room the island keeps clear of the seats is declared in px (mobile-fit.ts, playHole), so the seats stop growing
+   with the text before they reach it: a rail seat at 4/3 of its 100% size (256 px wide, its counts 16 px), and the strip's row at
+   44 px with its points at 16 px. At 100% nothing changes. */
+.seat-card > button { --spacing: min(0.25rem, 16px / 3); --text-xs: min(0.75rem, 16px); }
+aside .seat-card { max-width: 256px; }
+.hud-header [data-testid="seat-strip"] { height: 44px; align-self: flex-start; }
+.hud-header [data-testid="seat-strip"] :is(.seat-card, div:not([data-scroll]):has(> .seat-card)) { height: 44px; }
+.hud-header .seat-card > button, .hud-header > div:has(> [data-testid="seat-strip"]) :is([aria-label="Table menu"], [aria-label^="Open chat"], [data-testid="watching-badge"]) { --spacing: min(0.25rem, 4px); }
+.hud-header > div:has(> [data-testid="seat-strip"]) > [aria-label^="Open chat"] { flex: none; }
+.hud-header > div:has(> [data-testid="seat-strip"]) [aria-label="Table menu"] { display: flex; }
 /* #1608 (docs/design/six-players.md, "Six seats at 440×956"): only five and six seat tables number their seats (.seat-no),
    so nothing here reaches a classic table. The number takes the name's type; every seat dot gets the 1 px #1c1915 outline. */
 .seat-no { flex-shrink: 0; font-size: 13px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }

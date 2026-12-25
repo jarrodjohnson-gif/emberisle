@@ -467,9 +467,9 @@ export function Hud() {
       </LazyBoundary>
 
       <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe", column ? "pt-[12px] pb-[max(12px,env(safe-area-inset-bottom))]" : "pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
-        <div className={cn("relative", column ? cn("flex h-[calc(100dvh-2.75rem-12px-max(0.75rem,env(safe-area-inset-top))-max(12px,env(safe-area-inset-bottom)))] w-[260px] max-w-[46vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
+        <div className={cn("relative", column ? cn("flex h-[calc(100dvh-44px-12px-max(0.75rem,env(safe-area-inset-top))-max(12px,env(safe-area-inset-bottom)))] w-[260px] max-w-[46vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
           {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
-          {/* #2284: only the header grows with the text (its 2.75rem row and top room); the margins round the column are px. */}
+          {/* #2284: only the header's top room grows with the text (#2984: its row is 44 px); the margins round the column are px. */}
           {/* #2012: in the column the banner and the tip sit in its empty middle when they fit (styles.css, .hud-gap). */}
           {column ? null : floaters}
           {/* #2018: the room over the column shows the log or the chat when it is tall enough (GapLog.tsx, GapRoom). */}
@@ -685,7 +685,8 @@ function useHeadOverColumn(column: boolean, seats: number) {
     const el = row.current;
     let need = seats * 48 - 4;
     // The strip comes first in the row; the rest (the menu, chat, a watching badge) keep their own widths.
-    if (el) for (const kid of Array.from(el.children).slice(1) as HTMLElement[]) need += kid.offsetWidth && kid.offsetWidth + 4;
+    // #2984: they stay 44 px as the text grows and the seats' widths do not, so each counts as wide as a seat: past 160% the row goes across the top.
+    if (el) for (const kid of Array.from(el.children).slice(1) as HTMLElement[]) need += kid.offsetWidth && Math.max(kid.offsetWidth, 2.75 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 4;
     setOver(column && seats > 0 && innerHeight >= TALL_COLUMN && need <= Math.min(260, innerWidth * 0.42));
   }, [column, seats, setOver]);
   useLayoutEffect(fit);

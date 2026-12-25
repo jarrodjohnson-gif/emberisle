@@ -219,6 +219,7 @@ export class IsleRenderer {
   // The hole is re-measured on the next frame after a view or state change (React has committed the HUD by then), never on
   // HUD housekeeping alone (a timed notice leaving, the Place chip): the camera moves with the game, and an idle board idles.
   private refitDue = false;
+  private textWatch = new ResizeObserver(() => this.remeasure());
   private relayout = 0;
   private sizeW = 0;
   private sizeH = 0;
@@ -391,7 +392,7 @@ export class IsleRenderer {
     this.onSelect = onSelect;
     this.safeProbe = document.createElement("div");
     this.safeProbe.style.cssText =
-      "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+      "position:fixed;visibility:hidden;box-sizing:content-box;width:1rem;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
     document.body.appendChild(this.safeProbe);
     try {
       this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
@@ -534,6 +535,8 @@ export class IsleRenderer {
     this.parent?.addEventListener("focusin", this.remeasure);
     this.parent?.addEventListener("focusout", this.onFocusOut);
     this.parent?.addEventListener("focusout", this.remeasure);
+    // #2984: the probe is 1rem wide, so a new text size measures the hole again (the canvas does not change).
+    this.textWatch.observe(this.safeProbe);
     this.resize();
     this.clock.connect(document);
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -657,7 +660,7 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length);
+    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.
@@ -1078,6 +1081,7 @@ export class IsleRenderer {
     this.renderer?.domElement?.removeEventListener("pointerup", this.onUp);
     this.renderer?.domElement?.removeEventListener("pointermove", this.onMove);
     this.renderer?.domElement?.removeEventListener("pointercancel", this.onCancel);
+    this.textWatch.disconnect();
     this.safeProbe?.remove();
     this.dust?.dispose?.();
     this.oceanLife?.dispose?.();
