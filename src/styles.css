@@ -921,7 +921,8 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-steady { padding-block: 10px 12px; }
 .upright-table:has(.hud-steady) { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .hud-steady > .tray-top { height: 32px; }
-.hud-steady .turn-instruction { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-left: -2px; padding-left: 2px; line-height: 16px; min-height: 0; }
+.hud-steady .turn-instruction { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 16px; min-height: 0; }
+.hud-tray.hud-steady .turn-instruction:not(.turn-instruction-move) { margin-left: -2px; padding-left: 2px; }
 .hud-steady .turn-instruction-move { display: block; line-height: 32px; white-space: nowrap; }
 .hud-steady .trade-result { flex: none; max-width: 60%; overflow: hidden; white-space: nowrap; }
 .hud-steady .trade-result > svg { flex: none; }
