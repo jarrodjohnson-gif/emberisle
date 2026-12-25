@@ -114,7 +114,7 @@ export function TurnCountdown({ header }: { header?: HTMLElement | null }) {
           urgent ? "border-accent bg-linear-to-r from-accent/20 to-accent/20" : "border-white/50 border-l-4",
         )}
       >
-        {who}: {clock(secs!)}
+        <span data-clock-name>{who}: </span>{clock(secs!)}
       </p> : null}
       {extensionVote}
       </div>

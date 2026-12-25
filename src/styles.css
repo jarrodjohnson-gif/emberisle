@@ -914,3 +914,50 @@ input, select, textarea { border-color: var(--control-line); }
 /* #2930: a Wins or Your games sheet may not scroll at all, and then the animation is idle: the shade shows only while it runs. */
 [data-testid='profile-sheet'][data-flow] [data-testid='profile-records'] .sticky::before { opacity: 0; }
 [data-testid='profile-sheet'][data-flow='short'] .grid-cols-2 { align-items: end; }
+
+/* #3016: the upright phone tray keeps one height from the first roll to the win: a 32 px top line (62 px under 360 px wide, where
+   the newest event has its own line, #2041), the hand with the room its -N and +N tags need, and one 48 px action row. The room
+   the island keeps clear (mobile-fit.ts, playHole) already holds this height. The labels are px, so these are too. */
+.hud-steady > .tray-top { height: 32px; }
+.hud-steady .turn-instruction { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 16px; min-height: 0; }
+.hud-steady .turn-instruction-move { display: block; line-height: 32px; white-space: nowrap; }
+.hud-steady > [data-testid="hand-dock"] { padding-top: 8px; }
+.hud-steady > .take-row > button { height: 48px; }
+.tray-idle > span { display: flex; height: 48px; align-items: center; justify-content: center; border-radius: 12px; background: #f1f5f4; color: #8b9895; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.tray-idle[data-fortunes] > span { flex: 1 1 auto; padding: 0 6px; }
+.hud-tray .tray-idle[data-fortunes] > button[data-testid="fortunes-button"] { flex: 1 0 auto; }
+.hud-tray:is(:has(.trade-answers), :has(.take-row), :has(.discard-pick)) > .tray-idle { display: none; }
+@media (max-width: 359px) {
+  .hud-steady > .tray-top { height: 62px; align-content: center; }
+  .hud-steady > .tray-top > .tray-clock { margin-block: 0; }
+  .hud-tray .tray-idle[data-fortunes] { gap: 4px; }
+  .tray-idle[data-fortunes] > span { padding: 0; font-size: 13px; }
+  .hud-steady > .take-row { gap: 4px; }
+  .hud-steady > .take-row > button { padding: 0 4px; }
+  .hud-steady > .trade-dock > .trade-summary, .hud-steady > .tray-top > .trade-dock > .trade-summary { min-height: 62px; }
+}
+/* The online clock and "more time" in their slot: the top line's right end in place of the newest event, the idle row in place of
+   its grey labels, or above the tray. The quiet "more time" link waits while an offer, a discard or a take-from is open. */
+.tray-clock { min-width: 0; }
+.tray-clock > div { flex-wrap: nowrap; }
+.tray-clock[data-clock="top"] { flex: 0 1 auto; margin-block: -6px; }
+.tray-top:has(> .tray-clock [data-testid]) > .tray-event { display: none; }
+.tray-idle > .tray-clock:not(:has([data-testid])) { display: none; }
+.tray-idle:has(> .tray-clock [data-testid]) { display: flex; }
+.tray-idle:has(> .tray-clock [data-testid]) > span { display: none; }
+.tray-idle > .tray-clock { display: flex; flex: 1 1 0; height: 48px; align-items: center; justify-content: center; }
+.tray-idle > .tray-clock > div { flex: 0 1 auto; min-width: 0; }
+.tray-idle > .tray-clock > div:has(> section, > p + [data-testid]) { flex: 1 1 0; }
+.hud-tray .tray-idle .tray-clock button { width: auto; height: auto; }
+.hud-tray .tray-idle .tray-clock button[data-quiet] { background: transparent; }
+/* beside the status line, and beside a held Fortune, the clock is tight; there the line above already names the seat it runs for */
+.hud-tray :is([data-clock="top"], .tray-idle[data-fortunes] > .tray-clock) :is([data-testid="turn-countdown"], [data-testid="turn-extension-ask"]:not([data-quiet])) { padding-inline: 6px; font-size: 13px; }
+.hud-tray .tray-idle[data-fortunes] > .tray-clock button { white-space: normal; flex: 1 1 0; }
+.tray-idle[data-fortunes] [data-testid="turn-countdown"] { flex: none; white-space: nowrap; }
+.tray-idle[data-fortunes] [data-clock-name] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tray-clock[data-clock="over"] section { min-height: 38px; }
+.tray-clock[data-clock="over"], .tray-error { position: absolute; z-index: 1; bottom: 100%; left: 0; right: 0; margin-bottom: 8px; }
+.tray-clock[data-clock="over"]:has(+ .tray-error), [data-testid="banner"] ~ .tray-clock[data-clock="over"] { margin-bottom: 56px; }
+.tray-clock[data-clock="over"] [data-quiet] { display: none; }
+.tray-clock[data-clock="over"] button { pointer-events: auto; }
+.tray-error { padding: 8px 12px; border-radius: 16px; background: var(--color-surface); box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); font-size: 14px; line-height: 20px; text-align: center; pointer-events: none; }
