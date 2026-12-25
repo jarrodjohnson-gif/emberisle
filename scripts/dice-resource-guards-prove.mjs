@@ -68,6 +68,13 @@ async function setupOnlineMain(page) {
     });
   });
   await page.getByRole("button", { name: "Table menu" }).waitFor({ timeout: 15_000 });
+  // #2942: the island is a lazy import and draws as soon as it lands, even with the clock paused. The page answers nothing
+  // while a software GPU compiles those shaders, which used up a 5 s wait below. So the land and the shore land, and the
+  // draws they ask for end, before any check rolls. Reduced motion then draws only for a change.
+  await page.waitForFunction(() => {
+    const i = window.__isle;
+    return i?.landReady && (i.lite || i.shore) && i.lastState === window.__emberisle.getState().state && !i.refitDue && performance.now() > i.busyUntil;
+  }, null, { timeout: 120_000 });
 }
 
 try {
