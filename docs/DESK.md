@@ -41,7 +41,7 @@ Every chat starts at about 84K tokens before it reads anything, and every wake r
 | `signal:green` | Auto-merge will take it: every rule in [`flow/merging.md`](flow/merging.md) holds at the exact head | Auto-merge |
 | `signal:red` | Waits for Jarrod: `needs-owner` is on the PR without `owner-ok`, the newest review asks for his look, or the PR is green and reviewed but it needs his yes (a governance file without `owner-merge`, or `AUTO_MERGE` is off) | Jarrod |
 
-A red PR that changes only test setup, size limits or rule files may still be merged by the [direct merge](flow/merging.md#direct-merge-by-claude), once it is reviewed and green.
+A red PR that changes test setup, size limits or rule files may still be merged by the [direct merge](flow/merging.md#direct-merge-by-claude), once it is reviewed and green.
 
 A draft PR gets no signal.
 

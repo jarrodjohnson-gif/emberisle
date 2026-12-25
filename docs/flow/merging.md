@@ -19,7 +19,7 @@ Jarrod's 2026-12-25 card answer ([`../DECISIONS.md`](../DECISIONS.md)): Claude m
 
 The three kinds:
 
-- **Test setup:** lines in `.github/workflows/ci.yml` and `package.json` that set up, register or run tests. PR 2977, which moved slow browser tests to more jobs, is one example.
+- **Test setup:** lines in `.github/workflows/ci.yml` and `package.json` that set up, register or run tests. It includes the lines in `README.md` that describe that setup, such as the browser leg list, and nothing else in `README.md`. PR 2977, which moved slow browser tests to more jobs, is one example.
 - **Size limits:** `scripts/size-prove.mjs`.
 - **Rule files:** `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/DESK.md`, `docs/FRAMEWORK.md`, `docs/LANES.md`, `docs/HELPERS.md`, `docs/REVIEWING.md`, `docs/OWNER.md`, `docs/DECISIONS.md`, `docs/DECISIONS-archive.md` and `docs/flow/`.
 
