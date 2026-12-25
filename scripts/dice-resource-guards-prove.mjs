@@ -68,6 +68,13 @@ async function setupOnlineMain(page) {
     });
   });
   await page.getByRole("button", { name: "Table menu" }).waitFor({ timeout: 15_000 });
+  // #2942: the island is a lazy import and draws as soon as it lands, even with the clock paused. The page answers nothing
+  // while a software GPU compiles those shaders, which used up a 5 s wait below. So the land and the shore land, and the
+  // draws they ask for end, before any check rolls. Reduced motion then draws only for a change.
+  await page.waitForFunction(() => {
+    const i = window.__isle;
+    return i?.landReady && (i.lite || i.shore) && i.lastState === window.__emberisle.getState().state && !i.refitDue && performance.now() > i.busyUntil;
+  }, null, { timeout: 120_000 });
 }
 
 try {
@@ -178,13 +185,6 @@ try {
   await resetPage.goto(url);
   await resetPage.waitForFunction(() => !!window.__emberisle);
   await setupOnlineMain(resetPage);
-  // #2942: the island is a lazy import, so it can land after the clock is paused, and its first draw starts at once. The page
-  // answers nothing while a software GPU compiles those shaders, which used up the roll's 5 s below. So the land and the shore
-  // land, and the draws they ask for end, on the real clock first. Reduced motion then draws nothing until the clock runs.
-  await resetPage.waitForFunction(() => {
-    const i = window.__isle;
-    return i?.landReady && (i.lite || i.shore) && i.lastState === window.__emberisle.getState().state && !i.refitDue && performance.now() > i.busyUntil;
-  }, null, { timeout: 120_000 });
   await resetPage.clock.install();
   await pauseHealthClock(resetPage);
   await resetPage.evaluate(() => {
