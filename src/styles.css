@@ -664,6 +664,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .win-dice rect.hot { fill: var(--color-sea-ink); }
 .win-dice polyline { fill: none; stroke: var(--color-fg); stroke-opacity: 0.28; stroke-width: 1.5; stroke-dasharray: 3 3; }
 .win-dice text { font-size: 12px; fill: var(--color-muted); text-anchor: middle; }
+/* #2397: over 160% text the Fortunes title stops at 32 px, or a wide font pushes Close out of a sideways tray (13 px in DejaVu Sans). */
+#fortune-title { font-size: min(1.25rem, 32px); }
 /* #2397: the strip's viewBox scales with the sheet; under 351 px wide 12 px drew under 11. */
 @media (max-width: 350px) { .win-dice text { font-size: 14px; } }
 .win-dice p { margin: 2px 0 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--color-fg); }
