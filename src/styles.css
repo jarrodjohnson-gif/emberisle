@@ -396,7 +396,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .gap-lines { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: 6px; overflow: hidden; font-size: 14px; line-height: 20px; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
 .gap-card [data-testid="chat-log"] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
 .hud-tray:has(.trade-answers) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap > .hud-gap-box { display: contents; }
-@container hud-gap (min-height: 100px) {
+/* #2395: four of those lines are 5rem, so larger text needs a taller gap; in a shorter one the banner covered Cancel and Place. */
+@container hud-gap (min-height: max(100px, 5rem)) {
   .hud-gap-box { position: relative; height: 100%; }
   /* Four lines fit in 100 px; a longer line ends in an ellipsis (the column's event line has the same news). */
   /* A row under the title, not a card in the card (docs/design/first-minute): the accent rule keeps the cue. */
@@ -408,7 +409,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @property --tip-short { syntax: "<number>"; inherits: true; initial-value: 0; }
 .hud-col { --tip-short: sign(31.5rem + max(0.75rem, env(safe-area-inset-left)) + max(0.75rem, env(safe-area-inset-right)) - 100vw); }
 @container style(--tip-short: 1) { .hud-gap-box > [data-testid='first-game-coach'] { display: none; } }
-@container hud-gap (min-height: 100px) { .hud-gap-box > [data-testid='first-game-coach'] { display: block; } }
+@container hud-gap (min-height: max(100px, 5rem)) { .hud-gap-box > [data-testid='first-game-coach'] { display: block; } }
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -525,6 +526,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* take-from: one button per seat, wrapping by their names */
 .take-row { flex-wrap: wrap; }
 .take-row > button { flex: 1 1 auto; padding: 0 12px; }
+/* #2396: with large text the upright tray's cap (Hud.tsx, 16rem off the screen) left the third seat below its edge. The same
+   room in px: at 100% text this is the same cap. */
+.upright-table .hud-tray:has(.take-row) { max-height: calc(100dvh - 256px); }
 .hud-tray:has(.take-row) > :is(.hud-actions, .tray-extra), .hud-tray:has(.discard-pick) > :is([data-testid="hand-dock"], .tray-extra) { display: none; }
 /* #1595 discard: the hand's five columns are the picker. A column you can tap is a soft box with its symbol and what you keep;
    a good you hold none of is grey with no box. A "−N" tag hangs above a picked column. The take-back row stands where the names

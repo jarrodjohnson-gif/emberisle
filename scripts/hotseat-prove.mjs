@@ -7,7 +7,7 @@
 // #430: while p2 owes that discard on p0's turn the banner reads "{p2} — discard 4", not "{p2}'s turn", and p0's turn after.
 // #412: a pick the bank empties while the tray is open is dropped and Play waits; an empty bank turns Plenty off.
 // #2395, #2396: at 200% text on an upright phone, the tray shows every button of the roll, a picked spot, the discard and the
-// wayfarer's choice, and the newest event stays inside it.
+// wayfarer's choice, and the newest event stays inside it. On a sideways phone the turn banner covers neither Cancel nor Place.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -506,6 +506,50 @@ try {
       });
       await page.evaluate(() => window.__emberisle.getState().pickHex(window.__hex));
       await whole("steal", 3);
+    } catch (e) {
+      console.error(`hotseat-prove failed:`, e);
+      code = 1;
+    }
+    await ctx.close();
+  }
+
+  // #2395: at 200% text on a sideways phone the column's empty middle is too short for the banner's four lines, so the banner
+  // sits beside the column. In the middle it ran over Cancel and Place.
+  for (const [width, height] of [[667, 375], [852, 393]]) {
+    const tag = `${width}x${height} at 200% text`;
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
+    page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+    await page.getByRole("button", { name: "Pass and play" }).click();
+    await page.waitForFunction(() => window.__emberisle?.getState().state);
+    try {
+      for (;;) {
+        const s = await page.evaluate(() => { const st = window.__emberisle.getState().state; return { phase: st.phase, seq: st.seq }; });
+        if (s.phase !== "rollOff") break;
+        await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
+        await page.waitForFunction((seq) => window.__emberisle.getState().state.seq > seq, s.seq, { timeout: STEP_MS });
+      }
+      // The roll-off's own banner times out first; this one has no timer, so it stays while it is measured.
+      await page.waitForFunction(() => !window.__emberisle.getState().banner, null, { timeout: STEP_MS });
+      await page.evaluate(() => {
+        const g = window.__emberisle;
+        g.getState().setPendingPlace({ kind: "vertex", id: g.getState().highlights().vertices[0] });
+        g.setState({ banner: "Seat 4 rolls a 3. · Ember places first, then Seat 4, Seat 2, and Seat 3." });
+      });
+      await page.getByTestId("banner").waitFor({ timeout: STEP_MS });
+      await page.getByTestId("place-chip").waitFor({ timeout: STEP_MS });
+      const under = await page.evaluate(() => {
+        const b = document.querySelector('[data-testid="banner"]').getBoundingClientRect();
+        return ["place-cancel", "place-chip"].filter((id) => {
+          const r = document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+          return Math.min(b.right, r.right) - Math.max(b.left, r.left) > 1 && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > 1;
+        });
+      });
+      console.log(`${tag}: a picked outpost under the banner: ${JSON.stringify(under)}`);
+      if (under.length) throw new Error(`${tag}: the banner covers ${under.join(", ")}`);
     } catch (e) {
       console.error(`hotseat-prove failed:`, e);
       code = 1;
