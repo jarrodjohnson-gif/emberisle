@@ -444,13 +444,15 @@ try {
   }
   // 9. #2995: at 320x568 in DejaVu Sans (CI's font, asked for here so that any machine reads the same words) each label of
   // the action row, its Range rects, stays inside its own button, with no fortune, one and ten, on my main turn and before
-  // the roll. The buttons stay at least 44 px, in one row.
-  {
-    const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+  // the roll. The buttons stay at least 44 px, in one row. 344x882 is read too: there, with a fortune held on my main turn,
+  // each button's side padding is 3 px (6 px at 320), which in Inter keeps each label on one line.
+  for (const [width, height] of [[320, 568], [344, 882]]) {
+    const size = `${width}x${height}`;
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
     await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
     const page = await ctx.newPage();
     page.setDefaultTimeout(STEP_MS);
-    page.on("pageerror", (e) => errors.push(`320x568 labels: ${e}`));
+    page.on("pageerror", (e) => errors.push(`${size} labels: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
     await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
     await page.addStyleTag({ content: "* { font-family: 'DejaVu Sans' !important; }" });
@@ -480,19 +482,22 @@ try {
                 if (t.left < r.left - 0.5 || t.right > r.right + 0.5 || t.top < r.top - 0.5 || t.bottom > r.bottom + 0.5) out.push(`"${n.textContent.trim()}" ${Math.round(t.width)}x${Math.round(t.height)}`);
               }
             }
-            return { name: b.textContent.trim(), w: Math.round(r.width * 10) / 10, h: r.height, top: Math.round(r.top), words, out };
+            const cs = getComputedStyle(b);
+            return { pad: `${cs.paddingLeft} ${cs.paddingRight}`, name: b.textContent.trim(), w: Math.round(r.width * 10) / 10, h: r.height, top: Math.round(r.top), words, out };
           }),
         );
-        const at = `320x568 DejaVu Sans, ${phase}, ${held} fortunes`;
+        const at = `${size} DejaVu Sans, ${phase}, ${held} fortunes`;
         check(row.length === (phase === "main" ? (held ? 4 : 3) : held ? 2 : 1), `${at}: the action row is ${JSON.stringify(row.map((b) => b.name))}`);
+        const pad = width < 340 ? "6px 6px" : "3px 3px";
         for (const b of row) {
+          if (phase === "main" && held) check(b.pad === pad, `${at}: ${b.name}'s side padding is ${b.pad}, want ${pad}`);
           check(b.words > 0 && b.out.length === 0, `${at}: ${b.name}'s label leaves its ${b.w}x${b.h} button: ${b.out.join(", ")}`);
           check(b.w >= 44 && b.h >= 44, `${at}: ${b.name} is ${b.w}x${b.h}, under 44 px`);
         }
         check(new Set(row.map((b) => b.top)).size === 1, `${at}: the action row is one row ${JSON.stringify(row.map((b) => [b.name, b.top]))}`);
       }
     }
-    console.log("320x568: action row labels read in DejaVu Sans");
+    console.log(`${size}: action row labels read in DejaVu Sans`);
     await ctx.close();
   }
   check(errors.length === 0, `page errors:\n${errors.join("\n")}`);
