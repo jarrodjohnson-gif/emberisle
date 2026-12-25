@@ -715,6 +715,8 @@ input, select, textarea { border-color: var(--control-line); }
 .my-numbers::-webkit-scrollbar { display: none; }
 /* #2944: in the control column the numbers row is 20 px at any text size, so the hand does not move between turns. Its chips
    fit it: their text and goods grow with large text only up to 16 px. */
+/* #2974: nothing shares this row, so the strip may use all of it (62% is for the desktop tray's top line). */
+.tray-numbers .my-numbers { max-width: 100%; }
 .tray-numbers :is(.my-numbers, .my-number) { height: 20px; }
 .tray-numbers .my-number { font-size: min(0.75rem, 16px); line-height: 20px; }
 .tray-numbers .my-number > svg { width: min(0.875rem, 16px); height: min(0.875rem, 16px); }
