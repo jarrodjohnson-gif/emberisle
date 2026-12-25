@@ -102,10 +102,11 @@ const RAIL_WIDEST = 256;
 export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false, seats = 4, text = 1, wide = true): Insets {
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action
-  // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above. #2775: under 360 px too at the default text
-  // size, where the taller tray of a wrapped line (#2041, up to 30 px) covers the board like any overlay. With larger text the
-  // tray is taller at rest, so a narrow phone keeps 24 px more.
-  if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 && text > 1 ? 24 : 0), left: 12 };
+  // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above. #2041: under 360 px the newest event can wrap
+  // to its own line (styles.css), up to 22 px taller. #2775: on a narrow phone under 600 px tall those 24 px shrink the island, so
+  // at the default text size it goes without them, and styles.css keeps the event beside the status above a button row. With
+  // larger text the tray is taller at rest, so it keeps them.
+  if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 && (cssH >= 600 || text > 1) ? 24 : 0), left: 12 };
   else if (phone) {
     const top = headOver && cssH >= TALL_COLUMN ? 12 : 68;
     // #2212: px-safe is max(12px, the inset), so a notch replaces the column's 12 px margin instead of sitting beside it.
