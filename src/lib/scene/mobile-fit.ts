@@ -94,8 +94,12 @@ export function hudInsets(cssW: number, cssH: number, coarse: boolean, safe: Par
 export const TRAY_WRAP_MAX = 400;
 const RAIL_FROM = 960;
 const RAIL_FULL = 1024;
+// `text` (#2984): the root text size over 16 px. The desktop rail grows with it up to 256 px (styles.css, `aside .seat-card`), and
+// so does its left margin. The phone strip and a short window's stay 44 px tall, so nothing else here follows the text.
+const RAIL_WIDTH = 192;
+const RAIL_WIDEST = 256;
 // `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors.
-export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false, seats = 4): Insets {
+export function playHole(cssW: number, cssH: number, phone: boolean, safe: Partial<Insets> = {}, right = false, headOver = false, seats = 4, text = 1): Insets {
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action
   // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above. #2041: under 360 px the newest event can wrap
@@ -114,9 +118,10 @@ export function playHole(cssW: number, cssH: number, phone: boolean, safe: Parti
     return { top: i.top + Math.max(0, (safe.top ?? 0) - 12), right: i.right, bottom: i.bottom + (safe.bottom ?? 0), left: i.left };
   }
   else {
+    const grown = Number.isFinite(text) ? Math.max(1, text) : 1;
     const t = Math.min(1, Math.max(0, (cssW - RAIL_FROM) / (RAIL_FULL - RAIL_FROM)));
     // #1539: the desktop tray is one row, the hand beside the buttons (measured 164 px with its gaps); it was 186, or 226 with the rail.
-    i = { top: 68, right: 12 + 300 * t, bottom: 164 + 4, left: railFits(cssH, seats) ? 216 : 12 };
+    i = { top: 68, right: 12 + 300 * t, bottom: 164 + 4, left: railFits(cssH, seats) ? 12 * grown + Math.min(RAIL_WIDTH * grown, RAIL_WIDEST) + 12 : 12 };
   }
   // #2601: the upright tray pads its bottom by max(12, safe area), so the safe area adds only what it has over 12 px (a 20 px
   // home bar adds 8, measured 244 against the 236 at rest); the sideways column and the desktop tray sit the whole safe area up.

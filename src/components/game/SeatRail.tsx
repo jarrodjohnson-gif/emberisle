@@ -216,7 +216,7 @@ export function SeatRail({ actor }: { actor: string }) {
   return (
     <aside className={cn("pointer-events-none absolute left-3 top-20 hidden w-48 flex-col gap-1 md:flex", menuFor ? "z-20" : "z-10")}>
       {players.map((p) => (
-        <div key={p.id} className="pointer-events-auto flex flex-col gap-1">
+        <div key={p.id} className="flex flex-col gap-1 *:pointer-events-auto">
           <SeatCard p={p} actor={actor} className="rounded-[14px]" />
           {/* If the menu's chunk cannot load, the menu closes, so the next press on the card tries again. */}
           {menuFor === p.id ? (
