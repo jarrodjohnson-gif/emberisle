@@ -926,6 +926,7 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-steady .turn-instruction-move { display: block; line-height: 32px; white-space: nowrap; }
 .hud-steady .trade-result { flex: none; max-width: 60%; overflow: hidden; white-space: nowrap; }
 .hud-steady .trade-result > svg { flex: none; }
+.hud-steady .trade-line > .rounded-full { width: 12px; height: 12px; margin-right: 6px; }
 .hud-steady > [data-testid="hand-dock"] { padding-top: 8px; }
 .hud-steady > .take-row > button { height: 48px; }
 .hud-steady > .take-row .rounded-full { width: 12px; height: 12px; }

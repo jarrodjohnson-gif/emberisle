@@ -69,6 +69,12 @@ const load = (page, s, text, seq) =>
     const me = g.players.find((p) => p.id === "p0");
     const rivals = g.players.filter((p) => p.id !== "p0");
     // Online a rival is a person, so "more time" can be asked.
+    // The roll-off shuffles the seats and their names: every run reads the same ones. My seat and the rival on turn come first,
+    // because at 320 px and 200% text the seat strip is wider than the screen and scrolls the page to a last seat on turn.
+    g.players = [me, ...rivals];
+    rivals[0].name = "Dune (bot)";
+    rivals[1].name = "Tide (bot)";
+    rivals[2].name = "Pine (bot)";
     if (s.online) rivals.forEach((p) => { p.kind = "human"; p.name = p.name.replace(" (bot)", ""); });
     g.current = s.rival ? rivals[0].id : "p0";
     g.phase = s.phase;
