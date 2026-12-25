@@ -4,7 +4,7 @@ Jarrod set this flow on 2026-11-21. It replaces the review desk. There is no lon
 
 - **A builder chat owns one issue to the end.** It builds, waits for CI, has a different model review the PR, fixes the findings and stops.
 - **GitHub holds the state.** A workflow puts one signal label on every open PR: green, yellow or red.
-- **A workflow decides every merge.** Auto-merge squashes a PR that is green and reviewed. No chat decides a merge. The dispatcher only carries out the ones the workflow's token is not allowed to make.
+- **A workflow decides every merge.** Auto-merge squashes a PR that is green and reviewed. No chat decides a merge. The dispatcher only carries out the ones the workflow's token is not allowed to make. The one other route is the [direct merge by Claude](flow/merging.md#direct-merge-by-claude).
 - **The dispatcher only starts chats.** It reads the labels and fills free slots. It never opens a diff or a review.
 - **Jarrod answers in one place**, the Desk page. The clerk turns questions into cards there and carries his answers back.
 
@@ -39,7 +39,9 @@ Every chat starts at about 84K tokens before it reads anything, and every wake r
 |---|---|---|
 | `signal:yellow` | In progress: building, CI running or red, review pending, or findings to fix | The PR's builder chat. If it has none, the dispatcher starts one. |
 | `signal:green` | Auto-merge will take it: every rule in [`flow/merging.md`](flow/merging.md) holds at the exact head | Auto-merge |
-| `signal:red` | Waits for Jarrod: `needs-owner` is on the PR without `owner-ok`, the newest review asks for his look, or the PR is green and reviewed but it needs his yes (a governance file without `owner-merge`, unless [Claude merges it directly](flow/merging.md#direct-merge-by-claude), or `AUTO_MERGE` is off) | Jarrod |
+| `signal:red` | Waits for Jarrod: `needs-owner` is on the PR without `owner-ok`, the newest review asks for his look, or the PR is green and reviewed but it needs his yes (a governance file without `owner-merge`, or `AUTO_MERGE` is off) | Jarrod |
+
+A red PR that changes only test setup, size limits or rule files may still be merged by the [direct merge](flow/merging.md#direct-merge-by-claude), once it is reviewed and green.
 
 A draft PR gets no signal.
 

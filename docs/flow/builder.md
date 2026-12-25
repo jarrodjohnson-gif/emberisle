@@ -89,7 +89,7 @@ Codex, Gemini, Grok and helpers can't start a Claude reviewer. They open the PR 
 ## Never
 
 - merge, or add `owner-ok` or `owner-merge`;
-- change `docs/DECISIONS.md`, unless your PR also changes another rule document. Only Jarrod can merge a PR that touches it, so one line there holds your whole PR. The clerk logs his decisions ([`clerk.md`](clerk.md), job 4). If a PR you own already changes it, put main's copy back and say so in one line. The clerk's `clerk/decisions-log` PR is the exception: there you review and fix only, and never remove a row. While that PR is open, its rows count as decisions too;
+- change `docs/DECISIONS.md`, unless your PR also changes another rule document. A PR that touches it needs Jarrod's `owner-merge` or the [direct merge](merging.md#direct-merge-by-claude), so one line there holds your whole PR. The clerk logs his decisions ([`clerk.md`](clerk.md), job 4). If a PR you own already changes it, put main's copy back and say so in one line. The clerk's `clerk/decisions-log` PR is the exception: there you review and fix only, and never remove a row. While that PR is open, its rows count as decisions too;
 - read #854 when the dispatcher started you;
 - start a session;
 - keep a chat alive to wait for a merge or for Jarrod.

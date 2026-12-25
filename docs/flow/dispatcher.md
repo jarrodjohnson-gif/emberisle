@@ -51,7 +51,7 @@ A tick starts when a message is exactly `hourly tick` or exactly `tick`. Jarrod'
    - If both labels are still there and the head equals that SHA, squash-merge it, pinned to that SHA.
    - If there is no such comment, or its SHA is not the head, do not merge.
    - Never merge a PR without both labels. Never add either label yourself.
-   - This is the one exception to "never merge" in AGENTS.md rule 7. It is yours alone.
+   - This is your exception to "never merge" in AGENTS.md rule 7, and it is yours alone. The other is the [direct merge](merging.md#direct-merge-by-claude).
    - If the merge is refused, leave it and go on.
    - If the same PR is refused at two ticks, add one line to `problems` in step 7, with its number and the error.
 3. **List the chats once**, with `list_sessions` and `limit: 30`.
