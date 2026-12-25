@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
 import { RESOURCES, RESOURCE_LABEL, type GameState, type Resource } from "@/lib/game/types";
 import { cn } from "@/lib/utils";
@@ -51,9 +51,24 @@ export function MyNumbers({ state, playerId }: { state: GameState; playerId: str
     const t = setTimeout(() => setLit(null), MY_NUMBER_GLOW_MS);
     return () => clearTimeout(t);
   }, [lit]);
+  // #2985: data-more while a chip is hidden past the right edge (the column draws an arrow there, styles.css). Every render
+  // watches the chips anew: large text widens them without resizing the strip.
+  const strip = useRef<HTMLUListElement>(null);
+  const mark = () => {
+    const el = strip.current;
+    const last = el?.lastElementChild;
+    if (el && last) el.toggleAttribute("data-more", last.getBoundingClientRect().right > el.getBoundingClientRect().right + 1);
+  };
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const resize = new ResizeObserver(mark);
+    for (const node of [el, ...el.children]) resize.observe(node);
+    return () => resize.disconnect();
+  });
   if (!list.length) return null;
   return (
-    <ul data-testid="my-numbers" aria-label="Your numbers" className="my-numbers flex h-5 min-w-0 max-w-[62%] shrink-0 items-center gap-1 overflow-x-auto">
+    <ul ref={strip} onScroll={mark} data-testid="my-numbers" aria-label="Your numbers" className="my-numbers flex h-5 min-w-0 max-w-[62%] shrink-0 items-center gap-1 overflow-x-auto">
       {list.map(({ n, goods }) => (
         <li
           key={lit?.n === n ? `${n}-${lit.roll}` : n}

@@ -5,7 +5,9 @@
 // 4. before the seat's first outpost there is no strip;
 // 5. the strip never moves the map: the tray's height, the declared hole and the live hole are the same with it shown as
 //    without, and the live hole stays inside the declared one;
-// 6. (#2974) at 890x626 and 956x440 the strip may use its whole row, at 100% and 200% text.
+// 6. (#2974) at 890x626 and 956x440 the strip may use its whole row, at 100% and 200% text;
+// 7. (#2985) there, with a chip ending right at the row's edge, an arrow at the edge shows there are more; it is gone at the end
+//    of the swipe and when every chip fits, and it changes neither the row's height nor the swipe's length.
 // Screenshots to test-results/my-numbers-<size>.png. Run: npm run my-numbers-prove
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -157,6 +159,41 @@ try {
         const m = await page.$eval('[data-testid="my-numbers"]', (el) => ({ strip: el.getBoundingClientRect().width, row: el.parentElement.getBoundingClientRect().width, chips: el.scrollWidth, column: el.parentElement.classList.contains("tray-numbers") }));
         check(`6 ${tag}@${scale * 100}%: the strip is as wide as its row when the chips need it`, m.column && m.chips > m.row * 0.62 + 1 && Math.abs(m.strip - m.row) < 1, JSON.stringify(m));
         await page.screenshot({ path: `test-results/my-numbers-${tag}-${scale * 100}.png` });
+
+        // 7: narrow the strip until its second chip ends at its edge, so no chip is cut there (the case that showed nothing).
+        const strip = page.locator('[data-testid="my-numbers"]');
+        // Teal pixels of the arrow in the strip's last 12 px, and the strip's sizes.
+        const sign = async () => {
+          await frames(page, 4);
+          const box = await strip.boundingBox();
+          const png = (await page.screenshot({ clip: { x: box.x + box.width - 12, y: box.y, width: 12, height: box.height } })).toString("base64");
+          const teal = await page.evaluate(async (png) => {
+            const img = new Image();
+            img.src = `data:image/png;base64,${png}`;
+            await img.decode();
+            const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+            c.drawImage(img, 0, 0);
+            const d = c.getImageData(0, 0, img.width, img.height).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (Math.hypot(d[i] - 0x24, d[i + 1] - 0x6d, d[i + 2] - 0x72) < 60) n++;
+            return n;
+          }, png);
+          return { teal, ...(await strip.evaluate((el) => ({ height: el.getBoundingClientRect().height, length: el.scrollWidth, left: el.scrollLeft }))) };
+        };
+        const natural = await strip.evaluate((el) => el.scrollWidth);
+        await strip.evaluate((el) => { el.style.maxWidth = `${el.children[1].getBoundingClientRect().right - el.getBoundingClientRect().left}px`; });
+        const rest = await sign();
+        check(`7 ${tag}@${scale * 100}%: an arrow at the edge shows more chips`, rest.teal >= 5 && rest.left === 0, JSON.stringify(rest));
+        check(`7 ${tag}@${scale * 100}%: the arrow leaves the row 20 px and the swipe as long`, rest.height === 20 && rest.length === natural, `${natural} -> ${rest.length}`);
+        const restLength = rest.length;
+        await page.screenshot({ path: `test-results/my-numbers-${tag}-${scale * 100}-more.png` });
+        await strip.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+        const end = await sign();
+        check(`7 ${tag}@${scale * 100}%: the arrow is gone at the end of the swipe`, end.left > 0 && end.teal === 0 && end.length === restLength, JSON.stringify(end));
+        await strip.evaluate((el) => { el.scrollLeft = 0; el.style.maxWidth = "none"; el.style.width = `${el.scrollWidth}px`; el.parentElement.style.width = el.style.width; });
+        const fits = await sign();
+        check(`7 ${tag}@${scale * 100}%: no arrow when every chip fits`, fits.teal === 0, JSON.stringify(fits));
+        await strip.evaluate((el) => { el.style.maxWidth = el.style.width = el.parentElement.style.width = ""; });
       }
     }
     await ctx.close();
