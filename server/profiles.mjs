@@ -195,7 +195,7 @@ export function redactOutcome(o, gone) {
 // A file kept only for repair by hand (#1393), a fenced room or an unreadable pending outcome, as text. Every object in it
 // that names a deleted profile loses its id and name, wherever it sits. If a deleted profile's id is still in the text,
 // because it does not parse or holds the id somewhere else, the whole text is replaced. Returns the new text, or null when
-// nothing names a deleted profile.
+// nothing names a deleted profile. A frozen outcome is fingerprinted first, so a restored copy still matches its receipt (#2997).
 export function redactText(text, gone) {
   let out = null;
   try {
@@ -203,6 +203,8 @@ export function redactText(text, gone) {
     let changed = false;
     const walk = (x) => {
       if (x === null || typeof x !== "object") return;
+      // A roster has a gameId and players too, but no endedAt.
+      if (x.gameId !== undefined && x.endedAt !== undefined && Array.isArray(x.players) && x.players.some((p) => typeof p?.profileId === "string" && gone(p.profileId))) x.fingerprint = fingerprint(x);
       if (typeof x.profileId === "string" && gone(x.profileId)) {
         x.profileId = null;
         if ("name" in x) x.name = DELETED_NAME;
