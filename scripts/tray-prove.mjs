@@ -442,6 +442,59 @@ try {
     }
     await ctx.close();
   }
+  // 9. #2995: at 320x568 in DejaVu Sans (CI's font, asked for here so that any machine reads the same words) each label of
+  // the action row, its Range rects, stays inside its own button, with no fortune, one and ten, on my main turn and before
+  // the roll. The buttons stay at least 44 px, in one row.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+    await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(STEP_MS);
+    page.on("pageerror", (e) => errors.push(`320x568 labels: ${e}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
+    await page.addStyleTag({ content: "* { font-family: 'DejaVu Sans' !important; }" });
+    for (const phase of ["main", "roll"]) {
+      for (const held of [0, 1, 10]) {
+        await page.evaluate((g) => {
+          const e = window.__emberisle;
+          if (e.getState().screen !== "play") e.getState().startAi();
+          e.setState({ runBots: () => {}, state: g, buildMode: "none", pendingPlace: null, error: null, banner: null, toast: null });
+        }, game({ hand: RICH, held, phase }));
+        if (phase === "main") await page.getByTestId("build-open").waitFor();
+        else await page.getByRole("button", { name: "Roll" }).waitFor();
+        if (held) await page.getByTestId("fortunes-button").filter({ hasText: `Fortune · ${held}` }).waitFor();
+        await page.evaluate(async () => { await document.fonts.ready; for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); });
+        const row = await page.evaluate(() =>
+          [...document.querySelectorAll("[data-hud-stack] :is(.hud-actions, .hud-roll) button")].map((b) => {
+            const r = b.getBoundingClientRect();
+            const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+            const out = [];
+            let words = 0;
+            for (let n; (n = walk.nextNode()); ) {
+              if (!n.textContent.trim()) continue;
+              const range = document.createRange();
+              range.selectNodeContents(n);
+              for (const t of range.getClientRects()) {
+                words++;
+                if (t.left < r.left - 0.5 || t.right > r.right + 0.5 || t.top < r.top - 0.5 || t.bottom > r.bottom + 0.5) out.push(`"${n.textContent.trim()}" ${Math.round(t.width)}x${Math.round(t.height)}`);
+              }
+            }
+            return { name: b.textContent.trim(), w: Math.round(r.width * 10) / 10, h: r.height, top: Math.round(r.top), words, out };
+          }),
+        );
+        const at = `320x568 DejaVu Sans, ${phase}, ${held} fortunes`;
+        check(row.length === (phase === "main" ? (held ? 4 : 3) : held ? 2 : 1), `${at}: the action row is ${JSON.stringify(row.map((b) => b.name))}`);
+        for (const b of row) {
+          check(b.words > 0 && b.out.length === 0, `${at}: ${b.name}'s label leaves its ${b.w}x${b.h} button: ${b.out.join(", ")}`);
+          check(b.w >= 44 && b.h >= 44, `${at}: ${b.name} is ${b.w}x${b.h}, under 44 px`);
+        }
+        check(new Set(row.map((b) => b.top)).size === 1, `${at}: the action row is one row ${JSON.stringify(row.map((b) => [b.name, b.top]))}`);
+      }
+    }
+    console.log("320x568: action row labels read in DejaVu Sans");
+    await ctx.close();
+  }
   check(errors.length === 0, `page errors:\n${errors.join("\n")}`);
   if (failures.length) throw new Error(`${failures.length} check(s) failed`);
   console.log(`tray-prove: ok${SHOTS ? `, pictures in ${SHOT_DIR}` : ""}`);
