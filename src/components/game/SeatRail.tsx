@@ -201,10 +201,10 @@ export function useRailFits(seats: number) {
   const fitsNow = () => railFits(innerHeight, seats) && matchMedia(RAIL_WIDE).matches;
   const [fits, setFits] = useState(fitsNow);
   useEffect(() => {
-    // A new text size resizes no window, so a probe off the left edge, 1rem wide and as tall as the window, reports both, and
+    // A new text size resizes no window, so a hidden probe, the window less 1rem on the left, reports all three, and
     // once on the way in.
     const rem = document.body.appendChild(document.createElement("div"));
-    rem.style.cssText = "position:fixed;right:100%;width:1rem;height:100%";
+    rem.style.cssText = "position:fixed;inset:0 0 0 1rem;visibility:hidden";
     const size = new ResizeObserver(() => setFits(fitsNow()));
     size.observe(rem);
     return () => {

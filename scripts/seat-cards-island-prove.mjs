@@ -218,6 +218,29 @@ for (const { width, height, seats, scale, kind } of BROWSER) {
   await context.close();
 }
 
+// A window made narrower only (no height or text change) swaps the rail for the strip too, and widening brings the rail back.
+for (const [scale, wide, narrow] of [[2, 1600, 1280], [1.5, 1280, 1024], [1.25, 1024, 900]]) {
+  const name = `${wide} to ${narrow} wide, browser text ${scale * 100}%`;
+  const context = await browser.newContext({ viewport: { width: wide, height: 900 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(STEP_MS);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.enable");
+  await cdp.send("Page.setFontSizes", { fontSizes: { standard: 16 * scale, fixed: Math.round(13 * scale) } });
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.waitForFunction(() => window.__isle?.renders > 0 && window.__emberisle);
+  await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+  await page.locator(".seat-card").nth(3).waitFor({ state: "attached" });
+  for (const [width, strip] of [[wide, false], [narrow, true], [wide, false]]) {
+    await page.setViewportSize({ width, height: 900 });
+    // A strip or rail that never comes is a failed check below, not a timeout.
+    await page.waitForFunction(([w, want]) => innerWidth === w && !!document.querySelector('[data-testid="seat-strip"]') === want, [width, strip], { timeout: 15_000 }).catch(() => {});
+    const got = await page.evaluate(() => ({ strip: !!document.querySelector('[data-testid="seat-strip"]'), shown: [...document.querySelectorAll(".seat-card")].filter((e) => e.getBoundingClientRect().width > 0).length }));
+    check(`${name}: at ${width} the ${strip ? "strip" : "rail"} shows all four seats`, got.strip === strip && got.shown === 4, got);
+  }
+  await context.close();
+}
+
 await browser.close();
 await vite.close();
 if (fails.length) {
