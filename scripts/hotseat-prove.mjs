@@ -6,6 +6,8 @@
 // #410: with the bank out of ore, the fortune tray's ore chip is greyed out (aria-disabled, described) and it cannot be picked (#423).
 // #430: while p2 owes that discard on p0's turn the banner reads "{p2} — discard 4", not "{p2}'s turn", and p0's turn after.
 // #412: a pick the bank empties while the tray is open is dropped and Play waits; an empty bank turns Plenty off.
+// #2395, #2396: at 200% text on an upright phone, the tray shows every button of the roll, a picked spot, the discard and the
+// wayfarer's choice, and the newest event stays inside it. On a sideways phone the turn banner covers neither Cancel nor Place.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -426,6 +428,133 @@ try {
       }
     } catch (e) {
       console.error(`hotseat-prove failed at ${v.tag}:`, e);
+      code = 1;
+    }
+    await ctx.close();
+  }
+
+  // #2395, #2396: at 200% text on an upright phone, the tray shows each of its buttons whole, without a scroll: the roll after
+  // the device is passed, a picked spot (Cancel and Place), the discard and the wayfarer's choice of three seats.
+  for (const [width, height] of [[320, 568], [375, 667]]) {
+    const tag = `${width}x${height} at 200% text`;
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
+    page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+    await page.getByRole("button", { name: "Pass and play" }).click();
+    await page.waitForFunction(() => window.__emberisle?.getState().state);
+    const said = new Set();
+    const whole = async (moment, count) => {
+      const buttons = page.locator(".hud-stack :is(.hud-actions, .hud-roll, .discard-pick, .take-row) button");
+      await buttons.nth(count - 1).waitFor({ timeout: STEP_MS });
+      const cut = await buttons.evaluateAll((els) =>
+        els.filter((el) => {
+          el.closest(".hud-stack").scrollTop = 0;
+          const b = el.getBoundingClientRect();
+          const tray = el.closest(".hud-stack").getBoundingClientRect();
+          return b.top < tray.top - 1 || b.bottom > tray.bottom + 1 || b.bottom > innerHeight + 1;
+        }).map((el) => el.getAttribute("aria-label") || el.textContent.trim()));
+      if (cut.length || !said.has(moment)) console.log(`${tag}: ${moment}: ${await buttons.count()} buttons, cut off: ${JSON.stringify(cut)}`);
+      said.add(moment);
+      // Beside a status that fills the row the line has no width and nothing to run past the tray.
+      const past = await page.evaluate(() => {
+        const line = document.querySelector('[data-testid="log-line"]').getBoundingClientRect();
+        return line.width < 1 ? 0 : Math.round(line.right - document.querySelector(".tray-top").getBoundingClientRect().right);
+      });
+      if (past > 1) throw new Error(`${tag}: ${moment}: the newest event runs ${past} px past the tray's top line`);
+      if (cut.length) throw new Error(`${tag}: ${moment}: cut off in the tray: ${cut.join(", ")}`);
+    };
+    const set = (fn, arg) => page.evaluate(([fn, arg]) => {
+      const g = window.__emberisle;
+      const st = structuredClone(g.getState().state);
+      (0, eval)(`(${fn})`)(st, arg);
+      st.seq += 1;
+      g.setState({ state: st, pendingSteal: null, error: null });
+    }, [String(fn), arg]);
+    try {
+      for (;;) {
+        const s = await page.evaluate(() => { const st = window.__emberisle.getState().state; return { phase: st.phase, seq: st.seq }; });
+        if (s.phase === "roll") break;
+        if (s.phase === "setupSettle") {
+          await page.evaluate(() => { const g = window.__emberisle.getState(); g.setPendingPlace({ kind: "vertex", id: g.highlights().vertices[0] }); });
+          await whole("a picked outpost", 2);
+          await page.evaluate(() => window.__emberisle.getState().confirmPlace());
+        } else {
+          await page.evaluate(() => {
+            const g = window.__emberisle.getState();
+            if (g.state.phase === "setupRoad") g.pickEdge(g.highlights().edges[0]);
+            else g.dispatch({ type: "roll" });
+          });
+        }
+        await page.waitForFunction((seq) => window.__emberisle.getState().state.seq > seq, s.seq, { timeout: STEP_MS });
+      }
+      await set((st) => { for (const p of st.players) p.resources = { timber: 2, clay: 2, wool: 2, grain: 2, ore: 1 }; });
+      await whole("the roll", 1);
+      await set((st) => { st.phase = "discard"; st.dice = [3, 4]; st.discardNeeded = { [st.current]: 4 }; });
+      await whole("discard", 11);
+      // Each other seat gets an outpost on one hex, and no other corner of it is taken; then the wayfarer moves there.
+      await set((st) => {
+        st.phase = "robber";
+        st.discardNeeded = {};
+        const corners = (h) => st.vertices.filter((v) => v.hexes.includes(h.id));
+        const hex = st.hexes.find((h) => h.id !== st.robberHex);
+        for (const v of corners(hex)) v.building = null;
+        st.players.filter((p) => p.id !== st.current).forEach((p, i) => (corners(hex)[i * 2].building = { kind: "outpost", playerId: p.id }));
+        window.__hex = hex.id;
+      });
+      await page.evaluate(() => window.__emberisle.getState().pickHex(window.__hex));
+      await whole("steal", 3);
+    } catch (e) {
+      console.error(`hotseat-prove failed:`, e);
+      code = 1;
+    }
+    await ctx.close();
+  }
+
+  // #2395: at 200% text on a sideways phone the column's empty middle is too short for the banner's four lines, so the banner
+  // sits beside the column. In the middle it ran over Cancel and Place. At 150% it still fits in the column.
+  for (const [width, height, text, inColumn] of [[667, 375, 200, false], [852, 393, 200, false], [667, 375, 150, true]]) {
+    const tag = `${width}x${height} at ${text}% text`;
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
+    page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.evaluate((t) => (document.documentElement.style.fontSize = `${(16 * t) / 100}px`), text);
+    await page.getByRole("button", { name: "Pass and play" }).click();
+    await page.waitForFunction(() => window.__emberisle?.getState().state);
+    try {
+      for (;;) {
+        const s = await page.evaluate(() => { const st = window.__emberisle.getState().state; return { phase: st.phase, seq: st.seq }; });
+        if (s.phase !== "rollOff") break;
+        await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
+        await page.waitForFunction((seq) => window.__emberisle.getState().state.seq > seq, s.seq, { timeout: STEP_MS });
+      }
+      // The roll-off's own banner times out first; this one has no timer, so it stays while it is measured.
+      await page.waitForFunction(() => !window.__emberisle.getState().banner, null, { timeout: STEP_MS });
+      await page.evaluate(() => {
+        const g = window.__emberisle;
+        g.getState().setPendingPlace({ kind: "vertex", id: g.getState().highlights().vertices[0] });
+        g.setState({ banner: "Seat 4 rolls a 3. · Ember places first, then Seat 4, Seat 2, and Seat 3." });
+      });
+      await page.getByTestId("banner").waitFor({ timeout: STEP_MS });
+      await page.getByTestId("place-chip").waitFor({ timeout: STEP_MS });
+      const { under, column } = await page.evaluate(() => {
+        const b = document.querySelector('[data-testid="banner"]').getBoundingClientRect();
+        const g = document.querySelector(".hud-gap-box").getBoundingClientRect();
+        const under = ["place-cancel", "place-chip"].filter((id) => {
+          const r = document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+          return Math.min(b.right, r.right) - Math.max(b.left, r.left) > 1 && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > 1;
+        });
+        return { under, column: b.left >= g.left - 1 && b.right <= g.right + 1 };
+      });
+      console.log(`${tag}: a picked outpost under the banner: ${JSON.stringify(under)}, banner in the column: ${column}`);
+      if (under.length) throw new Error(`${tag}: the banner covers ${under.join(", ")}`);
+      if (column !== inColumn) throw new Error(`${tag}: the banner is ${column ? "in" : "beside"} the column`);
+    } catch (e) {
+      console.error(`hotseat-prove failed:`, e);
       code = 1;
     }
     await ctx.close();
