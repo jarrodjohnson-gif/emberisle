@@ -969,12 +969,14 @@ input, select, textarea { border-color: var(--control-line); }
   .hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .turn-instruction { -webkit-line-clamp: 3; }
   .hud-steady > .tray-top:has(> .trade-result) { grid-template-columns: minmax(0, 1fr); }
   .hud-steady > .tray-top > .trade-result { justify-self: start; text-align: left; }
-  .hud-tray .tray-idle[data-fortunes] { gap: 4px; }
-  .tray-idle[data-fortunes] > span { padding: 0; font-size: 13px; }
+  /* the same label wrap as on your turn (#2995), so the buttons keep their places */
+  .tray-idle[data-fortunes] > span { min-width: min-content; line-height: 22px; text-align: center; white-space: normal; text-wrap: balance; }
+  .hud-tray .tray-idle[data-fortunes] > button[data-testid="fortunes-button"] { flex-shrink: 1; }
   .hud-steady > .take-row { gap: 4px; }
   .hud-steady > .take-row > button { padding: 0 4px; }
   .hud-steady > .trade-dock > .trade-summary, .hud-steady > .tray-top > .trade-dock > .trade-summary { min-height: 56px; }
 }
+@media (min-width: 340px) and (max-width: 359px) { .tray-idle[data-fortunes] > span { padding: 0 3px; } }
 /* The online clock and "more time" in their slot: the top line's right end, or above the tray. The link reads "More
    time", so the status fits whole beside it, on two lines if it must. The newest event (the last roll) goes under a status of one
    line. Both give way to a vote. The quiet "more time" link waits while an offer, a discard or a take-from is open. The status line
