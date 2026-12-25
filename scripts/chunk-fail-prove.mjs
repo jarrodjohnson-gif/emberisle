@@ -423,6 +423,27 @@ try {
   check("game over (online): Reload for the results rejoins into the finished table and the win screen shows the results", results.headline === "Sage wins" && results.rows === 3 && results.fallback === 0 && i.loads === 2, { ...results, loads: i.loads });
   check("game over (online): no other page errors", i.errors.length === 0, i.errors);
   await i.page.close();
+
+  // --- 10. (#2993) The Table menu's panel chunk fails: the table stands, a press opens nothing and leaves the button to
+  // press again, and once the route recovers the next press opens the menu.
+  const m = await tab("Ivy", "TableMenuPanel");
+  await title(m.page);
+  await m.page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+  const trigger = m.page.getByRole("button", { name: "Table menu" });
+  await until(() => m.blocked >= 1, "the table's Table menu prefetch being refused");
+  await sleep(1200);
+  await trigger.click();
+  await m.page.waitForFunction(() => document.querySelector('[aria-label="Table menu"]')?.getAttribute("aria-expanded") === "false");
+  const refused = await shown(m.page);
+  check("table menu: a refused press opens nothing and the table stands, with no reload", refused.dialogs === 0 && refused.screen === "play" && refused.header && m.blocked >= 2 && m.loads === 1, { ...refused, blocked: m.blocked, loads: m.loads });
+  m.broken = false;
+  await sleep(1200);
+  await trigger.click();
+  const menu = m.page.getByRole("dialog", { name: "Table menu" });
+  await menu.getByRole("button", { name: "Leave table" }).waitFor({ timeout: 15_000 });
+  check("table menu: once the route recovers, the next press opens it", await menu.isVisible());
+  check("table menu: no other page errors", m.errors.length === 0, m.errors);
+  await m.page.close();
 } catch (err) {
   fails.push(String(err));
   console.log(`FAIL ${err.stack ?? err}`);
