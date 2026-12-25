@@ -352,6 +352,8 @@ for (const { wrong, kinds } of turns) {
     check(`${kind} answers exactly like a wrong code`, refusedAlike(reply) && reply.message === reference.message, reply);
     check(`${kind} runs one derivation, like a wrong code`, reply.hashes === 1, reply.hashes);
     check(`${kind} takes about as long as a wrong code`, reply.ms > 0.5 * reference.ms, { kind: reply.ms, wrong: reference.ms });
+    // The median drops one fast reply in three; the fastest of each finds it, and a slow runner only ever adds time.
+    check(`${kind} is never answered much faster than a wrong code`, Math.min(...ms(replies)) > 0.5 * Math.min(...ms(wrong)), { kind: ms(replies), wrong: ms(wrong) });
     check(`${kind} answers alike after one derivation in every sample`, replies.length === SAMPLES && replies.every((r) => refusedAlike(r) && r.message === reference.message && r.hashes === 1), replies);
   }
 }
