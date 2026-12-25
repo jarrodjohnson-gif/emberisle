@@ -43,7 +43,7 @@ export function WinList({ rows }: { rows: Row[] }) {
                   className="flex min-h-11 w-full items-center gap-2.5 pr-1.5 pl-2 text-left text-body text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sea-ink"
                 >
                   <SeatDot color={r.p.color} className="size-3 flex-none" />
-                  <span className={`min-w-0 flex-1 ${on ? "py-[11px]" : "truncate"}`}>
+                  <span className={`min-w-0 flex-1 ${on ? "py-[11px] break-words" : "truncate"}`}>
                     {r.p.name}
                     {r.note ? <span data-testid="win-profile" className="block truncate text-caption text-muted">{r.note}</span> : null}
                   </span>
@@ -54,7 +54,7 @@ export function WinList({ rows }: { rows: Row[] }) {
                   </svg>
                 </button>
               </h3>
-              <div id={`win-part-${id}`} role="region" aria-label={`${r.p.name}'s score`} data-player={id} hidden={!on} className="pr-9 pb-2.5 pl-[30px]">
+              <div id={`win-part-${id}`} role="region" aria-label={`${r.p.name}'s score`} data-player={id} hidden={!on} className="pr-[36px] pb-2.5 pl-[30px]">
                 {r.award}
                 <dl className="grid grid-cols-[1fr_auto_auto] gap-y-0.5 text-[13px] leading-5 text-muted">
                   {lines.map(([label, count, n, testId]) => (

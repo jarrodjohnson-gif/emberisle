@@ -252,6 +252,61 @@ try {
     console.log(`${tag}: the win sheet read closed, opened and hidden; Play again dealt a practice game and a hotseat game; Menu reached the title`);
     await ctx.close();
   }
+  // #2397: 320x568 at 200% text. An opened long name stays clear of its total and its breakdown inside its box, the dice
+  // strip's figures are 11 px or more, the online host's target buttons and the hidden-scores chip stay on screen.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(STEP_MS);
+    page.on("pageerror", (e) => errors.push(`200% text: ${e}`));
+    page.on("console", (m) => m.type() === "error" && errors.push(`200% text: ${m.text()}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
+    await page.evaluate((g) => {
+      document.documentElement.style.fontSize = "32px";
+      const e = window.__emberisle;
+      e.getState().startAi();
+      e.setState({ runBots: () => {}, state: { ...g, players: g.players.map((p, i) => (i ? p : { ...p, name: "Bartholomew Fthr" })), rollSums: [1, 2, 3, 5, 6, 9, 6, 5, 3, 2, 1] } });
+    }, over);
+    await page.getByTestId("win-dice").waitFor({ state: "attached" });
+    await page.locator('[data-testid="win-table-wrap"] button[data-testid="win-row"]', { hasText: "Bartholomew Fthr" }).tap();
+    const big = await page.evaluate(() => {
+      const row = document.querySelector('[data-testid="win-row"][aria-expanded="true"]');
+      const text = document.createRange();
+      text.selectNodeContents(row.children[1]);
+      const nameRight = Math.max(...[...text.getClientRects()].map((r) => r.right));
+      const part = document.getElementById(row.getAttribute("aria-controls"));
+      const figure = document.querySelector('[data-testid="win-dice"] svg text');
+      return {
+        nameOverTotal: nameRight - row.querySelector('[data-testid="win-total"]').getBoundingClientRect().left,
+        breakdownOver: part.querySelector("dl").scrollWidth - part.querySelector("dl").clientWidth,
+        dicePx: parseFloat(getComputedStyle(figure).fontSize) * figure.getScreenCTM().a,
+      };
+    });
+    check(big.nameOverTotal <= 0.5 && big.breakdownOver <= 0 && big.dicePx >= 11, `200% text, a row opened: ${JSON.stringify(big)}`);
+    await page.getByTestId("win-look").tap();
+    const out = (sel) =>
+      page.evaluate((sel) => [...document.querySelectorAll(sel)].map((b) => ({ label: b.textContent.trim(), left: b.getBoundingClientRect().left, right: b.getBoundingClientRect().right })).filter((b) => b.left < -0.5 || b.right > innerWidth + 0.5), sel);
+    const chipOut = await out('[data-testid="win-chip"] button');
+    check(chipOut.length === 0, `200% text, scores hidden: past the screen ${JSON.stringify(chipOut)}`);
+    // At 100% the same chip is still one row.
+    const tops = await page.evaluate(() => {
+      document.documentElement.style.fontSize = "16px";
+      const t = [...document.querySelectorAll('[data-testid="win-chip"] button')].map((b) => Math.round(b.getBoundingClientRect().top));
+      document.documentElement.style.fontSize = "32px";
+      return t;
+    });
+    check(tops.length === 3 && new Set(tops).size === 1, `100% text, scores hidden: the chip's buttons are on ${JSON.stringify(tops)}`);
+    await page.getByTestId("win-show").tap();
+    await page.getByTestId("win-screen").waitFor();
+    await page.evaluate(() => window.__emberisle.setState({ mode: "online", isHost: true, spectator: false, seats: [], seatId: "s0" }));
+    await page.locator('[data-testid="victory-target"] [role="radio"]').first().waitFor();
+    const radiosOut = await out('[data-testid="victory-target"] [role="radio"]');
+    check(radiosOut.length === 0, `200% text, the online host: past the screen ${JSON.stringify(radiosOut)}`);
+    console.log("320x568 at 200% text: read the opened row, dice figures, chip and target buttons");
+    await ctx.close();
+  }
   check(errors.length === 0, `page errors:\n${errors.join("\n")}`);
   if (failures.length) throw new Error(`${failures.length} check(s) failed`);
   console.log(`win-sheet-prove: ok${SHOTS ? `, pictures in ${SHOT_DIR}` : ""}`);

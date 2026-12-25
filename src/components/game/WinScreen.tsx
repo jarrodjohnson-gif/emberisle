@@ -153,7 +153,7 @@ function Panel({ wait }: { wait: Wait }) {
         ref={chip}
         data-testid="win-chip"
         style={{ top: `calc(max(12px, env(safe-area-inset-top)) + ${phone && portrait && mode === "online" ? 96 : 48}px)` }}
-        className="absolute left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-[20px] border border-border bg-surface p-1"
+        className="absolute left-1/2 z-40 flex w-max max-w-[max(100vw-1rem,432px-6rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[20px] border border-border bg-surface p-1"
       >
         <Button size="sm" variant="secondary" className="whitespace-nowrap" data-testid="win-show" onClick={() => setHidden(false)}>
           Show scores
@@ -230,7 +230,7 @@ function Panel({ wait }: { wait: Wait }) {
           </p>
         ) : null}
         {mode === "online" ? <LazyBoundary failed={null}><WantCount n={seats.filter(yes).length} seats={seats} /></LazyBoundary> : null}
-        <div className="win-actions mt-2 flex flex-wrap items-center gap-2 short:mt-1">
+        <div className="win-actions mt-2 flex flex-wrap items-center gap-2 short:mt-1 [&_[role=radio]]:w-[44px] [&_[role=radio]]:min-w-[44px]">
           {mode === "online" ? <VictoryTargetSelect label="Next game" value={target} onChange={isHost && !spectator ? setTarget : undefined} /> : null}
           {mode === "online" && !spectator ? (
             <Button
