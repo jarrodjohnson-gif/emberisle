@@ -297,7 +297,7 @@ export function SeatStrip({ actor, className, desk }: { actor: string; className
         className={cn("flex gap-1", over ? "pointer-events-none -ml-1 -mt-1 -mb-10 h-22 scroll-pl-1 overflow-x-auto overflow-y-hidden scroll-smooth pl-1 pt-1 pb-10 [scrollbar-width:none] motion-reduce:scroll-auto [&_button]:-outline-offset-2" : "h-11")}
       >
         {players.map((p, i) => (
-          <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-24 flex-none")} />
+          <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-24 flex-none max-md:w-[96px]")} />
         ))}
       </div>
       <LazyBoundary failed={null}><SeatPublicGains scope="seat" /></LazyBoundary>

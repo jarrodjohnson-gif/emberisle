@@ -168,10 +168,12 @@ for (const { width, height, seats, scale, kind } of BROWSER) {
   });
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__isle?.renders > 0 && window.__emberisle);
+  // The hotseat deals its own board, a moment later at five or six seats: stage ours only once that one is in.
+  await page.evaluate((seats) => window.__emberisle.getState().startHotseat(seats), seats);
+  await page.waitForFunction((seats) => window.__emberisle.getState().state?.players.length === seats, seats);
   await page.evaluate(async (seats) => {
-    const { createGame } = await import("/src/lib/game/board.ts");
-    window.__emberisle.getState().startHotseat(seats);
-    const st = createGame({ seed: 20261225, humans: [{ name: "Jarrod" }], bots: seats - 1 });
+    const make = seats > 4 ? (await import("/src/lib/game/expanded.ts")).createExpandedGame : (await import("/src/lib/game/board.ts")).createGame;
+    const st = make({ seed: 20261225, humans: [{ name: "Jarrod" }], bots: seats - 1 });
     st.rollOff = null;
     st.phase = "main";
     st.current = st.players[0].id;
@@ -189,6 +191,8 @@ for (const { width, height, seats, scale, kind } of BROWSER) {
       const cards = [...document.querySelectorAll(".seat-card")];
       return {
         root: getComputedStyle(document.documentElement).fontSize,
+        cards: cards.length,
+        widest: Math.max(0, ...cards.map((e) => e.getBoundingClientRect().width)),
         strip: !!document.querySelector('[data-testid="seat-strip"]'),
         shown: cards.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }).length,
         hole,
@@ -197,6 +201,9 @@ for (const { width, height, seats, scale, kind } of BROWSER) {
     });
     // Six cards in a scrolling rail or strip need not all be in view; a classic table's do.
     check(`${name} ${label}: ${want} with ${m.shown} of ${seats} cards in view (root ${m.root})`, m.strip === (want === "strip") && (seats > 4 ? m.shown > 0 : m.shown === seats), m.shown);
+    check(`${name} ${label}: a card for every seat`, m.cards === seats, m.cards);
+    // A strip cell stays 96 px at any text size, so the online header keeps its room for the countdown and its buttons.
+    if (want === "strip") check(`${name} ${label}: strip cells are at most 96 px`, m.widest <= 96.5, m.widest);
     check(`${name} ${label}: the island's room matches it`, (want === "strip") === (m.hole.left === 12) && same(m.hole, m.fitted), { hole: m.hole, fitted: m.fitted });
   };
   await shows(kind, "at load");
