@@ -201,15 +201,13 @@ export function useRailFits(seats: number) {
   const fitsNow = () => railFits(innerHeight, seats) && matchMedia(RAIL_WIDE).matches;
   const [fits, setFits] = useState(fitsNow);
   useEffect(() => {
-    const check = () => setFits(fitsNow());
-    // A new text size resizes no window, so a 1rem probe reports it (the renderer watches one the same way, #2984).
+    // A new text size resizes no window, so a probe off the left edge, 1rem wide and as tall as the window, reports both, and
+    // once on the way in.
     const rem = document.body.appendChild(document.createElement("div"));
-    rem.style.cssText = "position:fixed;width:1rem";
-    const size = new ResizeObserver(check);
-    size.observe(rem); // it also checks once on the way in
-    addEventListener("resize", check);
+    rem.style.cssText = "position:fixed;right:100%;width:1rem;height:100%";
+    const size = new ResizeObserver(() => setFits(fitsNow()));
+    size.observe(rem);
     return () => {
-      removeEventListener("resize", check);
       size.disconnect();
       rem.remove();
     };
@@ -297,7 +295,7 @@ export function SeatStrip({ actor, className, desk }: { actor: string; className
         className={cn("flex gap-1", over ? "pointer-events-none -ml-1 -mt-1 -mb-10 h-22 scroll-pl-1 overflow-x-auto overflow-y-hidden scroll-smooth pl-1 pt-1 pb-10 [scrollbar-width:none] motion-reduce:scroll-auto [&_button]:-outline-offset-2" : "h-11")}
       >
         {players.map((p, i) => (
-          <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-24 flex-none max-md:w-[96px]")} />
+          <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-24 flex-none")} />
         ))}
       </div>
       <LazyBoundary failed={null}><SeatPublicGains scope="seat" /></LazyBoundary>
