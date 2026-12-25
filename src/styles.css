@@ -857,10 +857,13 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-tray .tray-top > .my-numbers { flex-shrink: 1; }
 /* #2920: 9 rem is wider than a small phone's tray at 200% text, so never more than the row */
 .hud-tray .tray-top > .tray-event:not(:empty) { min-width: min(9rem, 100%); }
-/* #2041: on a 320 px phone the status can leave no room for the newest event (9 rem): it drops to its own line instead of running past the tray */
+/* #2041: on a 320 px phone the status can leave no room for the newest event (9 rem): it drops to its own line instead of running past
+   the tray. #2775: only where no button row follows. Above a button row a second line would push the tray over the island's declared
+   hole, so there the event stays beside the status and ends in an ellipsis, as from 360 px. */
 @media (max-width: 359px) {
-  .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) { flex-wrap: wrap; row-gap: 2px; }
-  .hud-tray:not(.hud-col) .tray-top > .tray-event { flex: 1 1 9rem; }
+  .hud-tray:not(.hud-col):not(:has(> .hud-actions, > .hud-roll, > .tray-extra)) .tray-top:not(:has(> .my-numbers)) { flex-wrap: wrap; row-gap: 2px; }
+  .hud-tray:not(.hud-col):not(:has(> .hud-actions, > .hud-roll, > .tray-extra)) .tray-top > .tray-event { flex: 1 1 9rem; }
+  .hud-tray:not(.hud-col):has(> .hud-actions, > .hud-roll, > .tray-extra) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* #2061: upright, from 360 px, Upgrade's status leaves the newest event less than 9 rem. It shrinks inside the tray and
    ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */

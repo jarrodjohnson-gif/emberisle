@@ -202,8 +202,8 @@ try {
   // phases and held, then under 330 px wide, 330-359, 360-369, 370-374, and 375 and up.
   // Each is the larger of Inter and DejaVu Sans (CI's font). Every other case and side must be inside.
   const KNOWN = {
-    1.5: { top: 6, left: 6, bottom: [["roll0 roll1 main1", 10, 10, 2, 2, 2], ["main0", 18, 18, 10, 2, 2], ["robber1", 28, 28, 20, 20, 20], ["setupRoad1", 36, 28, 20, 20, 20], ["setupSettle1", 36, 36, 28, 28, 20]] },
-    2: { top: 12, left: 12, bottom: [["roll0 roll1 main1", 26, 26, 16, 16, 16], ["main0", 43, 43, 33, 22, 22], ["robber1", 66, 66, 56, 56, 56], ["setupRoad1", 74, 66, 56, 56, 56], ["setupSettle1", 74, 74, 56, 56, 56]] },
+    1.5: { top: 6, left: 6, bottom: [["roll0 roll1 main1", 0, 0, 2, 2, 2], ["main0", 0, 0, 10, 2, 2], ["robber1", 0, 0, 20, 20, 20], ["setupRoad1", 36, 0, 20, 20, 20], ["setupSettle1", 36, 36, 28, 28, 20]] },
+    2: { top: 12, left: 12, bottom: [["roll0 roll1 main1", 0, 0, 16, 16, 16], ["main0", 43, 43, 33, 22, 22], ["robber1", 66, 66, 56, 56, 56], ["setupRoad1", 74, 66, 56, 56, 56], ["setupSettle1", 74, 74, 56, 56, 56]] },
   };
   const atLarge = failures.length;
   await page.evaluate(() => window.__isle.renderer.setAnimationLoop(null));
@@ -259,7 +259,7 @@ try {
         const gap = {
           top: KNOWN[scale].top,
           left: upright ? undefined : KNOWN[scale].left,
-          bottom: upright ? KNOWN[scale].bottom.find(([cases]) => cases.split(" ").includes(`${ph}${held}`))?.[w < 330 ? 1 : w < 360 ? 2 : w < 370 ? 3 : w < 375 ? 4 : 5] : undefined,
+          bottom: upright ? KNOWN[scale].bottom.find(([cases]) => cases.split(" ").includes(`${ph}${held}`))?.[w < 330 ? 1 : w < 360 ? 2 : w < 370 ? 3 : w < 375 ? 4 : 5] || undefined : undefined, // 0: no gap, held like any side
         };
         for (const k of ["top", "right", "bottom", "left"]) {
           const over = +(live[k] - m.hole[k]).toFixed(1);

@@ -42,11 +42,10 @@ const VIEWS = [
   // #2746: the Duo, the SE-class phone and the 320x568 phone, each with the safe-area insets the device would report (the
   // SE has no notch, so none). `insets` is applied with Emulation.setSafeAreaInsetsOverride, as win-sheet-prove does.
   { tag: "890x626", width: 890, height: 626, touch: true, full: true, column: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
-  // 626x890, 466x678 and 320x568 leave out `inset: true`: their measured bottom inset is 16-28 px under the declared one (#2775).
-  { tag: "626x890", width: 626, height: 890, touch: true, full: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, full: true, inset: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { tag: "678x466", width: 678, height: 466, touch: true, full: true, column: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
-  { tag: "466x678", width: 466, height: 678, touch: true, full: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
-  { tag: "320x568", width: 320, height: 568, touch: true, full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, full: true, inset: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, full: true, inset: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { tag: "568x320", width: 568, height: 320, touch: true, full: true, column: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 const KINDS = Object.keys(COST);
