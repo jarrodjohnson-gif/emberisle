@@ -522,6 +522,7 @@ async function skippedLoadProof(url, {coarse = false, missingAPI = false} = {}) 
   }});
   await page.getByRole("button", {name: "Pass and play", exact: true}).click();
   await page.getByRole("button", {name: "Table menu", exact: true}).click();
+  await page.getByTestId("table-menu").waitFor(); // #2993: the panel is its own chunk
   assert.equal(await page.getByTestId("haptics-toggle").count(), 0, "unsupported cold load has no haptics row");
   assert.deepEqual(loads, [], "unsupported cold load never downloads optional haptics");
   assert.deepEqual(await page.evaluate(() => window.__buzz), []);
@@ -537,6 +538,7 @@ async function unavailableModuleProof(url) {
   }});
   await page.getByRole("button", {name: "Pass and play", exact: true}).click();
   await page.getByRole("button", {name: "Table menu", exact: true}).click();
+  await page.getByTestId("table-menu").waitFor(); // #2993: the panel is its own chunk
   assert.equal(await page.getByTestId("haptics-toggle").count(), 0, "a failed optional module leaves a usable game without its row");
   assert.deepEqual(await page.evaluate(() => window.__buzz), []);
   await page.close();
