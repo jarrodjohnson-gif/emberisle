@@ -4,8 +4,9 @@
 // 626x890, 678x466, 466x678 with insets; 568x320 and 320x568 with none), with and without prefers-reduced-motion; every edge
 // stays within 1 px, and the status line never overlaps the turn banner or the hand. At 667x375 with a 44 px notch each side
 // (and a 21 px home bar), a long roll line stays inside the safe area. Zero console errors.
-// On a sideways phone at 150% and 200% text (#2827), with the column on either side, the match-point line beside the column is
-// whole: the card is on screen and every word is inside it.
+// At 568x320 with 150% text, and at 667x375 and 852x393 with 200% text (#2827), no insets, the match-point line beside the
+// column is on screen with every word inside its card; 667x375 is checked with the column on either side. 568x320 at 200% is
+// not checked: rows there still fail and wait for #2828.
 // Run: npm run banner-stable-prove
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
