@@ -284,6 +284,7 @@
     "hud-safe-area-right-prove": "node scripts/hud-safe-area-prove.mjs --right",
     "hud-text-scale-prove": "node scripts/hud-text-scale-prove.mjs",
     "seat-cards-island-prove": "node scripts/seat-cards-island-prove.mjs",
+    "short-tray-prove": "node scripts/short-tray-prove.mjs",
     "gap-log-text-prove": "node scripts/gap-log-text-prove.mjs",
     "hand-text-prove": "node scripts/hand-text-prove.mjs",
     "tray-prove": "node --import ./server/register.mjs scripts/tray-prove.mjs",
