@@ -39,7 +39,7 @@ Every chat starts at about 84K tokens before it reads anything, and every wake r
 |---|---|---|
 | `signal:yellow` | In progress: building, CI running or red, review pending, or findings to fix | The PR's builder chat. If it has none, the dispatcher starts one. |
 | `signal:green` | Auto-merge will take it: every rule in [`flow/merging.md`](flow/merging.md) holds at the exact head | Auto-merge |
-| `signal:red` | Waits for Jarrod: `needs-owner` is on the PR without `owner-ok`, the newest review asks for his look, or the PR is green and reviewed but it needs his yes (a governance file without `owner-merge`, or `AUTO_MERGE` is off) | Jarrod |
+| `signal:red` | Waits for Jarrod: `needs-owner` is on the PR without `owner-ok`, the newest review asks for his look, or the PR is green and reviewed but it needs his yes (a governance file without `owner-merge`, unless [Claude merges it directly](flow/merging.md#direct-merge-by-claude), or `AUTO_MERGE` is off) | Jarrod |
 
 A draft PR gets no signal.
 
