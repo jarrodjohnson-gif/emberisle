@@ -19,7 +19,7 @@ const lower = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
 // Plenty's chips count their picks in the label and the caption under them is a live region; Monopoly's are radios.
 function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; picks: Resource[]; bank: Record<Resource, number>; onPick: (r: Resource) => void }) {
   return (
-    <div role={kind === "plenty" ? "group" : "radiogroup"} aria-label={kind === "plenty" ? "Goods to take" : "Kind to take"} className="flex gap-1">
+    <div role={kind === "plenty" ? "group" : "radiogroup"} aria-label={kind === "plenty" ? "Goods to take" : "Kind to take"} className="flex gap-[4px]">
       {RESOURCES.map((r) => {
         const Icon = RESOURCE_ICON[r];
         const n = picks.filter((x) => x === r).length;
@@ -37,7 +37,7 @@ function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; pic
             aria-disabled={short || undefined}
             aria-description={short ? (bank[r] === 0 ? `The bank has no ${lower(r)}.` : `The bank has only ${bank[r]} ${lower(r)}.`) : undefined}
             className={cn(
-              "h-11 min-w-11 flex-1 border-0 px-0 ring-1 ring-inset ring-black/10 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:active:scale-100",
+              "h-11 min-w-[44px] flex-1 flex-wrap content-center border-0 px-0 ring-1 ring-inset ring-black/10 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:active:scale-100",
               RESOURCE_PAINT[r],
               n > 0 && "outline-2 outline-offset-2 outline-sea-ink",
             )}
@@ -123,13 +123,13 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
       aria-modal="true"
       aria-labelledby="fortune-title"
       data-testid="fortune-tray"
-      className={cn("hand-in pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex max-w-md flex-col gap-2 overflow-y-auto rounded-[24px] bg-surface p-3 shadow-[0_8px_32px_rgb(28_25_21/0.18)]", className)}
+      className={cn("hand-in pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex max-w-md flex-col gap-2 overflow-y-auto rounded-[24px] bg-surface p-[12px] shadow-[0_8px_32px_rgb(28_25_21/0.18)]", className)}
     >
-      <div className="flex items-center justify-between gap-3 pl-1">
+      <div className="flex items-center justify-between gap-[12px] pl-1">
         <h2 id="fortune-title" className="text-title">
           Fortunes
         </h2>
-        <Button variant="ghost" className="size-11 p-0" onClick={onClose} aria-label="Close" back>
+        <Button variant="ghost" className="size-[44px] min-w-[44px] p-0" onClick={onClose} aria-label="Close" back>
           <X className="size-4" />
         </Button>
       </div>
@@ -142,9 +142,9 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
           // Plenty waits for two picks and Monopoly for one; the others play on the press.
           const ready = kind === "plenty" ? picks.length === 2 : kind === "monopoly" ? monopoly !== null : true;
           return (
-            <li key={kind} data-testid={`fortune-row-${kind}`} className="flex flex-col gap-2 rounded-[12px] bg-raised p-2 pl-3 ring-1 ring-inset ring-black/10">
-              <div className="flex items-center gap-3">
-                <div className="min-w-0 flex-1">
+            <li key={kind} data-testid={`fortune-row-${kind}`} className="flex flex-col gap-2 rounded-[12px] bg-raised p-[8px] pl-[12px] ring-1 ring-inset ring-black/10">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-0 grow basis-24">
                   <p className="text-body">
                     <span className="capitalize">{name}</span> <span className="tabular-nums text-muted">×{held![kind]}</span>
                   </p>
@@ -159,7 +159,7 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
                   <Button
                     variant={open && ready ? "primary" : "secondary"}
                     data-testid={`fortune-play-${kind}`}
-                    className="h-11 min-w-16 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100"
+                    className="ml-auto h-11 min-w-16 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100"
                     aria-disabled={!open || !ready || undefined}
                     aria-description={why ?? undefined}
                     onClick={() => {

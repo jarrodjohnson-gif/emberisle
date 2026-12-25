@@ -470,6 +470,46 @@ try {
     console.log(`${v.tag}: tray corners hit ${hits.corners.map((c) => c.hit).join(" | ")}`);
     await ctx.close();
   }
+  // #2397: at 200% text the tray never scrolls sideways, Close stays inside it, no line is squeezed narrower than its
+  // longest word and every chip fits.
+  for (const [width, height] of [[320, 568], [568, 320], [667, 375]]) {
+    const tag = `${width}x${height} at 200% text`;
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
+    page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => window.__emberisle);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "32px";
+      window.__emberisle.getState().startHotseat(4);
+    });
+    await page.waitForFunction(() => window.__emberisle.getState().state);
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      const st = structuredClone(g.getState().state);
+      const me = st.players.find((p) => p.id === st.current);
+      Object.assign(st, { rollOff: null, phase: "main", playedCard: false, dice: [3, 4], seq: st.seq + 1 });
+      me.hidden = { knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 1 };
+      me.boughtThisTurn = { knight: 0, road: 0, plenty: 0, monopoly: 0, vp: 0 };
+      g.setState({ state: st, buildMode: "none" });
+    });
+    await page.getByTestId("fortunes-button").evaluate((el) => el.click());
+    const tray = page.getByTestId("fortune-tray");
+    await tray.waitFor({ timeout: STEP_MS });
+    const big = await tray.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const inside = (n) => { const r = n.getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5; };
+      return {
+        sideways: el.scrollWidth - el.clientWidth,
+        out: [...el.querySelectorAll("button")].filter((b) => !inside(b)).map((b) => b.getAttribute("aria-label") || b.textContent.trim()),
+        squeezed: [...el.querySelectorAll("li p")].filter((p) => p.scrollWidth > p.clientWidth + 1).map((p) => `${p.textContent} ${p.scrollWidth} in ${p.clientWidth}`),
+      };
+    });
+    assert.deepEqual(big, { sideways: 0, out: [], squeezed: [] }, `${tag}: ${JSON.stringify(big)}`);
+    console.log(`${tag}: no sideways scroll, every control inside the tray, no squeezed line`);
+    await ctx.close();
+  }
 } catch (e) {
   console.error("fortune-tray-prove failed:", e);
   code = 1;
