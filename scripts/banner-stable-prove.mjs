@@ -5,7 +5,7 @@
 // stays within 1 px, and the status line never overlaps the turn banner or the hand. At 667x375 with a 44 px notch each side
 // (and a 21 px home bar), a long roll line stays inside the safe area. Zero console errors.
 // On a sideways phone at 150% and 200% text (#2827), with the column on either side, the match-point line beside the column is
-// whole: the card is on screen and every word is inside it.
+// whole: the card is on screen and every word is inside it. Its widest is the screen less 344 px and the side margins, as at 100%.
 // Run: npm run banner-stable-prove
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -119,12 +119,15 @@ try {
       const range = document.createRange();
       range.selectNodeContents(el);
       const box = (r) => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
-      return { card: box(el.getBoundingClientRect()), words: box(range.getBoundingClientRect()), column: box(document.querySelector("[data-hud-stack]").getBoundingClientRect()) };
+      return { card: box(el.getBoundingClientRect()), words: box(range.getBoundingClientRect()), cap: parseFloat(getComputedStyle(el).maxWidth), column: box(document.querySelector("[data-hud-stack]").getBoundingClientRect()) };
     });
     const { card, words, column } = m;
     check(side === "left" ? card.left >= column.right : card.right <= column.left, `${tag}: control: the status line sits beside the column`, m);
     check(card.left >= 0 && card.top >= 0 && card.right <= width && card.bottom <= height, `${tag}: the status line is on screen`, card);
     check(words.left >= card.left && words.right <= card.right && words.top >= card.top && words.bottom <= card.bottom, `${tag}: every word is inside its card`, { card, words });
+    // The side margins are 0.75rem each. 344 px is what 21.5rem is at 100%, so normal text keeps the width it had.
+    const room = width - 344 - (24 * text) / 100;
+    check(Math.abs(m.cap - room) < 0.5, `${tag}: the status line may be as wide as the screen less 344 px and its margins`, { cap: m.cap, room });
     await page.close();
   }
   check(errors.length === 0, "zero console errors", errors);
