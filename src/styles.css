@@ -224,6 +224,9 @@ aside .seat-card { max-width: 256px; }
 .hud-header .seat-card > button, .hud-header > div:has(> [data-testid="seat-strip"]) :is([aria-label="Table menu"], [aria-label^="Open chat"], [data-testid="watching-badge"]) { --spacing: min(0.25rem, 4px); }
 .hud-header > div:has(> [data-testid="seat-strip"]) > [aria-label^="Open chat"] { flex: none; }
 .hud-header > div:has(> [data-testid="seat-strip"]) [aria-label="Table menu"] { display: flex; }
+/* #2988: below 48rem a computer window shows the strip (SeatRail.tsx); its `w-24` cells stay 96 px at large text, so the online
+   header keeps its room for the countdown and its buttons. */
+@media not all and (min-width: 48rem) { .hud-header .seat-card.w-24 { width: 96px; } }
 /* #1608 (docs/design/six-players.md, "Six seats at 440×956"): only five and six seat tables number their seats (.seat-no),
    so nothing here reaches a classic table. The number takes the name's type; every seat dot gets the 1 px #1c1915 outline. */
 .seat-no { flex-shrink: 0; font-size: 13px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
