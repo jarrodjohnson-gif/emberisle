@@ -816,6 +816,8 @@ async function load() {
       // A profile binding must be a UUID on a human seat, once per room; anything else leaves that seat a guest (#764).
       const bound = new Set();
       for (const seat of room.seats) {
+        // A redacted backup restored by hand (#2997) holds null: a guest seat, not a bad binding.
+        if (seat.profileId === null) delete seat.profileId;
         if (seat.profileId === undefined) continue;
         if (typeof seat.profileId !== "string" || !UUID.test(seat.profileId) || seat.bot || bound.has(seat.profileId)) {
           console.error(`bad profile binding in room file: ${name}`);
