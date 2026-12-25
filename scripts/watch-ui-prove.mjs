@@ -169,6 +169,8 @@ const peek = async (t) => {
   const opens = (await trigger.count()) > 0 && (await t.page.getByTestId("table-menu").count()) === 0;
   if (opens) {
     await trigger.dispatchEvent("click");
+    // #2993: the panel is its own chunk, so wait for it to draw.
+    await t.page.getByTestId("table-menu").waitFor();
     if ((await t.page.getByTestId("table-menu").count()) !== 1) throw new Error(`${t.name}: the table menu did not open`);
   }
   const v = await view(t);

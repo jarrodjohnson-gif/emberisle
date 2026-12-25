@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { ChevronLeft, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FogChoice, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, WayfarerOptions } from "@/components/game/chunks";
+import { FogChoice, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, tableMenuPanel, WayfarerOptions } from "@/components/game/chunks";
 import { Hud } from "@/components/game/Hud";
 import { PlaceList } from "@/components/game/PlaceList";
 import { TableRecoveryBoundary } from "@/components/game/TableRecoveryBoundary";
@@ -262,7 +262,8 @@ function Title({ arrive }: { arrive: boolean }) {
   }, []);
 
   // #488: How to play is a lazy chunk; idle time on the title fetches it, and so does a pointer or focus on its button.
-  useEffect(() => preloadOnIdle(sheets.prefetch), []);
+  // #2993: the Table menu's panel too, so a table started from a title gone stale or offline still has its menu and Leave.
+  useEffect(() => preloadOnIdle(() => (void tableMenuPanel.prefetch(), sheets.prefetch())), []);
 
   // One primary per screen (docs/design/polish.md). Front: Play. Play page: Play with bots, or Watch on a watch link.
   // A join link's one primary is Join table. Watch only shows once there is a code.

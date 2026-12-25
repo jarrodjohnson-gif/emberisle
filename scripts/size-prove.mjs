@@ -204,6 +204,11 @@ const CEILINGS = [
   { name: "practice-counter", gzipBytes: 1600 },
   // #1762, 2026-12-12: the counter sheet (CounterSheet.tsx), loaded with the first counter offer; measured 1,730 B; dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "CounterSheet", gzipBytes: 1900 },
+  // #2993, 2026-12-25: the Table menu's open panel, fetched as the table starts, to leave room in index (130,684 B to
+  // 127,790 B); measured 3,772 B. New chunk only; Claude's call under Jarrod's size delegation (2026-11-30).
+  { name: "TableMenuPanel", gzipBytes: 4100 },
+  // #2993: the lucide Eye icon the panel shares with the profile forms, split out by the bundler; measured 220 B. New chunk only.
+  { name: "eye", gzipBytes: 260 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.

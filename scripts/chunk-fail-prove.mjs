@@ -423,6 +423,46 @@ try {
   check("game over (online): Reload for the results rejoins into the finished table and the win screen shows the results", results.headline === "Sage wins" && results.rows === 3 && results.fallback === 0 && i.loads === 2, { ...results, loads: i.loads });
   check("game over (online): no other page errors", i.errors.length === 0, i.errors);
   await i.page.close();
+
+  // --- 10. (#2993) The Table menu's panel chunk fails: the table stands, a press opens nothing and leaves the button to
+  // press again, and once the route recovers the next press opens the menu.
+  // The title fetches it on idle: the session has already had its reload for this URL, so the title stays put.
+  const panelUrl = `http://127.0.0.1:${PORT}/assets/${readdirSync(`${DIST}assets`).find((f) => /^TableMenuPanel-[A-Za-z0-9_-]{8}\.js$/.test(f))}`;
+  const m = await tab("Ivy", "TableMenuPanel", "", { reloaded: [panelUrl] });
+  await title(m.page);
+  await m.page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+  const trigger = m.page.getByRole("button", { name: "Table menu" });
+  await until(() => m.blocked >= 1, "the table's Table menu prefetch being refused");
+  await sleep(1200);
+  await trigger.click();
+  await m.page.waitForFunction(() => document.querySelector('[aria-label="Table menu"]')?.getAttribute("aria-expanded") === "false");
+  const refused = await shown(m.page);
+  check("table menu: a refused press opens nothing and the table stands, with no reload", refused.dialogs === 0 && refused.screen === "play" && refused.header && m.blocked >= 2 && m.loads === 1, { ...refused, blocked: m.blocked, loads: m.loads });
+  m.broken = false;
+  await sleep(1200);
+  await trigger.click();
+  const menu = m.page.getByRole("dialog", { name: "Table menu" });
+  await menu.getByRole("button", { name: "Leave table" }).waitFor({ timeout: 15_000 });
+  check("table menu: once the route recovers, the next press opens it", await menu.isVisible());
+  check("table menu: no other page errors", m.errors.length === 0, m.errors);
+  await m.page.close();
+
+  // --- 11. (#2993) A title that settled before a deploy or a lost connection already holds the panel: the first press
+  // at the table opens the menu, Leave table included.
+  const n = await browser.newPage({ viewport: { width: 844, height: 390 } });
+  const nErrors = [];
+  n.on("pageerror", (e) => nErrors.push(String(e)));
+  await n.goto(url);
+  await title(n);
+  await n.waitForFunction(() => performance.getEntriesByType("resource").some((r) => /\/assets\/TableMenuPanel-/.test(r.name)), null, { timeout: 15_000 });
+  await n.route(/\/assets\/TableMenuPanel-/, (route) => route.abort("failed"));
+  await n.evaluate(() => window.__emberisle.getState().startHotseat(4));
+  await n.getByRole("button", { name: "Table menu" }).click();
+  const nMenu = n.getByRole("dialog", { name: "Table menu" });
+  await nMenu.getByRole("button", { name: "Leave table" }).waitFor({ timeout: 15_000 });
+  check("table menu: fetched on the title, it opens on the first press once the file can no longer be fetched", await nMenu.isVisible());
+  check("table menu (fetched on the title): no page errors", nErrors.length === 0, nErrors);
+  await n.close();
 } catch (err) {
   fails.push(String(err));
   console.log(`FAIL ${err.stack ?? err}`);
