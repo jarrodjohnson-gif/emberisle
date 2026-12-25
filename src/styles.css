@@ -342,6 +342,11 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-tray .action-utilities[data-fortunes] > * { flex: 1 1 auto; }
 .hud-tray .action-utilities[data-fortunes] button { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
 .hud-tray .action-utilities[data-fortunes] button > svg { display: none; }
+/* #2995: at 320 px the four one-line labels are wider than the row (DejaVu Sans). There a label takes a second line inside
+   its 48 px button, and no button is narrower than its longest word. */
+@media (max-width: 359px) { .hud-tray .action-utilities[data-fortunes] button { min-width: min-content; white-space: normal; text-wrap: balance; } }
+/* From 340 to 359 px, 3 px side padding keeps each label on one line in Inter at 100% text. */
+@media (min-width: 340px) and (max-width: 359px) { .hud-tray .action-utilities[data-fortunes] button { padding-left: 3px; padding-right: 3px; } }
 .hud-tray .action-utilities > .tray-end { display: block; margin: 0; }
 .hud-tray .action-utilities button, .hud-tray .hud-actions > button { width: 100%; height: 48px; border: 0; border-radius: 12px; background: #e9f0ee; color: #1f3331; }
 .hud-tray .action-utilities button.bg-fg { background: #1f3d3b; color: #fff; }
