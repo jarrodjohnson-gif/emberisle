@@ -135,7 +135,7 @@ export function TableMenu() {
       </Button>
       {open ? (
         <LazyBoundary failed={<TrayFailed close={() => close(true)} />}>
-          <TableMenuPanel {...{ sheet, trigger, stayRef, leaveRef, asking, sound, confirm, copied, copy, reset, close, back, stay, setAsking, setSound, setLog }} />
+          <TableMenuPanel {...{ sheet, trigger, stayRef, leaveRef, asking, sound, confirm, copied, copy, reset, close, back, stay, setAsking, setSound, setLog }} built={__BUILD_TIME__} />
         </LazyBoundary>
       ) : null}
       {log ? (
