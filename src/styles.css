@@ -873,9 +873,16 @@ input, select, textarea { border-color: var(--control-line); }
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
-   the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays. */
+   the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays, up to #2996. */
 @media (min-width: 768px) {
   .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) > .tray-event:not(:empty) { min-width: 0; }
+  /* #2996: with the strip there, on another seat's turn, a long name and that floor are wider than the row once the text is over about
+     117% (the row is under 37 rem). The letters are px, so there the line may shrink to 144 px, the floor at 100%, after the strip has. */
+  .hud-tray:not(.hud-col) .tray-top:has(> .border-l-4):has(> .my-numbers) { container: tray-top / inline-size; }
+  @container tray-top (width < 37rem) {
+    .hud-tray .tray-top > .my-numbers { flex-shrink: 1000000; }
+    .hud-tray .tray-top > .tray-event:not(:empty) { min-width: 144px; max-width: 9rem; }
+  }
 }
 /* #1762: upright, "Pine counters: give 1 wood, get 1 wheat" keeps one row, as above, by cutting the name (its bdi) first: a name over
    5 letters keeps its first 3 and an ellipsis, a shorter one stays whole (#2182 look check). When even that does not fit, the get
