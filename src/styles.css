@@ -959,7 +959,6 @@ input, select, textarea { border-color: var(--control-line); }
 .tray-clock > div { flex-wrap: nowrap; }
 .tray-clock[data-clock="top"] { flex: none; margin-block: -6px; }
 .hud-steady > .tray-top:has(> .tray-clock [data-testid]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 8px; }
-.hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .trade-result { grid-area: 2 / 1; justify-self: start; text-align: left; white-space: nowrap; max-width: 100%; overflow: hidden; }
 .hud-steady > .tray-top > .tray-clock:has([data-testid]) { grid-area: 1 / 2 / span 2; }
 .hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .tray-event { grid-area: 2 / 1; font-size: 12px; line-height: 16px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 360px) {
