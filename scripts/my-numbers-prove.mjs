@@ -192,10 +192,23 @@ try {
         await strip.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
         const end = await sign();
         check(`7 ${tag}@${scale * 100}%: the arrow is gone at the end of the swipe`, end.left > 0 && end.teal === 0 && end.length === restLength, JSON.stringify(end));
-        await strip.evaluate((el) => { el.scrollLeft = 0; el.style.maxWidth = "none"; el.style.width = `${el.scrollWidth}px`; el.parentElement.style.width = el.style.width; });
-        const fits = await sign();
-        check(`7 ${tag}@${scale * 100}%: no arrow when every chip fits`, fits.teal === 0, JSON.stringify(fits));
-        await strip.evaluate((el) => { el.style.maxWidth = el.style.width = el.parentElement.style.width = ""; });
+        // One outpost on lands that all roll 8: a single chip. The strip stays in its column, so the pixels read are the tray's
+        // (widened past the column it was clipped, and the island's own colours were read).
+        await strip.evaluate((el) => { el.scrollLeft = 0; el.style.maxWidth = ""; });
+        const full = await page.evaluate(() => {
+          const g = window.__emberisle;
+          const full = g.getState().state;
+          const st = structuredClone(full);
+          st.vertices.filter((v) => v.building?.playerId === st.players[0].id).forEach((v, i) => (v.building = i ? null : { ...v.building, kind: "outpost" }));
+          for (const x of st.hexes) if (x.terrain !== "waste") x.pip = 8;
+          st.seq++;
+          g.setState({ state: st });
+          return full;
+        });
+        const fits = { ...(await sign()), ...(await strip.evaluate((el) => ({ chips: el.children.length, over: el.scrollWidth - el.clientWidth }))) };
+        check(`7 ${tag}@${scale * 100}%: no arrow when every chip fits`, fits.chips === 1 && fits.over <= 0 && fits.teal === 0, JSON.stringify(fits));
+        await page.evaluate((full) => window.__emberisle.setState({ state: { ...full, seq: full.seq + 2 } }), full);
+        await measure();
       }
     }
     await ctx.close();
