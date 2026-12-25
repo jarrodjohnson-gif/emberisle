@@ -199,10 +199,10 @@ try {
   // is not drawn meanwhile: only the HUD's layout and the declared hole are measured.
   // #3006, known gaps: playHole() does not follow the text size on a phone, so these are the px the HUD reaches into the hole
   // today. Each may grow by 1 px at most; one that has closed is printed, so it can come out of the table. `bottom` (upright):
-  // phases and held, then under 340 px wide, 340-359, and 360 and up. Every other case and side must be inside.
+  // phases and held, then under 340 px wide, 340-359, and 360 and up. The larger of Inter and DejaVu Sans (CI). Every other case and side must be inside.
   const KNOWN = {
-    1.5: { top: 6, left: 6, bottom: [["roll0 roll1 main1", 10, 10, 2], ["main0", 18, 10, 2], ["robber1 setupRoad1", 28, 28, 20], ["setupSettle1", 36, 36, 20]] },
-    2: { top: 12, left: 12, bottom: [["roll0 roll1 main1", 26, 26, 16], ["main0", 43, 32, 22], ["robber1 setupRoad1", 66, 66, 56], ["setupSettle1", 74, 74, 56]] },
+    1.5: { top: 6, left: 6, bottom: [["roll0 roll1 main1", 10, 10, 2], ["main0", 18, 18, 10], ["robber1", 28, 28, 20], ["setupRoad1", 36, 28, 20], ["setupSettle1", 36, 36, 28]] },
+    2: { top: 12, left: 12, bottom: [["roll0 roll1 main1", 26, 26, 16], ["main0", 43, 43, 33], ["robber1", 66, 66, 56], ["setupRoad1", 74, 66, 56], ["setupSettle1", 74, 74, 56]] },
   };
   const atLarge = failures.length;
   await page.evaluate(() => window.__isle.renderer.setAnimationLoop(null));
