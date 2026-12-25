@@ -4,7 +4,8 @@
 // 3. rolling one of the numbers lights its chip, and it goes out after about 1.2 s;
 // 4. before the seat's first outpost there is no strip;
 // 5. the strip never moves the map: the tray's height, the declared hole and the live hole are the same with it shown as
-//    without, and the live hole stays inside the declared one.
+//    without, and the live hole stays inside the declared one;
+// 6. (#2974) at 890x626 and 956x440 the strip may use its whole row, at 100% and 200% text.
 // Screenshots to test-results/my-numbers-<size>.png. Run: npm run my-numbers-prove
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -139,6 +140,25 @@ try {
     await page.waitForTimeout(1600);
     const after = await page.$$eval('[data-testid="my-numbers"] > li[data-lit]', (els) => els.length);
     check(`3 ${tag}: the chip goes out after about 1.2 s`, after === 0);
+
+    // 6 (#2974): in the control column nothing shares the numbers row, so with more chips than fit in 62% the strip is as wide as
+    // its row. Three strongholds, at 100% and 200% text.
+    if (w === 890 || w === 956) {
+      await page.evaluate(() => {
+        const g = window.__emberisle;
+        const st = structuredClone(g.getState().state);
+        for (const v of st.vertices) if (v.building?.playerId === st.players[0].id) v.building.kind = "stronghold";
+        st.seq++;
+        g.setState({ state: st });
+      });
+      for (const scale of [1, 2]) {
+        await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; }, scale);
+        await measure();
+        const m = await page.$eval('[data-testid="my-numbers"]', (el) => ({ strip: el.getBoundingClientRect().width, row: el.parentElement.getBoundingClientRect().width, chips: el.scrollWidth, column: el.parentElement.classList.contains("tray-numbers") }));
+        check(`6 ${tag}@${scale * 100}%: the strip is as wide as its row when the chips need it`, m.column && m.chips > m.row * 0.62 + 1 && Math.abs(m.strip - m.row) < 1, JSON.stringify(m));
+        await page.screenshot({ path: `test-results/my-numbers-${tag}-${scale * 100}.png` });
+      }
+    }
     await ctx.close();
   }
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
