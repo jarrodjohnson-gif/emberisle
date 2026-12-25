@@ -328,8 +328,9 @@ async function inTurns(login, code, others, first = () => {}) {
   }
   turns.push({ wrong, kinds });
 }
-await inTurns("una", una.recoveryCode, { "an unknown login": ["nobody-at-all", una.recoveryCode, "1234"], "a profile with no code": ["old-timer", old.recoveryCode, "1234"] }, () =>
-  check("a profile with no code is counted exactly like an unknown login", unknownGuard("old-timer")?.lifetime === 1 && unknownGuard("nobody-at-all")?.lifetime === 1));
+await inTurns("una", una.recoveryCode, { "an unknown login": ["nobody-at-all", una.recoveryCode, "1234"], "a profile with no code": ["old-timer", old.recoveryCode, "1234"] }, () => {
+  check("a profile with no code is counted exactly like an unknown login", unknownGuard("old-timer")?.lifetime === 1 && unknownGuard("nobody-at-all")?.lifetime === 1);
+});
 // Those three wrong codes spent una's budget.
 await inTurns("vera", vera.recoveryCode, { "a spent budget": ["una", una.recoveryCode, "1234"] });
 await restartAfter(() => editStore((d) => {
@@ -339,14 +340,19 @@ await restartAfter(() => editStore((d) => {
 }));
 await inTurns("vera", vera.recoveryCode, { "a locked code (real login)": ["una", una.recoveryCode, "1234"], "a locked code (unknown login)": ["ghost-login", una.recoveryCode, "1234"] });
 const ms = (replies) => replies.map((r) => r.ms);
-const median = (list) => [...list].sort((x, y) => x - y)[list.length >> 1];
+// The first reply, carrying the median time of all its samples.
+const typical = (replies) => ({ ...replies[0], ms: ms(replies).sort((x, y) => x - y)[replies.length >> 1] });
 for (const { wrong, kinds } of turns) {
   console.log("refusal timing (ms)", JSON.stringify({ "a wrong code": ms(wrong), ...Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, ms(v)])) }));
-  check("a wrong code is refused after one derivation", wrong.every((r) => refusedAlike(r) && r.hashes === 1), wrong);
+  const reference = typical(wrong);
+  check("a wrong code is refused after one derivation", refusedAlike(reference) && reference.hashes === 1, reference);
+  check("so is every other sample of a wrong code", wrong.length === SAMPLES && wrong.every((r) => refusedAlike(r) && r.hashes === 1), wrong);
   for (const [kind, replies] of Object.entries(kinds)) {
-    check(`${kind} answers exactly like a wrong code`, replies.length === SAMPLES && replies.every((r) => refusedAlike(r) && r.message === wrong[0].message), replies);
-    check(`${kind} runs one derivation, like a wrong code`, replies.every((r) => r.hashes === 1), replies.map((r) => r.hashes));
-    check(`${kind} takes about as long as a wrong code`, median(ms(replies)) > 0.5 * median(ms(wrong)), { kind: ms(replies), wrong: ms(wrong) });
+    const reply = typical(replies);
+    check(`${kind} answers exactly like a wrong code`, refusedAlike(reply) && reply.message === reference.message, reply);
+    check(`${kind} runs one derivation, like a wrong code`, reply.hashes === 1, reply.hashes);
+    check(`${kind} takes about as long as a wrong code`, reply.ms > 0.5 * reference.ms, { kind: reply.ms, wrong: reference.ms });
+    check(`${kind} answers alike after one derivation in every sample`, replies.length === SAMPLES && replies.every((r) => refusedAlike(r) && r.message === reference.message && r.hashes === 1), replies);
   }
 }
 check("refusals under a lock count nothing", byLogin(store(), "una").recoveryGuard.lifetime === 10 && unknownGuard("ghost-login").lifetime === 10);
