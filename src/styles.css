@@ -369,6 +369,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-tray .goods-icon { width: 20px; height: 20px; }
   .hud-tray .goods-count { font-size: 26px; line-height: 26px; }
 }
+/* #2987: a sideways computer window stops the tray 208 px under its top at every text size (13 rem at 100%). Hud.tsx's 13rem
+   grew with the text and left 22 px of tray at 844x390 and 200%, with End turn off the screen. */
+@media (orientation: landscape) and (min-width: 768px) and (pointer: fine) { .hud-tray { max-height: calc(100dvh - 208px); } }
 .hud-tray .turn-instruction:not(.turn-instruction-move) { background: transparent; padding-left: 0; padding-right: 0; text-align: left; }
 /* #1962: the tray's line has no padding, so a seat-coloured left border sat on its first letter. Another seat's colour is
    the dot the upright table uses (#1509), the same size and place as the own-turn dot. */
