@@ -396,8 +396,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .gap-lines { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: 6px; overflow: hidden; font-size: 14px; line-height: 20px; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
 .gap-card [data-testid="chat-log"] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
 .hud-tray:has(.trade-answers) > .hud-gap, .hud-tray:has(.trade-answers) > .hud-gap > .hud-gap-box { display: contents; }
-/* #2395: four of those lines are 5rem, so larger text needs a taller gap; in a shorter one the banner covered Cancel and Place. */
-@container hud-gap (min-height: max(100px, 5rem)) {
+/* #2395: four of those lines are 5rem and may use the 8 px between the gap and Cancel and Place, so larger text needs a
+   taller gap; in a shorter one the banner covered those buttons. */
+@container hud-gap (min-height: max(100px, 5rem - 8px)) {
   .hud-gap-box { position: relative; height: 100%; }
   /* Four lines fit in 100 px; a longer line ends in an ellipsis (the column's event line has the same news). */
   /* A row under the title, not a card in the card (docs/design/first-minute): the accent rule keeps the cue. */
@@ -409,7 +410,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @property --tip-short { syntax: "<number>"; inherits: true; initial-value: 0; }
 .hud-col { --tip-short: sign(31.5rem + max(0.75rem, env(safe-area-inset-left)) + max(0.75rem, env(safe-area-inset-right)) - 100vw); }
 @container style(--tip-short: 1) { .hud-gap-box > [data-testid='first-game-coach'] { display: none; } }
-@container hud-gap (min-height: max(100px, 5rem)) { .hud-gap-box > [data-testid='first-game-coach'] { display: block; } }
+@container hud-gap (min-height: max(100px, 5rem - 8px)) { .hud-gap-box > [data-testid='first-game-coach'] { display: block; } }
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }

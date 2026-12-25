@@ -514,15 +514,15 @@ try {
   }
 
   // #2395: at 200% text on a sideways phone the column's empty middle is too short for the banner's four lines, so the banner
-  // sits beside the column. In the middle it ran over Cancel and Place.
-  for (const [width, height] of [[667, 375], [852, 393]]) {
-    const tag = `${width}x${height} at 200% text`;
+  // sits beside the column. In the middle it ran over Cancel and Place. At 150% it still fits in the column.
+  for (const [width, height, text, inColumn] of [[667, 375, 200, false], [852, 393, 200, false], [667, 375, 150, true]]) {
+    const tag = `${width}x${height} at ${text}% text`;
     const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
     page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
     page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
     await page.goto(`http://127.0.0.1:${PORT}/`);
-    await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+    await page.evaluate((t) => (document.documentElement.style.fontSize = `${(16 * t) / 100}px`), text);
     await page.getByRole("button", { name: "Pass and play" }).click();
     await page.waitForFunction(() => window.__emberisle?.getState().state);
     try {
@@ -541,15 +541,18 @@ try {
       });
       await page.getByTestId("banner").waitFor({ timeout: STEP_MS });
       await page.getByTestId("place-chip").waitFor({ timeout: STEP_MS });
-      const under = await page.evaluate(() => {
+      const { under, column } = await page.evaluate(() => {
         const b = document.querySelector('[data-testid="banner"]').getBoundingClientRect();
-        return ["place-cancel", "place-chip"].filter((id) => {
+        const g = document.querySelector(".hud-gap-box").getBoundingClientRect();
+        const under = ["place-cancel", "place-chip"].filter((id) => {
           const r = document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
           return Math.min(b.right, r.right) - Math.max(b.left, r.left) > 1 && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > 1;
         });
+        return { under, column: b.left >= g.left - 1 && b.right <= g.right + 1 };
       });
-      console.log(`${tag}: a picked outpost under the banner: ${JSON.stringify(under)}`);
+      console.log(`${tag}: a picked outpost under the banner: ${JSON.stringify(under)}, banner in the column: ${column}`);
       if (under.length) throw new Error(`${tag}: the banner covers ${under.join(", ")}`);
+      if (column !== inColumn) throw new Error(`${tag}: the banner is ${column ? "in" : "beside"} the column`);
     } catch (e) {
       console.error(`hotseat-prove failed:`, e);
       code = 1;
