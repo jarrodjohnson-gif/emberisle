@@ -2,7 +2,7 @@
 // each in-play phase (roll, main, robber, setup), every side of the live hole (`__isle.liveInsets()`, what the chrome around the canvas
 // leaves right now) is no bigger than the declared one (`__isle.insets()`), across a width sweep: upright 320-440 px (every pixel
 // from 375 to 410, around TRAY_WRAP_MAX, where the main phase's action row stops taking two lines by rule), sideways 667-956 px. A side where the live hole is
-// bigger is a place the HUD covers a corner. Run: npm run hole-prove
+// bigger is a place the HUD covers a corner. The phone width sweep then runs again at 150% and 200% text (#2398). Run: npm run hole-prove
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
@@ -192,6 +192,96 @@ try {
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
   if (!safeTopGrew) throw new Error("safe-area override top did not take effect");
   console.log(`${checked} size/phase pairs: live hole inside the declared hole on every side except ${failures.length}`);
+  // #2398: the phone sweep again at 150% and 200% text, set on the root as a browser's setting changes it. liveInsets() is no
+  // use here (#2984): it only counts chrome within 16 px of an edge, and the HUD's margin is 18 px at 150%, so it reads 12 on
+  // every side. So the HUD's own boxes are read: the header row (seat strip, its cards and the Table menu) and the control
+  // stack (the bottom tray, or the column sideways). Banners, toasts and sheets overlay by design and are not read. The board
+  // is not drawn meanwhile: only the HUD's layout and the declared hole are measured.
+  // #3006, known gaps: playHole() does not follow the text size on a phone, so these are the px the HUD reaches into the hole
+  // today. Each may grow by 1 px at most; one that has closed is printed, so it can come out of the table. `bottom` (upright):
+  // phases and held, then under 330 px wide, 330-359, 360-369, 370-374, and 375 and up.
+  // Each is the larger of Inter and DejaVu Sans (CI's font). Every other case and side must be inside.
+  const KNOWN = {
+    1.5: { top: 6, left: 6, bottom: [["roll0 roll1 main1", 10, 10, 2, 2, 2], ["main0", 18, 18, 10, 2, 2], ["robber1", 28, 28, 20, 20, 20], ["setupRoad1", 36, 28, 20, 20, 20], ["setupSettle1", 36, 36, 28, 28, 20]] },
+    2: { top: 12, left: 12, bottom: [["roll0 roll1 main1", 26, 26, 16, 16, 16], ["main0", 43, 43, 33, 22, 22], ["robber1", 66, 66, 56, 56, 56], ["setupRoad1", 74, 66, 56, 56, 56], ["setupSettle1", 74, 74, 56, 56, 56]] },
+  };
+  const atLarge = failures.length;
+  await page.evaluate(() => window.__isle.renderer.setAnimationLoop(null));
+  for (const scale of [1.5, 2]) {
+    await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, 16 * scale);
+    let count = 0;
+    const lines = new Map(); // one printed line per set of numbers, with the sizes that read them
+    for (const [w, h] of sizes) {
+      await page.setViewportSize({ width: w, height: h });
+      const groups = new Map();
+      for (const [ph, held] of PHASES.flatMap((ph) => [[ph, 0], [ph, 1]])) {
+        const m = await page.evaluate(async ([ph, held]) => {
+          const g = window.__emberisle;
+          const st = structuredClone(g.getState().state);
+          st.current = st.players[0].id;
+          st.phase = ph;
+          st.dice = [3, 5];
+          st.seq++;
+          for (const p of st.players) { p.resources = { timber: 4, clay: 3, wool: 2, grain: 5, ore: 2 }; p.hidden = { ...p.hidden, plenty: held }; }
+          g.setState({ state: st, localId: st.current, banner: null, error: null });
+          // Still for four frames, at least six frames after the change.
+          const until = performance.now() + 10_000;
+          for (let i = 0, same = 0, sig = ""; ; i++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const box = (e) => { const b = e?.getBoundingClientRect(); return b && b.width > 0 && b.height > 0 && e.checkVisibility({ visibilityProperty: true }) ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom } : null; };
+            const strip = document.querySelector('.hud-header [data-testid="seat-strip"]');
+            const read = {
+              hole: window.__isle.insets(),
+              head: [strip?.parentElement, strip, document.querySelector('.hud-header [aria-label="Table menu"]'), ...document.querySelectorAll(".hud-header .seat-card")].map(box),
+              stack: box(document.querySelector("[data-hud-stack]")),
+              w: innerWidth,
+              h: innerHeight,
+            };
+            const next = JSON.stringify(read);
+            same = next === sig ? same + 1 : 0;
+            sig = next;
+            if (i >= 6 && same >= 3) return read;
+            if (performance.now() > until) throw new Error("the HUD never held still");
+          }
+        }, [ph, held]);
+        const tag = `${scale * 100}% ${w}x${h} ${ph} held ${held}`;
+        count++;
+        // Seven header boxes: the row, the strip, the menu and four seats.
+        if (m.head.length !== 7 || m.head.includes(null) || !m.stack) throw new Error(`${tag}: a HUD box is missing or empty ${JSON.stringify(m)}`);
+        const upright = h > w;
+        if (upright ? m.stack.bottom < m.h / 2 : m.stack.right > m.w / 2) throw new Error(`${tag}: the control stack is not ${upright ? "at the bottom" : "on the left"} ${JSON.stringify(m.stack)}`);
+        const live = {
+          top: Math.max(...m.head.map((b) => b.bottom)) + 12,
+          right: 12,
+          bottom: upright ? m.h - m.stack.top + 12 : 12,
+          left: upright ? 12 : m.stack.right + 12,
+        };
+        const gap = {
+          top: KNOWN[scale].top,
+          left: upright ? undefined : KNOWN[scale].left,
+          bottom: upright ? KNOWN[scale].bottom.find(([cases]) => cases.split(" ").includes(`${ph}${held}`))?.[w < 330 ? 1 : w < 360 ? 2 : w < 370 ? 3 : w < 375 ? 4 : 5] : undefined,
+        };
+        for (const k of ["top", "right", "bottom", "left"]) {
+          const over = +(live[k] - m.hole[k]).toFixed(1);
+          const what = `${tag}: ${k} live ${+live[k].toFixed(1)}, declared ${m.hole[k]}`;
+          if (gap[k] === undefined) {
+            if (over > 0.5) failures.push(`${what}: over by ${over} px`);
+          } else if (over <= 0.5) console.log(`note ${what}: no longer over, take the #3006 gap out`);
+          else if (over > gap[k] + 1) failures.push(`${what}: over by ${over} px, worse than the known ${gap[k]}`);
+        }
+        const line = ["top", "right", "bottom", "left"].map((k) => `${k} ${+live[k].toFixed(1)}/${m.hole[k]}${live[k] > m.hole[k] + 0.5 ? ` (+${+(live[k] - m.hole[k]).toFixed(1)})` : ""}`).join(", ");
+        groups.set(line, [...(groups.get(line) ?? []), `${ph}${held}`]);
+      }
+      for (const [line, phases] of groups) {
+        const key = `${line} [${phases.join(" ")}]`;
+        lines.set(key, [...(lines.get(key) ?? []), `${w}x${h}`]);
+      }
+    }
+    for (const [key, at] of lines) console.log(`${scale * 100}% live/declared ${key} at ${at.length > 4 ? `${at.length} sizes, ${at[0]} to ${at.at(-1)}` : at.join(" ")}`);
+    console.log(`${count} size/phase pairs at ${scale * 100}% text`);
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  for (const f of failures.slice(atLarge)) console.log(`FAIL ${f}`);
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
   if (failures.length) throw new Error(`${failures.length} pair(s) over`);
   console.log("hole-prove: ok");
