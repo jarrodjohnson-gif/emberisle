@@ -933,7 +933,7 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-steady > .tray-top:has(> .trade-result) { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(42%); align-content: center; align-items: center; gap: 0 8px; }
 .hud-steady > .tray-top:has(> .trade-result) > .tray-event { display: none; }
 .hud-steady .trade-result { line-height: 16px; }
-.hud-steady .trade-result > svg { flex: none; }
+.hud-steady .trade-result > svg { flex: none; width: 14px; height: 14px; }
 .hud-steady .trade-line > .rounded-full { width: 12px; height: 12px; margin-right: 6px; }
 .hud-steady > [data-testid="hand-dock"] { padding-top: 8px; }
 /* one row: a long name ends in an ellipsis (the button's label has it whole) */
@@ -947,6 +947,8 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-tray:is(:has(.trade-answers), :has(.take-row), :has(.discard-pick)) > .tray-idle { display: none; }
 @media (max-width: 359px) {
   .hud-steady > .tray-top { height: 56px; align-content: center; }
+  /* 48 px of lines: a status of three, or two over the event, never a slice of it */
+  .hud-steady > .tray-top:has(> .tray-clock [data-testid]) { padding-block: 4px; }
   .hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .turn-instruction { -webkit-line-clamp: 3; }
   .hud-steady > .tray-top:has(> .trade-result) { grid-template-columns: minmax(0, 1fr); }
   .hud-steady > .tray-top > .trade-result { justify-self: start; text-align: left; }
@@ -963,7 +965,7 @@ input, select, textarea { border-color: var(--control-line); }
 .tray-clock { min-width: 0; }
 .tray-clock > div { flex-wrap: nowrap; }
 .tray-clock[data-clock="top"] { flex: none; margin-block: -6px; }
-.hud-steady > .tray-top:has(> .tray-clock [data-testid]) { display: grid; grid-template: auto minmax(0, 16px) / minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 8px; }
+.hud-steady > .tray-top:has(> .tray-clock [data-testid]) { display: grid; grid-template: min-content minmax(0, 16px) / minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 8px; }
 .hud-steady > .tray-top > .tray-clock:has([data-testid]) { grid-area: 1 / 2 / span 2; margin-block: -22px; }
 .hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .tray-event { grid-area: 2 / 1; align-self: stretch; min-height: 0; font-size: 12px; line-height: 16px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .turn-instruction { font-size: 14px; }
