@@ -140,14 +140,14 @@ for (const { width, height, touch = false, at100 } of VIEWS) {
 }
 
 // #2988: a browser's own text setting, which also moves media queries (rem there follows it; a style on <html> does not).
-// One card per seat shows wholly inside the window, as the rail or, where the window is too short for that, the strip; the
+// One card per seat shows wholly inside the window, as the rail or, where the window is narrower than 48 of those rem or too short, the strip; the
 // island's room matches it. Set before the page loads, then changed back and again in the open page.
 const BROWSER = [
-  { width: 1024, height: 768, seats: 4, scale: 1.5, kind: "rail" },
-  { width: 1024, height: 768, seats: 4, scale: 2, kind: "rail" },
+  { width: 1024, height: 768, seats: 4, scale: 1.5, kind: "strip" },
+  { width: 1024, height: 768, seats: 4, scale: 2, kind: "strip" },
   { width: 1280, height: 720, seats: 4, scale: 1.5, kind: "rail" },
-  { width: 1280, height: 720, seats: 4, scale: 2, kind: "rail" },
-  { width: 800, height: 600, seats: 4, scale: 2, kind: "strip" },
+  { width: 1280, height: 720, seats: 4, scale: 2, kind: "strip" },
+  { width: 1024, height: 600, seats: 4, scale: 2, kind: "strip" },
   { width: 1280, height: 500, seats: 6, scale: 2, kind: "strip" },
 ];
 for (const { width, height, seats, scale, kind } of BROWSER) {
@@ -179,7 +179,8 @@ for (const { width, height, seats, scale, kind } of BROWSER) {
   }, seats);
   const shows = async (want, label) => {
     // The strip mounts in place of the rail (or back) a frame after the text size changes, then the hole is measured again.
-    await page.waitForFunction((strip) => !!document.querySelector('[data-testid="seat-strip"]') === strip, want === "strip");
+    // A strip that never comes is a failed check below, not a timeout.
+    await page.waitForFunction((strip) => !!document.querySelector('[data-testid="seat-strip"]') === strip, want === "strip", { timeout: 15_000 }).catch(() => {});
     await page.locator(".seat-card").nth(Math.min(seats, 4) - 1).waitFor({ state: "attached" });
     await still(page);
     const m = await page.evaluate(() => {
@@ -188,13 +189,14 @@ for (const { width, height, seats, scale, kind } of BROWSER) {
       const cards = [...document.querySelectorAll(".seat-card")];
       return {
         root: getComputedStyle(document.documentElement).fontSize,
+        strip: !!document.querySelector('[data-testid="seat-strip"]'),
         shown: cards.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }).length,
         hole,
         fitted: Object.fromEntries(Object.keys(hole).map((k) => [k, parseFloat(shell.style.getPropertyValue(`--hole-${k}`))])),
       };
     });
     // Six cards in a scrolling rail or strip need not all be in view; a classic table's do.
-    check(`${name} ${label}: ${want} with ${m.shown} of ${seats} cards in view (root ${m.root})`, seats > 4 ? m.shown > 0 : m.shown === seats, m.shown);
+    check(`${name} ${label}: ${want} with ${m.shown} of ${seats} cards in view (root ${m.root})`, m.strip === (want === "strip") && (seats > 4 ? m.shown > 0 : m.shown === seats), m.shown);
     check(`${name} ${label}: the island's room matches it`, (want === "strip") === (m.hole.left === 12) && same(m.hole, m.fitted), { hole: m.hole, fitted: m.fitted });
   };
   await shows(kind, "at load");

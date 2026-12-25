@@ -33,18 +33,7 @@ for (const seats of [2, 3, 4, 5, 6]) {
 }
 console.log("ok   playHole: desktop left hole matches railFits across 2-6 seats");
 
-// 4. (#2988) A larger root text size needs a taller window; five and six seats then need room to scroll in.
-for (const [text, minH] of [[1.25, 569], [1.5, 626], [2, 716]]) {
-  assert.equal(railFits(minH - 1, 4, text), false, `4 seats at ${minH - 1} px, text ${text}`);
-  assert.equal(railFits(minH, 4, text), true, `4 seats at ${minH} px, text ${text}`);
-  assert.equal(playHole(1280, minH - 1, false, {}, false, false, 4, text).left, 12, `hole without the rail, text ${text}`);
-}
-assert.equal(railFits(625, 6, 2), false);
-assert.equal(railFits(626, 6, 2), true);
-assert.equal(railFits(492, 4, 0.75), true, "a smaller text asks no less than 100%");
-console.log("ok   railFits: larger text needs a taller window");
-
-// 5. SeatRail imports railFits instead of duplicating threshold math.
+// 4. SeatRail imports railFits instead of duplicating threshold math.
 const seatRail = readFileSync(new URL("../src/components/game/SeatRail.tsx", import.meta.url), "utf8");
 assert.ok(seatRail.includes("railFits"), "SeatRail.tsx uses railFits");
 console.log("ok   SeatRail.tsx uses shared railFits helper");

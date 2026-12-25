@@ -27,6 +27,7 @@ import {
   type PlayView,
   type Rect,
 } from "@/lib/scene/mobile-fit";
+import { RAIL_WIDE } from "@/lib/rail-fits";
 import { clampZoom, glideProgress, safeEyeDistance } from "./camera.ts";
 import { calcPanLimit, clampPanOffset, PAN_DEAD } from "./pan-zoom.ts";
 import { readViewport } from "../viewport";
@@ -660,7 +661,7 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
+    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, matchMedia(RAIL_WIDE).matches);
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.

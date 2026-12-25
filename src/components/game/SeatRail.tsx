@@ -16,7 +16,7 @@ import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import type { GameState, PlayerState } from "@/lib/game/types";
 import { cards, hiddenCount, publicVP, roadLength } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
-import { railFits } from "@/lib/rail-fits";
+import { RAIL_WIDE, railFits } from "@/lib/rail-fits";
 import { cn } from "@/lib/utils";
 
 const publicGains = chunk(() => import("@/components/game/SeatPublicGains"));
@@ -196,19 +196,22 @@ function SeatCard({ p, actor, short, className }: { p: PlayerState; actor: strin
   );
 }
 
-// #2302: a desktop window too short for the rail over the tray (src/lib/rail-fits.ts) shows the strip in the header instead.
+// #2302, #2988: a desktop window the rail does not fit (src/lib/rail-fits.ts) shows the strip in the header instead.
 export function useRailFits(seats: number) {
-  const fitsNow = () => railFits(innerHeight, seats, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
+  const fitsNow = () => railFits(innerHeight, seats) && matchMedia(RAIL_WIDE).matches;
   const [fits, setFits] = useState(fitsNow);
   useEffect(() => {
-    // #2988: a new text size resizes no window, so a hidden probe 1rem wide and the window's height reports both.
-    const probe = document.body.appendChild(document.createElement("div"));
-    probe.style.cssText = "position:fixed;width:1rem;height:100%;visibility:hidden";
-    const size = new ResizeObserver(() => setFits(fitsNow()));
-    size.observe(probe);
+    const check = () => setFits(fitsNow());
+    // A new text size resizes no window, so a 1rem probe reports it (the renderer watches one the same way, #2984).
+    const rem = document.body.appendChild(document.createElement("div"));
+    rem.style.cssText = "position:fixed;width:1rem";
+    const size = new ResizeObserver(check);
+    size.observe(rem); // it also checks once on the way in
+    addEventListener("resize", check);
     return () => {
+      removeEventListener("resize", check);
       size.disconnect();
-      probe.remove();
+      rem.remove();
     };
   }, [seats]);
   return fits;
@@ -220,7 +223,7 @@ export function SeatRail({ actor }: { actor: string }) {
   const menuFor = useGame((s) => s.menuFor);
   const openMenu = useGame((s) => s.openMenu);
   return (
-    <aside className={cn("pointer-events-none absolute left-3 top-20 flex w-48 flex-col gap-1", menuFor ? "z-20" : "z-10")}>
+    <aside className={cn("pointer-events-none absolute left-3 top-20 hidden w-48 flex-col gap-1 md:flex", menuFor ? "z-20" : "z-10")}>
       {players.map((p) => (
         <div key={p.id} className="flex flex-col gap-1 *:pointer-events-auto">
           <SeatCard p={p} actor={actor} className="rounded-[14px]" />
@@ -294,7 +297,7 @@ export function SeatStrip({ actor, className, desk }: { actor: string; className
         className={cn("flex gap-1", over ? "pointer-events-none -ml-1 -mt-1 -mb-10 h-22 scroll-pl-1 overflow-x-auto overflow-y-hidden scroll-smooth pl-1 pt-1 pb-10 [scrollbar-width:none] motion-reduce:scroll-auto [&_button]:-outline-offset-2" : "h-11")}
       >
         {players.map((p, i) => (
-          <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-[96px] flex-none")} />
+          <SeatCard key={p.id} p={p} actor={actor} short={short[i]} className={cn("@container pointer-events-auto h-11 min-w-11 flex-[1_0_2.75rem] rounded-[14px]", desk && "w-24 flex-none")} />
         ))}
       </div>
       <LazyBoundary failed={null}><SeatPublicGains scope="seat" /></LazyBoundary>
