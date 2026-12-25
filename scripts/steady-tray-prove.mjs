@@ -1,5 +1,5 @@
 // #3016: on an upright phone the turn tray keeps one height, and the hand keeps its place, from the first roll to the win
-// (Jarrod's card, 2026-12-25, A "Buttons stay, greyed out"). At each size, in practice and online:
+// (Jarrod's card, 2026-12-25, A "Buttons stay, greyed out"). At each size (two of them at 200% text too), in practice and online:
 // - in every state below, with a short, a middling and a long newest event, the tray's top, bottom and height, and the hand's
 //   top, are the same to 0.5 px, and the tray does not scroll;
 // - with nothing to press the row shows Build, Trade and End turn greyed out, where the live ones are on my turn. They are not
@@ -20,6 +20,8 @@ const VIEWS = [
   { width: 375, height: 667, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 }, text: 32 },
+  { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 }, text: 32 },
 ];
 // phase, whose turn (me or a rival), and what is open. `held` holds a fortune, `idle` expects the greyed row.
 const PLAY = {
@@ -142,8 +144,8 @@ const read = (page) =>
   });
 const cross = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 
-async function run({ width, height, insets }) {
-  const tag = `${width}x${height}`;
+async function run({ width, height, insets, text: px }) {
+  const tag = `${width}x${height}${px ? ` ${px} px text` : ""}`;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
@@ -154,6 +156,7 @@ async function run({ width, height, insets }) {
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(() => window.__emberisle.getState().startAi());
   await page.waitForSelector("[data-hud-stack]");
+  if (px) await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, px);
   let seq = 1000;
   let want = null;
   let live = null;
