@@ -6,9 +6,12 @@ import { TALL_COLUMN } from "../src/lib/tall-column.ts";
 import { playHole } from "../src/lib/scene/mobile-fit.ts";
 
 // 1. Upright phone switches bottom clearance at 360 px width (256 under 360, 232 from 360).
-assert.deepEqual(playHole(359, 640, true), { top: 68, right: 12, bottom: 256, left: 12 }, "upright phone 359 px");
+assert.deepEqual(playHole(320, 568, true), { top: 68, right: 12, bottom: 232, left: 12 }, "upright phone 320 px");
+assert.deepEqual(playHole(359, 640, true), { top: 68, right: 12, bottom: 232, left: 12 }, "upright phone 359 px");
 assert.deepEqual(playHole(360, 640, true), { top: 68, right: 12, bottom: 232, left: 12 }, "upright phone 360 px");
-console.log("ok   playHole: upright phone switches bottom clearance at 360 px (256 vs 232)");
+assert.deepEqual(playHole(320, 568, true, {}, false, false, 4, 2), { top: 68, right: 12, bottom: 256, left: 12 }, "upright phone 320 px, 200% text");
+assert.deepEqual(playHole(360, 640, true, {}, false, false, 4, 2), { top: 68, right: 12, bottom: 232, left: 12 }, "upright phone 360 px, 200% text");
+console.log("ok   playHole: upright phone bottom clearance is 232, and 256 under 360 px with larger text");
 
 // 2. Sideways phone uses TALL_COLUMN (560 px) only when headOver is true, and mirrors left/right columns.
 assert.equal(TALL_COLUMN, 560, "TALL_COLUMN is 560");
