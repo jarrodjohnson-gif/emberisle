@@ -922,7 +922,7 @@ input, select, textarea { border-color: var(--control-line); }
 .upright-table:has(.hud-steady) { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .hud-steady > .tray-top { height: 32px; }
 .hud-steady .turn-instruction { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 16px; min-height: 0; }
-.hud-tray.hud-steady .turn-instruction:not(.turn-instruction-move) { margin-left: -2px; padding-left: 2px; }
+.hud-steady .turn-instruction::before { margin-left: 1px; }
 .hud-steady .turn-instruction-move { display: block; line-height: 32px; white-space: nowrap; }
 .hud-steady .trade-result { flex: none; max-width: 60%; overflow: hidden; white-space: nowrap; }
 .hud-steady .trade-result > svg { flex: none; }
@@ -956,7 +956,7 @@ input, select, textarea { border-color: var(--control-line); }
 .tray-clock[data-clock="top"] section { flex: 1 1 0; min-width: 0; }
 .tray-top:has(> .tray-clock [data-testid]) > .tray-event { display: none; }
 .hud-tray [data-clock="top"] :is([data-testid="turn-countdown"], [data-testid="turn-extension-ask"]), .tray-clock[data-clock="over"] :is([data-testid="turn-countdown"], [data-testid="turn-extension-ask"]) { padding-inline: 6px; font-size: 13px; }
-.hud-tray [data-clock="top"] [data-testid="turn-extension-ask"], .tray-clock[data-clock="over"] [data-testid="turn-extension-ask"] { flex: none; width: max-content; max-width: 124px; height: 44px; min-height: 0; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; line-height: 14px; }
+.hud-tray [data-clock="top"] [data-testid="turn-extension-ask"], .tray-clock[data-clock="over"] [data-testid="turn-extension-ask"] { flex: none; width: max-content; max-width: 130px; height: 44px; min-height: 0; padding: 0 3px !important; font-size: 12px; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; line-height: 14px; }
 .hud-tray .tray-clock > div { gap: 4px; }
 .tray-clock section { min-height: 0; padding: 0 4px; font-size: 13px; line-height: 16px; }
 .tray-clock[data-clock] section button { width: auto; min-width: 44px; height: 44px; min-height: 0; padding: 0 6px; font-size: 13px; }
