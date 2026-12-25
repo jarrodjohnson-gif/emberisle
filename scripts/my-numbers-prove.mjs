@@ -150,6 +150,8 @@ try {
         const g = window.__emberisle;
         const st = structuredClone(g.getState().state);
         for (const v of st.vertices) if (v.building?.playerId === st.players[0].id) v.building.kind = "stronghold";
+        // Every land pays clay, so no green or blue goods icon at the edge is counted as the arrow's teal (check 7).
+        for (const x of st.hexes) if (x.terrain !== "waste") x.terrain = "clay";
         st.seq++;
         g.setState({ state: st });
       });
