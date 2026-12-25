@@ -541,7 +541,7 @@ export function Hud() {
             </div>
             {mode === "online" ? (
               <LazyBoundary failed={null}>
-                <TurnCountdown header={steady ? clockSlot : phone ? null : timerHeader} />
+                <TurnCountdown tray={steady} header={steady ? clockSlot : phone ? null : timerHeader} />
               </LazyBoundary>
             ) : null}
             {winner || (error && !steady) ? (

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { chunk, LazyBoundary } from "@/lib/lazy";
 const TurnExtensionVote = chunk(() => import("./TurnExtensionVote")).pick((m) => m.TurnExtensionVote);
-const extensionVote = <LazyBoundary failed={null}><TurnExtensionVote /></LazyBoundary>;
+const extensionVote = (tray = false) => <LazyBoundary failed={null}><TurnExtensionVote tray={tray} /></LazyBoundary>;
 
 // The chip shows only in the last SHOW_MS of the host's window and turns to the accent in the last URGENT_MS (#345).
 const SHOW_MS = 30_000;
@@ -16,7 +16,7 @@ const clock = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60).pa
 
 // The host's turn timer (#344) counted down for the seat it waits on. Online only: practice and hotseat have no timer.
 // The number ticks silently; screen readers hear one polite line when the window reaches its last ten seconds.
-export function TurnCountdown({ header }: { header?: HTMLElement | null }) {
+export function TurnCountdown({ header, tray }: { header?: HTMLElement | null; tray?: boolean }) {
   const timer = useGame((s) => s.turnTimer);
   const state = useGame((s) => s.state);
   const mode = useGame((s) => s.mode);
@@ -116,7 +116,7 @@ export function TurnCountdown({ header }: { header?: HTMLElement | null }) {
       >
         <span data-clock-name>{who}: </span>{clock(secs!)}
       </p> : null}
-      {extensionVote}
+      {extensionVote(tray)}
       </div>
       {visible ? <p aria-live="polite" className="sr-only" data-testid="turn-countdown-live">
         {said}

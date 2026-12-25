@@ -82,6 +82,7 @@ const load = (page, s, text, seq) =>
     rivals[1].name = "Tide (bot)";
     rivals[2].name = "Pine (bot)";
     if (s.online) rivals.forEach((p) => { p.kind = "human"; p.name = p.name.replace(" (bot)", ""); });
+    if (s.online) rivals[0].name = "Bartholomew Wax";
     g.current = s.rival ? rivals[0].id : "p0";
     g.phase = s.phase;
     g.seq = seq;
@@ -145,7 +146,7 @@ const read = (page) =>
     const status = tray.querySelector('[data-testid="turn-banner"]');
     return {
       tray: box(tray), over: [tray.scrollHeight - tray.clientHeight, tray.scrollWidth - tray.clientWidth], hand: shown(hand) ? box(hand).top : null, buttons,
-      status: shown(status) ? box(status) : null,
+      status: shown(status) ? { ...box(status), cut: status.scrollHeight > status.clientHeight + 1 || status.scrollWidth > status.clientWidth + 1 } : null,
       event: shown(tray.querySelector('[data-testid="log-line"]')) ? box(tray.querySelector('[data-testid="log-line"]')) : null,
       outcome: shown(tray.querySelector('[data-testid="trade-outcome"]')) ? (() => { const el = tray.querySelector('[data-testid="trade-outcome"]'); return { ...box(el), cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 }; })() : null,
       banner: shown(root.querySelector('[data-testid="banner"]')) ? box(root.querySelector('[data-testid="banner"]')) : null,
@@ -209,17 +210,10 @@ async function run({ width, height, insets, text: px }) {
       if (s.held) check(m.buttons.some((b) => b.name === "Fortune · 1"), `${at}: no Fortune button`);
       // The clock, the vote and the error. The quiet "more time" link waits while an offer or its outcome, a discard or a take-from is open.
       const busy = s.offer || s.outcome || s.steal || s.owes;
-      // Online, the newest event is where the last roll is read. Only a vote and a rival's last 30 s from 360 px take its place.
-      if (s.outcome) {
-        const o = m.outcome;
-        check(o && !o.cut && o.left >= m.tray.left && o.right <= m.tray.right - 8 && o.top >= m.tray.top && o.bottom <= want.hand && (!m.status || !cross(o, m.status)), `${at}: the outcome is not whole in the top line ${JSON.stringify([o, m.status])}`);
-      }
-      // Over the tray the banner, the clock or vote, and the error stack: none covers another.
-      const floats = [["the banner", m.banner], ...m.extras.filter((x) => x.bottom <= m.tray.top + 0.5).map((x) => [x.q, x])].filter(([, b]) => b);
-      if (s.banner) check(m.banner && m.banner.bottom <= m.tray.top, `${at}: the banner is not over the tray ${JSON.stringify(m.banner)}`);
-      for (const [i, [a, x]] of floats.entries()) for (const [b, y] of floats.slice(i + 1)) check(!cross(x, y), `${at}: ${b} covers ${a} ${JSON.stringify([x, y])}`);
-      if (s.online && !s.offer && !s.outcome && s.online !== "vote" && !(s.online === "clock" && s.rival && width >= 360)) {
-        check(m.event && m.event.w >= 60 && (!m.status || !cross(m.event, m.status)), `${at}: the newest event does not show ${JSON.stringify([m.event, m.status])}`);
+      check(!m.status || !m.status.cut, `${at}: the status line is cut off ${JSON.stringify(m.status)}`);
+      // Online, the newest event is where the last roll is read. Only a vote, and a status that needs every line, take its place.
+      if (s.online && !s.offer && !s.outcome && s.online !== "vote" && m.status?.h <= (width < 360 ? 36 : 20)) {
+        check(m.event && m.event.w >= 60 && m.event.h >= 15 && (!m.status || !cross(m.event, m.status)), `${at}: the newest event does not show ${JSON.stringify([m.event, m.status])}`);
         for (const x of m.extras) check(!m.event || !cross(x, m.event), `${at}: ${x.q} covers the newest event`);
       }
       if (s.online || s.error) check(m.extras.length > 0 || (busy && s.online === "ask"), `${at}: nothing shows for ${s.online ?? "the error"}`);

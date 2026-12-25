@@ -930,13 +930,15 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-steady .turn-instruction::before { margin-left: 1px; }
 .hud-steady .turn-instruction-move { display: block; line-height: 32px; white-space: nowrap; }
 /* a trade's outcome takes the newest event's place; the status and the outcome may each take two lines */
-.hud-steady > .tray-top:has(> .trade-result) { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); align-content: center; align-items: center; gap: 0 8px; }
+.hud-steady > .tray-top:has(> .trade-result) { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(42%); align-content: center; align-items: center; gap: 0 8px; }
 .hud-steady > .tray-top:has(> .trade-result) > .tray-event { display: none; }
 .hud-steady .trade-result { line-height: 16px; }
 .hud-steady .trade-result > svg { flex: none; }
 .hud-steady .trade-line > .rounded-full { width: 12px; height: 12px; margin-right: 6px; }
 .hud-steady > [data-testid="hand-dock"] { padding-top: 8px; }
-.hud-steady > .take-row > button { height: 48px; }
+/* one row: a long name ends in an ellipsis (the button's label has it whole) */
+.hud-steady > .take-row { flex-wrap: nowrap; }
+.hud-steady > .take-row > button { min-width: 72px; height: 48px; }
 .hud-steady > .take-row .rounded-full { width: 12px; height: 12px; }
 .hud-steady .action-utilities > .tray-end { display: flex; height: 48px; }
 .tray-idle > span { display: flex; height: 48px; align-items: center; justify-content: center; border-radius: 12px; background: #f1f5f4; color: #8b9895; font-size: 15px; font-weight: 600; white-space: nowrap; }
@@ -945,41 +947,41 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-tray:is(:has(.trade-answers), :has(.take-row), :has(.discard-pick)) > .tray-idle { display: none; }
 @media (max-width: 359px) {
   .hud-steady > .tray-top { height: 56px; align-content: center; }
-  .hud-steady > .tray-top > .tray-clock { margin-block: -2px; }
+  .hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .turn-instruction { -webkit-line-clamp: 3; }
+  .hud-steady > .tray-top:has(> .trade-result) { grid-template-columns: minmax(0, 1fr); }
+  .hud-steady > .tray-top > .trade-result { justify-self: start; text-align: left; }
   .hud-tray .tray-idle[data-fortunes] { gap: 4px; }
   .tray-idle[data-fortunes] > span { padding: 0; font-size: 13px; }
   .hud-steady > .take-row { gap: 4px; }
   .hud-steady > .take-row > button { padding: 0 4px; }
   .hud-steady > .trade-dock > .trade-summary, .hud-steady > .tray-top > .trade-dock > .trade-summary { min-height: 56px; }
 }
-/* The online clock and "more time" in their slot: the top line's right end, or above the tray. In the top line the newest event (the
-   last roll) goes under the status, each on one line. It gives way only to a vote, and to the last 30 s of another seat's turn from
-   360 px wide, where the status needs both lines. The quiet "more time" link waits while an offer, a discard or a take-from is open. The status line names the seat the clock runs for. */
+/* The online clock and "more time" in their slot: the top line's right end, or above the tray. The link reads "More
+   time", so the status fits whole beside it, on two lines if it must. The newest event (the last roll) goes under a status of one
+   line. Both give way to a vote. The quiet "more time" link waits while an offer, a discard or a take-from is open. The status line
+   names the seat the clock runs for. */
 .tray-clock { min-width: 0; }
 .tray-clock > div { flex-wrap: nowrap; }
 .tray-clock[data-clock="top"] { flex: none; margin-block: -6px; }
-.hud-steady > .tray-top:has(> .tray-clock [data-testid]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 8px; }
-.hud-steady > .tray-top > .tray-clock:has([data-testid]) { grid-area: 1 / 2 / span 2; }
-.hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .tray-event { grid-area: 2 / 1; font-size: 12px; line-height: 16px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 360px) {
-  .hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .turn-instruction { -webkit-line-clamp: 1; font-size: 14px; }
-  .hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .turn-instruction-move { justify-self: start; font-size: 13px; line-height: 16px; }
-  .hud-steady > .tray-top:has(> .tray-clock [data-testid="turn-countdown"]) > .turn-instruction.border-l-4 { grid-row: 1 / span 2; -webkit-line-clamp: 2; }
-  .hud-steady > .tray-top:has(> .turn-instruction.border-l-4):has(> .tray-clock [data-testid="turn-countdown"]) > .tray-event { display: none; }
-}
+.hud-steady > .tray-top:has(> .tray-clock [data-testid]) { display: grid; grid-template: auto minmax(0, 16px) / minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 8px; }
+.hud-steady > .tray-top > .tray-clock:has([data-testid]) { grid-area: 1 / 2 / span 2; margin-block: -22px; }
+.hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .tray-event { grid-area: 2 / 1; align-self: stretch; min-height: 0; font-size: 12px; line-height: 16px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .turn-instruction { font-size: 14px; }
+.hud-steady > .tray-top:has(> .tray-clock [data-testid]) > .turn-instruction-move { justify-self: start; padding-inline: 8px; font-size: 13px; line-height: 16px; white-space: normal; }
 /* a running vote needs the whole line: the status stays for a screen reader */
 .tray-top:has(> .tray-clock section) > .turn-instruction { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 .hud-steady > .tray-top > .tray-clock:has(section[data-testid]) { grid-column: 1 / -1; }
 .tray-clock[data-clock="top"] section { flex: 1 1 0; min-width: 0; }
 .hud-steady > .tray-top:has(> .tray-clock section) > .tray-event { display: none; }
 .hud-tray [data-clock="top"] :is([data-testid="turn-countdown"], [data-testid="turn-extension-ask"]), .tray-clock[data-clock="over"] :is([data-testid="turn-countdown"], [data-testid="turn-extension-ask"]) { padding-inline: 6px; font-size: 13px; }
-.hud-tray [data-clock="top"] [data-testid="turn-extension-ask"], .tray-clock[data-clock="over"] [data-testid="turn-extension-ask"] { flex: none; width: max-content; max-width: 130px; height: 44px; min-height: 0; padding: 0 3px !important; font-size: 12px; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; line-height: 14px; }
-.hud-tray [data-clock="top"] [data-testid="turn-extension-ask"][data-quiet] { max-width: 106px; }
+.tray-clock[data-clock] [data-testid="turn-extension-ask"] { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0 !important; font-size: 12px; white-space: normal; text-align: center; line-height: 14px; }
+.tray-clock[data-clock] [data-more-time] { display: block; }
+.tray-clock[data-clock] [data-more-time]::first-letter { text-transform: uppercase; }
 .hud-tray .tray-clock > div { gap: 4px; }
 .tray-clock section { min-height: 0; padding: 0 4px; font-size: 13px; line-height: 16px; }
 .tray-clock[data-clock] section button { width: auto; min-width: 44px; height: 44px; min-height: 0; padding: 0 6px; font-size: 13px; }
 .hud-tray [data-clock="top"] [data-testid="turn-countdown"] { flex: none; white-space: nowrap; }
-[data-clock="top"] [data-clock-name] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-clock="top"] [data-clock-name], .tray-clock button > [data-clock-name] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tray-clock[data-clock="over"] section { min-height: 38px; }
 .tray-floats { position: absolute; z-index: 1; bottom: 100%; left: 0; right: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 0.5rem; pointer-events: none; }
 .tray-floats > * { position: static; margin: 0; }
