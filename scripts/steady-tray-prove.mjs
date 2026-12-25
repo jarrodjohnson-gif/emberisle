@@ -129,7 +129,7 @@ const read = (page) =>
     return {
       tray: box(tray), over: [tray.scrollHeight - tray.clientHeight, tray.scrollWidth - tray.clientWidth], hand: shown(hand) ? box(hand).top : null, buttons,
       status: shown(status) ? box(status) : null,
-      grey: [...tray.querySelectorAll(".tray-idle > span")].filter(shown).map((el) => ({ name: el.textContent, wide: el.scrollWidth > el.clientWidth + 1, ...box(el) })),
+      grey: [...tray.querySelectorAll(".tray-idle > [aria-disabled]")].filter(shown).map((el) => ({ name: el.textContent, wide: el.scrollWidth > el.clientWidth + 1, ...box(el) })),
       extras: ['[data-testid="turn-countdown"]', '[data-testid="turn-extension-ask"]', '[data-testid="turn-extension-vote"]', ".tray-error"].map((q) => [q, root.querySelector(q)]).filter(([, el]) => shown(el)).map(([q, el]) => {
         const range = document.createRange();
         // Its last words: the time, or the button's label. The vote cuts its own line with an ellipsis.
@@ -175,8 +175,8 @@ async function run({ width, height, insets }) {
         check(b.w >= 43.9 && b.h >= 43.9, `${at}: ${b.name} is ${b.w}x${b.h}`);
         check(b.off || b.hit, `${at}: the middle of ${b.name} is covered`);
       }
-      // The idle row: greyed out, or the clock in its place.
-      if (s.idle && !s.online) {
+      // The idle row: greyed out.
+      if (s.idle) {
         check(m.grey.map((g) => g.name).join() === "Build,Trade,End turn", `${at}: the greyed row reads "${m.grey.map((g) => g.name)}"`);
         check(!m.grey.some((g) => g.wide), `${at}: a greyed label is wider than its box ${JSON.stringify(m.grey)}`);
         check(!m.buttons.some((b) => /^(Build|Trade|End turn|Roll)$/.test(b.name)), `${at}: a live action shows ${m.buttons.map((b) => b.name)}`);

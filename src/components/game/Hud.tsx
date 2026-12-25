@@ -354,9 +354,9 @@ export function Hud() {
   // nothing to press, the action row stays with its buttons greyed out. They are drawn, not disabled buttons: nothing there acts.
   const steady = upright && !spectator && /^(roll|main|robber|discard)$/.test(state.phase);
   const idle = steady && !pending && !armedNow && !choosing && !discarder && !(mine && /^(roll|main)$/.test(state.phase));
-  // The online clock and "more time" ride in a slot, so they never add a row: the idle action row, the top line on the seat's own
-  // turn, or, where both are taken (an offer, a discard, who to take from), above the tray like the banner.
-  const clockAt = !steady ? null : tradeVisible || choosing || discarder ? "over" : idle ? "row" : "top";
+  // The online clock and "more time" ride in a slot, so they never add a row: the top line's right end, or, where the line is
+  // taken (an offer, a discard, who to take from), above the tray like the banner.
+  const clockAt = !steady ? null : tradeVisible || choosing || discarder ? "over" : "top";
   const clock = (at: typeof clockAt) => clockAt === at && mode === "online" ? <div key="clock" ref={setClockSlot} data-clock={at} className="tray-clock" /> : null;
   const errorLine = error ? <span className={cn("block text-orange-700", winner && "mt-1")}>{error}</span> : null;
 
@@ -628,11 +628,10 @@ export function Hud() {
 
             {idle ? (
               <div data-fortunes={fortunes ? "" : undefined} className="action-utilities tray-idle">
-                <span aria-hidden>Build</span>
-                <span aria-hidden>Trade</span>
+                <span role="button" aria-disabled aria-hidden>Build</span>
+                <span role="button" aria-disabled aria-hidden>Trade</span>
                 {fortunes}
-                <span aria-hidden>End turn</span>
-                {clock("row")}
+                <span role="button" aria-disabled aria-hidden>End turn</span>
               </div>
             ) : !mine || !["main", "roll", "rollOff"].includes(state.phase) ? (
               fortunes || (column && dice) ? <div className="tray-extra flex flex-wrap items-center gap-2">{fortunes}{column ? dice : null}</div> : null
