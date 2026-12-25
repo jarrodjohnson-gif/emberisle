@@ -290,6 +290,14 @@ try {
       page.evaluate((sel) => [...document.querySelectorAll(sel)].map((b) => ({ label: b.textContent.trim(), left: b.getBoundingClientRect().left, right: b.getBoundingClientRect().right })).filter((b) => b.left < -0.5 || b.right > innerWidth + 0.5), sel);
     const chipOut = await out('[data-testid="win-chip"] button');
     check(chipOut.length === 0, `200% text, scores hidden: past the screen ${JSON.stringify(chipOut)}`);
+    // At 100% the same chip is still one row.
+    const tops = await page.evaluate(() => {
+      document.documentElement.style.fontSize = "16px";
+      const t = [...document.querySelectorAll('[data-testid="win-chip"] button')].map((b) => Math.round(b.getBoundingClientRect().top));
+      document.documentElement.style.fontSize = "32px";
+      return t;
+    });
+    check(tops.length === 3 && new Set(tops).size === 1, `100% text, scores hidden: the chip's buttons are on ${JSON.stringify(tops)}`);
     await page.getByTestId("win-show").tap();
     await page.getByTestId("win-screen").waitFor();
     await page.evaluate(() => window.__emberisle.setState({ mode: "online", isHost: true, spectator: false, seats: [], seatId: "s0" }));

@@ -507,6 +507,15 @@ try {
       };
     });
     assert.deepEqual(big, { sideways: 0, out: [], squeezed: [] }, `${tag}: ${JSON.stringify(big)}`);
+    // A good picked twice shows its "×2" inside the narrow chip, not over its neighbours.
+    const chip = page.getByTestId("plenty-chip-timber");
+    for (let i = 0; i < 2; i++) await chip.evaluate((el) => el.click());
+    const picked = await chip.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const parts = [...el.children].map((n) => n.getBoundingClientRect());
+      return { n: parts.length, over: Math.max(...parts.map((r) => Math.max(box.left - r.left, r.right - box.right, box.top - r.top, r.bottom - box.bottom))) };
+    });
+    assert.ok(picked.n === 2 && picked.over <= 0.5, `${tag}: the twice-picked chip spills ${JSON.stringify(picked)}`);
     console.log(`${tag}: no sideways scroll, every control inside the tray, no squeezed line`);
     await ctx.close();
   }
