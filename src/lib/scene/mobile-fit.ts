@@ -121,7 +121,7 @@ export function playHole(cssW: number, cssH: number, phone: boolean, safe: Parti
     const grown = Number.isFinite(text) ? Math.max(1, text) : 1;
     const t = Math.min(1, Math.max(0, (cssW - RAIL_FROM) / (RAIL_FULL - RAIL_FROM)));
     // #1539: the desktop tray is one row, the hand beside the buttons (measured 164 px with its gaps); it was 186, or 226 with the rail.
-    i = { top: 68, right: 12 + 300 * t, bottom: 164 + 4, left: railFits(cssH, seats) ? 12 * grown + Math.min(RAIL_WIDTH * grown, RAIL_WIDEST) + 12 : 12 };
+    i = { top: 68, right: 12 + 300 * t, bottom: 164 + 4, left: railFits(cssH, seats, grown) ? 12 * grown + Math.min(RAIL_WIDTH * grown, RAIL_WIDEST) + 12 : 12 };
   }
   // #2601: the upright tray pads its bottom by max(12, safe area), so the safe area adds only what it has over 12 px (a 20 px
   // home bar adds 8, measured 244 against the 236 at rest); the sideways column and the desktop tray sit the whole safe area up.

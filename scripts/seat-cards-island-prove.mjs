@@ -8,6 +8,7 @@
 // - opening a player's menu does not move the hole;
 // - zero console errors.
 // `__isle.liveInsets()` is not used: it only counts chrome within 16 px of an edge, and the HUD's own margin is 18 px at 150%.
+// And (#2988) the browser's own text setting: see BROWSER below.
 // Run: npm run seat-cards-island-prove. Port from VITE_PORT, default 8531. Screenshots to test-results/seat-cards-island-*.png.
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -135,6 +136,76 @@ for (const { width, height, touch = false, at100 } of VIEWS) {
     await page.locator('[data-menu-trigger][aria-expanded="true"]').waitFor({ state: "detached" });
   }
   check(`${width}x${height}: no console errors`, errors.length === 0, errors.length ? errors : undefined);
+  await context.close();
+}
+
+// #2988: a browser's own text setting, which also moves media queries (rem there follows it; a style on <html> does not).
+// One card per seat shows wholly inside the window, as the rail or, where the window is too short for that, the strip; the
+// island's room matches it. Set before the page loads, then changed back and again in the open page.
+const BROWSER = [
+  { width: 1024, height: 768, seats: 4, scale: 1.5, kind: "rail" },
+  { width: 1024, height: 768, seats: 4, scale: 2, kind: "rail" },
+  { width: 1280, height: 720, seats: 4, scale: 1.5, kind: "rail" },
+  { width: 1280, height: 720, seats: 4, scale: 2, kind: "rail" },
+  { width: 800, height: 600, seats: 4, scale: 2, kind: "strip" },
+  { width: 1280, height: 500, seats: 6, scale: 2, kind: "strip" },
+];
+for (const { width, height, seats, scale, kind } of BROWSER) {
+  const name = `${width}x${height} browser text ${scale * 100}%, ${seats} seats`;
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(STEP_MS);
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.enable");
+  const textSize = (by) => cdp.send("Page.setFontSizes", { fontSizes: { standard: 16 * by, fixed: Math.round(13 * by) } });
+  await textSize(scale);
+  await page.addInitScript(() => {
+    localStorage.setItem("emberisle-name", "Jarrod");
+    localStorage.setItem("emberisle-water", "simple");
+  });
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.waitForFunction(() => window.__isle?.renders > 0 && window.__emberisle);
+  await page.evaluate(async (seats) => {
+    const { createGame } = await import("/src/lib/game/board.ts");
+    window.__emberisle.getState().startHotseat(seats);
+    const st = createGame({ seed: 20261225, humans: [{ name: "Jarrod" }], bots: seats - 1 });
+    st.rollOff = null;
+    st.phase = "main";
+    st.current = st.players[0].id;
+    window.__emberisle.setState({ state: st, localId: st.players[0].id, mode: "ai", spectator: false, buildMode: "none", banner: null, error: null, gameLog: [] });
+  }, seats);
+  const shows = async (want, label) => {
+    // The strip mounts in place of the rail (or back) a frame after the text size changes, then the hole is measured again.
+    await page.waitForFunction((strip) => !!document.querySelector('[data-testid="seat-strip"]') === strip, want === "strip");
+    await page.locator(".seat-card").nth(Math.min(seats, 4) - 1).waitFor({ state: "attached" });
+    await still(page);
+    const m = await page.evaluate(() => {
+      const hole = window.__isle.insets();
+      const shell = document.querySelector("canvas").parentElement;
+      const cards = [...document.querySelectorAll(".seat-card")];
+      return {
+        root: getComputedStyle(document.documentElement).fontSize,
+        shown: cards.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }).length,
+        hole,
+        fitted: Object.fromEntries(Object.keys(hole).map((k) => [k, parseFloat(shell.style.getPropertyValue(`--hole-${k}`))])),
+      };
+    });
+    // Six cards in a scrolling rail or strip need not all be in view; a classic table's do.
+    check(`${name} ${label}: ${want} with ${m.shown} of ${seats} cards in view (root ${m.root})`, seats > 4 ? m.shown > 0 : m.shown === seats, m.shown);
+    check(`${name} ${label}: the island's room matches it`, (want === "strip") === (m.hole.left === 12) && same(m.hole, m.fitted), { hole: m.hole, fitted: m.fitted });
+  };
+  await shows(kind, "at load");
+  await page.screenshot({ path: `test-results/seat-cards-island-browser-${width}x${height}-${scale * 100}.png` });
+  await textSize(1);
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === "16px");
+  await shows(height >= 276 + 54 * seats || seats > 4 ? "rail" : "strip", "back at 100%");
+  await textSize(scale);
+  await page.waitForFunction((px) => getComputedStyle(document.documentElement).fontSize === px, `${16 * scale}px`);
+  await shows(kind, "changed in the open page");
+  check(`${name}: no console errors`, errors.length === 0, errors.length ? errors : undefined);
   await context.close();
 }
 

@@ -59,7 +59,8 @@ const CEILINGS = [
   // index 130,400 B: counter-offer store wiring (#1761, PR #1872), +306 B, measured 130,258 B. Dispatcher's call under the same 2026-11-30 grant.
   // index 130,700 B: short desktop windows show the seats as the header strip (#2302), +170 B, measured 130,548 B
   // (main 130.38 kB). Claude's call under the same 2026-11-30 grant.
-  { name: "index", gzipBytes: 130700 },
+  // index 130,900 B: the seat rail or strip follows the browser's text size (#2988), measured 130,720 B. Jarrod's size delegation.
+  { name: "index", gzipBytes: 130900 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
   { name: "IslandCanvas", gzipBytes: 140000 },
