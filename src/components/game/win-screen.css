@@ -40,3 +40,5 @@ body:has(.win-screen) [data-hud-stack] { visibility: hidden; }
   .win-actions > button { height: 44px; }
   .win-sheet .win-dice { margin-top: 2px; padding-top: 8px; }
 }
+/* Two against two (docs/design/extras.md): two names, so the line is smaller and wraps rather than cut one. */
+.win-screen .win-head.win-pair { font-size: 1.25rem; line-height: 1.5rem; }

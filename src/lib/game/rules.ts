@@ -289,10 +289,12 @@ export function victoryTarget(state: Pick<GameState, "victoryTarget">): VictoryT
 // The points that win: a pair adds its points together and plays to a higher line.
 export const pointsToWin = (state: GameState) => state.extras?.target ?? victoryTarget(state);
 
+// The names of a player's side: a pair, or just the player.
+const side = (state: GameState, pid: string) => names(teamOf(state, pid).map((id) => player(state, id)!));
+
 // "Ember wins", or a winning pair's "Ember and Pine win".
 export function winLine(state: GameState) {
-  const team = teamOf(state, state.winner!);
-  return `${names(team.map((id) => player(state, id)!))} win${team[1] ? "" : "s"}`;
+  return `${side(state, state.winner!)} win${teamOf(state, state.winner!)[1] ? "" : "s"}`;
 }
 
 function checkWin(state: GameState, pid: string, trigger: WinTrigger) {
@@ -304,7 +306,7 @@ function checkWin(state: GameState, pid: string, trigger: WinTrigger) {
     state.phase = "over";
     state.winner = pid;
     state.winReason = { trigger, points, target };
-    log(state, `${names(team.map((id) => player(state, id)!))} claim${team[1] ? "" : "s"} the isle with ${points} points.`);
+    log(state, `${side(state, pid)} claim${team[1] ? "" : "s"} the isle with ${points} points.`);
   }
 }
 

@@ -51,7 +51,8 @@ export const HowTo = sheets.pick((m) => m.HowTo);
 // #1609: everything in the title's Game options loads as it opens.
 export const GameOptions = chunk(() => import("@/components/game/SeatChoice")).pick((m) => m.GameOptions);
 // The table extras' line in the tray; only a game with an extra on loads it.
-export const ExtrasRow = chunk(() => import("@/components/game/GameExtras")).pick((m) => m.ExtrasRow);
+export const gameExtras = chunk(() => import("@/components/game/GameExtras"));
+export const ExtrasRow = gameExtras.pick((m) => m.ExtrasRow);
 export const TradePanel = sheets.pick((m) => m.TradePanel);
 export const WinScreen = sheets.pick((m) => m.WinScreen);
 // #1539: the Build list opens from the tray's Build button; fetched on idle with the sheets.

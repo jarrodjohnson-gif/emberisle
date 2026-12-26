@@ -1,5 +1,5 @@
 // The table extras' own UI (docs/design/extras.md), one lazy chunk: the switches in Game options, what is on in the lobby and
-// in How to play, and the line in the tray that says where each one stands. A game with every extra off never loads it.
+// in How to play, and the line in the tray that says where each one stands. The title loads it with Game options.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
@@ -51,12 +51,13 @@ export function ExtrasOptions() {
 const names = (on: Extra[]) => EXTRA_TEXT.filter(([x]) => on.includes(x)).map(([, name]) => name);
 
 // The lobby says what the table plays with, and who is with whom once four are seated.
+// It sits under the lobby's button bar, over the 20 px of card colour the bar paints below itself.
 export function ExtrasNote() {
   const on = useGame((s) => s.tableExtras);
   const seats = useGame((s) => s.seats);
   const pair = (a: number) => `${seats[a]!.name} and ${seats[a + 2]!.name}`;
   return (
-    <p data-testid="lobby-extras" className="shrink-0 break-words px-1 py-1 text-xs text-muted">
+    <p data-testid="lobby-extras" className="relative z-[3] shrink-0 break-words px-1 py-1 text-xs text-muted">
       Extras: {names(on).join(", ")}.
       {on.includes("teams") ? ` ${seats.length === 4 ? `${pair(0)} play ${pair(1)}.` : "Pairs need exactly four players."}` : null}
     </p>
@@ -89,7 +90,8 @@ export function Versus({ name, won, lost, streak }: { name: string; won: number;
 const Label = ({ long, short }: { long: string; short: string }) => <><span className="extras-long">{long}</span><span className="extras-short">{short}</span></>;
 
 // The tray's line: how hot the volcano is, how long a dry run is, each pair's points, and the two things a player can do.
-export function ExtrasRow({ me, watching }: { me: PlayerState; watching: boolean }) {
+export function ExtrasRow({ me }: { me: PlayerState }) {
+  const watching = useGame((s) => s.spectator);
   const state = useGame((s) => s.state)!;
   const dispatch = useGame((s) => s.dispatch);
   const [open, setOpen] = useState<"bottle" | "pass" | null>(null);

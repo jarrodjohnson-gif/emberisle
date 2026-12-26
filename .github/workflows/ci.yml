@@ -538,6 +538,7 @@ jobs:
             run_named fog-frames-prove 120 npm run fog-frames-prove || status=$?
             run_named views-prove 60 npm run views-prove || status=$?
             run_named fog-helpers-prove 60 npm run fog-helpers-prove || status=$?
+            run_named extras-prove 90 npm run extras-prove || status=$?
             run_named expanded-lobby-prove 90 npm run expanded-lobby-prove || status=$?
             run_named expanded-timers-prove 120 npm run expanded-timers-prove || status=$?
             run_named rolloff-extension-prove 60 npm run rolloff-extension-prove || status=$?
@@ -1331,6 +1332,8 @@ jobs:
         run: npm run hand-placelist-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run fog-options-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run extras-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run code-alphabet-prove
       - if: always()

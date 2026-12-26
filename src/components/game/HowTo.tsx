@@ -5,13 +5,13 @@ import { wayfarerRules } from "@/lib/game/fortunes";
 import { pointsToWin } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { useBackdropClose } from "@/lib/backdrop-close";
-import { chunk, LazyBoundary } from "@/lib/lazy";
+import { LazyBoundary } from "@/lib/lazy";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { play } from "@/lib/sound";
-import { SetupReference } from "@/components/game/chunks";
+import { gameExtras, SetupReference } from "@/components/game/chunks";
 import { useViewport } from "@/lib/viewport";
 
-const ExtrasHelp = chunk(() => import("@/components/game/GameExtras")).pick((m) => m.ExtrasHelp);
+const ExtrasHelp = gameExtras.pick((m) => m.ExtrasHelp);
 
 // A modal dialog: focus goes to Close on open and back to whatever opened it on close; Escape and a tap on the backdrop
 // close it (see useEscapeDisarm for the order).

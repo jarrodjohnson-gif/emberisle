@@ -293,24 +293,20 @@ type CounterClose = { tradeId: string; counterId: string; by: string; why: "no" 
 // lands: another start, Back on the Play page, or leaving a game (`dropDeal`) while the module is on its way drops the
 // earlier one. A failed load says so, and the next press asks again (chunk retries the file).
 const expanded = chunk(() => import("./expanded"));
-// The table extras' rules (extras.ts) load the same way, only when one is on. A rematch gives the finished game and `was`
+// The table extras' rules (extras.ts) load the same way, only when one is on, and bring expanded.ts with them. A rematch gives the finished game and `was`
 // (addExtras).
 const extras = chunk(() => import("./extras"));
-const rulesFor = (big: unknown, on: unknown) => Promise.all([big ? expanded.load() : null, on ? extras.load() : null]);
+const rulesFor = (big: unknown, on: unknown) => (on ? extras : big ? expanded : null);
 let deals = 0;
 export const dropDeal = () => deals++;
 function deal(o: GameOptions, go: (s: GameState) => void, old?: GameState | null, was?: string[]) {
   const n = ++deals;
-  const big = o.humans.length + o.bots > 4;
   const on = useGame.getState().extrasChoice;
-  if (!big && !on[0]) return go(createGame(o));
+  const rules = rulesFor(o.humans.length + o.bots > 4, on[0]);
+  if (!rules) return go(createGame(o));
   const error = "Could not load. Try again.";
-  rulesFor(big, on[0]).then(
-    ([m, x]) => {
-      if (n !== deals) return;
-      const s = m ? m.createExpandedGame(o) : createGame(o);
-      go(x ? x.addExtras(s, on, old, was) : s);
-    },
+  rules.load().then(
+    (m) => n === deals && go(m.createAnyGame(o, on, old, was)),
     () => n === deals && useGame.setState({ error, toast: error }),
   );
 }
@@ -876,7 +872,7 @@ export const useGame = create<GameStore>((set, get) => ({
     botDeclined.clear();
     const name = get().commitName();
     // Play again on a finished practice game: every seat keeps its id.
-    const old = get().mode === "ai" && get().screen === "play" ? get().state : null;
+    const old = get().mode === "ai" ? get().state : null;
     deal({ humans: [{ name }], bots: (get().seatCount ?? 4) - 1, wayfarerMode: get().wayfarerChoices.ai ?? "on" }, (state) => {
       set({
         ...clearPlay(),
@@ -891,7 +887,7 @@ export const useGame = create<GameStore>((set, get) => ({
         spectator: false,
       });
       playForeground("game_start", "start");
-    }, old, old?.players.map((p) => p.id).sort());
+    }, old);
   },
   startHotseat: (count) => {
     resetTradePlease();
@@ -1525,9 +1521,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant, fog, extras: on } = w;
       hostTags(url, (w as { hostTag?: unknown }).hostTag);
       pending = false;
-      // An expanded table's island needs expanded.ts: it starts loading now, so its first state rarely waits (#1611).
-      if (variant) void expanded.prefetch();
-      if (on) void extras.prefetch();
+      // An expanded table's island needs expanded.ts, and extras need extras.ts: they start loading now, so the first state rarely waits (#1611).
+      void rulesFor(variant, on)?.prefetch();
       welcomed = true;
       firstState = true;
       // G2: a host on a newer wire protocol than this page says so where errors go, and keeps saying it after every state.
@@ -1617,10 +1612,11 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       const wait = { ...msg, serverNow: msg.serverNow && msg.serverNow - Date.now() };
       if (held) return void held.push(wait);
       const { variant, extras: on } = msg.game;
-      if ((!variant || expanded.load().status === "fulfilled") && (!on || extras.load().status === "fulfilled")) return applyState(msg);
+      const load = rulesFor(variant, on)?.load();
+      if (!load || load.status === "fulfilled") return applyState(msg);
       held = [wait];
       const n = deals;
-      rulesFor(variant, on).then(
+      load.then(
         () => n === deals && held?.forEach((m) => applyState({ ...m, serverNow: m.serverNow && m.serverNow + Date.now() })),
         () => n === deals && set({ error: "Could not load. Try again.", toast: "Could not load. Try again." }),
       ).finally(() => (held = null));

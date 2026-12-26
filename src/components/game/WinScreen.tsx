@@ -212,8 +212,8 @@ function Panel({ wait }: { wait: Wait }) {
         <div className="short:flex short:items-baseline short:gap-3">
           <div className="flex items-center gap-2.5">
             <SeatDot color={winner.color} className="size-4 flex-none short:size-3" />
-            <p id="win-headline" data-testid="win-headline" className="win-head min-w-0 truncate">
-              {winLine(state)}
+            <p id="win-headline" data-testid="win-headline" className={team[1] ? "win-head win-pair min-w-0 break-words" : "win-head min-w-0 truncate"}>
+              {team[1] ? winLine(state).replaceAll(" (bot)", "") : winLine(state)}
             </p>
           </div>
           <p data-testid="win-action" className="win-how">

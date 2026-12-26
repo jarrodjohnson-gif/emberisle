@@ -1,6 +1,8 @@
 // The table extras: five switches, all off by default (docs/design/extras.md). This file holds every rule they add. It
 // registers `turnRules.extras`, as expanded.ts does for paired turns, so a normal game never loads it.
 import { chooseBotAction } from "@/lib/game/ai";
+import type { GameOptions } from "@/lib/game/board";
+import { createAnyGame as deal } from "@/lib/game/expanded";
 import { cards, teamOf, turnRules, victoryTarget } from "@/lib/game/rules";
 import { RESOURCE_LABEL, RESOURCES, type Action, type Extra, type GameState, type HexCell, type PlayerState, type Resource } from "@/lib/game/types";
 
@@ -24,9 +26,12 @@ const log = (s: GameState, line: string) => {
 };
 const word = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
 
+// The page's deal at a table with extras: three to six seats, as expanded.ts deals them, with the extras turned on.
+export const createAnyGame = (o: GameOptions, ...more: [Extra[], (GameState | null)?, string[]?]) => addExtras(deal(o), ...more);
+
 // Turns `on` extras on in a game just dealt. A rematch gives the game it follows, `old`, and `was`: each new player's id in
-// that game, in the new players' order. Nothing on: the game as it was.
-export function addExtras(s: GameState, on: Extra[], old?: GameState | null, was: (string | undefined)[] = []): GameState {
+// that game, in the new players' order (left out, the seats keep their ids). Nothing on: the game as it was.
+export function addExtras(s: GameState, on: Extra[], old?: GameState | null, was: (string | undefined)[] = old?.players.map((p) => p.id).sort() ?? []): GameState {
   if (!on.length) return s;
   s.extras = { on };
   const ids = s.players.map((p) => p.id);

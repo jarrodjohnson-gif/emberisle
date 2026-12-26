@@ -1,0 +1,302 @@
+// The table extras (docs/design/extras.md) in the page, against a real host with two seeded profiles.
+// - Game options: five switches, every one off at first and off again after leaving; one press each, 44 px targets.
+// - A practice game with every extra off never asks for their rules or drawing; with them on it deals them, and Play again flies the flag.
+// - The tray's line at each size: Open bottle, Pass goods, the hand, the action row and End turn are on screen, 44 px and
+//   clear of each other; a bottle is opened and a good passed by pressing; the volcano, flag, bottle and rich soil are drawn.
+// - The end of a game of pairs names both winners. Online, the lobby names the extras and the pairs, a rival's card holds the
+//   record between the two, and the win that ends a run says so on the win screen.
+// Run: npm run extras-ui-prove. SHOTS=<dir> also writes pictures.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createServer } from "vite";
+import { chromium } from "./proof-browser.mjs";
+import { hostPort as waitForHostPort } from "./proof-host-port.mjs";
+
+const dir = mkdtempSync(path.join(tmpdir(), "emberisle-extras-ui-"));
+const SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const serverDir = new URL("../server/", import.meta.url);
+const env = { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, "rooms"), PROFILES_DIR: path.join(dir, "profiles"), RESULTS_DIR: path.join(dir, "results"), PROFILES_DEV: "1", SAVE_MS: "20", TURN_MS: "600000", ACT_CAP: "1000", ACT_RATE: "1000" };
+let host, vite, browser;
+process.on("exit", () => {
+  if (host && host.exitCode === null) host.kill("SIGKILL");
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+const ok = (m) => console.log(`ok   ${m}`);
+
+// Two profiles and five recorded games: Tide won three of them, the last two in a row.
+const SEED = `
+import { randomUUID } from "node:crypto";
+import { openProfiles } from "./profiles.mjs";
+import { PLAYER_COLORS } from "../src/lib/game/types.ts";
+const store = openProfiles(process.env.PROFILES_DIR, { colors: PLAYER_COLORS });
+const out = {};
+for (const [i, name] of ["Ember", "Tide"].entries()) {
+  const made = await store.create({ displayName: name, login: name.toLowerCase() + "-login", pin: "4821", pinConfirm: "4821", color: PLAYER_COLORS[i], catchphrase: "" });
+  out[name] = { id: made.profile.profileId, token: made.token };
+}
+for (const [i, winner] of [1, 0, 0, 1, 1].entries()) {
+  const row = (n, k) => ({ pid: "p" + k, seat: k + 1, profileId: out[n].id, name: n, color: PLAYER_COLORS[k], kind: "human", points: k === winner ? 10 : 6, won: k === winner, assisted: false });
+  await store.recordOutcome({ v: 1, gameId: randomUUID(), startedAt: 1000 * i + 1, endedAt: 1000 * i + 2, policy: 1, eligible: true, victoryTarget: 10, winner: "p" + winner, players: [row("Ember", 0), row("Tide", 1)] });
+}
+out.versus = store.versus(out.Ember.id, out.Tide.id);
+process.stdout.write(JSON.stringify(out));
+`;
+const fixture = JSON.parse(readFileSync("docs/design/end-of-game/game.json", "utf8")).mid;
+const EXTRAS = ["volcano", "teams", "bottle", "flag", "rivals"];
+
+try {
+  const P = JSON.parse(execFileSync(process.execPath, ["--import", "./register.mjs", "--input-type=module", "-e", SEED], { cwd: serverDir, env, encoding: "utf8" }));
+  assert.deepEqual(P.versus, { won: 2, lost: 3, streak: -2 });
+  host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: serverDir, env, stdio: ["ignore", "pipe", "inherit"] });
+  const hostPort = await waitForHostPort(host);
+  vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+  await vite.listen();
+  const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=${encodeURIComponent(`ws://127.0.0.1:${hostPort}`)}`;
+  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const errors = [];
+  async function open(w, h, { name = "Ember", token, text = 100, context } = {}) {
+    context ??= await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1000, isMobile: w < 1000, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(30_000);
+    page.asked = [];
+    page.on("pageerror", (e) => errors.push(`${name} ${w}x${h}: ${e}`));
+    page.on("request", (r) => page.asked.push(r.url()));
+    await page.addInitScript(({ name, text }) => {
+      window.__emberisleSkipIntro = true;
+      localStorage.setItem("emberisle-name", name);
+      localStorage.setItem("emberisle-jelly", "lite");
+      localStorage.setItem("emberisle-first-game-coach", '"done"');
+      if (text !== 100) addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = `${text}%`));
+    }, { name, text });
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.__emberisle);
+    if (token) await page.evaluate((token) => window.__emberisle.setState({ profile: { credentialForHost: () => token } }), token);
+    return page;
+  }
+  const get = (page, read) => page.evaluate(`(${read})(window.__emberisle.getState())`);
+  const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+  const ours = (page) => page.asked.filter((u) => /game\/extras|extras-scene/.test(u));
+
+  // A control's box, whether it is wholly on screen and whether its middle is its own.
+  const at = (page, sel) =>
+    page.locator(sel).first().evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = (y) => el.contains(document.elementFromPoint(r.x + r.width / 2, y));
+      return { w: Math.round(r.width), h: Math.round(r.height), clear: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && hit(r.y + r.height / 2) && hit(r.y + 4), whole: el.scrollWidth <= el.clientWidth + 1 };
+    });
+
+  // Game options, and a game with every extra off.
+  const p = await open(390, 844);
+  await p.evaluate(() => window.__emberisle.getState().startAi());
+  await p.waitForFunction(() => window.__emberisle.getState().state && window.__isle?.renders > 0);
+  await p.waitForTimeout(500);
+  assert.equal(await get(p, (s) => s.state.extras), undefined);
+  assert.deepEqual(ours(p), [], "a game with every extra off asks for none of their rules or drawing");
+  await p.evaluate(() => window.__emberisle.getState().goTitle());
+  ok("with every extra off, a game is as before and neither the rules nor the drawing is fetched");
+
+  const toggle = async () => {
+    await p.getByText("Game options").click();
+    await p.getByTestId("extras-options").waitFor();
+  };
+  await toggle();
+  for (const x of EXTRAS) {
+    const box = p.getByTestId(`extra-${x}`);
+    assert.equal(await box.isChecked(), false, `${x} is off at first`);
+    const label = await box.evaluate((el) => el.closest("label").getBoundingClientRect().height);
+    assert(label >= 44, `${x}: ${label} px`);
+    await box.check();
+  }
+  await p.getByTestId("extra-rivals").uncheck();
+  await p.getByTestId("extra-volcano").scrollIntoViewIfNeeded();
+  await shot(p, "options");
+  await p.getByRole("button", { name: "Play with bots" }).click();
+  await p.waitForFunction(() => window.__emberisle.getState().state?.extras);
+  const dealt = await get(p, (s) => ({ on: s.state.extras.on, teams: s.state.extras.teams, tops: s.state.hexes.filter((h) => h.volcano).length, champion: s.state.extras.champion }));
+  assert.deepEqual([...dealt.on].sort(), ["bottle", "flag", "teams", "volcano"]);
+  assert.equal(dealt.tops, 1);
+  assert.equal(dealt.teams.length, 2);
+  assert.equal(dealt.champion, undefined);
+  // The end of that game, then Play again.
+  await p.evaluate(() => {
+    const e = window.__emberisle;
+    const s = structuredClone(e.getState().state);
+    const [a, b] = s.extras.teams.find((t) => t.includes("p0"));
+    Object.assign(s, { phase: "over", winner: "p0", current: "p0", seq: s.seq + 1, winReason: { trigger: "outpost", points: 17, target: 17 } });
+    window.__pair = [a, b];
+    e.setState({ state: s, runBots: () => {} });
+  });
+  await p.getByTestId("win-headline").waitFor();
+  assert.match(await p.getByTestId("win-headline").innerText(), /^Ember and .+ win$|^.+ and Ember win$/);
+  assert.match(await p.getByTestId("win-action").innerText(), /17 points, target 17/);
+  const top = await p.getByTestId("win-row").evaluateAll((els) => els.slice(0, 2).map((e) => e.dataset.player));
+  assert.deepEqual(top.sort(), (await p.evaluate(() => window.__pair)).sort(), "the winning pair is listed first");
+  assert((await at(p, '[data-testid="win-headline"]')).whole, "both winners' names are whole");
+  await shot(p, "win-pair");
+  await p.getByTestId("win-again").click();
+  await p.waitForFunction(() => window.__emberisle.getState().state?.phase !== "over");
+  assert.equal(await get(p, (s) => s.state.extras.champion), "p0", "Play again: the last winner flies the flag");
+  await p.evaluate(() => window.__emberisle.getState().goTitle());
+  await toggle();
+  for (const x of EXTRAS) assert.equal(await p.getByTestId(`extra-${x}`).isChecked(), false, `${x} is off again`);
+  await p.context().close();
+  ok("five switches, each its own, off by default; a pair wins together; Play again flies the flag");
+
+  // The tray's line.
+  const put = (page, more = {}) =>
+    page.evaluate(({ g, more }) => {
+      const s = structuredClone(g);
+      const top = s.hexes.find((h) => h.terrain === "waste");
+      top.volcano = true;
+      s.seq = (window.__seq = (window.__seq ?? g.seq) + 1);
+      s.extras = { on: ["volcano", "teams", "bottle", "flag"], champion: "p0", heat: 3, dry: { p0: 2, p1: 0, p2: 1, p3: 4 }, bottles: { p0: 1 }, teams: [["p0", "p2"], ["p1", "p3"]], target: 17 };
+      if (more.rich) s.hexes.find((h) => h.pip === 5).rich = true;
+      if (more.ash) { s.extras.ash = 3; s.hexes.find((h) => h.pip === 9).ash = true; }
+      if (more.other) s.current = "p1";
+      window.__emberisle.setState({ state: s, localId: "p0", mode: "ai", screen: "play", runBots: () => {}, buildMode: "none", banner: null, toast: null });
+    }, { g: fixture, more });
+  for (const [w, h] of [[1280, 720], [390, 844], [844, 390], [320, 568], [568, 320]]) {
+    const size = `${w}x${h}`;
+    const q = await open(w, h);
+    await q.evaluate(async () => {
+      window.__emberisle.setState({ extrasChoice: ["volcano", "teams", "bottle", "flag"] });
+      window.__emberisle.getState().startAi();
+    });
+    await q.waitForFunction(() => window.__emberisle.getState().state?.extras);
+    await put(q);
+    await q.getByTestId("extras-row").waitFor();
+    await q.waitForTimeout(400);
+    for (const id of ["open-bottle", "pass-goods", "build-open", "end-turn"]) {
+      const sel = `[data-testid="${id}"]`;
+      if (id === "end-turn" && !(await q.locator(sel).count())) continue;
+      const b = await at(q, sel);
+      assert(b.w >= 44 && b.h >= 44 && b.clear && b.whole, `${size}: ${id} ${JSON.stringify(b)}`);
+    }
+    assert.match((await q.getByTestId("extras-team").allTextContents()).join("|"), /8\/17\|.*8\/17/, `${size}: each pair's points`);
+    await shot(q, `row-${size}`);
+    const hand = () => get(q, (s) => s.state.players.map((x) => [x.id, x.resources.clay]));
+    const clay = async (id) => Object.fromEntries(await hand())[id];
+    const [mine, mates] = [await clay("p0"), await clay("p2")];
+    await q.getByTestId("open-bottle").click();
+    for (const r of ["timber", "clay", "ore"]) {
+      const b = await at(q, `[data-testid="extras-good-${r}"]`);
+      assert(b.w >= 44 && b.h >= 44 && b.clear, `${size}: ${r} ${JSON.stringify(b)}`);
+    }
+    await q.getByTestId("extras-good-clay").click();
+    assert.equal(await clay("p0"), mine + 1, `${size}: the bottle's good is in the hand`);
+    assert.equal(await q.getByTestId("open-bottle").count(), 0);
+    await q.getByTestId("pass-goods").click();
+    await q.getByTestId("extras-good-clay").click();
+    await q.getByTestId("extras-good-clay").click();
+    assert.deepEqual([await clay("p0"), await clay("p2")], [mine - 1, mates + 2], `${size}: two goods passed`);
+    await q.getByTestId("extras-done").click();
+    await q.getByTestId("extras-row").waitFor();
+    // Another seat's turn: a bottle can still be opened, goods cannot be passed.
+    await put(q, { other: true, ash: true, rich: true });
+    await q.waitForTimeout(300);
+    assert.equal(await q.getByTestId("pass-goods").count(), 0);
+    assert((await at(q, '[data-testid="open-bottle"]')).clear, `${size}: Open bottle on another turn`);
+    assert.match(await q.getByTestId("extras-ash").textContent(), /Ash 3 rolls/);
+    if (w === 1280) {
+      await q.waitForFunction(() => window.__isle.scene.getObjectByName("extras")?.children.length === 4);
+      const names = await q.evaluate(() => window.__isle.scene.getObjectByName("extras").children.length);
+      assert.equal(names, 4, "volcano, rich soil, flag and bottle are drawn");
+      await q.evaluate(() => window.__emberisle.getState().goTitle());
+      await q.waitForFunction(() => window.__isle.scene.getObjectByName("extras").children.length === 0);
+    }
+    ok(`${size}: the tray's line, a bottle opened and goods passed`);
+    await q.context().close();
+  }
+
+  // Large text: everything can be reached, and no word is cut.
+  const big = await open(390, 844, { text: 200 });
+  await big.evaluate(() => {
+    window.__emberisle.setState({ extrasChoice: ["volcano", "teams", "bottle", "flag"] });
+    window.__emberisle.getState().startAi();
+  });
+  await big.waitForFunction(() => window.__emberisle.getState().state?.extras);
+  await put(big);
+  for (const id of ["open-bottle", "pass-goods"]) {
+    await big.getByTestId(id).scrollIntoViewIfNeeded();
+    const b = await at(big, `[data-testid="${id}"]`);
+    assert(b.clear && b.whole, `200% text: ${id} ${JSON.stringify(b)}`);
+  }
+  await shot(big, "row-390x844-200");
+  await big.context().close();
+  ok("200% text: both buttons can be reached and read");
+
+  // Online: the lobby, a rival's card, and the win that ends a run.
+  const a = await open(390, 844, { token: P.Ember.token });
+  await a.evaluate((on) => {
+    window.__emberisle.setState({ extrasChoice: on });
+    window.__emberisle.getState().hostTable();
+  }, EXTRAS);
+  await a.waitForFunction(() => window.__emberisle.getState().screen === "lobby" && window.__emberisle.getState().code);
+  const code = await get(a, (s) => s.code);
+  const b = await open(844, 390, { name: "Tide", token: P.Tide.token });
+  await b.evaluate((c) => window.__emberisle.getState().joinTable(c), code);
+  await b.getByTestId("lobby-extras").waitFor();
+  assert.match(await b.getByTestId("lobby-extras").innerText(), /Extras: Volcano, Two against two, Message in a bottle, Champion's flag, Rivalries\. Pairs need exactly four players\./);
+  for (const n of [3, 4]) {
+    await a.evaluate(() => window.__emberisle.getState().addBot());
+    await a.waitForFunction((n) => window.__emberisle.getState().seats.length === n, n);
+  }
+  await b.waitForFunction(() => /Ember and Bot.* play Tide and Bot/.test(document.querySelector('[data-testid="lobby-extras"]').textContent));
+  for (const [page, size] of [[a, "390x844"], [b, "844x390"]]) {
+    assert((await at(page, '[data-testid="lobby-extras"]')).whole, `${size}: the lobby's extras are not cut`);
+    await shot(page, `lobby-${size}`);
+  }
+  for (const [width, height] of [[320, 568], [568, 320], [1280, 720]]) {
+    await a.setViewportSize({ width, height });
+    await a.waitForTimeout(300);
+    for (const sel of ['[data-testid="lobby-extras"]', "text=Leave table"]) {
+      await a.locator(sel).first().scrollIntoViewIfNeeded();
+      const box = await at(a, sel);
+      assert(box.clear && box.whole, `${width}x${height}: ${sel} ${JSON.stringify(box)}`);
+    }
+    await shot(a, `lobby-${width}x${height}`);
+  }
+  await a.setViewportSize({ width: 390, height: 844 });
+  await a.locator('[data-testid^="lobby-player-"]').first().click();
+  await a.getByTestId("rival-record").waitFor();
+  assert.deepEqual((await a.getByTestId("rival-record").innerText()).split("\n").filter(Boolean), ["Tide leads you 3 to 2.", "Tide won the last 2."]);
+  await shot(a, "rival-card");
+  await a.keyboard.press("Escape");
+  await b.locator('[data-testid^="lobby-player-"]').first().click();
+  await b.getByTestId("rival-record").waitFor();
+  assert.deepEqual((await b.getByTestId("rival-record").innerText()).split("\n").filter(Boolean), ["You lead 3 to 2.", "You won the last 2."]);
+  await b.keyboard.press("Escape");
+  await a.evaluate(() => {
+    window.__emberisle.setState({ howTo: true });
+  });
+  await a.getByTestId("help-volcano").waitFor();
+  assert.equal(await a.locator('[data-testid^="help-"]').count(), 5);
+  await a.keyboard.press("Escape");
+  ok("the lobby names the extras and the pairs, a rival's card holds the record, How to play explains each one on");
+
+  for (const page of [a, b]) await page.evaluate(() => window.__emberisle.getState().setReady(true));
+  await a.waitForFunction(() => window.__emberisle.getState().seats.every((s) => s.ready));
+  await a.evaluate(() => window.__emberisle.getState().startTable());
+  for (const page of [a, b]) await page.waitForFunction(() => window.__emberisle.getState().state?.extras?.teams);
+  // The host works the line out (server/extras-prove.mjs); here, that the page shows it.
+  await a.evaluate(() => {
+    const e = window.__emberisle;
+    const s = structuredClone(e.getState().state);
+    Object.assign(s, { phase: "over", winner: s.players.find((x) => x.name === "Ember").id, seq: s.seq + 1, winReason: { trigger: "outpost", points: 17, target: 17 } });
+    e.setState({ state: s, gameResult: { tracked: true, wins: {}, runEnded: "Ember ended Tide's run of 2 wins between them." } });
+  });
+  await a.getByTestId("win-run").waitFor();
+  assert.equal(await a.getByTestId("win-run").innerText(), "Ember ended Tide's run of 2 wins between them.");
+  await shot(a, "win-run");
+  ok("the win that ends a run says so");
+  assert.deepEqual(errors, []);
+  console.log("extras-ui-prove: ok");
+} finally {
+  await browser?.close();
+  await vite?.close();
+}
+process.exit(0);

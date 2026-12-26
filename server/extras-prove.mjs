@@ -13,7 +13,7 @@ import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { createExpandedGame } from "../src/lib/game/expanded.ts";
 import { addExtras, ASH, DRY, EXTRAS, extrasBotAction, HEAT, readExtras, TEAM_TARGET } from "../src/lib/game/extras.ts";
-import { applyAction, cards, publicVP, stealTargets, teamOf, totalVP } from "../src/lib/game/rules.ts";
+import { applyAction, stealTargets, teamOf, totalVP } from "../src/lib/game/rules.ts";
 import { RESOURCES } from "../src/lib/game/types.ts";
 import { runEnded } from "./extras.mjs";
 import { validOutcome } from "./result-journal.mjs";
@@ -80,7 +80,6 @@ check(`volcano: every ${HEAT} sevens, ${ASH} rolls of ash, then one rich payout`
   let eruptions = 0, bonus = 0;
   for (let seed = 1; seed <= 12; seed++) {
     let sevens = 0, ash = 0;
-    const all = goods(deal(["volcano"], seed));
     playOn(deal(["volcano"], seed), undefined, (was, now) => {
       if (was.phase !== "roll" || !now.dice || now.rolls === was.rolls) return;
       const sum = now.dice[0] + now.dice[1];
@@ -108,7 +107,6 @@ check(`volcano: every ${HEAT} sevens, ${ASH} rolls of ash, then one rich payout`
       // Nothing is destroyed.
       assert.equal(now.vertices.filter((v) => v.building).length, was.vertices.filter((v) => v.building).length);
     });
-    assert.equal(all.split(",").length, 5);
   }
   assert(eruptions > 5 && bonus > 5, `${eruptions} eruptions, ${bonus} rich payouts`);
   console.log(`     ${eruptions} eruptions, ${bonus} rich payouts in 12 games`);
@@ -127,7 +125,6 @@ check(`bottle: ${DRY} dry rolls, sevens aside, and one good`, () => {
     const dry = {};
     const g = deal(["bottle"], seed);
     // People, so a bottle waits to be opened. The bot code still picks their other moves.
-    const total = goods(g);
     playOn(g, undefined, (was, now) => {
       if (was.phase !== "roll" || now.rolls === was.rolls) return;
       const sum = now.dice[0] + now.dice[1];
@@ -139,7 +136,6 @@ check(`bottle: ${DRY} dry rolls, sevens aside, and one good`, () => {
       }
       if (now.phase === "main") assert(Object.values(now.extras.bottles).every((n) => n === 0), "bots open at once");
     });
-    assert.equal(total.split(",").length, 5);
   }
   assert(washed > 8, `${washed} bottles`);
   // Opening by hand: on another seat's turn, one good from the bank, once.
@@ -367,6 +363,5 @@ const names = (g, id) => teamOf(g, id).map((x) => g.players.find((p) => p.id ===
 assert.deepEqual(names(again.game, champ.id), names(end, end.winner));
 passed("the rematch: the winner flies the flag and keeps the same partner");
 for (const p of people) p.ws.close();
-assert(publicVP && cards);
 console.log(`extras-prove: ${checks} checks passed`);
 process.exit(0);

@@ -525,7 +525,7 @@ export function Hud() {
                 <TurnCountdown header={phone ? null : timerHeader} />
               </LazyBoundary>
             ) : null}
-            {state.extras ? <LazyBoundary failed={null}><ExtrasRow me={me} watching={spectator} /></LazyBoundary> : null}
+            {state.extras && <LazyBoundary failed={null}><ExtrasRow me={me} /></LazyBoundary>}
             {winner || error ? (
               <p className="rounded-[16px] border border-white/50 bg-glass px-3 py-2 text-sm text-zinc-900 backdrop-blur-md">
                 {winner ? <span id="hud-winner">{`${winLine(state)} with ${state.winReason?.points ?? totalVP(state, winner.id)} points.`}</span> : null}

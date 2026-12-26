@@ -211,7 +211,7 @@ const CEILINGS = [
   { name: "eye", gzipBytes: 260 },
   // The table extras (docs/design/extras.md), 2026-12-26: new chunks only, each ceiling its first measure plus about 10%; proposed, for
   // the project team to set. extras holds the rules, GameExtras the switches and the tray line, extras-scene the volcano, flag
-  // and bottles; a game with every extra off loads none of the three on the table. SeatChoice is the title's Game options, moved out of sheets.
+  // and bottles; a game with every extra off loads neither extras nor extras-scene. SeatChoice is the title's Game options, moved out of sheets.
   { name: "extras", gzipBytes: 2000 },
   { name: "GameExtras", gzipBytes: 2700 },
   { name: "extras-scene", gzipBytes: 2400 },
