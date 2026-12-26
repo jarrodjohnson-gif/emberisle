@@ -342,7 +342,6 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const [fit, setFit] = useState<{ above: boolean; maxHeight: number } | null>(null);
   const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
 
   // #2023: the list opens on the side of the toggle with more room (the phone dock prefers above) and is never taller than that
@@ -351,23 +350,34 @@ function MuteMenu({ above = false }: { above?: boolean }) {
     if (!open) return;
     const place = () => {
       const rect = toggleRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      // The bottom edge stops where the sheet stops its own Send button (its bottom padding: 8 px, or the home-bar inset).
-      const sheet = toggleRef.current?.closest('[data-testid="chat-sheet"]');
-      const edge = (sheet && Number.parseFloat(getComputedStyle(sheet).paddingBottom)) || 8;
-      const roomAbove = rect.top - 8;
-      const roomBelow = window.innerHeight - rect.bottom - 8 - edge;
-      const natural = (targets.length + 1) * 48 + 12;
-      const [near, far] = above ? [roomAbove, roomBelow] : [roomBelow, roomAbove];
-      const useAbove = (near < Math.min(220, natural) && far > near) !== above;
+      const panel = toggleRef.current?.nextElementSibling as HTMLElement | null;
+      if (!rect || !panel) return;
+      const css = getComputedStyle(panel);
+      const gap = parseFloat(css.marginTop);
+      const edge = getComputedStyle(panel.closest('[data-testid="chat-sheet"]') ?? panel);
+      const left = Math.max(12, parseFloat(edge.paddingLeft));
+      const right = innerWidth - Math.max(12, parseFloat(edge.paddingRight));
+      const available = right - left;
+      panel.style.maxWidth = available + "px";
+      panel.style.minWidth = `min(10rem, ${available}px)`;
+      panel.style.right = rect.right - Math.max(left + panel.offsetWidth, Math.min(rect.right, right)) + "px";
+      const roomAbove = rect.top - gap - (parseFloat(css.getPropertyValue("--mute-top")) || 0);
+      const roomBelow = innerHeight - rect.bottom - gap - parseFloat(edge.paddingBottom);
+      const natural = panel.scrollHeight;
+      const useAbove = above ? roomAbove >= Math.min(220, natural, roomBelow) : roomBelow < Math.min(220, natural, roomAbove);
       const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));
-      // A list that cannot fit ends part way through a row, so the cut row shows there is more to scroll to.
-      setFit({ above: useAbove, maxHeight: natural > room ? Math.min(room, Math.max(1, Math.floor((room - 32) / 48)) * 48 + 32) : room });
+      // Measure the content, rather than assuming 48 px per row. Keep the previous cut-row cue when
+      // the measured list is the ordinary 44 px rows plus their 4 px gaps and padding.
+      const maxHeight = natural > room && natural === panel.children.length * 48 + 12
+        ? Math.min(room, Math.max(80, Math.floor((room - 32) / 48) * 48 + 32)) : room;
+      panel.style.top = useAbove ? "auto" : "100%";
+      panel.style.bottom = useAbove ? "100%" : "auto";
+      panel.style.maxHeight = maxHeight + "px";
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [open, targets.length, above]);
+  });
 
 
   // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
@@ -425,11 +435,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
           data-testid="chat-mute-panel"
           role="group"
           aria-label="Mute players"
-          style={{ maxHeight: fit?.maxHeight ?? 220 }}
-          className={cn(
-            "absolute right-0 z-40 flex min-w-40 scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md",
-            (fit ? fit.above : above) ? "bottom-full mb-2" : "top-full mt-2",
-          )}
+          className="absolute z-40 my-2 flex w-max scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md [--mute-top:env(safe-area-inset-top)]"
         >
           {targets.map((seat) => {
             const isMuted = muted.has(seat.id);
@@ -441,7 +447,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
                 aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
-                className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
+                className="min-h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 wrap-anywhere hover:text-zinc-900"
               >
                 {isMuted ? `Unmute ${seat.name}` : `Mute ${seat.name}`}
               </button>
@@ -454,7 +460,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
               setOpen(false);
               window.dispatchEvent(new Event(OPEN_SOUND_EVENT));
             }}
-            className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
+            className="min-h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 wrap-anywhere hover:text-zinc-900"
           >
             Sound
           </button>
