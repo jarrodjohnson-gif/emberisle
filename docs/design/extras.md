@@ -17,12 +17,14 @@ Asked for by Mason on 2026-12-26 in the agent 2 project: build all five ideas an
 
 ## Rules that need spelling out
 
+- **Rich soil lasts for one roll of its number**, even when that roll pays less or nothing because the wayfarer is there or the bank is short.
+- **One volcano.** The five and six seat island has two wastes, and only one of them is the volcano.
 - **7s and bottles.** A 7 neither counts as a dry roll nor starts the count again.
 - **Opening a bottle.** You can open it on anyone's turn, except while hands are being discarded. Bots open theirs at once.
 - **Pairs need four players.** With three, five or six seats the other extras still work and there are no pairs.
 - **The pair's win line** is 17 points, or 12 in a game to 7. Those lines make a game of pairs last about as many rolls as a normal game, measured on bot games.
 - **Monopoly takes from your partner too**, as from every other player.
-- **Bots leave a partner's land alone.** They move the wayfarer onto it only when no other hex would do.
+- **Bots leave a partner's land alone.** They move the wayfarer onto it only when no other hex would do. The host does the same when it moves for a person who ran out of time.
 - **Only the player whose turn it is can win**, as in the normal game. The win counts for both partners' profiles.
 - **Rematch.** Partners stay together when the same four play again.
 - **Rivalries** need both players to have a profile. The host counts finished games that both played, from its own records. It keeps no new data.

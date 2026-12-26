@@ -199,18 +199,23 @@ check("two against two: seated apart, no theft between partners, goods passed, p
   assert.equal(addExtras(createGame({ seed: 1, humans: [], bots: 3 }), ["teams"]).extras.teams, undefined, "three players play without pairs");
 });
 
+// Did this step move the wayfarer onto a partner's land while another hex would have blocked only the other pair? Null: no move.
+function hitsPartner(g, next) {
+  const to = next.hexes.find((h) => h.blocked).id;
+  if (g.hexes.find((h) => h.blocked).id === to) return null;
+  const owners = (id) => g.vertices.filter((v) => v.building && v.hexes.includes(id)).map((v) => v.building.playerId);
+  const ours = teamOf(g, g.current);
+  const free = g.hexes.some((h) => h.pip && !h.blocked && owners(h.id).length && owners(h.id).every((id) => !ours.includes(id)));
+  return free && owners(to).some((id) => id !== g.current && ours.includes(id));
+}
 check("a partner's land is left alone while another hex would block only the other pair", () => {
   let [moves, bad] = [0, 0];
-  const owners = (g, id) => g.vertices.filter((v) => v.building && v.hexes.includes(id)).map((v) => v.building.playerId);
   for (let seed = 1; seed <= 24; seed++) {
     playOn(deal(["teams"], seed), undefined, (g, next) => {
-      const to = next.hexes.find((h) => h.blocked).id;
-      if (g.hexes.find((h) => h.blocked).id === to) return;
-      const ours = teamOf(g, g.current);
-      const mate = ours.find((id) => id !== g.current);
+      const hit = hitsPartner(g, next);
+      if (hit === null) return;
       moves++;
-      const free = g.hexes.some((h) => h.pip && !h.blocked && owners(g, h.id).length && owners(g, h.id).every((id) => !ours.includes(id)));
-      if (free && owners(g, to).includes(mate)) bad++;
+      if (hit) bad++;
     });
   }
   console.log(`     ${bad} of ${moves} wayfarer moves blocked a partner`);
@@ -261,19 +266,24 @@ check("rivals: a win that ends a run of two or more says so", () => {
 delete crypto.getRandomValues;
 const dir = mkdtempSync(path.join(tmpdir(), "emberisle-extras-"));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+const spawnHost = (name, more) => spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("./", import.meta.url),
-  env: { ...process.env, PORT: "0", ROOMS_DIR: dir, PROFILES_DIR: path.join(dir, "profiles"), RESULTS_DIR: path.join(dir, "results"), SAVE_MS: "20", GRACE_MS: "600000", HOLD_MS: "600000", LOBBY_HOLD_MS: "600000", TURN_MS: "600000", TURN_TOTAL_MS: "6000000", ACT_CAP: "100000", ACT_RATE: "100000" },
+  env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name), PROFILES_DIR: path.join(dir, name, "profiles"), RESULTS_DIR: path.join(dir, name, "results"), SAVE_MS: "20", GRACE_MS: "600000", HOLD_MS: "600000", LOBBY_HOLD_MS: "600000", TURN_MS: "600000", TURN_TOTAL_MS: "6000000", ACT_CAP: "100000", ACT_RATE: "100000", ...more },
   stdio: ["ignore", "pipe", "pipe"],
 });
+const host = spawnHost("a");
+// Here nobody moves in time, so the host makes every move.
+const idleHost = spawnHost("idle", { TURN_MS: "25", TURN_TOTAL_MS: "150" });
 process.on("exit", () => {
   host.kill("SIGKILL");
+  idleHost.kill("SIGKILL");
   rmSync(dir, { recursive: true, force: true });
 });
 const port = await waitForHostPort(host);
+const idlePort = await waitForHostPort(idleHost);
 const CAPS = ["expanded", "counter", "fog", "feed", "extras"];
-async function client(hello) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+async function client(hello, at = port) {
+  const ws = new WebSocket(`ws://127.0.0.1:${at}`);
   const all = [];
   const c = { all, ws, state: null, send: (m) => ws.send(JSON.stringify(m)) };
   ws.on("message", (d) => {
@@ -382,5 +392,28 @@ const names = (g, id) => teamOf(g, id).map((x) => g.players.find((p) => p.id ===
 assert.deepEqual(names(again.game, champ.id), names(end, end.winner));
 passed("the rematch: the winner flies the flag and keeps the same partner");
 for (const p of people) p.ws.close();
+
+const timedOut = await Promise.all([1, 2, 3, 4].map(async () => {
+  const first = await client({ name: "Ada", extras: ["teams"] }, idlePort);
+  const { code } = await first.next("welcome");
+  const table = [first];
+  for (const name of ["Ben", "Cy", "Di"]) table.push(await client({ code, name }, idlePort));
+  await table[3].next("seats", (m) => m.seats.length === 4);
+  for (const p of table) p.send({ type: "ready", value: true });
+  await first.next("seats", (m) => m.seats.length === 4 && m.seats.every((s) => s.ready));
+  first.send({ type: "start" });
+  let hits = [];
+  for (let i = 0; i < 240 && hits.length < 12; i++) {
+    await wait(250);
+    const states = first.all.filter((m) => m.type === "state").map((m) => m.game);
+    hits = states.slice(1).map((g, k) => hitsPartner(states[k], g)).filter((x) => x !== null);
+  }
+  assert(hits.length >= 12, `only ${hits.length} wayfarer moves at an idle table`);
+  for (const p of table) p.ws.close();
+  return hits;
+})).then((x) => x.flat());
+console.log(`     ${timedOut.filter(Boolean).length} of ${timedOut.length} timed-out wayfarer moves blocked a partner`);
+assert.equal(timedOut.filter(Boolean).length, 0, "a timed-out move leaves the partner's land alone");
+passed("a person who runs out of time: the host's wayfarer move leaves the partner's land alone");
 console.log(`extras-prove: ${checks} checks passed`);
 process.exit(0);

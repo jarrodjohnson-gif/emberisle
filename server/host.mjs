@@ -1041,7 +1041,7 @@ function turnOut(room, seat) {
   seat.turnTimer = null;
   seat.turnDeadline = null;
   if (!seat.ws || !waitedOn(room.game, seat.pid)) return;
-  const intent = room.game.phase === "main" ? { type: "pass" } : toIntent(chooseBotAction(room.game, seat.pid));
+  const intent = room.game.phase === "main" ? { type: "pass" } : toIntent(room.game.extras ? forPair(room.game, seat.pid, chooseBotAction) : chooseBotAction(room.game, seat.pid));
   // A phase the bot has no move for yet: wait another window rather than send a move play() would refuse.
   if (!intent) return armTurns(room);
   metrics.counters.turnOut++;
