@@ -90,6 +90,32 @@ try {
   refused("a look check at the old head", { comments: [note(`Look check: small and fine at ${reviewed}`), review(reviewed)] }, /look check/);
   const looked = carry({ pr: open(updated), comments: [review(reviewed), note(`Look check: small and fine at ${updated}`), note("a blocking finding", "NONE")], git, main: far });
   assert.ok(looked.body, "a look check at the new head, and a stranger's comment, change nothing");
+  // The verdict counts too, in each way look checks really write it.
+  const verdict = (text) => carry({ pr: open(updated), comments: [review(reviewed), note(text)], git, main: far });
+  for (const text of [
+    `Look check: \`small and fine\`\nHead: ${updated}\nRound 1 said "small, change needed".`,
+    `Look check: small and fine.\nHead: ${updated}`,
+    `Look check: small and fine, at head ${updated} (Fable 5.2).`,
+    `Look check: head \`${updated}\` (issue #1)\n\n**Verdict: small and fine**`,
+    `Look check: head ${updated}\nVerdict: \`small and fine\``,
+  ]) assert.ok(verdict(text).body, `carried: ${text}`);
+  for (const text of [
+    `Look check: \`small, change needed\`\nHead: ${updated}`,
+    `Look check: **big**\nHead: ${updated}`,
+    `Look check: head ${updated}\n**Verdict: small, change needed**`,
+    `Look check: head ${updated}\nVerdict: \`big\``,
+    `Look check: small and fine\nHead: ${updated}\nVerdict: big`,
+    `Look check: big\nHead: ${updated}\nVerdict: small and fine`,
+    `Look check: big at ${updated}\nVerdict: small and fine`,
+    `Look check: small and fine once the gap is closed\nHead: ${updated}`,
+    `Look check: head ${updated}\nThe last look check said \`small and fine\`.`,
+    `Look check: head ${updated}\n> Verdict: small and fine`,
+    `Look check: head ${updated}`,
+  ]) {
+    const { body, reason } = verdict(text);
+    assert.equal(body, undefined, `refused: ${text}`);
+    assert.match(reason, /does not plainly say/);
+  }
   const quoted = carry({ pr: open(updated), comments: [review(reviewed, { text: "Clean.\nShape: Reviewer: <model> · Builder: <model> · Head: <sha>" })], git, main: far });
   assert.ok(quoted.body.includes("Reviewer: Claude Sonnet 5.6 · Builder: Claude Opus 5.6 ·"), "the names come from the real footer");
 

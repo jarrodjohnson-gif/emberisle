@@ -5,7 +5,7 @@
 // Everything must hold, and anything it can't read means a new review:
 //   - the newest review is clean, complete, unedited, by a model other than the builder's, and does not wait for the owner;
 //   - no trusted comment after it speaks of a review or a finding, whatever its shape;
-//   - a PR that had a look check has one at the new head, because main can change how the PR looks;
+//   - a PR that had a look check has one at the new head that says `small and fine`, because main can change how the PR looks;
 //   - every commit since the reviewed head is a merge of a commit on main, and git makes the same merge by itself, so
 //     nobody resolved a conflict or slipped a change in;
 //   - the PR changes the same files, from and to exactly the same contents, as at the reviewed head. So main changed none of
@@ -25,6 +25,17 @@ const FOOTER = /Reviewer:\s*([^·\r\n]+?)\s*·\s*Builder:\s*([^·\r\n]+?)\s*·\s
 const CARRIED = /desk-gate-carry\.mjs` from the clean review at ([0-9a-f]{40})\./;
 
 const gitIn = (cwd) => (...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+
+// Whether a look check says `small and fine` and nothing else. The verdict is on its first line or on a `Verdict:` line, so an
+// older verdict quoted in the text is not read. Any other verdict, any other wording, or no verdict at all is a no.
+export function looksFine(body) {
+  const lines = body.replace(/[*`]/g, "").trim().split("\n").map((l) => l.trim());
+  const fine = (l) => /^(Look check|Verdict): small and fine(\.|,? at (head )?[0-9a-f]{40}\b.*)?$/i.test(l);
+  const verdicts = lines.filter((l, i) => i > 0 && /^\W*Verdict\b/i.test(l));
+  // A first line may name only the head, with the verdict below it.
+  if (!fine(lines[0]) && (!/^Look check: .*[0-9a-f]{40}/i.test(lines[0]) || /\b(big|small|fine|change|fail)/i.test(lines[0]) || !verdicts.length)) return false;
+  return verdicts.every(fine);
+}
 
 // The PR's own changes at `head`: each file it changes since it left main, with the mode and blob before and after.
 function ownChanges(git, main, head) {
@@ -85,6 +96,7 @@ export function carry({ pr, comments: all, git, main }) {
   if (comments.slice(at + 1).some((c) => /review-desk|blocking|finding/i.test(c.body ?? ""))) return { reason: "a later comment speaks of a review or a finding" };
   const look = comments.findLast((c) => /^\W*Look check:/i.test(c.body ?? ""));
   if (look && !look.body.includes(head)) return { reason: "the look check is for another head, so get a new one first" };
+  if (look && !looksFine(look.body)) return { reason: "the look check does not plainly say `small and fine`" };
   const reason = changedSince(git, main, review.head, head);
   if (reason) return { reason };
   const [, reviewer, builder] = body.match(FOOTER);
