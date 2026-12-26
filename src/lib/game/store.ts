@@ -364,6 +364,10 @@ function clearOfferTimers() {
   outcomeTimer = null;
 }
 
+// #3086: what a player asks for outside the moves of a turn. The table client drops these unsent when a seat is won back, so
+// while the connection is down they are refused instead: a late Ready or Start could start a game nobody expects.
+const REFUSED_DOWN = ["ready", "start", "setVictoryTarget", "addBot", "removeBot", "again", "wantAgain", "need", "react", "sound", "ttt"] as const;
+
 const clearPlay = (): Partial<GameStore> => ({
   error: null,
   announcement: null,
@@ -1460,6 +1464,10 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   // The best clock estimate: the largest sample since this socket's welcome or the start of the window shown, whichever is later.
   // A redial starts it over (a rejoin may reach a different host clock); a new window does too, so a clock step heals there.
   let bestSkew = -Infinity;
+  // #3086: from a drop until the seat is back, and the last name picked meanwhile. Both belong to this one connection, so
+  // neither can reach another table.
+  let down = false;
+  let owedName: string | null = null;
   const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result, outcome, feed }) => {
     set({ gameResult: game.phase === "over" ? gameResult(result) : null });
     // A watcher's `you` is null: "" matches no player, so nothing is ever its turn and the your-turn chime never fires.
@@ -1511,6 +1519,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     },
     welcome: (w) => {
       bankRest = sent = null;
+      down = false;
       const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant, fog } = w;
       hostTags(url, (w as { hostTag?: unknown }).hostTag);
       pending = false;
@@ -1561,7 +1570,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     // The window may have closed while we were away; the next state brings it back rather than a chip stuck at 0:00.
     reconnecting: (attempt) => {
       bankRest = sent = null;
-      recovery = true;
+      down = recovery = true;
       firstState = true;
       bestSkew = -Infinity;
       clearOfferTimers();
@@ -1591,6 +1600,11 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       const me = get().localId;
       void tradeSounds.then((m) => m?.diggerBell(play, before, after, me));
       set({ code, seats: seats as Seat[], watching: watching ?? 0, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", rematchChoice: choose });
+      // #3086: the first seat list after the seat is back. A seat with a `player` is in a game, where names are fixed.
+      if (down || owedName === null) return;
+      const name = owedName;
+      owedName = null;
+      if (!after.find((s) => s.id === get().seatId)?.player) table.rename(name);
     },
     // Dice and gain floats present the roll; its words live only in the persistent log.
     rolled: () => {},
@@ -1683,6 +1697,17 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     },
   });
   } catch { loadFailed(); return; }
+  for (const key of REFUSED_DOWN) {
+    const go = table[key] as (...args: unknown[]) => void;
+    table[key] = (...args: unknown[]) => (down ? get().refuse("Reconnecting…") : go(...args));
+  }
+  const { rename } = table;
+  table.rename = (name) => {
+    if (!down) return rename(name);
+    // The seat shows the name at once, so a second change starts from it; the host's next seat list has the last word.
+    owedName = name;
+    set({ seats: get().seats.map((s) => (s.id === get().seatId ? { ...s, name } : s)) });
+  };
   // A peek is not the player's action, so it leaves a join error ("Lost the table") on the Title card.
   set(kind === "peek" ? { net: table, peeking: true, mode: "online" } : { net: table, peeking: false, mode: "online", error: null, announcement: null });
   if (kind !== "peek") {
