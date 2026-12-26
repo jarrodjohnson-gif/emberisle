@@ -1930,6 +1930,10 @@ export class IsleRenderer {
       fog.near *= 1 + lift;
       fog.far *= 1 + lift;
     }
+    // #2784: three draws the shadow map before it sets the lights up, so the first frame keys its depth programs with no
+    // lights, and a later frame that draws the stand-in land compiles the same shaders again. Set the lights up first, drawing
+    // nothing: the empty object compiles no program of its own.
+    if (this.renders === 0) this.renderer.compile(new THREE.Object3D(), this.cam() as THREE.Camera, this.scene);
     const crystal = this.waterPath === "crystal" ? this.crystal : null;
     if (crystal) this.drawUnder(crystal);
     // The under pass already drew this frame's shadow map.
