@@ -107,8 +107,8 @@ try {
   for (const x of EXTRAS) {
     const box = p.getByTestId(`extra-${x}`);
     assert.equal(await box.isChecked(), false, `${x} is off at first`);
-    const label = await box.evaluate((el) => el.closest("label").getBoundingClientRect().height);
-    assert(label >= 44, `${x}: ${label} px`);
+    const size = await box.evaluate((el) => el.getBoundingClientRect().toJSON());
+    assert(size.height >= 44 && size.width >= 44, `${x}: ${size.width}x${size.height} px`);
     await box.check();
   }
   await p.getByTestId("extra-rivals").uncheck();

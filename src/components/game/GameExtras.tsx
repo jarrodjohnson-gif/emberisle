@@ -27,7 +27,7 @@ export function ExtrasOptions() {
       <legend className="sr-only">Extras</legend>
       <p aria-hidden="true" className="py-1 text-sm font-semibold">Extras</p>
       {EXTRA_TEXT.map(([extra, name, rule]) => (
-        <label key={extra} className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm">
+        <label key={extra} className="extras-option">
           <input
             type="checkbox"
             role="switch"
@@ -36,12 +36,12 @@ export function ExtrasOptions() {
             aria-describedby={`extra-${extra}-help`}
             checked={on.includes(extra)}
             onChange={(e) => useGame.setState({ extrasChoice: e.target.checked ? [...on, extra] : on.filter((x) => x !== extra) })}
-            className="mt-0.5 size-5 shrink-0 accent-[var(--sea-ink,#17645f)]"
           />
-          <span className="min-w-0">
+          <span className="min-w-0 flex-1">
             {name}
             <span id={`extra-${extra}-help`} className="block text-xs text-muted">{rule}</span>
           </span>
+          <span className="extras-switch" aria-hidden="true" />
         </label>
       ))}
     </fieldset>

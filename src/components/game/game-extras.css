@@ -1,3 +1,12 @@
+/* Game options: the whole row is the switch. The unseen checkbox covers it; the track is the lobby's Numbers switch. */
+.extras-option { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding-block: 8px; font-size: 0.875rem; line-height: 1.25rem; }
+.extras-option > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.extras-switch { position: relative; flex: none; width: 40px; height: 24px; border-radius: 12px; background: #7b8d8d; transition: background-color 180ms ease; }
+.extras-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 10px; background: #fff; transition: transform 180ms ease; }
+.extras-option > input:checked ~ .extras-switch { background: #1d5f64; }
+.extras-option > input:checked ~ .extras-switch::after { transform: translateX(16px); }
+.extras-option > input:focus-visible ~ .extras-switch { outline: 2px solid #1f3331; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .extras-switch, .extras-switch::after { transition: none; } }
 /* The table extras' line in the tray (docs/design/extras.md). */
 .extras-row { display: flex; flex-wrap: wrap; align-items: center; flex-shrink: 0; gap: 4px 12px; font-size: 13px; line-height: 20px; }
 .extras-do { display: flex; flex: 1 1 auto; gap: 8px; }
