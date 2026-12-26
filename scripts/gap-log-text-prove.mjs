@@ -4,6 +4,9 @@
 // - the newest log line is wholly inside the card's list and the screen, for a short line and for the longest the rules write;
 // - the card ends above the controls, and a new turn's lines move neither the card nor End turn nor the hand, and the line stays whole on a bot's turn;
 // - zero console errors.
+// #2996: a 768x1024 mouse window, another seat's turn, the numbers strip in the tray's top line, at 100%, 125%, 150% and 200%: the
+// newest-event line stays inside the tray for a name of 16 wide letters, and a line that fits beside NAME's status is whole. With one
+// settlement on the board, a line that has to be cut runs right up to the numbers strip, with no empty space left between them.
 // Run: npm run gap-log-text-prove. Port from VITE_PORT, default 8478. Screenshots to test-results/gap-log-text-*.png.
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -205,6 +208,67 @@ try {
       check(`${tag}: the hand is in one place in your main phase, your Roll and a bot's turn`, tops.main === tops.roll && tops.roll === tops.bot, tops);
     }
     check(`${size} inset 20: no console errors`, errors.length === 0, errors);
+    await context.close();
+  }
+  // #2996: the upright mouse window. The strip shares the tray's top line with the status and the newest event.
+  {
+    const size = "768x1024 mouse";
+    const WIDE = "W".repeat(16);
+    const context = await browser.newContext({ viewport: { width: 768, height: 1024 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(STEP_MS);
+    const errors = [];
+    page.on("console", (e) => e.type() === "error" && errors.push(e.text()));
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => !!window.__emberisle);
+    await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+    await page.waitForFunction(() => window.__emberisle.getState().state);
+    for (const scale of [1, 1.25, 1.5, 2]) {
+      await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; }, scale);
+      for (const [name, phase, text] of [
+        [WIDE, "main", `${WIDE} rolled 8!`],
+        [WIDE, "robber", "Tide rolled 6!"],
+        [WIDE, "robber", `${WIDE} moves the wayfarer — no goods change hands.`],
+        [NAME, "main", `${NAME} rolled 8!`],
+        ["Tide", "roll", "Tide moves the wayfarer — no goods change hands."],
+      ]) {
+        const holds = name === "Tide" ? 1 : 3;
+        const tag = `${size}@${scale * 100}% ${name === WIDE ? "wide name" : name === NAME ? "long name" : "short name"}, ${phase}, "${text.replace(WIDE, "W…")}"`;
+        await page.evaluate(async ([name, phase, text, holds]) => {
+          const { createGame } = await import("/src/lib/game/board.ts");
+          const st = createGame({ seed: 20261223, humans: [{ name: "Ember" }], bots: 3 });
+          const paying = new Set(st.hexes.filter((h) => h.pip != null && h.terrain !== "waste").map((h) => h.id));
+          for (const v of st.vertices.filter((v) => v.hexes.filter((id) => paying.has(id)).length === 3).filter((_, i) => i % 7 === 0).slice(0, holds)) v.building = { playerId: st.players[0].id, kind: "stronghold" };
+          st.players[1].name = name;
+          st.current = st.players[1].id;
+          st.phase = phase;
+          st.rollOff = null;
+          st.dice = [3, 5];
+          st.seq = window.__seq = (window.__seq ?? st.seq) + 1;
+          window.__emberisle.setState({ runBots: () => {}, state: st, localId: st.players[0].id, mode: "ai", spectator: false, buildMode: "none", banner: null, error: null, menuFor: null, gameLog: [{ text, at: Date.now() }] });
+        }, [name, phase, text, holds]);
+        await page.waitForFunction(([name, text]) => document.querySelector('[data-testid="log-line"]')?.textContent.trim() === text
+          && document.querySelector('[data-testid="turn-banner"]')?.textContent.includes(name) && document.querySelector(".tray-top > .my-numbers"), [name, text]);
+        const m = await page.evaluate(() => {
+          const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left * 10) / 10, Math.round(b.right * 10) / 10]; };
+          const line = document.querySelector('[data-testid="log-line"]');
+          const stack = document.querySelector("[data-hud-stack]");
+          // scrollWidth is rounded, and a line cut by a tenth of a pixel already ends in an ellipsis.
+          const text = document.createRange();
+          text.selectNodeContents(line);
+          return { line: r(line), numbers: r(document.querySelector(".tray-top > .my-numbers")), status: r(document.querySelector('[data-testid="turn-banner"]')),
+            inner: r(stack)[1] - parseFloat(getComputedStyle(stack).paddingRight), h: line.getBoundingClientRect().height, whole: text.getBoundingClientRect().width <= line.getBoundingClientRect().width };
+        });
+        await page.screenshot({ path: `test-results/gap-log-text-mouse-${scale * 100}-${name === WIDE ? "wide" : name === NAME ? "long" : "tide"}-${phase}-${text.startsWith("Tide") ? "short" : "own"}.png` });
+        check(`${tag}: the newest-event line is inside the tray, after the numbers`, m.line[1] <= m.inner + 0.5 && m.line[0] >= m.numbers[1] && m.numbers[0] >= m.status[1], m);
+        check(`${tag}: the newest-event line shows, at least 144 px wide`, m.h >= 16 && m.line[1] - m.line[0] >= 143.5, m);
+        if (holds === 1) check(`${tag}: a cut line leaves no empty space beside the numbers`, m.whole || m.line[0] - m.numbers[1] <= 12 * scale + 1, m);
+        if (scale > 1 && (name === NAME || text.startsWith("Tide rolled"))) check(`${tag}: the newest-event line is whole`, m.whole, m);
+      }
+    }
+    check(`${size}: no console errors`, errors.length === 0, errors);
     await context.close();
   }
 } finally {
