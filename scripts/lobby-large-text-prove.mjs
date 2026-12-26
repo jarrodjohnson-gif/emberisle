@@ -182,6 +182,7 @@ async function pinnedBar(page) {
   const insets = await page.context().newCDPSession(page);
   await page.getByRole("tab", { name: "Play games" }).click();
   await page.getByText("While you wait").waitFor();
+  await page.getByTestId("ttt-tile").waitFor(); // its own chunk: arriving late, it moves everything below it
   for (const [w, h, side = 0] of PINNED_SIZES) {
     await page.setViewportSize({ width: w, height: h });
     await insets.send("Emulation.setSafeAreaInsetsOverride", { insets: side ? { left: side, right: side } : {} });
