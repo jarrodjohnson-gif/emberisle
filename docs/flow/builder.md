@@ -74,6 +74,18 @@ Reviewer: <model> · Builder: <model> · Head: <full 40-character head SHA>
 
 A review with blocking findings lists them, each with `file:line`, in place of the `Clean.` and marker lines. It keeps the first and last lines. Copy the SHA from the API, never type it.
 
+## After an update from main
+
+A clean review counts for one head, and merging main into your branch moves the head. If that is all that happened, the review carries over and no model reads the PR again (Jarrod, 2026-12-26). From a full clone, run:
+
+```
+node scripts/desk-gate-carry.mjs <PR number>
+```
+
+It posts the clean review at the new head, or says why the PR needs a new one: a conflict was resolved by hand, there is another commit, the branch was rebased, main changed the lines beside yours, or the review waits for Jarrod. Then start a reviewer as usual. Never write that comment by hand.
+
+Everything else still counts for one head: green `checks`, a look check after a push that changes what a player sees, `owner-ok` and `owner-merge`.
+
 ## Fork PRs
 
 CI does not run on a PR from a fork until Jarrod approves the run. If a fork PR has no `checks` run at its head:
