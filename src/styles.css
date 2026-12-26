@@ -275,9 +275,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   body:has(aside [data-testid^="rail-"]) .hud-header [data-testid="turn-countdown"] + button[data-big]:not([data-quiet]) { padding-inline: 0.25rem; line-height: 1; overflow-wrap: anywhere; }
 }
 /* #2885: beside the seat strip (a short window) large text left the header slot 32 px, with No under Open chat. The slot keeps
-   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. #2909: so does the button that opens it. */
-.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-big]) { min-width: 7.5rem; }
-.hud-header > div:has([data-big]) > [data-testid="seat-strip"] { flex-shrink: 100; }
+   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. #2909: so does the button that opens it.
+   #3026: and the vote's result line. */
+.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-big], > div > [data-large]) { min-width: 7.5rem; }
+.hud-header > div:has([data-big], [data-large]) > [data-testid="seat-strip"] { flex-shrink: 100; }
 .hud-header > div:has(> [data-testid="seat-strip"]) [data-big] > p { white-space: normal; overflow-wrap: anywhere; }
 /* Beside the countdown chip the button drops to its own line before it is narrower than the room kept for it. */
 .hud-header > div:has(> [data-testid="seat-strip"]) button[data-big] { overflow-wrap: anywhere; }
@@ -293,13 +294,19 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-header ~ div > section[aria-label="Table chat"]:not([data-testid]) { --spacing: min(0.25rem, 4px); }
 .hud-header ~ div > section[aria-label="Table chat"]:not([data-testid]) #chat-mute-panel { --spacing: 0.25rem; }
 /* The chat starts under a header that large text made taller than its 4rem, so it never covers the ask or the vote. Its bottom stays
-   where it was, and it scrolls inside itself, except while the Mute list hangs out of it. Without anchor positioning it starts where it did. */
+   where it was, and it scrolls inside itself, except while the Mute list hangs out of it. Without anchor positioning it starts where it did.
+   #3026: under a vote's result line too (data-large). */
 @supports (top: anchor(bottom)) {
-  .hud-header:has([data-big]) { anchor-name: --hud-head; }
-  .hud-header:has([data-big]) ~ div:has(> section[aria-label="Table chat"]:not([data-testid])) { top: max(4rem, anchor(--hud-head bottom) - 0.5rem); bottom: calc(100% - 4rem - min(360px, 50vh)); pointer-events: none; }
-  .hud-header:has([data-big]) ~ div > section[aria-label="Table chat"]:not([data-testid]) { max-height: min(360px, 50vh, 100%) !important; min-height: 3rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; pointer-events: auto; }
-  .hud-header:has([data-big]) ~ div > section[aria-label="Table chat"]:not([data-testid]):has(#chat-mute-panel) { overflow: visible; }
+  .hud-header:has([data-big], [data-large]) { anchor-name: --hud-head; }
+  .hud-header:has([data-big], [data-large]) ~ div:has(> section[aria-label="Table chat"]:not([data-testid])) { top: max(4rem, anchor(--hud-head bottom) - 0.5rem); bottom: calc(100% - 4rem - min(360px, 50vh)); pointer-events: none; }
+  .hud-header:has([data-big], [data-large]) ~ div > section[aria-label="Table chat"]:not([data-testid]) { max-height: min(360px, 50vh, 100%) !important; min-height: 3rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; pointer-events: auto; }
+  .hud-header:has([data-big], [data-large]) ~ div > section[aria-label="Table chat"]:not([data-testid]):has(#chat-mute-panel) { overflow: visible; }
 }
+/* #3026: and at large text that line wraps instead of ending in "…", on its own row once the space beside the countdown is under 12rem. */
+.hud-header [data-large] { white-space: normal; flex-basis: min(12rem, 100%); }
+/* The row is as tall as that line, so its empty part lets the board under it be pressed. */
+.hud-header > div:has([data-large]) { pointer-events: none; }
+.hud-header > div:has([data-large]) > :not(:has([data-large])), .hud-header :is([data-large], [data-testid="turn-countdown"]) { pointer-events: auto; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
