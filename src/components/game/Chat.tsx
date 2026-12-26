@@ -349,29 +349,31 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
-      const rect = toggleRef.current?.getBoundingClientRect();
       const panel = toggleRef.current?.nextElementSibling as HTMLElement | null;
-      if (!rect || !panel) return;
+      if (!panel) return;
+      const rect = toggleRef.current!.getBoundingClientRect();
       const css = getComputedStyle(panel);
       const gap = parseFloat(css.marginTop);
-      const edge = getComputedStyle(panel.closest('[data-testid="chat-sheet"]') ?? panel);
+      const sheet = panel.closest('[data-testid=chat-sheet]');
+      const edge = getComputedStyle(sheet ?? panel);
       const left = Math.max(12, parseFloat(edge.paddingLeft));
       const right = innerWidth - Math.max(12, parseFloat(edge.paddingRight));
-      const available = right - left;
-      panel.style.maxWidth = available + "px";
-      panel.style.minWidth = `min(10rem, ${available}px)`;
+      const available = right - left + "px";
+      panel.style.maxWidth = available;
+      panel.style.minWidth = `min(10rem,${available})`;
       panel.style.right = rect.right - Math.max(left + panel.offsetWidth, Math.min(rect.right, right)) + "px";
-      const roomAbove = rect.top - gap - (parseFloat(css.getPropertyValue("--mute-top")) || 0);
+      // A spilling sheet clips everything above its own top edge.
+      const roomAbove = rect.top - gap - (!above && sheet ? sheet.getBoundingClientRect().top : parseFloat(css.getPropertyValue("--mute-top")) || 0);
       const roomBelow = innerHeight - rect.bottom - gap - parseFloat(edge.paddingBottom);
       const natural = panel.scrollHeight;
       const useAbove = above ? roomAbove >= Math.min(220, natural, roomBelow) : roomBelow < Math.min(220, natural, roomAbove);
       const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));
       // Measure the content, rather than assuming 48 px per row. Keep the previous cut-row cue when
       // the measured list is the ordinary 44 px rows plus their 4 px gaps and padding.
-      const maxHeight = natural > room && natural === panel.children.length * 48 + 12
+      const maxHeight = natural > room && natural === targets.length * 48 + 60
         ? Math.min(room, Math.max(80, Math.floor((room - 32) / 48) * 48 + 32)) : room;
-      panel.style.top = useAbove ? "auto" : "100%";
-      panel.style.bottom = useAbove ? "100%" : "auto";
+      panel.style.top = useAbove ? "" : "100%";
+      panel.style.bottom = useAbove ? "100%" : "";
       panel.style.maxHeight = maxHeight + "px";
     };
     place();

@@ -1250,9 +1250,9 @@ try {
   const muteFont = await phone.page.addStyleTag({ content: 'html,body,#root { font-family: "DejaVu Sans", sans-serif !important; }' });
   const oldFontSize = await phone.page.evaluate(() => document.documentElement.style.fontSize);
   try {
-    for (const [width, height, top, bottom] of [[320, 568, 0, 0], [390, 844, 47, 34], [440, 956, 62, 34], [568, 320, 0, 0]]) {
+    for (const [width, height, top, bottom, side = 0] of [[320, 568, 0, 0], [390, 844, 47, 34], [440, 956, 62, 34], [568, 320, 0, 0], [844, 390, 0, 21, 47]]) {
       await phone.page.setViewportSize({ width, height });
-      await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, right: 0, bottom, left: 0 } });
+      await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, right: side, bottom, left: side } });
       for (const scale of [1, 1.5, 2]) {
         await phone.page.evaluate((size) => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
         const toggle = phone.page.getByTestId("chat-mute-toggle");
@@ -1260,8 +1260,8 @@ try {
         const panel = phone.page.getByTestId("chat-mute-panel");
         await panel.waitFor();
         await phone.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-        const measured = await panel.evaluate((list, { top, bottom }) => {
-          const inside = (r) => r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= top - 0.5 && r.bottom <= innerHeight - bottom + 0.5;
+        const measured = await panel.evaluate((list, { top, bottom, side }) => {
+          const inside = (r) => r.left >= side - 0.5 && r.right <= innerWidth - side + 0.5 && r.top >= top - 0.5 && r.bottom <= innerHeight - bottom + 0.5;
           const box = list.getBoundingClientRect();
           const rows = [...list.querySelectorAll("button")].map((button) => {
             button.focus();
@@ -1269,12 +1269,13 @@ try {
             const visible = list.getBoundingClientRect();
             const text = document.createRange();
             text.selectNodeContents(button);
+            const hit = button.contains(document.elementFromPoint(row.left + row.width / 2, row.top + row.height / 2));
             const whole = [...text.getClientRects()].every((r) => r.left >= row.left - 0.5 && r.right <= row.right + 0.5 && r.top >= row.top - 0.5 && r.bottom <= row.bottom + 0.5);
-            return { label: button.textContent, ok: inside(row) && row.width >= 43.5 && row.height >= 43.5 && row.left >= visible.left - 0.5 && row.right <= visible.right + 0.5 && row.top >= visible.top - 0.5 && row.bottom <= visible.bottom + 0.5 && whole };
+            return { label: button.textContent, ok: inside(row) && row.width >= 43.5 && row.height >= 43.5 && row.left >= visible.left - 0.5 && row.right <= visible.right + 0.5 && row.top >= visible.top - 0.5 && row.bottom <= visible.bottom + 0.5 && whole && hit };
           });
           list.scrollTop = 0;
           return { panel: inside(box), rows, left: box.left, right: box.right };
-        }, { top, bottom });
+        }, { top, bottom, side });
         const tag = `${width}x${height} @ ${100 * scale}%`;
         check(measured.panel, `mute large ${tag}: panel inside safe screen (${measured.left.toFixed(1)}..${measured.right.toFixed(1)})`);
         check(measured.rows.length === 4 && muteNames.every((name) => measured.rows.some((row) => row.label.endsWith(name))) && measured.rows.every((row) => row.ok), `mute large ${tag}: all four rows are reachable, 44px or taller, and all name text fits ${JSON.stringify(measured.rows)}`);
