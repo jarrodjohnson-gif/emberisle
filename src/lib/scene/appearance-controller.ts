@@ -104,7 +104,7 @@ function prepare(host: AppearanceHost, appearance: LandAppearance) {
   host.poseTokens();
   appearance.setVisibilityContext(visibility(host));
   const hex = host.lastState?.hexes.find((h) => h.id === host.lastState?.robberHex);
-  appearance.robber(host.barren());
+  appearance.robber(...host.barren());
   for (const [id, cap] of host.caps) appearance.glow(id, cap.emissiveIntensity);
   appearance.update(host.jellyT, true, true);
   return hex;

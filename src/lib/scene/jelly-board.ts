@@ -797,8 +797,8 @@ export class JellyBoard implements LandAppearance {
   }
 
   // The wayfarer or ash lies on these hexes: they dull; waste stays plain (#826).
-  robber(ids: ReadonlySet<string>) {
-    for (const { k, h } of this.byHex.values()) h.dullTo = ids.has(h.id) && k.kind !== "waste" ? 1 : 0;
+  robber(...ids: (string | null)[]) {
+    for (const { k, h } of this.byHex.values()) h.dullTo = ids.includes(h.id) && k.kind !== "waste" ? 1 : 0;
   }
 
   setRobberHexDim(dim: number) {

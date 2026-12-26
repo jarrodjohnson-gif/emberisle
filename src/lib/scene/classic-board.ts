@@ -149,8 +149,8 @@ export class ClassicBoard implements LandAppearance {
   }
 
   // The wayfarer or ash lies on these hexes: they dull, the others clear.
-  robber(ids: ReadonlySet<string>) {
-    for (const h of this.hexes.values()) h.dullTo = ids.has(h.id) ? 1 : 0;
+  robber(...ids: (string | null)[]) {
+    for (const h of this.hexes.values()) h.dullTo = ids.includes(h.id) ? 1 : 0;
   }
 
   // Something is still playing out (a roll, a tap, a dulling, a glow): the loop should draw at full rate. The flock and the

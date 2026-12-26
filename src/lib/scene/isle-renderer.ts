@@ -902,7 +902,7 @@ export class IsleRenderer {
   // #826: blocked terrain/token with readable light ink (waste / missing → restore).
   private shadeRobber(rh?: HexCell) {
     const ids = this.barren();
-    this.appearance?.robber(ids);
+    this.appearance?.robber(...ids);
     this.dullFog(rh?.veiled ? rh.id : null);
     for (const t of this.tokens) {
       const blocked = ids.has(t.userData["hex"] as string);

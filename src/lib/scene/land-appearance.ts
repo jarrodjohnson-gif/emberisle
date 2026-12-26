@@ -49,7 +49,7 @@ export interface LandAppearance {
   roll(ids: string[]): void;
   tap(id: string): void;
   // The hexes that pay nothing now, the wayfarer's and any under ash: the ground dulls there.
-  robber(ids: ReadonlySet<string>): void;
+  robber(...ids: (string | null)[]): void;
   // Something is still playing out, so the loop should draw at full rate.
   busy(): boolean;
   setVisibilityContext(context: VisibilityContext): void;
