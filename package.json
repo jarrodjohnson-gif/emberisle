@@ -287,6 +287,7 @@
     "short-tray-prove": "node scripts/short-tray-prove.mjs",
     "gap-log-text-prove": "node scripts/gap-log-text-prove.mjs",
     "hand-text-prove": "node scripts/hand-text-prove.mjs",
+    "steady-tray-prove": "node --import ./server/register.mjs scripts/steady-tray-prove.mjs",
     "tray-prove": "node --import ./server/register.mjs scripts/tray-prove.mjs",
     "tray-event-prove": "node --import ./server/register.mjs scripts/tray-event-prove.mjs",
     "tray-offers-prove": "node --import ./server/register.mjs scripts/tray-offers-prove.mjs",

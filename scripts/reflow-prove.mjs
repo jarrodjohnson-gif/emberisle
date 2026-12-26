@@ -153,6 +153,15 @@ try {
     });
     await page.getByRole("button", { name: "End turn" }).waitFor();
     await page.getByTestId("fortunes-button").waitFor();
+    // #3016: on an upright phone the error line floats above the tray, so there it is no stack row. A plain row of the same
+    // kind takes its place in the fixture, so the "more below" cue is still tested at 320x568.
+    await page.evaluate(() => {
+      const stack = document.querySelector("[data-hud-stack].hud-steady");
+      if (!stack) return;
+      const row = document.createElement("p");
+      row.textContent = "The bank is short of ore. ".repeat(16);
+      stack.prepend(row);
+    });
     // The island canvas is lazy-loaded and can mount after the HUD; the evaluate below reads all three.
     await page.locator("canvas").first().waitFor();
     await page.locator("header > .pointer-events-auto").waitFor();
