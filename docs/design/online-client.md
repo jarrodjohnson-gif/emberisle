@@ -46,7 +46,7 @@ export function toIntent(action: Action): object | null; // pure, unit-tested
 |---|---|
 | `table: TableClient \| null`, `seats`, `legal`, `code`, `isHost` | new fields |
 | `hostTable(name, color)` / `joinTable(code, name, color)` | `connectTable(hostUrl(location), …)` then `open` or `join`, and `screen: "lobby"` |
-| `dispatch(action)` | if `mode === "online"`: `table.act(action, state.phase)` and return `{ok:true}`, with no local `applyAction` |
+| `dispatch(action)` | if `mode === "online"`: `table.act(action, state.phase)` and return `{ok:true}`, with no local `applyAction`. While an earlier move has no answer yet, send nothing and return `{ok:false}` with no error (#3083) |
 | on `state` | `loadState(game, you, isHost, code)` and `set({ legal })` |
 | on `error` | `set({ error, toast })` |
 | `highlights()` | if online: `{ vertices: [...legal.outpost, ...legal.stronghold], edges: legal.path, hexes: legal.wayfarer }`, narrowed by `buildMode` the same way as today |

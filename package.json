@@ -95,6 +95,7 @@
     "trade-sheet-prove": "node --import ./server/register.mjs scripts/trade-sheet-prove.mjs",
     "trade-bank-stock-prove": "node --import ./server/register.mjs scripts/trade-bank-stock-prove.mjs",
     "trade-bank-online-prove": "node --import ./server/register.mjs scripts/trade-bank-online-prove.mjs",
+    "slow-tap-prove": "node --import ./server/register.mjs scripts/slow-tap-prove.mjs",
     "trade-backdrop-prove": "node scripts/trade-backdrop-prove.mjs",
     "secondary-guards-prove": "node --import ./server/register.mjs scripts/secondary-guards-prove.mjs",
     "sheets-focus-guards-prove": "node --import ./server/register.mjs scripts/sheets-focus-guards-prove.mjs",
