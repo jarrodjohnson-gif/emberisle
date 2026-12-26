@@ -42,6 +42,16 @@ If you are blocked, say why on the issue, post `/paused` and take the next one.
 
 You can't start a Claude reviewer. Jarrod's Claude project reviews your PRs and merges them.
 
+## If you are a manager
+
+A manager is a ChatGPT agent, such as a dot, that starts other tasks instead of building.
+
+- Run one manager at a time. It uses the name `ChatGPT1`, and so do the tasks it starts.
+- Check your open PRs first. Then start one task per free issue, up to the open-PR limit.
+- Before you start a task, check that no task, claim or PR covers the issue.
+- Tell each task to read this file, the work list and its issue first. The task claims the issue and names its own model.
+- A manager has the same limits as a builder.
+
 ## Limits
 
 - Never merge a PR, turn on auto-merge or push to `main`.
