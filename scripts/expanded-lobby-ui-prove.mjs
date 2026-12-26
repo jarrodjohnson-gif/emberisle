@@ -8,7 +8,8 @@
 // - the six rows sit inside the screen and the lobby card, do not overlap each other or the chat, every button in them is at
 //   least 44x44 px (at 667x375 and 568x320 the list scrolls inside itself: each row in turn is scrolled to and then sits
 //   whole inside the list, the card and the screen, clear of the chat and actions, while the card itself does not scroll; the
-//   host's lobby is also measured while it still needs players)
+//   host's lobby is also measured while it still needs players, and at 568x320 its list, scrolled to the top, shows at least
+//   6 px of the second row outside any fade)
 //   and no text is under 12 px, also with the UI in the wide DejaVu Sans face (six-seats-prove's override);
 // - Start opens a six-seat expanded game in every tab; the first turns are played (roll-off, setup), and a partner turn is
 //   seen from two tabs: "Your partner turn" on the partner's, "<name>'s partner turn" on another;
@@ -201,6 +202,26 @@ const scrolledRows = (page) =>
     return { bad, over: card.scrollHeight - card.clientHeight, clips: getComputedStyle(list).overflowY, clear: !others.some((o) => o && hit(l, box(o))) };
   });
 
+// #3003: how much of the second seat row the list draws at full strength while scrolled to its top: what is under a bottom
+// fade doesn't count, and a mask this can't read counts as covering the whole list. The list ends where it began.
+const secondRowShown = (page) =>
+  page.evaluate(async () => {
+    const list = document.querySelector('[data-testid="lobby-players"]');
+    const start = list.scrollTop;
+    list.scrollTop = 0;
+    // The fade follows the scroll position from the next frame.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const l = list.getBoundingClientRect();
+    const li = list.children[1];
+    const r = li.getBoundingClientRect();
+    const mask = getComputedStyle(list).maskImage;
+    const fade = mask === "none" ? 0 : Number(mask.match(/calc\(100% - ([\d.]+)px\)/)?.[1] ?? l.height);
+    const px = Math.max(0, Math.min(r.bottom, l.bottom - fade) - Math.max(r.top, l.top));
+    const drawn = px > 0 && li.contains(document.elementFromPoint((r.left + r.right) / 2, r.top + px / 2));
+    list.scrollTop = start;
+    return { px: drawn ? px : 0, fade, list: l.height };
+  });
+
 // Layout of the seat rows: inside the screen and the card, no overlap with each other or the chat and actions, 44 px
 // buttons, no text under 12 px.
 async function layout(t, label) {
@@ -231,6 +252,11 @@ async function layout(t, label) {
     check(s.over <= 0, `${label}: the card itself does not scroll (${s.over} px over)`);
     check(s.clips === "auto" && s.clear, `${label}: the seat list scrolls inside its own box, clear of the chat and the actions`);
     check(!s.bad.length, `${label}: every seat row can be scrolled whole into the list ${s.bad.join("; ")}`);
+    // The rows are 4 px apart there so that 8 px of the next one shows; 6 px is its edge and the start of its corners.
+    if (t.v.tag === "568x320" && t.name === "Hana") {
+      const second = await secondRowShown(t.page);
+      check(second.px >= 6, `${label}: part of the second seat row shows below the first (${second.px} px of a ${second.list} px list, ${second.fade} px faded)`);
+    }
   } else {
     check(m.lis.every((r) => r.l >= 0 && r.t >= 0 && r.r <= m.vw && r.b <= m.vh), `${label}: every seat row inside the screen`);
     check(m.lis.every((r) => r.l >= m.card.l && r.r <= m.card.r && r.t >= m.card.t && r.b <= m.card.b), `${label}: every seat row inside the lobby card`);
