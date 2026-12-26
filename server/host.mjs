@@ -939,7 +939,7 @@ function runBots(room) {
         return;
       }
     }
-    const action = recovery ? chooseRecoveryAction(g, waiting.id) : extrasBotAction(g, waiting.id);
+    const action = recovery ? chooseRecoveryAction(g, waiting.id) : (g.extras ? extrasBotAction : chooseBotAction)(g, waiting.id);
     if (recovery && !action) return;
     const next = action && applyAction(g, waiting.id, action);
     if (!next || next.error) {
