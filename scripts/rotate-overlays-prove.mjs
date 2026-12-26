@@ -314,11 +314,29 @@ async function turnAsTimerEnds(p, width, height) {
     window.__timerTurn = null;
     window.addEventListener("resize", () => {
       const due = [...waiting];
-      const sheet = document.querySelector('[data-testid="chat-sheet"]')?.getBoundingClientRect().height ?? null;
-      for (const [id, fn] of due) { window.clearTimeout(id); fn(); }
+      const el = document.querySelector('[data-testid="chat-sheet"]');
+      const sheet = el?.getBoundingClientRect().height ?? null;
+      // #2999: other one-second timers may be held too. The chat's own is the one that measures the sheet, at once or in a
+      // frame it asks for. The turn cancels that frame (#2972), so it is also tried here, against a tall sheet that stays open.
+      let measured = false;
+      const frame = window.requestAnimationFrame;
+      let chat = 0;
+      for (const [id, fn] of due) {
+        const asked = [];
+        measured = false;
+        window.requestAnimationFrame = (cb) => { asked.push(cb); return frame.call(window, cb); };
+        if (el) el.getBoundingClientRect = () => { measured = true; return Element.prototype.getBoundingClientRect.call(el); };
+        window.clearTimeout(id);
+        fn();
+        window.requestAnimationFrame = frame;
+        if (el) el.getBoundingClientRect = () => { measured = true; return { height: Infinity }; };
+        for (const cb of asked) cb(performance.now());
+        if (el) delete el.getBoundingClientRect;
+        if (measured) chat++;
+      }
       window.setTimeout = real.set;
       window.clearTimeout = real.clear;
-      window.__timerTurn = { ran: due.length, sheet };
+      window.__timerTurn = { ran: due.length, chat, sheet };
     }, { once: true, capture: true });
   });
   await openChat(p);
@@ -326,6 +344,7 @@ async function turnAsTimerEnds(p, width, height) {
   await turn(p, width, height);
   const t = await page.evaluate(() => window.__timerTurn);
   check(`${p.tag}: the chat's timer ended during the turn, with the sheet still short`, t?.ran > 0 && t.sheet !== null && t.sheet < 128, t);
+  check(`${p.tag}: one of them was the chat's own timer, which measures the sheet`, t?.chat > 0, t);
   // Past the chat's own second, so a close that is only late is seen too.
   await page.waitForTimeout(1500);
   const open = await page.getByTestId("chat-sheet").isVisible();
