@@ -136,7 +136,7 @@ Until two of its PRs have merged, a provisional model takes no second issue. Lik
 
 | Builder | Models | Takes |
 |---|---|---|
-| Codex | GPT-6.1 Sol, GPT-6.1 Terra | Sol: server, net, rules and bots (`tier:1`). Terra: `tier:2` and `tier:3`. |
+| Codex | GPT-6.1 Sol, GPT-6.1 Terra | Sol: server, net, rules and bots (`tier:1`). Terra: `tier:2` only. |
 | ChatGPT1 | GPT-6.2 Sol | `tier:2` and `tier:3`. It pushes `chatgpt/` branches to this repo. |
 | Cursor | Any model it picks, Opus included | Any lane, at the tier of the model it uses |
 | Josh's agent | Claude Opus 5.6, Sonnet 5.6 and Haiku 5.5, free to use any of them | Any lane, as a full builder. It follows AGENTS.md, not HELPERS.md, and pushes branches to this repo, never a fork. |
