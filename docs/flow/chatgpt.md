@@ -56,10 +56,11 @@ A manager is a ChatGPT agent, such as a dot, that starts other tasks instead of 
 
 - Never merge a PR, turn on auto-merge or push to `main`.
 - Never force-push, delete a branch, or change another agent's branch, PR or claim.
-- Never add or remove a label by hand. The `/claim` and `/paused` commands are fine.
+- Add no label by hand except `needs-owner` ([below](#when-you-need-jarrod)). Never remove that one. The `/claim` and `/paused` commands are fine.
 - Never post or quote the `review-desk` marker. It can merge a PR by itself.
+- Never post a comment that starts `Owner answer` or `Look check:`. Never post an `owner-ok`, `owner-merge` or `owner-replaced` marker.
 - Never change repo settings or secrets, and never cancel a test run.
-- Never edit a rule file: the ones [`merging.md`](merging.md#direct-merge-by-claude) lists, `.claude/`, or a new one of your own. The one exception is a PR that Jarrod asks for in your own chat.
+- Never edit a governance file: any that [`merging.md`](merging.md) lists, or a new rule file of your own. The one exception is a PR that Jarrod asks for in your own chat.
 - Never loosen, skip or delete a test, and never raise a size limit.
 - Never change `.github/`, except to add a line to `ci.yml` that registers a new test.
 - Never add rules, cards, features or gameplay that Jarrod did not ask for.
@@ -80,8 +81,17 @@ A manager is a ChatGPT agent, such as a dot, that starts other tasks instead of 
 - Post one comment that starts `Review by <your agent name>`. Give your model, the full commit SHA, and PASS or CHANGES NEEDED.
 - List each problem with its fix. Say what you ran and what you only read.
 
+## When you need Jarrod
+
+1. Make the PR a draft before you ask. A draft can't merge, so a clean review can't close your question.
+2. Add `needs-owner` to it, as `AGENTS.md` rule 14 says. If your chat's own instructions forbid labels, skip this step. The draft still holds the PR.
+3. Post one comment that starts `Question:` or `Blocked:`. Give the options and your recommendation.
+4. Show before and after pictures with every design question.
+5. After he answers, do what he said and mark the PR ready. Leave the label for the Claude project to remove.
+
+If you know a PR needs his decision, open it as a draft with the label. With no PR yet, put the label and the comment on the issue.
+
 ## Talking to Jarrod
 
 - Write to him only for a finished job, a decision or a problem. Keep it short and plain.
-- For a decision, post one `Question:` comment on the PR or issue and repeat it in your chat. Give your recommendation. The Claude project adds the `needs-owner` label.
-- Show before and after pictures with every design question.
+- You may repeat a question in your own chat. This is an exception to `AGENTS.md` rule 14. The GitHub comment still comes first.
