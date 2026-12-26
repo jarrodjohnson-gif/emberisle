@@ -382,9 +382,10 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
       return;
     }
     attempt += 1;
+    // Set before the listeners hear of it, so one that throws cannot stop the redial (#3056).
+    timer = setTimeout(dial, Math.min(500 * 2 ** attempt, 15000, left));
     health("Reconnecting");
     on.reconnecting?.(attempt);
-    timer = setTimeout(dial, Math.min(500 * 2 ** attempt, 15000, left));
   };
 
   // The connection is lost, as when the network goes: recovery starts now. A plain close() waits for the host to

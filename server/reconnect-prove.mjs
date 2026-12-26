@@ -399,6 +399,14 @@ function client(giveUpMs) {
     if (logged.length !== 1) fail("a watcher's error is logged", logged);
     t.close();
   }
+  {
+    // A listener that throws while it hears of the drop does not stop the redial.
+    const { t } = applying({ state: () => { throw new Error("state"); }, reconnecting: () => { throw new Error("listener"); } });
+    sitDown(t);
+    try { last().reply(state(1)); } catch {}
+    await comeBack("a throwing reconnecting listener", 2);
+    t.close();
+  }
   console.error = realError;
   console.log("errors while applying: logged once per type without the body, no move, one rejoin and never a loop; malformed frames ignored");
 }
