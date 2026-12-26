@@ -3,6 +3,7 @@
 // 1. It does not throw.
 // 2. The state passed in is unchanged, whether the action is refused or accepted.
 // 3. An accepted action keeps the books: goods, fortunes, pieces, `seq` and points.
+// 20 more games play with every table extra on (docs/design/extras.md), under the same three rules.
 // Limits come from the engine: the fresh deal's bank, deck and pieces, and EXPANDED_BANK. Every random number is seeded,
 // so a failure's seed and step replay exactly.
 import assert from "node:assert/strict";
@@ -10,11 +11,13 @@ import { readFileSync } from "node:fs";
 import { inspect, isDeepStrictEqual } from "node:util";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { EXPANDED_BANK, createAnyGame } from "../src/lib/game/expanded.ts";
+import { addExtras, EXTRAS } from "../src/lib/game/extras.ts";
 import { mulberry32 } from "../src/lib/game/random.ts";
 import { applyAction, playable, totalVP } from "../src/lib/game/rules.ts";
 import { POINTS, RESOURCES } from "../src/lib/game/types.ts";
 
 const GAMES = 80;
+const EXTRA_GAMES = 20;
 const MAX_STEPS = 3000;
 const JUNK = ["", "nowhere", "p9", "constructor", null, undefined, -1, 0, 0.5, NaN, Infinity, 1e308, true, {}, []];
 const COUNTS = [1, 2, 0, -1, 0.5, NaN, Infinity, 1e308, "1", null];
@@ -65,6 +68,8 @@ const FIELDS = {
   offerTrade: (g) => ({ to: orJunk(ids(g.players)), give: bag(), want: bag() }),
   respondTrade: () => ({ accept: rand() < 0.7 ? rand() < 0.5 : pick(JUNK) }),
   endTurn: nothing,
+  openBottle: () => ({ resource: good() }),
+  passGoods: (g) => ({ to: orJunk(ids(g.players)), resource: good() }),
 };
 const TYPES = Object.keys(FIELDS);
 const source = readFileSync(new URL("../src/lib/game/types.ts", import.meta.url), "utf8");
@@ -141,11 +146,15 @@ let wins = 0;
 let trades = 0;
 let stale = 0;
 let offDiscards = 0;
-for (let seed = 0; seed < GAMES; seed++) {
+for (let seed = 0; seed < GAMES + EXTRA_GAMES; seed++) {
   rand = mulberry32(seed);
   dice = mulberry32(seed + GAMES);
   const seats = 3 + (seed % 4);
-  let g = createAnyGame({ humans: [], bots: seats, seed, wayfarerMode: seed % 5 ? "on" : "off" });
+  // With the extras on the seats are people, whose bottles wait to be opened; a bot's opens at once.
+  const extras = seed >= GAMES;
+  const people = extras ? Array.from({ length: seats }, (_, i) => ({ name: `Seat ${i}` })) : [];
+  let g = createAnyGame({ humans: people, bots: seats - people.length, seed, wayfarerMode: seed % 5 ? "on" : "off" });
+  if (extras) addExtras(g, [...EXTRAS]);
   const deal = structuredClone(g);
   const played = {};
   if (seats > 4) for (const r of RESOURCES) assert.equal(deal.bank[r], EXPANDED_BANK, `${seats} seats: the bank's ${r}`);
@@ -186,7 +195,7 @@ for (let seed = 0; seed < GAMES; seed++) {
 const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 console.log(`accepted: ${TYPES.map((t) => `${t} ${accepted[t]}`).join(", ")}`);
 console.log(`refused: ${TYPES.map((t) => `${t} ${refused[t]}`).join(", ")}`);
-console.log(`${GAMES} games, ${calls} calls, ${sum(refused)} refused, ${trades} table trades, ${stale} stale offers, ${offDiscards} discards with the wayfarer off, ${wins} wins, ${((Date.now() - started) / 1000).toFixed(1)} s`);
+console.log(`${GAMES} games and ${EXTRA_GAMES} with the extras on, ${calls} calls, ${sum(refused)} refused, ${trades} table trades, ${stale} stale offers, ${offDiscards} discards with the wayfarer off, ${wins} wins, ${((Date.now() - started) / 1000).toFixed(1)} s`);
 for (const t of TYPES) assert.ok(accepted[t] && refused[t], `the run both accepts and refuses ${t}`);
 assert.ok(trades && stale && offDiscards && wins, "the run reaches a trade, a stale offer, a discard with the wayfarer off and a win");
 console.log("rules-fuzz-prove: ok");

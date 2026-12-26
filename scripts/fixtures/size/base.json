@@ -61,5 +61,9 @@
   "ssao-attach": 5078,
   "three.core": 69569,
   "TableMenuPanel": 3772,
-  "eye": 220
+  "eye": 220,
+  "extras": 1900,
+  "GameExtras": 2560,
+  "extras-scene": 2190,
+  "SeatChoice": 990
 }
