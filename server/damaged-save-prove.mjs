@@ -139,6 +139,7 @@ const DAMAGE = [
   ["bad log", (r) => delete r.game.log],
   ["a game without vertices", (r) => delete r.game.vertices],
   ["a game without players", (r) => delete r.game.players],
+  ["bad phase", (r) => (r.game.phase = null)],
   ["no game", (r) => delete r.game],
   ["seat 0 plays nobody in the game", (r) => (r.seats[0].pid = "p9")],
   ["seat 1 plays nobody in the game", (r) => delete r.seats[1].pid],

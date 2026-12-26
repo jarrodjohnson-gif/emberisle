@@ -608,6 +608,7 @@ const FORTUNES = ["knight", "road", "plenty", "monopoly", "vp"];
 const CLASSIC_COORDS = hexesInRadius(2);
 // A game with none of these was never a game.
 const GAME_PARTS = ["players", "vertices", "edges", "seq", "phase"];
+const PHASES = ["rollOff", "setupSettle", "setupRoad", "roll", "discard", "robber", "main", "over"];
 
 // What every saved game holds, classic or expanded (#3055): each check says what is damaged, or null. The first host that
 // wrote a room this one still reads (shape 2, 2026-10-03) already saved all of it. Fields that came later are never asked
@@ -642,6 +643,7 @@ function gameProblem(g, shape) {
   if (!g || typeof g !== "object") return "no game";
   const missing = GAME_PARTS.find((k) => !(k in g));
   if (missing) return `a game without ${missing}`;
+  if (!PHASES.includes(g.phase)) return "bad phase";
   if (!Array.isArray(g.players)) return "bad players";
   if (g.variant === undefined) {
     if (PAIRED.some((k) => k in g)) return "paired-turn fields in a classic game";
