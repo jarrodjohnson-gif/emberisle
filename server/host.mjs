@@ -132,9 +132,12 @@ const SEND_BACKLOG_MAX = envMs("SEND_BACKLOG_MAX", 4 * 1024 * 1024);
 // Every room is saved to ROOMS/<code>.json after each change and reloaded on boot, so a host PC
 // that sleeps or a Node crash does not end the game. Rooms saved more than a day ago are dropped.
 const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./rooms/", import.meta.url)));
-// A change marks its room dirty and one write goes out SAVE_MS after the first change of a burst, so 50 quick
-// actions are a handful of writes, not 50 (G5). SIGTERM, SIGINT and a normal exit flush every dirty room at once;
-// kill -9 or a power cut can lose at most the last SAVE_MS of changes. The proofs shorten it through env.
+// A room is written at most once every SAVE_MS, so 50 quick actions are a handful of writes, not 50 (G5). A change to a room
+// not written for that long, such as a chat or a move at the pace people play, is written at once (#3050); one that comes
+// sooner waits out the rest of SAVE_MS. SIGTERM, SIGINT and a normal exit flush every dirty room at once. A change is safe
+// only once its write has landed, so kill -9 can lose a change made in the last SAVE_MS plus the time of its write (or, if
+// the disk is slower than SAVE_MS, of the write before it too). These writes are not synced to the disk itself, so a power
+// cut can lose more. A new table's first write still waits SAVE_MS. The proofs shorten it through env.
 const SAVE_MS = envMs("SAVE_MS", 250);
 const ROOM_TTL = 24 * 60 * 60 * 1000;
 // Stamped on every saved room. Shape 3 (#1610) adds the five and six seat game: `game.variant` and the paired-turn fields
@@ -396,7 +399,14 @@ function watchersChanged(room, text) {
 function save(room) {
   if (!rooms.has(room.code)) return;
   room.dirty = true;
-  if (!room.saveTimer && !room.saving) room.saveTimer = setTimeout(() => flush(room), SAVE_MS);
+  if (!room.saveTimer && !room.saving) scheduleFlush(room);
+}
+
+// The next write goes out SAVE_MS after the last one began, or right after the current step if that has already passed (#3050).
+function scheduleFlush(room) {
+  const now = performance.now();
+  room.wroteAt ??= now;
+  room.saveTimer = setTimeout(() => flush(room), Math.max(0, room.wroteAt + SAVE_MS - now));
 }
 
 // `over` replaces fields for a room about to be: start and rematch write their new game before putting it in place (#889).
@@ -440,7 +450,7 @@ async function flush(room) {
   room.dirty = false;
   const file = path.join(ROOMS, `${room.code}.json`);
   const tmp = `${file}.tmp`;
-  const began = performance.now();
+  const began = (room.wroteAt = performance.now());
   const run = (async () => {
     const json = snapshot(room);
     await mkdir(ROOMS, { recursive: true });
@@ -453,13 +463,14 @@ async function flush(room) {
     metrics.save.add(performance.now() - began);
   } catch (err) {
     room.dirty = true;
+    room.wroteAt = performance.now(); // a failed write is tried again after a full SAVE_MS, not at once
     await rm(tmp, { force: true }).catch(() => {});
     console.error("save failed:", err);
   }
   room.saving = null;
   // The table closed while the write was in flight: the rename may have landed after unsave(), so remove it again.
   if (room.dropped) unsave(room);
-  else if (room.dirty) room.saveTimer = setTimeout(() => flush(room), SAVE_MS);
+  else if (room.dirty) scheduleFlush(room);
 }
 
 // The awaited, durable room write (#889): it waits out the write in flight, then writes the snapshot with a file sync,
@@ -472,7 +483,7 @@ async function commitRoom(room, label, over) {
     room.saveTimer = null;
     room.dirty = false;
   }
-  const began = performance.now();
+  const began = (room.wroteAt = performance.now());
   const run = (async () => {
     fault(`${label}-before`);
     await writeDurable(ROOMS, `${room.code}.json`, snapshot(room, over));
@@ -484,11 +495,12 @@ async function commitRoom(room, label, over) {
     metrics.save.add(performance.now() - began);
   } catch (err) {
     if (!over) room.dirty = true;
+    room.wroteAt = performance.now();
     throw err;
   } finally {
     room.saving = null;
     if (room.dropped) unsave(room);
-    else if (room.dirty && !room.saveTimer) room.saveTimer = setTimeout(() => flush(room), SAVE_MS);
+    else if (room.dirty && !room.saveTimer) scheduleFlush(room);
   }
 }
 
@@ -845,6 +857,7 @@ async function load() {
         console.error(`cannot migrate room file ${name}: ${err.message}`);
       }
     }
+    room.wroteAt = -Infinity; // it is already on disk, so its first change is written at once (#3050)
     rooms.set(room.code, room);
   }
   if (rooms.size) console.log(`restored ${rooms.size} room(s): ${[...rooms.keys()].join(" ")}`);
