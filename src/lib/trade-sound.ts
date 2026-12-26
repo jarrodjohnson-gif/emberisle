@@ -5,7 +5,8 @@ import { afterOutcome, foregroundScope, playForeground, playTradePlease } from "
 type Play = typeof import("./sound").play;
 type SoundName = Parameters<Play>[0];
 
-const isDiggler = (name: string) => /luck(e|y|ie)?digg?ler|pickle|isa+c/.test(name.toLowerCase().replace(/[^a-z]/g, ""));
+// A peek's seats carry no name (docs/design/color-peek.md).
+const isDiggler = (name = "") => /luck(e|y|ie)?digg?ler|pickle|isa+c/.test(name.toLowerCase().replace(/[^a-z]/g, ""));
 
 export function offerChime(play: Play, from: string, fromName: string, me: string, give: Bag, want: Bag) {
   if (give.timber! >= 3) play("three_wood");
