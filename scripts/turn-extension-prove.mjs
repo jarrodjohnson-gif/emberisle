@@ -642,7 +642,7 @@ try {
       dealt = next.state;
     }
     const four = { ...game, players: game.players.map((p, i) => (i === 0 ? { ...p, name: "WWWWWWWWWWWWWWWW" } : p)).concat({ ...game.players[2], id: "p3", name: "Dune", color: dealt.players[3].color, resources: { timber: 0, grain: 0, ore: 0, clay: 0, wool: 0 } }) };
-    const rooms = [["XVAE", four, { shape: 2 }], ["XVAG", four, { shape: 2 }], ["XVAF", { ...dealt, current: "p0", primary: "p0", role: "primary", phase: "main", turn: 7 }, { shape: 3, variant: "expanded" }]];
+    const rooms = [["XVAE", four, { shape: 2 }], ["XVAG", four, { shape: 2 }], ["XVAH", four, { shape: 2 }], ["XVAF", { ...dealt, current: "p0", primary: "p0", role: "primary", phase: "main", turn: 7 }, { shape: 3, variant: "expanded" }]];
     for (const [room, state, extra] of rooms) {
       const taken = state.players.map((p) => ({ id: `s${p.id.slice(1)}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `ui-${p.id}` })).sort((x, y) => x.id.localeCompare(y.id));
       writeFileSync(path.join(chatDir, `${room}.json`), JSON.stringify({ code: room, host: "s0", next: taken.length, chat: [], chatSeq: 0, game: state, seats: taken, savedAt: Date.now(), ...extra }));
@@ -680,12 +680,13 @@ try {
       }
       return pages;
     };
+    // The seats are the strip below 48rem wide, or under the 492 px the four-seat rail needs (rail-fits.ts).
     const size = async ({ page, cdp }, [width, height, px]) => {
       await page.setViewportSize({ width, height });
       await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: Math.round((px * 13) / 16) } });
       await page.waitForFunction(([width, height, px]) => {
         const extension = document.querySelector('header [data-testid="turn-extension-ask"], header [data-testid="turn-extension-vote"], header [data-testid="turn-extension-result"]');
-        return innerWidth === width && innerHeight === height && getComputedStyle(document.documentElement).fontSize === `${px}px` && (extension?.dataset.testid === "turn-extension-result" || extension?.hasAttribute("data-big") === px > 16) && !!document.querySelector('[data-testid="seat-strip"]') === width < 48 * px && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide;
+        return innerWidth === width && innerHeight === height && getComputedStyle(document.documentElement).fontSize === `${px}px` && (extension?.dataset.testid === "turn-extension-result" || extension?.hasAttribute("data-big") === px > 16) && !!document.querySelector('[data-testid="seat-strip"]') === (width < 48 * px || height < 492) && window.__isle?.lastState && !window.__isle.refitDue && !window.__isle.glide;
       }, [width, height, px]);
     };
     // Sizes are of the window and the browser's text; 900x1100 is upright, where a computer has no Open chat button.
@@ -768,43 +769,55 @@ try {
     console.log("chat open at large browser text: ask, No, Yes, Table menu, Open chat, Close chat, tabs and Send pressable at four and six seats");
     // #3026: after a No the open chat covered "did not pass." while the countdown still showed, and the line ended in "…". It
     // stays until the turn changes, so the 600-second turn leaves no race.
-    const pages = await open("XVAG");
-    await pages[0].page.getByTestId("turn-extension-ask").click();
-    await pages[1].page.getByRole("button", { name: "No", exact: true }).click();
-    for (const { page } of pages) {
-      await page.getByTestId("turn-extension-result").waitFor();
-      // Into the last 30 s, from this turn's own deadline: the rooms above have used some of it.
-      await page.evaluate(() => { const t = window.__emberisle.getState().turnTimer; window.__shift = t.deadline - t.host - 25000; });
-      await page.getByTestId("turn-countdown").waitFor();
-    }
-    for (const sized of [[800, 600, 24], [800, 600, 32], [900, 1100, 32], [1024, 768, 16]]) {
-      for (const tab of pages) {
-        await size(tab, sized);
-        const got = await tab.page.getByTestId("turn-extension-result").evaluate((el, panel) => {
-          const chat = document.querySelector(panel);
-          const c = chat.getBoundingClientRect();
-          const r = el.getBoundingClientRect();
-          const inside = (q, box) => q.left >= box.left - 0.5 && q.top >= box.top - 0.5 && q.right <= box.right + 0.5 && q.bottom <= box.bottom + 0.5;
-          const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-          return {
-            text: el.textContent,
-            line: [r.left, r.top, r.right, r.bottom].map(Math.round),
-            chat: [c.left, c.top, c.right, c.bottom].map(Math.round),
-            whole: inside(r, screen) && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
-            clear: [r.left + 8, r.x + r.width / 2, r.right - 8].every((x) => [r.top + 3, r.y + r.height / 2, r.bottom - 3].every((y) => el.contains(document.elementFromPoint(x, y)))),
-            countdown: !!document.querySelector('header [data-testid="turn-countdown"]')?.checkVisibility(),
-            typing: [...chat.querySelectorAll("input, input + button")].map((x) => inside(x.getBoundingClientRect(), c)),
-          };
-        }, panel);
-        const label = `XVAG ${sized[0]}x${sized[1]} text ${(sized[2] / 16) * 100}%, ${tab.who}, vote failed`;
-        console.log(`chat open ${label}: ${JSON.stringify(got)}`);
-        const ok = got.text === "More time vote did not pass." && got.whole && got.clear && got.countdown && got.typing.length === 2 && got.typing.every(Boolean) && (sized[2] > 16 || got.chat[1] === 64);
-        if (!ok) failures.push(`${label}: ${JSON.stringify(got)}`);
+    const resulted = async (room, answer) => {
+      const pages = await open(room);
+      await pages[0].page.getByTestId("turn-extension-ask").click();
+      await pages[1].page.getByRole("button", { name: answer, exact: true }).click();
+      for (const { page } of pages) {
+        await page.getByTestId("turn-extension-result").waitFor();
+        // Into the last 30 s, from this turn's own deadline (60 s later after a pass): the rooms above have used some of it.
+        await page.evaluate(() => { const t = window.__emberisle.getState().turnTimer; window.__shift = t.deadline - t.host - 25000; });
+        await page.getByTestId("turn-countdown").waitFor();
       }
+      return pages;
+    };
+    // At 16 px the chat starts at 64, as on main. At 768x440 main covers the line with this long name, so it need not be whole or clear.
+    const resultLine = async (room, tab, sized, text, state, { whole = true, clear = true } = {}) => {
+      await size(tab, sized);
+      const got = await tab.page.getByTestId("turn-extension-result").evaluate((el, panel) => {
+        const chat = document.querySelector(panel);
+        const c = chat.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const inside = (q, box) => q.left >= box.left - 0.5 && q.top >= box.top - 0.5 && q.right <= box.right + 0.5 && q.bottom <= box.bottom + 0.5;
+        const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+        return {
+          text: el.textContent,
+          line: [r.left, r.top, r.right, r.bottom].map(Math.round),
+          chat: [c.left, c.top, c.right, c.bottom].map(Math.round),
+          whole: inside(r, screen) && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+          clear: [r.left + 8, r.x + r.width / 2, r.right - 8].every((x) => [r.top + 3, r.y + r.height / 2, r.bottom - 3].every((y) => el.contains(document.elementFromPoint(x, y)))),
+          countdown: !!document.querySelector('header [data-testid="turn-countdown"]')?.checkVisibility(),
+          typing: [...chat.querySelectorAll("input, input + button")].map((x) => inside(x.getBoundingClientRect(), c)),
+        };
+      }, panel);
+      const label = `${room} ${sized[0]}x${sized[1]} text ${(sized[2] / 16) * 100}%, ${tab.who}, ${state}`;
+      console.log(`chat open ${label}: ${JSON.stringify(got)}`);
+      const ok = got.text === text && (!whole || got.whole) && (!clear || got.clear) && got.countdown && got.typing.length === 2 && got.typing.every(Boolean) && (sized[2] > 16 || got.chat[1] === 64);
+      if (!ok) failures.push(`${label}: ${JSON.stringify(got)}`);
+    };
+    let pages = await resulted("XVAG", "No");
+    for (const sized of [[800, 600, 24], [800, 600, 32], [900, 1100, 32], [1024, 768, 16], [768, 440, 16]]) {
+      const short = sized[1] === 440;
+      for (const tab of pages) await resultLine("XVAG", tab, sized, "More time vote did not pass.", "vote failed", { whole: !short, clear: !short });
     }
     for (const { page } of pages) await page.context().close();
-    assert.deepEqual(failures, [], "with the chat open the failed vote's line is whole and clear of it");
-    console.log("chat open after a failed vote: the line whole and uncovered beside the countdown");
+    // #3025: the passed vote's line, on the voter's tab. Not whole: the one-word name is wider than the line, on main too.
+    pages = await resulted("XVAH", "Yes, more time");
+    for (const sized of [[800, 600, 24], [800, 600, 32], [900, 1100, 24], [900, 1100, 32], [1024, 768, 32], [768, 440, 16]]) await resultLine("XVAH", pages[1], sized, "WWWWWWWWWWWWWWWW gets 60 seconds more.", "vote passed", { whole: false, clear: sized[2] > 16 });
+    for (const { page } of pages) await page.context().close();
+    // One assert for both rooms, so a failure in the first still runs the second.
+    assert.deepEqual(failures, [], "with the chat open the vote's result line is clear of it, and the failed one whole");
+    console.log("chat open after a vote: the failed line whole and uncovered, the passed line uncovered, beside the countdown");
   } finally {
     chatHost?.kill("SIGKILL");
     rmSync(chatDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
