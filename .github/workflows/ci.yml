@@ -1081,6 +1081,9 @@ jobs:
         run: npm run award-markers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run payout-flight-prove
+      # #2998: the Play games tab's pinned buttons at large text.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run lobby-large-text-pinned-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes2-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'

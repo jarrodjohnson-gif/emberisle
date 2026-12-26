@@ -171,6 +171,7 @@
     "lobby-text-prove": "node scripts/lobby-text-prove.mjs",
     "lobby-large-text-prove": "node scripts/lobby-large-text-prove.mjs",
     "lobby-large-text-upright-prove": "node scripts/lobby-large-text-prove.mjs upright",
+    "lobby-large-text-pinned-prove": "node scripts/lobby-large-text-prove.mjs pinned",
     "lobby-layout-prove": "node scripts/lobby-layout-prove.mjs",
     "lobby-code-copy-prove": "node scripts/lobby-code-copy-prove.mjs",
     "lobby-profile-card-prove": "node scripts/lobby-profile-card-prove.mjs",
