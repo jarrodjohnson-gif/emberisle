@@ -7,7 +7,8 @@
 // Run with: node --import ./server/register.mjs scripts/wake-lock-prove.mjs
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "vite";
@@ -16,6 +17,9 @@ import { createGame } from "../src/lib/game/board.ts";
 
 const port = Number(process.env.VITE_PORT || 18931);
 const dir = mkdtempSync(path.join(tmpdir(), "emberisle-wake-lock-"));
+// The host keeps backups beside its rooms folder, so that is one level down and goes with the rest.
+const rooms = path.join(dir, "rooms");
+mkdirSync(rooms);
 
 // Saved rooms, each one stronghold from Ember's win: ten points to win, nine on the island, and the goods in hand.
 function room(code) {
@@ -28,7 +32,7 @@ function room(code) {
   for (const kind of Object.keys(g.players[0].resources)) g.players[0].resources[kind] = 3;
   g.players[1].kind = g.players[2].kind = "bot";
   const seats = g.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `fixture-${p.id}`, ...(i ? { bot: true } : {}) }));
-  writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game: g, seats, shape: 2, savedAt: Date.now(), victoryTarget: 10, wayfarerMode: "off" }));
+  writeFileSync(path.join(rooms, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game: g, seats, shape: 2, savedAt: Date.now(), victoryTarget: 10, wayfarerMode: "off" }));
   return far[4].id;
 }
 const WIN = { WAKE: room("WAKE"), LATE: room("LATE"), GONE: room("GONE") };
@@ -37,7 +41,7 @@ let host, hostPort, stderr = "", browser;
 async function startHost() {
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: dir, RESULTS_DIR: path.join(dir, "results"), PROFILES_DIR: path.join(dir, "profiles"), GRACE_MS: "600000", HOLD_MS: "600000", TURN_MS: "600000" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: path.join(dir, "results"), PROFILES_DIR: path.join(dir, "profiles"), GRACE_MS: "600000", HOLD_MS: "600000", TURN_MS: "600000" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   host.stderr.on("data", (d) => (stderr += d));
@@ -272,6 +276,11 @@ try {
 } finally {
   await browser?.close();
   await vite.close();
-  host?.kill();
+  // The host may still be saving a room, so its folder goes only once it has exited.
+  if (host && host.exitCode === null) {
+    const exited = once(host, "exit");
+    host.kill();
+    await exited;
+  }
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
