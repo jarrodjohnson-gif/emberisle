@@ -996,13 +996,13 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-steady > .tray-top:has(> .tray-clock section) > .tray-event { display: none; }
 .hud-tray [data-clock="top"] :is([data-testid="turn-countdown"], [data-testid="turn-extension-ask"]), .tray-clock[data-clock="over"] :is([data-testid="turn-countdown"], [data-testid="turn-extension-ask"]) { padding-inline: 6px; font-size: 13px; }
 .tray-clock[data-clock] [data-testid="turn-extension-ask"] { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0 !important; font-size: 12px; white-space: normal; text-align: center; line-height: 14px; }
-.tray-clock[data-clock] [data-more-time] { display: block; }
-.tray-clock[data-clock] [data-more-time]::first-letter { text-transform: uppercase; }
+.tray-clock button > span:last-child { display: block; }
+.tray-clock button > span:last-child::first-letter { text-transform: uppercase; }
 .hud-tray .tray-clock > div { gap: 4px; }
 .tray-clock section { min-height: 0; padding: 0 4px; font-size: 13px; line-height: 16px; }
 .tray-clock[data-clock] section button { width: auto; min-width: 44px; height: 44px; min-height: 0; padding: 0 6px; font-size: 13px; }
 .hud-tray [data-clock="top"] [data-testid="turn-countdown"] { flex: none; white-space: nowrap; }
-[data-clock="top"] [data-clock-name], .tray-clock button > [data-clock-name] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-clock="top"] [data-clock-name], .tray-clock button > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tray-clock[data-clock="over"] section { min-height: 38px; }
 .tray-floats { position: absolute; z-index: 1; bottom: 100%; left: 0; right: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 0.5rem; pointer-events: none; }
 .tray-floats > * { position: static; margin: 0; }
