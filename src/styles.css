@@ -884,6 +884,12 @@ input, select, textarea { border-color: var(--control-line); }
   .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) { flex-wrap: wrap; row-gap: 2px; }
   .hud-tray:not(.hud-col) .tray-top > .tray-event { flex: 1 1 9rem; }
 }
+/* #2775: a narrow phone under 600 px tall declares no room for that second line above a button row (mobile-fit.ts playHole), so
+   there the event stays beside the status and ends in an ellipsis, as from 360 px. */
+@media (max-width: 359px) and (max-height: 599px) {
+  .hud-tray:not(.hud-col):has(> .hud-actions, > .hud-roll, > .tray-extra) .tray-top:not(:has(> .my-numbers)) { flex-wrap: nowrap; }
+  .hud-tray:not(.hud-col):has(> .hud-actions, > .hud-roll, > .tray-extra) .tray-top > .tray-event:not(:empty) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 /* #2061: upright, from 360 px, Upgrade's status leaves the newest event less than 9 rem. It shrinks inside the tray and
    ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */
 @media (min-width: 360px) and (max-width: 767px) {

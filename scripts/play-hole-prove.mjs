@@ -10,6 +10,13 @@ assert.deepEqual(playHole(359, 640, true), { top: 68, right: 12, bottom: 256, le
 assert.deepEqual(playHole(360, 640, true), { top: 68, right: 12, bottom: 232, left: 12 }, "upright phone 360 px");
 console.log("ok   playHole: upright phone switches bottom clearance at 360 px (256 vs 232)");
 
+// #2775: a narrow phone under 600 px tall goes without the extra 24 px, except with larger text.
+assert.deepEqual(playHole(320, 568, true), { top: 68, right: 12, bottom: 232, left: 12 }, "upright phone 320x568");
+assert.deepEqual(playHole(320, 599, true), { top: 68, right: 12, bottom: 232, left: 12 }, "upright phone 320x599");
+assert.deepEqual(playHole(320, 600, true), { top: 68, right: 12, bottom: 256, left: 12 }, "upright phone 320x600");
+assert.deepEqual(playHole(320, 568, true, {}, false, false, 4, 2), { top: 68, right: 12, bottom: 256, left: 12 }, "upright phone 320x568, 200% text");
+console.log("ok   playHole: narrow phone under 600 px tall: 232, and 256 with larger text");
+
 // 2. Sideways phone uses TALL_COLUMN (560 px) only when headOver is true, and mirrors left/right columns.
 assert.equal(TALL_COLUMN, 560, "TALL_COLUMN is 560");
 assert.deepEqual(playHole(890, TALL_COLUMN - 1, true, {}, false, true), { top: 68, right: 12, bottom: 12, left: 284 }, "sideways below TALL_COLUMN");

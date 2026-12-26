@@ -267,7 +267,9 @@ try {
     const marks = await handMarks(page);
     check(marks.length === 2 && marks.every((m) => !m.ring), `${at}: an offered hand column has a border ${JSON.stringify(marks)}`);
     check(marks.every((m) => m.above && !m.hit), `${at}: a hand tag is not above its column, clear of the symbol and number ${JSON.stringify(marks)}`);
-    await rules(s, at);
+    // #2775: at 320x568 the answerable offer keeps the declared hole too. Its other states (my offer's answers, discard and
+    // take-from) make a taller tray that covers the board, so the size is not `inset: true`.
+    await rules(s, at, v.inset || v.tag === "320x568");
     await shot("offer");
     if (v.full) {
       // Yes moves the goods.

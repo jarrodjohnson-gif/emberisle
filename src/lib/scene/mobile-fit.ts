@@ -95,7 +95,7 @@ export const TRAY_WRAP_MAX = 400;
 const RAIL_FROM = 960;
 const RAIL_FULL = 1024;
 // `text` (#2984): the root text size over 16 px. The desktop rail grows with it up to 256 px (styles.css, `aside .seat-card`), and
-// so does its left margin. The phone strip and a short window's stay 44 px tall, so nothing else here follows the text.
+// so does its left margin. The phone strip and a short window's stay 44 px tall, so besides these only the narrow tray follows it.
 const RAIL_WIDTH = 192;
 const RAIL_WIDEST = 256;
 // `right`: the sideways column sits on the right (the table menu's Side choice), so the hole mirrors.
@@ -103,8 +103,10 @@ export function playHole(cssW: number, cssH: number, phone: boolean, safe: Parti
   let i: Insets;
   // #1539 one tray: the upright tray is one height at every width (measured 228 px with its 12 px gap), so the action
   // row no longer wraps on a narrow phone. It was 318 up to 400 px wide and 270 above. #2041: under 360 px the newest event can wrap
-  // to its own line (styles.css), up to 22 px taller.
-  if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 ? 24 : 0), left: 12 };
+  // to its own line (styles.css), up to 22 px taller. #2775: on a narrow phone under 600 px tall those 24 px shrink the island, so
+  // at the default text size it goes without them, and styles.css keeps the event beside the status above a button row. With
+  // larger text the tray is taller at rest, so it keeps them.
+  if (phone && cssH > cssW) i = { top: 68, right: 12, bottom: 228 + 4 + (cssW < 360 && (cssH >= 600 || text > 1) ? 24 : 0), left: 12 };
   else if (phone) {
     const top = headOver && cssH >= TALL_COLUMN ? 12 : 68;
     // #2212: px-safe is max(12px, the inset), so a notch replaces the column's 12 px margin instead of sitting beside it.
