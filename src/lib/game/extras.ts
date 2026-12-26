@@ -24,6 +24,8 @@ export function readExtras(value: unknown): Extra[] {
 const log = (s: GameState, line: string) => {
   s.log = [...s.log.slice(-199), line];
 };
+const seat = (s: GameState, id: string) => s.players.find((p) => p.id === id);
+const partner = (s: GameState, pid: string) => teamOf(s, pid).find((id) => id !== pid);
 const word = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
 
 // The page's deal at a table with extras: three to six seats, as expanded.ts deals them, with the extras turned on.
@@ -39,7 +41,7 @@ export function addExtras(s: GameState, on: Extra[], old?: GameState | null, was
   const champion = now(old?.winner);
   if (on.includes("flag") && champion) {
     s.extras.champion = champion;
-    log(s, `${s.players.find((p) => p.id === champion)!.name} won last time and flies the gold flag.`);
+    log(s, `${seat(s, champion)!.name} won last time and flies the gold flag.`);
   }
   if (on.includes("volcano")) {
     s.extras.heat = 0;
@@ -51,14 +53,14 @@ export function addExtras(s: GameState, on: Extra[], old?: GameState | null, was
   }
   // Seats 1 and 3 play seats 2 and 4, and a rematch keeps its pairs. Any other number of players plays without teams.
   if (on.includes("teams") && ids.length === 4) {
-    const mate = now(old && was[0] ? teamOf(old, was[0]).find((id) => id !== was[0]) : null) ?? ids[2]!;
+    const mate = now(old && was[0] ? partner(old, was[0]) : null) ?? ids[2]!;
     s.extras.teams = [[ids[0]!, mate], ids.slice(1).filter((id) => id !== mate)];
     s.extras.target = TEAM_TARGET[victoryTarget(s)];
   }
   return s;
 }
 
-const near = (a: HexCell, b: HexCell) => Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.q + a.r - b.q - b.r)) === 1;
+const near = (a: HexCell, b: HexCell) => Math.hypot(a.q - b.q, a.r - b.r, a.q + a.r - b.q - b.r) < 2;
 
 function volcano(s: GameState, sum: number) {
   const x = s.extras!;
@@ -113,7 +115,7 @@ function uncork(s: GameState, p: PlayerState, r: Resource) {
 // The roll-off decides who starts; the pairs then take turns alternately, so partners sit across from each other.
 function sitAcross(s: GameState) {
   const [first, ...rest] = s.players;
-  const mate = rest.find((p) => teamOf(s, first!.id).includes(p.id))!;
+  const mate = rest.find((p) => p.id === partner(s, first!.id))!;
   const [second, last] = rest.filter((p) => p !== mate);
   s.players = [first!, second!, mate, last!];
   const line = s.log.findLastIndex((l) => l.startsWith(`${first!.name} places first`));
@@ -129,7 +131,7 @@ export function extrasStep(prev: GameState, actor: string, action: Action, base:
     const r = action.resource;
     if (!RESOURCES.includes(r)) return refuse("Choose a resource.");
     const s = structuredClone(prev);
-    const me = s.players.find((p) => p.id === actor);
+    const me = seat(s, actor);
     if (!me) return refuse("Unknown player.");
     s.seq += 1;
     if (action.type === "openBottle") {
@@ -140,8 +142,8 @@ export function extrasStep(prev: GameState, actor: string, action: Action, base:
       uncork(s, me, r);
       return { state: s };
     }
-    const mate = s.players.find((p) => p.id === action.to);
-    if (!mate || mate === me || !teamOf(s, actor).includes(mate.id)) return refuse("You can only pass goods to your partner.");
+    const mate = seat(s, action.to);
+    if (!mate || mate.id !== partner(s, actor)) return refuse("Pass goods only to your partner.");
     if (s.current !== actor || s.phase !== "main") return refuse("Pass goods on your turn, after the roll.");
     if (me.resources[r] < 1) return refuse("You lack those goods.");
     me.resources[r] -= 1;
@@ -161,13 +163,25 @@ export function extrasStep(prev: GameState, actor: string, action: Action, base:
   return result;
 }
 
+// A move `choose` makes for a seat. Where it moves the wayfarer, the hex and the player to steal from are picked as if the
+// partner's buildings were the seat's own, so a pair is not blocked by its own side while another hex would do.
+// The host also asks it for the move of a person who ran out of time.
+export function forPair(s: GameState, pid: string, choose: typeof chooseBotAction): Action | null {
+  const a = choose(s, pid);
+  const to = partner(s, pid);
+  if (!to || (a?.type !== "moveRobber" && a?.type !== "playKnight")) return a;
+  const vertices = s.vertices.map((v) => (v.building?.playerId === to ? { ...v, building: { ...v.building, playerId: pid } } : v));
+  const b = choose({ ...s, vertices }, pid);
+  return b?.type === a.type ? b : a;
+}
+
 // The bots' move. A bot with a partner passes a good it has plenty of before it ends its turn, if the partner's hand is short.
 export function extrasBotAction(s: GameState, pid: string): Action | null {
-  const a = chooseBotAction(s, pid);
-  const to = teamOf(s, pid).find((id) => id !== pid);
+  const a = forPair(s, pid, chooseBotAction);
+  const to = partner(s, pid);
   if (a?.type !== "endTurn" || !to) return a;
-  const me = s.players.find((p) => p.id === pid)!;
-  const mate = s.players.find((p) => p.id === to)!;
+  const me = seat(s, pid)!;
+  const mate = seat(s, to)!;
   const most = [...RESOURCES].sort((x, y) => me.resources[y] - me.resources[x])[0]!;
   return cards(me) > 5 && cards(mate) < 5 && me.resources[most] > 2 ? { type: "passGoods", to, resource: most } : a;
 }

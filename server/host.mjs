@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { chooseBotAction, chooseRecoveryAction, logBotAction } from "../src/lib/game/ai.ts";
-import { addExtras, extrasBotAction } from "../src/lib/game/extras.ts";
+import { addExtras, extrasBotAction, forPair } from "../src/lib/game/extras.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { createFeed, envelope as feedEnvelope, markAfter, recordAsk, recordCommit, recordRobbery } from "../src/lib/game/feed.ts";
 // Also registers the paired turns, so applyAction can play a restored five or six seat game (#1605, #1610).
@@ -939,7 +939,7 @@ function runBots(room) {
         return;
       }
     }
-    const action = recovery ? chooseRecoveryAction(g, waiting.id) : (g.extras ? extrasBotAction : chooseBotAction)(g, waiting.id);
+    const action = recovery ? (g.extras ? forPair(g, waiting.id, chooseRecoveryAction) : chooseRecoveryAction(g, waiting.id)) : (g.extras ? extrasBotAction : chooseBotAction)(g, waiting.id);
     if (recovery && !action) return;
     const next = action && applyAction(g, waiting.id, action);
     if (!next || next.error) {

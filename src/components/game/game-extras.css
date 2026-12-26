@@ -27,6 +27,25 @@
   .hud-col > .extras-row .extras-short { display: inline; }
   .hud-col:has(> .extras-pick) > .hud-actions { display: none; }
 }
+/* A short upright phone does the same, and picking a good takes the place of the hand: each good shows how many you hold. */
+@media (orientation: portrait) and (max-height: 620px) {
+  .hud-tray:has(> .extras-row) { position: relative; }
+  .hud-tray:has(> .extras-row) > .tray-top > .tray-event { display: none; }
+  .hud-tray:has(> .extras-row > .extras-do) > .tray-top { min-height: 38px; padding-right: 72px; }
+  .hud-tray:has(> .extras-row > .extras-do > :nth-child(2)) > .tray-top { padding-right: 136px; }
+  .hud-tray > .extras-row { gap: 4px 8px; font-size: 12px; }
+  .hud-tray > .extras-row > .extras-do { position: absolute; top: 4px; right: 10px; gap: 4px; }
+  .hud-tray > .extras-row .extras-long, .hud-tray > .extras-row > :nth-child(1 of [data-testid="extras-team"]) > .extras-goal { display: none; }
+  .hud-tray > .extras-row .extras-short { display: inline; }
+  .hud-tray:has(> .extras-pick) > [data-testid="hand-dock"] { display: none; }
+}
+/* The shortest sideways phone gives a few pixels from each row, so Build, Trade and Fortune stay above End turn at 200% text. */
 @media (max-height: 340px) {
   .hud-col:has(> .extras-pick) > [data-testid="hand-dock"] { display: none; }
+  .hud-col:has(> .extras-row > .extras-do) > .tray-top { min-height: 34px; }
+  .hud-col > .extras-row { line-height: 16px; }
+  .hud-col > .extras-row > .extras-do { top: 2px; }
+  .hud-col > .extras-row .extras-goal { display: none; }
+  .hud-col:has(> .extras-row) > [data-testid="hand-dock"] > .goods-tray { padding-top: 10px; }
+  .hud-col:has(> .extras-row) > .hud-actions { margin-top: -12px; }
 }

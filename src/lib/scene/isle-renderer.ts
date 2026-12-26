@@ -673,7 +673,7 @@ export class IsleRenderer {
     const on = this.lastState?.extras?.on.filter((x) => x !== "flag" && x !== "rivals") ?? [];
     if (on[0] && (!phone || c.clientHeight > c.clientWidth)) {
       const buttons = on[1] || on[0] !== "volcano";
-      hole.bottom += phone ? (!buttons ? 30 : !on[1] ? 56 : c.clientWidth < 380 ? 104 : 80) : buttons ? 52 : 28;
+      hole.bottom += phone ? (!buttons ? 30 : c.clientHeight <= 620 ? (c.clientWidth < 360 ? 32 : 56) : !on[1] ? 56 : c.clientWidth < 380 ? 104 : 80) : buttons ? 52 : 28;
     }
     return hole;
   }

@@ -215,6 +215,45 @@ try {
     await q.context().close();
   }
 
+  // The smallest phones at large text: every button is in view without a swipe, with the picker open too.
+  for (const [w, h] of [[320, 568], [568, 320]]) for (const text of [150, 200]) {
+    const size = `${w}x${h} at ${text}%`;
+    const q = await open(w, h, { text });
+    await q.evaluate(() => {
+      window.__emberisle.setState({ extrasChoice: ["volcano", "teams", "bottle", "flag"] });
+      window.__emberisle.getState().startAi();
+    });
+    await q.waitForFunction(() => window.__emberisle.getState().state?.extras);
+    await put(q);
+    await q.getByTestId("extras-row").waitFor();
+    await q.waitForTimeout(400);
+    const inView = async (what) => {
+      const cut = await q.evaluate(() => [...document.querySelectorAll(".hud-tray button")].filter((e) => e.getClientRects().length).flatMap((e) => {
+        const r = e.getBoundingClientRect();
+        // A good you hold none of is switched off, and takes no press.
+        const shown = [r.top + 3, r.bottom - 3].every((y) => e.disabled ? y > 0 && y < innerHeight : e.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+        return shown && r.width >= 44 && r.height >= 44 ? [] : [`${e.textContent} ${JSON.stringify(r)}`];
+      }));
+      assert.deepEqual(cut, [], `${size}, ${what}`);
+      assert(await q.getByRole("button", { name: /End turn/ }).isVisible(), `${size}, ${what}: End turn`);
+    };
+    await inView("the tray");
+    await shot(q, `row-${w}x${h}-${text}`);
+    await q.getByTestId("open-bottle").click();
+    await inView("a bottle's goods");
+    await shot(q, `pick-${w}x${h}-${text}`);
+    // The turn ends with the picker open: it does not come back on your next turn.
+    await put(q, { other: true });
+    await q.waitForFunction(() => !document.querySelector('[data-testid^="extras-good-"]'));
+    await put(q);
+    await q.getByTestId("pass-goods").waitFor();
+    assert.equal(await q.locator('[data-testid^="extras-good-"]').count(), 0, `${size}: the picker closed with the turn`);
+    await q.getByTestId("pass-goods").click();
+    await inView("goods to pass");
+    ok(`${size}: every button is in view, and the picker closes with the turn`);
+    await q.context().close();
+  }
+
   // Large text: everything can be reached, and no word is cut.
   const big = await open(390, 844, { text: 200 });
   await big.evaluate(() => {

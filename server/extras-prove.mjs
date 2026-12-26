@@ -199,6 +199,25 @@ check("two against two: seated apart, no theft between partners, goods passed, p
   assert.equal(addExtras(createGame({ seed: 1, humans: [], bots: 3 }), ["teams"]).extras.teams, undefined, "three players play without pairs");
 });
 
+check("a partner's land is left alone while another hex would block only the other pair", () => {
+  let [moves, bad] = [0, 0];
+  const owners = (g, id) => g.vertices.filter((v) => v.building && v.hexes.includes(id)).map((v) => v.building.playerId);
+  for (let seed = 1; seed <= 24; seed++) {
+    playOn(deal(["teams"], seed), undefined, (g, next) => {
+      const to = next.hexes.find((h) => h.blocked).id;
+      if (g.hexes.find((h) => h.blocked).id === to) return;
+      const ours = teamOf(g, g.current);
+      const mate = ours.find((id) => id !== g.current);
+      moves++;
+      const free = g.hexes.some((h) => h.pip && !h.blocked && owners(g, h.id).length && owners(g, h.id).every((id) => !ours.includes(id)));
+      if (free && owners(g, to).includes(mate)) bad++;
+    });
+  }
+  console.log(`     ${bad} of ${moves} wayfarer moves blocked a partner`);
+  assert(moves > 200, "the wayfarer moved often enough to tell");
+  assert(bad <= moves / 100, `${bad} of ${moves} moves blocked a partner`);
+});
+
 check("a rematch: the last winner flies the flag, and pairs stay together", () => {
   const old = playOn(deal(["flag", "teams"], 9));
   assert.equal(old.extras.champion, undefined, "nobody flies it in a first game");
