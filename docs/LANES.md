@@ -82,7 +82,7 @@ to any tier. Helpers don't use this list: they follow the queue in [`HELPERS.md`
 |---|---|---|
 | `tier:1-deep` | Hours-long research and architecture carried through to a finished document | Claude Fable 5.2, GPT-6 Astra |
 | `tier:1` | Work where a mistake is costly or hard to see: authentication, profile or room persistence and migration, wire-protocol or saved-state compatibility, hidden-information projection, host admission and security, or a change that must land in host and client together | Claude Opus 5.5, GPT-6.1 Sol, and the `tier:1-deep` models |
-| `tier:2` | Everyday features with real proofs, including large, cross-lane or visually ambitious ones that state their files, behaviour and a completion test | Claude Sonnet 5.5, Claude Opus 4.6 and older Claude models run through AWS (see below), Cursor Composer, Gemini 3.8 Flash (thinking HIGH), Grok 4.7, GPT-6.1 Terra, GLM 5.3 and Kimi K3 (the last three provisional, see below), and every `tier:1` model |
+| `tier:2` | Everyday features with real proofs, including large, cross-lane or visually ambitious ones that state their files, behaviour and a completion test | Claude Sonnet 5.5, Claude Opus 4.6 and older Claude models run through AWS (see below), Cursor Composer, Gemini 3.8 Flash (thinking HIGH), Grok 4.7, GPT-6.1 Terra, GPT-6.2, GLM 5.3 and Kimi K3 (the last four provisional, see below), and every `tier:1` model |
 | `tier:3` | Small single-purpose fixes, docs and screenshot QA | Claude Haiku 5.5, GPT-6 Luna, and every model above |
 
 **What sets a tier (desk, 2026-10-26).** Risk sets the tier. Breadth, owner interest and a `model:` pin do not raise it: a large scene, layout or CSS change with a completion test is `tier:2`, and a pin only narrows who may claim. Use `tier:1-deep` only for open-ended research or architecture where no one can pre-specify the deliverable (the cloud migration, a whole-app UX review). A design doc with listed contents is `tier:2`, or `tier:1` if it specifies a protocol or hidden-information change. Give epics and umbrella issues no build tier of their own: label each child by its own risk. When an issue mixes both kinds, split the safe `tier:2` part off first, as was done for #1141 and #1156.
@@ -115,6 +115,8 @@ Grok's usage limits are low, so give it one `tier:2` or `tier:3` issue at a time
 
 **GPT-6.1 Terra (Jarrod, 2026-10-26):** provisional `tier:2`. It takes one issue at a time until two of its PRs have merged after a clean review by a different model. Then it is simply `tier:2`. It never takes `tier:1` work, design that needs taste, or a review of a `tier:1` PR. It is not Astra: OpenAI's own figures put it below Sol and Astra on terminal coding, and an independent index puts it a few points below Sol. Say `Model: GPT-6.1 Terra` in the PR body, because Codex chats often misreport their model.
 
+**GPT-6.2 (Jarrod, 2026-12-26):** provisional `tier:2`, used in ChatGPT and Codex. It takes one issue at a time until two of its PRs have merged after a clean review by a different model. Then it is simply `tier:2`. It never takes `tier:1` work or a review of a `tier:1` PR, and it takes no design that needs taste. Its PRs that change a look still need the Fable look check ([`flow/builder.md`](flow/builder.md#small-look-fixes-need-no-card)); no OpenAI model stands in for Fable there. Say `Model: GPT-6.2` in the PR body.
+
 **Bedrock models (Jarrod, 2026-10-21):** GLM 5.3 and Kimi K3 are provisional `tier:2`. Each takes one issue at a time until two of its PRs have merged after a clean review by a different model. Then it is simply `tier:2`. Neither takes `tier:1` work, design that needs taste, or a review of a `tier:1` PR. gpt-oss is not used. Setup: [`setup-bedrock-agents.md`](setup-bedrock-agents.md).
 
 **Abilities within a tier.** Nobody assigns these builders to issues, and nobody adds new tier labels for them. A `model:` pin is optional (see Tier and model labels). Each model looks up its own tier in the table above and takes the top eligible issue at or below it. The table below is for self-checking: if an eligible issue sits in the "Avoid" column for your model, skip it and take the next.
@@ -133,6 +135,7 @@ Until two of its PRs have merged, a provisional model takes no second issue. Lik
 | Builder | Models | Takes |
 |---|---|---|
 | Codex | GPT-6.1 Sol, GPT-6.1 Terra | Sol: server, net, rules and bots (`tier:1`). Terra: `tier:2` only, provisional. |
+| ChatGPT1 | GPT-6.2 | `tier:2` and `tier:3`, provisional. It pushes `chatgpt/` branches to this repo. |
 | Cursor | Any model it picks, Opus included | Any lane, at the tier of the model it uses |
 | Josh's agent | Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5, free to use any of them | Any lane, as a full builder. It follows AGENTS.md, not HELPERS.md, and pushes branches to this repo, never a fork. |
 | Jarrod's Claude | Opus and Sonnet subagents | UI builds from approved mocks, defined fixes and docs |
