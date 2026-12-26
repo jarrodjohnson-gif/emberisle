@@ -304,7 +304,8 @@ async function night(n) {
     note("delete", p.name);
     kill(0);
     await died();
-    const saved = () => [...files(dirs.rooms), ...files(`${dirs.rooms}.bak`), ...files(dirs.results)];
+    // The live host's own writes in flight (*.tmp) may be half written, or gone before they are read.
+    const saved = () => [...files(dirs.rooms), ...files(`${dirs.rooms}.bak`), ...files(dirs.results)].filter((f) => !f.endsWith(".tmp"));
     for (const dir of [dirs.rooms, `${dirs.rooms}.bak`]) assert(files(dir).some((f) => readFileSync(f, "utf8").includes(p.id)), `nothing to redact in ${path.basename(dir)}`);
     const admin = spawn(process.execPath, ["--import", "./register.mjs", "profile-admin.mjs", "--delete", p.login], { cwd, env: { ...process.env, PROFILES_DIR: dirs.profiles }, stdio: ["pipe", "ignore", "inherit"] });
     admin.stdin.end(`${p.login}\n`);
@@ -318,9 +319,12 @@ async function night(n) {
       const where = path.relative(root, file);
       for (const word of [p.id, p.display, p.login]) assert(!text.includes(word), `${where} still names the deleted profile`);
       // The name typed at the table stays on the live seat, board and log, because the game goes on, and still on the board
-      // and log of the backups (#3072). No starting or result row may hold it, in the room or a backup.
+      // and log of the backups (#3072). It may be nowhere else, in the room or a backup.
       const room = JSON.parse(text);
-      for (const row of [...(room.roster?.players ?? []), ...(room.outcome?.players ?? [])]) assert.notEqual(row.name, p.name, `a row in ${where} still has the deleted name`);
+      for (const x of room.game?.players ?? []) delete x.name;
+      if (room.game) delete room.game.log;
+      if (path.dirname(file) === dirs.rooms) for (const x of room.seats) delete x.name;
+      assert(!JSON.stringify(room).includes(p.name), `${where} still holds the deleted player's typed name`);
     }
   }
 
