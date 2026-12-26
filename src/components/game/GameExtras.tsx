@@ -1,4 +1,4 @@
-// The table extras' own UI (docs/design/extras.md), one lazy chunk: the switches in Game options, what is on in the lobby and
+// The table extras' own UI (docs/design/extras.md), part of the options chunk: the switches in Game options, what is on in the lobby and
 // in How to play, and the line in the tray that says where each one stands. The title loads it with Game options.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";

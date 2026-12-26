@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SeatDot } from "@/components/game/SeatDot";
-import { gameExtras } from "@/components/game/chunks";
+import { options } from "@/components/game/chunks";
 import { LazyBoundary } from "@/lib/lazy";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
@@ -13,7 +13,7 @@ import { cardReply, useGame } from "@/lib/game/store";
 import { play } from "@/lib/sound";
 import type { ProfileCardReply, Seat } from "@/lib/net/table";
 
-const Versus = gameExtras.pick((m) => m.Versus);
+const Versus = options.pick((m) => m.Versus);
 
 // Each request has its own id, and the host sends it back. An answer to an earlier request is dropped.
 let requests = 0;

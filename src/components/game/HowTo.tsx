@@ -8,10 +8,10 @@ import { useBackdropClose } from "@/lib/backdrop-close";
 import { LazyBoundary } from "@/lib/lazy";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { play } from "@/lib/sound";
-import { gameExtras, SetupReference } from "@/components/game/chunks";
+import { options, SetupReference } from "@/components/game/chunks";
 import { useViewport } from "@/lib/viewport";
 
-const ExtrasHelp = gameExtras.pick((m) => m.ExtrasHelp);
+const ExtrasHelp = options.pick((m) => m.ExtrasHelp);
 
 // A modal dialog: focus goes to Close on open and back to whatever opened it on close; Escape and a tap on the backdrop
 // close it (see useEscapeDisarm for the order).

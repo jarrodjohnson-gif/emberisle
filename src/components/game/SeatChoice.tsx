@@ -4,7 +4,7 @@ import { useGame } from "@/lib/game/store";
 
 const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick((m) => m.WayfarerOptions);
 
-// The title's Game options, in one lazy chunk.
+// The title's Game options.
 export function GameOptions() {
   const rules = useGame((s) => s.wayfarerChoices);
   return <>

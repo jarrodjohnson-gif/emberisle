@@ -3,7 +3,7 @@ import { ConnectionStatus } from "@/components/game/ConnectionStatus";
 import { NumbersSwitch } from "@/components/game/NumbersSwitch";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import { ChatBox, SeatBubbles } from "@/components/game/Chat";
-import { gameExtras } from "@/components/game/chunks";
+import { options } from "@/components/game/chunks";
 import type { Seat } from "@/lib/net/table";
 
 const lobby = chunk(() => import("@/components/game/LobbyView"));
@@ -12,7 +12,7 @@ const rules = chunk(() => import("@/components/game/sheets"));
 const HowTo = rules.pick(m => m.HowTo);
 // #1350: the read-only card for another seat loads when a name is first pressed.
 const Card = chunk(() => import("@/components/game/OtherProfileCard")).pick(m => m.OtherProfileCard);
-const ExtrasNote = gameExtras.pick(m => m.ExtrasNote);
+const ExtrasNote = options.pick(m => m.ExtrasNote);
 void lobby.prefetch();
 export function Lobby() {
   return <LobbyView Numbers={NumbersSwitch} ConnectionStatus={ConnectionStatus} ChatBox={ChatBox} SeatBubbles={SeatBubbles} HowTo={HowTo} SeatName={SeatName} prefetchRules={rules.prefetch} fitCode={fitLobbyCode} ExtrasNote={ExtrasNote} />;
