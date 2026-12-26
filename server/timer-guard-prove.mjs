@@ -1,8 +1,9 @@
 // #3053: an error in one table's timer never ends the host or touches another table. Real hosts, real sockets:
-// 1. Three damaged saved games (players without `resources`, a game without `hexes`, one without `deck`) share a host with a
-//    healthy table. A damaged seat rejoins and its turn runs out. The host never exits, the damaged table closes ("The table
-//    closed."), its room file is kept byte for byte as `<code>.json.unsupported`, and the healthy table makes a move after
-//    it. A restart does not load the damaged tables. On a host without the guard this fails: the host exits.
+// 1. Three saved games with damage that load() does not look for (corners without their `hexes`, one null corner, only null
+//    corners) share a host with a healthy table. Damage it does look for never loads: damaged-save-prove (#3055). A damaged
+//    seat rejoins and its turn runs out. The host never exits, the damaged table closes ("The table closed."), its room file
+//    is kept byte for byte as `<code>.json.unsupported`, and the healthy table makes a move after it. A restart does not load
+//    the damaged tables. On a host without the guard this fails: the host exits.
 // 2. Every guarded kind of timer, with one injected error: it is logged in one line, the second try does the timer's work,
 //    and the table stays open.
 // 3. Every kind again with TIMER_FAILS errors: that table closes and is kept aside, and the log stops there.
@@ -153,9 +154,9 @@ function cleanLog(h) {
 async function damaged() {
   const dir = folder();
   const damage = {
-    DMGR: (g) => { for (const p of g.players) delete p.resources; },
-    DMGH: (g) => { delete g.hexes; },
-    DMGD: (g) => { delete g.deck; },
+    DMGR: (g) => { for (const v of g.vertices) delete v.hexes; },
+    DMGH: (g) => { g.vertices[0] = null; },
+    DMGD: (g) => { g.vertices.fill(null); },
   };
   const codes = Object.keys(damage);
   for (const code of codes) seed(dir, code, { phase: code === "DMGD" ? "main" : "roll", damage: damage[code] });
