@@ -1,0 +1,29 @@
+name: ci-probe
+on: { push: { branches: [claude/scratch-ci-probe] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["fps", "sticker-tray-prove", "roll-moment-prove", "six-tab-prove", "paired-hud-prove", "payout-flight-life-prove", "sticker-tray-prove six-tab-prove", "roll-moment-prove payout-flight-life-prove", "sticker-tray-prove six-tab-prove paired-hud-prove payout-flight-life-prove"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm ci --prefix server && npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          nproc; lscpu | grep -E "Model name|MHz"; bash probe/mon.sh & M=$!
+          if [ "${{ matrix.set }}" = fps ]; then
+            npx vite --port 8555 --host 127.0.0.1 > /dev/null 2>&1 & sleep 6
+            F='"--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"'
+            for s in 1280x720x2 1280x720x1 390x844x1; do node probe/fps.mjs "[$F]" $s http://127.0.0.1:8555/; node probe/fps.mjs "[]" $s http://127.0.0.1:8555/; done
+          else
+            P=8600; pids=(); s=0
+            for x in ${{ matrix.set }}; do P=$((P+40)); ( export VITE_PORT=$P PORT0=$P; t=$(date +%s); npm run -s $x > /tmp/$x.log 2>&1; c=$?; echo "DONE $x exit $c $(( $(date +%s)-t ))s"; grep -E "FAIL|Error" /tmp/$x.log | head -5 ) & pids+=($!); done
+            for p in "${pids[@]}"; do wait $p; done
+          fi
+          kill $M
