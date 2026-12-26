@@ -1199,6 +1199,8 @@ jobs:
         run: npm run fog-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run watch-ui-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run wake-lock-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run tabs-prove-4
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
