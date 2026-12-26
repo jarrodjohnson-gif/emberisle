@@ -108,6 +108,9 @@ on rejoin, preventing an old roll or placement from replaying into the returned 
 pending backoff and dials immediately when the browser reports `online` or becomes visible. With a seat, it also
 replaces a socket that has been connecting for 3 s or more; it never replaces an open socket.
 
+If the page hits an error while it applies a `state` or `welcome`, the client logs it, takes no move against it and drops the
+socket once, so the rejoin brings a fresh copy (#3056). If that copy fails too it stays connected and does not ask again.
+
 After a mid-game drop, the store keeps the board state and displays `Reconnecting… (try N)`. On welcome
 it keeps `screen: "play"`, preserving mounted game UI. Other players see an away marker and reconnecting
 seat facts. This is distinct from a cold reload: `EmberisleApp` calls `rejoinTable()` on mount, the first
@@ -156,7 +159,7 @@ These are coverage statements from reading the scripts; no commands were run for
 | Proof | What its checks cover |
 |---|---|
 | `server/rejoin-prove.mjs` | Unique secrets, away/no move during grace, same seat/player on return, cancelled grace, duplicate/wrong secret rejection, return after bot takeover, all sockets closed, hold expiry, silent ping termination, lobby hold/Ready/start refusal, lobby host handoff |
-| `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff |
+| `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff, one rejoin after a `state` or `welcome` that could not be applied |
 | `server/persist-prove.mjs` | Saved host killed and restarted, same seat/game sequence and retained chat, stale/incompatible files rejected, watchers absent, restored lobby cannot start while away |
 | `server/watch-prove.mjs` | All seated players away: bot progression waits despite live watchers; returning players become human again |
 | `scripts/tabs-prove.mjs` | Separate browser contexts; three-second offline period plus explicit socket drop; same player on return, game UI stays mounted; another tab reloads from storage into its seat; table synchronized afterward |

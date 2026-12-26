@@ -276,5 +276,132 @@ function client(giveUpMs) {
   console.log("welcome without hold fields: the default window applies");
 }
 
+// #3056: an error while applying a message is logged once per type, never with the message's body. A `state` or `welcome` that
+// could not be applied authorizes no move and leads to one rejoin, never a loop. A frame that is not a message changes nothing.
+{
+  const realError = console.error;
+  let logged = [];
+  console.error = (...args) => logged.push(args.map(String).join(" "));
+  const applying = (handlers) => {
+    sockets.length = 0;
+    logged = [];
+    const ev = { closed: [], reconnecting: 0 };
+    const t = connectTable("ws://fake", { closed: (keep) => ev.closed.push(keep), reconnecting: () => ev.reconnecting++, ...handlers }, Fake);
+    return { t, ev };
+  };
+  const state = (baseSeq) => ({ type: "state", actionStamp: { turn: 1, baseSeq, connection: `c${sockets.length}` }, game: { hand: "secret-hand" } });
+  const welcome = { type: "welcome", code: "ABCD", you: "p0", secret: "s1" };
+  const sitDown = (t) => {
+    t.open({ name: "Ember" });
+    last().open();
+    last().reply(welcome);
+  };
+  // The rejoin's own dial: after the first backoff step, one hello with the seat's secret, and a welcome.
+  const comeBack = async (label, count) => {
+    await tick(1100);
+    if (sockets.length !== count) fail(`${label}: one new socket`, sockets.length);
+    last().open();
+    if (hellos(last()).length !== 1 || hellos(last())[0].secret !== "s1") fail(`${label}: one rejoin hello`, last().sent);
+    last().reply(welcome);
+  };
+  const stays = async (label, count, ev) => {
+    await tick(1300);
+    if (sockets.length !== count || ev.reconnecting !== count - 1 || ev.closed.length) fail(`${label}: asked again`, { sockets: sockets.length, ev });
+  };
+
+  {
+    // Throws once.
+    let seen = 0;
+    const { t, ev } = applying({ state: () => { if (++seen === 1) throw new Error("apply failed"); } });
+    sitDown(t);
+    last().reply(state(1));
+    if (t.act({ type: "roll" })) fail("a move was accepted against a state that was never applied");
+    await comeBack("state throws once", 2);
+    if (t.act({ type: "roll" })) fail("a move was accepted before the fresh copy");
+    last().reply(state(2));
+    if (!t.act({ type: "roll" }) || last().sent.at(-1).baseSeq !== 2) fail("normal play after the fresh copy", last().sent);
+    await stays("state throws once", 2, ev);
+    if (logged.length !== 1 || !logged[0].includes("state") || !logged[0].includes("apply failed")) fail("one log line with the type and the error", logged);
+    if (logged[0].includes("secret-hand")) fail("the log holds the message body", logged);
+    // Two good states in a row: a later failure may ask once more.
+    last().reply(state(3));
+    seen = 0;
+    last().reply(state(4));
+    await comeBack("a later failure", 3);
+    t.close();
+  }
+  {
+    // Always throws.
+    const { t, ev } = applying({ state: () => { throw new Error("always"); } });
+    sitDown(t);
+    last().reply(state(1));
+    await comeBack("state always throws", 2);
+    for (let i = 2; i < 6; i++) {
+      last().reply(state(i));
+      if (t.act({ type: "roll" })) fail("a move was accepted against a broken state", i);
+    }
+    await stays("state always throws", 2, ev);
+    if (logged.length !== 1) fail("one log line per type", logged);
+    t.close();
+  }
+  {
+    // The rejoin's own state applies and every live one after it throws: still one rejoin.
+    let live = true;
+    const { t, ev } = applying({ state: () => { if (live) throw new Error("live"); } });
+    sitDown(t);
+    last().reply(state(1));
+    await comeBack("live states throw", 2);
+    live = false;
+    last().reply(state(2));
+    live = true;
+    last().reply(state(3));
+    if (t.act({ type: "roll" })) fail("a move was accepted against a broken live state");
+    await stays("live states throw", 2, ev);
+    // The next good state is playable again.
+    live = false;
+    last().reply(state(4));
+    if (!t.act({ type: "roll" })) fail("the next good state must authorize play");
+    t.close();
+  }
+  {
+    // A welcome that always throws.
+    const { t, ev } = applying({ welcome: () => { throw new Error("no welcome"); } });
+    sitDown(t);
+    await comeBack("welcome always throws", 2);
+    await stays("welcome always throws", 2, ev);
+    if (logged.length !== 1 || !logged[0].includes("welcome")) fail("one log line for the welcome", logged);
+    t.close();
+  }
+  {
+    // Side events are only logged, and frames that are not messages do nothing at all.
+    const boom = () => { throw new Error("side event"); };
+    let states = 0;
+    const { t, ev } = applying({ state: () => states++, chat: boom, react: boom });
+    sitDown(t);
+    last().reply(state(1));
+    for (const type of ["chat", "chat", "react"]) last().reply({ type, text: "secret-hand" });
+    if (logged.length !== 2 || logged.some((l) => l.includes("secret-hand"))) fail("side events: one line per type, no body", logged);
+    logged = [];
+    for (const data of ["", "{", "not json", "null", '{"type":"state"', "7", "[]", "{}"]) last().onmessage({ data });
+    if (logged.length || states !== 1) fail("a malformed frame must change nothing", { logged, states });
+    if (!t.act({ type: "roll" }) || last().sent.at(-1).baseSeq !== 1) fail("play goes on after side errors and malformed frames", last().sent);
+    await stays("side events", 1, ev);
+    t.close();
+  }
+  {
+    // A watcher has no seat to rejoin, so dropping would lose the table: it is only logged.
+    const { t, ev } = applying({ state: () => { throw new Error("watcher"); } });
+    t.watch("abcd");
+    last().open();
+    last().reply({ type: "welcome", code: "ABCD", spectator: true });
+    last().reply(state(1));
+    await stays("watcher", 1, ev);
+    if (logged.length !== 1) fail("a watcher's error is logged", logged);
+    t.close();
+  }
+  console.error = realError;
+  console.log("errors while applying: logged once per type without the body, no move, one rejoin and never a loop; malformed frames ignored");
+}
+
 console.log("reconnect prove ok");
 process.exit(0);
