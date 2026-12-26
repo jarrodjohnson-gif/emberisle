@@ -209,6 +209,13 @@ const CEILINGS = [
   { name: "TableMenuPanel", gzipBytes: 4100 },
   // #2993: the lucide Eye icon the panel shares with the profile forms, split out by the bundler; measured 220 B. New chunk only.
   { name: "eye", gzipBytes: 260 },
+  // The table extras (docs/design/extras.md), 2026-12-26: new chunks only, each ceiling its first measure plus about 10%; proposed, for
+  // the project team to set. extras holds the rules, GameExtras the switches and the tray line, extras-scene the volcano, flag
+  // and bottles; a game with every extra off loads none of the three on the table. SeatChoice is the title's Game options, moved out of sheets.
+  { name: "extras", gzipBytes: 2000 },
+  { name: "GameExtras", gzipBytes: 2700 },
+  { name: "extras-scene", gzipBytes: 2400 },
+  { name: "SeatChoice", gzipBytes: 1100 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.

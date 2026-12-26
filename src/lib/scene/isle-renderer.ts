@@ -53,6 +53,7 @@ import type { JellyBoard, JellyStats } from "@/lib/scene/jelly-board";
 import type { LandAppearance, LandHex, LandLook, LandStatus } from "@/lib/scene/land-appearance";
 import type { AppearanceHost } from "@/lib/scene/appearance-controller";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
+import type { ExtrasScene } from "@/lib/scene/extras-scene";
 import type { AwardMarkers } from "@/lib/scene/award-markers";
 import type { PayoutFlights } from "@/lib/scene/payout-flight";
 import { OceanLife } from "@/lib/scene/ocean-life";
@@ -82,6 +83,7 @@ const landModules = {
 // #1341: the shared build-and-swap is its own entry, so a failed fetch of it retries under its own fresh query.
 const controller = chunk(() => import("@/lib/scene/appearance-controller"), /\/appearance-controller-[\w-]+\.js$/);
 // #743: the path banner and army flag load the first time a game has a holder.
+const extrasModule = chunk(() => import("@/lib/scene/extras-scene"), /\/extras-scene-[\w-]+\.js$/);
 const awardModule = chunk(() => import("@/lib/scene/award-markers"), /\/award-markers-[\w-]+\.js$/);
 // #1923: the payout goods' flights, loaded once a table is in play (docs/design/payout-flight.md).
 const flightModule = chunk(() => import("@/lib/scene/payout-flight"), /\/payout-flight-[\w-]+\.js$/);
@@ -302,6 +304,8 @@ export class IsleRenderer {
   private legalIds = new Set<string>();
   // #743: the award markers once their chunk is in, and the hole the play view is fitted to.
   private awards: AwardMarkers | null = null;
+  // The table extras' volcano, flag and bottles, once a game has extras.
+  private extras: ExtrasScene | null = null;
   private awardHole: Insets | null = null;
   // An armed Upgrade: only the player's own outposts are legal, so a touch tap on one raises it at once, with no Place chip.
   private oneTap = false;
@@ -585,6 +589,7 @@ export class IsleRenderer {
     if (v) this.clearPayers();
     if (v) this.rat.reset();
     if (this.lastState) this.syncAwards(this.lastState);
+    if (this.lastState) this.syncExtras(this.lastState);
     if (this.ssao) this.ssao.enabled = !v && !this.play();
     if (v || !this.keyboardShrunk) this.setView(v ? "free" : this.playView());
   }
@@ -866,6 +871,7 @@ export class IsleRenderer {
     }
     this.buildMarks(state, highlights, interactive);
     this.syncAwards(state);
+    this.syncExtras(state);
     // #722: the same ids, placed on the board as it is now; a target that is gone drops out. Only while a cue is up.
     this.cues.resync(this.cueAt);
     if (landChanged) this.payingPieces = [];
@@ -887,13 +893,19 @@ export class IsleRenderer {
     }
   }
 
+  // The hexes that pay nothing now: the wayfarer's, and any under ash. A waste never paid, and a veiled hex has no scene to dull.
+  barren() {
+    const s = this.lastState;
+    return new Set(s?.hexes.filter((h) => (h.id === s.robberHex || h.ash) && h.terrain !== "waste" && !h.veiled).map((h) => h.id));
+  }
+
   // #826: blocked terrain/token with readable light ink (waste / missing → restore).
   private shadeRobber(rh?: HexCell) {
-    const id = rh && rh.terrain !== "waste" && !rh.veiled ? rh.id : null;
-    this.appearance?.robber(id);
+    const ids = this.barren();
+    this.appearance?.robber(ids);
     this.dullFog(rh?.veiled ? rh.id : null);
     for (const t of this.tokens) {
-      const blocked = id === t.userData["hex"];
+      const blocked = ids.has(t.userData["hex"] as string);
       for (const c of t.children as THREE.Mesh[]) {
         const m = c.material as THREE.MeshBasicMaterial;
         if (!m?.color) continue;
@@ -953,7 +965,8 @@ export class IsleRenderer {
   // and its pips stay in sight (tokens-prove checks his figure as an occluder).
   private robberSpot(rh: HexCell) {
     const w = worldOfHex(rh);
-    if (rh.pip === null) return this.robberTarget.set(w.x, topOf(rh.terrain), w.z);
+    // The volcano fills the middle of its hex, so he stands in front of it.
+    if (rh.pip === null) return this.robberTarget.set(w.x, topOf(rh.terrain), w.z + (rh.volcano ? 0.76 : 0));
     const [dx, dz] = [-Math.cos(DIORAMA_AZIMUTH) * WAYFARER_ASIDE, Math.sin(DIORAMA_AZIMUTH) * WAYFARER_ASIDE];
     const g = this.appearance?.groundAt(rh.id, dx, dz);
     return this.robberTarget.set(w.x + dx, g !== undefined && Number.isFinite(g) ? g : topOf(rh.terrain), w.z + dz);
@@ -1042,6 +1055,8 @@ export class IsleRenderer {
   dispose() {
     clearTimeout(this.keyboardSettle);
     this.awards?.dispose();
+    this.extras?.dispose();
+    this.extras = null;
     this.awards = null;
     this.flights?.dispose();
     this.flights = null;
@@ -1744,6 +1759,7 @@ export class IsleRenderer {
       this.draw();
       return;
     }
+    this.extras?.step(t);
     this.water.uniforms["uTime"]!.value = t;
     const swell = this.waterPath === "crystal" ? this.crystal?.swell : undefined;
     // Analytic ocean poses follow elapsed visible time, even on slow frames; a motion resume excludes the paused interval.
@@ -2516,6 +2532,22 @@ export class IsleRenderer {
     if (this.awards.sync(want ? state : null, this.pieces.children, this.lastLand ?? "")) {
       this.stepAwards();
       this.wake();
+    }
+  }
+
+  // What the table extras draw, loaded with the first game that has any; none off the table. A failed fetch leaves the board
+  // plain, and the next state asks again.
+  private syncExtras(state: GameState) {
+    const want = !this.titleMode && state.extras ? state : null;
+    if (this.extras) {
+      if (this.extras.sync(want, this.cueAt, 0.03, this.lastLand ?? "")) this.wake();
+    } else if (want) {
+      extrasModule.load().then((m) => {
+        if (this.stopped || this.extras) return;
+        this.extras = new m.ExtrasScene({ Group: THREE.Group, Mesh: THREE.Mesh, Color: THREE.Color, Vector2: THREE.Vector2, Float32BufferAttribute: THREE.Float32BufferAttribute, LatheGeometry: THREE.LatheGeometry, SphereGeometry: THREE.SphereGeometry, CylinderGeometry: THREE.CylinderGeometry, ConeGeometry: THREE.ConeGeometry, PlaneGeometry: THREE.PlaneGeometry, MeshStandardMaterial: THREE.MeshStandardMaterial, MeshBasicMaterial: THREE.MeshBasicMaterial, DoubleSide: THREE.DoubleSide });
+        this.scene.add(this.extras.group);
+        if (this.lastState) this.syncExtras(this.lastState);
+      }, () => {});
     }
   }
 

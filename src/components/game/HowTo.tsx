@@ -2,20 +2,24 @@ import { Suspense, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { wayfarerRules } from "@/lib/game/fortunes";
-import { victoryTarget } from "@/lib/game/rules";
+import { pointsToWin } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { useBackdropClose } from "@/lib/backdrop-close";
+import { chunk, LazyBoundary } from "@/lib/lazy";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { play } from "@/lib/sound";
 import { SetupReference } from "@/components/game/chunks";
 import { useViewport } from "@/lib/viewport";
+
+const ExtrasHelp = chunk(() => import("@/components/game/GameExtras")).pick((m) => m.ExtrasHelp);
 
 // A modal dialog: focus goes to Close on open and back to whatever opened it on close; Escape and a tap on the backdrop
 // close it (see useEscapeDisarm for the order).
 export function HowTo({ onClose }: { onClose: () => void }) {
   const phone = useViewport().phone;
   const mode = useGame(s => s.state?.wayfarerMode ?? "on");
-  const target = useGame(s => s.state ? victoryTarget(s.state) : s.screen === "lobby" ? s.tableVictoryTarget : 10);
+  const target = useGame(s => s.state ? pointsToWin(s.state) : s.screen === "lobby" ? s.tableVictoryTarget : 10);
+  const extras = useGame(s => s.state ? s.state.extras : (s.screen === "lobby" ? s.tableExtras : s.extrasChoice)[0]);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -58,6 +62,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
           <p>Each turn: roll. Matching numbers pay goods from tiles you touch. {wayfarerRules(mode)}</p>
           <p>Build paths (wood + brick), outposts (wood, brick, sheep, wheat), strongholds (three wheat, two stone). Fortunes cost sheep, wheat, stone.</p>
           <p>Outposts score 1, strongholds 2. Longest path of five and largest army of three wayfarer cards score 2 more. Docks cut bank trade to 3:1 or 2:1.</p>
+          <LazyBoundary failed={null}>{extras ? <ExtrasHelp /> : null}</LazyBoundary>
           <p>Drag to orbit the isle. Tap glowing corners and paths to build.</p>
           <Suspense fallback={null}><SetupReference /></Suspense>
         </div>

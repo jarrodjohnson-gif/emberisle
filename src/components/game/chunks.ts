@@ -31,7 +31,6 @@ export const SoundSheet = soundSheet.pick((m) => m.SoundSheet);
 export const gameLog = chunk(() => import("@/components/game/GameLog"));
 export const GameLog = gameLog.pick((m) => m.GameLog);
 export const SetupReference =chunk(() => import("@/components/game/SetupReference")).pick(m => m.SetupReference);
-export const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick(m => m.WayfarerOptions);
 // #766: the title's profile sheet and its profile client load only when Profile is pointed at, focused or pressed.
 export const profileSheet = chunk(() => import("@/components/game/ProfileSheet"));
 export const ProfileSheet = profileSheet.pick((m) => m.ProfileSheet);
@@ -49,10 +48,10 @@ export const sheets = chunk(() => import("@/components/game/sheets"));
 export const CostCard = sheets.pick((m) => m.CostCard);
 export const FortuneTray = sheets.pick((m) => m.FortuneTray);
 export const HowTo = sheets.pick((m) => m.HowTo);
-// #1609: the Seats choice in the title's Game options rides with the sheets the title fetches on idle.
-export const SeatChoice = sheets.pick((m) => m.SeatChoice);
-export const NumberChoice = sheets.pick((m) => m.NumberChoice);
-export const FogChoice = sheets.pick((m) => m.FogChoice);
+// #1609: everything in the title's Game options loads as it opens.
+export const GameOptions = chunk(() => import("@/components/game/SeatChoice")).pick((m) => m.GameOptions);
+// The table extras' line in the tray; only a game with an extra on loads it.
+export const ExtrasRow = chunk(() => import("@/components/game/GameExtras")).pick((m) => m.ExtrasRow);
 export const TradePanel = sheets.pick((m) => m.TradePanel);
 export const WinScreen = sheets.pick((m) => m.WinScreen);
 // #1539: the Build list opens from the tray's Build button; fetched on idle with the sheets.

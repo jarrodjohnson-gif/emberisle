@@ -1,0 +1,178 @@
+// What the table extras draw on the island (docs/design/extras.md): the volcano on the wastes, the champion's gold flag and
+// a bottle on the shore for each player who has one to open. Its own chunk, loaded by the renderer the first time a game has
+// extras. It takes three's classes from the renderer, as award-markers.ts does, so three stays in one chunk. Never pickable.
+import type * as THREE from "three";
+import { awardPlan } from "@/lib/scene/award-markers";
+import type { GameState } from "@/lib/game/types";
+
+export type ExtrasThree = Pick<
+  typeof THREE,
+  "Group" | "Mesh" | "Color" | "Vector2" | "Float32BufferAttribute" | "LatheGeometry" | "SphereGeometry" | "CylinderGeometry" | "ConeGeometry" | "PlaneGeometry" | "MeshStandardMaterial" | "MeshBasicMaterial" | "DoubleSide"
+>;
+type Spot = { x: number; y: number; z: number };
+
+// The cone's outline, base to crater. It stands a little to the back of its hex, so the wayfarer has room in front of it.
+const CONE: [number, number][] = [[0.76, 0], [0.66, 0.08], [0.52, 0.26], [0.4, 0.5], [0.3, 0.74], [0.25, 0.9], [0.19, 0.92], [0.14, 0.82], [0, 0.8]];
+const BACK = -0.2;
+const GOLD = "#ffc62e";
+const rough = (a: number, y: number) => 1 + 0.09 * Math.sin(a * 5 + y * 3) + 0.05 * Math.sin(a * 9);
+
+export class ExtrasScene {
+  readonly group: THREE.Group;
+  private key = "";
+  // What moves: each has its resting height and its own phase.
+  private drift: { o: THREE.Object3D; y: number; rise: number; phase: number }[] = [];
+
+  constructor(private T: ExtrasThree) {
+    this.group = new T.Group();
+    this.group.name = "extras";
+  }
+
+  // Draws the state's extras; true when anything changed. `at` places a hex or corner id, `sea` is the water's height.
+  sync(state: GameState | null, at: (id: string) => Spot | null, sea: number, land: string): boolean {
+    const x = state?.extras;
+    const top = state?.hexes.find((h) => h.volcano);
+    const flag = state && x?.champion ? this.flagSpot(state, x.champion) : undefined;
+    const bottles = state ? state.players.filter((p) => x?.bottles?.[p.id]) : [];
+    const rich = state?.hexes.filter((h) => h.rich) ?? [];
+    const key = x ? JSON.stringify([land, rich.map((h) => h.id), top?.id, top && x.heat, top && x.ash, flag, bottles.map((p) => p.color)]) : "";
+    if (key === this.key) return false;
+    this.clear();
+    this.key = key;
+    if (!state || !x) return true;
+    const w = top && at(top.id);
+    if (w) this.volcano(w, x.heat ?? 0, !!x.ash);
+    // Rich soil: a ring of bright shoots round the number.
+    const leaf = rich.length ? this.solid("#7ed04b", { emissive: "#3f8f1f", emissiveIntensity: 0.4 }) : null;
+    for (const h of rich) {
+      const c = at(h.id);
+      if (c) for (let i = 0; i < 9; i++) this.add(this.group, new this.T.ConeGeometry(0.035, 0.17, 5), leaf!, c.x + 0.45 * Math.cos(i * 0.7), c.y + 0.09, c.z + 0.45 * Math.sin(i * 0.7));
+    }
+    const f = flag && at(flag);
+    if (f) this.flag(f);
+    // The shore's corners that touch one land and no dock, the nearest to the camera first.
+    const shore = state.vertices.filter((v) => v.hexes.length === 1 && !v.harbor && !v.building).sort((a, b) => b.z - a.z || a.x - b.x);
+    bottles.forEach((p, i) => shore[i] && this.bottle(shore[i]!, sea, p.color));
+    return true;
+  }
+
+  // The champion's first building that does not already carry the largest army's flag.
+  private flagSpot(state: GameState, id: string) {
+    const army = state.largestArmy === id ? awardPlan(state).army?.vertex : undefined;
+    const own = state.vertices.filter((v) => v.building?.playerId === id).map((v) => v.id).sort();
+    return own.find((v) => v !== army) ?? own[0];
+  }
+
+  private add(parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) {
+    const m = new this.T.Mesh(geometry, material);
+    m.position.set(x, y, z);
+    m.raycast = () => {};
+    parent.add(m);
+    return m;
+  }
+  private solid(color: string, more: THREE.MeshStandardMaterialParameters = {}) {
+    return new this.T.MeshStandardMaterial({ color, roughness: 0.85, ...more });
+  }
+
+  private volcano({ x, y, z }: Spot, heat: number, erupting: boolean) {
+    const { T } = this;
+    const g = new T.Group();
+    g.position.set(x, y - 0.02, z + BACK);
+    this.group.add(g);
+    const outline = (points: [number, number][], out = 1) => points.map(([r, h]) => new T.Vector2(r * out, h));
+    const shape = (geometry: THREE.BufferGeometry) => {
+      const p = geometry.getAttribute("position");
+      for (let i = 0; i < p.count; i++) {
+        const [px, py, pz] = [p.getX(i), p.getY(i), p.getZ(i)];
+        if (py >= 0.85 || Math.hypot(px, pz) < 0.16) continue;
+        const k = rough(Math.atan2(pz, px), py);
+        p.setX(i, px * k);
+        p.setZ(i, pz * k);
+      }
+      geometry.computeVertexNormals();
+      return geometry;
+    };
+    const cone = shape(new T.LatheGeometry(outline(CONE), 32));
+    const [low, high] = [new T.Color("#8a6a5c"), new T.Color("#4a3b39")];
+    const heights = cone.getAttribute("position");
+    cone.setAttribute("color", new T.Float32BufferAttribute(Array.from({ length: heights.count }, (_, i) => low.clone().lerp(high, Math.min(1, heights.getY(i) * 1.1)).toArray()).flat(), 3));
+    const body = this.add(g, cone, this.solid("#ffffff", { vertexColors: true, side: T.DoubleSide }));
+    body.castShadow = body.receiveShadow = true;
+    // The crater goes from dark ember to yellow as the sevens add up.
+    const glow = new T.Color("#7d2c1e").lerp(new T.Color("#ffd257"), erupting ? 1 : heat / 4);
+    this.add(g, new T.CylinderGeometry(0.175, 0.175, 0.02, 24), new T.MeshBasicMaterial({ color: glow }), 0, 0.85, 0);
+    if (!erupting) return;
+    const lava = new T.MeshBasicMaterial({ color: "#ff7a1a", side: T.DoubleSide });
+    const spark = new T.MeshBasicMaterial({ color: "#ffd257" });
+    for (const [turn, reach] of [[0.1, 1], [0.95, 3], [5.5, 2], [2.6, 1], [4, 2]] as const) this.add(g, shape(new T.LatheGeometry(outline(CONE.slice(reach, 6), 1.025), 3, turn, 0.17)), lava);
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4;
+      const d = 0.08 + (i % 5) * 0.08;
+      const h = 1 + ((i * 7) % 10) * 0.06;
+      this.drift.push({ o: this.add(g, new T.SphereGeometry(0.012 + (i % 3) * 0.008, 8, 6), i % 2 ? lava : spark, Math.cos(a) * d, h, Math.sin(a) * d), y: h, rise: 0.12, phase: i });
+    }
+    const smoke = this.solid("#aaa09b", { transparent: true, opacity: 0.8 });
+    for (let i = 0; i < 9; i++) {
+      const h = 1.06 + i * 0.11;
+      this.drift.push({ o: this.add(g, new T.SphereGeometry(0.09 + i * 0.015, 14, 10), smoke, -0.05 * i + 0.05 * Math.sin(i * 2.1), h, -0.05 * i), y: h, rise: 0.05, phase: i * 0.7 });
+    }
+  }
+
+  private flag({ x, y, z }: Spot) {
+    const { T } = this;
+    const g = new T.Group();
+    g.position.set(x, y, z);
+    this.group.add(g);
+    const gold = this.solid(GOLD, { roughness: 0.5, side: T.DoubleSide, emissive: "#ffb300", emissiveIntensity: 0.55 });
+    this.add(g, new T.CylinderGeometry(0.014, 0.018, 0.72, 10), this.solid("#6b4a2b"), 0, 0.36, 0);
+    this.add(g, new T.SphereGeometry(0.034, 14, 10), gold, 0, 0.74, 0);
+    const cloth = new T.PlaneGeometry(0.38, 0.22, 14, 4);
+    const p = cloth.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const across = p.getX(i) + 0.19;
+      // A swallow tail, waving.
+      p.setX(i, across > 0.375 && Math.abs(p.getY(i)) < 0.01 ? 0.29 : across);
+      p.setZ(i, 0.028 * Math.sin(across * 17));
+    }
+    cloth.computeVertexNormals();
+    this.add(g, cloth, gold, 0, 0.58, 0);
+    for (const o of g.children) o.castShadow = true;
+  }
+
+  // A green bottle with a note, its cork in the player's colour, lying in the shallows off this corner.
+  private bottle(v: { x: number; z: number }, sea: number, color: string) {
+    const { T } = this;
+    const g = new T.Group();
+    const far = 1 + 0.42 / Math.hypot(v.x, v.z);
+    g.position.set(v.x * far, sea + 0.08, v.z * far);
+    g.rotation.set(1.15, 0, -0.75);
+    g.scale.setScalar(1.35);
+    this.group.add(g);
+    const outline = [[0, 0], [0.075, 0], [0.085, 0.03], [0.085, 0.2], [0.07, 0.25], [0.032, 0.3], [0.03, 0.37], [0.038, 0.38], [0.038, 0.4], [0, 0.4]] as const;
+    this.add(g, new T.CylinderGeometry(0.036, 0.036, 0.19, 14), this.solid("#f7e6bd"), 0, 0.13, 0);
+    this.add(g, new T.LatheGeometry(outline.map(([r, h]) => new T.Vector2(r, h)), 24), this.solid("#5fae7e", { transparent: true, opacity: 0.62, roughness: 0.12 }));
+    this.add(g, new T.CylinderGeometry(0.034, 0.03, 0.09, 12), this.solid(color), 0, 0.43, 0);
+    this.drift.push({ o: g, y: g.position.y, rise: 0.025, phase: v.x });
+  }
+
+  // Smoke, sparks and bottles rise and fall gently; nothing else moves. Not called under reduced motion.
+  step(t: number) {
+    for (const d of this.drift) d.o.position.y = d.y + d.rise * Math.sin(t * 1.3 + d.phase);
+  }
+
+  private clear() {
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      (m.material as THREE.Material | undefined)?.dispose();
+    });
+    this.group.clear();
+    this.drift = [];
+    this.key = "";
+  }
+
+  dispose() {
+    this.clear();
+    this.group.removeFromParent();
+  }
+}

@@ -54,7 +54,7 @@ camera.lookAt(0, 0.2, 0);
 const frozen = q.get("t");
 const rollIx = q.get("roll");
 const robIx = q.get("robber");
-if (robIx) board.robber(hexes[Number(robIx)]!.id);
+if (robIx) board.robber(new Set([hexes[Number(robIx)]!.id]));
 let frameMs = 0;
 function draw(t: number) {
   const a = performance.now();

@@ -1,4 +1,5 @@
 import type { Bag, Seat } from "@/lib/net/table";
+import { teamOf } from "@/lib/game/rules";
 import type { GameState } from "@/lib/game/types";
 import { afterOutcome, foregroundScope, playForeground, playTradePlease } from "./sound";
 
@@ -27,7 +28,7 @@ export function diggerBell(play: Play, before: Seat[], after: Seat[], me: string
 export function gameEnd(before: GameState, after: GameState, me: string, mode: string, song?: SoundName) {
   const named = isDiggler(after.players.find((p) => p.id === after.winner)?.name);
   const isaac = !song && named;
-  const lost = mode != "hotseat" && me && after.winner && after.winner != me;
+  const lost = mode != "hotseat" && me && after.winner && !teamOf(after, after.winner).includes(me);
   const plain = named ? "isaac_win" : lost ? "game_lose" : "win";
   playForeground(song ?? plain, "outcome", 1, undefined, song ? () => playForeground(plain, "outcome") : undefined);
   if (mode != "hotseat" && me && after.phase == "over" && before.phase != after.phase && after.winner && !isaac) endMusic(1500);

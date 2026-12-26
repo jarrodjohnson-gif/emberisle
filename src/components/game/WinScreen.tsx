@@ -2,7 +2,7 @@ import { type ReactNode, Suspense, use, useEffect, useMemo, useRef, useState } f
 import { VictoryTargetSelect } from "@/components/game/VictoryTargetSelect";
 import { Button } from "@/components/ui/button";
 import { SeatDot } from "@/components/game/SeatDot";
-import { totalVP, victoryTarget } from "@/lib/game/rules";
+import { teamOf, totalVP, victoryTarget, winLine } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { useViewport } from "@/lib/viewport";
 import { LazyBoundary } from "@/lib/lazy";
@@ -117,6 +117,7 @@ function Panel({ wait }: { wait: Wait }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [hidden]);
 
+  const team = teamOf(state, winner.id);
   const rows: Row[] = state.players
     .map((p) => {
       let outposts = 0;
@@ -145,7 +146,7 @@ function Panel({ wait }: { wait: Wait }) {
               : `${result.wins[p.id]} profile win${result.wins[p.id] === 1 ? "" : "s"}`,
       };
     })
-    .sort((a, b) => Number(b.p.id === winner.id) - Number(a.p.id === winner.id) || b.total - a.total);
+    .sort((a, b) => Number(team.includes(b.p.id)) - Number(team.includes(a.p.id)) || b.total - a.total);
 
   if (hidden) {
     return (
@@ -212,7 +213,7 @@ function Panel({ wait }: { wait: Wait }) {
           <div className="flex items-center gap-2.5">
             <SeatDot color={winner.color} className="size-4 flex-none short:size-3" />
             <p id="win-headline" data-testid="win-headline" className="win-head min-w-0 truncate">
-              {winner.name} wins
+              {winLine(state)}
             </p>
           </div>
           <p data-testid="win-action" className="win-how">
@@ -220,6 +221,7 @@ function Panel({ wait }: { wait: Wait }) {
           </p>
         </div>
         {result && !result.tracked ? <p data-testid="win-untracked" className="win-how">This game isn't tracked.</p> : null}
+        {result?.runEnded ? <p data-testid="win-run" className="win-how">{result.runEnded}</p> : null}
         <div data-testid="win-table-wrap" className="mt-1 min-h-0 overflow-auto border-t border-border text-left short:mt-0">
           <LazyBoundary failed={plain}><Suspense fallback={wait.late ? plain : null}><WinList rows={rows} /></Suspense></LazyBoundary>
           {story(<DiceStrip />)}

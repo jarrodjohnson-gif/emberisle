@@ -1,0 +1,155 @@
+// The table extras' own UI (docs/design/extras.md), one lazy chunk: the switches in Game options, what is on in the lobby and
+// in How to play, and the line in the tray that says where each one stands. A game with every extra off never loads it.
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
+import { SeatDot } from "@/components/game/SeatDot";
+import { cards, pointsToWin, publicVP, teamOf } from "@/lib/game/rules";
+import { useGame } from "@/lib/game/store";
+import { RESOURCES, RESOURCE_LABEL, type Extra, type PlayerState } from "@/lib/game/types";
+import { cn } from "@/lib/utils";
+
+// Each extra's name and its whole rule, in the order they are listed. The numbers are extras.ts's and rules.ts's.
+export const EXTRA_TEXT: [Extra, string, string][] = [
+  ["volcano", "Volcano", "Every fifth 7, the wastes erupt. The lands around them pay nothing for 4 rolls, then pay one extra the next time their number comes up."],
+  ["teams", "Two against two", "Four players. Partners sit across from each other, add their points together and can pass goods on their turn. The first pair to 17 wins, or 12 in a game to 7."],
+  ["bottle", "Message in a bottle", "After 5 rolls that pay you nothing, a bottle washes up. Open it for one good of your choice."],
+  ["flag", "Champion's flag", "In a rematch, the last winner flies a gold flag."],
+  ["rivals", "Rivalries", "Online. Tap a friend's name in the lobby to see who leads. You both need a profile."],
+];
+
+// Game options: five switches, all off until pressed.
+export function ExtrasOptions() {
+  const on = useGame((s) => s.extrasChoice);
+  return (
+    <fieldset data-testid="extras-options" className="mt-2 border-t border-border pt-2">
+      <legend className="sr-only">Extras</legend>
+      <p aria-hidden="true" className="py-1 text-sm font-semibold">Extras</p>
+      {EXTRA_TEXT.map(([extra, name, rule]) => (
+        <label key={extra} className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm">
+          <input
+            type="checkbox"
+            role="switch"
+            data-testid={`extra-${extra}`}
+            aria-label={name}
+            aria-describedby={`extra-${extra}-help`}
+            checked={on.includes(extra)}
+            onChange={(e) => useGame.setState({ extrasChoice: e.target.checked ? [...on, extra] : on.filter((x) => x !== extra) })}
+            className="mt-0.5 size-5 shrink-0 accent-[var(--sea-ink,#17645f)]"
+          />
+          <span className="min-w-0">
+            {name}
+            <span id={`extra-${extra}-help`} className="block text-xs text-muted">{rule}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+const names = (on: Extra[]) => EXTRA_TEXT.filter(([x]) => on.includes(x)).map(([, name]) => name);
+
+// The lobby says what the table plays with, and who is with whom once four are seated.
+export function ExtrasNote() {
+  const on = useGame((s) => s.tableExtras);
+  const seats = useGame((s) => s.seats);
+  const pair = (a: number) => `${seats[a]!.name} and ${seats[a + 2]!.name}`;
+  return (
+    <p data-testid="lobby-extras" className="shrink-0 break-words px-1 py-1 text-xs text-muted">
+      Extras: {names(on).join(", ")}.
+      {on.includes("teams") ? ` ${seats.length === 4 ? `${pair(0)} play ${pair(1)}.` : "Pairs need exactly four players."}` : null}
+    </p>
+  );
+}
+
+// How to play: the rule of each extra on in this game, at this table or picked for the next one.
+export function ExtrasHelp() {
+  const on = useGame((s) => (s.state ? s.state.extras?.on : s.screen === "lobby" ? s.tableExtras : s.extrasChoice));
+  return EXTRA_TEXT.filter(([x]) => on?.includes(x)).map(([x, name, rule]) => <p key={x} data-testid={`help-${x}`}><b>{name}.</b> {rule}</p>);
+}
+
+// The rivals extra: your games against this player, the leader first, and the run that is still going.
+export function Versus({ name, won, lost, streak }: { name: string; won: number; lost: number; streak: number }) {
+  const lead = won > lost ? "You lead" : `${name} leads you`;
+  const run = Math.abs(streak);
+  return (
+    <div data-testid="rival-record" className="mt-3 border-t border-border pt-3">
+      {won + lost === 0 ? <p className="text-muted">No games between you yet.</p> : (
+        <>
+          <p className="break-words text-base font-semibold tabular-nums">{won === lost ? `You are level at ${won} each.` : `${lead} ${Math.max(won, lost)} to ${Math.min(won, lost)}.`}</p>
+          {run > 1 ? <p className="break-words text-muted">{streak > 0 ? "You" : name} won the last {run}.</p> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+// The tray's line: how hot the volcano is, how long a dry run is, each pair's points, and the two things a player can do.
+export function ExtrasRow({ me, watching }: { me: PlayerState; watching: boolean }) {
+  const state = useGame((s) => s.state)!;
+  const dispatch = useGame((s) => s.dispatch);
+  const [open, setOpen] = useState<"bottle" | "pass" | null>(null);
+  const x = state.extras!;
+  const playing = !watching && state.phase !== "over";
+  const bottles = x.bottles?.[me.id] ?? 0;
+  const mate = state.players.find((p) => p.id !== me.id && teamOf(state, me.id).includes(p.id));
+  const canOpen = playing && bottles > 0 && state.phase !== "discard";
+  const canPass = playing && !!mate && state.current === me.id && state.phase === "main" && cards(me) > 0;
+  const picking = open === "bottle" ? canOpen && open : open === "pass" ? canPass && open : null;
+  if (picking) {
+    return (
+      <div data-testid="extras-picker" role="group" aria-label={picking === "bottle" ? "Take one good" : `Pass goods to ${mate!.name}`} className="extras-row flex shrink-0 flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 text-[13px] leading-5">{picking === "bottle" ? "Your bottle holds one good. Which?" : `Tap a good to pass it to ${mate!.name}.`}</p>
+          <Button size="sm" variant="ghost" data-testid="extras-done" className="h-11 shrink-0 px-3 text-sm" onClick={() => setOpen(null)}>{picking === "bottle" ? "Later" : "Done"}</Button>
+        </div>
+        <div className="flex gap-[4px]">
+          {RESOURCES.map((r) => {
+            const Icon = RESOURCE_ICON[r];
+            const left = picking === "bottle" ? state.bank[r] : me.resources[r];
+            return (
+              <Button
+                key={r}
+                variant="secondary"
+                data-testid={`extras-good-${r}`}
+                aria-label={picking === "bottle" ? RESOURCE_LABEL[r] : `${RESOURCE_LABEL[r]}, you have ${left}`}
+                disabled={left < 1}
+                className={cn("h-11 min-w-[44px] flex-1 border-0 px-0 ring-1 ring-inset ring-black/10 disabled:opacity-40", RESOURCE_PAINT[r])}
+                onClick={() => {
+                  if (picking === "pass") return dispatch({ type: "passGoods", to: mate!.id, resource: r });
+                  setOpen(null);
+                  dispatch({ type: "openBottle", resource: r });
+                }}
+              >
+                <Icon className="size-4" aria-hidden />
+                {picking === "pass" ? <span className="text-caption tabular-nums">{left}</span> : null}
+              </Button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+  const facts: [string, string, string][] = [];
+  if (x.heat !== undefined) facts.push(x.ash ? ["ash", "Ash", `${x.ash} roll${x.ash > 1 ? "s" : ""} left`] : ["heat", "Volcano", `${x.heat} of 5`]);
+  if (x.dry && !watching) facts.push(["dry", "Dry rolls", `${x.dry[me.id] ?? 0} of 5`]);
+  if (!facts.length && !x.teams && !canOpen) return null;
+  return (
+    <div data-testid="extras-row" className="extras-row flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5">
+      {x.teams?.map((team) => {
+        const pair = team.map((id) => state.players.find((p) => p.id === id)!);
+        const points = pair.reduce((n, p) => n + publicVP(state, p.id), 0);
+        return (
+          <span key={team[0]} data-testid="extras-team" className={cn("flex items-center gap-1 tabular-nums", team.includes(me.id) && !watching && "font-bold")}>
+            <span className="sr-only">{pair.map((p) => p.name).join(" and ")}: </span>
+            {pair.map((p) => <SeatDot key={p.id} color={p.color} className="size-2.5" />)}
+            {points}<span className="font-normal text-muted">/{pointsToWin(state)}</span>
+          </span>
+        );
+      })}
+      {facts.map(([id, label, value]) => <span key={id} data-testid={`extras-${id}`} className="tabular-nums">{label} {value}</span>)}
+      {canOpen ? <Button size="sm" variant="primary" data-testid="open-bottle" className="h-11 min-w-fit flex-1 whitespace-nowrap px-3 text-sm" onClick={() => setOpen("bottle")}>Open bottle{bottles > 1 ? ` · ${bottles}` : ""}</Button> : null}
+      {canPass ? <Button size="sm" variant="secondary" data-testid="pass-goods" className="h-11 min-w-fit flex-1 whitespace-nowrap px-3 text-sm" onClick={() => setOpen("pass")}>Pass goods</Button> : null}
+    </div>
+  );
+}

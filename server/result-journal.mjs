@@ -44,7 +44,7 @@ const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 export const isTime = (v) => Number.isSafeInteger(v) && v >= 0 && v <= 4_102_444_800_000;
 
 // A frozen outcome as the host writes it: the game's id, start and end, policy and eligibility from the frozen roster, the
-// rules engine's winner, and one row per starting player with its final points.
+// rules engine's winner (a game of two pairs says `teams`, and both of the winning pair won), and one row per starting player with its final points.
 export function validOutcome(o) {
   if (!plain(o) || o.v !== OUTCOME_V || typeof o.gameId !== "string" || !UUID.test(o.gameId)) return false;
   if (!isTime(o.startedAt) || !isTime(o.endedAt) || o.endedAt < o.startedAt || !Number.isSafeInteger(o.policy) || typeof o.eligible !== "boolean") return false;
@@ -59,7 +59,7 @@ export function validOutcome(o) {
       Number.isSafeInteger(p.points) &&
       typeof p.won === "boolean" &&
       typeof p.assisted === "boolean",
-  ) && o.players.filter((p) => p.won).length === 1 && o.players.some((p) => p.pid === o.winner && p.won);
+  ) && o.players.filter((p) => p.won).length === (o.teams === true ? 2 : 1) && o.players.some((p) => p.pid === o.winner && p.won);
 }
 
 // Opens the journal at `dir`. Every `<gameId>.json` already there is pending, readable or not: an unreadable one is

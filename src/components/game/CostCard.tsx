@@ -9,7 +9,7 @@ import { PRICE_NAME, priceLabel, type Price } from "@/components/game/BuildCost"
 import { CostChips } from "@/components/game/CostChips";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
-import { victoryTarget } from "@/lib/game/rules";
+import { pointsToWin } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import {
   COST,
@@ -28,7 +28,7 @@ const WORTH: [string, number][] = [
 ];
 
 export function CostCard({ onClose }: { onClose: () => void }) {
-  const target = useGame((s) => victoryTarget(s.state ?? {}));
+  const target = useGame((s) => s.state ? pointsToWin(s.state) : 10);
   const root = useRef<HTMLDivElement>(null);
   useFocusTrap(root, true, undefined, useGame.getState().costsOpener);
   const backdrop = useBackdropClose(onClose);

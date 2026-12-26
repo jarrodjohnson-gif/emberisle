@@ -166,9 +166,10 @@ export function stealTargets(state: GameState, hexId: string, pid: string): stri
   const h = hex(state, hexId);
   if (!h) return [];
   const ids = new Set<string>();
+  const team = teamOf(state, pid);
   for (const v of state.vertices) {
     if (!v.hexes.includes(hexId) || !v.building) continue;
-    if (v.building.playerId !== pid) {
+    if (!team.includes(v.building.playerId)) {
       const pl = player(state, v.building.playerId);
       if (pl && cards(pl) > 0) ids.add(pl.id);
     }
@@ -276,17 +277,34 @@ export function totalVP(state: GameState, pid: string) {
   return publicVP(state, pid) + (p?.hidden.vp ?? 0) * POINTS.pointsFortune;
 }
 
+// The teams extra: the player's own pair, or just the player.
+export function teamOf(state: GameState, pid: string): string[] {
+  return state.extras?.teams?.find((t) => t.includes(pid)) ?? [pid];
+}
+
 export function victoryTarget(state: Pick<GameState, "victoryTarget">): VictoryTarget {
   return state.victoryTarget === 7 ? 7 : POINTS.win;
 }
 
+// The points that win: a pair adds its points together and plays to a higher line.
+export const pointsToWin = (state: GameState) => state.extras?.target ?? victoryTarget(state);
+
+// "Ember wins", or a winning pair's "Ember and Pine win".
+export function winLine(state: GameState) {
+  const team = teamOf(state, state.winner!);
+  return `${names(team.map((id) => player(state, id)!))} win${team[1] ? "" : "s"}`;
+}
+
 function checkWin(state: GameState, pid: string, trigger: WinTrigger) {
   if (state.current !== pid) return;
-  if (totalVP(state, pid) >= victoryTarget(state)) {
+  const team = teamOf(state, pid);
+  const points = team.reduce((n, id) => n + totalVP(state, id), 0);
+  const target = pointsToWin(state);
+  if (points >= target) {
     state.phase = "over";
     state.winner = pid;
-    state.winReason = { trigger, points: totalVP(state, pid), target: victoryTarget(state) };
-    log(state, `${player(state, pid)?.name} claims the isle with ${totalVP(state, pid)} points.`);
+    state.winReason = { trigger, points, target };
+    log(state, `${names(team.map((id) => player(state, id)!))} claim${team[1] ? "" : "s"} the isle with ${points} points.`);
   }
 }
 
@@ -366,13 +384,13 @@ function produce(state: GameState, total: number) {
   const owed: Partial<Record<Resource, Set<string>>> = {};
   const grants: { p: PlayerState; res: Resource; n: number; pip: number; hex: string; vertex: string }[] = [];
   for (const h of state.hexes) {
-    if (h.pip !== total || (wayfarerMode(state) !== "off" && h.blocked) || h.terrain === "waste") continue;
+    if (h.pip !== total || (wayfarerMode(state) !== "off" && h.blocked) || h.ash || h.terrain === "waste") continue;
     const res = h.terrain as Resource;
     for (const v of state.vertices) {
       if (!v.hexes.includes(h.id) || !v.building) continue;
       const p = player(state, v.building.playerId);
       if (!p) continue;
-      const n = v.building.kind === "stronghold" ? 2 : 1;
+      const n = (v.building.kind === "stronghold" ? 2 : 1) + (h.rich ? 1 : 0);
       demand[res] = (demand[res] ?? 0) + n;
       (owed[res] ??= new Set()).add(p.id);
       grants.push({ p, res, n, pip: h.pip!, hex: h.id, vertex: v.id });
@@ -499,6 +517,10 @@ function validRes(r: unknown): r is Resource {
 // One public event per goods-changing action. Derive amounts from the committed result, never
 // from UI guesses; theft and discard choices deliberately stay private. All seats use this voice.
 export function applyAction(prev: GameState, actor: string, action: Action): { state: GameState; error?: string } {
+  return prev.extras ? turnRules.extras!(prev, actor, action, applyLogged) : applyLogged(prev, actor, action);
+}
+
+function applyLogged(prev: GameState, actor: string, action: Action): { state: GameState; error?: string } {
   const result = prev.variant ? turnRules.paired!(prev, actor, action, applyActionInternal) : applyActionInternal(prev, actor, action);
   if (result.error) return result;
   const next = result.state;
@@ -561,7 +583,7 @@ export function applyAction(prev: GameState, actor: string, action: Action): { s
   while (overlap && !prev.log.slice(-overlap).every((v, i) => v === next.log[i])) overlap--;
   const added = next.log.slice(overlap);
   const awards = added.filter((v) => / (holds|loses) the (longest path|largest army)\./.test(v));
-  const endings = added.filter((v) => / claims the isle |^The isle is settled/.test(v));
+  const endings = added.filter((v) => / claims? the isle |^The isle is settled/.test(v));
   // The roll's own line ("<name> rolled <sum>!", #687) is part of the public log, ahead of what the roll paid.
   const rolled = action.type === "roll" ? added.filter((v) => /^.+ rolled \d+!$/.test(v)) : [];
   next.log = [...prev.log, ...rolled, ...awards, line, ...endings].slice(-200);
@@ -571,7 +593,10 @@ export function applyAction(prev: GameState, actor: string, action: Action): { s
 type Step = (prev: GameState, actor: string, action: Action) => { state: GameState; error?: string };
 // Five and six seat games take their turns from expanded.ts (#1605), which sets `paired` when it loads. The client never
 // loads it yet, so the paired rules stay out of the index chunk.
-export const turnRules: { paired?: (prev: GameState, actor: string, action: Action, base: Step) => ReturnType<Step> } = {};
+// extras.ts sets `extras` the same way, before a game with any extra on exists.
+type Rule = (prev: GameState, actor: string, action: Action, base: Step) => ReturnType<Step>;
+// `bot` is the bots' move at a table with extras.
+export const turnRules: { paired?: Rule; extras?: Rule; bot?: (state: GameState, pid: string) => Action | null } = {};
 
 function applyActionInternal(prev: GameState, actor: string, action: Action): { state: GameState; error?: string } {
   const state = clone(prev);
