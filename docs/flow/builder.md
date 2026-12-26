@@ -29,9 +29,9 @@ In the week to 2026-12-26, 59 of 315 reviewed PRs were sent back by their first 
 - **Make sure a wait waits.** An `async` predicate in `page.waitForFunction` counts as true at once (#2497, #2781). So does a counter that is already high enough when the wait starts (#2494).
 - **Look at large text.** For a layout change, check 100%, 150% and 200% text at 320x568, 568x320, 667x375, 466x678 and 626x890, in CI's font, DejaVu Sans. At 100%, nothing else may move (#2762, #3009).
 - **Find what else your CSS rule matches.** Search for every use of the class, and check the screens just outside your media query (#2696, #2897, #2937).
-- **Check the job's time before you add to it.** In `ci.yml`, add the slowest recent time of the job and of your proof, not the usual ones. Stay under 27 of the 30 minutes (#2604, #2808, #2954).
-- **Count the tables a proof opens.** Its host refuses more than 8 in a burst, so the proof fails on fast machines. Set `OPEN_CAP: "100"` for that host (#2773, #3049).
-- **Leave existing check lines as they are**, messages included. Any edit turns `loosen` red (#2658).
+- **Check the job's time before you add to it.** In `ci.yml`, add the slowest recent time of the job and of your proof, not the usual ones. Stay under 27 minutes in a browser job, whose limit is 30, and under 13 in `server`, whose limit is 15 (#2604, #2808, #2954).
+- **Count the tables a proof opens.** Its host refuses more than 8 in a burst, so the proof fails on fast machines. Set `OPEN_CAP: "100"` for that host (#2773).
+- **Leave existing check lines as they are**, messages included, unless [AGENTS.md](../../AGENTS.md) rule 13 lets you replace one. Any edit turns `loosen` red (#2658).
 - **Commit only the files you meant to change.** Some proofs rewrite pictures in `docs/proofs/` (#2564).
 - **Reread your comments and PR body against the final code.** A claim that is no longer true gets sent back too (#2880, #2990).
 
