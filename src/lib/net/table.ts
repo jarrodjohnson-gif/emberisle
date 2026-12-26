@@ -273,12 +273,12 @@ export { hostUrl } from "./host-url";
 const LAST_CALL_MS = 1000;
 
 // Both action IDs and health challenges use 128 random bits, including on plain-HTTP LAN joins.
-const randomNonce = () => crypto.getRandomValues(new Uint8Array(16)).reduce((hex, b) => hex + b.toString(16).padStart(2, "0"), "");
+const randomNonce = () => crypto.getRandomValues(new Uint8Array(16)).reduce((hex, b) => hex + (b + 256).toString(16).slice(1), "");
 
 // `giveUpMs` is only for proofs that cannot wait 10 minutes: it stands in for both holds until a welcome says otherwise.
 export function connectTable(url: string, on: Partial<TableEvents>, Socket?: SocketCtor, giveUpMs?: number): TableClient {
   const Ctor = Socket ?? (globalThis.WebSocket as unknown as SocketCtor);
-  const queue: (() => Record<string, unknown>)[] = [];
+  let queue: (Record<string, unknown> | (() => Record<string, unknown>))[] = [];
   let ws: SocketLike;
   let closedByUs = false;
   // Set by the first welcome. With a seat to go back to, an unexpected close means dial again.
@@ -309,9 +309,12 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   let lastProbe = -Infinity;
   let awaitingState = false;
   const health = (status: ConnectionHealth["status"], rtt: number | null = null) => on.health?.({ status, rtt });
+  // The connection is over: no more probes, moves or votes on it.
   const stopHealth = () => {
     clearTimeout(healthTimer);
     healthTimer = probe = undefined;
+    stamp = null;
+    setExtension(null);
   };
   const probeHealth = () => {
     // A repeated welcome must not cancel the timeout of a challenge already in flight.
@@ -347,14 +350,13 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     ws.send(JSON.stringify(msg));
   };
   const send = (msg: Record<string, unknown> | (() => Record<string, unknown>)) => {
-    const fn = typeof msg === "function" ? msg : () => msg;
-    if (ws.readyState === 1) raw(fn());
-    else queue.push(fn);
+    if (ws.readyState === 1 && !rejoining) raw(typeof msg === "function" ? msg() : msg);
+    else queue.push(msg);
   };
 
-  // Gameplay is never queued. Only the latest state on this connection authorizes an intent.
+  // Gameplay is never queued. Only the latest state on this connection authorizes an intent; a closed client has no stamp.
   const act = (msg: Record<string, unknown> | null) => {
-    if (!msg || !stamp || ws.readyState !== 1 || rejoining || closedByUs) return false;
+    if (!msg || !stamp || ws.readyState !== 1 || rejoining) return false;
     raw({ ...msg, ...stamp, cid: randomNonce() });
     return true;
   };
@@ -372,11 +374,9 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   const lost = (sock: SocketLike) => {
     // A socket a later dial replaced closing late is not a drop of the live one.
     if (sock !== ws) return;
-    stamp = null;
-    setExtension(null);
     stopHealth();
     if (closedByUs) return;
-    if (attempt === 0) lostAt = Date.now();
+    if (!attempt) lostAt = Date.now();
     // Redial until the last call before the host's hold ends; by then the seat is as good as gone.
     const left = lostAt + hold[+inGame as 0 | 1] - LAST_CALL_MS - Date.now(); // +inGame is 0 or 1, and hold has both
     if (!seat || left <= 0) {
@@ -412,14 +412,14 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     ws.onopen = () => {
       clearTimeout(healthTimer);
       // The rejoin hello goes out here only, never through the queue, so it is sent once per socket.
-      if (seat && (attempt > 0 || rejoining)) {
+      if (seat && (attempt || rejoining)) {
         rejoining = true;
         cut();
         raw({ type: "hello", proto: PROTO, caps: CAPS, ...seat });
-        // Anything sent while the socket was down is stale after a rejoin (a second roll, an old placement).
-        queue.length = 0;
-      }
-      for (const fn of queue.splice(0)) raw(fn());
+        // Anything sent while the socket was down is stale after a rejoin (a second roll, an old placement), except chat
+        // (#3057). `send` holds everything until the welcome, so the host never gets a line from a socket with no seat.
+        queue = queue.filter((m) => "text" in m);
+      } else queue.splice(0).forEach(send);
     };
     ws.onclose = () => lost(sock);
     ws.onmessage = (ev) => {
@@ -446,13 +446,15 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
         if (typeof m.secret === "string") seat = { code: m.code, secret: m.secret };
         if (typeof m.holdMs === "number" && typeof m.lobbyHoldMs === "number") hold = [m.lobbyHoldMs, m.holdMs];
         awaitingState = rejoining && inGame;
+        rejoining = false;
         probe ??= null;
         if (!awaitingState) health("Reachable");
         probeHealth();
-        rejoining = false;
         taken = false;
         attempt = 0;
         on.welcome?.(m);
+        // The newest 5: the host takes a burst of 5 from a seat. A line leaves the queue as it is sent, so none goes twice.
+        queue.splice(0).slice(-5).forEach(send);
         if (typeof m.serverNow === "number" && hellos === 1) on.clock?.(m.serverNow - helloAt);
         hellos = 0;
         break;
@@ -468,22 +470,22 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
         if (awaitingState) { awaitingState = false; health("Reachable"); }
         break;
       case "log":
-        on.log?.(String(msg["text"]));
+        on.log?.(msg["text"] as string);
         break;
       case "openTables":
         on.openTables?.(Array.isArray(msg["tables"]) ? (msg["tables"] as OpenTableEntry[]) : []);
         break;
       case "error": {
-        const message = String(msg["message"]);
+        const message = msg["message"] as string;
         taken = rejoining && message === "Seat is taken.";
-        if (taken && attempt > 0) {
+        if (taken && attempt) {
           // After a drop the host can still see our old socket as open (no keepalive yet, #202).
           // Close this one and keep backing off until the host lets the old one go.
           ws.close();
           break;
         }
         attached?.refused?.(url, msg["code"], attachedCredential);
-        on.error?.(message, msg["request"] === "need" ? "need" : undefined);
+        on.error?.(message, msg["request"] as "need" | undefined);
         if (rejoining) {
           // "Seat is taken." on a fresh rejoin: another tab of ours is sitting in it, so keep the secret.
           // "Seat is gone." or no such table: nothing to go back to.
@@ -557,8 +559,6 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     },
     close: (leave = true) => {
       stopHealth();
-      stamp = null;
-      setExtension(null);
       closedByUs = true;
       clearTimeout(timer!);
       timer = null;

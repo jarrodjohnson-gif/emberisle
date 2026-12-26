@@ -103,7 +103,8 @@ is closed after 10 s, or when the hold ends if that is sooner, and counts as a d
 apply as above. A first Host or Join dial that never opens gives up after the same 10 s; a first dial that opens has
 no reply deadline before its hello. A host that announces no hold is assumed to use the 10 min / 90 s defaults.
 
-The rejoin hello is sent once per new socket. Messages queued while the connection was down are discarded
+The rejoin hello is sent once per new socket. Chat typed while the connection was down is sent once after the
+rejoin's `welcome`, newest 5 lines, in order (#3057). Other messages queued while the connection was down are discarded
 on rejoin, preventing an old roll or placement from replaying into the returned state. `wake()` cancels a
 pending backoff and dials immediately when the browser reports `online` or becomes visible. With a seat, it also
 replaces a socket that has been connecting for 3 s or more; it never replaces an open socket.
