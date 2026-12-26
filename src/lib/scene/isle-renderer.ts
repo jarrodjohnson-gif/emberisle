@@ -2544,7 +2544,7 @@ export class IsleRenderer {
     } else if (want) {
       extrasModule.load().then((m) => {
         if (this.stopped || this.extras) return;
-        this.extras = new m.ExtrasScene({ Group: THREE.Group, Mesh: THREE.Mesh, Color: THREE.Color, Vector2: THREE.Vector2, Float32BufferAttribute: THREE.Float32BufferAttribute, LatheGeometry: THREE.LatheGeometry, SphereGeometry: THREE.SphereGeometry, CylinderGeometry: THREE.CylinderGeometry, ConeGeometry: THREE.ConeGeometry, PlaneGeometry: THREE.PlaneGeometry, MeshStandardMaterial: THREE.MeshStandardMaterial, MeshBasicMaterial: THREE.MeshBasicMaterial, DoubleSide: THREE.DoubleSide });
+        this.extras = new m.ExtrasScene({ Group: THREE.Group, Mesh: THREE.Mesh, Color: THREE.Color, Vector2: THREE.Vector2, Float32BufferAttribute: THREE.Float32BufferAttribute, LatheGeometry: THREE.LatheGeometry, SphereGeometry: THREE.SphereGeometry, CylinderGeometry: THREE.CylinderGeometry, PlaneGeometry: THREE.PlaneGeometry, MeshStandardMaterial: THREE.MeshStandardMaterial, MeshBasicMaterial: THREE.MeshBasicMaterial, DoubleSide: THREE.DoubleSide });
         this.scene.add(this.extras.group);
         if (this.lastState) this.syncExtras(this.lastState);
       }, () => {});

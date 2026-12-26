@@ -1,0 +1,23 @@
+/* The table extras' line in the tray (docs/design/extras.md). */
+.extras-row { display: flex; flex-wrap: wrap; align-items: center; flex-shrink: 0; gap: 4px 12px; font-size: 13px; line-height: 20px; }
+.extras-do { display: flex; flex: 1 1 auto; gap: 8px; }
+.extras-do > button { flex: 1 1 0; min-width: fit-content; height: 44px; padding-inline: 12px; white-space: nowrap; font-size: 14px; }
+.extras-short { display: none; }
+/* The sideways phone's column is short, and its action row must stay above End turn. There the line takes the place of the newest
+   event and of your numbers, in one row of short words, its buttons stand beside the title, and picking a good puts the action
+   row away until it is done. */
+.hud-col > .extras-row { gap: 4px 8px; font-size: 12px; }
+@media (max-height: 480px) {
+  .hud-col:has(> .extras-row) { position: relative; }
+  .hud-col:has(> .extras-row) > .tray-top, .hud-col:has(> .extras-row) .turn-instruction { min-height: 20px; }
+  .hud-col:has(> .extras-row) > .tray-top > .tray-event, .hud-col:has(> .extras-row) > .tray-numbers { display: none; }
+  .hud-col:has(> .extras-row > .extras-do) > .tray-top { min-height: 38px; padding-right: 72px; }
+  .hud-col:has(> .extras-row > .extras-do > :nth-child(2)) > .tray-top { padding-right: 136px; }
+  .hud-col > .extras-row > .extras-do { position: absolute; top: 4px; right: 10px; gap: 4px; }
+  .hud-col > .extras-row .extras-long, .hud-col > .extras-row > :nth-child(1 of [data-testid="extras-team"]) > .extras-goal, .hud-col > .extras-row > [data-testid="extras-rich"] { display: none; }
+  .hud-col > .extras-row .extras-short { display: inline; }
+  .hud-col:has(> .extras-pick) > .hud-actions { display: none; }
+}
+@media (max-height: 340px) {
+  .hud-col:has(> .extras-pick) > [data-testid="hand-dock"] { display: none; }
+}

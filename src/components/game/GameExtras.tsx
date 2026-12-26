@@ -8,6 +8,7 @@ import { cards, pointsToWin, publicVP, teamOf } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES, RESOURCE_LABEL, type Extra, type PlayerState } from "@/lib/game/types";
 import { cn } from "@/lib/utils";
+import "./game-extras.css";
 
 // Each extra's name and its whole rule, in the order they are listed. The numbers are extras.ts's and rules.ts's.
 export const EXTRA_TEXT: [Extra, string, string][] = [
@@ -84,6 +85,9 @@ export function Versus({ name, won, lost, streak }: { name: string; won: number;
   );
 }
 
+// The sideways phone's column has room for the short words only (game-extras.css).
+const Label = ({ long, short }: { long: string; short: string }) => <><span className="extras-long">{long}</span><span className="extras-short">{short}</span></>;
+
 // The tray's line: how hot the volcano is, how long a dry run is, each pair's points, and the two things a player can do.
 export function ExtrasRow({ me, watching }: { me: PlayerState; watching: boolean }) {
   const state = useGame((s) => s.state)!;
@@ -98,12 +102,12 @@ export function ExtrasRow({ me, watching }: { me: PlayerState; watching: boolean
   const picking = open === "bottle" ? canOpen && open : open === "pass" ? canPass && open : null;
   if (picking) {
     return (
-      <div data-testid="extras-picker" role="group" aria-label={picking === "bottle" ? "Take one good" : `Pass goods to ${mate!.name}`} className="extras-row flex shrink-0 flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 text-[13px] leading-5">{picking === "bottle" ? "Your bottle holds one good. Which?" : `Tap a good to pass it to ${mate!.name}.`}</p>
+      <div data-testid="extras-picker" role="group" aria-label={picking === "bottle" ? "Take one good" : `Pass goods to ${mate!.name}`} className="extras-row extras-pick">
+        <div className="flex w-full items-center justify-between gap-2">
+          <p className="min-w-0">{picking === "bottle" ? "Take one good." : `Tap a good for ${mate!.name}.`}</p>
           <Button size="sm" variant="ghost" data-testid="extras-done" className="h-11 shrink-0 px-3 text-sm" onClick={() => setOpen(null)}>{picking === "bottle" ? "Later" : "Done"}</Button>
         </div>
-        <div className="flex gap-[4px]">
+        <div className="flex w-full gap-[4px]">
           {RESOURCES.map((r) => {
             const Icon = RESOURCE_ICON[r];
             const left = picking === "bottle" ? state.bank[r] : me.resources[r];
@@ -112,7 +116,7 @@ export function ExtrasRow({ me, watching }: { me: PlayerState; watching: boolean
                 key={r}
                 variant="secondary"
                 data-testid={`extras-good-${r}`}
-                aria-label={picking === "bottle" ? RESOURCE_LABEL[r] : `${RESOURCE_LABEL[r]}, you have ${left}`}
+                aria-label={`${RESOURCE_LABEL[r]}, you have ${me.resources[r]}`}
                 disabled={left < 1}
                 className={cn("h-11 min-w-[44px] flex-1 border-0 px-0 ring-1 ring-inset ring-black/10 disabled:opacity-40", RESOURCE_PAINT[r])}
                 onClick={() => {
@@ -122,7 +126,7 @@ export function ExtrasRow({ me, watching }: { me: PlayerState; watching: boolean
                 }}
               >
                 <Icon className="size-4" aria-hidden />
-                {picking === "pass" ? <span className="text-caption tabular-nums">{left}</span> : null}
+                <span className="text-caption tabular-nums">{me.resources[r]}</span>
               </Button>
             );
           })}
@@ -131,11 +135,12 @@ export function ExtrasRow({ me, watching }: { me: PlayerState; watching: boolean
     );
   }
   const facts: [string, string, string][] = [];
-  if (x.heat !== undefined) facts.push(x.ash ? ["ash", "Ash", `${x.ash} roll${x.ash > 1 ? "s" : ""} left`] : ["heat", "Volcano", `${x.heat} of 5`]);
-  if (x.dry && !watching) facts.push(["dry", "Dry rolls", `${x.dry[me.id] ?? 0} of 5`]);
+  if (x.heat !== undefined) facts.push(x.ash ? ["ash", "Ash", `${x.ash} roll${x.ash > 1 ? "s" : ""}`] : ["heat", "Volcano", `${x.heat}/5`]);
+  if (state.hexes.some((h) => h.rich)) facts.push(["rich", "Rich soil", "+1"]);
+  if (x.dry && !watching) facts.push(["dry", "Dry rolls", `${x.dry[me.id] ?? 0}/5`]);
   if (!facts.length && !x.teams && !canOpen) return null;
   return (
-    <div data-testid="extras-row" className="extras-row flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5">
+    <div data-testid="extras-row" className="extras-row">
       {x.teams?.map((team) => {
         const pair = team.map((id) => state.players.find((p) => p.id === id)!);
         const points = pair.reduce((n, p) => n + publicVP(state, p.id), 0);
@@ -143,13 +148,17 @@ export function ExtrasRow({ me, watching }: { me: PlayerState; watching: boolean
           <span key={team[0]} data-testid="extras-team" className={cn("flex items-center gap-1 tabular-nums", team.includes(me.id) && !watching && "font-bold")}>
             <span className="sr-only">{pair.map((p) => p.name).join(" and ")}: </span>
             {pair.map((p) => <SeatDot key={p.id} color={p.color} className="size-2.5" />)}
-            {points}<span className="font-normal text-muted">/{pointsToWin(state)}</span>
+            {points}<span className="extras-goal font-normal text-muted">/{pointsToWin(state)}</span>
           </span>
         );
       })}
-      {facts.map(([id, label, value]) => <span key={id} data-testid={`extras-${id}`} className="tabular-nums">{label} {value}</span>)}
-      {canOpen ? <Button size="sm" variant="primary" data-testid="open-bottle" className="h-11 min-w-fit flex-1 whitespace-nowrap px-3 text-sm" onClick={() => setOpen("bottle")}>Open bottle{bottles > 1 ? ` · ${bottles}` : ""}</Button> : null}
-      {canPass ? <Button size="sm" variant="secondary" data-testid="pass-goods" className="h-11 min-w-fit flex-1 whitespace-nowrap px-3 text-sm" onClick={() => setOpen("pass")}>Pass goods</Button> : null}
+      {facts.map(([id, label, value]) => <span key={id} data-testid={`extras-${id}`} className="tabular-nums">{id === "dry" ? <Label long={label} short="Dry" /> : label} {value}</span>)}
+      {canOpen || canPass ? (
+        <div className="extras-do">
+          {canOpen ? <Button size="sm" variant="primary" data-testid="open-bottle" aria-label="Open bottle" onClick={() => setOpen("bottle")}><Label long="Open bottle" short="Bottle" />{bottles > 1 ? ` · ${bottles}` : ""}</Button> : null}
+          {canPass ? <Button size="sm" variant="secondary" data-testid="pass-goods" aria-label="Pass goods" onClick={() => setOpen("pass")}><Label long="Pass goods" short="Pass" /></Button> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

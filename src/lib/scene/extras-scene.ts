@@ -7,7 +7,7 @@ import type { GameState } from "@/lib/game/types";
 
 export type ExtrasThree = Pick<
   typeof THREE,
-  "Group" | "Mesh" | "Color" | "Vector2" | "Float32BufferAttribute" | "LatheGeometry" | "SphereGeometry" | "CylinderGeometry" | "ConeGeometry" | "PlaneGeometry" | "MeshStandardMaterial" | "MeshBasicMaterial" | "DoubleSide"
+  "Group" | "Mesh" | "Color" | "Vector2" | "Float32BufferAttribute" | "LatheGeometry" | "SphereGeometry" | "CylinderGeometry" | "PlaneGeometry" | "MeshStandardMaterial" | "MeshBasicMaterial" | "DoubleSide"
 >;
 type Spot = { x: number; y: number; z: number };
 
@@ -42,16 +42,17 @@ export class ExtrasScene {
     if (!state || !x) return true;
     const w = top && at(top.id);
     if (w) this.volcano(w, x.heat ?? 0, !!x.ash);
-    // Rich soil: a ring of bright shoots round the number.
-    const leaf = rich.length ? this.solid("#7ed04b", { emissive: "#3f8f1f", emissiveIntensity: 0.4 }) : null;
+    // Rich soil: a bright green ring round the number.
+    const leaf = rich.length ? this.solid("#6fd13c", { emissive: "#3f9f1f", emissiveIntensity: 0.6 }) : null;
+    const ring = [[0.44, 0], [0.42, 0.05], [0.33, 0.05], [0.31, 0]] as const;
     for (const h of rich) {
       const c = at(h.id);
-      if (c) for (let i = 0; i < 9; i++) this.add(this.group, new this.T.ConeGeometry(0.035, 0.17, 5), leaf!, c.x + 0.45 * Math.cos(i * 0.7), c.y + 0.09, c.z + 0.45 * Math.sin(i * 0.7));
+      if (c) this.add(this.group, new this.T.LatheGeometry(ring.map(([r, y]) => new this.T.Vector2(r, y)), 32), leaf!, c.x, c.y, c.z);
     }
     const f = flag && at(flag);
     if (f) this.flag(f);
-    // The shore's corners that touch one land and no dock, the nearest to the camera first.
-    const shore = state.vertices.filter((v) => v.hexes.length === 1 && !v.harbor && !v.building).sort((a, b) => b.z - a.z || a.x - b.x);
+    // The shore's corners that touch one land and no dock, the sides of the island first: the tray covers its front.
+    const shore = state.vertices.filter((v) => v.hexes.length === 1 && !v.harbor && !v.building).sort((a, b) => Math.abs(a.z) - Math.abs(b.z) || a.x - b.x);
     bottles.forEach((p, i) => shore[i] && this.bottle(shore[i]!, sea, p.color));
     return true;
   }
