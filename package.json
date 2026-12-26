@@ -336,6 +336,7 @@
     "stale-prove": "node --import ./server/register.mjs server/stale-prove.mjs",
     "proto-prove": "node --import ./server/register.mjs server/proto-prove.mjs",
     "proto-fuzz-prove": "node --import ./server/register.mjs server/proto-fuzz-prove.mjs",
+    "game-night-prove": "node --import ./server/register.mjs server/game-night-prove.mjs",
     "backlog-prove": "node --import ./server/register.mjs server/backlog-prove.mjs",
     "cap-prove": "node --import ./server/register.mjs server/cap-prove.mjs",
     "restart-prove": "node --import ./server/register.mjs server/restart-prove.mjs",
