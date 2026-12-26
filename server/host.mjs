@@ -8,11 +8,12 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { chooseBotAction, chooseRecoveryAction, logBotAction } from "../src/lib/game/ai.ts";
+import { addExtras, extrasBotAction, forPair } from "../src/lib/game/extras.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { createFeed, envelope as feedEnvelope, markAfter, recordAsk, recordCommit, recordRobbery } from "../src/lib/game/feed.ts";
 // Also registers the paired turns, so applyAction can play a restored five or six seat game (#1605, #1610).
 import { createExpandedGame, EXPANDED_COLORS, EXPANDED_COORDS, PARTNER_NO_TRADE, pairedAcceptTrade, pairedTradeAsk } from "../src/lib/game/expanded.ts";
-import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable, stealTargets, totalVP, validBag } from "../src/lib/game/rules.ts";
+import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable, stealTargets, teamOf, totalVP, validBag } from "../src/lib/game/rules.ts";
 import { COST, PLAYER_COLORS, RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 import { JOIN_CODE, PROTO } from "../src/lib/net/proto.ts";
 import { allow, cleanText, loadEmotes, remember, SOUNDBOARD } from "./chat.mjs";
@@ -20,6 +21,7 @@ import { cue } from "./cue.mjs";
 import { PROFILE_TYPES, profileGate, profileHandler, seatCredential, seatProfile, tableCard, watchRefusal } from "./profile-protocol.mjs";
 import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, redactText, UUID } from "./profiles.mjs";
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
+import { badExtras, canExtras, extrasTag, loadExtras, runEnded } from "./extras.mjs";
 import { FOG, fogOn, revealedFor, revealedLoad, syncReveals, wayfarerMoved } from "./fog.mjs";
 import { ipKey } from "./ip-key.mjs";
 import { openMetrics } from "./metrics.mjs";
@@ -292,7 +294,8 @@ function freezeOutcome(game, roster, assisted, endedAt) {
     eligible: roster.eligible,
     victoryTarget: game.victoryTarget ?? 10,
     winner: game.winner,
-    players: roster.players.map((p) => ({ pid: p.pid, seat: p.seat, profileId: p.profileId, name: p.name, color: p.color, kind: p.kind, points: totalVP(game, p.pid), won: p.pid === game.winner, assisted: assisted.includes(p.pid) })),
+    ...(game.extras?.teams ? { teams: true } : {}),
+    players: roster.players.map((p) => ({ pid: p.pid, seat: p.seat, profileId: p.profileId, name: p.name, color: p.color, kind: p.kind, points: totalVP(game, p.pid), won: teamOf(game, game.winner).includes(p.pid), assisted: assisted.includes(p.pid) })),
   };
 }
 
@@ -313,7 +316,7 @@ function resultOf(room) {
     const n = recorded ? profiles.committedWins(p.profileId) : null;
     if (!recorded || n !== null) wins[p.pid] = n;
   }
-  return { tracked, wins };
+  return { tracked, wins, ...(room.runEnded && room.playback?.gameId === room.roster.gameId ? { runEnded: room.runEnded } : {}) };
 }
 
 // A saved outcome that is not this roster's is dropped; the load freezes a fresh one from the terminal snapshot instead.
@@ -345,7 +348,7 @@ function visibleProfiles(room) {
 }
 
 function seatsMsg(room) {
-  return { type: "seats", code: room.code, seats: seatsOf(room), watching: room.watchers.size, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room), ...(room.choose ? { choose: room.choose } : {}) };
+  return { type: "seats", code: room.code, seats: seatsOf(room), watching: room.watchers.size, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room), ...extrasTag(room), ...(room.choose ? { choose: room.choose } : {}) };
 }
 
 // A room's variant (#1611; six-players.md, "Lobby and network limits"): fixed when the table opens, before the first seat
@@ -371,7 +374,7 @@ const canExpand = (msg) => Array.isArray(msg.caps) && msg.caps.includes("expande
 // A page without `fog` cannot draw a veiled hex (#2120): it is refused at a fog table the same way.
 const canFog = (msg) => Array.isArray(msg.caps) && msg.caps.includes("fog");
 function refusesClient(ws, room, msg) {
-  if ((!expandedRoom(room) || canExpand(msg)) && (!fogOn(room) || canFog(msg))) return false;
+  if ((!expandedRoom(room) || canExpand(msg)) && (!fogOn(room) || canFog(msg)) && (!room.extras?.length || canExtras(msg))) return false;
   send(ws, { type: "error", update: true, message: UPDATE });
   return true;
 }
@@ -419,6 +422,7 @@ function snapshot(room, over = {}) {
     ...expandedTag(room),
     // #2124: the table's one shared set of revealed hexes, saved with the room. The full map is in `game`, which never leaves the host whole.
     ...(fogOn(room) ? { fog: "on", revealedHexIds: room.revealedHexIds ?? [] } : {}),
+    ...extrasTag(room),
     seats: room.seats.map(({ id, name, color, ready, pid, secret, bot, turnDeadline, turnStartedAt, needs, extension, profileId }) => ({ id, name, color, ready, pid, secret, ...(bot ? { bot: true } : {}), ...(needs ? { needs } : {}), turnDeadline: turnDeadline ?? null, turnStartedAt: turnStartedAt ?? null, extension, ...(profileId ? { profileId } : {}) })),
     // Optional versioned metadata (#764): no ROOM_SHAPE bump, so a legacy room loads with no roster and is not tracked.
     roster: room.roster ?? null,
@@ -791,6 +795,8 @@ async function load() {
         // A room saved before fog of war has no field and plays Off.
         fog: saved.fog === "on" ? "on" : undefined,
         revealedHexIds: saved.fog === "on" ? revealedLoad(saved.revealedHexIds) : undefined,
+        extras: undefined,
+        ...loadExtras(saved.extras),
         variant: saved.variant ?? (g?.variant ? "expanded" : "classic"),
         // Legacy hosted snapshots had no practice-bot seats, so a bot linked to a held seat means takeover.
         recoveryPids: [...new Set([...(Array.isArray(saved.recoveryPids) ? saved.recoveryPids : []), ...legacyRecovery])].slice(-recoveryCap(saved.game)),
@@ -933,7 +939,7 @@ function runBots(room) {
         return;
       }
     }
-    const action = recovery ? chooseRecoveryAction(g, waiting.id) : chooseBotAction(g, waiting.id);
+    const action = recovery ? (g.extras ? forPair(g, waiting.id, chooseRecoveryAction) : chooseRecoveryAction(g, waiting.id)) : (g.extras ? extrasBotAction : chooseBotAction)(g, waiting.id);
     if (recovery && !action) return;
     const next = action && applyAction(g, waiting.id, action);
     if (!next || next.error) {
@@ -1035,7 +1041,7 @@ function turnOut(room, seat) {
   seat.turnTimer = null;
   seat.turnDeadline = null;
   if (!seat.ws || !waitedOn(room.game, seat.pid)) return;
-  const intent = room.game.phase === "main" ? { type: "pass" } : toIntent(chooseBotAction(room.game, seat.pid));
+  const intent = room.game.phase === "main" ? { type: "pass" } : toIntent(room.game.extras ? forPair(room.game, seat.pid, chooseBotAction) : chooseBotAction(room.game, seat.pid));
   // A phase the bot has no move for yet: wait another window rather than send a move play() would refuse.
   if (!intent) return armTurns(room);
   metrics.counters.turnOut++;
@@ -1140,7 +1146,10 @@ async function settle(room) {
   if (room.settling === id) return;
   // The playback projection (#1045) is read once, here, at the first settle of this game; a later profile edit or a retry
   // below does not change it.
-  if (room.playback?.gameId !== id) room.playback = readPlayback(room.roster, room.game.winner, profiles);
+  if (room.playback?.gameId !== id) {
+    room.playback = readPlayback(room.roster, room.game.winner, profiles);
+    room.runEnded = runEnded(room, profiles);
+  }
   if (room.outcome?.gameId !== id) {
     // A validation error never goes away by retrying: leave this game untracked and publish it, as for a legacy room.
     try {
@@ -1243,7 +1252,7 @@ function freshAction(ws, room, msg) {
   const seen = (ws.seat.actionCids ??= []);
   // Discards and offer replies from other seats can race with progress in the same turn.
   // Their rules still validate the outstanding discard/offer; connection and cid prevent replays.
-  const parallel = ws.seat.pid !== room.game.current && ["discard", "tradeAnswer", "tradeCounter", "tradeCounterCancel", "turnExtensionAsk", "turnExtensionAnswer"].includes(msg.type);
+  const parallel = ws.seat.pid !== room.game.current && ["discard", "tradeAnswer", "tradeCounter", "tradeCounterCancel", "turnExtensionAsk", "turnExtensionAnswer", "openBottle"].includes(msg.type);
   if (
     ws.seat.ws !== ws ||
     typeof msg.cid !== "string" || msg.cid.length === 0 || msg.cid.length > 64 ||
@@ -1529,6 +1538,8 @@ function openTable(ws, msg) {
   if (msg.numberTokens !== undefined && !NUMBER_TOKENS.includes(msg.numberTokens)) return send(ws, { type: "error", message: "Choose Official spiral or Random number tokens." });
   if (msg.fog !== undefined && !FOG.includes(msg.fog)) return send(ws, { type: "error", message: "Choose Fog of war On or Off." });
   if (msg.fog === "on" && !canFog(msg)) return send(ws, { type: "error", update: true, message: UPDATE });
+  if (badExtras(msg.extras)) return send(ws, { type: "error", message: "Choose from the table extras." });
+  if (msg.extras?.length && !canExtras(msg)) return send(ws, { type: "error", update: true, message: UPDATE });
   if (msg.variant !== undefined && msg.variant !== "classic" && msg.variant !== "expanded") return send(ws, { type: "error", message: "Choose 4, 5 or 6 seats." });
   if (msg.variant === "expanded" && !canExpand(msg)) return send(ws, { type: "error", update: true, message: UPDATE });
   if (rooms.size >= ROOM_MAX) return send(ws, { type: "error", message: "The host is full." });
@@ -1544,7 +1555,7 @@ function openTable(ws, msg) {
     return send(ws, { type: "error", message: "Too many new tables right now. Try again in a minute." });
   }
   const visibility = msg.visibility === "open" ? "open" : "private";
-  const room = { victoryTarget: 10, wayfarerMode: msg.wayfarerMode ?? "on", numberTokens: msg.numberTokens ?? "official", variant: msg.variant ?? "classic", ...(msg.fog === "on" ? { fog: "on", revealedHexIds: [] } : {}), visibility, code: code(), seats: [], game: null, host: null, next: 0, offer: null, offerTimer: null, botDeclined: {}, chat: [], chatSeq: 0, watchers: new Set() };
+  const room = { victoryTarget: 10, wayfarerMode: msg.wayfarerMode ?? "on", numberTokens: msg.numberTokens ?? "official", variant: msg.variant ?? "classic", ...(msg.fog === "on" ? { fog: "on", revealedHexIds: [] } : {}), ...loadExtras(msg.extras), visibility, code: code(), seats: [], game: null, host: null, next: 0, offer: null, offerTimer: null, botDeclined: {}, chat: [], chatSeq: 0, watchers: new Set() };
   rooms.set(room.code, room);
   const seat = {
     id: `s${room.next++}`,
@@ -1565,7 +1576,7 @@ function openTable(ws, msg) {
   if (visibility === "open") registerOpenTable(room);
   ws.room = room;
   ws.seat = seat;
-  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: true, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
+  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: true, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room), ...extrasTag(room) });
   say(room, `${seat.name} sat down.`);
   publish(room);
 }
@@ -1597,7 +1608,7 @@ function sitDown(ws, msg) {
   room.seats.push(seat);
   ws.room = room;
   ws.seat = seat;
-  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: false, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
+  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: false, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room), ...extrasTag(room) });
   say(room, `${seat.name} sat down.`);
   publish(room);
 }
@@ -1615,7 +1626,7 @@ function watch(ws, msg) {
   ws.watch = room;
   // Stored the way seats store theirs, so a watcher can ask for the bot event feed (#725).
   ws.caps = Array.isArray(msg.caps) ? msg.caps.filter((c) => typeof c === "string") : [];
-  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, spectator: true, chat: room.chat, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
+  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, spectator: true, chat: room.chat, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room), ...extrasTag(room) });
   watchersChanged(room, "Someone is watching.");
   // A finished game still being saved reaches this watcher with everyone else, through the terminal gate (#889).
   if (unsettled(room)) return;
@@ -1681,6 +1692,7 @@ async function startGame(ws, room) {
     game.players[i].color = s.color;
     if (s.bot) game.players[i].kind = "bot";
   });
+  addExtras(game, room.extras ?? []);
   const isLive = (s) => s.bot || (s.ws && s.ws.readyState === s.ws.OPEN);
   if (!(await durableStart(ws, room, order, game, () => room.host === ws.seat.id && room.seats.length === order.length && order.every((s, i) => room.seats[i] === s && s.ready && isLive(s))))) return;
   closeTtt(room.seats, "start", null, send);
@@ -1802,6 +1814,7 @@ async function replay(ws, room, live, isLive, variant) {
     if (n) game.players[i].seat = n;
     if (s.bot) game.players[i].kind = "bot";
   });
+  addExtras(game, room.extras ?? [], old, order.map((s) => s.pid));
   const unchanged = () => {
     const now = room.seats.filter(isLive);
     return now.length === live.length && live.every((s) => now.includes(s));
@@ -1864,6 +1877,10 @@ function toAction(game, msg) {
     case "tradeBank":
       if (msg.count !== undefined && !(Number.isInteger(msg.count) && msg.count > 0)) return null;
       return { type: "bankTrade", give: msg.give, want: msg.take ?? msg.want, count: msg.count };
+    case "openBottle":
+      return { type: "openBottle", resource: msg.resource };
+    case "passGoods":
+      return { type: "passGoods", to: msg.to, resource: msg.resource };
     case "pass":
       return { type: "endTurn" };
     default:
@@ -1878,6 +1895,8 @@ const SOUND = {
   rob: "ui_confirm",
   discard: "chip_gain",
   tradeBank: "trade_yes",
+  openBottle: "chip_gain",
+  passGoods: "trade_yes",
   pass: "ui_click",
 };
 
@@ -2293,7 +2312,7 @@ function handle(ws, raw) {
   if (msg.type === "tableProfileCard") {
     const room = ws.room;
     const here = room && rooms.get(room.code) === room && ws.seat?.ws === ws && room.seats.includes(ws.seat);
-    return tableCard(profiles, send, ws, msg, here ? visibleProfiles(room) : null, cardAllowed(ws));
+    return tableCard(profiles, send, ws, msg, here ? visibleProfiles(room) : null, cardAllowed(ws), room?.extras?.includes("rivals") ? ws.seat?.profileId : null);
   }
   if (!ws.room) {
     // A socket with no seat has no seat.bucket; this one throttles the pre-seat frames (docs/design/color-peek.md).
@@ -2434,7 +2453,7 @@ function rejoin(ws, msg) {
   if (room.visibility === "open" && room.game?.phase !== "over") registerOpenTable(room);
   ws.room = room;
   ws.seat = seat;
-  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: seat.id === room.host, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room) });
+  send(ws, { type: "welcome", proto: PROTO, serverSha: SERVER_SHA, serverNow: Date.now(), code: room.code, you: seat.id, host: seat.id === room.host, chat: room.chat, secret: seat.secret, hostTag: hostTag(seat.secret), ...HOLD_INFO, victoryTarget: room.victoryTarget ?? room.game?.victoryTarget ?? 10, wayfarerMode: room.wayfarerMode ?? room.game?.wayfarerMode ?? "on", numberTokens: tokensOf(room), ...expandedTag(room), ...fogTag(room), ...extrasTag(room) });
   say(room, `${seat.name} is back.`);
   publish(room);
   resendTtt(seat, send);

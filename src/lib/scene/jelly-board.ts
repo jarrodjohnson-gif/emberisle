@@ -796,9 +796,9 @@ export class JellyBoard implements LandAppearance {
     if (e) e.h.tapAt = this.t;
   }
 
-  // The wayfarer stands on this hex (or none): it dulls; waste stays plain (#826).
-  robber(id: string | null) {
-    for (const { k, h } of this.byHex.values()) h.dullTo = id && h.id === id && k.kind !== "waste" ? 1 : 0;
+  // The wayfarer or ash lies on these hexes: they dull; waste stays plain (#826).
+  robber(...ids: (string | null)[]) {
+    for (const { k, h } of this.byHex.values()) h.dullTo = ids.includes(h.id) && k.kind !== "waste" ? 1 : 0;
   }
 
   setRobberHexDim(dim: number) {

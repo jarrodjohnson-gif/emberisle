@@ -1110,6 +1110,20 @@ export function openProfiles(dir, { colors, clock = Date.now, fault = () => {} }
     winsBoard,
     // A profile's committed win total, for the win screen of a recorded game (#767); null when the profile is gone.
     committedWins: (id) => (doc && typeof id === "string" && has(doc.profiles, id) ? (recordOf(id)?.wins ?? 0) : null),
+    // The rivals extra: `a`'s recorded games against `b`. Only a game one of them won and the other lost counts. `streak` is
+    // the run that is still going: above zero for `a`'s wins, below zero for `b`'s.
+    versus(a, b) {
+      const out = { won: 0, lost: 0, streak: 0 };
+      if (!doc || a === b) return out;
+      for (const id of recordOf(a)?.history ?? []) {
+        const row = (who) => doc.results[id].players.find((p) => p.profileId === who);
+        if (!row(b) || row(a).won === row(b).won) continue;
+        const side = row(a).won ? 1 : -1;
+        out[side > 0 ? "won" : "lost"]++;
+        out.streak = Math.sign(out.streak) === side ? out.streak + side : side;
+      }
+      return out;
+    },
     // A recorded game's receipt, or null: the host fences a stale snapshot of any game that has one.
     receipt: (id) => (doc?.receipts && typeof id === "string" && has(doc.receipts, id) ? { fingerprint: doc.receipts[id].fingerprint } : null),
     deletionPreview,

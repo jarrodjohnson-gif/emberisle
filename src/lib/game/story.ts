@@ -1,6 +1,7 @@
 // #1452 and #1453: the results screen's island awards and dice line, from the finished game only
 // (docs/design/results-awards-dice/README.md, approved by the owner on 2026-11-09, option A). Imported only by the
 // ResultsStory chunk, so none of it is in the first load.
+import { teamOf } from "@/lib/game/rules";
 import type { GameState, PlayerState, Resource } from "@/lib/game/types";
 
 // The award titles name the goods as the README lists them.
@@ -43,8 +44,9 @@ export type Award = { title: string; fact: string };
 // 3. The winner gets the first of the seven titles nobody holds whose `min` it reaches, or none: the win is its moment.
 export function islandAwards(g: GameState): Record<string, Award> {
   const out: Record<string, Award> = {};
-  const losers = g.players.filter((p) => p.id !== g.winner);
-  const winner = g.players.find((p) => p.id === g.winner);
+  // A winning pair wins together, so neither gets a loser's title.
+  const team = g.winner ? teamOf(g, g.winner) : [];
+  const losers = g.players.filter((p) => !team.includes(p.id));
   const used = new Set<Rule>();
   for (const a of AWARDS) {
     const free = losers.filter((p) => !out[p.id]);
@@ -60,8 +62,11 @@ export function islandAwards(g: GameState): Record<string, Award> {
       ? { title: "Dry spell", fact: low ? `gathered only ${n(low, "good")} from rolls` : "gathered no goods from rolls" }
       : { title: "Good sport", fact: "played to the last turn" };
   }
-  const a = winner && AWARDS.find((r) => !used.has(r) && r[2](winner) >= r[1]);
-  if (a && winner) out[winner.id] = award(a, winner);
+  for (const p of g.players.filter((p) => team.includes(p.id))) {
+    const a = AWARDS.find((r) => !used.has(r) && r[2](p) >= r[1]);
+    if (a) out[p.id] = award(a, p);
+    if (a) used.add(a);
+  }
   return out;
 }
 

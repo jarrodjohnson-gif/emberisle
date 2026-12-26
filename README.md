@@ -89,6 +89,9 @@ With Off there is no wayfarer move after a seven and no theft.
 A targetless "Muster" replaces the wayfarer fortune.
 See [docs/design/wayfarer-modes.md](docs/design/wayfarer-modes.md).
 
+Game options also has five extras, each with its own switch and all off by default: a volcano, two against two, a message in a bottle, a champion's flag and rivalries.
+See [docs/design/extras.md](docs/design/extras.md).
+
 ## Names
 
 <a id="names"></a>
@@ -223,6 +226,8 @@ npm run wayfarer-prove       # wayfarer stands beside token (on waste, centre), 
 npm run wayfarer-setup-prove # wayfarer mode at table setup through real lobby controls and hosted rules: default On, On/Off choice, persistence, rematch
 npm run placement-glow-prove  # placement rings and stronghold halos: visible contrast and reduced motion at desktop and phone sizes
 npm run ssao-prove            # free and play view SSAO pass sizes after load, resize and view switch
+npm run extras-prove          # the five table extras: rules on real games, off changes nothing, and a whole online game with all five on (docs/design/extras.md)
+npm run extras-ui-prove       # the extras' switches, tray line, lobby, rival's card and win screen in a browser at five sizes
 npm run win-action-prove     # real hosted winning actions -> private pre-win views -> saved/restarted rooms -> browser win screens and reload
 ```
 

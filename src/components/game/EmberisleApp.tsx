@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { ChevronLeft, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FogChoice, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, tableMenuPanel, WayfarerOptions } from "@/components/game/chunks";
+import { GameOptions, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, online, openTables, OpenTables, ProfileSheet, profileSheet, SetupPipHints, sheets, tableMenuPanel } from "@/components/game/chunks";
 import { Hud } from "@/components/game/Hud";
 import { PlaceList } from "@/components/game/PlaceList";
 import { TableRecoveryBoundary } from "@/components/game/TableRecoveryBoundary";
@@ -166,8 +166,6 @@ function SeatColors({ taken, color }: { taken: string[]; color: string | null })
 function Title({ arrive }: { arrive: boolean }) {
   const name = useGame((s) => s.name);
   const color = useGame((s) => s.color);
-  const choices = useGame((s) => s.wayfarerChoices);
-  const rules = { ai: choices.ai ?? "on", online: choices.online ?? "on", hotseat: choices.hotseat ?? "on" };
   const setHowTo = useGame.getState().setHowTo;
   const howTo = useGame((s) => s.howTo);
   const [join, setJoin] = useState(() => joinLinkCode() ?? "");
@@ -504,10 +502,7 @@ function Title({ arrive }: { arrive: boolean }) {
                   Game options<svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4 group-open:rotate-180"><path d="m6 9 6 6 6-6" /></svg>
                 </summary>
                 <LazyBoundary failed={null}>
-                  <SeatChoice />
-                  <WayfarerOptions rules={rules} choose={useGame.getState().setWayfarerChoice} />
-                  <FogChoice />
-                  <NumberChoice />
+                  <GameOptions />
                 </LazyBoundary>
               </details>
               {markWide ? null : howToButton("title-foot-howto px-3")}

@@ -246,8 +246,8 @@ export function seatProfile(store, profileId) {
 
 // tableProfileCard {id, profileId}: `visible` is the profile ids of the asking socket's current table (its seats and the
 // frozen roster of its game), or null when the socket is at no table; `allowed` is false when its request limit is spent.
-// Any room or code in the request is ignored.
-export function tableCard(store, send, ws, msg, visible, allowed) {
+// Any room or code in the request is ignored. `rival` is the asking seat's own profile at a table with the rivals extra on.
+export function tableCard(store, send, ws, msg, visible, allowed, rival = null) {
   const id = reqId(msg.id);
   const refuse = (code) => send(ws, { type: "profileError", id, code, message: SEAT_MESSAGES[code] });
   if (!allowed) return refuse("slowDown");
@@ -255,5 +255,5 @@ export function tableCard(store, send, ws, msg, visible, allowed) {
   if (typeof msg.profileId !== "string" || !visible.has(msg.profileId)) return refuse("notFound");
   const p = store.profile(msg.profileId);
   if (!p) return refuse("notFound");
-  send(ws, { type: "tableProfileCard", id, card: publicCard(p) });
+  send(ws, { type: "tableProfileCard", id, card: { ...publicCard(p), ...(rival && rival !== p.id ? { versus: store.versus(rival, p.id) } : {}) } });
 }
