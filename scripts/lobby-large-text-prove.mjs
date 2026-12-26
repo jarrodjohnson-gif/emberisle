@@ -3,6 +3,8 @@
 // Run: npm run lobby-large-text-prove
 // #2968: the Play games tab from 125% to 200% text on upright phones, the unfolded Duo and larger screens: the same checks,
 // and the card never scrolls sideways. 466x678 has the Duo's 44 px side insets. Run: npm run lobby-large-text-upright-prove
+// #2998: the Play games tab at 175% and 200% text on upright and Duo screens 700 px tall or less: only Ready, Start and Leave
+// table stay pinned, and the status line and "Win at" scroll with the card. Run: npm run lobby-large-text-pinned-prove
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -22,6 +24,10 @@ const STATES = ["Table", "Sounds", "Play", "picker", "invite", "tictactoe", "sta
 const UPRIGHT = process.argv[2] === "upright";
 const UPRIGHT_SIZES = [[320, 568], [390, 844], [440, 956], [466, 678, 44], [626, 890], [890, 626], [1180, 820], [1280, 720]];
 const UPRIGHT_SCALES = [1.25, 1.5, 1.75, 2];
+// #2998. The host alone, one table resized.
+const PINNED = process.argv[2] === "pinned";
+const PINNED_SIZES = [[320, 568], [466, 678, 44], [890, 626]];
+const PINNED_SCALES = [1.75, 2];
 const rooms = mkdtempSync(join(tmpdir(), "emberisle-lobby-large-text-"));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
@@ -40,7 +46,7 @@ try {
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-  for (const [width, height] of UPRIGHT ? [UPRIGHT_SIZES[1]] : SIZES) {
+  for (const [width, height] of PINNED ? [PINNED_SIZES[0]] : UPRIGHT ? [UPRIGHT_SIZES[1]] : SIZES) {
     const contexts = [];
     const client = async name => {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
@@ -59,6 +65,11 @@ try {
     const page = await client(HOST);
     await page.evaluate(() => window.__emberisle.getState().hostTable());
     await page.getByTestId("lobby-card").waitFor({ timeout: 60_000 });
+    if (PINNED) {
+      await pinnedBar(page);
+      for (const context of contexts) await context.close();
+      continue;
+    }
     const code = (await page.getByTestId("table-code").textContent()).trim();
     let josh;
     for (const name of [GUEST, "Sam"]) {
@@ -152,7 +163,8 @@ try {
     await check("stacker");
     for (const context of contexts) await context.close();
   }
-  if (UPRIGHT) assert.equal(cases, UPRIGHT_SIZES.length * UPRIGHT_SCALES.length * STATES.slice(2).length, "every upright size, text size and Play games state is measured");
+  if (PINNED) assert.equal(cases, PINNED_SIZES.length * PINNED_SCALES.length, "every pinned size and text size is measured");
+  else if (UPRIGHT) assert.equal(cases, UPRIGHT_SIZES.length * UPRIGHT_SCALES.length * STATES.slice(2).length, "every upright size, text size and Play games state is measured");
   else
   assert.equal(cases, SIZES.length * SCALES.length * STATES.length, "every size, text size and state is measured");
   assert.deepEqual(errors, [], "no console or page errors");
@@ -162,6 +174,48 @@ try {
   await browser?.close();
   await vite?.close();
   host.kill();
+}
+
+// #2998: scrolls the card and sees what moves with it. The status line and "Win at" must, and the button row must not.
+async function pinnedBar(page) {
+  const insets = await page.context().newCDPSession(page);
+  await page.getByRole("tab", { name: "Play games" }).click();
+  await page.getByText("While you wait").waitFor();
+  for (const [w, h, side = 0] of PINNED_SIZES) {
+    await page.setViewportSize({ width: w, height: h });
+    await insets.send("Emulation.setSafeAreaInsetsOverride", { insets: side ? { left: side, right: side } : {} });
+    for (const scale of PINNED_SCALES) {
+      await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const tag = `${w}x${h}-${scale * 100}-pinned`;
+      await page.evaluate(() => { document.querySelector(".lobby-cover").scrollTop = 0; });
+      await page.screenshot({ path: join(out, `${tag}.png`) });
+      const found = await page.evaluate(async () => {
+        const cover = document.querySelector(".lobby-cover");
+        const tops = () => ['[data-testid="lobby-status"]', ".lobby-summary > :last-child", ".lobby-action-buttons"]
+          .map(s => document.querySelector(s).getBoundingClientRect().top);
+        const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        cover.scrollTop = 0;
+        await frame();
+        const before = tops();
+        cover.scrollTop = 40;
+        await frame();
+        const by = cover.scrollTop, after = tops();
+        cover.scrollTop = 0;
+        const bad = [];
+        if (by < 1) return ["the card does not scroll"];
+        for (const [i, what] of ["the status line", '"Win at"'].entries()) {
+          const moved = before[i] - after[i];
+          if (Math.abs(moved - by) > 1) bad.push(`${what} moved ${Math.round(moved)} px when the card scrolled ${Math.round(by)} px`);
+        }
+        if (Math.abs(before[2] - after[2]) > 1) bad.push(`the button row moved ${Math.round(before[2] - after[2])} px with the card`);
+        return bad;
+      });
+      for (const message of found) { failures.push(`${tag}: ${message}`); console.error(`FAIL ${tag}: ${message}`); }
+      cases++;
+    }
+  }
 }
 
 // #2931: while an invite waits, its "1" badge covers none of "Play games", on either tab, at 100% text too. 844x390 is where the
