@@ -612,7 +612,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* #2828 (Jarrod, 2026-12-25): in a short sideways window a bot's line stops growing at 30 px on a 39 px line, and stays 20 px in one up
    to 340 px tall, so it does not cover the seats or run off the screen. */
 @media (orientation: landscape) and (max-height: 480px) { .bot-stamp { font-size: min(1.25rem, 30px); line-height: min(1.625rem, 39px); } }
-@media (orientation: landscape) and (max-height: 340px) { .bot-stamp { font-size: 20px; line-height: 26px; } }
+@media (orientation: landscape) and (max-height: 340px) { .bot-stamp { font-size: min(1.25rem, 20px); line-height: min(1.625rem, 26px); } }
 .bot-stamp-dot { width: 14px; height: 14px; border: 2px solid var(--ink); box-shadow: none; }
 @keyframes bot-line {
   0% { opacity: 0; transform: scale(0.96); animation-timing-function: var(--ease-out); }
