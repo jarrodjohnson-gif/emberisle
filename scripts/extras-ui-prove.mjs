@@ -156,7 +156,8 @@ try {
       s.extras = { on: ["volcano", "teams", "bottle", "flag"], champion: "p0", heat: 3, dry: { p0: 2, p1: 0, p2: 1, p3: 4 }, bottles: { p0: 1 }, teams: [["p0", "p2"], ["p1", "p3"]], target: 17 };
       if (more.rich) s.hexes.find((h) => h.pip === 5).rich = true;
       if (more.ash) { s.extras.ash = 3; s.hexes.find((h) => h.pip === 9).ash = true; }
-      if (more.other) s.current = "p1";
+      if (more.other) s.current = more.other === true ? "p1" : more.other;
+      if (more.phase) s.phase = more.phase;
       window.__emberisle.setState({ state: s, localId: "p0", mode: "ai", screen: "play", runBots: () => {}, buildMode: "none", banner: null, toast: null });
     }, { g: fixture, more });
   for (const [w, h] of [[1280, 720], [390, 844], [844, 390], [320, 568], [568, 320]]) {
@@ -204,6 +205,16 @@ try {
     assert.equal(await q.getByTestId("pass-goods").count(), 0);
     assert((await at(q, '[data-testid="open-bottle"]')).clear, `${size}: Open bottle on another turn`);
     assert.match(await q.getByTestId("extras-ash").textContent(), /Ash 3 rolls/);
+    // The picker stays open while the others play on: from roll to main, and on to the next player.
+    await put(q, { other: "p1", phase: "roll" });
+    await q.getByTestId("open-bottle").click();
+    for (const more of [{ other: "p1" }, { other: "p2", phase: "roll" }, { other: "p2" }]) {
+      await put(q, more);
+      await q.waitForTimeout(200);
+      assert(await q.getByTestId("extras-good-clay").isVisible(), `${size}: the picker stays open while ${more.other} plays`);
+    }
+    await q.getByTestId("extras-done").click();
+    await put(q, { other: true, ash: true, rich: true });
     if (w === 1280) {
       await q.waitForFunction(() => window.__isle.scene.getObjectByName("extras")?.children.length === 4);
       const names = await q.evaluate(() => window.__isle.scene.getObjectByName("extras").children.length);

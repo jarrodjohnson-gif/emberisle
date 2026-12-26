@@ -96,8 +96,8 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
   const state = useGame((s) => s.state)!;
   const dispatch = useGame((s) => s.dispatch);
   const [open, setOpen] = useState<"bottle" | "pass" | null>(null);
-  // A picker belongs to the turn and phase it was opened in.
-  const at = `${state.current} ${state.phase}`;
+  // A picker closes when your own turn starts or ends. It stays open while the others play: a bottle opens on any turn.
+  const at = state.current === me.id;
   const [openedAt, setOpenedAt] = useState(at);
   if (openedAt !== at) {
     setOpenedAt(at);
