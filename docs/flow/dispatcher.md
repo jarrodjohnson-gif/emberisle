@@ -117,8 +117,8 @@ Start every chat with `create_session`. Use `source_url` `https://github.com/jar
 **Which model a PR-owner chat uses.** Its reviewer must differ from every model that built the PR.
 
 1. Read the PR's body once, for its `Model:` line only.
-2. If the builder was Opus 5.5, use Opus 5.5. If it was Sonnet 5.5, use Sonnet 5.5.
-3. For any other builder, or no `Model:` line, use Sonnet 5.5. Its reviewer is then Opus 5.5.
+2. If the builder was Opus, use Opus 5.6. If it was Sonnet, use Sonnet 5.6.
+3. For any other builder, or no `Model:` line, use Sonnet 5.6. Its reviewer is then Opus 5.6.
 
 **The prompts.** Each ends with the title change and the `tick` to the parent.
 
