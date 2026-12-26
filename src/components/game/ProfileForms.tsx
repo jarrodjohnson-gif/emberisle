@@ -18,13 +18,15 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
   const { kind, c, form, setForm, errors, setErrors, busy, setBusy, showPin, setShowPin, back } = ui;
   // The sheet renders this only while signed in.
   const { host, profile } = c.getSnapshot() as { host: string; profile: ProfileOwner };
+  const changing = kind === "pin";
+  const forced = changing && profile.pinMustChange;
   const ref = useRef<HTMLFormElement>(null);
   const login = form.login.trim().toLowerCase();
   const renamed = login !== profile.login;
   // Opening a form fills it from the profile, clears every PIN and puts the focus in its first field. Closing it hands the
   // focus back to the summary button that opened it, once the summary is drawn (gone if the sheet closed or signed out).
   useEffect(() => {
-    setForm((f) => ({ ...f, displayName: profile.displayName, login: profile.login, catchphrase: profile.catchphrase, color: profile.color, backupColor: profile.backupColor ?? "", winSongId: profile.winSongId ?? "", pin: "", newPin: "", pinConfirm: "" }));
+    setForm((f) => ({ ...f, ...profile, backupColor: profile.backupColor ?? "", winSongId: profile.winSongId ?? "", pin: "", newPin: "", pinConfirm: "" }));
     ref.current?.querySelector("input")?.focus();
     return () => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-opens="${kind}"]`)?.focus({ preventScroll: innerHeight < 360 }));
   }, [kind, profile, setForm]);
@@ -41,9 +43,8 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
     } catch (e) {
       // A ProfileClientError carries a code. Checked by shape: importing the class would split the profile client into a
       // chunk of its own.
-      const known = typeof (e as { code?: unknown })?.code === "string";
-      const code = known ? (e as { code: string }).code : "unavailable";
-      const message = known ? (e as Error).message : "Profiles unavailable on this host.";
+      const code = (e as { code?: unknown })?.code;
+      const message = typeof code === "string" ? (e as Error).message : "Profiles unavailable on this host.";
       if (code === "signedOut") back();
       setErrors(code === "loginTaken" ? { login: message } : code === "signInFailed" ? { pin: "Check your current PIN, or try again later." } : { form: message });
     } finally {
@@ -55,17 +56,17 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
     e.preventDefault();
     const bad: Errors = {};
     const pinOk = (k: "pin" | "newPin") => { if (!PIN.test(form[k])) bad[k] = "Enter four digits."; };
-    if (kind === "pin") {
+    if (changing) {
       pinOk("pin");
       pinOk("newPin");
-      if (form.pinConfirm !== form.newPin) bad.pinConfirm = "The PINs don't match.";
+      if (form.newPin !== form.pinConfirm) bad.pinConfirm = "The PINs don't match.";
     } else {
       if (!form.displayName.trim()) bad.displayName = "Enter a display name.";
       if (login.length < 3 || login.length > 24 || !LOGIN.test(login)) bad.login = "Use 3 to 24 lowercase letters, digits and single dashes.";
       if (renamed) pinOk("pin");
     }
     if (Object.keys(bad).length) return setErrors(bad);
-    if (kind === "pin") return void send(() => c.changePin(form.pin, form.newPin, form.pinConfirm));
+    if (changing) return void send(() => c.changePin(form.pin, form.newPin, form.pinConfirm));
     // A login change carries the current PIN; an unchanged login is no rename and needs none.
     const fields: Partial<ProfileFields> & { pin?: string } = { displayName: form.displayName.trim(), login, catchphrase: form.catchphrase.trim(), color: form.color };
     if (form.backupColor) fields.backupColor = form.backupColor;
@@ -82,23 +83,24 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
         <input
           value={form[k]}
           onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))}
-          aria-invalid={errors[k] ? true : undefined}
-          aria-describedby={errors[k] ? `profile-${k}-error` : undefined}
+          aria-invalid={!!errors[k] || undefined}
+          aria-describedby={errors[k] && `profile-${k}-error`}
           className={field}
           {...extra}
         />
       </label>
-      {errors[k] ? <p id={`profile-${k}-error`} className="text-sm text-accent-ink">{errors[k]}</p> : null}
+      {errors[k] && <p id={`profile-${k}-error`} className="text-sm text-accent-ink">{errors[k]}</p>}
     </div>
   );
   const pin = (fresh: boolean) => ({ type: showPin ? "text" : "password", inputMode: "numeric", pattern: "[0-9]*", maxLength: 4, autoComplete: fresh ? "new-password" : "current-password" });
+  const Icon = showPin ? EyeOff : Eye;
   const showToggle = (
     <Button variant="ghost" className="self-start px-3" aria-pressed={showPin} onClick={() => setShowPin(!showPin)}>
-      {showPin ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+      <Icon className="size-4" />
       {showPin ? "Hide PIN" : "Show PIN"}
     </Button>
   );
-  const formError = errors.form ? <p role="alert" className="text-sm text-accent-ink">{errors.form}</p> : null;
+  const formError = errors.form && <p role="alert" className="text-sm text-accent-ink">{errors.form}</p>;
   // Picking the backup as favourite swaps the two, so they never match; the favourite can't also be the backup.
   const colours = (k: "color" | "backupColor", label: string) => [
     <p key={k} className="text-sm font-medium text-fg">{label}</p>,
@@ -127,22 +129,16 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
       <Button size="lg" variant="primary" type="submit" className="w-full" disabled={busy}>
         {label}
       </Button>
-      {kind === "pin" && profile.pinMustChange ? (
-        <Button variant="secondary" className="w-full" disabled={busy} onClick={() => void send(() => c.logout())}>
-          Sign out
-        </Button>
-      ) : (
-        <Button variant="secondary" className="w-full" disabled={busy} onClick={() => back()} back>
-          Cancel
-        </Button>
-      )}
+      <Button variant="secondary" className="w-full" disabled={busy} onClick={() => (forced ? void send(() => c.logout()) : back())} back={!forced}>
+        {forced ? "Sign out" : "Cancel"}
+      </Button>
     </div>
   );
 
-  if (kind === "pin") {
+  if (changing) {
     return (
       <form ref={ref} noValidate aria-label="Change PIN" className="flex flex-col gap-3" onSubmit={submit}>
-        {profile.pinMustChange ? <p role="alert" className="text-sm text-accent-ink">Change your PIN before continuing.</p> : null}
+        {profile.pinMustChange && <p role="alert" className="text-sm text-accent-ink">Change your PIN before continuing.</p>}
         {input("pin", "Current PIN", pin(false))}
         {input("newPin", "New PIN", pin(true))}
         {input("pinConfirm", "Confirm new PIN", pin(true))}
@@ -157,8 +153,8 @@ export function ProfileForms({ ui }: { ui: FormsUi }) {
     <form ref={ref} noValidate aria-label="Edit profile" className="flex flex-col gap-3" onSubmit={submit}>
       {input("displayName", "Display name", { maxLength: 16, autoComplete: "nickname" })}
       {input("login", "Login", { autoCapitalize: "none", autoCorrect: "off", spellCheck: false, maxLength: 24, autoComplete: "username" })}
-      {renamed ? input("pin", "Current PIN", pin(false)) : null}
-      {renamed ? showToggle : null}
+      {renamed && input("pin", "Current PIN", pin(false))}
+      {renamed && showToggle}
       {input("catchphrase", "Catchphrase (optional)", { maxLength: 80 })}
       {colours("color", "Favourite colour")}
       {colours("backupColor", "Backup colour")}
