@@ -3,10 +3,13 @@
 // Run by any Claude thread, from a full clone, after such an update:  node scripts/desk-gate-carry.mjs <PR> [--dry-run]
 // It posts one review comment at the new head that names the reviewed one, or says why the PR needs a new review.
 // Everything must hold, and anything it can't read means a new review:
-//   - the newest review is clean, complete, by a model other than the builder's, and does not wait for the owner;
+//   - the newest review is clean, complete, unedited, by a model other than the builder's, and does not wait for the owner;
+//   - no trusted comment after it speaks of a review or a finding, whatever its shape;
+//   - a PR that had a look check has one at the new head, because main can change how the PR looks;
 //   - every commit since the reviewed head is a merge of a commit on main, and git makes the same merge by itself, so
 //     nobody resolved a conflict or slipped a change in;
-//   - the PR's own changes against main are the same text as at the reviewed head, line numbers aside.
+//   - the PR changes the same files, from and to exactly the same contents, as at the reviewed head. So main changed none of
+//     them: git can merge such a change cleanly and still move the PR's lines into another function.
 // It changes nothing else: CI must be green at the new head, and `owner-ok` and `owner-merge` still count for one head only.
 // Proof: scripts/desk-gate-carry-prove.mjs.
 import { execFileSync } from "node:child_process";
@@ -17,17 +20,16 @@ import { deskGate } from "./desk-gate.mjs";
 const REPO = "jarrodjohnson-gif/emberisle";
 const SHA = /^[0-9a-f]{40}$/;
 const TRUSTED = ["OWNER", "MEMBER", "COLLABORATOR"];
-const NAMES = /Reviewer:\s*([^·\r\n]+?)\s*·\s*Builder:\s*([^·\r\n]+?)\s*·\s*Head:/i;
+// The footer as auto-merge-eligible.mjs reads it, for the names as they were written.
+const FOOTER = /Reviewer:\s*([^·\r\n]+?)\s*·\s*Builder:\s*([^·\r\n]+?)\s*·\s*Head:\s*([0-9a-f]{40})(?=\s|$)/i;
+const CARRIED = /desk-gate-carry\.mjs` from the clean review at ([0-9a-f]{40})\./;
 
 const gitIn = (cwd) => (...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
 
-// The PR's own changes at `head`: its diff from where it left main, without blob names and hunk line numbers, which move
-// when main changes another part of the same file. A hunk's context lines stay in, so main editing beside it counts.
+// The PR's own changes at `head`: each file it changes since it left main, with the mode and blob before and after.
 function ownChanges(git, main, head) {
   const base = git("merge-base", main, head).trim();
-  return git("diff", "--binary", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "-U3", base, head)
-    .replace(/^index [0-9a-f]+\.\.[0-9a-f]+/gm, "index")
-    .replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@.*$/gm, "@@");
+  return git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head);
 }
 
 // Null when only main was merged in between `from` and `to` and the PR's changes are the same, else the reason they aren't.
@@ -58,7 +60,7 @@ export function changedSince(git, main, from, to) {
     if (clean !== tree) return `${commit} holds changes that git's own merge does not make`;
   }
   if (git("rev-parse", `${commits.at(-1)}^1`).trim() !== from) return "the reviewed head is not on the branch's own line";
-  if (ownChanges(git, main, from) !== ownChanges(git, main, to)) return "the PR's own changes are not the same as at the review";
+  if (ownChanges(git, main, from) !== ownChanges(git, main, to)) return "main changed a file the PR changes, or the PR's own changes are not the same as at the review";
   return null;
 }
 
@@ -77,14 +79,21 @@ export function carry({ pr, comments: all, git, main }) {
   if (gate.state !== "success") return { reason: gate.description };
   if (review.reviewer === review.builder) return { reason: "the reviewer and the builder are the same model" };
   if (ownerAsked(comments)) return { reason: "the review waits for the owner" };
+  const at = comments.findLastIndex((c) => String(c.body ?? "").includes("<!-- review-desk -->"));
+  const { body, created_at, updated_at } = comments[at];
+  if (created_at !== updated_at) return { reason: "the review was edited after it was posted" };
+  if (comments.slice(at + 1).some((c) => /review-desk|blocking|finding/i.test(c.body ?? ""))) return { reason: "a later comment speaks of a review or a finding" };
+  const look = comments.findLast((c) => /^\W*Look check:/i.test(c.body ?? ""));
+  if (look && !look.body.includes(head)) return { reason: "the look check is for another head, so get a new one first" };
   const reason = changedSince(git, main, review.head, head);
   if (reason) return { reason };
-  const newest = comments.findLast((c) => String(c.body ?? "").includes("<!-- review-desk -->"));
-  const [, reviewer, builder] = newest.body.match(NAMES);
+  const [, reviewer, builder] = body.match(FOOTER);
+  // A review can be carried more than once. Name the head a model really read.
+  const read = body.match(CARRIED)?.[1] ?? review.head;
   return { body: `<!-- review-desk -->
 Clean.
 <!-- review-desk: clean ${head} -->
-Carried over by \`scripts/desk-gate-carry.mjs\` from the clean review at ${review.head}. Only main was merged in since, and the PR's own changes are identical. No model read this head again.
+Carried over by \`scripts/desk-gate-carry.mjs\` from the clean review at ${read}. Only main was merged in since, main changed none of the PR's files, and the PR's own changes are identical. No model read this head again.
 
 Reviewer: ${reviewer} · Builder: ${builder} · Head: ${head}
 
@@ -93,31 +102,38 @@ _Generated by [Claude Code](https://claude.ai/code)_
 ` };
 }
 
-function main() {
-  const [number, ...flags] = process.argv.slice(2);
-  if (!/^\d+$/.test(number ?? "") || flags.some((f) => f !== "--dry-run")) throw new Error("usage: node scripts/desk-gate-carry.mjs <PR> [--dry-run]");
-  const git = gitIn(process.cwd());
-  const api = (path, ...args) => JSON.parse(execFileSync("gh", ["api", `repos/${REPO}/${path}`, ...args], { encoding: "utf8", maxBuffer: 1 << 28 }));
-  if (git("rev-parse", "--is-shallow-repository").trim() !== "false") throw new Error("this clone is shallow: run `git fetch --unshallow --filter=blob:none origin` first");
-  const pr = api(`pulls/${number}`);
-  if (pr.base.ref !== "main") throw new Error(`PR ${number} is based on ${pr.base.ref}, not main`);
-  const comments = [];
-  for (let page = 1; ; page++) {
-    const items = api(`issues/${number}/comments?per_page=100&page=${page}`);
-    comments.push(...items);
-    if (items.length < 100) break;
-  }
+// Reads the PR after the fetches, decides, and reads it all again right before posting, so a review or a push that lands
+// meanwhile stops it. Returns the line to print, and whether the review carries over.
+export function run({ number, dryRun, git, api }) {
+  if (git("rev-parse", "--is-shallow-repository").trim() !== "false") return { ok: false, line: "This clone is shallow. Run `git fetch --unshallow --filter=blob:none origin` first." };
   git("fetch", "-q", "origin", `pull/${number}/head`);
   git("fetch", "-q", "origin", "main");
-  const tip = git("rev-parse", "FETCH_HEAD").trim();
-  const { body, reason } = carry({ pr, comments, git, main: tip });
-  if (!body) {
-    console.log(`PR ${number} needs a new review: ${reason}.`);
-    process.exitCode = 1;
-    return;
-  }
-  if (flags.includes("--dry-run")) console.log(`PR ${number}: the clean review can carry over to ${pr.head.sha}. Nothing posted.`);
-  else console.log(`PR ${number}: carried over, ${api(`issues/${number}/comments`, "-f", `body=${body}`).html_url}`);
+  const main = git("rev-parse", "FETCH_HEAD").trim();
+  const read = () => {
+    const pr = api(`pulls/${number}`);
+    const comments = [];
+    for (let page = 1; ; page++) {
+      const items = api(`issues/${number}/comments?per_page=100&page=${page}`);
+      comments.push(...items);
+      if (items.length < 100) return { pr, comments };
+    }
+  };
+  const seen = ({ pr, comments }) => JSON.stringify([pr.head.sha, pr.state, pr.draft, pr.base.ref, comments.map((c) => [c.id, c.updated_at, c.body])]);
+  const no = (reason) => ({ ok: false, line: `PR ${number} needs a new review: ${reason}.` });
+  const first = read();
+  if (first.pr.base.ref !== "main") return no(`it is based on ${first.pr.base.ref}, not main`);
+  const { body, reason } = carry({ ...first, git, main });
+  if (!body) return no(reason);
+  if (dryRun) return { ok: true, line: `PR ${number}: the clean review can carry over to ${first.pr.head.sha}. Nothing posted.` };
+  if (seen(read()) !== seen(first)) return { ok: false, line: `PR ${number} changed while this ran. Nothing posted: run it again.` };
+  return { ok: true, line: `PR ${number}: carried over, ${api(`issues/${number}/comments`, "-f", `body=${body}`).html_url}` };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [number, ...flags] = process.argv.slice(2);
+  if (!/^\d+$/.test(number ?? "") || flags.some((f) => f !== "--dry-run")) throw new Error("usage: node scripts/desk-gate-carry.mjs <PR> [--dry-run]");
+  const api = (path, ...args) => JSON.parse(execFileSync("gh", ["api", `repos/${REPO}/${path}`, ...args], { encoding: "utf8", maxBuffer: 1 << 28 }));
+  const { ok, line } = run({ number, dryRun: flags.includes("--dry-run"), git: gitIn(process.cwd()), api });
+  console.log(line);
+  process.exitCode = ok ? 0 : 1;
+}

@@ -82,9 +82,9 @@ A clean review counts for one head, and merging main into your branch moves the 
 node scripts/desk-gate-carry.mjs <PR number>
 ```
 
-It posts the clean review at the new head, or says why the PR needs a new one: a conflict was resolved by hand, there is another commit, the branch was rebased, main changed the lines beside yours, or the review waits for Jarrod. Then start a reviewer as usual. Never write that comment by hand.
+It posts the clean review at the new head, or says why the PR needs a new one: a conflict was resolved by hand, there is another commit, the branch was rebased, main changed a file you changed, a later comment has a finding, or the review waits for Jarrod. Then start a reviewer as usual. Never write that comment by hand.
 
-Everything else still counts for one head: green `checks`, a look check after a push that changes what a player sees, `owner-ok` and `owner-merge`.
+Everything else still counts for one head: green `checks`, `owner-ok` and `owner-merge`. If the PR had a look check, get a new one at the new head first. The script refuses without it, because main can change how your PR looks.
 
 ## Fork PRs
 
