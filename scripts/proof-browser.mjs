@@ -18,10 +18,16 @@ const skipLoad = () => {
   window.__emberisleSkipIntro = "front";
 };
 
+const noPaint = () => {
+  for (const C of [globalThis.WebGL2RenderingContext, globalThis.WebGLRenderingContext])
+    for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "drawRangeElements"]) if (C?.prototype[f]) C.prototype[f] = () => {};
+};
+
 async function launch({ front, ...options } = {}) {
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
     ...options,
+    args: options.args ?? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     executablePath: options.executablePath ?? (process.env.CHROMIUM_PATH || (existsSync(CHROMIUM) ? CHROMIUM : undefined)),
   });
   const newContext = browser.newContext.bind(browser);
@@ -29,11 +35,13 @@ async function launch({ front, ...options } = {}) {
   browser.newContext = async (o) => {
     const ctx = await newContext(o);
     await ctx.addInitScript(skipIntro);
+    if (process.env.NO_PAINT) await ctx.addInitScript(noPaint);
     return ctx;
   };
   browser.newPage = async (o) => {
     const page = await newPage(o);
     await page.context().addInitScript(skipIntro);
+    if (process.env.NO_PAINT) await page.context().addInitScript(noPaint);
     return page;
   };
   return browser;
