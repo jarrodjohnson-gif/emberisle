@@ -177,6 +177,9 @@ try {
       assert(b.w >= 44 && b.h >= 44 && b.clear && b.whole, `${size}: ${id} ${JSON.stringify(b)}`);
     }
     assert.match((await q.getByTestId("extras-team").allTextContents()).join("|"), /8\/17\|.*8\/17/, `${size}: each pair's points`);
+    // The island is fitted above the taller tray, as it is above the plain one.
+    const [declared, live] = await q.evaluate(() => [window.__isle.insets().bottom, window.__isle.liveInsets().bottom]);
+    if (h > w || w > 1000) assert(live <= declared + 1 && live >= declared - 30, `${size}: the tray takes ${live} px, the island leaves ${declared}`);
     await shot(q, `row-${size}`);
     const hand = () => get(q, (s) => s.state.players.map((x) => [x.id, x.resources.clay]));
     const clay = async (id) => Object.fromEntries(await hand())[id];

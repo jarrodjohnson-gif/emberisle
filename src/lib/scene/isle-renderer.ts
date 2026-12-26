@@ -666,7 +666,16 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, matchMedia(RAIL_WIDE).matches);
+    const { phone } = readViewport();
+    const hole = playHole(c.clientWidth, c.clientHeight, phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, matchMedia(RAIL_WIDE).matches);
+    // The table extras' line makes the tray taller, but not the sideways column. Room for its buttons stays while they come and
+    // go. Measured like playHole's table; extras-ui-prove holds it to the live tray.
+    const on = this.lastState?.extras?.on.filter((x) => x !== "flag" && x !== "rivals") ?? [];
+    if (on[0] && (!phone || c.clientHeight > c.clientWidth)) {
+      const buttons = on[1] || on[0] !== "volcano";
+      hole.bottom += phone ? (!buttons ? 30 : !on[1] ? 56 : c.clientWidth < 380 ? 104 : 80) : buttons ? 52 : 28;
+    }
+    return hole;
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.
