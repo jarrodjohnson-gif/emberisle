@@ -164,7 +164,8 @@ try {
     for (const context of contexts) await context.close();
   }
   if (PINNED) assert.equal(cases, PINNED_SIZES.length * PINNED_SCALES.length, "every pinned size and text size is measured");
-  else if (UPRIGHT) assert.equal(cases, UPRIGHT_SIZES.length * UPRIGHT_SCALES.length * STATES.slice(2).length, "every upright size, text size and Play games state is measured");
+  else
+  if (UPRIGHT) assert.equal(cases, UPRIGHT_SIZES.length * UPRIGHT_SCALES.length * STATES.slice(2).length, "every upright size, text size and Play games state is measured");
   else
   assert.equal(cases, SIZES.length * SCALES.length * STATES.length, "every size, text size and state is measured");
   assert.deepEqual(errors, [], "no console or page errors");
