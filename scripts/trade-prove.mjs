@@ -491,6 +491,8 @@ try {
     if (/counter/i.test(cLine)) throw new Error(`#1762: ${C.name}'s tray shows the counter: "${cLine}"`);
     const logged = await C.page.evaluate(() => window.__emberisle.getState().gameLog.map((l) => l.text).filter((t) => / counters /.test(t)));
     console.log(`#1762: ${A.name} reads "${askerLine}" [No, Yes]; ${B.name} reads "${senderLine}" [Take back]; ${C.name} keeps "${cLine}", log ${JSON.stringify(logged.slice(-1))}`);
+    // The third seat's game log says who countered whom, once: no line, or the line twice, was only printed before.
+    if (logged.length !== 1 || !logged[0].startsWith(`${B.name} counters ${A.name}: `)) throw new Error(`#1762: ${C.name}'s game log holds ${JSON.stringify(logged)}, want one line "${B.name} counters ${A.name}: ..."`);
     await A.page.getByTestId("trade-toast").getByRole("button", { name: "Yes", exact: true }).click();
     const after = await synced(tabs, offered[0].seq, "#1762: the counter's deal lands");
     await until(async () => (await views(tabs)).every((v) => !v.offer) || null, "#1762: the offer closes on every tab");
