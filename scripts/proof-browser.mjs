@@ -4,6 +4,10 @@
 // #1423: launch() also supplies the Chromium path when the caller gives none, so the proofs need not repeat it.
 // #3048: it also picks software drawing (SOFTWARE_GL) when the caller passes no args. Without these flags Chromium draws the
 // whole page through the same software GPU as the board: at 1280x720 and scale 2 a CI runner managed 2.4 frames a second, 60 with them.
+// launch({ paintBoard: false }) is for a proof that never looks at the 3D board's pixels: the board still builds, moves, answers
+// taps and runs its frames, but its WebGL draw and clear calls do nothing. In CI's software GL those pixels keep all four cores busy (paint-board-prove).
+// launch({ paintBoard: "switch" }) starts with the board painted and lets the proof stop and restart it: page.evaluate(() => { window.__paintBoard = false; }).
+// It is for a proof that looks at the pixels of a few frames only; it must paint those frames again before it looks.
 // docs/design/first-minute: `true` also opens the title on its Play page, where every choice is, so a proof presses a choice
 // at once. launch({ front: true }) sets "front" instead: the loading screen is skipped and the title opens on its front page
 // (first-minute-prove).
@@ -54,7 +58,20 @@ function withCiFont(env) {
   return ok ? ci : env;
 }
 
-async function launch({ front, ...options } = {}) {
+const skipPaint = (on) => {
+  window.__paintBoard = on;
+  const draws = ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"];
+  const clears = ["clear", "clearBufferfv", "clearBufferfi", "clearBufferiv", "clearBufferuiv", "blitFramebuffer"];
+  const gl = window.WebGL2RenderingContext.prototype;
+  for (const name of [...draws, ...clears]) {
+    const real = gl[name];
+    gl[name] = function (...args) {
+      if (window.__paintBoard) real.apply(this, args);
+    };
+  }
+};
+
+async function launch({ front, paintBoard = true, ...options } = {}) {
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
     ...options,
@@ -67,11 +84,13 @@ async function launch({ front, ...options } = {}) {
   browser.newContext = async (o) => {
     const ctx = await newContext(o);
     await ctx.addInitScript(skipIntro);
+    if (paintBoard !== true) await ctx.addInitScript(skipPaint, paintBoard === "switch");
     return ctx;
   };
   browser.newPage = async (o) => {
     const page = await newPage(o);
     await page.context().addInitScript(skipIntro);
+    if (paintBoard !== true) await page.context().addInitScript(skipPaint, paintBoard === "switch");
     return page;
   };
   return browser;

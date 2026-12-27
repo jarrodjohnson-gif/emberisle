@@ -1093,6 +1093,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run lobby-large-text-pinned-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
+        run: npm run paint-board-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes2-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run payout-flight-sizes3-prove
@@ -1112,6 +1114,8 @@ jobs:
         run: npm run payout-flight-cancel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run payout-flight-life-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run roll-moment-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run landing-dust-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
@@ -1313,6 +1317,8 @@ jobs:
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run roll-moment-duo-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'

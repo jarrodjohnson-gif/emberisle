@@ -68,7 +68,7 @@ const vite = SERVED
   ? null
   : await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite?.listen();
-const browser = await chromium.launch();
+const browser = await chromium.launch({ paintBoard: false });
 
 const errors = [];
 let code = 0;

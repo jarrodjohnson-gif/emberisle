@@ -59,7 +59,7 @@ const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort:
 let browser;
 try {
   await vite.listen();
-  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   mkdirSync("test-results", { recursive: true });
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const shot = (page, name) => page.screenshot({ path: `${SHOTS ?? "test-results"}/${SHOTS ? "" : "results-story-"}${name}.png` });

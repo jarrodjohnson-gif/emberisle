@@ -131,7 +131,7 @@ try {
   const A = `${wss}/a`, B = `${wss}/b`;
   const at = (hostUrl) => `${origin}/?host=${encodeURIComponent(hostUrl)}`;
   browser = await chromium.launch({
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   const errors = [];
   const open = async (opts, init = []) => {
