@@ -341,40 +341,46 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const { muted, toggle } = useMutedSeats(code);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
+  const targets = seats.filter((seat) => mode === "online" && seat.id !== seatId && seat.name);
+  const rowClass = "min-h-[44px] shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 wrap-anywhere hover:text-zinc-900";
 
   // #2023: the list opens on the side of the toggle with more room (the phone dock prefers above) and is never taller than that
-  // room, so no row starts off screen; a list that cannot fit scrolls inside itself.
+  // room. A list that cannot fit scrolls inside itself and a cut row shows there is more.
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || !root.current) return;
+    const [button, panel] = root.current.children as unknown as [HTMLButtonElement, HTMLDivElement];
+    const { style } = panel;
     const place = () => {
-      const panel = toggleRef.current?.nextElementSibling as HTMLElement | null;
-      if (!panel) return;
-      const rect = toggleRef.current!.getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
       const css = getComputedStyle(panel);
       const gap = parseFloat(css.marginTop);
       const sheet = panel.closest('[data-testid=chat-sheet]');
-      const edge = getComputedStyle(sheet ?? panel);
+      const edge = sheet ? getComputedStyle(sheet) : css;
       const left = Math.max(12, parseFloat(edge.paddingLeft));
       const right = innerWidth - Math.max(12, parseFloat(edge.paddingRight));
       const available = right - left + "px";
-      panel.style.maxWidth = available;
-      panel.style.minWidth = `min(10rem,${available})`;
-      panel.style.right = rect.right - Math.max(left + panel.offsetWidth, Math.min(rect.right, right)) + "px";
+      style.maxWidth = available;
+      style.minWidth = `min(10rem,${available})`;
+      style.right = rect.right - Math.max(left + panel.offsetWidth, Math.min(rect.right, right)) + "px";
       // A spilling sheet clips everything above its own top edge.
       const roomAbove = rect.top - gap - (!above && sheet ? sheet.getBoundingClientRect().top : parseFloat(css.getPropertyValue("--mute-top")) || 0);
       const roomBelow = innerHeight - rect.bottom - gap - parseFloat(edge.paddingBottom);
       const natural = panel.scrollHeight;
-      const useAbove = above ? roomAbove >= Math.min(220, natural, roomBelow) : roomBelow < Math.min(220, natural, roomAbove);
-      const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));
-      // Measure the content, rather than assuming 48 px per row. Keep the previous cut-row cue when
-      // the measured list is the ordinary 44 px rows plus their 4 px gaps and padding.
-      const maxHeight = natural > room && natural === targets.length * 48 + 60
-        ? Math.min(room, Math.max(80, Math.floor((room - 32) / 48) * 48 + 32)) : room;
-      panel.style.top = useAbove ? "" : "100%";
-      panel.style.bottom = useAbove ? "100%" : "";
-      panel.style.maxHeight = maxHeight + "px";
+      const room = Math.max(0, Math.min(220, Math.max(roomAbove, roomBelow)));
+      const fits = Math.min(room, natural);
+      const useAbove = above ? roomAbove >= fits : roomBelow < fits;
+      let maxHeight = room;
+      if (natural > room) {
+        // Leave the first row whole. The extra 2 px keeps the ordinary 44 px rows' cut at the same height.
+        for (const row of Array.from(panel.children).slice(1) as HTMLElement[]) {
+          const cut = row.offsetTop + row.offsetHeight / 2 + 2;
+          if (cut > room) break;
+          maxHeight = cut;
+        }
+      }
+      style.top = useAbove ? "" : "100%";
+      style.bottom = useAbove ? "100%" : "";
+      style.maxHeight = maxHeight + "px";
     };
     place();
     window.addEventListener("resize", place);
@@ -385,7 +391,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
   useEffect(() => {
     if (!open) return;
-    const back = () => toggleRef.current?.focus();
+    const back = () => root.current?.querySelector("button")?.focus();
     // The press moves focus after pointerdown (on touch, at its click), so focus goes back once that press clicks,
     // and only if it left focus nowhere. A press that starts a pan has no click, and the next press drops the wait.
     const onDown = (e: PointerEvent) => {
@@ -418,7 +424,6 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   return (
     <div className="relative" ref={root}>
       <button
-        ref={toggleRef}
         type="button"
         data-testid="chat-mute-toggle"
         aria-label="Mute players"
@@ -441,17 +446,18 @@ function MuteMenu({ above = false }: { above?: boolean }) {
         >
           {targets.map((seat) => {
             const isMuted = muted.has(seat.id);
+            const action = isMuted ? "Unmute" : "Mute";
             return (
               <button
                 key={seat.id}
                 type="button"
                 data-testid={`chat-mute-seat-${seat.id}`}
-                aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`}
+                aria-label={`${action} player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
-                className="min-h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 wrap-anywhere hover:text-zinc-900"
+                className={rowClass}
               >
-                {isMuted ? `Unmute ${seat.name}` : `Mute ${seat.name}`}
+                {`${action} ${seat.name}`}
               </button>
             );
           })}
@@ -462,7 +468,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
               setOpen(false);
               window.dispatchEvent(new Event(OPEN_SOUND_EVENT));
             }}
-            className="min-h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 wrap-anywhere hover:text-zinc-900"
+            className={rowClass}
           >
             Sound
           </button>

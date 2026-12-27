@@ -1250,16 +1250,33 @@ try {
   const muteFont = await phone.page.addStyleTag({ content: 'html,body,#root { font-family: "DejaVu Sans", sans-serif !important; }' });
   const oldFontSize = await phone.page.evaluate(() => document.documentElement.style.fontSize);
   try {
-    for (const [width, height, top, bottom, side = 0] of [[320, 568, 0, 0], [390, 844, 47, 34], [440, 956, 62, 34], [568, 320, 0, 0], [844, 390, 0, 21, 47]]) {
+    for (const [width, height, top, bottom, side = 0] of [[320, 568, 0, 0], [390, 844, 47, 34], [440, 956, 62, 34], [568, 320, 0, 0], [844, 390, 0, 21, 47], [956, 440, 0, 21, 47]]) {
       await phone.page.setViewportSize({ width, height });
       await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, right: side, bottom, left: side } });
       for (const scale of [1, 1.5, 2]) {
         await phone.page.evaluate((size) => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
         const toggle = phone.page.getByTestId("chat-mute-toggle");
-        await toggle.evaluate((el) => el.click());
+        const shortLandscapeCue = (width === 844 || width === 568) && scale > 1;
+        if (shortLandscapeCue) await toggle.tap();
+        else await toggle.evaluate((el) => el.click());
         const panel = phone.page.getByTestId("chat-mute-panel");
         await panel.waitFor();
         await phone.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        if (shortLandscapeCue) {
+          const { hidden, cut, whole } = await panel.evaluate((list) => {
+            const { top, bottom } = list.getBoundingClientRect();
+            const rows = [...list.querySelectorAll("button")].map((row) => row.getBoundingClientRect());
+            return {
+              hidden: rows.some((row) => row.bottom > bottom + 0.5),
+              cut: rows.some((row) => row.top < bottom - 0.5 && row.bottom > bottom + 0.5),
+              whole: rows.some((row) => row.top >= top && row.bottom <= bottom),
+            };
+          });
+          check(!hidden || (whole && cut), `mute cue ${width}x${height} @ ${100 * scale}%: hidden rows leave one whole row and a cut row (hidden=${hidden}, whole=${whole}, cut=${cut})`);
+        }
+        if (process.env.PROOF_SHOTS && (shortLandscapeCue || scale === 2)) {
+          await shot(phone, `mute-cue-${width}x${height}-${100 * scale}.jpg`);
+        }
         const measured = await panel.evaluate((list, { top, bottom, side }) => {
           const inside = (r) => r.left >= side - 0.5 && r.right <= innerWidth - side + 0.5 && r.top >= top - 0.5 && r.bottom <= innerHeight - bottom + 0.5;
           const box = list.getBoundingClientRect();
