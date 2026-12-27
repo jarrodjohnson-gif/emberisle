@@ -1,13 +1,8 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import { RESOURCE_ICON } from "@/components/game/ResourceSymbols";
-import { RESOURCE_LABEL, RESOURCES, type Resource } from "@/lib/game/types";
+import { RESOURCE_LABEL, type Resource } from "@/lib/game/types";
 
 export type GoodsChange = { good: Resource; n: number }[];
-
-// #3236: what a hand gained and lost between two counts, in the hand's own order.
-export function goodsChange(was: Record<Resource, number>, now: Record<Resource, number>): GoodsChange {
-  return RESOURCES.map((good) => ({ good, n: now[good] - was[good] })).filter((c) => c.n !== 0);
-}
 
 // "While you waited: +2 wood, −1 stone" in the tray's newest-event line. A good is never cut: when it does not all fit, the lead
 // goes, then each good's word gives way to its icon in the hand, then the last goods go for a "…" (styles.css, by data-fit). A

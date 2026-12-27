@@ -1,14 +1,14 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
+import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, WaitedGoods, waitedGoods, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
 import { Dice, RollMoment } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
 import { HandDock, HandEarly, handUp } from "@/components/game/Hand";
-import { goodsChange, WaitedGoods } from "@/components/game/WaitedGoods";
+import type { GoodsChange } from "@/components/game/WaitedGoods";
 import { PlaceChip } from "@/components/game/PlaceChip";
 import { SheetsFailed } from "@/components/game/SheetsFailed";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -107,6 +107,11 @@ function hudRollChip(lines: { text: string }[], mine: string) {
 }
 
 
+// #3236: what a hand gained and lost between two counts, in the hand's own order.
+function goodsChange(was: Record<Resource, number>, now: Record<Resource, number>): GoodsChange {
+  return RESOURCES.map((good) => ({ good, n: now[good] - was[good] })).filter((c) => c.n !== 0);
+}
+
 // A build the hand can pay for with a legal spot waiting: a small warm dot on the button's corner (docs/design/polish.md: no glows).
 // #606: the corner check badge on a Ready chip (the chip's own fill and outline are in styles.css).
 const READY_DOT = (
@@ -191,7 +196,7 @@ export function Hud() {
   const [headRow, headOver] = useHeadOverColumn(column, state?.players.length ?? 0);
   const [lossesRetry, setLossesRetry] = useState(0);
   useEffect(() => {
-    const cancelSheets = preloadOnIdle(() => (void buildList.prefetch(), void playerMenu.prefetch(), sheets.prefetch()));
+    const cancelSheets = preloadOnIdle(() => (void buildList.prefetch(), void playerMenu.prefetch(), void waitedGoods.prefetch(), sheets.prefetch()));
     const cancelToast = preloadOnIdle(tradeToast.prefetch);
     const cancelLosses = preloadOnIdle(losses.prefetch);
     return () => {
@@ -411,7 +416,9 @@ export function Hud() {
           !
         </span>
       ) : waited.length ? (
-        <WaitedGoods change={waited} />
+        <LazyBoundary failed={newest}>
+          <WaitedGoods change={waited} />
+        </LazyBoundary>
       ) : newest}
     </p>
   );
