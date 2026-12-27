@@ -457,6 +457,8 @@ jobs:
         run: npm run robbery-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run deflate-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run connection-limits-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run bot-feed-client-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'

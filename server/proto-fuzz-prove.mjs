@@ -99,6 +99,7 @@ host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: path.join(ROOMS_DIR, "results"), PROFILES_DIR: path.join(ROOMS_DIR, "profiles"),
     // Raised as net-prove does, so the action bucket never hides a handler; no timer moves the game during a batch.
     ACT_RATE: "1000000", ACT_CAP: "1000000", SAVE_MS: "20", TURN_MS: "600000", GRACE_MS: "600000", HOLD_MS: "600000",
+    SOCKET_RATE: "1000000000", // tens of thousands of messages, far past a person's pace (#3134)
     LOBBY_HOLD_MS: "600000", OPEN_IP_CAP: "20", BOT_ANSWER_MS: "5", PEOPLE_FIRST_MS: "30",
   },
   stdio: ["ignore", "pipe", "pipe"],
