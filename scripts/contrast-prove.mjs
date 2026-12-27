@@ -74,6 +74,7 @@ try {
       caption: px(caption.color),
       seaInk: px(root.getPropertyValue("--color-sea-ink").trim()),
       surface: px(root.getPropertyValue("--color-surface").trim()),
+      fg: px(root.getPropertyValue("--color-fg").trim()),
       bg: px(root.getPropertyValue("--color-bg").trim()),
       accentInk: px(root.getPropertyValue("--color-accent-ink").trim()),
       accent: px(root.getPropertyValue("--color-accent").trim()),
@@ -82,7 +83,8 @@ try {
     };
   });
   // The error line only appears after a failed join, so take its colour from the token the source names.
-  const errorInk = /text-accent-ink/.test(readFileSync("src/components/game/EmberisleApp.tsx", "utf8")) ? read.accentInk : read.accent;
+  const errorLine = readFileSync("src/components/game/EmberisleApp.tsx", "utf8").match(/<p role="alert" className="([^"]*)"/)?.[1] ?? "";
+  const errorInk = /text-fg/.test(errorLine) ? read.fg : /text-accent-ink/.test(errorLine) ? read.accentInk : read.accent;
   await page.screenshot({ path: "test-results/contrast-prove.png" });
   // Its colours and image are captured. Do not leave this title renderer competing with later fixtures.
   await page.close();
