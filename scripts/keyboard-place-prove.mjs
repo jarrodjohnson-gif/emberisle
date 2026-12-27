@@ -412,13 +412,32 @@ try {
         return { glow: { r: m.material.emissive.r, g: m.material.emissive.g, b: m.material.emissive.b }, trough: m.userData.baseGlow * 0.6 };
       }, kind),
     );
+  // The 0.6 above is typed here. The app's own lowest: its pulse run over ten seconds of its clock on this page, then put back at rest.
+  const lowest = (kind) =>
+    still.evaluate((k) => {
+      const isle = window.__isle;
+      const m = isle.marks.children.find((o) => o.userData.kind === k && o.userData.baseGlow !== undefined);
+      const seen = [];
+      for (let t = 0; t < 10; t += 0.01) {
+        isle.pulseMarks(t, false);
+        seen.push(m.material.emissiveIntensity);
+      }
+      isle.pulseMarks(0, true);
+      return { low: Math.min(...seen), high: Math.max(...seen), rest: m.material.emissiveIntensity };
+    }, kind);
   const ring = await read("vertex");
+  const ringLow = await lowest("vertex");
   await still.evaluate(() => window.__emberisle.getState().pickVertex(window.__emberisle.getState().highlights().vertices[0]));
   const bar = await read("edge");
   const lr = lum(ring.glow) * ring.trough;
   const lb = lum(bar.glow) * bar.trough;
   console.log(`Pine (${trough}) at the trough: ring light ${lr.toFixed(3)}, path bar light ${lb.toFixed(3)} (floor 0.1)`);
   if (lr < 0.1 || lb < 0.1) throw new Error(`Pine marks too dim at the trough: ring ${lr}, bar ${lb}`);
+  const barLow = await lowest("edge");
+  const [liveRing, liveBar] = [lum(ring.glow) * ringLow.low, lum(bar.glow) * barLow.low];
+  console.log(`Pine at the app's own lowest: ring light ${liveRing.toFixed(3)} (glow ${ringLow.low.toFixed(2)} to ${ringLow.high.toFixed(2)}), path bar light ${liveBar.toFixed(3)} (glow ${barLow.low.toFixed(2)} to ${barLow.high.toFixed(2)})`);
+  if (!(ringLow.low < ringLow.high) || !(barLow.low < barLow.high)) throw new Error(`the marks do not pulse: ${JSON.stringify({ ringLow, barLow })}`);
+  if (!(liveRing >= 0.1) || !(liveBar >= 0.1)) throw new Error(`Pine marks too dim at the app's own lowest: ring ${liveRing}, bar ${liveBar}`);
   await still.close();
 } catch (e) {
   console.error("keyboard-place-prove failed:", e);
