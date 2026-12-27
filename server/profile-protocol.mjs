@@ -30,8 +30,9 @@ const MESSAGES = {
 const AUTH_PER_MIN = 20;
 // Reads with a valid credential (#3085) don't spend the 20: friends on one Wi-Fi share an address. Opening the sheet takes four.
 const READS = new Set(["profileResume", "profileRecord", "profileHistory", "profileWins"]);
-const READS_PER_PROFILE = 30;
-const READS_PER_ADDRESS = 120;
+// More than one socket can ask for in a minute (10 at once, then 1 a second), so only a flood over several sockets meets it.
+const READS_PER_PROFILE = 80;
+const READS_PER_ADDRESS = 240;
 const CREATE_PER_HOUR = 3;
 // Recovery code tries per address (#1437), right or wrong, inside the 20 a minute. In memory only, like the others.
 const RECOVER_PER_HOUR = 5;

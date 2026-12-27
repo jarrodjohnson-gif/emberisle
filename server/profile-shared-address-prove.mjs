@@ -145,8 +145,8 @@ try {
     const other = await friend();
     const home = "203.0.113.3";
     const from = Date.now();
-    const replies = await flood(home, 150, (i) => read(SHEET[i % 4], greedy));
-    check("one profile's reads are cut after thirty a minute", !replies.slice(0, 30).some(slow) && replies.slice(30).every(slow), codes(replies));
+    const replies = await flood(home, 300, (i) => read(SHEET[i % 4], greedy));
+    check("one profile's reads are cut after eighty a minute", !replies.slice(0, 80).some(slow) && replies.slice(80).every(slow), codes(replies));
     const ask = await connect(home);
     const others = [];
     for (const type of SHEET) others.push(answered(await ask(...read(type, other)), type));
@@ -155,17 +155,19 @@ try {
     check("the profile's limit follows it to another address", slow(away), away);
     const [signIn] = await flood(home, 1, () => ["profileLogin", { login: greedyLogin, pin: "4826" }]);
     check("reads past the limit leave sign-in open", signIn.type === "profileSession", signIn);
+    const [again] = await flood(home, 1, () => read("profileRecord", signIn.credential));
+    check("a new credential for that profile meets the same limit", slow(again), again);
     inAMinute(from);
   }
   {
     const home = "203.0.113.5";
     const from = Date.now();
-    const crowd = await friends(5);
+    const crowd = await friends(4);
     const replies = [];
-    for (const credential of crowd.slice(0, 4)) replies.push(...await flood(home, 30, (i) => read(SHEET[i % 4], credential)));
-    check("an address gets 120 valid reads a minute", replies.length === 120 && !replies.some(slow), codes(replies));
-    const [extra] = await flood(home, 1, () => read("profileRecord", crowd[4]));
-    check("the 121st valid read is refused", slow(extra), extra);
+    for (const credential of crowd.slice(0, 3)) replies.push(...await flood(home, 80, (i) => read(SHEET[i % 4], credential)));
+    check("an address gets 240 valid reads a minute", replies.length === 240 && !replies.some(slow), codes(replies));
+    const [extra] = await flood(home, 1, () => read("profileRecord", crowd[3]));
+    check("the 241st valid read is refused", slow(extra), extra);
     inAMinute(from);
   }
   check("the host reports no request errors", stderr === "", stderr);

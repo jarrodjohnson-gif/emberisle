@@ -113,12 +113,13 @@ Friends on one Wi-Fi share a source address, so reads with a valid credential ha
 | Request | Counts against |
 |---|---|
 | Create, login, recover, new code, edit, change PIN, logout | The address's 20 a minute. Create and recover also keep their hourly limits. |
-| Resume, record, history or Wins with a valid credential | 30 a minute for that profile, then 120 a minute for the address. |
+| Resume, record, history or Wins with a valid credential | 80 a minute for that profile, then 240 a minute for the address. |
 | Resume, record, history or Wins with any other credential | The address's 20 a minute. |
 
 Every request first needs room in the address's 20, and is refused before its credential is checked if there is none.
 A read the profile's limit refuses does not count against the address.
 Each socket also keeps its own limit: ten requests at once, then one a second.
+That is at most 70 a minute, so one device alone never meets its profile's 80.
 
 Bound unknown-login buckets and use a dummy verifier for unknown names.
 Use the same login error: “Couldn't sign in. Check your login and PIN, or try again later.”
