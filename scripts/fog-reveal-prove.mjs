@@ -295,6 +295,17 @@ try {
   check("the middle reveal's longest task is at most a fifth of a full build's", mid("longest") * 5 <= run.full.longest, `${of("longest").join(", ")} ms (0: none over 50 ms) against ${run.full.longest} ms`);
   check("the middle reveal's finished board comes in at most a fifth of a full build's time", mid("ms") * 5 <= run.full.ms, `${of("ms").join(", ")} ms against ${run.full.ms} ms`);
 
+  // The reveal that lifts the last fog also frees the puffs' shape, as a full build does.
+  await a.evaluate((s) => window.__timed(s, true), states.at(-1));
+  const last = await a.evaluate(async (s) => {
+    const isle = window.__isle, board = isle.jellyBoard, puffs = isle.fogPuffs;
+    let gone = false;
+    puffs?.geometry.addEventListener("dispose", () => (gone = true));
+    await window.__timed(s, false);
+    return { had: !!puffs, kept: isle.jellyBoard === board, left: isle.fogPuffs, gone };
+  }, whole);
+  check("the last reveal frees the fog puffs' shape", last.had && last.kept && last.left === null && last.gone, JSON.stringify(last));
+
   // A new deal: other numbers, so nothing of the grown board may stay.
   await a.evaluate((s) => window.__timed(s, true), opening);
   for (const s of states) {

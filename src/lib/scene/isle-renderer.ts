@@ -2095,6 +2095,8 @@ export class IsleRenderer {
       if (!old) continue;
       this.land.remove(old);
       old.dispose();
+      // The last puffs go with the last fog, as after a full build. A slab's shape is in use elsewhere.
+      if (!now && old === puffs) old.geometry.dispose();
       (now ? (now.material as THREE.Material) : (old.material as THREE.Material)).dispose();
       if (now) now.material = old.material;
     }
