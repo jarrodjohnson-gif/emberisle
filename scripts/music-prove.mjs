@@ -362,6 +362,8 @@ try {
       const a = new Real(src);
       const play = a.play;
       a.__calls = 0;
+      a.__starts = 0; // a play() on a clip that already plays fires no play event
+      a.addEventListener("play", () => a.__starts++);
       a.play = () => {
         a.__calls++;
         return a.__refuse ? Promise.reject(new DOMException("refused", "NotAllowedError")) : play.call(a);
@@ -378,7 +380,7 @@ try {
   const show = (visible) => awayPage.evaluate((v) => window.__show(v), visible);
   const clip = (file) => awayPage.evaluate((f) => {
     const a = window.__audios.find((x) => x.src.endsWith(f));
-    return a && { paused: a.paused, ended: a.ended, t: a.currentTime, calls: a.__calls };
+    return a && { paused: a.paused, ended: a.ended, t: a.currentTime, calls: a.__calls, starts: a.__starts };
   }, file);
   const live = async (file) => { const c = await clip(file); return !!c && !c.paused && c.t > 0; };
   const call = (fn, arg) => awayPage.evaluate(async ([f, a]) => { const m = await import("/src/lib/sound.ts"); return new Function("m", "a", `return (${f})(m, a)`)(m, a); }, [fn.toString(), arg]);
@@ -450,7 +452,7 @@ try {
     await until(() => live(TRACK), "the next press starts it", 3000);
     await awayPage.keyboard.press("Shift");
     await awayPage.mouse.click(8, 8);
-    assert.equal((await clip(TRACK)).calls, refused.calls + 1, "later presses do not start it again");
+    assert.equal((await clip(TRACK)).starts, refused.starts + 1, "later presses do not start it again");
   });
   for (const [name, role] of LONG) await away(`${name}: paused while hidden, goes on after, and a cut one stays silent`, async () => {
     const file = `${name}.mp3`;

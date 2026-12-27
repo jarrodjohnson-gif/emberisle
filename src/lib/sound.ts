@@ -449,13 +449,11 @@ function onNextPress() {
   if (retrying) return;
   retrying = true;
   const again = () => {
-    window.removeEventListener("pointerup", again);
-    window.removeEventListener("keydown", again);
     retrying = false;
     syncLong();
   };
-  window.addEventListener("pointerup", again, { passive: true });
-  window.addEventListener("keydown", again, { passive: true });
+  window.addEventListener("pointerup", again, { once: true, passive: true });
+  window.addEventListener("keydown", again, { once: true, passive: true });
 }
 
 function syncMusic() {
