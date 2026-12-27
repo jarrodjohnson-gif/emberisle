@@ -20,7 +20,7 @@ const SCRIPT = (name) => `    "${name}-prove": "node scripts/${name}-prove.mjs",
 const hunk = (before, added, after) => ["@@ -140,4 +140,5 @@", ...before.map((l) => ` ${l}`), ...added.map((l) => `+${l}`), ...after.map((l) => ` ${l}`)].join("\n");
 const reg = (filename) => ({ ...file(filename, "modified", 1), patch: filename.endsWith("ci.yml")
   ? hunk(STEP("a"), STEP("b"), STEP("c"))
-  : hunk([SCRIPT("a")], [SCRIPT("b")], [SCRIPT("c")]) });
+  : hunk([SCRIPT("a")], [SCRIPT("b")], [SCRIPT("c")]), mainScripts: ["a-prove", "c-prove", "preseat-prove"] });
 const checkRun = (name, over = {}) => ({ name, app: ACTIONS, head_sha: SHA, status: "completed", conclusion: "success", ...over });
 // The clerk's comment carrying his answer, with one marker or several.
 const answer = (kind, ...shas) => `Owner answer (Desk page, 2026-11-22T10:00:00Z): A: merge it\n${shas.map((h) => `<!-- ${kind}: ${h} -->`).join("\n")}`;
@@ -145,6 +145,59 @@ const REG_CHANGES = [
   ["ci.yml with a deletion count and no removed line in the patch", { ...reg(".github/workflows/ci.yml"), deletions: 1 }],
   ["package.json renamed away", { ...reg("tools/package.json"), status: "renamed", previous_filename: "package.json" }],
 ];
+const CI = ".github/workflows/ci.yml";
+const ciAdds = (added, before = STEP("a"), after = STEP("c")) => ({ ...reg(CI), patch: hunk(before, added, after) });
+const pkgAdds = (added, over = {}) => ({ ...reg("package.json"), patch: hunk([SCRIPT("a")], added, [SCRIPT("c")]), ...over });
+const LANE = (name, tail = "|| status=$?") => `            run_named ${name}-prove 60 npm run ${name}-prove ${tail}`;
+// Added lines that register a proof, in every shape used on main.
+const REGISTERS = [
+  ["a step for one browser leg", ciAdds([STEP("b")[0].replace(/docs_only.*/, "browser != 'false' && matrix.suite == 'flows-b'"), STEP("b")[1]])],
+  ["a step with no matrix", ciAdds(["      - if: needs.changes.outputs.docs_only != 'true'", STEP("b")[1]])],
+  ["a step for one size", ciAdds([STEP("b")[0], `${STEP("b")[1]} -- --size 390x844`])],
+  ["a one-line step", ciAdds(["      - run: npm run b-prove"])],
+  ["two steps and a comment", ciAdds(["      # #1: why.", ...STEP("b"), ...STEP("d")])],
+  ["a step before a comment", ciAdds(STEP("b"), STEP("a"), ["      # next", ...STEP("c")])],
+  ["the last step of a job", ciAdds(STEP("b"), STEP("a"), ["  checks:", "    needs: [build]"])],
+  ["a step that git shows from its run line on", ciAdds([STEP("b")[1], STEP("c")[0]], [STEP("a")[1], STEP("c")[0]], [STEP("c")[1]])],
+  ["a side-lane proof", ciAdds([LANE("b")], [LANE("a")], [LANE("c")])],
+  ["a comment in a side lane", ciAdds(["            # why"], [LANE("a")], [LANE("c")])],
+  ["a script with an import and arguments", pkgAdds(['    "b-prove-small": "node --import ./server/register.mjs server/b-prove.mjs --sizes=390x844,844x390",'])],
+  ["two new scripts", pkgAdds([SCRIPT("b"), SCRIPT("d")])],
+];
+// Added lines that do not. Each needs `owner-merge`. The first two are the fixtures this proof used before.
+const NOT_REGISTERS = [
+  ["ci.yml with a line of no known shape", { ...reg(CI), patch: "@@ -140,2 +140,3 @@\n   \"a\": \"x\",\n+  \"b\": \"y\",\n   \"c\": \"z\"" }],
+  ["package.json with a line of no known shape", { ...reg("package.json"), patch: "@@ -140,2 +140,3 @@\n   \"a\": \"x\",\n+  \"b\": \"y\",\n   \"c\": \"z\"" }],
+  ...["        continue-on-error: true", "        timeout-minutes: 1", "        env:", "    if: false", "      - uses: actions/checkout@v4", ""].map((l) => [`ci.yml with ${JSON.stringify(l)} added`, ciAdds([l])]),
+  ["ci.yml with a setting added after a new step", ciAdds([...STEP("b"), "        continue-on-error: true"])],
+  ["ci.yml with a step's `if:` alone", ciAdds([STEP("b")[0]])],
+  ["ci.yml with a step's `run:` alone", ciAdds([STEP("b")[1]], [STEP("a")[0]], STEP("c"))],
+  ["ci.yml with an unknown condition", ciAdds(["      - if: false", STEP("b")[1]])],
+  ["ci.yml with a step that runs more than the proof", ciAdds([STEP("b")[0], `${STEP("b")[1]} || true`])],
+  ["ci.yml with a step that passes another option", ciAdds([STEP("b")[0], `${STEP("b")[1]} -- --none`])],
+  ["ci.yml with a one-line step that runs more than the proof", ciAdds(["      - run: npm run b-prove; true"])],
+  ["ci.yml with a step that runs no proof", ciAdds(["      - run: npm run build"])],
+  ["ci.yml with a step inside another step", ciAdds(STEP("b"), STEP("a"), ["        env:", "          A: 1"])],
+  ["ci.yml with a step inside another step, before a comment", ciAdds(STEP("b"), STEP("a"), ["      # note", "        env:"])],
+  ["ci.yml with a step and nothing shown after it", ciAdds(STEP("b"), STEP("a"), [])],
+  ["ci.yml with a run line and an `if:` line that differ from the step's", ciAdds([STEP("b")[1], STEP("d", "matrix.part == 'rules'")[0]], [STEP("c")[0]], [STEP("c")[1]])],
+  ["ci.yml with a side-lane line under two names", ciAdds([LANE("b").replace("npm run b", "npm run d")], [LANE("a")], [LANE("c")])],
+  ["ci.yml with a side-lane line that drops its status", ciAdds([LANE("b", "|| true")], [LANE("a")], [LANE("c")])],
+  ...["\\", "&&", "||", "|"].map((end) => [`ci.yml with a line added after one that ends in ${end}`, ciAdds(["            # why"], [`            npm run a-prove ${end}`], [LANE("c")])]),
+  ["ci.yml with a line and nothing shown before it", ciAdds(["# why"], [])],
+  ["ci.yml with a registration and then another line, in two hunks", { ...reg(CI), patch: `${reg(CI).patch}\n${ciAdds(["        env:"]).patch}` }],
+  ["package.json with a name main already has", pkgAdds([SCRIPT("c")])],
+  ["package.json with a name main already has that starts with `pre`", pkgAdds([SCRIPT("preseat")])],
+  ["package.json with one name twice", pkgAdds([SCRIPT("b"), SCRIPT("b")])],
+  ["package.json with a `pre` name for a script main has", pkgAdds([SCRIPT("prea")])],
+  ["package.json with a `post` name for a script main has", pkgAdds([SCRIPT("posta")])],
+  ["package.json with a script that is not a proof", pkgAdds(['    "b": "node scripts/b-prove.mjs",'])],
+  ["package.json with a script that runs no proof file", pkgAdds(['    "b-prove": "true",'])],
+  ["package.json with a script that runs more than the proof", pkgAdds(['    "b-prove": "node scripts/b-prove.mjs || true",'])],
+  ["package.json with a good script and another line", pkgAdds([SCRIPT("b"), '    "x": "y",'])],
+  ["package.json with main's names not read", pkgAdds([SCRIPT("b")], { mainScripts: undefined })],
+];
+const REMOVES_WITH_CONTEXT = { ...reg(CI), patch: reg(CI).patch.replace("\n+", "\n-        run: npm run old-prove\n+") };
 const CODE_EXCLUDED = ["AGENTS.md", "docs/DESK.md", "docs/DECISIONS.md", "docs/OWNER.md", "docs/DECISIONS-archive.md", "docs/flow/builder.md", "docs/FLOW/merging.md", "src/CLAUDE.md", ".github/workflows/auto-merge.yml", ".github/workflows/CI.yml/x", ".github/workflows/CI.yml", ".github/workflows/Ci.yml", ".github/workflows/ci.yml2", ".github/flaky.json", "GEMINI.md", ".mcp.json", "docs/HELPERS.md",
   ".claude/settings.json", "scripts/auto-merge-eligible.mjs", "scripts/desk-gate.mjs", "scripts/desk-board-prove.mjs", "scripts/pr-signal.mjs", "src/../AGENTS.md",
   // #1860 item 4: the proof guards and the size ceilings.
@@ -219,6 +272,10 @@ CASES.push(
   ...REG_CHANGES.map(([label, f]) => [`code: ${label}`, codePr({ files: [file("src/main.tsx"), f] }), false]),
   ...REG_CHANGES.filter(([label]) => !label.includes("renamed")).map(([label, f]) => [`code: owner-merge lifts ${label}`, ownerPr({ files: [file("src/main.tsx"), f] }), true]),
   ["code: ci.yml and package.json with added lines only", codePr({ files: [file("src/main.tsx"), reg(".github/workflows/ci.yml"), reg("package.json")] }), true],
+  ...REGISTERS.map(([label, f]) => [`code: registers a proof: ${label}`, codePr({ files: [file("src/main.tsx"), f] }), true]),
+  ...NOT_REGISTERS.map(([label, f]) => [`code: ${label}`, codePr({ files: [file("src/main.tsx"), f] }), false]),
+  ...NOT_REGISTERS.map(([label, f]) => [`code: owner-merge lifts ${label}`, ownerPr({ files: [file("src/main.tsx"), f] }), true]),
+  ["code: ci.yml that registers a proof and removes a line, under a zero deletion count", codePr({ files: [file("src/main.tsx"), REMOVES_WITH_CONTEXT] }), false],
   ["code: a package.json in another folder may change lines", codePr({ files: [file("src/main.tsx"), { ...reg("server/package.json"), deletions: 1, patch: "@@ -1,1 +1,1 @@\n-a\n+b" }] }), true],
   ["code: a governance file renamed away", codePr({ files: [{ ...file("src/notes.ts", "renamed"), previous_filename: "AGENTS.md" }] }), false],
   ["code: marker only, no footer", codePr({ comments: [{ author_association: "OWNER", body: `<!-- review-desk: clean ${SHA} -->` }] }), false],
@@ -392,6 +449,24 @@ const MUTANTS = [
   ["4: a renamed registration file passes", 'f?.status === "modified" && ', ""],
   ["4: registration files not checked", "if (paths.some((p) => ADD_ONLY.includes(p)) && !addsOnly)", "if (false)"],
   ["4: owner-merge cannot lift a registration change", "|merge machinery|removed or changed lines in a registration file)$/;", "|merge machinery)$/;"],
+  // Added lines must register a proof.
+  ["adds: not checked", "&& !registersOnly(f, paths.includes(ADD_ONLY[1])))", "&& false)"],
+  ["adds: owner-merge cannot lift it", "|an added line that does not register a proof|", "|"],
+  ["adds: main's names not compared", "names.has(name) || ", ""],
+  ["adds: main's names not needed", "!f.mainScripts || ", ""],
+  ["adds: a name added twice", "        names.add(name);\n", ""],
+  ["adds: pre and post names not compared", ' || names.has(name.replace(/^(?:pre|post)/, ""))', ""],
+  ["adds: any script line", "if (!f.mainScripts || !name || ", "if (!name) continue;\n        if (!f.mainScripts || "],
+  ["adds: the line before not needed", "before === null || ", ""],
+  ["adds: an open-ended line before", " || OPEN_ENDED.test(before)) return false;", ") return false;"],
+  ["adds: a shifted step not compared", "STEP_RUN.test(added[0]) && added.at(-1) === before", "STEP_RUN.test(added[0])"],
+  ["adds: a shifted step not read", "STEP_RUN.test(added[0]) && added.at(-1) === before", "false"],
+  ["adds: an `if:` with no run line", 'STEP_IF.test(added[k]) && STEP_RUN.test(added[k + 1] ?? "")', "STEP_IF.test(added[k])"],
+  ["adds: any condition", "STEP_IF.test(added[k]) && ", ""],
+  ["adds: any other ci.yml line", "else if (!STEP_ONE_LINE.test(added[k])) return false;", ""],
+  ["adds: the line after a step not read", "if (step && !", "if (false && !"],
+  ["adds: a comment ends a step", ".find((l) => !COMMENT_LINE.test(l))", "[0]"],
+  ["adds: only the first hunk read", "    i = end;\n  }\n  return true;", "    return true;\n  }\n  return true;"],
   ["5: a marker counts in any trusted comment", 'String(c.body ?? "").startsWith(OWNER_ANSWER) ? ', "true ? "],
   ["5: the first of two markers counts", "return found[found.length - 1][1].toLowerCase();", "return found[0][1].toLowerCase();"],
   ["5: upper-case hex not read", "const OWNER_MERGE = /<!-- owner-merge: ([0-9a-f]{40}) -->/gi;", "const OWNER_MERGE = /<!-- owner-merge: ([0-9a-f]{40}) -->/g;"],
@@ -423,6 +498,16 @@ const MUTANTS = [
   ["replaced: run head not compared", "runs.length === 1 && r.head_sha === sha && ", "runs.length === 1 && "],
   ["6: owner-ok read from the owner-merge marker", "export const ownerOkHead = (comments) => ownerHead(comments, OWNER_OK);", "export const ownerOkHead = (comments) => ownerHead(comments, OWNER_MERGE);"],
 ];
+// withMainScripts reads main's package.json only for a PR that changes it, and an error or a bad answer stops the check.
+const answerOf = (value) => async () => ({ content: Buffer.from(value).toString("base64").replace(/(.{60})/g, "$1\n") });
+const unread = async () => { throw new Error("502"); };
+assert.deepEqual((await real.withMainScripts([reg("package.json")], answerOf('{"scripts":{"b-prove":"node scripts/b-prove.mjs"}}')))[0].mainScripts, ["b-prove"]);
+assert.deepEqual(await real.withMainScripts([reg(CI)], unread), [reg(CI)], "main is not read when package.json is unchanged");
+await assert.rejects(real.withMainScripts([reg("package.json")], unread), /502/, "a failed read stops the check");
+await assert.rejects(real.withMainScripts([reg("package.json")], answerOf("{}")), "a package.json with no scripts stops the check");
+assert.ok(source.includes("await withMainScripts(await all(`/pulls/${number}/files`), () => get(`/contents/package.json?ref=${encodeURIComponent(pr.base.ref)}`))"), "main's names come from the PR's base branch");
+console.log("ok   main's script names: read from the base branch only when needed, and an error stops the check");
+
 const dir = mkdtempSync(join(tmpdir(), "auto-merge-mutants-"));
 try {
   for (const [name, from, to] of MUTANTS) {

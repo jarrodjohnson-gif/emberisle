@@ -10,7 +10,7 @@
 //   signal:yellow  everything else: building, CI running or red, review pending, findings to fix, a bad review footer.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { decide, fileRefusals, ownerAsked, ownerOkHead } from './auto-merge-eligible.mjs';
+import { decide, fileRefusals, ownerAsked, ownerOkHead, withMainScripts } from './auto-merge-eligible.mjs';
 
 // Moved here from scripts/desk-board.mjs (#1862) when the desk-board workflow was retired. pr-signal is the one caller.
 export const SHA = /^[0-9a-f]{40}$/;
@@ -109,7 +109,7 @@ export async function sweep(api, { dryRun = false, code = true, enabled = true }
     if (p.draft) continue;
     try {
       const pr = await api(`/pulls/${p.number}`);
-      const files = await all(`/pulls/${p.number}/files`);
+      const files = await withMainScripts(await all(`/pulls/${p.number}/files`), () => api(`/contents/package.json?ref=${encodeURIComponent(pr.base.ref)}`));
       const comments = await all(`/issues/${p.number}/comments`);
       const checks = await all(`/commits/${pr.head.sha}/check-runs?check_name=checks&filter=latest`, 'check_runs');
       const loosen = await all(`/commits/${pr.head.sha}/check-runs?check_name=loosen&filter=latest`, 'check_runs');
