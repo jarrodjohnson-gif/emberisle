@@ -1,6 +1,6 @@
 # One home for every sheet (#3353)
 
-A sheet is a panel that opens over the table: Build, Trade, Costs, How to play, Game log, Fortunes and the player card.
+A sheet is a panel that opens over the table: Build, Trade, Counter (your counter-offer), Costs, How to play, Game log, Fortunes and the player card.
 Today they open in several places, on four backdrops, with three corner sizes.
 This page gives one style for all of them, and one place for each screen shape.
 It changes no game code.
@@ -18,7 +18,7 @@ Measured at 390x844 and 1440x900.
 | Sheet | Backdrop | Corner | Upright | Desktop |
 |---|---|---|---|---|
 | Build, Game log | dark teal, 28% | 22 px | bottom edge, full width, hides the hand | bottom centre, 520 px, hides the hand |
-| Trade | black, 15% | 22 px | same as Build | same as Build |
+| Trade, Counter | black, 15% | 22 px | same as Build | same as Build |
 | Costs, How to play | pale mist, 70% | 20 px | bottom, 16 px side gaps | centre, 448 px |
 | Fortunes | none | 24 px | over the tray, a strip of tray shows above | over the left of the tray |
 | Player card | none | 20 px | bottom edge | opens inside the seat list |
@@ -60,6 +60,12 @@ The recommended option for each shape. "Tray" is the card with your goods and bu
 - The button that opened the sheet looks pressed. Use the selected style, not `variant=primary`, so law 8's count stays at one.
 - The other buttons fade.
 - A tap on the tray, or on the backdrop, only closes the sheet.
+
+### Counter
+
+Counter opens from another player's offer. It follows Trade in every rule on this page: place, width, goods buttons and no goods row.
+Its Give row shows your counts. No picture shows it, so its build PR needs one per shape.
+It has one line more than Trade, the reason under Send counter: about 24 px. It uses the same 392 px test, so it opens where Trade opens. Its goods may scroll there. Its height is not measured yet.
 
 ### Trade on narrow sheets
 
@@ -151,7 +157,7 @@ Each picture is the real game with a set hand. Options are drawn over it with te
 ## Fable's reasons
 
 - **Upright, B.** It is today's sheet plus the hand. A covers the whole island at 390x844 and scrolls at 320x568.
-- **Sideways phone, A.** The hand stays put, and the sheet scrolls less than today. B hides up to 242 px.
+- **Sideways phone, A.** The hand stays put. Build scrolls less than today at both sizes, and Costs less at 568x320. Trade scrolls slightly more: 9 px against 0 at 844x390, and 18 against 12 at 568x320. B hides up to 242 px.
 - **Tablet, B.** The island stays clear. A covers its left third.
 - **Desktop, B, then A.** The panel stands in empty sea when there is room. The width is the same in both, so nothing reflows.
 - **Backdrop.** The board comes first, and mist erases it.
@@ -168,3 +174,9 @@ One issue per screen shape, filed after the pick. Each waits for #3331, because 
 2. Sideways phones and the open Duo.
 3. Tablets sideways. It also waits for #3354, which may change the column.
 4. Desktop. Read #1429 and #1447 first.
+
+Checks and other cards each build touches:
+
+- The pick changes lines pinned in `help-sheets-prove` (mist, 20 px corner, place), `polish-tokens-prove` (`--radius-sheet`) and `seat-menu-sheet-prove` (the phone player card's place).
+- Replace those lines under the replaced-line rule (PR 3307). A replacement is at least as strict. No line is dropped.
+- `--radius-sheet` also rounds the chat sheet, the dice card, the table recovery card and the profile sheets. They go to 22 px too, so each needs a before and after picture in the first build.
