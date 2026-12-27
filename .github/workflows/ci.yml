@@ -884,9 +884,10 @@ jobs:
         run: npm run game-log-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run health-clock-prove
+      # connection-health-prove builds dist/. verify-play and turn-panel-prove serve it, so they follow it in the same leg.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run connection-health-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run verify-play
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run turn-panel-prove
