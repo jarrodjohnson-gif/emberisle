@@ -73,12 +73,13 @@ const measure = (page) =>
       const b = r(el);
       return { name: name(el), ...b, inside: b.l >= 0 && b.r <= innerWidth && b.t >= 0 && b.b <= innerHeight };
     });
-    menu.scrollTop = 0;
+    const scroller = menu.querySelector('[data-testid="menu-scroll"]');
+    scroller.scrollTop = 0;
     // The widest piece of "Your fortunes" that cannot wrap, against the room its value has.
     const fortunes = [...menu.querySelectorAll('[data-testid="menu-facts"] dt')].find((dt) => dt.textContent === "Your fortunes")?.nextElementSibling;
     const pieces = fortunes ? [...fortunes.querySelectorAll("span")].map((el) => `${el.textContent} ${Math.round(el.getBoundingClientRect().width)}`) : [];
     const room = fortunes ? Math.round(fortunes.getBoundingClientRect().width) : null;
-    return { vw: innerWidth, menu: m, sideways: menu.scrollWidth - menu.clientWidth, pastSides, besideLabel, stacked, within, between, buttons, pieces, room };
+    return { vw: innerWidth, menu: m, sideways: scroller.scrollWidth - scroller.clientWidth, pastSides, besideLabel, stacked, within, between, buttons, pieces, room };
   });
 
 try {
@@ -111,7 +112,7 @@ try {
       if (scale > 1 && width < 600) check(m.stacked, `${at}: the facts stack`);
       if (id === "p0") {
         // The sheet only: scrollIntoView would also scroll the page once the sheet reaches its end.
-        const toTop = (el) => { const menu = el.closest('[data-testid="player-menu"]'); menu.scrollTop += el.getBoundingClientRect().top - menu.getBoundingClientRect().top - menu.clientTop; };
+        const toTop = (el) => { const menu = el.closest('[data-testid="menu-scroll"]'); menu.scrollTop += el.getBoundingClientRect().top - menu.getBoundingClientRect().top - menu.clientTop; };
         await page.getByTestId("menu-facts").evaluate(toTop);
         await page.screenshot({ path: `test-results/seat-menu-text-${file}.png` });
         await page.locator('[data-testid="menu-facts"] dt', { hasText: "Your fortunes" }).evaluate(toTop);

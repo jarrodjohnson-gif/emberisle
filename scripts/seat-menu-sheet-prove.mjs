@@ -13,7 +13,8 @@
 // - #2841: at 100%, 150% and 200% text the sheet shows the seat's name whole, Close stays on screen and at least 44x44, every
 //   row can be scrolled to, and at 100% the name stays on Close's line.
 // - #3160: tapped with all five kinds of fortune held, the sheet opens unscrolled with the name and Close in view, focus inside
-//   it, and Tab from Close scrolls the first row into view; at 100% and 200% text.
+//   it, and Tab from Close scrolls the first row into view; at 100% and 200% text. While there is more below, a shade lies
+//   along the sheet's foot and takes no taps; it is gone at the end of the scroll. At 466x678 also with no fortunes held.
 // Run: npm run seat-menu-sheet-prove. Screenshots to test-results/seat-menu-sheet-*.png.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -84,10 +85,12 @@ const seatBoxes = (page) =>
 const measure = (page, insets) =>
   page.evaluate((insets) => {
     const menu = document.querySelector('[data-testid="player-menu"]');
+    // #3160: a sheet's rows scroll in a box inside it; the rail's menu scrolls itself.
+    const scroller = menu.querySelector('[data-testid="menu-scroll"]') ?? menu;
     const box = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
     const safe = insets ? { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom } : { l: 0, t: 0, r: innerWidth, b: innerHeight };
     // A control is checked where it can be seen: clipped by the sheet's scrollport (its padding box), then scrolled to its end too.
-    const port = () => { const m = box(menu); const t = m.t + menu.clientTop, l = m.l + menu.clientLeft; return { l, t, r: l + menu.clientWidth, b: t + menu.clientHeight }; };
+    const port = () => { const m = box(scroller); const t = m.t + scroller.clientTop, l = m.l + scroller.clientLeft; return { l, t, r: l + scroller.clientWidth, b: t + scroller.clientHeight }; };
     const outside = (sel = "button") => [...menu.querySelectorAll(sel)].map((el) => {
       const b = box(el), m = port();
       const r = { l: Math.max(b.l, m.l), t: Math.max(b.t, m.t), r: Math.min(b.r, m.r), b: Math.min(b.b, m.b) };
@@ -97,10 +100,10 @@ const measure = (page, insets) =>
     const CONTENT = '[data-testid="menu-seat"], [data-testid="menu-facts"], [data-testid="score-breakdown"], [data-testid="hidden-point-hint"], button';
     const atRest = outside();
     const contentAtRest = outside(CONTENT);
-    menu.scrollTop = menu.scrollHeight;
+    scroller.scrollTop = scroller.scrollHeight;
     const scrolledEnd = outside();
     const contentScrolledEnd = outside(CONTENT);
-    menu.scrollTop = 0;
+    scroller.scrollTop = 0;
     const ledger = menu.querySelector('[data-testid="score-breakdown"]');
     const hint = menu.querySelector('[data-testid="hidden-point-hint"]');
     const strip = document.querySelector('[data-testid="seat-strip"]');
@@ -142,7 +145,7 @@ const measure = (page, insets) =>
       focus: document.activeElement && menu.contains(document.activeElement) ? (document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent.trim()) : null,
       outside: [...atRest, ...scrolledEnd],
       contentOutside: [...contentAtRest, ...contentScrolledEnd],
-      sheetOverflowX: menu.scrollWidth > menu.clientWidth + 1 ? `${menu.scrollWidth}>${menu.clientWidth}` : null,
+      sheetOverflowX: [menu, scroller].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.scrollWidth}>${el.clientWidth}`)[0] ?? null,
       docOverflowX: document.documentElement.scrollWidth > innerWidth + 1 ? `${document.documentElement.scrollWidth}>${innerWidth}` : null,
     };
   }, insets);
@@ -234,6 +237,10 @@ try {
     const own = await open("p0", "own seat");
     assert.equal(own.focus, "Trade…", `${tag} own seat: focus on the first row`);
     await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-own.png` });
+    if (tag === "430x932") {
+      const fits = await menu.evaluate((el) => ({ room: el.firstElementChild.scrollHeight - el.firstElementChild.clientHeight, shade: !!el.querySelector('[data-testid="menu-more"]') }));
+      assert.deepEqual(fits, { room: 0, shade: false }, `${tag} own seat: a card that fits has no shade`);
+    }
     if (phone) {
       await page.keyboard.press("Shift+Tab");
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Close", `${tag} own seat: Shift+Tab from the first row reaches Close`);
@@ -316,6 +323,7 @@ try {
     }
 
     if (FULL_SIZES.includes(tag)) {
+      const seated = JSON.stringify(await seatBoxes(page));
       const hold = (hidden) => page.evaluate((hidden) => {
         const g = window.__emberisle, st = structuredClone(g.getState().state);
         st.players[0].hidden = hidden;
@@ -323,19 +331,49 @@ try {
       }, hidden);
       // Read as the sheet opened: nothing here may scroll it first.
       const rest = () => page.evaluate(() => {
-        const menu = document.querySelector('[data-testid="player-menu"]');
-        const top = menu.getBoundingClientRect().top + menu.clientTop, end = Math.min(innerHeight, top + menu.clientHeight);
+        const menu = document.querySelector('[data-testid="player-menu"]'), scroller = menu.querySelector('[data-testid="menu-scroll"]');
+        const top = scroller.getBoundingClientRect().top, end = Math.min(innerHeight, top + scroller.clientHeight);
         const inView = (el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.top >= top - 0.5 && b.bottom <= end + 0.5; };
         const active = document.activeElement;
         return {
-          scrollTop: menu.scrollTop,
-          room: menu.scrollHeight - menu.clientHeight,
+          scrollTop: scroller.scrollTop,
+          room: scroller.scrollHeight - scroller.clientHeight,
           name: inView(menu.querySelector('[data-testid="menu-seat"]')),
           close: inView(menu.querySelector("[data-menu-close]")),
           focus: menu.contains(active) ? (active.getAttribute("aria-label") ?? active.textContent.trim()) : null,
           focusInView: menu.contains(active) && inView(active),
+          shade: (() => {
+            const el = menu.querySelector('[data-testid="menu-more"]');
+            if (!el) return null;
+            const b = el.getBoundingClientRect();
+            return { foot: Math.abs(b.bottom - end) <= 0.5, h: b.height, taps: document.elementFromPoint(b.left + b.width / 2, b.bottom - 4) === el };
+          })(),
+          sideways: scroller.scrollWidth - scroller.clientWidth,
         };
       });
+      const shaded = (r) => r.shade && r.shade.foot && r.shade.h >= 16 && !r.shade.taps;
+      // To the end of the scroll, then two frames for the shade to go.
+      const toEnd = () => menu.getByTestId("menu-scroll").evaluate((el) => new Promise((done) => {
+        el.scrollTop = el.scrollHeight;
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }));
+      if (tag === "466x678") {
+        await hold({ knight: 0, road: 0, plenty: 0, monopoly: 0, vp: 0 });
+        const at = `${tag} no fortunes`;
+        await page.locator('[data-menu-trigger="p0"]').tap();
+        await menu.waitFor();
+        await page.waitForTimeout(250);
+        const r = await rest();
+        await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-no-fortunes.png` });
+        assert.ok(r.name && r.close && r.scrollTop === 0, `${at}: opens on the name and Close ${JSON.stringify(r)}`);
+        assert.ok(r.focus === "Trade…" && !r.focusInView, `${at}: Trade… starts below the fold ${JSON.stringify(r)}`);
+        assert.ok(shaded(r), `${at}: the shade says there is more below ${JSON.stringify(r)}`);
+        await toEnd();
+        const e = await rest();
+        assert.ok(e.focusInView && !e.shade, `${at}: no shade once Trade… is in view ${JSON.stringify(e)}`);
+        await shut("Escape", "p0", "no fortunes");
+        console.log(`ok ${at}: Trade… starts ${r.room} px below the fold under the shade, which goes at the end of the scroll`);
+      }
       await hold({ knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 1 });
       for (const text of [100, 200]) {
         const at = `${tag} ${text}% text full card`;
@@ -349,15 +387,25 @@ try {
         assert.ok(r.name && r.close, `${at}: opens with the name and Close in view ${JSON.stringify(r)}`);
         assert.equal(r.scrollTop, 0, `${at}: opens unscrolled`);
         assert.equal(r.focus, "Trade…", `${at}: focus on the first row`);
+        assert.ok(shaded(r), `${at}: the shade says there is more below ${JSON.stringify(r)}`);
+        assert.ok(r.sideways <= 1, `${at}: the card does not scroll sideways (${r.sideways})`);
         await page.keyboard.press("Shift+Tab");
         await page.keyboard.press("Tab");
         const tabbed = await rest();
         assert.ok(tabbed.focus === "Trade…" && tabbed.focusInView, `${at}: Tab from Close scrolls the first row into view ${JSON.stringify(tabbed)}`);
+        await toEnd();
+        const bottom = await rest();
+        assert.ok(bottom.room === r.room && !bottom.shade, `${at}: no shade at the end of the scroll ${JSON.stringify(bottom)}`);
         await shut("Escape", "p0", "full card");
         console.log(`ok ${at}: opens on the name and Close (${r.room} px more to scroll); Tab reaches Trade… in view`);
       }
       await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
       await hold({ knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 1 });
+      // The seats lay out again at 100% text; the next check compares their boxes.
+      await page.waitForFunction((was) => JSON.stringify([...document.querySelectorAll('[data-testid^="rail-p"], [data-testid^="seat-p"]')].map((el) => {
+        const b = el.getBoundingClientRect();
+        return `${el.dataset.testid}:${b.x},${b.y},${b.width},${b.height}`;
+      })) === was, seated, { timeout: 5000 });
     }
 
     // An opponent offline has no rows: on a phone Close takes focus.
@@ -415,7 +463,7 @@ try {
           await menu.waitFor();
           await page.waitForTimeout(250);
           const n = await page.evaluate((insets) => {
-            const menu = document.querySelector('[data-testid="player-menu"]');
+            const menu = document.querySelector('[data-testid="player-menu"]'), scroller = menu.querySelector('[data-testid="menu-scroll"]');
             const name = menu.querySelector('[data-testid="menu-seat"]').lastElementChild;
             const close = menu.querySelector("[data-menu-close]");
             const safe = { l: insets.left, t: insets.top, r: innerWidth - insets.right, b: innerHeight - insets.bottom };
@@ -424,7 +472,7 @@ try {
               const t = Math.max(safe.t, m.top + menu.clientTop), end = Math.min(safe.b, m.top + menu.clientTop + menu.clientHeight);
               return b.left >= safe.l - 0.5 && b.right <= safe.r + 0.5 && b.top >= t - 0.5 && b.bottom <= end + 0.5;
             };
-            menu.scrollTop = 0;
+            scroller.scrollTop = 0;
             const nb = name.getBoundingClientRect(), cb = close.getBoundingClientRect();
             const out = {
               name: name.textContent,
@@ -435,9 +483,9 @@ try {
               close: [cb.width, cb.height],
               sameLine: nb.top < cb.bottom && nb.bottom > cb.top,
               unreachable: [...menu.querySelectorAll("button:not([data-menu-close])")].filter((b) => { b.scrollIntoView({ block: "nearest" }); return !inside(b); }).map((b) => b.textContent.trim()),
-              overflowX: menu.scrollWidth > menu.clientWidth + 1 ? `${menu.scrollWidth}>${menu.clientWidth}` : null,
+              overflowX: scroller.scrollWidth > scroller.clientWidth + 1 ? `${scroller.scrollWidth}>${scroller.clientWidth}` : null,
             };
-            menu.scrollTop = 0;
+            scroller.scrollTop = 0;
             return out;
           }, insets);
           assert.equal(n.cut, null, `${at}: the name "${n.name}" is whole (${n.cut})`);
