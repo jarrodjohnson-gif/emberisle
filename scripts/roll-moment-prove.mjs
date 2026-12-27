@@ -186,7 +186,10 @@ async function playUntil(page, until) {
       const s = g.getState();
       if (done(s)) {
         // A banner from the rushed setup would still be up when the roll comes; at the app's own pace it has gone by then.
-        while (rushed && g.getState().banner) await sleep(50);
+        for (let t = 0; rushed && g.getState().banner; t++) {
+          if (t === 200) return false;
+          await sleep(50);
+        }
         return true;
       }
       const st = s.state;

@@ -596,9 +596,10 @@ jobs:
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
-          # Each lane has its own data dirs, and prints after it ends so the lanes' lines do not mix.
+          # Each lane has its own data dirs, and its lines start with its number. They print live, so a hung file still shows.
           lane() {
             local code=0
+            set -o pipefail
             mkdir -p "$RUNNER_TEMP/main-host-$1"
             LANE=$1 LANES=3 \
             ROOMS_DIR="$RUNNER_TEMP/main-host-$1/rooms" \
@@ -606,7 +607,7 @@ jobs:
             RESULTS_DIR="$RUNNER_TEMP/main-host-$1/results" \
             FAILED_PROOFS="$failfile" \
             npm_config_script_shell="$RUNNER_TEMP/named-test.sh" \
-            npm test > "$RUNNER_TEMP/npm-test-$1.log" 2>&1 || code=$?
+            npm test 2>&1 | sed -u "s/^/[lane $1] /" || code=$?
             if [ "$code" -ne 0 ]; then
               echo "FAILED npm test, lane $1 (exit $code)" >> "$failfile"
             fi
@@ -619,10 +620,6 @@ jobs:
           wait "$lane0" || status=$?
           wait "$lane1" || status=$?
           wait "$lane2" || status=$?
-          for n in 0 1 2; do
-            echo "----- npm test, lane $n -----"
-            cat "$RUNNER_TEMP/npm-test-$n.log"
-          done
           wait "$pid1" || status=$?
           wait "$pid2" || status=$?
           echo "----- expanded-bots-prove, expanded-turns-prove and award-witness-prove -----"

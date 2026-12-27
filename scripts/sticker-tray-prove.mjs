@@ -128,7 +128,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: PORT !== 0 }, logLevel: "error" });
   await vite.listen();
   url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
-  browser = await chromium.launch({ paintBoard: false });
+  browser = await chromium.launch({ paintBoard: !!process.env.PROOF_SHOTS });
   for (const viewport of SIZES) {
     const size = `${viewport.width}x${viewport.height}`;
     const { ctx, page, tray } = await lobby(viewport, "Hana");

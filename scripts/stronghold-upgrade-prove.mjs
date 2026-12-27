@@ -48,7 +48,7 @@ const check = (name, ok, detail) => {
 };
 
 const browser = await chromium.launch({
-  paintBoard: false,
+  paintBoard: !!process.env.CAPTURE_PROOFS,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 mkdirSync("test-results", { recursive: true });
