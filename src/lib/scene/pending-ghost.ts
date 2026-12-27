@@ -14,9 +14,10 @@ const POP_MS = 160;
 const POP_FROM = 0.6;
 
 const ORIGIN = new THREE.Vector2();
-// The tile inside the ring's outer edge, open round the number so it stays crisp. It is laid over the trees and hills.
+// The tile inside the ring, clear of the paths on its borders and open round the number, so both stay crisp. It is laid over
+// the trees and hills.
 function tileShape() {
-  const s = new THREE.Shape(Array.from({ length: 6 }, (_, i) => new THREE.Vector2(HEX_SIZE * 0.94, 0).rotateAround(ORIGIN, Math.PI / 6 + (i * Math.PI) / 3)));
+  const s = new THREE.Shape(Array.from({ length: 6 }, (_, i) => new THREE.Vector2(HEX_SIZE * 0.8, 0).rotateAround(ORIGIN, Math.PI / 6 + (i * Math.PI) / 3)));
   s.holes.push(new THREE.Path().absarc(0, 0, NUMBER_GAP, 0, Math.PI * 2));
   return new THREE.ShapeGeometry(s, 24).rotateX(-Math.PI / 2);
 }

@@ -27,7 +27,7 @@ export function SetupPipHints() {
     return s.highlights().vertices.join("\0");
   });
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number; lift: number } | null>(null);
   const hintRef = useRef<HTMLDivElement>(null);
 
   const opening = legalKey.length > 0;
@@ -76,8 +76,8 @@ export function SetupPipHints() {
       const isle = (window as unknown as { __isle?: IsleApi }).__isle;
       const p = isle?.screenOf(focusId) ?? null;
       // #3291: a tapped corner shows the seat's outpost, so the hint sits above that piece, not on it.
-      if (p && tapped) p.y = isle!.cueBoxes([focusId])[0]?.top ?? p.y;
-      setAnchor(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null);
+      const top = tapped ? isle?.cueBoxes([focusId])[0]?.top : undefined;
+      setAnchor(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { ...p, lift: Math.max(0, p.y - (top ?? p.y)) } : null);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -89,7 +89,13 @@ export function SetupPipHints() {
     if (!el || !anchor) return;
     el.style.left = `${anchor.x}px`;
     el.style.top = `${anchor.y}px`;
-    const box = el.getBoundingClientRect();
+    el.style.marginTop = `${-anchor.lift}px`;
+    let box = el.getBoundingClientRect();
+    if (box.top < 0) {
+      // No room above the piece: back to the corner itself.
+      el.style.marginTop = "0px";
+      box = el.getBoundingClientRect();
+    }
     const overflowLeft = -box.left;
     const overflowRight = box.right - window.innerWidth;
     const overflowTop = -box.top;
