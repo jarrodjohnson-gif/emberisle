@@ -46,8 +46,9 @@ export function TakeFromBar() {
         // #1595: the seat as its chip names it (no "(bot)"), with its card count in quiet text: "Pine 3".
         const name = p.name.replace(/ \(bot\)$/, "");
         const cards = p.goods ?? Object.values(p.resources).reduce((a, b) => a + b, 0);
+        // #3016: on one row a long name gives way first, so the short ones stay whole.
         return (
-          <Button key={id} variant="secondary" aria-label={`${name}, ${cards} cards`} onClick={() => chooseSteal(id)}>
+          <Button key={id} variant="secondary" aria-label={`${name}, ${cards} cards`} style={{ flexShrink: name.length ** 8 }} onClick={() => chooseSteal(id)}>
             <SeatDot color={p.color} className="size-3" />
             <span className="truncate">{name}</span>
             <span className="take-count">{cards}</span>

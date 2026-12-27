@@ -1,5 +1,4 @@
 {
-  "static-origin-control.py": "f8e5cd58e0b11575f3528c7f8d3b97494c77ee50f00240431d41e16dc6c735e3",
   "ci-failure-excerpt.log": "48f9b51bf82db3f1b2be76a6639daca93277bb6b58688e928e9dd69613049426",
   "README.md": "c8c7fc299bf17f71be33e33c39eb1797b42c4d72b002066e50b31f9b79c0c3f6",
   "logs/server-open.log": "5fac412e3b5561ecbbf8c7102317ab885325b5885219617b325d09b0b12eedbe",
@@ -9,7 +8,6 @@
   "logs/open-host.log": "050c94f97bc6068154502e5e1995545b91745491e74c4acef6e13f45a4ac5ae8",
   "logs/title-chunks.log": "8608c64b34253b6f66f3afc7b997c2d846b6a0a43fdfba1bd1162cd5844d487c",
   "logs/root-build.log": "758e3e571c32e10a4222aed87daab67533d77c43b47aa4d4623f720bbb9826b0",
-  "logs/scope-audit.py": "1cee41f7d294ac98eba08ba1855daff1ace219fb0f32559e6e7db177c7721385",
   "logs/haptics.log": "3d24c22819f50b63111711631ec1e3e74be9d3035b5b10a7d1fe17a48009d7a5",
   "logs/pages-renamed.log": "1597abafb6421539cced01c4794c15966bb71c21b1da0f92104309320364f87b",
   "logs/server-serve.log": "ea7b695243ed601a01fd56aa573713d3eb8426e70b71f26dc0c79f915cdb0b60",

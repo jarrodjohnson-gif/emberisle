@@ -1,5 +1,7 @@
 # IslandCanvas paired-trim research
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/research/canvas-trim-1308).
+
 Research for #1308. Builder: Codex-p, GPT-6.1 Sol; parent: Codex-p.
 Claim6651383831. Canonical source: `f111d0d`.
 This note does not implement or complete the parent's 1,000 B trim.
