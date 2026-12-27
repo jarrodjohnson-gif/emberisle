@@ -239,6 +239,19 @@ try {
     guin = await guinevere();
     for (const s of screens) await until(s.page, tagsAre(start), `${s.tag}: back with no yes`);
 
+    // #3217: the host's hidden-scores chip and its three buttons are on a 320 px screen, still on one row.
+    if (width === 320) {
+      await hostPage.page.getByTestId("win-look").tap();
+      await hostPage.page.getByTestId("win-again-chip").waitFor();
+      const chip = await hostPage.page.getByTestId("win-chip").evaluate((el) => [el, ...el.querySelectorAll("button")].map((b) => ({ id: b.dataset.testid, ...b.getBoundingClientRect().toJSON() })));
+      await hostPage.page.screenshot({ path: `test-results/play-again-chip-${size}.png` });
+      assert.deepEqual(chip.map((b) => b.id), ["win-chip", "win-show", "win-again-chip", "win-menu-chip"], `${size}: the host's chip`);
+      for (const b of chip) assert.ok(b.left >= 0 && b.right <= width && b.top >= 0 && b.bottom <= height, `${size}: ${b.id} is off the screen ${JSON.stringify(b)}`);
+      assert.ok(chip.slice(1).every((b) => b.width >= 44 && b.height >= 44 && b.top === chip[1].top), `${size}: three 44 px buttons on one row ${JSON.stringify(chip)}`);
+      await hostPage.page.getByTestId("win-show").tap();
+      await hostPage.page.getByTestId("win-menu").waitFor();
+    }
+
     for (const s of screens) await s.context.close();
     console.log(`ok ${size}: buttons by role, host and bot always in, a tap shows on every screen and the watcher's, take back, away, count, no sideways scroll, 44 px, nothing started`);
   }
