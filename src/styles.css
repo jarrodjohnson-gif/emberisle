@@ -432,6 +432,16 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-gap-box > * { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
   .hud-gap-box > p, .hud-gap-box > * > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 }
+/* #2828 (Jarrod, 2026-12-25): on a sideways phone the banner's text stops growing at 21 px on a 30 px line. Four such lines are
+   120 px, so on a 320 px screen, where a long line beside the column runs off the bottom, the banner takes the column's middle from
+   112 px. Taller phones keep the limit above: a line fits beside the column there. So does the tip, whose text still grows. */
+@media (max-height: 480px) { .hud-gap-box > [data-testid='banner'] { font-size: min(0.875rem, 21px); line-height: min(1.25rem, 30px); } }
+@media (max-height: 340px) {
+  @container hud-gap (min-height: max(100px, min(5rem, 120px) - 8px)) {
+    .hud-gap-box:has(> [data-testid='banner']) { position: relative; height: 100%; }
+    .hud-gap-box > [data-testid='banner'] { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  }
+}
 /* #2174: beside the column the tip needs 10rem. --tip-short is 1 when the room there (the `beside` width in Hud.tsx) is less, which
    only larger text causes on a supported phone; the tip is hidden then, not squeezed to a word a line. A browser without style queries still shows it. */
 @property --tip-short { syntax: "<number>"; inherits: true; initial-value: 0; }
@@ -606,6 +616,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    150 ms in, a 900 ms hold, 200 ms out. Reduced motion has no animation (the global rule): the line stays steady for 1250 ms. */
 .bot-hole { container-type: size; }
 .bot-stamp { max-width: min(100cqw - 32px, max(100cqh, 310px), 440px); background: #fff; border: 1px solid #cbd3d3; border-radius: 16px; box-shadow: var(--shadow-sheet); padding: 12px 16px; color: var(--ink); font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight); letter-spacing: var(--text-title--letter-spacing); animation: bot-line 1250ms linear both; }
+/* #2828 (Jarrod, 2026-12-25): in a short sideways window a bot's line stops growing at 30 px on a 39 px line, and stays 20 px in one up
+   to 340 px tall, so it does not cover the seats or run off the screen. */
+@media (orientation: landscape) and (max-height: 480px) { .bot-stamp { font-size: min(1.25rem, 30px); line-height: min(1.625rem, 39px); } }
+@media (orientation: landscape) and (max-height: 340px) { .bot-stamp { font-size: min(1.25rem, 20px); line-height: min(1.625rem, 26px); } }
 .bot-stamp-dot { width: 14px; height: 14px; border: 2px solid var(--ink); box-shadow: none; }
 @keyframes bot-line {
   0% { opacity: 0; transform: scale(0.96); animation-timing-function: var(--ease-out); }
