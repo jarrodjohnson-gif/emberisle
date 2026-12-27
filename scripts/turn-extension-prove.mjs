@@ -898,10 +898,51 @@ try {
       console.log(`${label}: ${JSON.stringify(got)}`);
       if (!got.under || got.blocked.length || got.notPressed.length) failures.push(`${label}: ${JSON.stringify(got)}`);
     };
+    // #3029: the countdown on a voter's tab: a wide name never pushes its seconds, or the menu, out of the window. A short name shows whole.
+    const cut = [];
+    const secondsIn = async (room, tab, sized, name, chat) => {
+      await tab.page.evaluate((name) => {
+        const st = structuredClone(window.__emberisle.getState().state);
+        st.players.find((p) => p.id === st.current).name = name;
+        window.__emberisle.setState({ state: st });
+      }, name);
+      await size(tab, sized);
+      await still(tab.page);
+      const got = await tab.page.evaluate(() => {
+        const chip = document.querySelector('header [data-testid="turn-countdown"]');
+        const text = chip.lastChild;
+        const at = text.nodeValue.search(/\d+:\d\d$/);
+        const range = document.createRange();
+        range.setStart(text, at);
+        range.setEnd(text, text.nodeValue.length);
+        const hit = (el, x, y) => el.contains(document.elementFromPoint(x, y));
+        const c = chip.getBoundingClientRect(), s = range.getBoundingClientRect(), mid = s.top + s.height / 2;
+        const label = chip.querySelector("[data-clock-name]") ?? chip;
+        const bad = [];
+        if (c.left < 0 || c.right > innerWidth) bad.push(`the chip runs from ${Math.round(c.left)} to ${Math.round(c.right)} px`);
+        if (s.width < 10 || range.getClientRects().length !== 1 || s.left < c.left || s.right > c.right || !hit(chip, s.left + 1, mid) || !hit(chip, s.right - 1, mid)) bad.push("the seconds are cut");
+        for (const q of ['[aria-label="Table menu"]', '[aria-label^="Open chat"]']) for (const el of document.querySelectorAll(`header ${q}`)) {
+          const r = el.getBoundingClientRect();
+          if (r.width && !hit(el, r.x + r.width / 2, r.y + r.height / 2)) bad.push(`${q} is covered`);
+        }
+        return { text: chip.textContent, chip: [Math.round(c.left), Math.round(c.right)], whole: label.scrollWidth <= label.clientWidth, bad };
+      });
+      if (name === "Jo" && !got.whole) got.bad.push("a short name is cut");
+      if (!got.text.startsWith(`${name}: `)) got.bad.push("the chip names someone else");
+      const label = `${room} ${sized[0]}x${sized[1]} text ${(sized[2] / 16) * 100}%, voter, chat ${chat}, countdown`;
+      console.log(`${label}: ${JSON.stringify(got)}`);
+      if (got.bad.length) cut.push(`${label}, "${name}": ${got.bad.join("; ")}`);
+    };
     const tall = [[800, 600, 24], [800, 600, 32], [900, 1100, 32], [1024, 768, 32]];
     for (const room of ["XVAJ", "XVAK"]) {
       pages = await open(room);
-      const [turn] = pages;
+      const [turn, voter] = pages;
+      await voter.page.evaluate(() => { const t = window.__emberisle.getState().turnTimer; window.__shift = t.deadline - t.host - 25000; });
+      await voter.page.locator('header [data-testid="turn-countdown"]').waitFor();
+      for (const chat of ["open", "closed"]) {
+        if (chat === "closed") { await voter.page.getByRole("button", { name: "Close chat" }).click(); await voter.page.locator(panel).waitFor({ state: "hidden" }); }
+        for (const sized of tall) for (const name of ["WWWWWWWWWWWWWWWW", "Bartholomew Wax", "Jo"]) await secondsIn(room, voter, sized, name, chat);
+      }
       await turn.page.getByRole("button", { name: "Close chat" }).click();
       await turn.page.locator(panel).waitFor({ state: "hidden" });
       await turn.page.evaluate(() => { const t = window.__emberisle.getState().turnTimer; window.__shift = t.deadline - t.host - 25000; });
@@ -915,6 +956,8 @@ try {
     }
     assert.deepEqual(failures, [], "while the ask or the vote shows, the header row's empty part takes no board corner and its controls take presses");
     console.log("ask and vote at large browser text: no board corner under the header row's empty part, at four and six seats");
+    assert.deepEqual(cut, [], "at large text the countdown stays in the window with its seconds whole, and covers no button");
+    console.log("countdown at large browser text: inside the window, the seconds whole, a short name whole, at four and six seats");
   } finally {
     chatHost?.kill("SIGKILL");
     rmSync(chatDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
