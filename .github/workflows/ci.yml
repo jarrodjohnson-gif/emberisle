@@ -938,6 +938,8 @@ jobs:
         run: npm run reconnect-taps-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-keep-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run reconnect-moves-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-backdrop-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -1261,6 +1263,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run legal-edge-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run keep-marks-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run bot-cues-prove:base
       # #2590: the Duo and small-phone sizes on a shorter leg; scene-life ran 19 of its 30 minutes.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-5'
@@ -1299,6 +1303,9 @@ jobs:
         run: npm run payout-flight-cancel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run payout-flight-life-prove
+      # #3237: the white ring a placed piece lands with, and bot turns no longer for it.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run landing-ripple-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run roll-moment-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
@@ -1315,6 +1322,9 @@ jobs:
       # #3226: under a minute.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run turn-said-once-prove
+      # #3152: about 1.5 minutes; scene-land had the most room (15.6 of 30 minutes at its slowest).
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run first-load-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
@@ -1438,6 +1448,8 @@ jobs:
         run: npm run bot-moment-centre-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-action-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
+        run: npm run dice-tumble-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
         run: npm run win-action-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
