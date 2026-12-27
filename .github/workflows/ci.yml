@@ -549,6 +549,7 @@ jobs:
             run_named profile-derive-error-prove 60 npm run profile-derive-error-prove || status=$?
             run_named profile-permissions-prove 60 npm run profile-permissions-prove || status=$?
             run_named profile-socket-rate-prove 60 npm run profile-socket-rate-prove || status=$?
+            run_named profile-shared-address-prove 120 npm run profile-shared-address-prove || status=$?
             run_named profile-lock-prove 60 npm run profile-lock-prove || status=$?
             run_named profile-normalise-prove 60 npm run profile-normalise-prove || status=$?
             run_named profile-expiry-prove 60 npm run profile-expiry-prove || status=$?
