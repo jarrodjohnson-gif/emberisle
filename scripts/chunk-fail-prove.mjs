@@ -563,30 +563,25 @@ try {
   front.closeAllConnections();
 
   // Back brings the same page back from the browser's memory (Playwright turns that off, so this browser turns it on).
-  const keeps = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"], ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+  // Only the full Chromium does so: the headless shell, which Playwright starts by default on CI, never keeps a page.
+  const keeps = await chromium.launch({ channel: "chromium", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"], ignoreDefaultArgs: ["--disable-back-forward-cache"] });
   try {
-    // The browser may drop a page it would normally keep, so a visit it dropped is made again. The checks need a kept one.
-    let r;
-    for (let visits = 1; ; visits++) {
-      r = await keeps.newPage({ viewport: { width: 1280, height: 720 } });
-      const dropped = [];
-      const cdp = await r.context().newCDPSession(r);
-      await cdp.send("Page.enable");
-      cdp.on("Page.backForwardCacheNotUsed", (e) => dropped.push(...e.notRestoredExplanations.map((x) => x.reason)));
-      await r.addInitScript(() => window.addEventListener("pageshow", (event) => (window.__kept = event.persisted)));
-      await r.goto(url);
-      await title(r);
-      await sleep(2500); // the title's own idle fetches end, so the page can be kept
-      await plan(r, "");
-      await sleep(300);
-      await r.goto(`http://127.0.0.1:${PORT}/assets/${readdirSync(`${DIST}assets`).find((f) => f.endsWith(".css"))}`);
-      await r.evaluate(() => void setTimeout(() => history.back()));
-      const back = await r.waitForFunction(() => window.__kept === true, null, { timeout: 15_000 }).then(() => true, () => false);
-      if (back) break;
-      console.log(`     leaving (Back): visit ${visits} was not kept ${JSON.stringify(dropped)}`);
-      if (visits === 3) throw new Error("leaving (Back): the browser kept none of 3 visits");
-      await r.close();
-    }
+    const r = await keeps.newPage({ viewport: { width: 1280, height: 720 } });
+    const dropped = [];
+    const cdp = await r.context().newCDPSession(r);
+    await cdp.send("Page.enable");
+    cdp.on("Page.backForwardCacheNotUsed", (e) => dropped.push(...e.notRestoredExplanations.map((x) => x.reason)));
+    await r.addInitScript(() => window.addEventListener("pageshow", (event) => (window.__kept = event.persisted)));
+    await r.goto(url);
+    await title(r);
+    await sleep(2500); // the title's own idle fetches end, so the page can be kept
+    await plan(r, "");
+    await sleep(300);
+    await r.goto(`http://127.0.0.1:${PORT}/assets/${readdirSync(`${DIST}assets`).find((f) => f.endsWith(".css"))}`);
+    await r.evaluate(() => void setTimeout(() => history.back()));
+    await r.waitForFunction(() => window.__kept === true, null, { timeout: 15_000 }).catch((err) => {
+      throw new Error(`leaving (Back): the browser did not keep the page ${JSON.stringify(dropped)}`, { cause: err });
+    });
     const kept = await marks(r);
     await r.waitForFunction(() => window.__kept === false, null, { timeout: 20_000 });
     await title(r);
