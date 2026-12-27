@@ -28,7 +28,7 @@ import { drawTableCode } from "./table-code.mjs";
 import { OUTCOME_V, isTime, openJournal, validOutcome, writeDurable } from "./result-journal.mjs";
 import { playbackOf, readPlayback } from "./outcome-playback.mjs";
 import { extensionBudget, turnExtensions } from "./turn-extension.mjs";
-import { backupRooms, redactBackups } from "./room-backup.mjs";
+import { backupFolders, backupRooms, redactBackups } from "./room-backup.mjs";
 import { closeTtt, resendTtt, tictactoe, TTT_CAP, TTT_RATE, TTT_TYPES } from "./tictactoe.mjs";
 import { viewFor, watchView } from "./views.mjs";
 // finish-prove imports viewFor from the host (#1287).
@@ -616,10 +616,11 @@ function alive(pid) {
 }
 
 // Remove orphan temp files left by an earlier process before reconciliation, redaction or listening (#1474).
+// The room backups are swept too: a host killed inside redactBackups() leaves one that can name a deleted profile (#3061).
 function sweepOrphans() {
   if (profiles.reason === "locked") return;
   let swept = 0;
-  for (const dir of [ROOMS, RESULTS, PROFILES]) {
+  for (const dir of [ROOMS, RESULTS, PROFILES, ...backupFolders(ROOMS)]) {
     let list;
     try {
       list = readdirSync(dir);

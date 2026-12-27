@@ -45,6 +45,13 @@ on:
 permissions:
   contents: read
 
+# #3062: git gives up on a download that moves under 1,000 bytes a second for 2 minutes, and actions/checkout then tries
+# again (3 tries). Without this a stalled checkout sat until the job's 30-minute limit, 4 times on Dec 25 and 26. In that
+# week's red and re-run runs, all 4,022 other checkouts finished within 83 seconds.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "120"
+
 # A new push to a PR cancels that PR's older run, so stale commits stop holding runners. Runs on main share one group and
 # are never cancelled once started; a newer one replaces the one still waiting, so they cannot pile up.
 concurrency:
@@ -1111,6 +1118,9 @@ jobs:
         run: npm run classic-builder-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run classic-switch-prove
+      # #3063: a few seconds. Before the leg's long proofs, so a changed CI font is the first thing to fail.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run proof-font-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
