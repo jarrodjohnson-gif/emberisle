@@ -1,13 +1,15 @@
 // The built game in real Safari on an iPhone simulator. Needs a Mac with Xcode, `npm run build` and server/node_modules.
-// Run by .github/workflows/ios-sim.yml. Buttons are clicked from script, so it checks what Safari draws, not touch. It is a look, not a gate: no merge waits for it, so it is not a `*-prove` file.
+// Run by .github/workflows/ios-sim.yml. It is a look, not a gate: no merge waits for it, so it is not a `*-prove` file.
+// Buttons are clicked from script, so it checks what Safari draws, not touch.
 // It opens the game, starts a practice game, places two outposts and two paths, and plays two turns.
 // It saves pictures of the whole screen to test-results/ios-sim/ and prints what Safari reports about that screen.
 // safaridriver is part of macOS and speaks plain WebDriver, so this adds no dependency.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 
 assert.equal(process.platform, "darwin", "the iPhone simulator runs only on a Mac");
 assert.ok(existsSync("dist/index.html"), "no dist/index.html: run npm run build first");
@@ -35,9 +37,11 @@ function pickPhone() {
 
 let udid;
 let shot = 0;
-const picture = (name) => {
+// A screenshot can take 40 s. It must not block: safaridriver closes an idle connection, and a blocked process misses
+// that and sends its next command down the dead one.
+const picture = async (name) => {
   const file = path.join(SHOTS, `${String(++shot).padStart(2, "0")}-${name}.png`);
-  simctl("io", udid, "screenshot", file);
+  await promisify(execFile)("xcrun", ["simctl", "io", udid, "screenshot", file], { timeout: 300_000 });
   log(`picture ${file}`);
 };
 
@@ -45,7 +49,7 @@ async function wd(method, url, body, ms = 60_000) {
   const from = Date.now();
   let res, value;
   try {
-    res = await fetch(DRIVER + url, { method, body: body && JSON.stringify(body), headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(ms) });
+    res = await fetch(DRIVER + url, { method, body: body && JSON.stringify(body), headers: { "content-type": "application/json", connection: "close" }, signal: AbortSignal.timeout(ms) });
     ({ value } = await res.json());
   } finally {
     const took = Date.now() - from;
@@ -98,7 +102,7 @@ const listen = () => {
 };
 
 // Nothing here is a real finger. A tap on the 3D board is the two pointer events a finger makes, sent from script to what
-// is at that point. Early runs that used safaridriver's own pointer actions and element references lost the connection.
+// is at that point. WebDriver's own taps have not been tried since the connection fix at `picture`.
 const tapAt = (x, y) =>
   run((x, y) => {
     const el = document.elementFromPoint(x, y);
@@ -239,11 +243,11 @@ try {
   await wd("POST", `${session}/url`, { url: `http://127.0.0.1:${PORT}/?sim` }, 120_000);
   await run(listen);
   await until("the loading screen's Start", `(name) => !!(${find})(name)`, "Start");
-  picture("loading");
+  await picture("loading");
   await press("Start");
   await until("the title", () => !!document.querySelector('[data-testid="title-card"]'));
   await sleep(1500);
-  picture("title");
+  await picture("title");
   console.log(await run(screenFacts));
   await noErrors("title");
 
@@ -251,7 +255,7 @@ try {
   await until("a practice game", () => !!(window.__emberisle?.getState().state && window.__isle?.lastState));
   await settled();
   await sleep(1500);
-  picture("practice-start");
+  await picture("practice-start");
   let placed = 0;
   for (;;) {
     await waiting();
@@ -267,7 +271,7 @@ try {
   }
   assert.equal(placed, 4, "two outposts and two paths");
   await sleep(1500);
-  picture("setup-done");
+  await picture("setup-done");
   await noErrors("setup");
 
   for (let turn = 1; turn <= 2; turn++) {
@@ -280,7 +284,7 @@ try {
       await moved(g.seq);
     }
     await sleep(3000);
-    picture(`turn-${turn}`);
+    await picture(`turn-${turn}`);
     await noErrors(`turn ${turn}`);
     const { seq } = await game();
     await press("End turn");
@@ -290,7 +294,7 @@ try {
 } catch (e) {
   console.error("FAIL", e);
   if (session) console.error("page errors:", await run(() => window.__sim?.errors).catch(() => "unreadable"));
-  if (udid) try { picture("failure"); } catch {}
+  if (udid) await picture("failure").catch(() => {});
   code = 1;
 } finally {
   if (session) await wd("DELETE", session, undefined, 15_000).catch(() => {});
