@@ -1,4 +1,4 @@
-import { type CSSProperties, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
@@ -8,6 +8,7 @@ import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
 import { Dice, RollMoment } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
 import { HandDock, HandEarly, handUp } from "@/components/game/Hand";
+import { goodsChange, WaitedGoods } from "@/components/game/WaitedGoods";
 import { PlaceChip } from "@/components/game/PlaceChip";
 import { SheetsFailed } from "@/components/game/SheetsFailed";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -15,7 +16,7 @@ import { TradeButton } from "@/components/game/TradeButton";
 import { buildStatus, type Price } from "@/components/game/BuildCost";
 import { useEscapeDisarm } from "@/components/game/escape-disarm";
 import { useMenuCancel } from "@/components/game/menu-cancel";
-import { COST, RESOURCE_LABEL, RESOURCES, type BuildMode, type Resource } from "@/lib/game/types";
+import { COST, RESOURCES, type BuildMode, type Resource } from "@/lib/game/types";
 import { playable, totalVP } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
 import { useGame } from "@/lib/game/store";
@@ -105,11 +106,6 @@ function hudRollChip(lines: { text: string }[], mine: string) {
   return { name: roll[1]!, sum, own: mine !== "" && roll[1] === mine, hot: sum === 6 || sum === 8 };
 }
 
-
-// #3236: what a hand gained and lost between two counts, in the hand's own order and words: ["+2 wood", "-1 stone"].
-function goodsChange(was: Record<Resource, number>, now: Record<Resource, number>) {
-  return RESOURCES.filter((r) => now[r] !== was[r]).map((r) => `${now[r] > was[r] ? "+" : ""}${now[r] - was[r]} ${RESOURCE_LABEL[r].toLowerCase()}`);
-}
 
 // A build the hand can pay for with a legal spot waiting: a small warm dot on the button's corner (docs/design/polish.md: no glows).
 // #606: the corner check badge on a Ready chip (the chip's own fill and outline are in styles.css).
@@ -277,10 +273,12 @@ export function Hud() {
   }, [readyKey]);
 
   // #3236: this seat's hand as its last turn left it (a turn only ends from the main phase). It lives in the page, so after a
-  // reload in between nothing is claimed.
+  // reload in between nothing is claimed. A finished game's hand is dropped, and a new game's roll-off and setup drop it again:
+  // the Hud stays through Play again.
   const leftHand = useRef<{ id: string; turn: number; goods: Record<Resource, number> } | null>(null);
   useEffect(() => {
-    if (state?.phase === "main" && state.current === localId && me?.resources && mode !== "hotseat" && !spectator) leftHand.current = { id: localId, turn: state.turn, goods: me.resources };
+    if (state && /^(over|rollOff|setupSettle|setupRoad)$/.test(state.phase)) leftHand.current = null;
+    else if (state?.phase === "main" && state.current === localId && me?.resources && mode !== "hotseat" && !spectator) leftHand.current = { id: localId, turn: state.turn, goods: me.resources };
   }, [state, me, localId, mode, spectator]);
 
   if (!state || !me) return null;
@@ -413,14 +411,7 @@ export function Hud() {
           !
         </span>
       ) : waited.length ? (
-        <>
-          <span>While you waited: </span>
-          <span className="tray-waited-goods">
-            {waited.map((g, i) => (
-              <Fragment key={g}>{i ? ", " : null}<span className="whitespace-nowrap">{g}</span></Fragment>
-            ))}
-          </span>
-        </>
+        <WaitedGoods change={waited} />
       ) : newest}
     </p>
   );

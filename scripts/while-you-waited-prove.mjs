@@ -1,10 +1,10 @@
 // #3236: as your turn starts, the tray's newest-event line says what your hand gained and lost since your last turn ended:
-// "While you waited: +2 wood, -1 stone". A practice game at 390x844, 844x390 and 1280x720; the setup and your own turns go through the
+// "While you waited: +2 wood, −1 stone". A practice game at 390x844, 320x568, 844x390 and 1280x720; the setup and your own turns go through the
 // store, and the bots play for real, with your hand topped up on a bot's turn so that a gain and a loss are sure:
 // - the line's words are the real difference between the hand your turn left and the hand you have;
-// - all the goods are in sight, not cut, and the tray stands where it stands with the usual line;
+// - every good in sight is whole, with its word or the icon in the hand, and only a line with no room for five drops any, for a "…"; the tray stands where it stands with the usual line;
 // - the Game log is unchanged, and your roll takes the line's place;
-// - with no change in the hand, and on your first turn, the line is not there.
+// - with no change in the hand, and on your first turn, also after Play again, the line is not there.
 // Run: npm run while-you-waited-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -24,21 +24,27 @@ const check = (what, ok, saw) => {
 };
 const WORD = { timber: "wood", clay: "brick", wool: "sheep", grain: "wheat", ore: "stone" };
 const LEAD = "While you waited: ";
-// Written out here, not taken from the game: the hand's order, "+" for a gain and "-" for a loss.
-const change = (was, now) => Object.keys(WORD).filter((r) => now[r] !== was[r]).map((r) => `${now[r] > was[r] ? "+" : "-"}${Math.abs(now[r] - was[r])} ${WORD[r]}`).join(", ");
+// Written out here, not taken from the game: the hand's order, "+" for a gain and "−" for a loss.
+const change = (was, now) => Object.keys(WORD).filter((r) => now[r] !== was[r]).map((r) => `${now[r] > was[r] ? "+" : "−"}${Math.abs(now[r] - was[r])} ${WORD[r]}`).join(", ");
 const settle = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 const read = (page) => page.evaluate(() => {
   const g = window.__emberisle.getState();
   const line = document.querySelector('[data-testid="log-line"]');
   const box = line.getBoundingClientRect();
-  const goods = line.querySelector(".tray-waited-goods");
-  const part = goods?.getBoundingClientRect();
+  // The goods in sight, and whether each is whole: its amount with its word or its icon, inside the line's box.
+  const goods = [...line.querySelectorAll("[data-waited-good]")].filter((g) => !g.hasAttribute("data-left-out"));
+  const inside = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 4 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 2 && r.bottom <= box.bottom + 2;
+  };
   const tray = document.querySelector("[data-hud-stack]").getBoundingClientRect();
   return {
     line: line.textContent, seen: line.checkVisibility({ visibilityProperty: true }), last: g.gameLog.at(-1)?.text, log: g.state.log.join("|"),
     size: getComputedStyle(line).fontSize,
-    whole: !!part && part.left >= box.left - 0.5 && part.right <= box.right + 0.5 && part.top >= box.top - 0.5 && part.bottom <= box.bottom + 0.5 && goods.scrollWidth <= goods.clientWidth + 1,
+    fit: line.dataset.fit, goods: goods.length,
+    whole: goods.length > 0 && goods.every((g) => inside(g) && (inside(g.querySelector(".waited-word")) || inside(g.querySelector("svg")))),
+    dots: inside(line.querySelector(".waited-more") ?? document.head),
     tray: [tray.top, tray.bottom].map(Math.round), phase: g.state.phase, hand: { ...g.state.players.find((p) => p.id === g.localId).resources },
   };
 });
@@ -47,13 +53,13 @@ async function run(width, height, touch) {
   const tag = `${width}x${height}`;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: "reduce" });
   const page = await context.newPage();
-  page.setDefaultTimeout(90_000);
+  page.setDefaultTimeout(60_000);
   page.on("pageerror", (e) => check(`${tag}: no page error`, false, e.message));
   await page.addInitScript(() => localStorage.setItem("emberisle-name", "Jarrod"));
   await page.goto(url);
   await page.waitForFunction(() => window.__emberisle);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
-  await page.waitForFunction(() => {
+  const setUp = () => page.waitForFunction(() => {
     const g = window.__emberisle.getState();
     const s = g.state;
     if (!s || s.current !== g.localId) return false;
@@ -62,6 +68,7 @@ async function run(width, height, touch) {
     else if (s.phase === "setupRoad") g.dispatch({ type: "setupRoad", edgeId: g.highlights().edges[0] });
     return s.phase === "roll";
   }, null, { polling: 100 });
+  await setUp();
   await settle(page);
   const first = await read(page);
   check(`${tag}: your first turn has no such line`, !first.line.includes(LEAD.trim()), first);
@@ -90,13 +97,16 @@ async function run(width, height, touch) {
     if (g.offer && g.offer.from !== g.localId) g.answerTrade(false);
     if (s.phase === "discard" && owed > 0) {
       const mine = s.players.find((p) => p.id === g.localId).resources;
-      const give = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
+      const resources = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
       let left = owed;
-      for (const r of Object.keys(give)) { give[r] = Math.min(left, mine[r]); left -= give[r]; }
-      g.dispatch({ type: "discard", give });
+      for (const r of Object.keys(resources)) { resources[r] = Math.min(left, mine[r]); left -= resources[r]; }
+      g.dispatch({ type: "discard", resources });
     }
     return s.current === g.localId && s.phase === "roll";
-  }, null, { polling: 100 });
+  }, null, { polling: 100 }).catch(async (e) => {
+    const at = await page.evaluate(() => { const g = window.__emberisle.getState(), s = g.state; return JSON.stringify({ current: s.current, phase: s.phase, owed: s.discardNeeded, offer: g.offer, trade: s.trade, log: s.log.slice(-6) }); });
+    throw new Error(`${tag}: the turn did not come round: ${at} ${e}`);
+  });
 
   const was = await endTurn();
   // On a bot's turn, on top of what the bots' rolls pay: two wood from the bank, and a stone back to it.
@@ -115,7 +125,7 @@ async function run(width, height, touch) {
   const diff = change(was, back.hand);
   check(`${tag}: the hand did change (${diff})`, diff !== "" && back.phase === "roll", { was, back });
   check(`${tag}: the line says the real difference`, back.line === LEAD + diff && back.seen, { was, back });
-  check(`${tag}: its goods are all in sight, at 12 px`, back.whole && back.size === "12px", back);
+  check(`${tag}: its goods are whole, at 12 px`, back.whole && back.size === "12px", back);
   check(`${tag}: the Game log does not have it`, !back.log.includes("While you waited") && back.last.endsWith("Jarrod's turn."), back);
 
   // The bots stand still from here on.
@@ -128,28 +138,52 @@ async function run(width, height, touch) {
     st.seq += 1;
     g.setState({ state: st });
   }, change);
-  await hold({ timber: was.timber + 2, clay: was.clay + 1, wool: was.wool - 1, grain: was.grain, ore: was.ore });
+  const base = { timber: 1, clay: 1, wool: 1, grain: 1, ore: 1 };
+  check(`${tag}: your turn left one of each`, change(base, was) === "", was);
+  await hold({ timber: 3, clay: 2, wool: 0, grain: 1, ore: 1 });
   await settle(page);
   const three = await read(page);
   await page.screenshot({ path: path.join(SHOTS, `${tag}-three.png`) });
-  check(`${tag}: three goods are whole too`, three.line === `${LEAD}+2 wood, +1 brick, -1 sheep` && three.whole, three);
+  check(`${tag}: three goods are all there and whole`, three.line === `${LEAD}+2 wood, +1 brick, −1 sheep` && three.whole && three.goods === 3 && !three.dots, three);
+  await hold({ timber: 3, clay: 2, wool: 2, grain: 0, ore: 0 });
+  await settle(page);
+  const five = await read(page);
+  await page.screenshot({ path: path.join(SHOTS, `${tag}-five.png`) });
+  check(`${tag}: five goods are ${width < 360 ? "whole, or left out whole for a \"…\"" : "all there and whole"}`,
+    five.line === `${LEAD}+2 wood, +1 brick, +1 sheep, −1 wheat, −1 stone` && five.whole && (five.goods === 5 ? !five.dots : width < 360 && five.goods >= 3 && five.dots), five);
   await hold(was);
   await settle(page);
   const same = await read(page);
   await page.screenshot({ path: path.join(SHOTS, `${tag}-same.png`) });
   check(`${tag}: with the same hand there is no such line`, !same.line.includes(LEAD.trim()), same);
-  check(`${tag}: the tray stands where it does without it`, [back, three].every((s) => s.tray.join() === same.tray.join()), { back: back.tray, three: three.tray, same: same.tray });
+  check(`${tag}: the tray stands where it does without it`, [back, three, five].every((s) => s.tray.join() === same.tray.join()), { back: back.tray, three: three.tray, five: five.tray, same: same.tray });
 
   await hold({ timber: was.timber + 2 });
   await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
   await settle(page);
   const rolled = await read(page);
   check(`${tag}: your roll takes its place`, !rolled.line.includes(LEAD.trim()) && rolled.phase !== "roll", rolled);
+
+  // A new game under the same Hud, as Play again deals it: its first turn says nothing of the old game's hand.
+  if (width === 390) {
+    await endTurn();
+    await page.evaluate(() => {
+      const g = window.__emberisle;
+      g.setState({ state: { ...g.getState().state, phase: "over", winner: g.getState().localId } });
+      g.getState().startAi();
+    });
+    await setUp();
+    await page.evaluate(() => { const g = window.__emberisle; g.setState({ gameLog: [...g.getState().gameLog, { text: "Bot passed for Pine; Jarrod's turn.", at: Date.now() }] }); });
+    await settle(page);
+    const again = await read(page);
+    check(`${tag}: after Play again your first turn has no such line`, again.phase === "roll" && !again.line.includes(LEAD.trim()), again);
+  }
   await context.close();
 }
 
 try {
-  await Promise.all([run(390, 844, true), run(844, 390, true), run(1280, 720, false)]);
+  await Promise.all([run(390, 844, true), run(844, 390, true)]);
+  await Promise.all([run(320, 568, true), run(1280, 720, false)]);
 } catch (e) {
   check("the proof ran to its end", false, String(e));
 } finally {
