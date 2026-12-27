@@ -625,7 +625,9 @@ async function large(touch) {
           }
           if (!got) throw new Error(`${tag}: no line came up`);
           const { b, words, over, type } = got, line = `${tag}: "${move.split(" ")[0]}" line${long ? ", long name" : ""}`;
-          check(type === (height <= 340 || !touch ? "20px/26px" : "30px/39px"), `${line}: its text stops at the set size`, type);
+          if (!touch) check(type === "20px/26px", `${line}: its text stays 20 px on 26 px`, type);
+          else
+            check(type === (height <= 340 ? "20px/26px" : "30px/39px"), `${line}: its text stops at the set size`, type);
           check(b.left >= 0 && b.top >= 0 && b.right <= width && b.bottom <= height && over.length === 0, `${line}: on screen and over no HUD`, { b, over });
           check(words.left >= b.left && words.right <= b.right && words.top >= b.top && words.bottom <= b.bottom, `${line}: every word is inside its card`, { b, words });
         }
