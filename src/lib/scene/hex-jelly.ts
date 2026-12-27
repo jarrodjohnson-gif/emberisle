@@ -5377,6 +5377,13 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
   });
   let crowdsMoved = false;
   const _m4 = new THREE.Matrix4();
+  // #3205: a see-through mesh at opacity 0 (the roll's snow, a ripple between leaps, a window by day) is hidden, so nothing draws it.
+  const fades: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [];
+  props?.g.traverse((o) => {
+    const m = o as (typeof fades)[0];
+    if (m.isMesh && m.material.transparent && !m.material.depthWrite) fades.push(m);
+  });
+  const unseen = new Set<THREE.Object3D>();
   let rollAt = -Infinity;
   let stoppedAt = 0;
   return {
@@ -5399,7 +5406,14 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
       tu.flash.value = env.roll >= 0 ? 0.6 * Math.sin(Math.min(1, env.roll * 3) * Math.PI) * (1 - env.roll) : 0;
       const at = env.robber ? stoppedAt : t;
       for (const b of bouncers) b.o.scale.copy(b.base);
+      for (const o of unseen) o.visible = true;
+      unseen.clear();
       life.forEach((f) => f(at));
+      for (const o of fades)
+        if (o.visible && o.material.opacity <= 0) {
+          o.visible = false;
+          unseen.add(o);
+        }
       if (env.roll >= 0)
         for (const b of bouncers) {
           const v = env.roll * 1.6 - b.delay;
