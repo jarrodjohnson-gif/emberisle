@@ -168,6 +168,9 @@ async function run(width, height, touch) {
     const line = () => document.querySelector('[data-testid="log-line"]').textContent;
     const was = line(), said = [];
     window.__emberisle.getState().dispatch({ type: "roll" });
+    await frame();
+    // The HUD draws again in mid-air, as a chat line or a reaction makes it.
+    if (useMomentUp.getState().before) window.__emberisle.setState({ gameLog: [...window.__emberisle.getState().gameLog] });
     while (useMomentUp.getState().before) {
       await new Promise((r) => setTimeout(r, 0));
       if (useMomentUp.getState().before) said.push(line());

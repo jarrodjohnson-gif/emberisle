@@ -8,7 +8,6 @@ import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
 import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
 import { HandDock, HandEarly, handUp } from "@/components/game/Hand";
-import type { GoodsChange } from "@/components/game/WaitedGoods";
 import { PlaceChip } from "@/components/game/PlaceChip";
 import { SheetsFailed } from "@/components/game/SheetsFailed";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -16,7 +15,7 @@ import { TradeButton } from "@/components/game/TradeButton";
 import { buildStatus, type Price } from "@/components/game/BuildCost";
 import { useEscapeDisarm } from "@/components/game/escape-disarm";
 import { useMenuCancel } from "@/components/game/menu-cancel";
-import { COST, RESOURCES, type BuildMode, type Resource } from "@/lib/game/types";
+import { COST, RESOURCES, type BuildMode, type GameState } from "@/lib/game/types";
 import { playable, totalVP } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
 import { useGame } from "@/lib/game/store";
@@ -106,11 +105,6 @@ function hudRollChip(lines: { text: string }[], mine: string) {
   return { name: roll[1]!, sum, own: mine !== "" && roll[1] === mine, hot: sum === 6 || sum === 8 };
 }
 
-
-// #3236: what a hand gained and lost between two counts, in the hand's own order.
-function goodsChange(was: Record<Resource, number>, now: Record<Resource, number>): GoodsChange {
-  return RESOURCES.map((good) => ({ good, n: now[good] - was[good] })).filter((c) => c.n !== 0);
-}
 
 // A build the hand can pay for with a legal spot waiting: a small warm dot on the button's corner (docs/design/polish.md: no glows).
 // #606: the corner check badge on a Ready chip (the chip's own fill and outline are in styles.css).
@@ -280,15 +274,15 @@ export function Hud() {
   // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
   const before = useMomentUp((s) => s.before);
   const events = before?.gameLog ?? gameLog;
-  // #3236: this seat's hand as its last turn left it (a turn only ends from the main phase). It lives in the page, so after a
-  // reload in between nothing is claimed. A finished game's hand is dropped, and a new game's roll-off and setup drop it again:
-  // the Hud stays through Play again. While the dice are in the air the line still says it, so the new turn's hand waits (#3234).
-  const leftHand = useRef<{ id: string; turn: number; goods: Record<Resource, number> } | null>(null);
+  // #3236: the game as this seat's last turn left it (a turn only ends from the main phase), for its hand. It lives in the page, so
+  // after a reload in between nothing is claimed. A game with no roll yet is a new one: the Hud stays through Play again, so the old
+  // game goes. While the dice are in the air the line still says what it said, so the new turn waits (#3234).
+  const left = useRef<GameState | null>(null);
   useEffect(() => {
-    if (before) return;
-    if (state && /^(over|rollOff|setupSettle|setupRoad)$/.test(state.phase)) leftHand.current = null;
-    else if (state?.phase === "main" && state.current === localId && me?.resources && mode !== "hotseat" && !spectator) leftHand.current = { id: localId, turn: state.turn, goods: me.resources };
-  }, [state, me, localId, mode, spectator, before]);
+    if (before || !state) return;
+    if (!state.rolls) left.current = null;
+    else if (state.phase === "main" && state.current === localId) left.current = state;
+  }, [state, localId, before]);
 
   if (!state || !me) return null;
   const seen = before?.state ?? state;
@@ -421,8 +415,8 @@ export function Hud() {
   const newest = myTurn && last?.endsWith(`; ${myTurn}`) ? `${last.slice(0, -myTurn.length - 2)}.` : last;
   // #3236: as your turn starts, the line sums up what your hand gained and lost since your last turn, until the next event. A turn
   // the page saw no end of (the clock played it all) leaves an older hand, which is not used.
-  const left = leftHand.current;
-  const waited = myTurn && last?.endsWith(myTurn) && left?.id === me.id && seen.turn - left.turn <= 1 ? goodsChange(left.goods, seenMe.resources) : [];
+  const was = left.current && seen.turn - left.current.turn < 2 && last?.endsWith(myTurn ?? "\n") ? left.current.players.find((p) => p.id === me.id) : null;
+  const waited = was ? RESOURCES.map((good) => ({ good, n: seenMe.resources[good] - was.resources[good] })).filter((c) => c.n) : [];
   const told = !waited.length && !rollChip && !!newest && (newest === myTurn || (bannerShown && banner.includes(newest)));
   // The newest event: quiet text on the right of the tray's top line (in the column, under the title).
   const eventLine = (

@@ -2,7 +2,7 @@ import { Fragment, useLayoutEffect, useRef } from "react";
 import { RESOURCE_ICON } from "@/components/game/ResourceSymbols";
 import { RESOURCE_LABEL, type Resource } from "@/lib/game/types";
 
-export type GoodsChange = { good: Resource; n: number }[];
+type GoodsChange = { good: Resource; n: number }[];
 
 // "While you waited: +2 wood, −1 stone" in the tray's newest-event line. A good is never cut: when it does not all fit, the lead
 // goes, then each good's word gives way to its icon in the hand, then the last goods go for a "…" (styles.css, by data-fit). A
