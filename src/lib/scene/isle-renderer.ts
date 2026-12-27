@@ -809,6 +809,7 @@ export class IsleRenderer {
   }
 
   private clearPayers() {
+    this.held = null;
     for (const p of this.payingPieces) { p.age = Infinity; p.sounded = true; }
     this.stepPayers(0, true);
   }
