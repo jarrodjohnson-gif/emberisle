@@ -56,7 +56,8 @@ export function classify({ pr, files, checks, comments, current = pr }) {
   const no = reason => ({ ...row, reason });
   if (!SHA.test(sha ?? '') || current.head?.sha !== sha || current.state !== 'open' || current.draft) return no('head moved or PR not ready');
   if (!files.length || files.length !== pr.changed_files) return no('incomplete diff paths');
-  const runs = checks.filter(c => c.name === 'checks' && c.app?.id === 15368);
+  // A skipped run checked nothing: CI skips `checks` on a draft's first run, and that run stays beside the real one (#3188).
+  const runs = checks.filter(c => c.name === 'checks' && c.app?.id === 15368 && c.conclusion !== 'skipped');
   if (!runs.length) return no('no checks on head');
   row.checks = runs.every(c => c.head_sha === sha && c.status === 'completed' && c.conclusion === 'success') ? 'green' : 'red / pending';
   if (row.checks !== 'green') return no('checks not green on exact head');
