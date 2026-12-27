@@ -19,6 +19,8 @@
 //      bank-trade line is on at most three lines: two in a narrow system font, three in a wide one like CI's. It is clear of the
 //      header, seat strip, Watching chip, status line and bottom stack, with the island showing above and below it. At 390x844
 //      and 1280x720 the line is as wide as before.
+//  10. Large text (#2828): at five sideways phone sizes, at 150% and 200% text, the line's text stops growing at 30 px on a 39 px
+//      line (20 px on 26 px in a window up to 340 px tall). It is on screen, over no HUD, with every word inside its card.
 // Zero console errors. Run: npm run bot-moment-centre-prove (SHOTS=1 writes 2x screenshots to docs/proofs/721).
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -566,6 +568,63 @@ async function wide(touch) {
   }
 }
 
+// #2828: a bank trade and the longest move at large text on a phone on its side.
+async function large() {
+  const { ctx, page } = await open({ width: 852, height: 393, touch: true });
+  try {
+    await playUntil(page, (s) => s.state.phase === "main" && s.state.current === s.localId);
+    for (const text of [150, 200]) {
+      await page.evaluate((t) => { document.documentElement.style.fontSize = `${(16 * t) / 100}px`; }, text);
+      for (const [width, height] of [[568, 320], [667, 375], [678, 466], [852, 393], [956, 440]]) {
+        const tag = `${width}x${height} at ${text}% text`;
+        await page.setViewportSize({ width, height });
+        await page.waitForFunction(([w, h]) => {
+          const isle = window.__isle, shell = isle?.renderer.domElement.parentElement;
+          if (innerWidth !== w || innerHeight !== h || window.__botMountSeq === undefined || isle.renderer.domElement.clientWidth !== w) return false;
+          return Object.entries(isle.insets()).every(([k, v]) => shell.style.getPropertyValue(`--hole-${k}`) === `${v}px`);
+        }, [width, height], { timeout: STEP_MS });
+        for (const move of ["trades 4 Wood for 1 Wheat with the bank", "moves the wayfarer to the 8 and takes from Ember"]) {
+          // Up to ten tries: a gain or a stamp holds the centre for its own time first.
+          let got = null;
+          for (let i = 0; i < 10 && !got; i++) {
+            got = await page.evaluate(async (move) => {
+              const bot = window.__emberisle.getState().state.players.find((p) => p.kind === "bot"), queue = window.__botQueue;
+              const id = `2828-${performance.now()}`;
+              queue.reset();
+              queue.add({ id, epoch: 1e6, actor: bot.id, text: `${bot.name.replace(/ \(bot\)$/i, "")} ${move}`, targets: [], kind: "bankTrade" });
+              const until = performance.now() + 1000;
+              let el;
+              while (!(el = document.querySelector(`[data-line="${id}"]`))) {
+                if (performance.now() > until) return null;
+                await new Promise(requestAnimationFrame);
+              }
+              el.getAnimations().forEach((a) => { a.pause(); a.currentTime = 600; });
+              const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+              const range = document.createRange(), cs = getComputedStyle(el);
+              range.selectNodeContents(el);
+              const b = box(el.getBoundingClientRect());
+              const over = [...document.querySelectorAll('header button, [data-testid="seat-strip"], [data-testid="banner"], [data-hud-stack]')]
+                .filter((n) => { const r = n.getBoundingClientRect(); return r.width > 1 && r.height > 1 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; })
+                .map((n) => n.dataset.testid ?? n.tagName);
+              return { b, words: box(range.getBoundingClientRect()), over, type: `${cs.fontSize}/${cs.lineHeight}` };
+            }, move);
+          }
+          if (!got) throw new Error(`${tag}: no line came up`);
+          const { b, words, over, type } = got, line = `${tag}: "${move.split(" ")[0]}" line`;
+          check(type === (height <= 340 ? "20px/26px" : "30px/39px"), `${line}: its text stops at the set size`, type);
+          check(b.left >= 0 && b.top >= 0 && b.right <= width && b.bottom <= height && over.length === 0, `${line}: on screen and over no HUD`, { b, over });
+          check(words.left >= b.left && words.right <= b.right && words.top >= b.top && words.bottom <= b.bottom, `${line}: every word is inside its card`, { b, words });
+        }
+      }
+    }
+  } catch (e) {
+    console.error("large text:", e);
+    failures++;
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function late() {
   const { ctx, page, tag } = await open({ width: 1280, height: 720 }, { slowChunk: 6000 });
   try {
@@ -636,6 +695,7 @@ try {
     await wide(false);
     await wide(true);
   }
+  if (!ONLY || ONLY === "large") await large();
   if (!ONLY || ONLY === "late") await late();
   if (!ONLY || ONLY === "reduced") await reduced();
   check(errors.length === 0, "zero console errors", errors);
