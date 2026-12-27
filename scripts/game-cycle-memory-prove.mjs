@@ -73,13 +73,19 @@ try {
           await wait(300);
           const next = read();
           const same = next.geometries === prev.geometries && next.textures === prev.textures && next.programs === prev.programs;
-          if (same && next.frame > prev.frame) return { geometries: next.geometries, textures: next.textures, programs: next.programs };
+          if (same && next.frame > prev.frame) {
+            // #2784: two programs with the same shader source are a duplicate compile, not new work. Count them at each reading.
+            const r = window.__isle.renderer, gl = r.getContext();
+            const srcs = r.info.programs.map((p) => gl.getShaderSource(p.vertexShader) + "\0" + gl.getShaderSource(p.fragmentShader));
+            return { geometries: next.geometries, textures: next.textures, programs: next.programs, duplicates: srcs.length - new Set(srcs).size };
+          }
           if (performance.now() > until) throw new Error(`renderer counts never settled: ${JSON.stringify(prev)} then ${JSON.stringify(next)}`);
           prev = next;
         }
       });
       readings.push(reading);
-      console.log(`${v.tag} game ${game}: geometries ${reading.geometries}, textures ${reading.textures}, programs ${reading.programs}`);
+      assert.equal(reading.duplicates, 0, `${v.tag} game ${game}: ${reading.duplicates} program(s) share their shader source with another`);
+      console.log(`${v.tag} game ${game}: geometries ${reading.geometries}, textures ${reading.textures}, programs ${reading.programs}, duplicates ${reading.duplicates}`);
       // The app's own leave path: practice Leave table goes straight to the title.
       await page.getByRole("button", { name: "Table menu" }).click();
       await page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "Leave table" }).click();
