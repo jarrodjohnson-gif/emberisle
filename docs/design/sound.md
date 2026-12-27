@@ -103,6 +103,8 @@ the file it plays is in `public/audio/`.
   advances it too (`src/lib/sound.ts:457`).
 - **Mute and per-seat mute apply everywhere** (decided earlier). The master mute (`setMuted`, `sound.ts:58`) silences
   everything, queued and delayed clips included. Per-seat mute silences whatever that seat sends.
+- **Mute stops sound, not buzzes** (Fable, 2026-12-27, #3349). On a phone that can vibrate, only the Haptics switch, just below
+  Sound in the Table menu, turns the buzzes off.
 - Sources are **CC0 or owner-approved** (Decision 6). The README's "CC0 only" line becomes "CC0 or owner-approved". Each file
   records where it came from, whether that is a pack, our synth, or "Jarrod".
 
