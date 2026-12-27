@@ -708,8 +708,12 @@ try {
     mutedByCode.set(st.code, [st.seats.find((x) => x.name !== "Tide").id]);
   });
   await clear(b);
+  // The loop above already sent a Wololo, and the chat keeps it: count its lines first, so the wait below is for this tap.
+  const wololoLines = () => b.evaluate(() => window.__emberisle.getState().chat.filter((l) => l.sound === "sb_wololo").length);
+  const wololoBefore = await wololoLines();
   await a.evaluate(() => window.__emberisle.getState().sendSound("sb_wololo"));
   await until(() => b.evaluate(() => window.__emberisle.getState().chat.some((l) => l.sound === "sb_wololo")), "the wololo line arrives");
+  await until(async () => (await wololoLines()) === wololoBefore + 1, "the muted seat's own wololo line arrives, one more than before");
   await sleep(400);
   assert.deepEqual(await names(b), [], "a muted seat's soundboard tap is silent for the listener who muted it");
   await b.evaluate(async () => (await import("/src/lib/muted-seats.ts")).mutedByCode.set(window.__emberisle.getState().code, []));

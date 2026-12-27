@@ -14,6 +14,7 @@ import { seatAway } from "@/components/game/seat-away";
 import { useMomentUp } from "@/components/game/Dice";
 import { TrayFailed } from "@/components/game/TrayFailed";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
+import { shortNames } from "@/components/game/short-names";
 import type { GameState, PlayerState } from "@/lib/game/types";
 import { cards, hiddenCount, publicVP, roadLength } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
@@ -238,20 +239,6 @@ export function SeatRail({ actor }: { actor: string }) {
       <LazyBoundary failed={null}><SeatNeeds scope="rail" /></LazyBoundary>
     </aside>
   );
-}
-
-// Hotseat's "Seat 2" .. "Seat 4" would all read "Sea", so a trailing number keeps the initial and the number ("S2").
-function shortName(name: string) {
-  const n = /\d+$/.exec(name)?.[0];
-  return n ? `${name[0]}${n}` : name.slice(0, 3);
-}
-
-// Three letters is what a narrow cell holds, so seats that still share a short form ("Ember", "Emberly") fall back to
-// the initial and the seat number ("E1", "E2"): the cell's own number on a numbered table (#1608), else its place.
-function shortNames(players: PlayerState[]) {
-  const names = players.map((p) => p.name.replace(/ \(bot\)$/, ""));
-  const short = names.map(shortName);
-  return short.map((s, i) => (short.some((o, j) => j !== i && o === s) ? `${names[i]![0]}${players[i]!.seat ?? i + 1}` : s));
 }
 
 // Phone seat strip (docs/design/mobile-hud.md): 44 px, one cell per seat. #2302: on a short desktop window (`desk`) it sits
