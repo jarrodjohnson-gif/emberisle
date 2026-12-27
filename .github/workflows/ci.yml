@@ -1133,6 +1133,9 @@ jobs:
         run: npm run pieces-land-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run legal-edge-prove
+      # #3291: the see-through piece on a tapped spot.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run pending-ghost-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run bot-cues-prove:base
       # #2590: the Duo and small-phone sizes on a shorter leg; scene-life ran 19 of its 30 minutes.
