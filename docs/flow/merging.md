@@ -13,6 +13,16 @@ The auto-merge workflow decides every merge. No chat decides one, except as [Dir
 
 **`owner-merge` is his yes to one rule-file PR.** He taps "merge it" on that PR's card on the Desk page. The clerk adds the label, and its `Owner answer` comment carries `<!-- owner-merge: <head SHA> -->`. Only a comment that starts `Owner answer (Desk page` counts, so a review that quotes the marker is not his yes. The label counts only while that SHA is the PR's head. It lifts only the governance rule above: the checks and the clean review by a different model still apply. Any push to the PR takes it off, with `owner-ok`, `merge-by-chat` and `signal:green`, so he is asked again about the new head. No agent adds it except the clerk carrying his tap, or the project dispatch thread under the standing delegation below, and `owner-ok` never stands in for it. He can still merge on GitHub himself. Under his 2026-11-28 standing delegation (`docs/DECISIONS.md`), the project dispatch thread acts as the clerk for this label. It adds `owner-merge` only after a clean review at the head by a model other than the builder's. Its comment starts `Owner answer (Desk page, standing delegation 2026-11-28)` and carries the marker. It lists each such PR in its daily list for Jarrod.
 
+## Short run, then a group
+
+A full CI run uses about 25 to 35 machines, and only about 40 can run at once. So a PR that would run every browser leg gets a short run: build, size, types, `loosen`, all server checks, and in one browser job the smoke proofs, the proofs the PR changes and the proofs that name a file it changes. `scripts/ci-quick.mjs` has the rules. Docs-only and proof-only PRs still get the run that ends in `checks`.
+
+- **A short run ends in `checks-short`, and never merges.** The names the ruleset requires are missing from it, so GitHub refuses the merge. Every route on this page needs `checks` from a full run. `checks-short` never stands in for it.
+- **A reviewer may start on a green `checks-short`.** The reviewer still runs the proofs for the area the PR touches, in CI's font.
+- **The full run happens on a branch named `claude/group-<number>`.** The merge thread merges reviewed PRs into it, each at its reviewed head, and opens it as a PR. It lands with a merge commit when `checks` and `loosen` are green on the group.
+- **A clean PR never waits for company.** A group forms as soon as one PR is clean and no group is running. It may hold only that PR.
+- **A red group is split in halves, and each half runs again.** Don't argue about which PR did it. One re-run of a known flaky proof comes first. The half that is green lands, and the PR that is left goes back to its builder.
+
 ## Direct merge by Claude
 
 Jarrod's 2026-12-25 card answer ([`../DECISIONS.md`](../DECISIONS.md)): Claude may do the final merge step itself for a PR that changes test setup, size limits or rule files, when the PR is reviewed and green. Only the merge thread in his Claude project does it, today the thread "Test finished PRs together". Builders and reviewers never merge.
