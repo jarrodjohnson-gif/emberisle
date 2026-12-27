@@ -94,12 +94,14 @@
   .trade-composer-footer { padding-top: 8px; padding-bottom: 8px; }
 }
 /* #3329: a sideways phone has no row to spare, so the bank's words go in the header, between the title and Close.
-   At 340 px and under the offer sentence is there too (#2631): it takes the upper line. */
+   At 340 px and under the offer sentence is there too (#2631): it takes the upper line.
+   At 200% text Close grows under these boxes, so they let taps through. */
 @media (max-height: 480px) {
   [data-testid="trade-panel"] { position: relative; }
-  .trade-composer-scroll > .trade-bank-line { position: absolute; top: 0; left: calc(max(16px, env(safe-area-inset-left)) + 72px); right: calc(max(8px, env(safe-area-inset-right)) + 56px); height: 44px; margin-top: 0; align-content: center; }
+  .trade-composer-scroll > .trade-bank-line { position: absolute; top: 0; left: calc(max(16px, env(safe-area-inset-left)) + 72px); right: calc(max(8px, env(safe-area-inset-right)) + 56px); height: 44px; margin-top: 0; align-content: center; pointer-events: none; }
 }
 @media (max-height: 340px) {
+  [data-testid="trade-panel"] .trade-sentence { pointer-events: none; }
   [data-testid="trade-panel"] .trade-sentence:has(+ .trade-bank-line:not(:empty)) { height: 24px; }
   .trade-composer-scroll > .trade-sentence + .trade-bank-line { top: 23px; height: 20px; }
 }

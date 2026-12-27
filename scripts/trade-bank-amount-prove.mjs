@@ -2,7 +2,8 @@
 // reads "Give 1 brick", and a tap at the bank takes 4.
 // At each size, in a real practice game: the words name 4, 3 (any dock) and 2 (brick dock) brick for 1 wheat, and the tap takes
 // exactly what they name; with too few brick no amount is promised and the button gives today's refusal; 8 brick for 2 wheat; a mixed Get.
-// The words are whole, uncovered and on screen without scrolling, at 100% and 200% text, and nothing moves when they come.
+// The words are whole, uncovered and on screen without scrolling, and nothing moves when they come. At 200% text the words keep
+// their size but Close grows: they still stay clear of it, and all of Close still takes a tap.
 // Pass and play has no offer sentence, so there the words also name a mixed Get. Zero page errors.
 // SIZES=390x844,320x568 runs only those sizes (a debugging aid; CI runs them all).
 // SHOTS=<folder> saves the sheet with 1 brick for 1 wheat at every size.
@@ -86,7 +87,7 @@ const promises = (page) => page.evaluate(() => {
   panel.querySelector(".trade-composer-scroll").scrollTop = 0;
   // A minus button is a 24 px circle in a 44 px tap area; only the circle can hide words.
   const drawn = document.createElement("style");
-  drawn.textContent = ".trade-remove { pointer-events: none !important; } .trade-remove > span { pointer-events: auto !important; }";
+  drawn.textContent = ".trade-remove { pointer-events: none !important; } .trade-remove > span, .trade-bank-line { pointer-events: auto !important; }";
   document.head.append(drawn);
   const found = [];
   for (const el of panel.querySelectorAll("*")) {
@@ -116,6 +117,19 @@ async function promised(page, text, at) {
   const lines = await promises(page);
   assert.deepEqual(lines.map((l) => l.text), text ? [text] : [], `${at}: the amount shown in visible words`);
   for (const l of lines) assert.ok(l.clear && l.inside && l.over.length === 0 && l.size >= 12, `${at}: the words are whole, uncovered and readable ${JSON.stringify(l)}`);
+}
+
+// Every part of Close takes a tap (edge middles and a grid inside, clear of its round corners).
+async function closeTaps(page, at) {
+  const blocked = await panelFor(page).evaluate((panel) => {
+    const close = panel.querySelector('[aria-label="Close"]'), b = close.getBoundingClientRect(), hits = [];
+    for (const [x, y] of [[0.05, 0.5], [0.95, 0.5], [0.5, 0.05], [0.5, 0.95], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8], [0.2, 0.5], [0.5, 0.5]]) {
+      const hit = document.elementFromPoint(b.left + b.width * x, b.top + b.height * y);
+      if (!close.contains(hit)) hits.push([x, y, hit?.className]);
+    }
+    return hits;
+  });
+  assert.deepEqual(blocked, [], `${at}: nothing lies over Close`);
 }
 
 const hand = (page) => page.evaluate(() => ({ ...window.__emberisle.getState().state.players.find((p) => p.id === "p0").resources }));
@@ -159,10 +173,12 @@ async function size(view) {
     assert.deepEqual(await places(page), still, `${at}: no token or button moves when the words come`);
     assert.equal(await panelFor(page).getByTestId("trade-player-preview").textContent(), "Give 1 brick · Get 1 wheat", `${at}: the offer to the table stays`);
     assert.equal(await bankFor(page).textContent(), label, `${at}: the button's own words stay`);
+    await closeTaps(page, at);
     if (process.env.SHOTS && rate === 4) await page.screenshot({ path: `${process.env.SHOTS}/${tag}.png` });
     if (rate === 4) {
       await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
       await promised(page, `Bank: give 4 brick, get 1 wheat`, `${at} at 200% text`);
+      await closeTaps(page, `${at} at 200% text`);
       await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
     }
     await settles(page, rate, { grain: 1 }, at);
