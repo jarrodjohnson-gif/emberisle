@@ -68,7 +68,7 @@ await vite.listen();
 const PORT = vite.httpServer.address().port;
 const { EXPANDED_COLORS } = await vite.ssrLoadModule("/src/lib/game/expanded.ts");
 const { RESOURCE_LABEL } = await vite.ssrLoadModule("/src/lib/game/types.ts");
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 const failures = [];
 const check = (ok, msg) => {

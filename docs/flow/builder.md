@@ -4,7 +4,7 @@ This is everything a builder or PR-owner chat needs from the flow. The map is [`
 
 One chat takes one issue, or one batch of up to three PRs it is told to finish. Pick and claim the issue as [AGENTS.md](../../AGENTS.md) and [LANES.md](../LANES.md) say. Then:
 
-0. **Run the [verify skill](../../.claude/skills/verify/SKILL.md)** before opening a PR. Put its exact last line in the PR body; if you cannot run it, say why there.
+0. **Go through [the list below](#check-these-before-the-review)**, then **run the [verify skill](../../.claude/skills/verify/SKILL.md)** before opening a PR. Put its exact last line in the PR body; if you cannot run it, say why there.
 1. **Build and open the PR**, ready for review, with `Agent: <your agent name>` and `Model: <your model>` in the body. Then set your chat's title to `(auto) <your agent name> #<PR number> building` with `set_session_title`. Before the PR exists, use the issue's number in its place. The dispatcher reads only titles, so the title is how it knows your slot is busy.
 2. **Wait for CI with `subscribe_pr_activity`.** Never sleep or poll. Fix a red CI.
 3. **If the PR changes what a player sees or hears, get the look check first** ([Small look fixes need no card](#small-look-fixes-need-no-card)).
@@ -20,6 +20,20 @@ One chat takes one issue, or one batch of up to three PRs it is told to finish. 
    - `blocked` when you added `needs-owner`. With no PR, the title carries the issue's number;
    - `(auto) <your agent name> nothing eligible` when you found no issue to take.
 8. **Then wake the dispatcher, as the very last thing you do.** If the dispatcher started you and `get_session` shows a `parent_session_id`, send that chat the one word `tick` with `send_message`. It starts the next chat at once. If the call is denied, or there is no parent, skip it: the hourly tick still comes.
+
+## Check these before the review
+
+In the week to 2026-12-26, 59 of 315 reviewed PRs were sent back by their first review. These causes came up most. The PRs in brackets are examples.
+
+- **Break your fix on purpose, and see the new check fail.** Then break it only halfway. A check that still passes proves nothing (#2824, #2883, #3007).
+- **Make sure a wait waits.** An `async` predicate in `page.waitForFunction` counts as true at once (#2497, #2781). So does a counter that is already high enough when the wait starts (#2494).
+- **Look at large text.** For a layout change, check 100%, 150% and 200% text at 320x568, 568x320, 667x375, 466x678 and 626x890, in CI's font, DejaVu Sans. At 100%, nothing else may move (#2762, #3009).
+- **Find what else your CSS rule matches.** Search for every use of the class, and check the screens just outside your media query (#2696, #2897, #2937).
+- **Check the job's time before you add to it.** In `ci.yml`, add the slowest recent time of the job and of your proof, not the usual ones. Stay under 27 minutes in a browser job, whose limit is 30, and under 13 in `server`, whose limit is 15 (#2604, #2808, #2954).
+- **Count the tables a proof opens.** Its host refuses more than 8 in a burst, so the proof fails on fast machines. Set `OPEN_CAP: "100"` for that host (#2773).
+- **Leave existing check lines as they are**, messages included, unless [AGENTS.md](../../AGENTS.md) rule 13 lets you replace one. Any edit turns `loosen` red (#2658).
+- **Commit only the files you meant to change.** Some proofs rewrite pictures in `docs/proofs/` (#2564).
+- **Reread your comments and PR body against the final code.** A claim that is no longer true gets sent back too (#2880, #2990).
 
 ## Labels
 

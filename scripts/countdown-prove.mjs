@@ -47,7 +47,7 @@ async function serve() {
   }
 }
 const vite = await serve();
-const browser = await chromium.launch();
+const browser = await chromium.launch({ paintBoard: false });
 
 const errors = [];
 let code = 0;

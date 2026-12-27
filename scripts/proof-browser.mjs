@@ -2,13 +2,24 @@
 // `window.__emberisleSkipIntro` set, so the game opens straight on the title, as it did before the startup loading screen.
 // loading-screen-prove imports chromium from playwright itself, to test the real screen.
 // #1423: launch() also supplies the Chromium path when the caller gives none, so the proofs need not repeat it.
+// #3048: it also picks software drawing (SOFTWARE_GL) when the caller passes no args. Without these flags Chromium draws the
+// whole page through the same software GPU as the board: at 1280x720 and scale 2 a CI runner managed 2.4 frames a second, 60 with them.
+// launch({ paintBoard: false }) is for a proof that never looks at the 3D board's pixels: the board still builds, moves, answers
+// taps and runs its frames, but its WebGL draw and clear calls do nothing. In CI's software GL those pixels keep all four cores busy (paint-board-prove).
+// launch({ paintBoard: "switch" }) starts with the board painted and lets the proof stop and restart it: page.evaluate(() => { window.__paintBoard = false; }).
+// It is for a proof that looks at the pixels of a few frames only; it must paint those frames again before it looks.
 // docs/design/first-minute: `true` also opens the title on its Play page, where every choice is, so a proof presses a choice
 // at once. launch({ front: true }) sets "front" instead: the loading screen is skipped and the title opens on its front page
 // (first-minute-prove).
+// #3063: on a Linux machine that draws system-ui in Inter, text is drawn in DejaVu Sans, as CI does. It is wider, so text that
+// fits in Inter was cut off in CI. PROOF_FONT=system keeps the machine's own font.
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { chromium as real } from "playwright";
 
 const CHROMIUM = "/opt/pw-browsers/chromium";
+const SOFTWARE_GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 
 const skipPast = () => {
   window.__emberisleSkipIntro = true;
@@ -18,10 +29,54 @@ const skipLoad = () => {
   window.__emberisleSkipIntro = "front";
 };
 
-async function launch({ front, ...options } = {}) {
+const CI_FONTS = fileURLToPath(new URL("./fixtures/ci-fonts.conf", import.meta.url));
+
+// The family `system-ui` resolves to, or null where fontconfig is missing (macOS, Windows).
+function systemFont(env) {
+  try {
+    return execFileSync("fc-match", ["-f", "%{family}", "system-ui"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return null;
+  }
+}
+
+// The browser's environment: `env` as it is in CI and where the default is already CI's font, or with ci-fonts.conf added.
+let said = false;
+function withCiFont(env) {
+  if (process.platform !== "linux" || env.CI || env.PROOF_FONT === "system" || env.FONTCONFIG_FILE) return env;
+  const own = systemFont(env);
+  if (own === null || own.startsWith("DejaVu Sans")) return env;
+  const ci = { ...env, FONTCONFIG_FILE: CI_FONTS };
+  const got = systemFont(ci);
+  const ok = got?.startsWith("DejaVu Sans");
+  if (!said) {
+    said = true;
+    console.error(ok
+      ? `proof-browser: text is drawn in DejaVu Sans, as in CI, not in this machine's ${own}. PROOF_FONT=system keeps ${own}.`
+      : `proof-browser: CI draws text in DejaVu Sans and this machine in ${got ?? own}, so text widths here can differ from CI.`);
+  }
+  return ok ? ci : env;
+}
+
+const skipPaint = (on) => {
+  window.__paintBoard = on;
+  const draws = ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"];
+  const clears = ["clear", "clearBufferfv", "clearBufferfi", "clearBufferiv", "clearBufferuiv", "blitFramebuffer"];
+  const gl = window.WebGL2RenderingContext.prototype;
+  for (const name of [...draws, ...clears]) {
+    const real = gl[name];
+    gl[name] = function (...args) {
+      if (window.__paintBoard) real.apply(this, args);
+    };
+  }
+};
+
+async function launch({ front, paintBoard = true, ...options } = {}) {
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
     ...options,
+    args: options.args ?? SOFTWARE_GL,
+    env: withCiFont(options.env ?? process.env),
     executablePath: options.executablePath ?? (process.env.CHROMIUM_PATH || (existsSync(CHROMIUM) ? CHROMIUM : undefined)),
   });
   const newContext = browser.newContext.bind(browser);
@@ -29,11 +84,13 @@ async function launch({ front, ...options } = {}) {
   browser.newContext = async (o) => {
     const ctx = await newContext(o);
     await ctx.addInitScript(skipIntro);
+    if (paintBoard !== true) await ctx.addInitScript(skipPaint, paintBoard === "switch");
     return ctx;
   };
   browser.newPage = async (o) => {
     const page = await newPage(o);
     await page.context().addInitScript(skipIntro);
+    if (paintBoard !== true) await page.context().addInitScript(skipPaint, paintBoard === "switch");
     return page;
   };
   return browser;
