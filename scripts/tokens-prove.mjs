@@ -264,6 +264,37 @@ try {
         })
         .join(", ") || "0 of 90 points",
     );
+    // 7 (#3001): the board is random, so the forest that once stood in front of a number is built every run: its scene seed, on
+    // the hex down and right of the token, under every turn that seed deals (one hex of each, in the same place).
+    const forest = await p.evaluate(async () => {
+      const [{ JellyBoard }, { worldOfHex }, { TILE_Y }] = await Promise.all(["jelly-board.ts", "../game/board.ts", "jelly-dims.ts"].map((f) => import(`/src/lib/scene/${f}`)));
+      const isle = window.__isle;
+      const V = isle.persp.position.constructor;
+      const hexes = isle.lastState.hexes;
+      const at = (q, r) => worldOfHex(hexes.find((h) => h.q === q && h.r === r));
+      const [tree, token] = [at(-1, 0), at(-1, -1)];
+      const board = await JellyBoard.create(["a", "b"].map((id) => ({ id, terrain: "timber", q: -1, r: 0, x: tree.x, z: tree.z, y: TILE_Y })), () => 2279501373, async () => true);
+      board.group.updateMatrixWorld(true);
+      // The five points of every number on the table now, moved to the token under test.
+      let points = 0, hidden = 0;
+      for (const g of isle.land.children.filter((o) => o.userData?.token != null)) {
+        g.updateMatrixWorld(true);
+        const label = g.children[1];
+        const img = label.material.map.image.getContext("2d").getImageData(0, 0, 256, 186).data;
+        const rows = [];
+        for (let i = 0; i < img.length; i += 4)
+          if (img[i + 3] > 0 && 0.299 * img[i] + 0.587 * img[i + 1] + 0.114 * img[i + 2] < 128) rows.push(Math.floor(i / 1024));
+        const top = rows[0], bottom = rows[rows.length - 1] + 1, mid = (top + bottom) / 2;
+        for (const [cx, cy] of [[128, mid], [128, top + 4], [128, bottom - 4], [88, mid], [168, mid]]) {
+          const v = label.localToWorld(new V((cx / 128 - 1) * 0.245, (1 - cy / 128) * 0.245, 0.005)).sub(g.position);
+          points++;
+          if (board.occludes(isle.persp.position, v.add(new V(token.x, g.position.y, token.z)))) hidden++;
+        }
+      }
+      board.dispose();
+      return { points, hidden };
+    });
+    check(`7 forest seed 2279501373 hides no number (${width}x${height})`, forest.points === 90 && forest.hidden === 0, `${forest.hidden} of ${forest.points} points`);
     // 8 (#633): the wayfarer, standing on each numbered hex in turn, hides none of its numeral's five points, in the diorama
     // and in the overhead view (he stands beside the token).
     for (const view of ["diorama", "overhead"]) {

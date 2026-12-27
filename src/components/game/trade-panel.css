@@ -32,11 +32,14 @@
 /* The Get hint shows only while a need dot does. */
 [data-testid="trade-want-row"]:not(:has([data-testid="trade-need-dot"])) .trade-label p { display: none; }
 .trade-resource-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-/* A token: soft fill, no border. A chosen one takes its side's 2 px inset edge, tint and badge. */
-.trade-resource { --edge: var(--give); --tint: var(--give-bg); position: relative; min-width: 0; border-radius: var(--radius-chip); background: #e9f0ee; }
+/* #3229: a token you can tap is white with the standard 1 px control line; one you cannot is the soft fill of a disabled button, with no line.
+   A chosen one takes its side's 2 px inset edge, tint and badge. */
+.trade-resource { --edge: var(--give); --tint: var(--give-bg); position: relative; min-width: 0; border-radius: var(--radius-chip); background: #fff; }
+.trade-resource:has(> .trade-add:disabled) { background: #e9f0ee; }
+.trade-resource:not([data-selected]) > .trade-add:enabled { border-color: var(--control-line); }
 .trade-side-want { --edge: var(--get); --tint: var(--get-bg); }
 .trade-resource[data-selected] { background: var(--tint); box-shadow: inset 0 0 0 2px var(--edge); }
-.trade-add { display: flex; width: 100%; height: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: var(--radius-chip); color: #52625f; font-size: 14px; line-height: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.trade-add { display: flex; width: 100%; height: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 1px solid transparent; border-radius: var(--radius-chip); color: #52625f; font-size: 14px; line-height: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .trade-add > svg { flex-shrink: 0; color: var(--sym); }
 .trade-resource[data-selected] .trade-add { color: #1f3331; font-weight: 700; }
 .trade-add:disabled { opacity: 0.5; }
@@ -59,6 +62,8 @@
 .trade-composer-footer > button { height: 48px; padding: 0 12px; border: 0; border-radius: var(--radius-chip); background: #e9f0ee; color: #1f3331; white-space: nowrap; filter: none; }
 .trade-composer-footer > .trade-ask { background: #1f3d3b; color: #fff; }
 .trade-composer-footer > button:disabled { background: #e9f0ee; color: #52625f; }
+/* #3229: the bank button has the same fill on and off, so the line is what says it can be pressed. */
+.trade-composer-footer > .trade-bank:enabled { box-shadow: inset 0 0 0 1px var(--control-line); }
 .trade-bank:first-child { grid-column: 1 / -1; }
 /* #2718: at 320 px the 5/12 bank button is 117 px wide and its widest label ("Timber dock 2:1", 137 px at 15 px DejaVu Bold) does not fit.
    Under 360 px the label takes the 12 px floor (110 px) and 2 px side padding; the 7:5 footer and the 48 px button stay. */

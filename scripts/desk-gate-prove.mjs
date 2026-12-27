@@ -32,6 +32,21 @@ for (const heading of ['**Review of PR #1202 (clean).** The regression is real: 
   assert.equal(result.state, heading.includes('(clean)') ? 'success' : 'failure', heading);
 }
 assert.equal(deskGate(pr, [{ ...review(), body: review().body.replace('Clean.', 'Pending review.\n**Review of PR #1202 (clean).** Later text') }]).state, 'failure');
+// The newest desk review decides, even with no complete footer.
+const noFooter = (over = {}) => ({ author_association: 'OWNER', body: '<!-- review-desk -->\nNot clean: one blocking finding.', ...over });
+for (const [label, comments, state] of [
+  ['a newer review with no footer', [review(), noFooter()], 'failure'],
+  ['a newer review with a short head', [review(), noFooter({ body: review().body.replace('Clean.', 'Not clean.').replace(head, head.slice(0, 7)) })], 'failure'],
+  ['a newer complete review after one with no footer', [noFooter(), review()], 'success'],
+  ['a newer note that is no desk review', [review(), noFooter({ body: 'Not clean yet.' })], 'success'],
+  ['a newer desk review from an outside account', [review(), noFooter({ author_association: 'NONE' })], 'success'],
+  ['a newer comment with no body', [review(), noFooter({ body: null })], 'success'],
+]) assert.equal(deskGate(pr, comments).state, state, label);
+// One model never reviews itself, however its name is written.
+for (const [reviewer, builder, state] of [
+  ['Claude Opus 5.6', 'Opus 5.6', 'failure'], ['claude-opus-5-6', 'Claude Opus 5.6', 'failure'], ['Opus  5.6', 'opus-5.6', 'failure'], ['—', 'Opus 5.6', 'failure'], ['Opus 5.6', '?', 'failure'],
+  ['Claude Opus 5.6', 'Claude Opus 5.5', 'success'], ['claude-sonnet-5-6', 'Claude Opus 5.6', 'success'],
+]) assert.equal(deskGate(pr, [review(head, reviewer, builder)]).state, state, `${reviewer} reviews ${builder}`);
 for (const author_association of [undefined, 'FIRST_TIME_CONTRIBUTOR']) assert.equal(deskGate(pr, [{ ...review(), author_association }]).state, 'failure');
 
 const requests = [];
@@ -55,4 +70,5 @@ await run({ event: { issue: { number: 42 } }, eventName: 'issue_comment', reposi
 assert.equal(requests.length, 0);
 await run({ event: { pull_request: { number: 42 } }, eventName: 'pull_request_target', repository: 'o/r', token: 'fixture', fetchImpl });
 assert.equal(requests.length, 4);
+console.log('ok   newest desk review and model names (13 checks)');
 console.log('desk-gate-prove: 38 checks passed (decision, trust, verdict, pagination, events and head status)');

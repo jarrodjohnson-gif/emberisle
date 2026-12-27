@@ -158,6 +158,20 @@ check("only the aggregate checks job failed", {
   jobs: [job("build", "success"), job("checks", "failure", null)], logs: {},
 }, false);
 
+// The short run's one browser job (#3048): its last line names the failed proofs, and each must be a known flake.
+const quick = (...lines) => {
+  const input = run([["quick", null, lines.join("\n")]]);
+  input.jobs[2].steps.splice(1, 0, { name: "Run node scripts/ci-quick.mjs run --base HEAD^1", conclusion: "failure" });
+  input.jobs.push(job("checks-short", "failure", null));
+  return input;
+};
+const alpha = fixtureFailures["fixture-alpha-prove"], ended = `${at}##[error]failed: `;
+check("a short run whose only failure is a known flake", quick(alpha, `${ended}fixture-alpha-prove`), true);
+check("a short run with a flake and a real failure", quick(alpha, `${ended}fixture-alpha-prove, trade-prove`), false);
+check("a short run whose failed proof did not print the flake's signature", quick(`${at}FAIL something else`, `${ended}fixture-alpha-prove`), false);
+check("a short run that failed without naming a proof", quick(alpha), false);
+assert.match(readFileSync(new URL("./ci-quick.mjs", import.meta.url), "utf8"), /console\.log\(`::error::failed: \$\{failed\.join\(", "\)\}`\);/, "ci-quick still names its failed proofs in that shape");
+
 // The signature is in the log, but a different step failed: not that flake.
 check("signature in the log, another step failed", run([
   ["browser-a (a3)", "trade-prove", `${fixtureFailures["fixture-alpha-prove"]}\n${at}FAIL trade-prove`],

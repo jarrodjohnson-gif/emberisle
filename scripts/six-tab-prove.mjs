@@ -107,7 +107,7 @@ const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, optimi
 await vite.listen();
 const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
 const { chooseBotAction } = await vite.ssrLoadModule("/src/lib/game/ai.ts");
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
 const errors = [];
 const failures = [];
@@ -151,8 +151,10 @@ async function tab(i) {
   if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   // CPU_THROTTLE=N slows every tab N times (Chrome's CPU throttling), to look at the proof as a busy CI runner runs it.
   if (process.env.CPU_THROTTLE) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.CPU_THROTTLE) });
-  const t = { i, ctx, page, name, v, label: `${name} ${v.tag}`, messages: 0, overFrames: 0, leaks: [], snaps: 0, storeLeaks: [] };
+  const t = { i, ctx, page, name, v, label: `${name} ${v.tag}`, open: new Set(), messages: 0, overFrames: 0, leaks: [], snaps: 0, storeLeaks: [] };
   page.on("console", (m) => m.type() === "error" && errors.push(`${t.label}: ${m.text()}`));
+  page.on("request", (r) => t.open.add(r));
+  for (const done of ["requestfinished", "requestfailed"]) page.on(done, (r) => t.open.delete(r));
   page.on("pageerror", (e) => errors.push(`${t.label}: ${e}`));
   // Every frame the host sends this tab, read before the app sees it, and walked whole (window.__privacy): another seat's
   // hand or fortunes, under any key, is a leak. Reported to the proof, so a reload keeps the tally.
@@ -221,6 +223,13 @@ async function tab(i) {
   await page.goto(url);
   await page.getByTestId("title-card").waitFor();
   return t;
+}
+
+// For a failed run's log (#3175): the win screen's lazy files that have not loaded in this tab, and its unanswered requests.
+const WIN_FILES = ["sheets.ts", "WinList.tsx", "ResultsStory.tsx", "PlayAgain.tsx"];
+async function loading(t) {
+  const stuck = await store(t, (files) => Promise.all(files.map((f) => Promise.race([import(`/src/components/game/${f}`).then(() => null, (e) => `${f} (${e})`), new Promise((r) => setTimeout(r, 5000, f))]))), WIN_FILES);
+  return `files not loaded [${stuck.filter(Boolean).join(", ")}], requests open [${[...t.open].map((r) => new URL(r.url()).pathname).join(", ")}]`;
 }
 
 async function playPage(t) {
@@ -316,15 +325,20 @@ async function reloadKeeps(tabs, label, slow = false) {
   await until(async () => Number(await chip.getAttribute("data-seconds")) <= TURN / 1000 - 6, `${t.label} countdown 6 s in`);
   const before = { secs: Number(await chip.getAttribute("data-seconds")), deadline: snaps[k].timer.deadline, at: Date.now() };
   const chunk = /\/src\/lib\/game\/expanded\.ts/;
+  // One late answer, and the route then stays in place. Taking it off here switched the browser's request interception off
+  // while the reloaded page was still fetching the sheets, the file with the win screen in it (#3175).
+  let late = true;
   if (slow) await t.page.route(chunk, async (route) => {
-    await sleep(3000);
+    if (late) {
+      late = false;
+      await sleep(3000);
+    }
     await route.continue();
   });
   await t.page.reload();
   await t.page.waitForFunction(() => window.__emberisle?.getState().screen === "play" && window.__emberisle.getState().turnTimer, null, { timeout: 30_000 });
   await until(async () => (await chip.count()) && (await chip.getAttribute("data-player")) === g.current, `${t.label} countdown after the reload`);
   const after = { secs: Number(await chip.getAttribute("data-seconds")), deadline: (await snap(t)).timer.deadline, at: Date.now() };
-  if (slow) await t.page.unroute(chunk);
   const gone = Math.floor((after.at - before.at) / 1000);
   snaps = await same(tabs, `${label} after the reload`);
   check(snaps[k].state.current === g.current && snaps[k].state.seq === g.seq, `${label}: ${t.label} reloads into the same turn (seq ${g.seq})`);
@@ -518,9 +532,16 @@ try {
   const gw = snaps[0].state;
   check(gw.phase === "over" && gw.winner, `the game is won by ${gw.winner && nameOf(gw, gw.winner)} at activation ${gw.activation}`);
   for (const t of tabs) {
-    await t.page.getByTestId("win-screen").waitFor();
+    try {
+      await t.page.getByTestId("win-screen").waitFor();
+    } catch (e) {
+      for (const o of tabs) console.log(`no win screen on ${t.label}; ${o.label}: ${await loading(o)}`);
+      throw e;
+    }
     check(await t.page.getByTestId("win-screen").isVisible(), `${t.label} shows the win screen: "${(await t.page.getByTestId("win-headline").textContent()).trim()}"`);
     check((await t.page.getByTestId("win-row").count()) === 6, `${t.label}'s win screen lists six seats`);
+    const headline = (await t.page.getByTestId("win-headline").textContent()).trim();
+    check(headline === `${nameOf(gw, gw.winner)} wins`, `${t.label}'s headline names the winner, ${nameOf(gw, gw.winner)}: "${headline}"`);
   }
   for (const k of DRAWN) await shot(tabs[k], "win");
   console.log(`win: ${((Date.now() - t0) / 1000).toFixed(0)} s in`);

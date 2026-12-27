@@ -58,7 +58,7 @@ README "Messages between client and host" gains these rows:
 
 | Function | Rule |
 |---|---|
-| `cleanText(raw)` | Not a string → `null`. Drop `\p{Cc}` (control chars, including newlines), collapse runs of spaces, trim. Cut to **200 code points** (`Array.from(s).slice(0, 200).join("")`, so an emoji is never split). Empty → `null`. |
+| `cleanText(raw)` | Not a string → `null`. Drop `\p{Cc}` (control chars, including newlines), collapse runs of spaces, trim. Cut to **200 code points** (`Array.from(s).slice(0, 200).join("")`, so an emoji is never split). The flags of England, Scotland and Wales keep their invisible tag letters and are never cut in half; tag characters anywhere else are dropped (#3199). Empty → `null`. |
 | `allow(bucket, now)` | A token bucket per seat: 5 tokens, refilled at 1 per second. Chat and reactions share it. Returns `false` when it is empty. |
 | `remember(list, line)` | Push and keep the last **50**. |
 | `loadEmotes(dir)` | `readdirSync(dir)`, keep `/^[a-z0-9-]+\.(png|webp)$/`, and return a `Set` of ids without the extension. A missing folder returns an empty `Set` and logs one warning. The host calls it once at start with `src/assets/emotes/`. |
@@ -125,7 +125,8 @@ and docks, as the minimized mockup shows.
 - A panel 288 px wide, `max-height: min(360px, 50vh)`, in the same glass as the HUD (`bg-white/45`, blur, 16 px corners).
 - Header: "Table chat" and a minimize button (`aria-label="Minimize chat"`).
 - Log: every line in `chat`, oldest at the top. It scrolls, and it sticks to the bottom unless you have scrolled up.
-  Your own name's mention (`@Ember`) is highlighted for you.
+  Your own name's mention (`@Ember`) is highlighted for you. It counts only as a whole name, and the longest name at the
+  table that fits wins, so `@Ember 2` is not Ember (#3199).
 - Presets: one-click chips that send at once: **gg · nice roll · your turn · one sec · ty**. They are plain text
   to the host. The idea comes from Lichess's presets. No code comes from it: Lichess is AGPL, and this is about 5 strings.
 - Input row: an emote button (toggles a tray of every emote at 32 px, 6 per row), the text input
