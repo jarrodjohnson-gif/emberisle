@@ -9,7 +9,8 @@
 // 4. After every reveal the picture at two held moments is that of a full build of the same state. This covers a reveal that
 //    lands while the one before it is still being built, and several reveals at once after a dropped line. Every hex has exactly
 //    the triangles and the moving parts a full build gives it, and no pixel differs.
-// 5. A new deal drops the board that grew: every shape, material and instance texture it held after any of the reveals.
+// 5. A reveal that throws, before its build or in the middle of joining the board, ends in a full build with every part right.
+// 6. A new deal drops the board that grew: every shape, material and instance texture it held after any of the reveals.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -305,6 +306,28 @@ try {
     return { had: !!puffs, kept: isle.jellyBoard === board, left: isle.fogPuffs, gone };
   }, whole);
   check("the last reveal frees the fog puffs' shape", last.had && last.kept && last.left === null && last.gone, JSON.stringify(last));
+
+  // A reveal that throws once: the whole island is built instead, and frames go on.
+  // Each hex's triangles, in place and moving; where a moving part stands is of the moment.
+  const made = (parts) => JSON.stringify(JSON.parse(parts).map(([id, x]) => [id, x.tris, x.sum, x.moving]));
+  const right = made(await a.evaluate(async (s) => { await window.__timed(s, true); return window.__parts(); }, whole));
+  for (const where of ["before its build", "while it joins the board"]) {
+    await a.evaluate((s) => window.__timed(s, true), opening);
+    const r = await a.evaluate(async ([s, where]) => {
+      const i = window.__isle, was = i.jellyBoard, join = where !== "before its build";
+      // The renderer's own second call comes through; the table's do not.
+      const { setBoard } = Object.getPrototypeOf(i);
+      Object.defineProperty(i, "setBoard", { configurable: true, get: () => (state, ...rest) => { if (state === i.lastState) setBoard.call(i, state, ...rest); }, set() {} });
+      const on = join ? Object.getPrototypeOf([...was.batches.values()][0].mesh) : i, name = join ? "setInstanceCount" : "addToken", real = on[name];
+      let threw = 0;
+      on[name] = () => { on[name] = real; threw++; throw new Error("thrown by the proof"); };
+      const done = await Promise.race([window.__timed(s, false).then(() => "", (e) => e.message), new Promise((r) => setTimeout(() => r("never finished"), 30000))]);
+      on[name] = real;
+      Object.defineProperty(i, "setBoard", { configurable: true, writable: true, value: () => {} });
+      return { threw, done, anew: i.jellyBoard !== was, parts: done ? "[]" : window.__parts() };
+    }, [whole, where]);
+    check(`a reveal that throws ${where} ends in a full build`, r.threw === 1 && !r.done && r.anew && made(r.parts) === right, JSON.stringify({ ...r, parts: made(r.parts) === right }));
+  }
 
   // A new deal: other numbers, so nothing of the grown board may stay.
   await a.evaluate((s) => window.__timed(s, true), opening);
