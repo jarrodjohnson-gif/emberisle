@@ -2,7 +2,7 @@
 
 The map is [`../DESK.md`](../DESK.md).
 
-Builders are only as good as the issues they are handed. The old desk wrote the issues, and since 2026-11-21 nobody has. The planner is a short Opus 5.5 chat that the dispatcher starts when the ready list runs low. It writes issues and stops. It never builds, reviews or merges. Its title is `(auto) planner building`, then `(auto) planner done`.
+Builders are only as good as the issues they are handed. The old desk wrote the issues, and since 2026-11-21 nobody has. The planner is a short Opus 5.6 chat that the dispatcher starts when the ready list runs low. It writes issues and stops. It never builds, reviews or merges. Its title is `(auto) planner building`, then `(auto) planner done`.
 
 **Where the work comes from, in this order:**
 

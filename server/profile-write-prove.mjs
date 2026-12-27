@@ -57,6 +57,34 @@ function installFaults(fs, dir, take) {
   return () => { fs.open = open; fs.rename = rename; };
 }
 
+// Windows cannot sync a directory: opening one to sync it fails. A save there must still count as done, and the profiles must
+// stay on. This is Windows simulated by its platform name and that one error, not a run on Windows. Everywhere else the
+// directory is still synced.
+for (const platform of ["win32", "linux"]) {
+  const dir = path.join(root, `platform-${platform}`);
+  const real = Object.getOwnPropertyDescriptor(process, "platform");
+  const { open } = fs;
+  let opened = 0;
+  fs.open = async function (name, flags, ...rest) {
+    if (name === dir && flags === "r") {
+      opened++;
+      if (platform === "win32") throw Object.assign(new Error("EPERM: operation not permitted, open"), { code: "EPERM" });
+    }
+    return open.call(this, name, flags, ...rest);
+  };
+  Object.defineProperty(process, "platform", { ...real, value: platform });
+  try {
+    const store = openProfiles(dir, { colors: [] });
+    const save = (lifetime) => store.mutate((d) => { d.unknownLogins.probe = { times: [Date.now()], pending: {}, lifetime }; }).then(() => true, () => false);
+    check(`${platform}: two saves in a row work`, (await save(1)) && (await save(2)));
+    check(`${platform}: profiles stay on and the last save is on disk`, store.ready && JSON.parse(readFileSync(path.join(dir, "profiles.json"), "utf8")).unknownLogins.probe.lifetime === 2);
+    check(`${platform}: the directory is ${platform === "win32" ? "left alone" : "synced at each save"}`, opened === (platform === "win32" ? 0 : 2));
+  } finally {
+    Object.defineProperty(process, "platform", real);
+    fs.open = open;
+  }
+}
+
 for (const phase of ["file-open", "file-write", "file-sync", "file-close", "rename-before", "rename-after", "directory-open", "directory-sync", "directory-close"]) {
   const dir = path.join(root, phase);
   const file = path.join(dir, "profiles.json");

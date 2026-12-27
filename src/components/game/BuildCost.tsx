@@ -1,9 +1,4 @@
-// Jarrod (playtest): "need some sort of indication on when you are eligible for building something." A build's cost as one
-// small chip per good, painted like its hand card (#436), so the build button and the Costs card say the same thing from
-// the same COST table. As on the board game's card, a chip alone means one and carries its count only above that. With a
-// hand, a good the hand is short of dims and carries the shortfall, so a touch screen sees what is missing without a hover;
-// the build tile passes the hand whenever it reads missing goods (#606), ringing each lacking good in #b23a2e. The ring carries
-// no number (#1512, owner answer q1512-shortfall): what a build takes belongs on the hand row, not on a chip.
+// A build's price, its names and what a hand is short of. CostChips.tsx draws the chips.
 import { legalCities, legalRoads, legalSettle } from "@/lib/game/rules";
 import { COST, RESOURCES, RESOURCE_LABEL, type GameState, type PlayerState, type Resource } from "@/lib/game/types";
 

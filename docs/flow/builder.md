@@ -10,7 +10,7 @@ One chat takes one issue, or one batch of up to three PRs it is told to finish. 
 3. **If the PR changes what a player sees or hears, get the look check first** ([Small look fixes need no card](#small-look-fixes-need-no-card)).
 4. **When `checks` is green on the head, start one reviewer subagent** with the Agent tool.
    - If the PR will need Jarrod ([When you need Jarrod](#when-you-need-jarrod)), add the `needs-owner` label first. A clean review can merge the PR within seconds, and the label is what holds it.
-   - Its model is never yours, and never a model that built any part of the PR. Sonnet 5.5 reviews Opus work, and Opus 5.5 reviews Sonnet work. Haiku 5.5 may review a docs-only PR.
+   - Its model is never yours, and never a model that built any part of the PR. Sonnet 5.6 reviews Opus work, and Opus 5.6 reviews Sonnet work. Haiku 5.5 may review a docs-only PR.
    - Give it [REVIEWING.md](../REVIEWING.md), the PR number and the full head SHA.
    - It posts its review on the PR itself. You never write, edit or delete a review comment.
 5. **Fix its findings**, push, wait for green, and start a fresh reviewer on the new head. Do this three times at most.

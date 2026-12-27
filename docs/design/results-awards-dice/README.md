@@ -1,5 +1,7 @@
 # Island awards and dice story on the results screen (#1452, #1453)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice).
+
 **Design stage only. No game code changes.** Jarrod approves or changes this, then #1452 and #1453 are built from it.
 Author: Claude Opus 5.5, 2026-11-08. Base: `main` at `4f60ffbb`.
 One packet covers both issues, so the results screen is designed once.
@@ -39,7 +41,7 @@ Jarrod won 10 points to Maya 7, Josh 6 and Bartholomew 6, after 113 rolls. The "
 
 ### What the numbers say
 
-From the final run of [capture.mjs](capture.mjs). Full numbers are in [measurements.json](measurements.json).
+From the final run of [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/capture.mjs). Full numbers are in [measurements.json](measurements.json).
 
 | Size | Dice strip height | Strip in view, rows closed | List scrolls, rows closed | List scrolls, Josh opened | Award line height |
 |---|---|---|---|---|---|
@@ -84,7 +86,7 @@ The sentence must not call fair dice rigged, so it uses a whole-spread test, not
    - If not, the sentence states plain facts.
 3. **Plain facts:** the most and least common sums, with no judgement. "8 came up most, 21 times. 2 and 12 came up least, 3 times each." A sum that never came up reads "12 never came up."
 
-**False-alarm rate, measured.** [simulate.mjs](simulate.mjs) rolled fair crypto dice, 20,000 games at each length. It counted how often the sentence calls the dice unusual. The numbers are in [simulation.json](simulation.json).
+**False-alarm rate, measured.** [simulate.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/simulate.mjs) rolled fair crypto dice, 20,000 games at each length. It counted how often the sentence calls the dice unusual. The numbers are in [simulation.json](simulation.json).
 
 | Rolls in the game | 30 | 40 | 60 | 80 | 113 | 150 | 200 |
 |---|---|---|---|---|---|---|---|
@@ -130,7 +132,7 @@ How the titles are handed out:
 3. **Every loser gets one.** A loser still without a title gets "Dry spell" if their roll goods are the lowest of those left (ties share). Anyone left after that gets "Good sport".
 4. **The winner last.** The winner gets the first of the seven main titles that nobody holds and whose threshold they reach. The winner never gets a fallback. If no main title is left, the winner gets no chip. The win is their moment.
 5. So each player holds at most one title, and every loser holds exactly one.
-6. **Edge cases.** In an old save with no `tally`, every count reads 0, so the losers share "Dry spell · gathered no goods from rolls" and the winner gets no chip. `goodsLost` and paths still count. [simulate.mjs](simulate.mjs) checks this case.
+6. **Edge cases.** In an old save with no `tally`, every count reads 0, so the losers share "Dry spell · gathered no goods from rolls" and the winner gets no chip. `goodsLost` and paths still count. [simulate.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/simulate.mjs) checks this case.
 
 A title means "best among those without one yet", not "best at the table". The fact line always shows the player's own true number. In the pictured game, Maya is "Hit by 7s" with 8 goods thrown away, while the winner threw away 13. The other choice is in [Questions](#questions-for-jarrod).
 
@@ -145,7 +147,7 @@ A title means "best among those without one yet", not "best at the table". The f
 
 Every count is in `counters` in [measurements.json](measurements.json).
 
-[simulate.mjs](simulate.mjs) also played 10 more whole bot games, of 86 to 136 rolls. The titles are in [simulation.json](simulation.json).
+[simulate.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/simulate.mjs) also played 10 more whole bot games, of 86 to 136 rolls. The titles are in [simulation.json](simulation.json).
 
 - In all 10, every loser got a main title, and the winner got a leftover one.
 - "Dry spell" and "Good sport" were never needed. Shorter human games will need them more often.
@@ -229,14 +231,14 @@ No existing test line changes.
 
 ## How it was made
 
-- [play.mjs](play.mjs) plays a whole four-seat game with the real `rules.ts` and the real bot brain in `ai.ts`, including table trades. It counts the proposed facts around each action, outside `rules.ts`. The dice are the real crypto dice.
-- [capture.mjs](capture.mjs) saves that game in [game.json](game.json): the state one move before the win, and the winning move.
+- [play.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/play.mjs) plays a whole four-seat game with the real `rules.ts` and the real bot brain in `ai.ts`, including table trades. It counts the proposed facts around each action, outside `rules.ts`. The dice are the real crypto dice.
+- [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/capture.mjs) saves that game in [game.json](game.json): the state one move before the win, and the winning move.
 - It writes the room for the **real host** (`server/host.mjs`), connects four seats and a watcher over real sockets, and sends the winning move from the winner's socket. It checks that every view at the win carries every seat's counts and `rollSums`.
 - The browser then joins as seat p0 (Jarrod, the host) through that host, at device scale 2, with touch. Chromium 153.0.8010.12.
 - "Before" pictures are the real results screen, untouched.
-- **"After" and "open" pictures are a mock.** [mock.css](mock.css) and a little DOM add the chip to each row's region and the strip under the list. They are built in the page from the store's real state, using [awards.mjs](awards.mjs).
+- **"After" and "open" pictures are a mock.** [mock.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/mock.css) and a little DOM add the chip to each row's region and the strip under the list. They are built in the page from the store's real state, using [awards.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/awards.mjs).
 - The run fails if: the list or rows are missing, a row is under 44 px, the list scrolls sideways, a result button leaves the screen, a chip shows with every row closed or outside the opened row, or the opened row has no chip.
 - Run it from the repo root, one browser at a time: `flock /tmp/claude-0/emberisle-browser.lock node --import ./server/register.mjs docs/design/results-awards-dice/capture.mjs`. Add `--save` to replace the pictures here, and `--new` to play a fresh game.
 - Without `--save`, the pictures go to a temp folder that the run deletes at the end. `--keep` keeps it. A failed wait saves `fail-<size>.png` in the pictures folder.
-- [simulate.mjs](simulate.mjs) makes the false-alarm table and the 10-game award summary in [simulation.json](simulation.json), and checks the edge cases: `node --import ./server/register.mjs docs/design/results-awards-dice/simulate.mjs --save`.
+- [simulate.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-awards-dice/simulate.mjs) makes the false-alarm table and the 10-game award summary in [simulation.json](simulation.json), and checks the edge cases: `node --import ./server/register.mjs docs/design/results-awards-dice/simulate.mjs --save`.
 - Nothing here is imported by `src/`. A build writes its own code.

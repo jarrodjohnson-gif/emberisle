@@ -1,5 +1,7 @@
 # #1210: admit the required host cue before measuring media recovery
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1210).
+
 Builder: Codex-p. Parent: Codex-p. Model: GPT-6.1 Sol. Base main: 28628f3. Tested fix source: 8d7a5f2. Usage percentages unavailable.
 
 ## First failure and cause, before any fix
@@ -29,7 +31,7 @@ The additive outer failure observer records named seat/file state, native play a
 | Remove only the new queue-readiness wait, retaining the new assertion | Run 1 passes; run 2 fails the admission assertion: Tide has queue-full=true/burst=false. This is a real readiness regression control, not an altered assertion. |
 | Suppress only post-restoration board_bong in an isolated test transform | All three genuine seats receive the message and record request 1/gate 0; admission assertion fails on the first run. This behavioral control proves the fix cannot silently skip playback. |
 
-The two mutation controls are isolated temporary checkouts, never the final source. Their exact patches and hashes are retained. The first two genuine 8000 ms failures were recorded before these intentional mutation controls. Every passing/failed control output remains; no run was retried to obtain green.
+The two mutation controls are isolated temporary checkouts, never the final source. Their exact patches are in that earlier commit. The first two genuine 8000 ms failures were recorded before these intentional mutation controls. Every passing/failed control output remains; no run was retried to obtain green.
 
 Typecheck, registered-prove 160, committed-head loosen (one changed proof, none loosened), whitespace and final observer robustness controls pass. Existing audio-recovery-prove remains registered in package.json and CI; no new proof command is added. Local native/browser runs were serial under /tmp/emberisle-team-browser.lock, with CHROMIUM_PATH unset. Actual recorded versions: Playwright 1.63.0, Chromium 153.0.8010.12, Node 24.19.0.
 
