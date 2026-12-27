@@ -110,7 +110,9 @@ const read = (page) =>
             chips: [...b.querySelectorAll(`[data-testid^="cost-${k}-"]`)].map((c) => {
               const cs = getComputedStyle(c);
               const icon = c.querySelector("svg");
+              const shows = (el, min) => !!el && el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getBoundingClientRect().width >= min && el.getBoundingClientRect().height >= min;
               return {
+                shown: shows(c, 20) && cs.opacity === "1" && shows(icon, 16),
                 good: c.dataset.testid.slice(`cost-${k}-`.length),
                 have: c.dataset.have ?? null,
                 text: c.textContent.trim(),
@@ -249,6 +251,8 @@ try {
       const paint = Object.fromEntries(RESOURCES.map((g) => [g, [...new Set(filled.filter((c) => c.good === g).map((c) => c.fill.join()))]]));
       check(`${at}: a filled chip has one fill per good, and five goods have five fills`, Object.values(paint).every((p) => p.length <= 1) && new Set(Object.values(paint).flat()).size === Object.values(paint).flat().length, paint);
       check(`${at}: every chip's icon is drawn inside its chip`, chips.every((c) => c.iconBox && c.iconBox.width >= 16 && c.iconBox.left >= c.box.left - 0.5 && c.iconBox.right <= c.box.right + 0.5 && c.iconBox.top >= c.box.top - 0.5 && c.iconBox.bottom <= c.box.bottom + 0.5), chips.map((c) => [c.at, c.iconBox, c.box]));
+      // A hidden or collapsed chip keeps its colours, so the checks above would read it as drawn.
+      check(`${at}: every chip and its icon is on screen: visible, full opacity, not collapsed`, chips.every((c) => c.shown), chips.filter((c) => !c.shown).map((c) => [c.at, c.box]));
       check(`${at}: no text in the sheet is danger red`, got.red.length === 0, got.red);
 
       for (const [k, r] of rows) {
