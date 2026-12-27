@@ -30,7 +30,7 @@ const INK = "rgb(38, 61, 60)";
 const PENDING_TYPE = new Set(["fortunes-button"]);
 const PENDING_FOCUS = new Set(["win-row"]);
 // #2294: the title's fields, selects and section toggles, read with both sections open.
-const TITLE_FIELDS = ["Join code", "Your seat", "Your name", "Game options", "Seats", "Online number tokens", "Online fog of war", "Practice wayfarer", "Online wayfarer", "Hotseat wayfarer"];
+const TITLE_FIELDS = ["Join code", "Your seat", "Your name", "Game options", "Seats", "Online number tokens", "Online fog of war", "Practice wayfarer", "Online wayfarer", "Pass and play wayfarer"];
 
 let rooms;
 let host;
