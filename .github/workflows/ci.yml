@@ -1173,6 +1173,9 @@ jobs:
         run: npm run proof-font-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
+      # #3177: a new board uses the last board's shader programs.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run board-programs-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'

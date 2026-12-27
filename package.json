@@ -118,6 +118,7 @@
     "pieces-land-prove": "node scripts/pieces-land-prove.mjs",
     "classic-switch-prove": "node scripts/classic-switch-prove.mjs",
     "game-cycle-memory-prove": "node scripts/game-cycle-memory-prove.mjs",
+    "board-programs-prove": "node scripts/board-programs-prove.mjs",
     "classic-board-prove": "node scripts/classic-board-prove.mjs",
     "legal-edge-prove": "node scripts/legal-edge-prove.mjs",
     "bot-cues-prove": "node scripts/bot-cues-prove.mjs",
