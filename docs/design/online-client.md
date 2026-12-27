@@ -46,7 +46,7 @@ export function toIntent(action: Action): object | null; // pure, unit-tested
 |---|---|
 | `table: TableClient \| null`, `seats`, `legal`, `code`, `isHost` | new fields |
 | `hostTable(name, color)` / `joinTable(code, name, color)` | `connectTable(hostUrl(location), …)` then `open` or `join`, and `screen: "lobby"` |
-| `dispatch(action)` | if `mode === "online"`: `table.act(action, state.phase)` and return `{ok:true}`, with no local `applyAction`. One move at a time (#3083): until the host answers it with a state of a new `seq` or an `error`, or the socket drops, a further move, trade ask or withdrawal is held. A held one sends nothing, says nothing and returns `{ok:false}` with no error |
+| `dispatch(action)` | if `mode === "online"`: `table.act(action, state.phase)` and return `{ok:true}`, with no local `applyAction`. One move at a time (#3083): until the host answers it with a state of a new `seq` or an `error`, or the socket drops, a further move, trade ask or withdrawal is held. A held one sends nothing, says nothing and returns `{ok:false}` with no error. The player on turn needs the newest table for every move, with one exception (#3108): their `discard` may come from an older table of the same discard phase |
 | on `state` | `loadState(game, you, isHost, code)` and `set({ legal })` |
 | on `error` | `set({ error, toast })` |
 | `highlights()` | if online: `{ vertices: [...legal.outpost, ...legal.stronghold], edges: legal.path, hexes: legal.wayfarer }`, narrowed by `buildMode` the same way as today |
