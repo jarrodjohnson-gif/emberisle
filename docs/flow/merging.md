@@ -1,6 +1,6 @@
 # Merging
 
-The auto-merge workflow decides every merge. No chat decides one, except as [Direct merge by Claude](#direct-merge-by-claude) says. The map is [`../DESK.md`](../DESK.md).
+The auto-merge workflow decides every merge. No chat decides one, except as [Short run, then a group](#short-run-then-a-group) and [Direct merge by Claude](#direct-merge-by-claude) say. The map is [`../DESK.md`](../DESK.md).
 
 `.github/workflows/auto-merge.yml` squashes a PR at its checked head when all of these hold:
 
@@ -13,9 +13,29 @@ The auto-merge workflow decides every merge. No chat decides one, except as [Dir
 
 **`owner-merge` is his yes to one rule-file PR.** He taps "merge it" on that PR's card on the Desk page. The clerk adds the label, and its `Owner answer` comment carries `<!-- owner-merge: <head SHA> -->`. Only a comment that starts `Owner answer (Desk page` counts, so a review that quotes the marker is not his yes. The label counts only while that SHA is the PR's head. It lifts only the governance rule above: the checks and the clean review by a different model still apply. Any push to the PR takes it off, with `owner-ok`, `merge-by-chat` and `signal:green`, so he is asked again about the new head. No agent adds it except the clerk carrying his tap, or the project dispatch thread under the standing delegation below, and `owner-ok` never stands in for it. He can still merge on GitHub himself. Under his 2026-11-28 standing delegation (`docs/DECISIONS.md`), the project dispatch thread acts as the clerk for this label. It adds `owner-merge` only after a clean review at the head by a model other than the builder's. Its comment starts `Owner answer (Desk page, standing delegation 2026-11-28)` and carries the marker. It lists each such PR in its daily list for Jarrod.
 
+## Short run, then a group
+
+A full CI run uses about 25 to 35 machines, and only about 40 can run at once. So a PR that would run every browser leg gets a short run: build, size, types, `loosen`, all server checks, and in one browser job the smoke proofs, the proofs the PR changes and the proofs that name a file it changes. `scripts/ci-quick.mjs` has the rules. Docs-only and proof-only PRs still get the run that ends in `checks`.
+
+- **A short run ends in `checks-short`, and never merges.** The names the ruleset requires are missing from it, so GitHub refuses the merge. Every route on this page needs `checks` from a full run. `checks-short` never stands in for it.
+- **A reviewer may start on a green `checks-short`.** The reviewer still runs the proofs for the area the PR touches, in CI's font.
+- **The full run happens on a branch named `claude/group-<number>`.** The merge thread merges reviewed PRs into it, each at its reviewed head, and opens it as a PR.
+- **The merge thread lands the group**, today the thread "Test finished PRs together", pinned to the group's head and with a merge commit, so each reviewed commit reaches main unchanged. It does so when all of these hold:
+  - `checks` and `loosen` are green on the group's head;
+  - every member is still at the head the group holds, with a clean review of that head by a model other than its builder's;
+  - no member has `needs-owner` or a red `loosen`, or changes a file that needs `owner-merge` or a direct merge;
+  - the group's own commits are merges that git made by itself. If someone resolved a conflict by hand, a different model reviews the group's head first. That review says `Clean.` with its footer, but never carries the `<!-- review-desk: clean ... -->` marker: with it, auto-merge would squash the group and skip these rules;
+  - the two [repo switches](#the-repo-switches) allow it, as for a direct merge.
+
+  The group's PR needs no other review: the members have theirs. So `desk-gate` stays red on it, and it is not a required check.
+- **A PR that can't join a group lands on its own.** That is a PR with a red `loosen` that has the owner's yes or the [two OKs](#two-oks-instead-of-his-yes), one whose `needs-owner` a counting `owner-ok` answers, one that needs `owner-merge`, one for the [direct merge](#direct-merge-by-claude), and a stack that can't be grouped. Once its review is clean, the merge thread adds the label `full-run` and re-runs all jobs of its CI run. That run is full and ends in `checks`, and the PR then lands by the rules above, unchanged. The label only asks for more tests, so it never needs Jarrod. Nobody else adds it, and never to skip the short run: each one costs a whole full run.
+- **Size is judged by member.** On a group branch the build job holds each member to the growth one PR may have, at its own merge commit, and the whole group to the ceilings (`scripts/ci-group-size.mjs`). That needs one merge that git made by itself for each member, and nothing else on the branch. Otherwise the group is judged as one PR. If main has moved, build the group again on the new main; don't merge main in.
+- **A clean PR never waits for company.** A group forms as soon as one PR is clean and no group is running. It may hold only that PR.
+- **A red group is split in halves, and each half runs again.** Don't argue about which PR did it. One re-run of a known flaky proof comes first. The half that is green lands, and the PR that is left goes back to its builder.
+
 ## Direct merge by Claude
 
-Jarrod's 2026-12-25 card answer ([`../DECISIONS.md`](../DECISIONS.md)): Claude may do the final merge step itself for a PR that changes test setup, size limits or rule files, when the PR is reviewed and green. Only the merge thread in his Claude project does it, today the thread "Test finished PRs together". Builders and reviewers never merge.
+Jarrod's 2026-12-25 card answer ([`../DECISIONS.md`](../DECISIONS.md)): Claude may do the final merge step itself for a PR that changes test setup, size limits or rule files, when the PR is reviewed and green. Only the merge thread in his Claude project does it, today the thread "Test finished PRs together". A group it lands is the other case ([above](#short-run-then-a-group)). Builders and reviewers never merge.
 
 The three kinds:
 
@@ -33,7 +53,7 @@ A PR that also changes anything else on the governance list above, such as `.mcp
 
 ## The repo switches
 
-Two repo variables switch it off. `AUTO_MERGE` is `on` today; anything else stops all auto-merging, the dispatcher's hand-over merges included: no PR is green then, a PR that would have merged turns red for Jarrod, and `merge-by-chat` comes off. Setting `AUTO_MERGE_CODE` to `off` stops it for code PRs only, and leaves small docs PRs merging. To re-check one PR, run the auto-merge workflow by hand with its number.
+Two repo variables switch it off. `AUTO_MERGE` is `on` today; anything else stops all auto-merging, the dispatcher's hand-over merges included: no PR is green then, a PR that would have merged turns red for Jarrod, and `merge-by-chat` comes off. Setting `AUTO_MERGE_CODE` to `off` stops it for code PRs only, and leaves small docs PRs merging. To re-check one PR, run the auto-merge workflow by hand with its number. The workflow starts only for an event that can make a PR eligible. If a green, clean PR did not merge, the merge thread finds it on its regular sweep and runs the workflow for it by hand.
 
 **The workflow can't merge a PR that changes `ci.yml`.** GitHub refuses that to a workflow's own token, and every PR that registers a proof changes `ci.yml`. Only for that refusal, the workflow reads the head again. If it has not moved, the workflow posts `<!-- merge-by-chat: <head SHA> -->` and labels the PR `merge-by-chat`, and the dispatcher merges it at its next tick. A merge made with the workflow token starts no CI run on `main`, so the workflow starts one itself. `pr-signal` removes that label as soon as the PR is no longer green. If Jarrod adds a repo secret `AUTO_MERGE_TOKEN` (a token with the workflows permission), the workflow merges these itself and the label is never used.
 

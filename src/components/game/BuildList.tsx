@@ -2,6 +2,8 @@
 // cost, and either a Place or Buy pill or the reason it cannot be built, in words. A row that can be built arms that build
 // (or buys the fortune) and closes the sheet. Focus lands on Close and goes back to the Build button; Escape and a tap on
 // the backdrop close it.
+// #3294: every row shows its price. A good the hand covers is a filled chip and one it is short of is a hollow chip, so the
+// "You need ..." sentence is off screen: aria-description still says it, and its element stays for the proofs.
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -74,28 +76,26 @@ export function BuildList({ state, me, opener, onClose }: { state: GameState; me
                   }}
                 >
                   <span className="min-w-0">
-                    <b className="block text-[16px] font-semibold leading-6">{PRICE_NAME[kind]}</b>
-                    {reason ? (
-                      <span data-testid={`build-why-${kind}`} className={cn("block text-[13px] leading-5", missing && !why ? "font-semibold text-danger" : "text-muted")}>{reason}</span>
-                    ) : (
-                      <span aria-hidden className="flex items-center gap-1 pt-0.5">
-                        {RESOURCES.filter((r) => COST[kind][r]).map((r) => {
-                          const Icon = RESOURCE_ICON[r];
-                          return (
-                            <span key={r} data-testid={`cost-${kind}-${r}`} className={cn("inline-flex h-6 items-center gap-0.5 rounded-[6px] px-1 text-[13px] font-semibold tabular-nums", RESOURCE_PAINT[r])}>
-                              <Icon className="size-5" />
-                              {(COST[kind][r] ?? 0) > 1 ? COST[kind][r] : null}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    )}
+                    <b className="block text-[16px] font-semibold leading-6 short:leading-5">{PRICE_NAME[kind]}</b>
+                    <span aria-hidden className="flex items-center gap-1 pt-0.5 short:pt-0">
+                      {RESOURCES.filter((r) => COST[kind][r]).map((r) => {
+                        const Icon = RESOURCE_ICON[r];
+                        return (
+                          <span key={r} data-testid={`cost-${kind}-${r}`} data-have={!short[r]} className={cn("inline-flex h-6 items-center gap-0.5 rounded-[6px] px-1 text-[13px] font-semibold tabular-nums", short[r] ? `goods-${r}` : RESOURCE_PAINT[r])}>
+                            <Icon className="size-5" />
+                            {(COST[kind][r] ?? 0) > 1 ? COST[kind][r] : null}
+                          </span>
+                        );
+                      })}
+                    </span>
                   </span>
                   {ready ? (
                     <span aria-hidden className="build-pill">
                       {kind === "card" ? <>Buy · <span data-testid="deck-left">{deckLeft}</span> left</> : "Place"}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span data-testid={`build-why-${kind}`} className={why ? "build-why" : "sr-only"}>{reason}</span>
+                  )}
                 </button>
               </li>
             );

@@ -378,6 +378,7 @@ try {
   assert.deepEqual(ring(t), ["1", "2"], "a leftover in the newest backup makes no new backup");
   assert.deepEqual(readFileSync(path.join(t.bak, "1", "BKLL.json")), old, "the sweep leaves the backup itself alone");
   await kill9();
+  const unchanged = readFileSync(path.join(t.rooms, "BKLL.json"));
   // The profile is deleted. This proof's own process stands in for a live writer.
   mkdirSync(t.profiles, { recursive: true });
   writeFileSync(path.join(t.profiles, "profiles.json"), JSON.stringify({ schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: { [goneId]: Date.now() }, devices: {}, unknownLogins: {} }));
@@ -393,6 +394,8 @@ try {
   assert.equal(lines(h, `cannot remove orphan ${path.basename(stuck)}`).length, 1, `one line logged: ${h.log}`);
   await served(h, "BKLL");
   await kill9();
+  // The rejoin above changes the table, and the host may have saved it before the kill: put the unchanged room back.
+  writeFileSync(path.join(t.rooms, "BKLL.json"), unchanged);
   rmSync(stuck, { recursive: true });
   // The boot after the sweep, with the live process's file still there.
   h = await boot(t);

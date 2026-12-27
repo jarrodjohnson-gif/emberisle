@@ -123,6 +123,12 @@ const CASES = [
   ["loosen green on another SHA", pr({ checkRuns: [checkRun("checks"), checkRun("loosen", { head_sha: OTHER })] }), false],
   ["loosen green from another app", pr({ checkRuns: [checkRun("checks"), checkRun("loosen", { app: { id: 1, slug: "fake" } })] }), false],
   ["loosen green, but no checks run", pr({ checkRuns: [checkRun("loosen")] }), false],
+  // The same faults in `checks`, with everything else green, so nothing but the `checks` run can stop the merge.
+  ["checks red beside a green loosen", pr({ checkRuns: [checkRun("checks", { conclusion: "failure" }), checkRun("loosen")] }), false],
+  ["checks still running beside a green loosen", pr({ checkRuns: [checkRun("checks", { status: "in_progress", conclusion: null }), checkRun("loosen")] }), false],
+  ["checks green on another SHA beside a green loosen", pr({ checkRuns: [checkRun("checks", { head_sha: OTHER }), checkRun("loosen")] }), false],
+  ["checks green from another app beside a green loosen", pr({ checkRuns: [checkRun("checks", { app: { id: 1, slug: "fake" } }), checkRun("loosen")] }), false],
+  ["one checks run green, one red, beside a green loosen", pr({ checkRuns: [checkRun("checks"), checkRun("checks", { conclusion: "failure" }), checkRun("loosen")] }), false],
 ];
 
 // Phase 2 (AUTO_MERGE_CODE on): a reviewed code PR. Each case changes one thing.
@@ -499,6 +505,13 @@ const MUTANTS = [
   ["head re-read ignored", "if (headAfter !== sha)", "if (false)"],
   ["checks run SHA not compared", "r.head_sha !== sha || ", ""],
   ["checks app not checked", " && r.app?.id === ACTIONS_APP_ID", ""],
+  // One required run at a time, so each name has a case of its own.
+  ...["checks", "loosen"].flatMap((only) => [
+    [`${only}: any app counts`, "r.app?.id === ACTIONS_APP_ID", `(name === "${only}" || r.app?.id === ACTIONS_APP_ID)`],
+    [`${only}: SHA not compared`, "runs.some((r) => r.head_sha !== sha || ", `runs.some((r) => (name !== "${only}" && r.head_sha !== sha) || `],
+    [`${only}: a run still going counts as green`, "if (runs.some((r) => ", `if (runs.filter((r) => name !== "${only}" || r.status === "completed").some((r) => `],
+    [`${only}: a red run counts as green`, 'r.conclusion !== "success")) {', `(r.conclusion !== "success" && !(name === "${only}" && r.conclusion === "failure")))) {`],
+  ]),
   ["truncated files list allowed", "if (files.length !== pr.changed_files)", "if (false)"],
   ["code switch ignored", "const asCode = code === true && !docsOnly;", "const asCode = !docsOnly;"],
   ["code excludes ignored", "if (why && !(ownerMerge && LIFTABLE.test(why))) return no(", "if (false) return no("],
@@ -731,6 +744,82 @@ for (const [name, from, to] of WORKFLOW_MUTANTS) {
   assert.throws(() => workflowRules(workflow.replace(from, to)), `workflow mutant "${name}" caught`);
   console.log(`ok   workflow mutant caught: ${name}`);
 }
+
+// #3048: the merge job takes a runner only for an event that can turn a no into a yes. GitHub's own condition runs here as JavaScript.
+const mergeRuns = (text, event) => {
+  const condition = text.match(/^ {2}merge:\n[\s\S]*?^ {4}if: >-\n((?: {6}.*\n)+)/m)[1]
+    .replace(/!cancelled\(\)/, "true").replace(/needs\.reset\.result/g, "'success'").replace(/vars\.AUTO_MERGE/, "'on'").replace(/github\.event_name/g, "event_name")
+    .replace(/github\.event\.([\w.]+)/g, (_, path) => `event?.${path.replaceAll(".", "?.")}`);
+  assert.doesNotMatch(condition, /github\.|needs\.|vars\./, "every part of the merge condition is known");
+  return !!new Function("event_name", "event", "contains", `return (${condition.replace(/\s+/g, " ")});`)(event.name, event, (text, part) => String(text ?? "").toLowerCase().includes(part.toLowerCase()));
+};
+const prEvent = (action, label) => ({ name: "pull_request_target", action, label: label && { name: label } });
+const prSaid = (body) => ({ name: "issue_comment", action: "created", issue: { pull_request: {} }, comment: { body } });
+const ciDone = (conclusion) => ({ name: "workflow_run", workflow_run: { event: "pull_request", path: ".github/workflows/ci.yml", conclusion } });
+const EVENTS = [
+  ["marked ready", prEvent("ready_for_review"), true], ["owner-ok added", prEvent("labeled", "owner-ok"), true], ["owner-merge added", prEvent("labeled", "owner-merge"), true],
+  ["needs-owner removed", prEvent("unlabeled", "needs-owner"), true], ["a run by hand", { name: "workflow_dispatch" }, true],
+  ["CI green, a re-run of its failed jobs included", ciDone("success"), true], ["CI red", ciDone("failure"), true], ["CI cancelled", ciDone("cancelled"), true],
+  ["a clean review", prSaid("<!-- review-desk: clean " + SHA + " -->"), true], ["an owner-replaced marker", prSaid("<!-- owner-replaced: {} -->"), true],
+  ["a fable-replaced marker", prSaid("Fable decision (replaced test lines): yes\n<!-- fable-replaced: {} -->"), true],
+  ["a comment edited into a clean review", { ...prSaid("<!-- review-desk: clean " + SHA + " -->"), action: "edited", changes: { body: { from: "Reading." } } }, true],
+  ["a comment edited into an owner-replaced marker", { ...prSaid("<!-- owner-replaced: {} -->"), action: "edited", changes: { body: { from: "x" } } }, true],
+  ["retargeted to main", { ...prEvent("edited"), changes: { base: { ref: { from: "claude/parent" } } } }, true],
+  ["a new title or body", { ...prEvent("edited"), changes: { title: { from: "x" } } }, false],
+  ["a push, whose head has no checks yet", prEvent("synchronize"), false], ["another label added", prEvent("labeled", "signal:green"), false],
+  ["needs-owner added", prEvent("labeled", "needs-owner"), false], ["owner-ok removed", prEvent("unlabeled", "owner-ok"), false], ["another comment", prSaid("Looks good."), false],
+];
+for (const [name, event, runs] of EVENTS) assert.equal(mergeRuns(workflow, event), runs, `${name}: the merge job ${runs ? "runs" : "takes no runner"}`);
+assert.match(workflow, /^ {4}types: \[synchronize, ready_for_review, labeled, unlabeled, edited\]$/m, "every one of these PR events starts the workflow");
+assert.match(workflow, /^ {2}issue_comment:\n {4}types: \[created, edited\]$/m, "so does a comment, new or edited");
+assert.match(ci, /^ {2}loosen:\n/m, "loosen is a job of CI, so CI ending covers it");
+for (const [name, from] of [["a fable-replaced marker", " ||\n            contains(github.event.comment.body, '<!-- fable-replaced:')"], ["a retarget", "(github.event.action == 'edited' && github.event.changes.base) ||"], ["owner-merge", " || github.event.label.name == 'owner-merge'"], ["needs-owner coming off", " ||\n          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner')"], ["ready for review", "github.event.action == 'ready_for_review' ||"]]) {
+  assert.ok(workflow.includes(from), `${name}: the event mutant applies`);
+  const broken = workflow.replace(from, "");
+  assert.ok(EVENTS.some(([, event, runs]) => mergeRuns(broken, event) !== runs), `${name}: dropping it is caught`);
+}
+console.log(`ok   the merge job runs for the ${EVENTS.filter((e) => e[2]).length} events that can change its answer and for none of the other ${EVENTS.filter((e) => !e[2]).length}`);
+// The desk gate starts for a PR event, or a comment that holds a review now or held one before its edit. Read here, not in desk-gate-prove,
+// which ci-install-prove runs with nothing but its own two files.
+const gateWorkflow = readFileSync(new URL("../.github/workflows/desk-gate.yml", import.meta.url), "utf8");
+const gateRuns = (text, event) => {
+  const condition = text.match(/^ {4}if: >-\n((?: {6}.*\n)+)/m)[1]
+    .replace(/github\.event_name/g, "event_name").replace(/github\.event\.([\w.]+)/g, (_, path) => `event?.${path.replaceAll(".", "?.")}`);
+  assert.doesNotMatch(condition, /github\./, "every part of the gate condition is known");
+  return !!new Function("event_name", "event", "contains", `return (${condition.replace(/\s+/g, " ")});`)(event.name, event, (text, part) => String(text ?? "").toLowerCase().includes(part.toLowerCase()));
+};
+const REVIEW = "<!-- review-desk -->\n<!-- review-desk: clean " + SHA + " -->", edited = (body, from) => ({ ...prSaid(body), action: "edited", changes: { body: { from } } });
+const GATE_EVENTS = [
+  ["a push", prEvent("synchronize"), true], ["a review, posted or deleted", prSaid(REVIEW), true], ["a review edited into something else", edited("Withdrawn.", REVIEW), true],
+  ["a comment edited into a review", edited(REVIEW, "Reading."), true], ["another comment", prSaid("Looks good."), false], ["another comment, edited", edited("Looks good.", "Looks god."), false],
+  ["a review on an issue", { ...prSaid(REVIEW), issue: {} }, false],
+];
+for (const [name, event, runs] of GATE_EVENTS) assert.equal(gateRuns(gateWorkflow, event), runs, `${name}: the gate ${runs ? "runs" : "takes no runner"}`);
+for (const [name, from] of [["a new review", "contains(github.event.comment.body, 'review-desk') || "], ["a withdrawn review", " || contains(github.event.changes.body.from, 'review-desk')"], ["a push", "github.event_name != 'issue_comment' || "]]) {
+  assert.ok(gateWorkflow.includes(from), `${name}: the gate mutant applies`);
+  assert.ok(GATE_EVENTS.some(([, event, runs]) => gateRuns(gateWorkflow.replace(from, ""), event) !== runs), `${name}: dropping it is caught`);
+}
+// GitHub keeps one waiting run in a concurrency group. On the workflow, a chatter run that the condition skips would still cancel a waiting review's.
+for (const [file, text] of [["auto-merge.yml", workflow], ["desk-gate.yml", gateWorkflow]]) {
+  assert.doesNotMatch(text, /^concurrency:/m, `${file}: a skipped run takes no place in the concurrency group`);
+  assert.match(text, /^ {4}concurrency:\n {6}group: \S.*\n {6}cancel-in-progress: false$/m, `${file}: the job itself still runs one at a time for each PR`);
+}
+console.log(`ok   desk-gate starts for the ${GATE_EVENTS.filter((e) => e[2]).length} events it can act on and for none of the other ${GATE_EVENTS.filter((e) => !e[2]).length}`);
+
+// #3048: GitHub says null while it works out whether a PR merges cleanly. The script asks again, and stops at an answer or after a minute.
+for (const [name, answers, reads, end] of [
+  ["an answer at once", [true], 1, true], ["an answer on the third look", [null, null, true], 3, true], ["a conflict found late", [null, false], 2, false],
+  ["no answer at all", [null], 12, null], ["an answer on the last look", [...Array(11).fill(null), true], 12, true],
+]) {
+  let read = 0, waits = 0;
+  const pr = await real.answered(async () => ({ state: "open", mergeable: answers[Math.min(read++, answers.length - 1)] }), async () => { waits++; });
+  assert.deepEqual([pr.mergeable, read, waits], [end, reads, reads - 1], name);
+}
+let closedReads = 0;
+await real.answered(async () => { closedReads++; return { state: "closed", mergeable: null }; }, async () => {});
+assert.equal(closedReads, 1, "a closed PR never gets an answer, so it is read once");
+assert.match(readFileSync(new URL("./auto-merge-eligible.mjs", import.meta.url), "utf8"), /const pr = await answered\(\(\) => get\(`\/pulls\/\$\{number\}`\)\);/, "main() waits for the answer");
+console.log("ok   the check waits for GitHub to say whether the PR merges cleanly, a minute at most");
 
 // #1914: loosenedLines() reads the `loosen` job's log, so the words it matches must still be what loosen-prove and the job print.
 const loosenSrc = readFileSync(new URL("./loosen-prove.mjs", import.meta.url), "utf8");

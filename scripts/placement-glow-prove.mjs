@@ -288,9 +288,12 @@ for (const [w, h, touch] of [
       edgeMarks: edgeMarks.length,
       visibleDraws: window.__isle.marks.visible ? edgeMarks.length : 0,
       glow: edgeMarks[0]?.material?.emissiveIntensity,
+      // The light each bar gives: its glow's strength times the glow colour's luminance.
+      light: edgeMarks.map(({ material: { emissive: c, emissiveIntensity: k } }) => k * (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b)),
     };
   });
   check(`${tag}: setupRoad displays glowing bars on every legal road edge`, roadInfo.phase === "setupRoad" && roadInfo.legalEdges > 0 && roadInfo.edgeMarks === roadInfo.legalEdges && roadInfo.visibleDraws === roadInfo.legalEdges, roadInfo);
+  check(`${tag}: every one of those bars gives light (0.1 or more, keyboard-place-prove's floor)`, roadInfo.light.length > 0 && roadInfo.light.every((v) => v >= 0.1), { bars: roadInfo.light.length, least: +Math.min(...roadInfo.light).toFixed(3) });
 
   // Finish setup, then nothing armed leaves no marks; an armed Stronghold rings the legal homes only.
   await page.evaluate(() => {

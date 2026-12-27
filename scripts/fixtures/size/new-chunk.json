@@ -28,6 +28,7 @@
   "trade-sound": 468,
   "emotes": 371,
   "log-turns": 600,
+  "WaitedGoods": 770,
   "SeatNeeds": 1780,
   "TradeResource": 1430,
   "SeatPublicGains": 1770,
@@ -62,5 +63,6 @@
   "ssao-attach": 5078,
   "three.core": 69569,
   "TableMenuPanel": 3772,
-  "eye": 220
+  "eye": 220,
+  "jelly-reveal": 2331
 }

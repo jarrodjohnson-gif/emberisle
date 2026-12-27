@@ -121,7 +121,14 @@ try {
       life.reset("freeze-proof");
       const lane=life.lane("turtle",r.oceanViewport());
       if(lane) { life.begin("turtle",lane);life.active.age=8;life.pose(life.active); }
+      // lane() tries one direction at random, so it can miss: try again, then the dolphin, until a visitor is out.
+      for (let i=0;i<40&&!life.active;i++) {
+        const kind=i%2?"turtle":"dolphin", clear=life.lane(kind,r.oceanViewport());
+        if(clear) { life.begin(kind,clear);life.active.age=8;life.pose(life.active); }
+      }
     });
+    const out=await page.evaluate(()=>{ const s=window.__isle.oceanLife.snapshot(); return {species:s.active?.species??null,visible:s.visible}; });
+    assert.ok(out.species&&out.visible===1,`${width}: a visitor is on screen when reduced motion comes on (${JSON.stringify(out)})`);
     await page.emulateMedia({reducedMotion:"reduce"});
     await page.waitForFunction(()=>window.__isle.wasCalm);
     const snapshot=()=>page.evaluate(()=>{
@@ -129,6 +136,9 @@ try {
       return JSON.stringify({life:r.oceanLife.snapshot(),scenes:r.jellyT,water:r.water.uniforms.uTime.value});
     });
     const frozen=await snapshot();
+    // ocean-life.ts ends a visit when it freezes: nobody stays posed in mid-air.
+    const left=await page.evaluate(()=>{ const s=window.__isle.oceanLife.snapshot(); return {active:!!s.active,visible:s.visible}; });
+    assert.deepEqual(left,{active:false,visible:0},`${width}: reduced motion sends the ${out.species} off, none left posed`);
     assert.equal(await page.evaluate(()=>window.__isle.motion.value),0,`${width}: reduced motion lays the waves and the breakers flat`);
     await quiet(page, 1250, 30);
     assert.equal(await snapshot(),frozen,`${width}: reduced motion freezes the ocean and the island's scenes`);

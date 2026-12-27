@@ -22,6 +22,8 @@
 //   oldest; Monopoly's chips are radios and Plenty's caption is a live region.
 // - (#511) on a sideways phone with notch insets (844x390, 667x375) and the tray open and settled, a point just inside each
 //   top corner of the tray's box hits the tray or its own backdrop, never the turn banner or anything else behind it;
+// - (#3292) at 100% and 200% text the five chips of Plenty and of Monopoly are 44 px, whole inside their row and the tray, in the goods'
+//   order, and the tray does not scroll sideways;
 // Zero console errors. Saves test-results/fortune-tray-<size>.png. Run: npm run fortune-tray-prove
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -55,7 +57,7 @@ mkdirSync("test-results", { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];
 let code = 0;
@@ -184,6 +186,28 @@ try {
     assert.equal(await button.getAttribute("aria-expanded"), "true");
     await page.waitForTimeout(400); // the entry animation, so the shot shows the tray
     await page.screenshot({ path: `test-results/fortune-tray-${v.tag}.png` });
+    for (const text of [200, 100]) {
+      const chips = await tray.evaluate((el, text) => {
+        document.documentElement.style.fontSize = text === 100 ? "" : `${(16 * text) / 100}px`;
+        const r = (x) => x.getBoundingClientRect(), t = r(el);
+        return {
+          sideways: el.scrollWidth - el.clientWidth,
+          rows: ["plenty", "monopoly"].map((kind) => {
+            const row = r(el.querySelector(`[data-testid="fortune-row-${kind}"]`));
+            const all = [...el.querySelectorAll(`[data-testid^="${kind}-chip-"]`)];
+            return {
+              goods: all.map((c) => c.dataset.testid.split("-")[2]),
+              bad: all.map((c) => [c.dataset.testid, r(c)]).filter(([, c]) => c.width < 43.5 || c.height < 43.5 || c.left < Math.max(row.left, t.left) || c.right > Math.min(row.right, t.left + el.clientWidth) || c.top < row.top || c.bottom > row.bottom).map(([id, c]) => `${id} ${c.left} to ${c.right} in ${row.left} to ${row.right}`),
+            };
+          }),
+        };
+      }, text);
+      for (const { goods, bad } of chips.rows) {
+        assert.deepEqual(goods, ["timber", "clay", "wool", "grain", "ore"], `${v.tag} at ${text}% text: the chips' order`);
+        assert.deepEqual(bad, [], `${v.tag} at ${text}% text: every goods chip is 44 px and whole in its row and the tray`);
+      }
+      assert.ok(chips.sideways <= 0, `${v.tag} at ${text}% text: the tray scrolls ${chips.sideways} px sideways`);
+    }
     console.log(`${v.tag}: Fortunes ×6, tray ${JSON.stringify(listed.rows.map((r) => `${r.name} ${r.count}: ${r.effect}`))}`);
 
     // Wayfarer: Play arms the hex pick and closes the tray; the button stays pressed and a press cancels; the pick plays the card.

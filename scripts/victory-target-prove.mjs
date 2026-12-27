@@ -38,7 +38,7 @@ async function saved(code,test){for(let i=0;i<100;i++){try{const s=JSON.parse(re
 try{
  dir=mkdtempSync(path.join(tmpdir(),'emberisle-victory-target-'));
  vite=await createServer({server:{host:'127.0.0.1',port,strictPort:port!==0},logLevel:'error'});
- await start();await vite.listen();port=vite.httpServer.address().port;browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});mkdirSync('test-results',{recursive:true});const errors=[];
+ await start();await vite.listen();port=vite.httpServer.address().port;browser=await chromium.launch({paintBoard: false, args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});mkdirSync('test-results',{recursive:true});const errors=[];
  const seven=await room(),ten=await room(),change=await room();const tables=[seven,ten,change];
  seven.peers[1].send({type:'setVictoryTarget',value:7});assert.equal((await seven.peers[1].next('error')).message,'Only the host can choose the target.');
  seven.peers[0].send({type:'setVictoryTarget',value:8});assert.equal((await seven.peers[0].next('error')).message,'Choose 7 or 10 points.');

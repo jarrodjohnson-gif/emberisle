@@ -66,7 +66,7 @@ export function BotMoment() {
   const [view, setView] = useState<BotLineView>({ shown: null, waiting: [] });
   const queue = useMemo(() => createBotMomentQueue(setView), []);
   const roll = useMomentUp((s) => s.up);
-  const turn = useMomentUp((s) => !!s.turn);
+  const turn = useMomentUp((s) => !!(s.turn || s.news));
   const setup = useGame((s) => {
     const st = s.state;
     return !!st && !s.spectator && st.phase.startsWith("setup") && st.current === (s.mode === "hotseat" ? st.current : s.localId);
