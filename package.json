@@ -336,6 +336,7 @@
     "save-prove": "node --import ./server/register.mjs server/save-prove.mjs",
     "close-reach-prove": "node scripts/close-reach-prove.mjs",
     "build-ready-prove": "node --import ./server/register.mjs scripts/build-ready-prove.mjs",
+    "build-prices-prove": "node --import ./server/register.mjs scripts/build-prices-prove.mjs",
     "stale-prove": "node --import ./server/register.mjs server/stale-prove.mjs",
     "proto-prove": "node --import ./server/register.mjs server/proto-prove.mjs",
     "proto-fuzz-prove": "node --import ./server/register.mjs server/proto-fuzz-prove.mjs",
