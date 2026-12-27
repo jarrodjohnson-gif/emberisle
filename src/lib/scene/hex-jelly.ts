@@ -1012,6 +1012,10 @@ type Built = { g: THREE.Group; stands: { x: number; z: number; r: number }[]; li
 export type Env = { night: number; robber: boolean; roll: number; board?: boolean; age?: number };
 const ease = (u: number) => u * u * (3 - 2 * u);
 
+// #3001: the default view's line to a number (x, z: toward the eye), for trees: each is `half` wide, and its foot stands `foot`
+// above the tile's base and rises `rise` per unit of ground. upLeft also has that token's place, from the tile's centre.
+const SIGHT = { x: 0.42, z: 0.91, upLeft: { x: 0.97, z: 1.68, half: 0.27, foot: 0.2, rise: 0.56 }, own: { half: 0.2, foot: 0.43, rise: 0 } };
+
 // TIMBER, "The Salmon Run" (docs/design/hex-jelly-prompt.md): the wooded hill and its canopy, the spring, the stream and its
 // falls, the pool with leaping salmon, the doe and fawn drinking, the campsite and its bonfire, the axe stump and log stack,
 // the fairy ring, ferns and mossy boulders, and the owl's eyes in a pine.
@@ -1063,6 +1067,16 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   const trunks: Inst[] = [];
   const pines: { x: number; z: number; y: number; s: number }[] = [];
   const BARK = new THREE.Color("#6e4128");
+  // #3001: a tree that would stand in front of a number or its dots is drawn smaller. Nothing moves, and the random draws are
+  // the same. Two lines of sight matter: to the token up and left of an unturned forest (its hill is in front of it), and to
+  // the forest's own token under any turn the board deals it (jelly-board.ts turnsOf).
+  const turns = [0, 1, 2, 3, 4, 5].map((s) => (s * Math.PI) / 3).filter((a) => Math.sin(L.hillAt + a) < -0.25);
+  const under = (dx: number, dz: number, wide: number, s: { half: number; foot: number; rise: number }) => {
+    const along = dx * SIGHT.x + dz * SIGHT.z;
+    return along < 0 || Math.abs(dx * SIGHT.z - dz * SIGHT.x) > s.half + wide ? Infinity : s.foot + along * s.rise;
+  };
+  const headroom = (x: number, z: number, wide: number) =>
+    Math.min(under(x + SIGHT.upLeft.x, z + SIGHT.upLeft.z, wide, SIGHT.upLeft), ...turns.map((a) => under(Math.cos(a) * x + Math.sin(a) * z, Math.cos(a) * z - Math.sin(a) * x, wide, SIGHT.own)));
   for (let tries = 0; tries < 4000 && stands.length < 72; tries++) {
     const a = r() * Math.PI * 2;
     const d = 0.38 + Math.sqrt(r()) * 0.52;
@@ -1074,6 +1088,7 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     if (!ok(x, z, size)) continue;
     stands.push({ x, z, r: size });
     const y0 = BLOCK_H + h;
+    const [from, trunk] = [blobs.length, trunks.length];
     if (pine) {
       const th = size * 0.9;
       trunks.push({ m: mat(x, y0 + th / 2, z, size * 0.22, th, size * 0.22), c: BARK });
@@ -1088,6 +1103,15 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
         const a2 = r() * Math.PI * 2;
         blobs.push({ x: x + Math.cos(a2) * size * 0.75, y: y0 + th + size * (0.6 + r() * 0.8), z: z + Math.sin(a2) * size * 0.75, s: size * (0.6 + r() * 0.3), kind: "leaf" });
       }
+    }
+    // The whole tree, shrunk about its foot.
+    const crown = blobs.slice(from);
+    const top = Math.max(...crown.map((b) => b.y + b.s * (b.kind === "pine" ? 0.55 : 0.92)));
+    const k = Math.min(1, Math.max(0.15, (headroom(x, z, size) - y0) / (top - y0)));
+    if (k < 1) {
+      for (const b of crown) Object.assign(b, { x: x + (b.x - x) * k, y: y0 + (b.y - y0) * k, z: z + (b.z - z) * k, s: b.s * k });
+      trunks[trunk]!.m.premultiply(new THREE.Matrix4().makeTranslation(x, y0, z).scale(new THREE.Vector3(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-x, -y0, -z)));
+      if (pine) Object.assign(pines[pines.length - 1]!, { y: y0 + size * 0.9 * k, s: size * k });
     }
   }
   for (let tries = 0, k = 0; tries < 400 && k < 8; tries++) {
