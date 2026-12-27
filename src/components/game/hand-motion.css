@@ -22,6 +22,12 @@
 .goods-label { display: block; margin-top: 1px; padding-left: 0.08em; font: 700 10px/12px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .goods-empty { background: var(--ground); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, var(--ground)), var(--shadow-control); }
 .goods-empty > .goods-icon { color: color-mix(in srgb, var(--sym) 55%, var(--ground)); }
+/* #3228: sheep and wheat are the colour of their Build list chips too. Those two are too light on white to stand alone (1.7:1), so
+   the fleece and the ears are filled with the chip's colour and keep the darker side colour as their edge. */
+.goods-wool, .goods-grain { --fill: var(--c); }
+.goods-empty:is(.goods-wool, .goods-grain) { --fill: color-mix(in srgb, var(--c) 55%, var(--ground)); }
+.goods-wool.goods-card { --fleece: var(--fill); }
+.goods-grain > .goods-icon > path:last-child { fill: var(--fill); stroke: currentColor; stroke-width: 1.3; }
 
 @media (min-width: 768px) and (pointer: fine) and (min-height: 481px) {
   /* 1.3x the upright card: 88x80, a 22 px symbol, a 30 px count and a 12 px name. The row centres under the board. The hand

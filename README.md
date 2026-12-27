@@ -158,7 +158,9 @@ npm run night-prove      # npm run night from a clean start: builds, prints the 
 npm run contrast-prove   # headless Chromium: title buttons and small labels meet 4.5:1 contrast
 npm run title-prove      # headless Chromium at 6 sizes incl. 667x375 and 1280x500: one primary (Play with bots), no uppercase, nothing clipped on the title card
 npm run first-minute-prove # headless Chromium at 390x844, 844x390, 1280x720: the front page (wordmark, Play), the Play page, Back, two taps to a bot game
+npm run column-before-roll-prove # sideways phone: goods and Roll keep their first-roll places, greyed and not pressable, through the roll-off and setup
 npm run reflow-prove     # headless Chromium at 640x360 (200 % zoom) and 320x568: title fits, HUD leaves the header and some island uncovered
+npm run turn-said-once-prove # your first roll with tips on: the tray's news line does not repeat that it is your turn
 npm run polish-tokens-prove # headless Chromium at 3 sizes: the docs/design/polish.md tokens on :root, Button reads them, 0 console errors
 npm run table-menu-prove # headless Chromium at 3 sizes: one 44 px menu button tops the table; How to play, sounds, the code and Leave work from it; Escape closes and refocuses
 npm run event-line-prove # upright phone before the first roll: the tray's newest-event line is whole or not seen, and it moves nothing
@@ -181,6 +183,7 @@ npm run fortune-tray-prove   # hotseat at 3 sizes: fortune tray lists held fortu
 npm run goods-log-prove      # canonical public goods narration: real rule/store actions, all fortune kinds, privacy, persistent dock rows, newest HUD line
 npm run hand-cards-prove     # readable chalk faces, stable counts, bounded movement on game actions, quiet reconnect baselines and static reduced motion
 npm run hand-hidden-prove    # hand bar is not on table until seat holds a good; second outpost paying mounts hand rising over 220 ms, stays once held
+npm run goods-one-color-prove # tray goods are the colour of their Build list cost chips, edges at least 3:1, and the Build tick is inside the button
 npm run hole-prove           # declared hole covers HUD persistent footprint; live hole never exceeds declared hole across width sweep on phone
 npm run howto-prove          # title's How to play is a dialog over the whole screen at 3 sizes, Close button takes tap and closes; sounds play
 npm run translate-prove      # with every text swapped the way a page translator does it, points, hands, turn line and lobby still match the game; the rules and the invite stay translatable

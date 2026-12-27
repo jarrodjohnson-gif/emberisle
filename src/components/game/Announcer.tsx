@@ -18,7 +18,17 @@ export function Announcer() {
     if (s.declined.includes(s.localId)) return "Offer declined.";
     return offerLine(s.offer.from === s.localId ? null : s.offer.fromName, s.offer.give, s.offer.want);
   });
-  const event = useGame((s) => s.chatOpen ? "" : (s.gameLog.at(-1)?.text ?? ""));
+  const chatOpen = useGame((s) => s.chatOpen);
+  const log = useGame((s) => s.gameLog);
+  const online = useGame((s) => s.mode === "online");
+  // #3385: online, a move's lines go in together, so every line since the last one said is said, not only the newest.
+  const [said, setSaid] = useState({ log, text: log.at(-1)?.text ?? "" });
+  if (said.log !== log) {
+    const from = online && said.log.length ? log.lastIndexOf(said.log.at(-1)!) : -1;
+    const fresh = from < 0 ? log.slice(-1) : log.slice(from + 1);
+    setSaid({ log, text: fresh.length || !log.length ? fresh.map((l) => l.text).join(" ") : said.text });
+  }
+  const event = chatOpen ? "" : said.text;
   const error = useGame((s) => s.error);
   const announcement = useGame((s) => s.announcement);
   const errorSeq = useGame((s) => s.errorSeq);
