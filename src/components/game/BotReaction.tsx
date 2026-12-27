@@ -57,7 +57,7 @@ function place(seat: string, w: number, h: number, fits: (width: number, height:
     : [GAP, EDGE].flatMap((gap) => slid.map((left): [number, number] => [inside(left), at.bottom + gap]));
   for (const [left, top] of tries) if (free(left, top, 4)) return { left, top };
   // On its own seat, exactly the seat's size, so it stands in for the seat, whose own words step aside for the 1.5 s
-  // (styles.css, [data-reacting]). There the line has no dot and may take two rows, as a seat's name and points do. A
+  // (styles.css, [data-reacting]). There the line keeps its dot and may take two rows, as a seat's name and points do. A
   // line whose words do not fit the seat (four seats across a 320 px phone) does not show at all.
   w = at.width;
   h = at.height;
