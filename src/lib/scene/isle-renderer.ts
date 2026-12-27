@@ -166,6 +166,8 @@ const GATE_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel",
 const GLIDE_MS = 280;
 // Frames after a resize that measure the hole again: the HUD settles into its new layout a frame or two after the event.
 const RELAYOUT_FRAMES = 4;
+// #3111: how long a lost graphics context may stay away, page in view, before the canvas gives it up.
+const CONTEXT_WAIT_MS = 4000;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 32;
 const _eye = new THREE.Vector3();
@@ -431,6 +433,7 @@ export class IsleRenderer {
     }
     // A lost context takes its fences with it: drop ours, or ambient frames would wait on it for good.
     canvas.addEventListener("webglcontextlost", this.onContextLost);
+    canvas.addEventListener("webglcontextrestored", this.onContextRestored);
     // `?fps` on the page's address: a small overlay of the frame's cost (frame interval, the draw's CPU time, the GPU's lag
     // behind it by fence), draw calls and triangles, for reading numbers off a phone.
     if (new URLSearchParams(location.search).has("fps")) this.fps = makeFps(this.renderer);
@@ -1053,7 +1056,9 @@ export class IsleRenderer {
     this.cancelPlop();
     this.clearPayers();
     this.stopped = true;
+    clearTimeout(this.goneTimer);
     this.renderer?.domElement?.removeEventListener("webglcontextlost", this.onContextLost);
+    this.renderer?.domElement?.removeEventListener("webglcontextrestored", this.onContextRestored);
     this.dropFence();
     this.fps?.el?.remove();
     this.cancelAppearance();
@@ -1222,7 +1227,11 @@ export class IsleRenderer {
     const carry = upright === this.fitUpright;
     this.fitUpright = upright;
     if (!was) {
-      this.applyPose(this.fitPose(f));
+      const { carried } = this;
+      this.carried = null;
+      const home = this.fitPose(f);
+      if (carried?.view === this.view) for (const k of ["tx", "tz", ...EYE_KEYS] as const) home[k] = carried.eye[k];
+      this.applyPose(home);
       this.orbit.update();
       return;
     }
@@ -1711,6 +1720,9 @@ export class IsleRenderer {
       this.clampPan();
       this.stepGlide(now);
     }
+    // #3111: nothing can be drawn on a lost context, and a frame that only seemed to draw would settle the loading steps, the
+    // water probe and the fence on it. The next frame after the return draws the newest state.
+    if (this.renderer.getContext().isContextLost()) return;
     // Moving frames, including busy ones, wait for the previous GPU work instead of flooding a software renderer's queue.
     // Explicit reduced-motion frames still draw immediately, including synchronous snapshots, except while the loading screen
     // is up (#1385): there a burst of them filled a software renderer's queue and the next GL call held the main thread
@@ -1987,12 +1999,76 @@ export class IsleRenderer {
     if (this.fence && gl instanceof WebGL2RenderingContext && !gl.isContextLost()) gl.deleteSync(this.fence);
     this.fence = null;
   }
+  // #3111: a phone took the graphics memory back. three rebuilds itself when the context returns and uploads everything again
+  // on the next draw; until then the loop draws nothing (tick).
   private onContextLost = () => {
     this.fence = null;
+    this.releaseGpu();
+    this.awaitContext();
   };
+  private onContextRestored = () => {
+    clearTimeout(this.goneTimer);
+    this.fence = null;
+    // The only setting of ours that three's rebuild drops.
+    this.renderer.setClearColor(PAPER, 1);
+    // The first frames compile every shader again: a water probe under way starts its stage over, or it would call the GPU slow.
+    if (this.probe) this.probe = { ...this.probe, frames: 0, ms: 0 };
+    this.wake();
+  };
+  // A context that stays away this long with the page in view is given up: the canvas makes a new renderer (IslandCanvas).
+  onGone: () => void = () => {};
+  private goneTimer: ReturnType<typeof setTimeout> | undefined;
+  private awaitContext() {
+    clearTimeout(this.goneTimer);
+    if (!document.hidden && this.renderer.getContext().isContextLost()) this.goneTimer = setTimeout(() => this.onGone(), CONTEXT_WAIT_MS);
+  }
+  // three's rebuild forgets what it had uploaded but leaves its old "dispose" listeners, and all they hold, on every geometry,
+  // material and texture: one more set per loss. A dispose takes them off, and the next draw uploads the object as if new.
+  private releaseGpu() {
+    const seen = new Set<unknown>();
+    const free = (x: unknown) => {
+      if (!x || typeof x !== "object" || seen.has(x)) return;
+      seen.add(x);
+      const o = x as { isMaterial?: boolean; isTexture?: boolean; isBufferGeometry?: boolean; isWebGLRenderTarget?: boolean; uniforms?: Record<string, { value: unknown }>; dispose(): void };
+      if (o.isMaterial) {
+        for (const v of Object.values(o as object)) if (v?.isTexture) free(v);
+        for (const u of Object.values(o.uniforms ?? {})) free(u.value);
+        // three's own lighting table, shared by every lit material, is only reachable here, and only until the dispose below.
+        free((this.renderer.properties.get(o) as { uniforms?: { dfgLUT?: { value: unknown } } }).uniforms?.dfgLUT?.value);
+      } else if (!o.isTexture && !o.isBufferGeometry && !o.isWebGLRenderTarget) return;
+      o.dispose();
+    };
+    for (const root of [this.scene, this.flights?.scene]) root?.traverse((o) => {
+      const m = o as THREE.InstancedMesh & THREE.DirectionalLight;
+      free(m.geometry);
+      [m.material].flat().forEach(free);
+      free(m.customDepthMaterial);
+      free(m.shadow?.map);
+      // A batched mesh keeps its matrices and colours in textures of its own.
+      for (const v of Object.values(o)) if (v?.isTexture) free(v);
+      if (m.isInstancedMesh) m.dispose();
+    });
+    free(this.under);
+    free(this.composer?.renderTarget1);
+    free(this.composer?.renderTarget2);
+    for (const pass of this.composer?.passes ?? []) {
+      Object.values(pass).forEach(free);
+      free((pass as { _fsQuad?: { _mesh: THREE.Mesh } })._fsQuad?._mesh.geometry);
+    }
+  }
+  // What a new renderer takes over from one whose context never came back: the player's eye and the water probe's answer.
+  carry() {
+    return { view: this.view, eye: this.pose(), probed: this.probed, free: this.camera.position.clone() };
+  }
+  private carried: ReturnType<IsleRenderer["carry"]> | null = null;
+  adopt(from: ReturnType<IsleRenderer["carry"]>) {
+    this.probed = from.probed;
+    this.camera.position.copy(from.free);
+    this.carried = from;
+  }
   private fenceFrame() {
     const gl = this.renderer.getContext();
-    if (!(gl instanceof WebGL2RenderingContext) || this.fence) return;
+    if (!(gl instanceof WebGL2RenderingContext) || this.fence || gl.isContextLost()) return;
     this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
   }
@@ -2462,6 +2538,7 @@ export class IsleRenderer {
 
   private onVisibility = () => {
     if (document.hidden) this.rat.cancel();
+    this.awaitContext();
   };
 
   // The roll moment's hold on the centre (Dice.tsx useMomentUp). Its release lets the waiting goods go at once.
