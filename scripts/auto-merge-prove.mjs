@@ -123,6 +123,12 @@ const CASES = [
   ["loosen green on another SHA", pr({ checkRuns: [checkRun("checks"), checkRun("loosen", { head_sha: OTHER })] }), false],
   ["loosen green from another app", pr({ checkRuns: [checkRun("checks"), checkRun("loosen", { app: { id: 1, slug: "fake" } })] }), false],
   ["loosen green, but no checks run", pr({ checkRuns: [checkRun("loosen")] }), false],
+  // The same faults in `checks`, with everything else green, so nothing but the `checks` run can stop the merge.
+  ["checks red beside a green loosen", pr({ checkRuns: [checkRun("checks", { conclusion: "failure" }), checkRun("loosen")] }), false],
+  ["checks still running beside a green loosen", pr({ checkRuns: [checkRun("checks", { status: "in_progress", conclusion: null }), checkRun("loosen")] }), false],
+  ["checks green on another SHA beside a green loosen", pr({ checkRuns: [checkRun("checks", { head_sha: OTHER }), checkRun("loosen")] }), false],
+  ["checks green from another app beside a green loosen", pr({ checkRuns: [checkRun("checks", { app: { id: 1, slug: "fake" } }), checkRun("loosen")] }), false],
+  ["one checks run green, one red, beside a green loosen", pr({ checkRuns: [checkRun("checks"), checkRun("checks", { conclusion: "failure" }), checkRun("loosen")] }), false],
 ];
 
 // Phase 2 (AUTO_MERGE_CODE on): a reviewed code PR. Each case changes one thing.
@@ -499,6 +505,13 @@ const MUTANTS = [
   ["head re-read ignored", "if (headAfter !== sha)", "if (false)"],
   ["checks run SHA not compared", "r.head_sha !== sha || ", ""],
   ["checks app not checked", " && r.app?.id === ACTIONS_APP_ID", ""],
+  // One required run at a time, so each name has a case of its own.
+  ...["checks", "loosen"].flatMap((only) => [
+    [`${only}: any app counts`, "r.app?.id === ACTIONS_APP_ID", `(name === "${only}" || r.app?.id === ACTIONS_APP_ID)`],
+    [`${only}: SHA not compared`, "runs.some((r) => r.head_sha !== sha || ", `runs.some((r) => (name !== "${only}" && r.head_sha !== sha) || `],
+    [`${only}: a run still going counts as green`, "if (runs.some((r) => ", `if (runs.filter((r) => name !== "${only}" || r.status === "completed").some((r) => `],
+    [`${only}: a red run counts as green`, 'r.conclusion !== "success")) {', `(r.conclusion !== "success" && !(name === "${only}" && r.conclusion === "failure")))) {`],
+  ]),
   ["truncated files list allowed", "if (files.length !== pr.changed_files)", "if (false)"],
   ["code switch ignored", "const asCode = code === true && !docsOnly;", "const asCode = !docsOnly;"],
   ["code excludes ignored", "if (why && !(ownerMerge && LIFTABLE.test(why))) return no(", "if (false) return no("],
