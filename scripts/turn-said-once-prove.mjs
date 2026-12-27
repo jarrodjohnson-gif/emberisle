@@ -7,6 +7,7 @@
 // Run: npm run turn-said-once-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { pauseHealthClock } from "./health-clock.mjs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
@@ -22,7 +23,8 @@ const check = (what, ok, saw) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok || saw === undefined ? "" : ` ${JSON.stringify(saw)}`}`);
 };
 const TURN = "Jarrod's turn.";
-const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+// The page's clock is held once the stamp is up (below), so two frames are 34 ms of it.
+const frames = (page) => page.clock.runFor(34);
 
 // What the line says to the eye: "" when it is hidden.
 const read = (page) => page.evaluate(() => {
@@ -43,6 +45,7 @@ async function run(width, height, touch) {
   page.setDefaultTimeout(90_000);
   page.on("pageerror", (e) => check(`${tag}: no page error`, false, e.message));
   await page.addInitScript(() => localStorage.setItem("emberisle-name", "Jarrod"));
+  await page.clock.install();
   await page.goto(url);
   await page.waitForFunction(() => window.__emberisle);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
@@ -55,15 +58,17 @@ async function run(width, height, touch) {
     if (s.phase === "rollOff") g.dispatch({ type: "roll" });
     else if (s.phase === "setupSettle") g.dispatch({ type: "setupSettle", vertexId: g.highlights().vertices[0] });
     else if (s.phase === "setupRoad") g.dispatch({ type: "setupRoad", edgeId: g.highlights().edges[0] });
-    return s.phase === "roll";
+    return s.phase === "roll" && !!document.querySelector('[data-testid="turn-moment"]');
   }, null, { polling: 100 });
+  // The stamp leaves by itself after 8 s, and a slow machine took longer than that over the reads below (CI job 161055640134). From
+  // here the clock only moves when `frames` moves it, so the stamp is up for all of them.
+  await pauseHealthClock(page);
   // The seat that places first rolls first and its log ends with a placement, not a turn, so the turn comes round here by the log
   // line a bot's pass writes. The stamp is the page's own, from the real first roll.
   const say = async (text) => {
     await page.evaluate((text) => { const g = window.__emberisle; g.setState({ banner: null, gameLog: [...g.getState().gameLog, { text, at: Date.now() }] }); }, text);
     await frames(page);
   };
-  await page.getByTestId("turn-moment").waitFor();
   await say(`Bot passed for Pine; ${TURN}`);
   const passed = await read(page);
   await page.screenshot({ path: path.join(SHOTS, `${tag}-passed.png`) });
