@@ -43,8 +43,21 @@ const FOOTER = /Reviewer:\s*([^·\r\n]+?)\s*·\s*Builder:\s*([^·\r\n]+?)\s*·\s
 const CODE_EXCLUDE_PREFIX = [".github/", ".claude/"];
 const CODE_ALLOW_EXACT = [".github/workflows/ci.yml"];
 const CODE_EXCLUDE_SCRIPT = /^scripts\/(?:(?:auto-merge|desk-gate|desk-board|pr-signal)[^/]*|loosen-prove\.mjs|registered-prove\.mjs|size-prove\.mjs)$/;
-// Registration files: a code PR may only add lines to these. A removed or changed line needs `owner-merge`.
+// Registration files: a code PR may only add lines to these, and each added line must register a proof (registersOnly).
+// Anything else needs `owner-merge`.
 const ADD_ONLY = ["package.json", ".github/workflows/ci.yml"];
+// The shapes a registration takes, as every proof is registered today.
+const PROOF = "[a-z0-9:-]*-prove[a-z0-9:-]*";
+const SCRIPT_LINE = new RegExp(`^ {4}"(${PROOF})": "node(?: --import \\./server/register\\.mjs)? (?:scripts|server)/[a-z0-9-]+-prove\\.mjs(?: [\\w.,=:-]+)*",$`);
+const STEP_IF = /^ {6}- if: needs\.changes\.outputs\.(?:docs_only != 'true'|browser != 'false')(?: && matrix\.(?:part|suite) == '[a-z0-9-]+')?$/;
+const STEP_RUN = new RegExp(`^ {8}run: (?:timeout -k 10 [1-9]\\d{1,3} )?npm run ${PROOF}(?: -- --size \\d+x\\d+)?$`);
+const STEP_ONE_LINE = new RegExp(`^ {6}- run: npm run ${PROOF}$`);
+const LANE_LINE = new RegExp(`^ {12}run_named (${PROOF}) \\d+ npm run \\1 \\|\\| status=\\$\\?$`);
+const COMMENT_LINE = /^ *#/;
+const LANE_COMMENT = /^ {12}#/;
+// Printable ASCII only, and no expression.
+const PLAIN = /^(?!.*\$\{\{)[ -~]*$/;
+const OPEN_ENDED = /(?:\\|&&|\|)\s*$/;
 // The check runs that must be green at the head. `loosen` is advisory in CI, but a PR that loosens a proof never merges on its own.
 const REQUIRED_RUNS = ["checks", "loosen"];
 
@@ -63,8 +76,66 @@ export function codeRefusal(path) {
   return null;
 }
 
+// package.json's script names on the base branch, read now, for registersOnly(). `read` returns the contents API's answer.
+// It is read only when the PR changes package.json. An error stops the check, so there is no merge.
+export async function withMainScripts(files, read) {
+  if (!files.some((f) => [f.filename, f.previous_filename].includes("package.json"))) return files;
+  const mainScripts = Object.keys(JSON.parse(Buffer.from((await read()).content, "base64").toString("utf8")).scripts);
+  return files.map((f) => ({ ...f, mainScripts }));
+}
+
+// True when every line the patch adds registers a proof: in package.json a script under a new name, in ci.yml a whole
+// step, a run_named line below another one (past any comments), or a comment. A step must also end where the next one starts.
+function registersOnly(f, isCi) {
+  const lines = String(f.patch ?? "").split("\n").filter((l) => !/^[-\\]/.test(l));
+  const names = new Set(f.mainScripts);
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].startsWith("+")) continue;
+    let end = i;
+    while (lines[end]?.startsWith("+")) end++;
+    let added = lines.slice(i, end).map((l) => l.slice(1));
+    if (!isCi) {
+      for (const line of added) {
+        const name = line.match(SCRIPT_LINE)?.[1];
+        // npm runs a `pre` or `post` name with the script it is named after, so neither may match an existing one.
+        if (!f.mainScripts || !name || names.has(name) || names.has(name.replace(/^(?:pre|post)/, ""))) return false;
+        names.add(name);
+      }
+      i = end;
+      continue;
+    }
+    const before = lines[i - 1]?.startsWith(" ") ? lines[i - 1].slice(1) : null;
+    if (before === null || OPEN_ENDED.test(before)) return false;
+    const after = [];
+    for (let k = end; k < lines.length && !lines[k].startsWith("@@"); k++) after.push(lines[k].slice(1));
+    // git may show a new step as its `run:` line and the next step's equal `- if:` line. Read it as the step it is.
+    if (STEP_RUN.test(added[0]) && added.at(-1) === before) {
+      after.unshift(before);
+      added = [before, ...added.slice(0, -1)];
+    }
+    if (!added.every((l) => PLAIN.test(l))) return false;
+    // Each hunk's `@@` line is in here too, so a search upward never runs past it.
+    const shown = lines.slice(0, i).map((l) => l.slice(1));
+    let step = false;
+    for (let k = 0; k < added.length; k++) {
+      if (COMMENT_LINE.test(added[k])) continue;
+      if (LANE_LINE.test(added[k])) {
+        const above = [...shown, ...added.slice(0, k)].findLast((l) => !LANE_COMMENT.test(l));
+        if (!LANE_LINE.test(above ?? "")) return false;
+        continue;
+      }
+      if (STEP_IF.test(added[k]) && STEP_RUN.test(added[k + 1] ?? "")) k++;
+      else if (!STEP_ONE_LINE.test(added[k])) return false;
+      step = true;
+    }
+    if (step && !/^(?: {6}- | {0,4}\S)/.test(after.find((l) => !COMMENT_LINE.test(l)) ?? "")) return false;
+    i = end;
+  }
+  return true;
+}
+
 // Every reason a changed file can't auto-merge in a code PR, as { path, why }, or an empty list. Both paths of a rename
-// count. ci.yml and package.json pass only when the patch adds lines and removes none.
+// count. ci.yml and package.json pass only when the patch removes no line and each line it adds registers a proof.
 export function fileRefusals(f) {
   const out = [];
   const paths = [f?.filename, f?.previous_filename].filter((p) => p !== undefined);
@@ -74,6 +145,7 @@ export function fileRefusals(f) {
   }
   const addsOnly = f?.status === "modified" && f.deletions === 0 && typeof f.patch === "string" && !/^-/m.test(f.patch);
   if (paths.some((p) => ADD_ONLY.includes(p)) && !addsOnly) out.push({ path: f.filename, why: "removed or changed lines in a registration file" });
+  else if (paths.some((p) => ADD_ONLY.includes(p)) && !registersOnly(f, paths.includes(ADD_ONLY[1]))) out.push({ path: f.filename, why: "an added line that does not register a proof" });
   return out;
 }
 
@@ -110,7 +182,7 @@ export function reviewFooter(comments) {
 }
 
 // The reasons from codeRefusal() that the owner's `owner-merge` may lift. Never "no path" or "unsafe path".
-const LIFTABLE = /^(?:governance (?:file|file name|folder)|merge machinery|removed or changed lines in a registration file)$/;
+const LIFTABLE = /^(?:governance (?:file|file name|folder)|an added line that does not register a proof|merge machinery|removed or changed lines in a registration file)$/;
 const OWNER_MERGE = /<!-- owner-merge: ([0-9a-f]{40}) -->/gi;
 const OWNER_OK = /<!-- owner-ok: ([0-9a-f]{40}) -->/gi;
 // Only the clerk's comment carrying his answer holds a marker. A review or a note that quotes one is not his yes.
@@ -324,7 +396,7 @@ async function main() {
   if (!/^[1-9][0-9]*$/.test(number ?? "")) return console.log("no PR to check: no merge");
 
   const pr = await get(`/pulls/${number}`);
-  const files = await all(`/pulls/${number}/files`);
+  const files = await withMainScripts(await all(`/pulls/${number}/files`), () => get(`/contents/package.json?ref=${encodeURIComponent(pr.base.ref)}`));
   const sha = SHA.test(pr.head?.sha ?? "") ? pr.head.sha : null;
   const checkRuns = [];
   for (const name of sha ? REQUIRED_RUNS : []) checkRuns.push(...(await get(`/commits/${sha}/check-runs?check_name=${name}&filter=latest&per_page=100`)).check_runs);

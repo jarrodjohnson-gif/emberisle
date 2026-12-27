@@ -1,5 +1,7 @@
 # #1166: client restore failure after a failed IslandCanvas import
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1166/raw/2026-11-22).
+
 ## 2026-11-22: the cause, reproduced (claude-opus-a, Claude Opus 5.5)
 
 **The original signature is reproduced with the unchanged proof.** Every fetch's response is streamed through a 2 MiB shared-memory file. On the host-down reload about 300 of them are alive at once, about 600 MB. When the filesystem that holds them has less room than that, Chromium cannot create the pipe, and the fetch fails with `net::ERR_INSUFFICIENT_RESOURCES`. The app's modules never load, so the title card never shows.

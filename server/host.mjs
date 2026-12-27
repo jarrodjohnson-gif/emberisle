@@ -15,7 +15,6 @@ import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable,
 import { COST, PLAYER_COLORS, RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 import { JOIN_CODE, PROTO } from "../src/lib/net/proto.ts";
 import { allow, cleanText, loadEmotes, remember, SOUNDBOARD } from "./chat.mjs";
-import { cue } from "./cue.mjs";
 import { PROFILE_TYPES, profileGate, profileHandler, seatCredential, seatProfile, tableCard, watchRefusal } from "./profile-protocol.mjs";
 import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, redactText, UUID } from "./profiles.mjs";
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
@@ -41,14 +40,6 @@ const SERVER_SHA = (() => {
     return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: new URL("..", import.meta.url), stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" }).trim();
   } catch { return "dev"; }
 })();
-
-function hear(name) {
-  try {
-    cue(name);
-  } catch {
-    /* a missing sound must not take down the table */
-  }
-}
 
 const PORT = Number(process.env.PORT ?? 8787);
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -1645,7 +1636,6 @@ async function startGame(ws, room) {
   if (!(await durableStart(ws, room, order, game, () => room.host === ws.seat.id && room.seats.length === order.length && order.every((s, i) => room.seats[i] === s && s.ready && isLive(s))))) return;
   closeTtt(room.seats, "start", null, send);
   for (const seat of room.seats) if (seat.ws) seat.ws.actionConnection = randomBytes(16).toString("hex");
-  hear("ui_confirm");
   say(room, "Roll for first place.");
   const seen = room.game.log;
   runBots(room);
@@ -1787,7 +1777,6 @@ async function replay(ws, room, live, isLive, variant) {
   // A finished open room is listed again for its rematch, beside any newer open table (#986, #944).
   if (room.visibility === "open") registerOpenTable(room);
   for (const seat of room.seats) if (seat.ws) seat.ws.actionConnection = randomBytes(16).toString("hex");
-  hear("ui_confirm");
   for (const b of bots) say(room, `${b.name} sat down.`);
   say(room, winner ? `${winner.name} won last time and places first. The rest roll for their order.` : "Roll for first place.");
   const seen = room.game.log;
@@ -1831,16 +1820,6 @@ function toAction(game, msg) {
   }
 }
 
-const SOUND = {
-  roll: "dice_land",
-  buy: "card_buy",
-  play: "card_play",
-  rob: "ui_confirm",
-  discard: "chip_gain",
-  tradeBank: "trade_yes",
-  pass: "ui_click",
-};
-
 function closeOffer(room) {
   if (room.offerTimer) clearTimeout(room.offerTimer);
   for (const t of room.offer?.botTimers ?? []) clearTimeout(t);
@@ -1857,7 +1836,6 @@ function botsOn(room, offer) {
   runBots(room);
   for (const line of newLog(seen, room.game.log)) say(room, line);
   if (room.game.phase === "over" && phase !== "over") {
-    hear("win");
     maybeReleaseOpenSlot(room);
   }
   pushState(room);
@@ -1960,7 +1938,6 @@ function respond(room, actor, yes) {
     // closes once every other seat, person or bot, has declined.
     if (offer.declined.has(actor)) return;
     offer.declined.add(actor);
-    hear("trade_no");
     const player = room.game.players.find((p) => p.id === actor);
     const name = player.name;
     broadcast(room, { type: "tradeDeclined", tradeId: offer.tradeId, by: actor, name });
@@ -2000,7 +1977,6 @@ function respond(room, actor, yes) {
   // The asker's trade went through: that is their action, so their window restarts (pushState re-arms it).
   const asker = room.seats.find((s) => s.pid === offer.from);
   if (asker) disarmTurn(asker);
-  hear("trade_yes");
   broadcast(room, { type: "tradeClosed", tradeId: offer.tradeId, taker: actor });
   if (!botsOn(room, offer)) pushState(room);
 }
@@ -2064,7 +2040,6 @@ function settleCounter(room, offer, counter, yes) {
   for (const line of lines) say(room, line);
   const seat = room.seats.find((s) => s.pid === offer.from);
   if (seat) disarmTurn(seat);
-  hear("trade_yes");
   broadcast(room, { type: "tradeClosed", tradeId: offer.tradeId, taker: counter.by });
   if (!botsOn(room, offer)) pushState(room);
 }
@@ -2129,7 +2104,6 @@ function play(ws, room, msg, automated = false) {
   if (!action) return send(ws, { type: "error", message: "not ready" });
   const next = applyAction(before, ws.seat.pid, action);
   if (next.error) {
-    hear("ui_error");
     return send(ws, { type: "error", message: next.error });
   }
   room.game = automated
@@ -2140,7 +2114,6 @@ function play(ws, room, msg, automated = false) {
   wayfarerMoved(room, before);
   if (advanceRoomNeeds(room, before, room.game, action.type === "bankTrade")) publish(room);
   disarmTurn(ws.seat);
-  hear(msg.type === "place" ? `${msg.kind}_place` : SOUND[msg.type]);
   // A roll-off die is not a production roll: its lines reach every seat through the log below.
   if (msg.type === "roll" && before.phase === "roll") {
     const [a, b] = room.game.dice;
@@ -2167,7 +2140,6 @@ function play(ws, room, msg, automated = false) {
   for (const line of newLog(before.log, room.game.log)) say(room, line);
   if (withdrawn) say(room, withdrawn);
   if (room.game.phase === "over" && before.phase !== "over") {
-    hear("win");
     maybeReleaseOpenSlot(room);
   }
   pushState(room);
