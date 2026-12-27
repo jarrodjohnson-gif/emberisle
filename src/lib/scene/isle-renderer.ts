@@ -55,6 +55,7 @@ import type { AppearanceHost } from "@/lib/scene/appearance-controller";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { ExtrasScene } from "@/lib/scene/extras-scene";
 import type { AwardMarkers } from "@/lib/scene/award-markers";
+import { boxOf, findSpot, meets, type DiceSpot } from "@/lib/scene/dice-spot";
 import type { PayoutFlights } from "@/lib/scene/payout-flight";
 import { OceanLife } from "@/lib/scene/ocean-life";
 import { makeBruno, SCALE as BRUNO_SCALE, type Bruno } from "@/lib/scene/bruno";
@@ -129,6 +130,11 @@ type Highlights = { vertices: string[]; edges: string[]; hexes: string[] };
 const FLASH_IN_S = 0.22;
 const FLASH_S = 0.6;
 const FLASH_PEAK = 0.35;
+// #3234: the white ring a paying hex shows as the dice land. The person's own roll waits this long for its dice to land
+// (Dice.tsx lets go sooner); past it the hexes pay without them.
+const PAY_RING_S = 0.32;
+const PAY_RING = new THREE.RingGeometry(0.72, 0.79, 48).rotateX(-Math.PI / 2);
+const LAND_BY_MS = 600;
 // The pulse token (polish.md "Motion"): legal corners and paths breathe once per 1.2 s.
 const LEGAL_PULSE_S = 1.2;
 // The legal-corner ring (#830): wide enough to see from the default view, outlined dark so it holds on every terrain.
@@ -337,6 +343,12 @@ export class IsleRenderer {
   // change cancels them and the next state is a silent baseline).
   private flights: PayoutFlights | null = null;
   private momentUp = false;
+  // #3234: the dice are in the air, and the roll whose paying hexes wait for them.
+  private tumbling = false;
+  private held: { state: GameState; until: number } | null = null;
+  private payRings = new THREE.Group();
+  private payRingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false });
+  private diceAt: { key: string; spot: DiceSpot } | null = null;
   private flightKey = "";
   private flightFresh = false;
   private flashes: { mat: { emissiveIntensity: number }; id: string; age: number }[] = [];
@@ -549,7 +561,7 @@ export class IsleRenderer {
     this.lantern = this.bruno.lantern;
     this.living.add(this.wayfarer);
     this.rat = new RatRun(this.bruno.rat, this.bruno.ratBody, BRUNO_SCALE);
-    this.scene.add(this.land, this.living, this.pieces, this.marks, this.dust.group, this.cues.group, this.rat.group);
+    this.scene.add(this.land, this.living, this.pieces, this.marks, this.payRings, this.dust.group, this.cues.group, this.rat.group);
 
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", this.onDown);
@@ -786,11 +798,19 @@ export class IsleRenderer {
   // Glow the hexes that paid: each warms and fades back, once, while its scene does the roll payoff's jelly squash and
   // ripple (not under reduced motion).
   flashHexes(ids: string[]) {
+    this.payRingMat.opacity = 1;
     for (const id of ids) {
       const mat = this.caps.get(id);
       if (!mat) continue;
       this.flashes = this.flashes.filter((f) => f.mat !== mat);
       this.flashes.push({ mat, id, age: 0 });
+      const h = this.lastState?.hexes.find((x) => x.id === id);
+      if (!h) continue;
+      const at = worldOfHex(h);
+      const ring = new THREE.Mesh(PAY_RING, this.payRingMat);
+      ring.position.set(at.x, topOf(h.terrain) + 0.05, at.z);
+      ring.renderOrder = 5;
+      this.payRings.add(ring);
     }
     if (!this.calm()) this.appearance?.roll(ids);
   }
@@ -805,18 +825,59 @@ export class IsleRenderer {
       f.mat.emissiveIntensity = FLASH_PEAK * level;
       this.appearance?.glow(f.id, f.mat.emissiveIntensity);
     }
+    // The rings of one roll share an age. Reduced motion shows them whole, then not at all.
+    const age = Math.max(...this.flashes.map((f) => f.age)) / PAY_RING_S;
+    if (age >= 1) this.payRings.clear();
+    this.payRingMat.opacity = calm ? 1 : Math.max(0, 1 - age ** 3);
     this.flashes = this.flashes.filter((f) => f.age < FLASH_S);
+  }
+
+  // What a roll pays, on the board: now, or as the person's own dice land.
+  private pay(state: GameState) {
+    this.held = null;
+    this.flashHexes(payingHexes(state));
+    this.pulsePayers(state);
+  }
+
+  // #3234: where the roll's dice lie at this layout (dice-spot.ts), from the fitted view, not the player's pan and zoom: it
+  // stays put for every roll until the layout changes or a sheet or the chat takes its water. Null when there is no room.
+  diceStyle() {
+    const s = this.diceSpot();
+    return s ? { left: s.x, top: s.y, "--die": `${s.die}px`, "--sum": `${s.sum}px`, "--from": s.from, "--stack": s.stack ? 1 : undefined } : undefined;
+  }
+
+  private diceSpot(): DiceSpot | null {
+    const c = this.renderer.domElement, s = this.lastState, shell = c.parentElement;
+    if (!this.play() || !this.fit || !s || !shell) return null;
+    const base = c.getBoundingClientRect(), safe = this.safe(false);
+    const solid = solidRects(shell, c).map((r) => ({ left: r.left + base.left, right: r.right + base.left, top: r.top + base.top, bottom: r.bottom + base.top }));
+    const key = `${this.view}|${c.clientWidth}|${c.clientHeight}|${Object.values(this.insets())}`;
+    if (this.diceAt?.key === key && !solid.some((r) => meets(boxOf(this.diceAt!.spot), r))) return this.diceAt.spot;
+    const live = this.pose(), docks = this.docksDirty;
+    this.applyPose(this.fitPose(this.fit));
+    this.cam().updateMatrixWorld();
+    const at = s.vertices.flatMap((v) => [this.screenAt(v.x, 0, v.z), this.screenAt(v.x, CAP_LEVEL, v.z)]);
+    this.applyPose(live);
+    this.cam().updateMatrixWorld();
+    this.docksDirty = docks;
+    const xs = at.map((p) => p.x), ys = at.map((p) => p.y);
+    const land = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    const spot = findSpot({ left: base.left + safe.left + 4, right: base.right - safe.right - 4, top: base.top + safe.top + 4, bottom: base.bottom - safe.bottom - 4 }, land, solid);
+    this.diceAt = spot && { key, spot };
+    return spot;
   }
 
   // Canonical grants identify the actual paying corner, including coalesced builds before/after the roll.
   // Older saved grants have no vertex identity: keep those silent rather than guessing a neighbour.
-  private pulsePayers(state: GameState) {
+  // `age` below zero: they wait for the dice (#3234), and the island keeps drawing meanwhile.
+  private pulsePayers(state: GameState, age = 0) {
     const paid = new Set((state.lastProduction ?? []).map((g) => g.vertex));
     const ordered = state.players.flatMap((p) => state.vertices.filter((v) => paid.has(v.id) && v.building?.playerId === p.id));
-    this.payingPieces = ordered.map((v, i) => ({ key: `v:${v.id}`, owner: v.building!.playerId, age: 0, delay: i * 0.09, sounded: false }));
+    this.payingPieces = ordered.map((v, i) => ({ key: `v:${v.id}`, owner: v.building!.playerId, age, delay: i * 0.09, sounded: false }));
   }
 
   private clearPayers() {
+    this.held = null;
     for (const p of this.payingPieces) { p.age = Infinity; p.sounded = true; }
     this.stepPayers(0, true);
   }
@@ -932,10 +993,16 @@ export class IsleRenderer {
     this.syncExtras(state);
     // #722: the same ids, placed on the board as it is now; a target that is gone drops out. Only while a cue is up.
     this.cues.resync(this.cueAt);
-    if (landChanged) this.payingPieces = [];
+    if (landChanged) {
+      this.payingPieces = [];
+      this.held = null;
+    }
     if (rolled) {
-      this.flashHexes(payingHexes(state));
-      this.pulsePayers(state);
+      // Moves after the roll in the same push: its dice are old news, and nothing waits (Dice.tsx reads it the same way).
+      if ((payerSeat === true || payerSeat === state.current) && state.seq - prev.seq < 2 && !this.calm() && !document.hidden) {
+        this.held = { state, until: performance.now() + LAND_BY_MS };
+        this.pulsePayers(state, -Infinity);
+      } else this.pay(state);
     }
     this.syncFlights(state, !!rolled && !landChanged);
     // #826: blacken the blocked hex and its token; skip the Wastes.
@@ -1760,6 +1827,7 @@ export class IsleRenderer {
     if (calm !== this.wasCalm) this.wake();
     this.stepLandings(now, calm);
     this.stepAwards();
+    if (this.held && (calm || now >= this.held.until)) this.pay(this.held.state);
     // #1923: reduced motion draws no flights, and turning it on ends any in the air. Waiting goods need no frames of their
     // own: the idle 12 fps notices the fallback, and the moment's release wakes the loop (setMomentUp).
     if (calm) this.cancelFlights();
@@ -2422,6 +2490,7 @@ export class IsleRenderer {
     this.tokens = [];
     this.caps.clear();
     this.flashes = [];
+    this.payRings.clear();
     this.dust.clear();
     // #2144: a fog reveal rebuilds the land but keeps the deal's seed, so the sea life plays on.
     const sea = this.seedOf(state, landKey(state));
@@ -2687,7 +2756,13 @@ export class IsleRenderer {
   };
 
   // The roll moment's hold on the centre (Dice.tsx useMomentUp). Its release lets the waiting goods go at once.
-  setMomentUp(up: boolean) {
+  // #3234: and its dice in the air; as they land the hexes pay.
+  setMomentUp(up: boolean, tumbling = false) {
+    if (this.tumbling && !tumbling && this.held) {
+      this.pay(this.held.state);
+      this.wake();
+    }
+    this.tumbling = tumbling;
     this.momentUp = up;
     if (!up && this.flights?.waiting) this.wake();
   }
