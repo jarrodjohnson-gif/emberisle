@@ -1,5 +1,7 @@
 # Turn moment placement after a refit (#1096)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/research/turn-hand-clearance).
+
 On main `10dbecd`, the unchanged 390×844 turn/gain proof fails its original
 `"Your turn" never covers a hand tab ["+2"]` assertion. A read-only browser
 observer records the placement callback, its actual geometry reads, parent

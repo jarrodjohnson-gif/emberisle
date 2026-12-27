@@ -1,5 +1,7 @@
 # Quiet ambience mastering type
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1014-ambience-type).
+
 PR #1015 / issue #1014, GPT-6.1 Sol. Implements owner comment6387641061: a separate quiet ambience type, unique category coverage in the mixer proof, shared-tool levelling and a concrete clip for listening. Normal main0c0e0c3 mergef15d2a5 retains original authorship. Runtime validation at70f4d06; later changes only add calibration/evidence.
 
 TYPE_OF.ambience contains only amb_sea; its target is −30.6 LUFS, preserving the owner's quoted bed level. Every existing type, target, 1 LU tolerance and −1 dBTP ceiling is unchanged. The mixer proof additionally checks the physical-asset partition, including ambience. Its entire original runtime-key groups and mixer checks remain byte-identical to main. Playback, Sound UI and defaults remain the separate #662/#669 integration.
@@ -27,7 +29,7 @@ A new isolated clone work/verify1015-type-oct24 used frozen npm ci. Native FFmpe
 
 All normal commands exited0: loop10, audio-level-prove42 physical files, full sound-mixer-prove42 runtime keys plus42-asset partition, types/build/registered133/loosen1-none/size. Two local regenerations are byte-identical and match the shipped waveform. Original loop proof bytes and limits are unchanged.
 
-[Controls](controls.py) reject a bad seam, silence and a duplicate ambience/effect classification at the intended assertions. Temporary category edits restore byte-for-byte. [Scope audit](logs/scope-audit.mjs) confirms all41 old audio files, original PCM recipe, old mastering types/targets/algorithms, original runtime mixer proof body, src/server files and eight-leg CI remain; package/CI add only the pinned encoder and own registered loop step. Only the ambience candidate changes audio bytes.
+[Controls](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1014-ambience-type/controls.py) reject a bad seam, silence and a duplicate ambience/effect classification at the intended assertions. Temporary category edits restore byte-for-byte. [Scope audit](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1014-ambience-type/logs/scope-audit.mjs) confirms all41 old audio files, original PCM recipe, old mastering types/targets/algorithms, original runtime mixer proof body, src/server files and eight-leg CI remain; package/CI add only the pinned encoder and own registered loop step. Only the ambience candidate changes audio bytes.
 
 The full source, measurements and raw outputs are alongside this note. Size at the tested runtime: index125173/125200 B gzip, +3/400 B vs built main0c0e0c3; all caps and allowances pass. Final published-head sizes belong in the PR because the build embeds commit/time.
 

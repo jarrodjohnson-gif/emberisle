@@ -1,5 +1,7 @@
 # Help sheets: one chrome for How to play and Costs (#1305)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/help-sheets-1274).
+
 The #1274 audit found the two help sheets drawn two ways: a 24 px display title on one and 20 px on the other, 20 px padding, a white half-border, a 45 % white scrim, and a Costs card that scrolls as a whole so Close scrolls away.
 This folder is the shared sheet spec and the pictures. Rule text, cost rows, the focus trap, Escape and focus return do not change. No `src/` file changed here.
 
@@ -36,7 +38,7 @@ Fortunes keeps its own sheet under #1302; the profile and trade sheets are not i
 
 ## Pictures
 
-Real game, Chromium 153 through Playwright, device scale 1. Each sheet is opened from the Table menu on a hotseat table, so the opener is the real one. "After" is the same page with [after.css](after.css) on top.
+Real game, Chromium 153 through Playwright, device scale 1. Each sheet is opened from the Table menu on a hotseat table, so the opener is the real one. "After" is the same page with [after.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/help-sheets-1274/after.css) on top.
 
 | Size | How to play | Costs |
 |---|---|---|
