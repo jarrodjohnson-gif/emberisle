@@ -240,8 +240,14 @@ await check("Flush write failure cleans up temp file and keeps dirty", async () 
     c.send({ type: "ready", value: true });
     await sleep(100);
 
-    // Check that no .tmp file leaked in rooms directory.
-    const tmps = readdirSync(d.rooms).filter((n) => n.endsWith(".tmp"));
+    // Check that no .tmp file leaked in rooms directory. The host tries the save again every SAVE_MS, and each try has a .tmp for a
+    // moment, so one look can land on it. A leaked file is there at every look: rename keeps failing and the next try reuses its name.
+    let tmps;
+    for (let look = 0; look < 40; look++) {
+      tmps = readdirSync(d.rooms).filter((n) => n.endsWith(".tmp"));
+      if (!tmps.length) break;
+      await sleep(5);
+    }
     assert.deepEqual(tmps, [], "no temp file leaked after write failure");
 
     // Remove the blocking directory so subsequent retry flush can succeed.
