@@ -4,7 +4,7 @@
 // and never reaches the table. Pass and play shows the hand of the seat that moves, and that seat is part of the state, so a
 // restored game shows the hand that was on screen and no other.
 import { losses } from "@/components/game/chunks";
-import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, expanded, leavePractice, setBotAsked, useGame, type GameLogLine } from "./store";
+import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, expanded, setBotAsked, useGame, type GameLogLine } from "./store";
 import { RESOURCES, type GameState } from "./types";
 
 // Raise this when a saved game from an older build could no longer be played on.
@@ -166,10 +166,10 @@ useGame.subscribe((s, p) => {
   // Over or left. What another tab saved since stays.
   try {
     if (ours()) remove();
+    sessionStorage.removeItem(PRACTICE_TAB);
   } catch {
     // storage can be blocked
   }
-  leavePractice();
   marked = undefined;
 });
 // The log and a bot's declined ask can change without the game changing.

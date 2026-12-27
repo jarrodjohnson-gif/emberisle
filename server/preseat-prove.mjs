@@ -60,8 +60,12 @@ async function client(port, from, headers) {
     }
   };
   // The first message back from a hello: welcome or error.
-  c.answer = async () => {
-    while (!c.inbox.some((m) => m.type === "welcome" || m.type === "error")) await new Promise((r) => (c.waiters.push(r), setTimeout(r, 20)));
+  c.answer = async (ms = 10_000) => {
+    const t = Date.now();
+    while (!c.inbox.some((m) => m.type === "welcome" || m.type === "error")) {
+      assert.ok(Date.now() - t < ms, `no welcome or error within ${ms} ms: ${JSON.stringify(c.inbox)}`);
+      await new Promise((r) => (c.waiters.push(r), setTimeout(r, 20)));
+    }
     const i = c.inbox.findIndex((m) => m.type === "welcome" || m.type === "error");
     return c.inbox.splice(i, 1)[0];
   };
