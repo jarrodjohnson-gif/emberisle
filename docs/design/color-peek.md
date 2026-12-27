@@ -37,7 +37,8 @@ One new client → host message, answered with a shape the client already handle
 |---|---|---|
 | `{ "type": "peek", "code" }` on a socket with no seat | `seats { code, seats[] }`, each seat reduced to `{ id, color, ready }` (no name or picture for an unseated asker, G10 #530) | None. The socket is not seated, nothing is broadcast, nothing is saved. |
 | `peek` with a code that is not a 4-character alphabet string | nothing | The frame is dropped. |
-| `peek` for a code with no room, or a room whose game has started | `seats { code, seats: [] }` | None. |
+| `peek` for a code with no room | `seats { code, seats: [], none: true }` (#3335) | None. |
+| `peek` for a room whose game has started | `seats { code, seats: [] }` | None. |
 
 `code` in the reply is the asked code, uppercased (`String(msg.code).toUpperCase()`, as `sitDown` already
 does). The client uses that echo to tell a stale reply from a current one (below).
@@ -49,9 +50,9 @@ Why an empty `seats` and not an `error` for an unknown or started table:
   (`set({ code, seats })`) is the whole client side, with no new message type in `table.ts`.
 - An empty list dims nothing, which is the right picture for both cases. The real Join still gets the real
   error, `"No table with that code"` or `"Game already started."`, from `sitDown`.
-- A peeker learns only "a joinable lobby exists here", not "exists but started" vs "does not exist". `hello`
-  already tells more than that today (`sitDown`'s three distinct error strings), so the peek does not widen the
-  oracle.
+- A peeker learns whether a table has this code: `none: true` when it has not (#3335), so the title shows Watch only
+  for a table. `hello` already tells that and more (`sitDown`'s three distinct error strings), from the same socket
+  and the same rate limit, so the peek does not widen the oracle.
 
 A peek from a seated socket is not special-cased on the host. It falls through `handle()`'s lobby routing to
 `"not ready"`. The client only ever sends a peek on a connection it opened for peeking (below), never on a

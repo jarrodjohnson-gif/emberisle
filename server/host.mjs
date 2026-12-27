@@ -2369,7 +2369,8 @@ function peek(ws, msg) {
   const room = rooms.get(code);
   const seats = room && !room.game ? room.seats.map((s) => ({ id: s.id, color: s.color, ready: s.ready })) : [];
   // An expanded lobby names its six swatches, so a joiner can tell which are there to take; a classic peek is as before.
-  send(ws, { type: "seats", code, seats, ...(room && !room.game && expandedRoom(room) ? { palette: EXPANDED_COLORS } : {}) });
+  // `none` tells a wrong code from a started table, as a refused hello does, so the title offers Watch only for a table (#3335).
+  send(ws, { type: "seats", code, seats, ...(room ? {} : { none: true }), ...(room && !room.game && expandedRoom(room) ? { palette: EXPANDED_COLORS } : {}) });
 }
 
 // A rejoin found the seat's old socket still open. It may be a live second tab, or a link that died without closing, as when a

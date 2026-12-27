@@ -114,7 +114,8 @@ export interface TableEvents {
   welcome(msg: { proto?: number; serverSha?: string; serverNow?: number; code: string; you?: string; host?: boolean; chat?: ChatLine[]; secret?: string; spectator?: true; holdMs?: number; lobbyHoldMs?: number; victoryTarget?: VictoryTarget; wayfarerMode?: WayfarerMode; numberTokens?: NumberTokens; variant?: "expanded"; fog?: "on" }): void;
   // `watching`: how many spectators the table has (#347). `choose`: the host is choosing how to rematch an expanded game
   // with fewer than five at the table, from these choices (#1611; only the host may pick).
-  seats(msg: { code: string; seats: Seat[] | PeekSeat[]; watching?: number; victoryTarget?: VictoryTarget; wayfarerMode?: WayfarerMode; numberTokens?: NumberTokens; variant?: "expanded"; fog?: "on"; choose?: Rematch[] }): void;
+  // `none` answers a peek at a code with no table (#3335).
+  seats(msg: { code: string; seats: Seat[] | PeekSeat[]; none?: true; watching?: number; victoryTarget?: VictoryTarget; wayfarerMode?: WayfarerMode; numberTokens?: NumberTokens; variant?: "expanded"; fog?: "on"; choose?: Rematch[] }): void;
   // `you` is null on a watcher's state. `turnDeadline` is the host's clock (epoch ms) for the seat `turnPlayer`;
   // `serverNow` is the host's clock as it sent this.
   state(msg: { you: string | null; game: GameState; legal: Legal; actionStamp?: ActionStamp; turnDeadline?: number | null; turnPlayer?: string | null; serverNow?: number | undefined; result?: unknown; outcome?: unknown; feed?: FeedEnvelope }): void;

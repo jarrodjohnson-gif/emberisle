@@ -152,6 +152,12 @@ const peeker = await client(port);
 peeker.send({ type: "peek", code });
 const peeked = await peeker.next("seats");
 assert.equal(peeked.code, code);
+assert.ok(!("none" in peeked), "a peek at a live lobby says nothing about a missing table");
+// #3335: a wrong code is answered as one, so the title offers no Watch for it.
+const stranger = await client(port);
+stranger.send({ type: "peek", code: code === "ZZZZ" ? "YYYY" : "ZZZZ" });
+const missing = await stranger.next("seats");
+assert.deepEqual([missing.none, missing.seats], [true, []], "a peek at a code with no table says so");
 assert.equal(peeked.seats.length, 2);
 for (const s of peeked.seats) {
   assert.deepEqual(Object.keys(s).sort(), ["color", "id", "ready"], JSON.stringify(s));

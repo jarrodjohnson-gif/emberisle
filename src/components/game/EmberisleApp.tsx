@@ -214,6 +214,9 @@ function Title({ arrive }: { arrive: boolean }) {
   const peekTable = useGame.getState().peekTable;
   const peekedCode = useGame((s) => s.code);
   const peekedSeats = useGame((s) => s.seats);
+  const noTable = useGame((s) => s.noTable);
+  // #3335: Watch waits for the host to know the code. With no answer in 1.5 s it shows anyway, and pressing it says why.
+  const [unanswered, setUnanswered] = useState("");
   const error = useGame((s) => s.error);
   const hosting = useGame((s) => s.hosting);
   const muted = useMuted();
@@ -227,7 +230,9 @@ function Title({ arrive }: { arrive: boolean }) {
     if (!PEEK_CODE.test(join)) return;
     const timer = setTimeout(() => peekTable(join), 300);
     const again = setInterval(() => peekTable(join), 5000);
+    const wait = setTimeout(() => setUnanswered(join), 1500);
     return () => {
+      clearTimeout(wait);
       clearTimeout(timer);
       clearInterval(again);
     };
@@ -275,14 +280,15 @@ function Title({ arrive }: { arrive: boolean }) {
   useEffect(() => preloadOnIdle(() => (void tableMenuPanel.prefetch(), sheets.prefetch())), []);
 
   // One primary per screen (docs/design/polish.md). Front: Play. Play page: Play with bots, or Watch on a watch link.
-  // A join link's one primary is Join table. Watch only shows once there is a code.
-  const showWatch = watchLink || (!linkedCode && join.length === 4);
+  // A join link's one primary is Join table. Watch only shows for a code that has a table.
+  const showWatch = watchLink || (!linkedCode && PEEK_CODE.test(join) && noTable !== join && (peekedCode === join || unanswered === join));
   const wide = landscape && open && !linkedCode;
   // #2493 with #1352: the wide card's 56 px wordmark line leaves no room for a signed-in chip, so with a chip the left
   // column takes the upright header (Back, the 20 px wordmark, sound) and footer (chip, then How to play and Game options).
   const markWide = wide && !chip;
   const words = shortCode ? "Enter the 4-letter code." : error;
-  const line = words ? <p role="alert" className="text-sm text-accent-ink">{words}</p> : null;
+  // #3335: ink and an icon. The accent is the colour of links, so an error never wears it.
+  const line = words ? <p role="alert" className="flex gap-2 text-sm font-semibold text-fg"><svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="mt-0.5 size-4 shrink-0"><circle cx="12" cy="12" r="10" /><path d="M12 8v4m0 4h.01" /></svg>{words}</p> : null;
   // #3333: the player's own open table takes the error line's place, or the line stays if the card can't load.
   const alert = hosting && !shortCode ? <LazyBoundary failed={line}><HostingCard code={hosting.code} /></LazyBoundary> : line;
   const howToButton = (className: string) => (

@@ -89,7 +89,10 @@ async function tab(name, url = SERVED ? `http://127.0.0.1:${hostPort}/` : `http:
   page.on("console", (m) => m.type() === "error" && !(offlineTab === name && /WebSocket connection to .* failed/.test(m.text())) && errors.push(`${name}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${name}: ${e}`));
   page.on("response", (r) => r.status() >= 400 && errors.push(`${name}: ${r.status()} ${r.url()}`));
-  await page.addInitScript((n) => localStorage.setItem("emberisle-name", n), name);
+  await page.addInitScript((n) => {
+    localStorage.setItem("emberisle-name", n);
+    localStorage.setItem("emberisle-name-typed", "1"); // the player typed it, so picking a colour leaves it (#3335)
+  }, name);
   // #248: the page records every resource-flash label the moment it enters or leaves the DOM. Under software
   // GL on a loaded machine one island frame can take longer than the 1.2 s label, so a poll from outside the
   // page only gets to run between frames and can arrive after the label is gone. The observer cannot miss it.

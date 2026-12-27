@@ -244,7 +244,7 @@ function withPaths(state: GameState, edgeIds: string[], pid: string): GameState 
   return { ...state, edges: state.edges.map((e) => (edgeIds.includes(e.id) ? { ...e, path: pid } : e)) };
 }
 import { chooseBotAction, chooseTradeAsk, shouldAcceptTrade } from "./ai";
-import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, type FogMode, type NumberTokens, type Resource, type VictoryTarget, type WayfarerMode } from "./types";
+import { PLAYER_COLORS, PLAYER_NAMES, RESOURCES, type Action, type BuildMode, type GameState, type FogMode, type NumberTokens, type Resource, type VictoryTarget, type WayfarerMode } from "./types";
 import type { FeedEnvelope } from "./feed";
 import type { Bag, ChatLine, Legal, Me, ProfileCardReply, Reaction, Rematch, Seat, TableClient, TableEvents, TttMsg } from "@/lib/net/table";
 import type { ProfileAttachment } from "@/lib/net/profiles";
@@ -453,10 +453,12 @@ interface GameStore {
   toast: string | null;
   // One line everyone reads for a moment: the roll and who got what, or an award changing hands (#188).
   banner: string | null;
-  // While typing the name may be empty; commitName (host, join, play, blur) trims it and falls back to "Ember".
+  // While typing the name may be empty; commitName (host, join, play, blur) trims it and falls back to the picked colour's name.
   setName: (n: string) => void;
   commitName: () => string;
   setColor: (c: string) => void;
+  // #3335: the player typed this name, so a colour never changes it.
+  nameTyped: boolean;
   setHowTo: (v: boolean, opener?: HTMLElement | null) => void;
   setCosts: (v: boolean, opener?: HTMLElement | null) => void;
   setBuildMode: (m: BuildMode) => void;
@@ -528,6 +530,8 @@ interface GameStore {
   joinTable: (code: string) => void;
   // Ask which colors a lobby already holds, on a connection of its own, before the player joins.
   peekTable: (code: string) => void;
+  // #3335: the code the host last said has no table, from a peek or a refused Join or Watch.
+  noTable: string;
   // Watch a started table read-only (docs/design/spectator.md): no seat, no actions, no chat input, no rejoin.
   watchTable: (code: string) => void;
   // True from a `welcome {spectator:true}` until the Title; every seat-only action returns at once while it is set.
@@ -728,13 +732,38 @@ function savedChatOpen() {
 // The host keeps 16 characters of a name (server/host.mjs seatName), so the title and the lobby stop there too.
 const NAME_MAX = 16;
 const NAME_KEY = "emberisle-name";
-function savedName() {
-  if (typeof window === "undefined") return "Ember";
+// #3335: until the player types a name, it is the picked colour's own ("Tide" on blue), and "Ember" before a pick.
+const TYPED_KEY = "emberisle-name-typed";
+const nameOf = (color: string | null | undefined) => PLAYER_NAMES[(PLAYER_COLORS as readonly (string | null | undefined)[]).indexOf(color)] ?? "Ember";
+// An older game saved "Ember" for a player who typed nothing, so an unmarked "Ember" is not a typed name.
+const untouched = (s: Pick<GameStore, "name" | "color" | "nameTyped">) => !s.name.trim() || (!s.nameTyped && (s.name === "Ember" || s.name === nameOf(s.color)));
+function savedName(): Pick<GameStore, "name" | "nameTyped"> {
   try {
-    return localStorage.getItem(NAME_KEY) || "Ember";
+    const name = localStorage.getItem(NAME_KEY) || "Ember";
+    const nameTyped = !!localStorage.getItem(TYPED_KEY);
+    const color = savedColor();
+    return { name: untouched({ name, color, nameTyped }) ? nameOf(color) : name, nameTyped };
   } catch {
-    return "Ember";
+    return { name: "Ember", nameTyped: false };
   }
+}
+// Practice and Pass and play seat the player in red whatever the picked colour, so an untouched name is red's there.
+function redName(get: Get) {
+  const auto = untouched(get());
+  const name = get().commitName();
+  return auto ? nameOf(PLAYER_COLORS[0]) : name;
+}
+// Storage can be blocked: the value is then set in the state only.
+function keep(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // blocked
+  }
+}
+function rememberName(name: string, typed: boolean) {
+  keep(NAME_KEY, name);
+  keep(TYPED_KEY, typed ? "1" : "");
 }
 
 // null (not a default swatch) until the player actively picks one, so a fresh tab sends no `color`
@@ -778,7 +807,8 @@ function tap(note: CommitNote) {
 
 export const useGame = create<GameStore>((set, get) => ({
   screen: "title",
-  name: savedName(),
+  ...savedName(),
+  noTable: "",
   color: savedColor(),
   mode: "ai",
   serverSha: null,
@@ -845,36 +875,19 @@ export const useGame = create<GameStore>((set, get) => ({
   menuFor: null,
   setName: (n) => {
     const name = Array.from(n).slice(0, NAME_MAX).join("");
-    if (name.trim() && typeof window !== "undefined") {
-      try {
-        localStorage.setItem(NAME_KEY, name.trim());
-      } catch {
-        // storage can be blocked; name is still set in state
-      }
-    }
-    set({ name });
+    const nameTyped = !!name.trim();
+    if (nameTyped) rememberName(name.trim(), true);
+    set({ name, nameTyped });
   },
   commitName: () => {
-    const name = get().name.trim() || "Ember";
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(NAME_KEY, name);
-      } catch {
-        // storage can be blocked; name is still set in state
-      }
-    }
+    const name = untouched(get()) ? nameOf(get().color) : get().name.trim();
+    rememberName(name, get().nameTyped);
     set({ name });
     return name;
   },
   setColor: (c) => {
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("emberisle-color", c);
-      } catch {
-        // storage can be blocked; color is still set in state
-      }
-    }
-    set({ color: c });
+    keep("emberisle-color", c);
+    set({ color: c, ...(untouched(get()) ? { name: nameOf(c) } : {}) });
   },
   setHowTo: (v, opener) => set({ howTo: v, howToOpener: v ? (opener ?? null) : null }),
   setCosts: (v, opener) => set({ costs: v, costsOpener: v ? (opener ?? null) : null }),
@@ -906,7 +919,7 @@ export const useGame = create<GameStore>((set, get) => ({
     clearOfferTimers();
     botAsked = "";
     botDeclined.clear();
-    const name = get().commitName();
+    const name = redName(get);
     deal({ humans: [{ name }], bots: (get().seatCount ?? 4) - 1, wayfarerMode: get().wayfarerChoices.ai ?? "on" }, (state) => {
       set({
         ...clearPlay(),
@@ -936,8 +949,9 @@ export const useGame = create<GameStore>((set, get) => ({
     clearOfferTimers();
     botAsked = "";
     botDeclined.clear();
+    const first = redName(get);
     const humans = Array.from({ length: count }, (_, i) => ({
-      name: i === 0 ? get().commitName() : `Seat ${i + 1}`,
+      name: i === 0 ? first : `Seat ${i + 1}`,
     }));
     deal({ humans, bots: 0, wayfarerMode: get().wayfarerChoices.hotseat ?? "on" }, (state) =>
       set({
@@ -1207,12 +1221,17 @@ export const useGame = create<GameStore>((set, get) => ({
     connect(set, get, (t, me, url) => t.open(me, { wayfarerMode, numberTokens, visibility, variant, fog, hostTags: hostTags(url) } as Parameters<TableClient["open"]>[1]));
   },
   joinTable: (code) => {
+    const auto = !get().profileChip && untouched(get());
     get().commitName();
     // A color the peek showed taken at this table is sent as no color, so the host seats the first free one.
     const { code: peeked, seats, profileChip } = get();
     const color = profileChip?.color ?? get().color;
-    const free = color && !(peeked === code.toUpperCase() && seats.some((s) => s.color === color));
-    connect(set, get, (t, me) => t.join(code, { ...me, color: free ? me.color : undefined }));
+    const taken = peeked === code.toUpperCase() ? seats.map((s) => s.color) : [];
+    const free = color && !taken.includes(color);
+    // #3335: an untouched name goes with the seat's colour, so a guest beside "Ember" is "Tide", not "Ember 2".
+    const own = auto ? { name: nameOf(free ? color : PLAYER_COLORS.find((c) => !taken.includes(c))) } : {};
+    asked = code.toUpperCase();
+    connect(set, get, (t, me) => t.join(code, { ...me, ...own, color: free ? me.color : undefined }));
   },
   peekTable: (code) => {
     const { screen, net, peeking } = get();
@@ -1222,7 +1241,10 @@ export const useGame = create<GameStore>((set, get) => ({
     if (net) return peeking ? net.peek(code) : undefined;
     connect(set, get, (t) => t.peek(code), "peek");
   },
-  watchTable: (code) => connect(set, get, (t) => t.watch(code), "watch"),
+  watchTable: (code) => {
+    asked = code.toUpperCase();
+    connect(set, get, (t) => t.watch(code), "watch");
+  },
   rejoinTable: () => {
     const seat = savedSeat();
     if (!seat) return false;
@@ -1251,14 +1273,8 @@ export const useGame = create<GameStore>((set, get) => ({
     if (get().spectator) return;
     const name = Array.from(n.trim()).slice(0, NAME_MAX).join("");
     if (!name) return;
-    set({ name });
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(NAME_KEY, name);
-      } catch {
-        // storage can be blocked; name is still set in state
-      }
-    }
+    set({ name, nameTyped: true });
+    rememberName(name, true);
     get().net?.rename(name);
   },
   addBot: () => {
@@ -1505,6 +1521,8 @@ async function counterAction(...command: import("./practice-counter").CounterCom
 // "watch" is a spectator (docs/design/spectator.md): no seat and no secret, so a drop never redials and must not erase a
 // seat this browser saved for another table.
 type ConnectKind = "normal" | "quiet" | "peek" | "watch";
+// The code the last Join or Watch asked for (#3335).
+let asked = "";
 async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: string) => void, kind: ConnectKind = "normal") {
   // A new table drops whatever an earlier one (or a local deal) still has on its way (#1611). A peek carries no game.
   if (kind !== "peek") dropDeal();
@@ -1668,12 +1686,12 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       setTimeout(() => set({ reactions: get().reactions.filter((x) => x !== r) }), 2000);
     },
     // A peek answers id/color/ready only (G10); the lobby is not shown until the full broadcast after sitting replaces it.
-    seats: ({ code, seats, watching, victoryTarget, wayfarerMode, numberTokens, variant, fog, choose }) => {
+    seats: ({ code, seats, none, watching, victoryTarget, wayfarerMode, numberTokens, variant, fog, choose }) => {
       const before = get().seats;
       const after = seats as Seat[];
       const me = get().localId;
       void tradeSounds.then((m) => m?.diggerBell(play, before, after, me));
-      set({ code, seats: seats as Seat[], watching: watching ?? 0, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", rematchChoice: choose });
+      set({ code, noTable: none ? code : "", seats: seats as Seat[], watching: watching ?? 0, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", rematchChoice: choose });
     },
     // Dice and gain floats present the roll; its words live only in the persistent log.
     rolled: () => {},
@@ -1736,6 +1754,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     },
     error: (message, request, open) => {
       bankRest = sent = null;
+      if (message === "No table with that code") set({ noTable: asked });
       if (!pending && kind !== "peek") {
         // #3333: this browser holds the seat's secret if it left the table, or if another tab is still at it.
         const mine = open ? [savedSeat(url, LEFT_KEY), savedSeat(url)].find((s) => s?.code === open) : null;

@@ -185,6 +185,7 @@
     "loading-screen-prove": "node scripts/loading-screen-prove.mjs",
     "open-host-prove": "node scripts/open-host-prove.mjs",
     "hosting-card-prove": "node scripts/hosting-card-prove.mjs",
+    "play-page-prove": "node scripts/play-page-prove.mjs",
     "open-table-prove": "node --import ./server/register.mjs scripts/open-table-prove.mjs",
     "lobby-overflow-prove": "node scripts/lobby-overflow-prove.mjs",
     "goods-log-prove": "node scripts/goods-log-prove.mjs",
