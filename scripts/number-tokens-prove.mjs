@@ -62,7 +62,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: port !== 0 }, logLevel: "error" });
   await vite.listen();
   port = vite.httpServer.address().port;
-  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   mkdirSync("test-results", { recursive: true });
 
   const views = [[320, 568, "random"], [390, 844, "official"], [440, 956, "random"], [844, 390, "random"], [956, 440, "official"], [1280, 720, "official"],
