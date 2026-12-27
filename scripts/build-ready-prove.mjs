@@ -165,6 +165,9 @@ try {
                   })(),
                   chips: b.querySelectorAll(`[data-testid^="cost-${k}-"]`).length,
                   ringed: (() => { const w = b.querySelector(`[data-testid="build-why-${k}"]`); return w ? getComputedStyle(w).color : null; })(),
+                  // #3294: the goods the row marks as short with a hollow chip, and whether the "You need" line takes room on screen.
+                  hollow: [...b.querySelectorAll(`[data-testid^="cost-${k}-"][data-have="false"]`)].map((c) => c.dataset.testid.split("-")[2]),
+                  whyDrawn: (() => { const w = b.querySelector(`[data-testid="build-why-${k}"]`)?.getBoundingClientRect(); return !!w && w.width > 1 && w.height > 1; })(),
                   pulse: b.classList.contains("build-ready"),
                   animation: getComputedStyle(b).animationName,
                   marks: [...b.querySelectorAll(`[data-testid="build-why-${k}"]`)].map((el) => ({
@@ -217,17 +220,17 @@ try {
           assert.equal(r.dot, w.state === "ready", `${at}: the Place or Buy pill`);
           assert.equal(r.buildState, { ready: "ready", short: "missing", blocked: "nospot" }[w.state], `${at}: data-build-state ${r.buildState}`);
           if (w.state === "ready") {
-            assert.equal(r.fill, "rgb(31, 61, 59)", `${at}: ink pill fill ${r.fill}`);
+            assert.equal(r.fill, "rgb(233, 240, 238)", `${at}: soft pill fill ${r.fill}`);
             assert.equal(r.outline, k === "card" ? `Buy · ${st.deckLeft ?? st.deck.length} left` : "Place", `${at}: pill text ${r.outline}`);
             assert.ok(r.badge.h >= 24 && Math.abs(r.badge.cx) <= 1 && Math.abs(r.badge.cy) <= 2, `${at}: the pill sits at the row's right end, centred ${JSON.stringify(r.badge)}`);
           } else assert.equal(r.fill, null, `${at}: only Ready has a pill`);
           if (w.state === "blocked") {
             assert.equal(r.marks[0]?.text, BLOCKED[w.why][k], `${at}: says "${BLOCKED[w.why][k]}" (${r.text})`);
-            assert.equal(r.chips, 0, `${at}: the reason stands in for the cost chips on a blocked build`);
+            assert.equal(r.chips, Object.keys(COST[k]).length, `${at}: a blocked build shows every cost chip beside its reason`);
           } else if (w.state === "short") {
             // #606: every lacking good is ringed and carries its own "−N", on screen with no hover.
             assert.deepEqual(r.marks.map((m) => m.text), [`You need ${w.short.map(([res, n]) => `${n} more ${RESOURCE_LABEL[res].toLowerCase()}`).join(" and ")}`], `${at}: the row names the shortfall ${JSON.stringify(r.marks)}`);
-            assert.equal(r.ringed, "rgb(179, 38, 30)", `${at}: the missing goods line is danger red ${JSON.stringify(r.ringed)}`);
+            assert.deepEqual({ hollow: r.hollow, red: r.ringed === "rgb(179, 38, 30)", drawn: r.whyDrawn }, { hollow: w.short.map(([res]) => res), red: false, drawn: false }, `${at}: each missing good is a hollow chip, and the "You need" line is neither danger red nor drawn ${JSON.stringify([r.hollow, r.ringed, r.whyDrawn])}`);
             for (const m of r.marks) {
               assert.ok(m.visible && !m.hover, `${at}: the shortfall is on screen with no hover ${JSON.stringify(m)}`);
               assert.equal(m.opacity, 1, `${at}: the "You need" line is at full strength`);
