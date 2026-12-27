@@ -462,13 +462,13 @@ try {
     await pg.getByRole("button", { name: "Join", exact: true }).waitFor();
     await pg.evaluate(() => window.__emberisle.getState().startHotseat(4));
     for (const [row, sheet, texts] of [
-      ["How to play", '[aria-labelledby="howto-title"] > div', { title: "#howto-title", sentence: '[role="region"] > p', figcaption: "figcaption" }],
+      ["How to play", '[aria-labelledby="howto-title"] > div', { title: "#howto-title", sentence: '[role="region"] p', "lead word": '[role="region"] h3', price: '[role="region"] li > span' }],
       ["Costs", '[data-testid="cost-card"]', { title: "#costs-title", "cost row": '[data-testid="cost-row-path"] > span', "worth row 12 px": '[data-testid="worth-row"] > span', "worth number": '[data-testid="worth-row"] > span:last-child', "win line": ":scope > p" }],
     ]) {
       await pg.getByRole("button", { name: "Table menu", exact: true }).click();
       await pg.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: row, exact: true }).click();
       await pg.locator(sheet).waitFor();
-      if (row === "How to play") await pg.locator(`${sheet} figure`).nth(2).waitFor();
+      if (row === "How to play") await pg.locator(`${sheet} h3`).nth(7).waitFor();
       const got = await pg.locator(sheet).evaluate((el, texts) => {
         const px = (css) => {
           const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
