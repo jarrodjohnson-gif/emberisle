@@ -11,16 +11,13 @@ export default function HandRates({ owner, hint, onClose }: {
 }) {
   const state = useGame((s) => s.state);
   useEffect(() => {
-    const dismiss = (e: PointerEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest('[data-testid="hand-rates"]')) onClose();
-    };
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("pointerdown", onClose);
     document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("pointerdown", onClose);
       document.removeEventListener("keydown", escape);
     };
   }, [onClose]);

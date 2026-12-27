@@ -1,12 +1,14 @@
 # The end of a game, and the game log
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/end-of-game).
+
 Spec by Claude Fable 5.2, 2026-11-12. Base: `main` at `c0f7100`.
 It follows the tray ([one-tray](../one-tray/README.md)) and the north star in [polish.md](../polish.md).
 Two slices. Slice 1 is built in this branch. Slice 2 is planned here and waits on one owner answer.
 
 ## What is wrong today
 
-Pictures are from one real practice game, played to its end by the real rules and bots ([play.mjs](play.mjs), [capture.mjs](capture.mjs), saved in [game.json](game.json)).
+Pictures are from one real practice game, played to its end by the real rules and bots ([play.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/end-of-game/play.mjs), [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/end-of-game/capture.mjs), saved in [game.json](game.json)).
 
 | | 390x844 | 844x390 | 1280x720 |
 |---|---|---|---|

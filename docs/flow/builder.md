@@ -10,7 +10,7 @@ One chat takes one issue, or one batch of up to three PRs it is told to finish. 
 3. **If the PR changes what a player sees or hears, get the look check first** ([Small look fixes need no card](#small-look-fixes-need-no-card)).
 4. **When `checks` is green on the head, start one reviewer subagent** with the Agent tool.
    - If the PR will need Jarrod ([When you need Jarrod](#when-you-need-jarrod)), add the `needs-owner` label first. A clean review can merge the PR within seconds, and the label is what holds it.
-   - Its model is never yours, and never a model that built any part of the PR. Sonnet 5.5 reviews Opus work, and Opus 5.5 reviews Sonnet work. Haiku 5.5 may review a docs-only PR.
+   - Its model is never yours, and never a model that built any part of the PR. Sonnet 5.6 reviews Opus work, and Opus 5.6 reviews Sonnet work. Haiku 5.5 may review a docs-only PR.
    - Give it [REVIEWING.md](../REVIEWING.md), the PR number and the full head SHA.
    - It posts its review on the PR itself. You never write, edit or delete a review comment.
 5. **Fix its findings**, push, wait for green, and start a fresh reviewer on the new head. Do this three times at most.
@@ -87,6 +87,18 @@ Reviewer: <model> · Builder: <model> · Head: <full 40-character head SHA>
 ```
 
 A review with blocking findings lists them, each with `file:line`, in place of the `Clean.` and marker lines. It keeps the first and last lines. Copy the SHA from the API, never type it.
+
+## After an update from main
+
+A clean review counts for one head, and merging main into your branch moves the head. If that is all that happened, the review carries over and no model reads the PR again (Jarrod, 2026-12-26). From a full clone, run:
+
+```
+node scripts/desk-gate-carry.mjs <PR number>
+```
+
+It posts the clean review at the new head, or says why the PR needs a new one: a conflict was resolved by hand, there is another commit, the branch was rebased, main changed a file you changed, a later comment has a finding, or the review waits for Jarrod. Then start a reviewer as usual. Never write that comment by hand.
+
+Everything else still counts for one head: green `checks`, `owner-ok` and `owner-merge`. If the PR had a look check, get a new one at the new head first, because main can change how your PR looks. The script refuses unless that check says `small and fine`, on its first line or on a `Verdict:` line.
 
 ## Fork PRs
 

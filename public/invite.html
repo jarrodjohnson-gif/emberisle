@@ -6,6 +6,8 @@
 <meta name="description" content="You're invited to game night on Emberisle.">
 <style>html,body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
 <title>Lanterns to Emberisle</title>
+<!-- #3147: deferred, so the story below answers taps before this arrives, or without it. Licence: vendor/CREDITS.md. -->
+<script defer id="three" src="./vendor/three-r128.min.js"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpolygon points=%2216,2 29,9 29,23 16,30 3,23 3,9%22 fill=%22%23efeae0%22 stroke=%22%23c45c3e%22 stroke-width=%222%22/%3E%3C/svg%3E">
 <style>
 /* Layout: one full-bleed WebGL voyage behind a single bottom-anchored line of story text. */
@@ -187,7 +189,6 @@ form .actions { justify-content: flex-start; }
 </main>
 <div class="veil" id="veil"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous"></script>
 <script>
 (function () {
   'use strict';
@@ -238,7 +239,6 @@ form .actions { justify-content: flex-start; }
   tick(); setInterval(tick, 1000);
 
   /* ---------- three.js scene ---------- */
-  var has3d = typeof THREE !== 'undefined';
   var S = { px: 0, py: 4.2, pz: 62, tx: 0, ty: 0.2, tz: 50, fog: 0.055, mist: 1, day: 0, shift: 0 };
   var KEYS = Object.keys(S);
   var shots = {
@@ -263,7 +263,8 @@ form .actions { justify-content: flex-start; }
   var tw = null, queue = [];
   var easeInOut = function (k) { return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
   var easeOut = function (k) { return 1 - Math.pow(1 - k, 3); };
-  function run(steps) { queue = steps.slice(); nextTween(); }
+  // A new move starts from where the camera is now, even when no scene has been stepping it.
+  function run(steps) { var now = performance.now(); catchUp(now); stepTween(now); queue = steps.slice(); nextTween(); }
   function nextTween() {
     var s = queue.shift();
     if (!s) { tw = null; return; }
@@ -277,6 +278,11 @@ form .actions { justify-content: flex-start; }
     var k = Math.min(1, (now - tw.t0) / tw.dur), e = tw.ease(k);
     KEYS.forEach(function (key) { S[key] = tw.from[key] + (tw.to[key] - tw.from[key]) * e; });
     if (k >= 1) { var d = tw.done; tw = null; if (d) d(); nextTween(); }
+  }
+  // Nothing steps the camera until the scene draws. A late scene first plays out the moves that are already over,
+  // each from the moment the one before it ended, so it opens where the story is now.
+  function catchUp(now) {
+    while (tw && now >= tw.t0 + tw.dur) { var end = tw.t0 + tw.dur; stepTween(now); if (tw) tw.t0 = end; }
   }
 
   /* move: animated camera flight, or a veil crossfade under reduced motion */
@@ -489,7 +495,7 @@ form .actions { justify-content: flex-start; }
   function wave(x, y, t) {
     return Math.sin(x * 0.18 + t * 0.9) * 0.22 + Math.sin(y * 0.23 - t * 0.7) * 0.18 + Math.sin((x + y) * 0.5 + t * 1.6) * 0.06;
   }
-  var tmp = has3d ? new THREE.Color() : null, cA, cB;
+  var tmp, cA, cB, fadeIn = false;
   function frame(now) {
     requestAnimationFrame(frame);
     stepTween(now);
@@ -519,7 +525,7 @@ form .actions { justify-content: flex-start; }
       s.material.opacity = u.base * S.mist * near * (0.85 + 0.15 * Math.sin(t * .3 + u.phase));
     });
     // light & fog colour
-    cA = cA || new THREE.Color(tok('fog')); cB = cB || new THREE.Color(0x163845);
+    tmp = tmp || new THREE.Color(); cA = cA || new THREE.Color(tok('fog')); cB = cB || new THREE.Color(0x163845);
     tmp.copy(cA).lerp(cB, S.day);
     scene.fog.color.copy(tmp); scene.background.copy(tmp);
     scene.fog.density = S.fog;
@@ -535,6 +541,7 @@ form .actions { justify-content: flex-start; }
     var w = innerWidth, h = innerHeight;
     camera.setViewOffset(w, h, isWide() ? -w * 0.2 * S.day : 0, h * S.shift, w, h);
     renderer.render(scene, camera);
+    if (fadeIn) { fadeIn = false; $('scene').style.opacity = ''; $('scene').animate({ opacity: [0, 1] }, { duration: 450, easing: 'ease' }); }
   }
   function onResize() {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -542,7 +549,13 @@ form .actions { justify-content: flex-start; }
     if (stage === 'reveal' && !tw) { var r = restShot(); KEYS.forEach(function (k) { S[k] = r[k]; }); }
   }
 
-  if (has3d) { try { build(); } catch (e) { has3d = false; console.warn('3D scene unavailable', e); } }
+  // Deferred scripts run after this one, so the library is never here yet. If it never comes, the story goes on without a scene.
+  $('three').addEventListener('load', function () {
+    // A guest who has already seen the page without its scene gets a fade, like the veil's, not a flash.
+    var now = performance.now(); fadeIn = now - clock0 > 400;
+    if (fadeIn) $('scene').style.opacity = 0;
+    try { catchUp(now); build(); } catch (e) { console.warn('3D scene unavailable', e); }
+  });
 
   /* ---------- flow: named beats, one easing and one duration per camera move ----------
      Hook      rest on the sea, "Hello, traveler."     (holds until tap)
