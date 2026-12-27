@@ -1,7 +1,7 @@
 // #1418: one button type and one keyboard focus colour (owner, #1298: option A and option A; design in docs/design/button-audit).
 // At 430x932, 390x844, 375x812, 820x1180, 844x390 and 1280x720, on the title, a played lobby, a main-phase table, an
 // incoming offer, the trade window, the fortune tray, the table menu and the results:
-// - every Button is 15 px / 22 px, weight 600, but two that keep their own type, as in the packet's after.css: the lobby
+// - every Button is 15 px / 22 px, weight 600, but two that keep their own type, as the design packet drew them: the lobby
 //   (its accepted scale, decision 7 of #1274) and the trade window's 12 px need pills (seat-needs.css);
 // - no Button label outside the lobby wraps onto a second line or clips (the title's Pass and play / Host a table row is the tight one, #2493),
 //   and every such Button is at least 44 x 44;

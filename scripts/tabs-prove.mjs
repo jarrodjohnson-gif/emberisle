@@ -413,6 +413,8 @@ try {
     await act(tabs[i], "dispatch", [{ type: "roll" }]);
     const slow = r === 0 ? 90_000 : undefined;
     vs = await synced(tabs, seqOf(vs[0]), `roll ${r + 1}`, slow);
+    // #3234: the roller's own tab tells the roll as its dice land, up to 600 ms after the others.
+    for (const t of tabs) await until(() => t.page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="roll-sum"]') ?? document.body).visibility !== "hidden"), `the dice to land on ${t.name}`, slow);
     const events = await Promise.all(tabs.map((t) => t.page.evaluate(() => {
       const s = window.__emberisle.getState();
       return { text: s.gameLog.at(-1)?.text, banner: s.banner, hud: document.querySelector('[data-testid="log-line"]')?.textContent };
@@ -510,6 +512,8 @@ try {
     const marks = await Promise.all(tabs.map((t) => t.page.evaluate(() => window.__flashes.length)));
     await go();
     vs = await synced(tabs, seqOf(before[0]), what);
+    // #3234: on the roller's own tab a roll's goods, and their label, wait up to 600 ms for the dice to land.
+    await Promise.all(tabs.map((t) => t.page.waitForFunction(() => !document.querySelector(".roll-air"), null, { timeout: 5000 })));
     const seen = [];
     for (const [k, t] of tabs.entries()) {
       const diff = (r) => vs[k].mine[r] - before[k].mine[r];

@@ -62,14 +62,31 @@ async function prove(page, tag, moment, errors) {
     // The box as far as scrolling ancestors let it show. Only a scroller excuses a control: hud-safe-area-prove's walk also
     // trims by overflow: hidden, and the page's own wrapper then trims everything to the screen, so nothing could stick out.
     const scrolls = (v) => v === "auto" || v === "scroll";
+    // CSS promotes visible overflow-x to auto beside non-visible overflow-y. Probe the independent x rule,
+    // restoring the exact inline style before measuring. Only a real horizontal scroller may trim sideways.
+    const xOverflow = new WeakMap();
+    const horizontal = (a, x, y) => {
+      if (x !== "auto" || y === "visible" || y === "clip") return x;
+      if (!xOverflow.has(a)) {
+        const inline = a.getAttribute("style");
+        const { scrollLeft, scrollTop } = a;
+        a.style.setProperty("overflow-y", "visible", "important");
+        try { xOverflow.set(a, getComputedStyle(a).overflowX); }
+        finally {
+          if (inline === null) a.removeAttribute("style"); else a.setAttribute("style", inline);
+          a.scrollLeft = scrollLeft; a.scrollTop = scrollTop;
+        }
+      }
+      return xOverflow.get(a);
+    };
     const clipped = (el) => {
       const b = el.getBoundingClientRect();
       const r = { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
       for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
-        const s = getComputedStyle(a);
+        const { overflowX, overflowY } = getComputedStyle(a);
         const c = a.getBoundingClientRect();
-        if (scrolls(s.overflowX)) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
-        if (scrolls(s.overflowY)) Object.assign(r, { top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) });
+        if (scrolls(horizontal(a, overflowX, overflowY))) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
+        if (scrolls(overflowY)) Object.assign(r, { top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) });
       }
       return r.right - r.left < 1 || r.bottom - r.top < 1 ? null : r;
     };

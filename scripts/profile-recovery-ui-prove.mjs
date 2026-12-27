@@ -55,7 +55,7 @@ try {
   `], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PROFILES_DIR: path.join(dir, "profiles") }, encoding: "utf8" }));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, "rooms"), PROFILES_DIR: path.join(dir, "profiles"), PROFILES_DEV: "", SAVE_MS: "20" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, "rooms"), PROFILES_DIR: path.join(dir, "profiles"), RESULTS_DIR: path.join(dir, "results"), PROFILES_DEV: "", SAVE_MS: "20" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let hostLog = "";

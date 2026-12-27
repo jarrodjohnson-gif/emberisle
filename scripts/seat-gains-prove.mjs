@@ -47,7 +47,7 @@ writeFileSync(path.join(directory,`${code}.json`),JSON.stringify({code,host:'s0'
 const preload=path.join(directory,'dice.mjs');
 writeFileSync(preload,'crypto.getRandomValues = (buffer) => { buffer.fill(2); return buffer; };\n');
 const host=spawn(process.execPath,['--import',pathToFileURL(preload).href,'--import','./register.mjs','host.mjs'],{
- cwd:new URL('../server/',import.meta.url),env:{...process.env,PORT:'0',ROOMS_DIR:directory,PROFILES_DIR:path.join(directory,'profiles'),TURN_MS:'600000',GRACE_MS:'600000',HOLD_MS:'600000'},stdio:['ignore','pipe','pipe']});
+ cwd:new URL('../server/',import.meta.url),env:{...process.env,PORT:'0',ROOMS_DIR:directory,PROFILES_DIR:path.join(directory,'profiles'),RESULTS_DIR:path.join(directory,'results'),TURN_MS:'600000',GRACE_MS:'600000',HOLD_MS:'600000'},stdio:['ignore','pipe','pipe']});
 let stderr='';host.stderr.on('data',d=>stderr+=d);
 process.on('exit',()=>{host.kill();rmSync(directory,{recursive:true,force:true});});
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>process.exit(130));

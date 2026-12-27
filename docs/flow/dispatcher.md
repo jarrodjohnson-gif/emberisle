@@ -85,9 +85,9 @@ A tick starts when a message is exactly `hourly tick` or exactly `tick`. Jarrod'
 
    | Slot | Model | Takes |
    |---|---|---|
-   | `claude-opus-a` | `claude-opus-5-5` | one `tier:1` issue, or one `tier:2` issue marked `model:opus` if no `tier:1` issue is eligible |
-   | `claude-sonnet-a` | `claude-sonnet-5-5` | one `tier:2` or `tier:3` issue not marked `model:opus` |
-   | `claude-sonnet-b` | `claude-sonnet-5-5` | one `tier:2` or `tier:3` issue not marked `model:opus` |
+   | `claude-opus-a` | `claude-opus-5-6` | one `tier:1` issue, or one `tier:2` issue marked `model:opus` if no `tier:1` issue is eligible |
+   | `claude-sonnet-a` | `claude-sonnet-5-6` | one `tier:2` or `tier:3` issue not marked `model:opus` |
+   | `claude-sonnet-b` | `claude-sonnet-5-6` | one `tier:2` or `tier:3` issue not marked `model:opus` |
 7. **Check the Desk page.**
    1. Query `decisions` for documents whose `at` is in the last 7 days. Count the ones whose `handled_for` is not their `at`.
    2. From the PR list, note every `signal:red` PR with none of `on-desk`, `answered` and `no-pictures`, and that no chat covers.
@@ -117,15 +117,15 @@ Start every chat with `create_session`. Use `source_url` `https://github.com/jar
 **Which model a PR-owner chat uses.** Its reviewer must differ from every model that built the PR.
 
 1. Read the PR's body once, for its `Model:` line only.
-2. If the builder was Opus 5.5, use Opus 5.5. If it was Sonnet 5.5, use Sonnet 5.5.
-3. For any other builder, or no `Model:` line, use Sonnet 5.5. Its reviewer is then Opus 5.5.
+2. If the builder was Opus, use Opus 5.6. If it was Sonnet, use Sonnet 5.6.
+3. For any other builder, or no `Model:` line, use Sonnet 5.6. Its reviewer is then Opus 5.6.
 
 **The prompts.** Each ends with the title change and the `tick` to the parent.
 
 - **Builder** (title `(auto) <slot> starting`): `Work on Emberisle as builder "<slot>", model <model>. Read AGENTS.md and docs/flow/builder.md. Take <the slot's "Takes" cell, word for word>, a prio:p0 first, and follow builder.md to the end. Last, set your final title, then send "tick" to your parent with send_message. Then stop.`
 - **PR-owner** (title `(auto) pr-owner #<number> #<number> building`): `You own these open Emberisle PRs until each is done: <numbers>. Your agent name is pr-owner, model <model>. Read AGENTS.md and docs/flow/builder.md. For each PR, read its newest comments, then follow steps 2 to 6 there. If a PR carries the label answered, remove it first and do what his answer says. If it carries no-pictures, take real screenshots at 440x956, 956x440 and 1280x720, add them to the branch and the PR body, and remove that label. Take no new issue. Last, set your title to "(auto) pr-owner" with the PR numbers and a last word of blocked if any PR ended blocked, else done, then send "tick" to your parent with send_message. Then stop.`
-- **Planner** (model `claude-opus-5-5`, title `(auto) planner building`): `You are the Emberisle planner. Read AGENTS.md and docs/flow/planner.md, and do what it says. Last, set your title to "(auto) planner done", then send "tick" to your parent with send_message. Then stop.`
-- **Clerk** (model `claude-sonnet-5-5`, title `(auto) clerk building`): `You are the Emberisle clerk. Read docs/flow/clerk.md and do its four jobs. PRs and issues that need a card: <numbers, or none>. Last, set your title to "(auto) clerk done", then send "tick" to your parent with send_message. Then stop.`
+- **Planner** (model `claude-opus-5-6`, title `(auto) planner building`): `You are the Emberisle planner. Read AGENTS.md and docs/flow/planner.md, and do what it says. Last, set your title to "(auto) planner done", then send "tick" to your parent with send_message. Then stop.`
+- **Clerk** (model `claude-sonnet-5-6`, title `(auto) clerk building`): `You are the Emberisle clerk. Read docs/flow/clerk.md and do its four jobs. PRs and issues that need a card: <numbers, or none>. Last, set your title to "(auto) clerk done", then send "tick" to your parent with send_message. Then stop.`
 
 If `create_session` fails, add one line to `problems`, with the error.
 

@@ -1,5 +1,7 @@
 # Goods cards: V1 Column (the owner's pick)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/goods-cards-v1).
+
 Jarrod picked V1 on 2026-10-20 for #773. It follows the #772 decision.
 
 ## Files

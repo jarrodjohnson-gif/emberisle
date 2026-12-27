@@ -173,8 +173,26 @@ function inspect(text, log = () => {}) {
       for (const s of full) if (proofOf(s)) ran.add(proofOf(s));
     }
     assert.deepEqual([...ran].sort(), [...new Set(proofs)].sort(), `${name}: every proof step runs in some leg on a runtime PR`);
+    if (name === "browser-a-suites") for (const suite of [...suites, ...added]) { // browser-a never downloads dist/
+      const order = legRun(steps, suite, "false", "true").map(proofOf).filter(Boolean);
+      const at = (proof) => order.findIndex((p) => p.includes(proof));
+      for (const reader of ["verify-play", "turn-panel-prove", "lobby-wait-box-prove"]) if (at(reader) >= 0) {
+        assert.ok(at("connection-health-prove") >= 0 && at("connection-health-prove") < at(reader), `${name} (${suite}): ${reader} reads dist/, so it runs after connection-health-prove, which builds it`);
+      }
+    }
     log(`ok   ${name}: ${suites.length + added.length} legs; docs-only runs nothing, non-runtime runs setup only, runtime runs all ${proofs.length} proof steps`);
   }
+
+  // #3113: the webkit job runs one proof on a runtime PR and nothing on any other. It is advisory: `checks` never waits for it.
+  const webkit = jobs.webkit;
+  assert.ok(webkit, "webkit: job exists");
+  assert.match(webkit, /needs: \[changes, build\]\n    if: github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft\n/, "webkit: runs on ready pull requests, after the build");
+  const webkitSteps = stepsOf(webkit);
+  for (const step of webkitSteps) assert.match(step.if ?? "", /^(failure\(\) && )?needs\.changes\.outputs\.browser != 'false'( && steps\.dependencies\.outputs\.cache-hit != 'true')?$/, `webkit: step is gated on the browser output: ${step.raw.trim().split("\n").slice(0, 2).join(" ")}`);
+  assert.equal(webkitSteps.filter((s) => /^        run: .*npm run webkit-prove$/m.test(s.raw)).length, 1, "webkit: runs webkit-prove once");
+  assert.doesNotMatch(webkit, /continue-on-error/, "webkit: a failure shows red on the PR");
+  assert.doesNotMatch(jobs.checks, /webkit/, "webkit: checks does not wait for it");
+  log("ok   webkit: docs-only and non-runtime PRs run nothing, a runtime PR runs webkit-prove, checks does not wait");
 
   // The required checks still always report: browser-a always runs and needs its suites, and checks still requires
   // browser-a and browser-b success on pull requests.
@@ -190,6 +208,8 @@ inspect(workflow, console.log);
 const changesJob = jobsOf(workflow).changes;
 const browserB = jobsOf(workflow)["browser-b"];
 const MUTATIONS = [
+  ["the webkit proof on every PR", (s) => s.replace("      - if: needs.changes.outputs.browser != 'false'\n        run: PLAYWRIGHT_BROWSERS_PATH", "      - if: needs.changes.outputs.docs_only != 'true'\n        run: PLAYWRIGHT_BROWSERS_PATH"), /webkit: step is gated/],
+  ["a webkit failure hidden", (s) => s.replace("        run: PLAYWRIGHT_BROWSERS_PATH", "        continue-on-error: true\n        run: PLAYWRIGHT_BROWSERS_PATH"), /webkit: a failure shows red/],
   ["server/ counted as non-runtime", (s) => s.replace("|.claude/*|LICENSE)", "|.claude/*|server/*|LICENSE)"), /server-only change/],
   ["src/ markdown counted as non-runtime", (s) => s.replace("|.claude/*|LICENSE)", "|.claude/*|*.md|LICENSE)"), /markdown in a folder/],
   ["ci.yml counted as non-runtime", (s) => s.replace("README.md|AGENTS.md|CLAUDE.md|.github/workflows/ci.yml)", "README.md|AGENTS.md|CLAUDE.md)"), /ci\.yml itself/],
