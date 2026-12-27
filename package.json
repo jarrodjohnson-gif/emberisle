@@ -408,6 +408,7 @@
     "submodules-guards-prove": "node --import ./server/register.mjs server/submodules-guards-prove.mjs",
     "server-play-again-prove": "node --import ./server/register.mjs server/play-again-prove.mjs",
     "jelly-ocean-prove": "node scripts/jelly-ocean-prove.mjs",
+    "frame-share-prove": "node scripts/frame-share-prove.mjs",
     "waves-prove": "node --import ./server/register.mjs scripts/waves-prove.mjs",
     "splash-prove": "node scripts/splash-prove.mjs",
     "pages-prove": "node scripts/pages-prove.mjs",
