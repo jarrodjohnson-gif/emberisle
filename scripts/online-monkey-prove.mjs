@@ -37,6 +37,7 @@ const BACK_MS = 25_000; // after a drop or a restart: the page's waits between t
 // (the host answers two at once, then one per 30 s), then twice more before it dials again. docs/research/rejoin.md allows 75 s.
 const SILENT_MS = 85_000;
 const MOVE_MS = 20_000;
+const SEED_MS = 120_000 + STEPS * 3000; // a whole seed, so a page or host that hangs still gives its seed and actions
 // Never tapped at random: these leave the table, which ends the run.
 const LEAVE = /leave|^menu$|back to (the )?title/i;
 
@@ -101,7 +102,9 @@ async function startHost(world) {
     host.stdout.on("data", (d) => { const m = String(d).match(/listening (\d+)/); if (m) { clearTimeout(timer); resolve(Number(m[1])); } });
   });
 }
+const hostGone = (world) => world.host.exitCode !== null || world.host.signalCode !== null;
 async function stopHost(world) {
+  if (hostGone(world)) return;
   const gone = once(world.host, "exit");
   world.host.kill("SIGTERM");
   await gone;
@@ -410,36 +413,41 @@ async function play(seed) {
     net.silence();
   };
 
-  let fault = null;
-  try {
+  const run = async () => {
     await page.goto(`http://127.0.0.1:${port}/?host=ws://127.0.0.1:${net.port}`);
     await until(async () => { const s = await page.evaluate(() => window.__emberisle?.getState().screen); return s === "play"; }, 60_000, "the table never opened");
     for (let step = 1; step <= STEPS; step++) {
       await act(step);
       await sleep(Math.floor(chance(seed, step, "pause") * 250));
+      // First, as every other check fails too once the host is gone.
+      if (hostGone(world)) throw new Fault("the host ended");
       errorsNow();
       await notFrozen();
       if (step % CALM_EVERY === 0 || step === STEPS) await calm(step);
       errorsNow();
-      if (world.host.exitCode !== null) throw new Fault(`the host ended: ${world.hostErr}`);
     }
+  };
+  const within = (work, ms, what) => {
+    let timer;
+    return Promise.race([work, new Promise((_, no) => { timer = setTimeout(() => no(new Fault(what)), ms); })]).finally(() => clearTimeout(timer));
+  };
+  let fault = null;
+  try {
+    await within(run(), SEED_MS, `the seed is not done after ${SEED_MS / 1000} s`);
   } catch (e) {
-    fault = e instanceof Fault ? e.message : `the test itself failed: ${e.stack}`;
+    fault = hostGone(world) ? "the host ended" : e instanceof Fault ? e.message : `the test itself failed: ${e.stack}`;
+    // Printed before anything is closed, as closing can hang too.
+    console.log(`FAIL seed ${seed}, step ${done.length}: ${fault}\n  the last 20 actions:\n${done.slice(-20).map((l) => `  ${l}`).join("\n")}\n  picture: test-results/online-monkey-${seed}.png\n  again: npm run online-monkey-prove -- --seed ${seed} --steps ${STEPS} --verbose${world.hostErr ? `\n  the host said: ${world.hostErr.slice(-600)}` : ""}`);
     mkdirSync("test-results", { recursive: true });
-    await page.screenshot({ path: `test-results/online-monkey-${seed}.png` }).catch(() => {});
+    await page.screenshot({ path: `test-results/online-monkey-${seed}.png`, timeout: 10_000 }).catch(() => {});
   }
+  const secs = ((Date.now() - t0) / 1000).toFixed(0);
   const g = eye.game;
   eye.stop();
   net.close();
-  await context.close();
-  await stopHost(world);
-  const secs = ((Date.now() - t0) / 1000).toFixed(0);
-  if (fault) {
-    console.log(`FAIL seed ${seed}, step ${done.length}: ${fault}\n  the last 20 actions:\n${done.slice(-20).map((l) => `  ${l}`).join("\n")}\n  picture: test-results/online-monkey-${seed}.png\n  again: npm run online-monkey-prove -- --seed ${seed} --steps ${STEPS} --verbose${world.hostErr ? `\n  the host said: ${world.hostErr.slice(-600)}` : ""}`);
-    return false;
-  }
-  console.log(`ok   seed ${seed}: ${done.length} actions in ${secs} s, to step ${g.seq} of the game (turn ${g.turn}, ${g.phase})`);
-  return true;
+  await within(Promise.all([context.close(), stopHost(world)]), 15_000, "").catch(() => world.host.kill("SIGKILL"));
+  if (!fault) console.log(`ok   seed ${seed}: ${done.length} actions in ${secs} s, to step ${g.seq} of the game (turn ${g.turn}, ${g.phase})`);
+  return !fault;
 }
 
 const t0 = Date.now();
@@ -448,8 +456,10 @@ await vite.listen();
 const port = vite.httpServer.address().port;
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const bad = [];
-for (const seed of SEEDS) if (!(await play(seed))) bad.push(seed);
-await browser.close();
-await vite.close();
+for (const seed of SEEDS) {
+  // Only a start that fails gets here: play() prints its own faults.
+  const ok = await play(seed).catch((e) => console.log(`FAIL seed ${seed}, before the first action: ${e.stack}`));
+  if (!ok) bad.push(seed);
+}
 console.log(bad.length ? `online-monkey-prove: ${bad.length} of ${SEEDS.length} seeds failed: ${bad.join(", ")}` : `online-monkey-prove ok: ${SEEDS.length} seeds, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 process.exit(bad.length ? 1 : 0);
