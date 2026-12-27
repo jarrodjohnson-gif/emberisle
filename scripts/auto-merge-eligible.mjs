@@ -50,7 +50,7 @@ const ADD_ONLY = ["package.json", ".github/workflows/ci.yml"];
 const PROOF = "[a-z0-9:-]*-prove[a-z0-9:-]*";
 const SCRIPT_LINE = new RegExp(`^ {4}"(${PROOF})": "node(?: --import \\./server/register\\.mjs)? (?:scripts|server)/[a-z0-9-]+-prove\\.mjs(?: [\\w.,=:-]+)*",$`);
 const STEP_IF = /^ {6}- if: needs\.changes\.outputs\.(?:docs_only != 'true'|browser != 'false')(?: && matrix\.(?:part|suite) == '[a-z0-9-]+')?$/;
-const STEP_RUN = new RegExp(`^ {8}run: npm run ${PROOF}(?: -- --size \\d+x\\d+)?$`);
+const STEP_RUN = new RegExp(`^ {8}run: (?:timeout -k 10 [1-9]\\d{1,3} )?npm run ${PROOF}(?: -- --size \\d+x\\d+)?$`);
 const STEP_ONE_LINE = new RegExp(`^ {6}- run: npm run ${PROOF}$`);
 const LANE_LINE = new RegExp(`^ {12}run_named (${PROOF}) \\d+ npm run \\1 \\|\\| status=\\$\\?$`);
 const COMMENT_LINE = /^ *#/;
