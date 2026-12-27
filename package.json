@@ -341,6 +341,7 @@
     "landing-ripple-prove": "node scripts/landing-ripple-prove.mjs",
     "harbor-access-prove": "node scripts/harbor-access-prove.mjs",
     "hex-variety-prove": "node scripts/hex-variety-prove.mjs",
+    "tile-details-prove": "node scripts/tile-details-prove.mjs",
     "seat-rail-prove": "node scripts/seat-rail-prove.mjs",
     "player-menu-guards-prove": "node --import ./server/register.mjs scripts/player-menu-guards-prove.mjs",
     "title-setup-guards-prove": "node --import ./server/register.mjs scripts/title-setup-guards-prove.mjs",
