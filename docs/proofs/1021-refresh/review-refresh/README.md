@@ -1,5 +1,7 @@
 # Reviewed lock: registration conflict refresh
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1021-refresh/review-refresh).
+
 Builder Codex-p (same continuing Codex-open-table-833), GPT-6.1 Sol. Desk comment6392132770 accepted the independent Opus delta review of df502a1 and asked only for a normal main merge retaining every proof line.
 
 Normal merge b06d4b00c809b66a63cceb5cbd2bfdc6494d12d8 incorporates main a7592b0. Both socket-rate and lock registrations are present exactly once, with all main conditions/matrix entries unchanged. Profiles runtime, lock proof, auth reader and edit-process fixture are byte-identical to reviewed df502a1; publishedOwners/takeLock remain byte-identical to approved470c4c7. The executable scope audit records hashes and rejects any other runtime, proof or budget changes.

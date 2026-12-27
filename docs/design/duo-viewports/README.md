@@ -1,5 +1,7 @@
 # iPhone Duo viewports (#1814)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/button-audit).
+
 Measured, not designed. `npm run duo-viewport-prove` drives the real game at the four estimated Duo Safari viewports
 (CSS px, from secondary sources, not Apple): folded 466x678 and 678x466, opened 626x890 and 890x626. It changes nothing in
 `src/`. Add `-- --save` to rewrite this folder. `measurements.json` holds every number; `pictures/` holds one JPG per size and

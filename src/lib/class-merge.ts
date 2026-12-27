@@ -1,0 +1,113 @@
+import { createTailwindMerge } from "tailwind-merge";
+
+// #3396: `cn` keeps the last of two Tailwind classes that set the same thing (`h-11` then `h-8`). tailwind-merge's own table covers all of
+// Tailwind and is most of its size in the first load, so this one lists only what the game writes. class-merge-prove holds it to
+// the full table over every class in src: a class that needs a new line here fails there.
+const any = () => true;
+// A length: 2, 1.5, 1/2, [12px], (--x), or one of Tailwind's words.
+const len = (v: string) => /^(\d+(\.\d+)?(\/\d+)?|px|auto|full|screen|min|max|fit|[sld]?v[wh]|dv[wh]|\[.+]|\(.+\))$/.test(v);
+const size = (v: string) => /^(\d*xs|sm|md|lg|\d*xl|base)$/.test(v);
+const wide = (v: string) => len(v) || size(v);
+// [12px] and [length:...] are widths; [var(--x)] and [#fff] are colours.
+const px = (v: string) => /^(\d+|\[(length:.+|[\d.]+[a-z%]+)])$/.test(v);
+
+// Group name: the classes in it. `{ h: [len] }` is every `h-<length>`.
+const one = (...names: string[]) => Object.fromEntries(names.map((n) => [n, [{ [n]: [len] }]]));
+
+export const mergeClasses = createTailwindMerge(() => ({
+  cacheSize: 500,
+  theme: {},
+  classGroups: {
+    ...one("top", "right", "bottom", "left", "p", "px", "py", "pt", "pr", "pb", "pl", "mx", "mt", "mr", "mb", "ml"),
+    ...one("w", "h", "size", "min-w", "min-h", "max-h", "gap", "gap-x", "gap-y", "space-y", "basis", "z", "opacity", "scale", "rotate", "duration"),
+    ...one("inset", "inset-x", "scroll-py", "scroll-pb"),
+    "max-w": [{ "max-w": [wide] }],
+    display: ["hidden", "flex", "block", "inline-flex", "inline-block", "inline", "table", "grid", "contents"],
+    sr: ["sr-only", "not-sr-only"],
+    position: ["static", "fixed", "absolute", "relative", "sticky"],
+    visibility: ["visible", "invisible"],
+    overflow: [{ overflow: ["auto", "hidden", "visible"] }],
+    "overflow-x": [{ "overflow-x": ["auto", "hidden"] }],
+    "overflow-y": [{ "overflow-y": ["auto", "hidden"] }],
+    "flex-wrap": [{ flex: ["wrap", "wrap-reverse", "nowrap"] }],
+    flex: [{ flex: ["none", len] }],
+    grow: [{ grow: ["", len] }],
+    shrink: [{ shrink: ["", len] }],
+    "grid-cols": [{ "grid-cols": [any] }],
+    "grid-rows": [{ "grid-rows": [any] }],
+    "col-span": [{ col: [{ span: [any] }] }],
+    justify: [{ justify: ["start", "end", "center", "between"] }],
+    items: [{ items: ["start", "end", "center", "baseline"] }],
+    self: [{ self: ["start", "end", "center"] }],
+    "font-size": [{ text: [size, px] }],
+    "text-align": [{ text: ["left", "center", "right"] }],
+    "text-overflow": ["truncate", "text-clip"],
+    "text-color": [{ text: [any] }],
+    "font-weight": [{ font: ["medium", "semibold", "bold"] }],
+    "font-family": [{ font: [any] }],
+    leading: [{ leading: [any] }],
+    tracking: [{ tracking: [any] }],
+    "line-clamp": [{ "line-clamp": [len] }],
+    "text-case": ["capitalize", "lowercase", "uppercase"],
+    align: [{ align: [any] }],
+    whitespace: [{ whitespace: ["normal", "nowrap"] }],
+    break: [{ break: ["words", "all"] }],
+    "decoration-color": [{ decoration: [any] }],
+    "bg-image": [{ "bg-linear": [any] }],
+    "bg-color": [{ bg: [any] }],
+    from: [{ from: [any] }],
+    to: [{ to: [any] }],
+    rounded: [{ rounded: ["", "none", "full", size, len] }],
+    "rounded-b": [{ "rounded-b": ["", "none", "full", size, len] }],
+    "border-w": [{ border: ["", px] }],
+    "border-w-x": [{ "border-x": ["", px] }],
+    "border-w-t": [{ "border-t": ["", px] }],
+    "border-w-b": [{ "border-b": ["", px] }],
+    "border-w-l": [{ "border-l": ["", px] }],
+    "border-style": [{ border: ["solid", "dashed", "none"] }],
+    "border-color-b": [{ "border-b": [any] }],
+    "border-color": [{ border: [any] }],
+    "divide-y": [{ "divide-y": ["", px] }],
+    "divide-color": [{ divide: [any] }],
+    "outline-offset": [{ "outline-offset": [len] }],
+    "outline-style": [{ outline: ["none"] }],
+    "outline-w": [{ outline: ["", px] }],
+    "outline-color": [{ outline: [any] }],
+    "ring-inset": ["ring-inset"],
+    "ring-w": [{ ring: ["", px] }],
+    "ring-color": [{ ring: [any] }],
+    shadow: [{ shadow: ["", size, (v: string) => /^\[\d/.test(v)] }],
+    "shadow-color": [{ shadow: [any] }],
+    brightness: [{ brightness: [any] }],
+    transition: [{ transition: ["", "colors", "transform", "opacity", "none", len] }],
+    animate: [{ animate: [any] }],
+    "translate-x": [{ "translate-x": [len] }],
+    "translate-y": [{ "translate-y": [len] }],
+    cursor: [{ cursor: [any] }],
+    "pointer-events": [{ "pointer-events": ["none", "auto"] }],
+    resize: [{ resize: ["", "none"] }],
+    "scroll-behavior": [{ scroll: ["auto", "smooth"] }],
+  },
+  // A later class on the left also replaces the ones on the right: `p-0` after `px-4`.
+  conflictingClassGroups: {
+    overflow: ["overflow-x", "overflow-y"],
+    inset: ["inset-x", "top", "right", "bottom", "left"],
+    "inset-x": ["right", "left"],
+    flex: ["basis", "grow", "shrink"],
+    gap: ["gap-x", "gap-y"],
+    p: ["px", "py", "pt", "pr", "pb", "pl"],
+    px: ["pr", "pl"],
+    py: ["pt", "pb"],
+    mx: ["mr", "ml"],
+    size: ["w", "h"],
+    "font-size": ["leading"],
+    "line-clamp": ["display", "overflow"],
+    rounded: ["rounded-b"],
+    "border-w": ["border-w-x", "border-w-t", "border-w-b", "border-w-l"],
+    "border-w-x": ["border-w-l"],
+    "border-color": ["border-color-b"],
+    "scroll-py": ["scroll-pb"],
+  },
+  conflictingClassGroupModifiers: {},
+  orderSensitiveModifiers: ["*", "**", "after", "before", "file", "marker", "placeholder", "selection"],
+}));

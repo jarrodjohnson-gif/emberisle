@@ -52,7 +52,7 @@ function watch(name, page) {
 }
 
 // `phone` is a 390x844 touch phone (#178), the same device as scripts/mobile-shots.mjs.
-async function tab(name, phone = false) {
+async function tab(name, phone = false, init = null) {
   const ctx = await browser.newContext(
     phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 720 } },
   );
@@ -71,6 +71,7 @@ async function tab(name, phone = false) {
       };
     }
   });
+  if (init) await page.addInitScript(init);
   await page.goto(url);
   return { name, page };
 }
@@ -761,11 +762,11 @@ try {
   await c.page.evaluate((text) => window.__emberisle.getState().sendChat(text), mutedLine);
   await a.page.waitForFunction((text) => window.__emberisle.getState().chat.some((line) => line.text === text), mutedLine);
   check((await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).count()) === 0, "mute: Pine's chat line is hidden only in Ember's view");
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute Pine", exact: true }).click();
   await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).waitFor();
   check(true, "mute: unmuting Pine restores the earlier chat line");
 
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute Pine", exact: true }).click();
   await openChat(c);
   await c.page.getByTestId("emoji-row").getByRole("button", { name: "React fire", exact: true }).click();
   await closeChat(c);
@@ -773,12 +774,12 @@ try {
   const mutedFloat = a.page.locator(`[data-testid="rail-${mutedPlayer}"] [data-testid="reaction"][data-emote="🔥"]`);
   const mutedReactLine = a.page.getByTestId("chat-log").locator('[data-testid="react-line"][data-emote="🔥"]').filter({ hasText: "Pine" });
   check((await mutedFloat.count()) === 0 && (await mutedReactLine.count()) === 0, "mute: Pine's reaction bubble and its log line are hidden only in Ember's view");
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute Pine", exact: true }).click();
   await mutedFloat.waitFor({ timeout: 10_000 });
   await mutedReactLine.first().waitFor({ timeout: 10_000 });
   check(true, "mute: unmuting Pine restores the active reaction and its log line");
 
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute Pine", exact: true }).click();
   await a.page.getByRole("button", { name: "Close chat" }).click();
   const mutedUnread = `muted-unread-${Date.now()}`;
   await c.page.evaluate((text) => window.__emberisle.getState().sendChat(text), mutedUnread);
@@ -791,7 +792,7 @@ try {
   await a.page.getByRole("button", { name: "Open chat, 1 unread", exact: true }).click();
   await a.page.getByTestId("chat-unread").waitFor({ state: "detached" });
   await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute Pine", exact: true }).click();
 
   // Storage can be unavailable in a private or quota-limited context. The preference still applies in this tab.
   await a.page.evaluate(() => {
@@ -802,11 +803,11 @@ try {
     };
     window.__restoreStorageSetItem = () => { Storage.prototype.setItem = original; };
   });
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute Pine", exact: true }).click();
   check(await a.page.getByTestId(`chat-mute-seat-${mutedSeat}`).getAttribute("aria-pressed") === "true", "mute: blocked storage still mutes in the current tab");
   check((await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).count()) === 0, "mute: blocked storage still hides Pine's chat line");
   await a.page.evaluate(() => window.__restoreStorageSetItem());
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute Pine", exact: true }).click();
   await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).waitFor();
   check(true, "mute: blocked-storage preference can be cleared in the current tab");
   await a.page.getByRole("button", { name: "Close chat" }).click();
@@ -1656,6 +1657,100 @@ try {
   check(onTop, "landscape phone: the Table menu Leave action is topmost above Open chat at 844x390");
   await leave.tap();
   await phone.page.waitForFunction(() => window.__emberisle.getState().screen === "title");
+
+  {
+    // #3199: a fresh table of two players called Ember (the host names the second one Ember 2) and Pine, who comes by the link.
+    // `held` keeps what a tab sends until it is let go, so the host can say a line before a dropped tab is back.
+    const gate = () => {
+      const Native = window.WebSocket;
+      window.__held = null;
+      window.WebSocket = class extends Native {
+        send(raw) {
+          if (window.__held) window.__held.push(() => super.send(raw));
+          else super.send(raw);
+        }
+      };
+    };
+    const one = await tab("Ember", false, gate);
+    const two = await tab("Ember");
+    const pine = await tab("Pine");
+    await one.page.getByRole("button", { name: "Host a table" }).click();
+    const linkCode = (await one.page.getByTestId("table-code").textContent()).trim();
+    await two.page.getByPlaceholder(/code/i).fill(linkCode);
+    await two.page.getByRole("button", { name: "Join" }).click();
+    await two.page.getByTestId("table-code").waitFor();
+
+    // The Enter that accepts a Japanese, Chinese or Korean word is the keyboard's: it sends nothing. Chromium and Firefox mark it
+    // isComposing; Safari only with key code 229.
+    const compose = async (field, key = "Enter") => {
+      for (const mark of [{ isComposing: true }, { keyCode: 229 }])
+        await field.evaluate((el, init) => el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })), { key, ...mark });
+      await new Promise((r) => setTimeout(r, 400));
+    };
+    await pine.page.goto(`${url}&code=${linkCode}`);
+    const joinName = pine.page.getByTestId("join-name");
+    await joinName.fill("Pine");
+    await compose(joinName);
+    check((await store(pine, () => window.__emberisle.getState().screen)) === "title" && (await joinName.inputValue()) === "Pine", "composing: Enter in the join link's name field does not join");
+    await joinName.press("Enter");
+    await pine.page.getByTestId("table-code").waitFor();
+    check(true, "composing: a plain Enter there joins");
+    await two.page.getByTestId("rename-seat").click();
+    const renameBox = two.page.getByTestId("rename-input");
+    await compose(renameBox);
+    await compose(renameBox, "Escape");
+    check((await renameBox.count()) === 1, "composing: Enter and Escape leave the lobby name field open");
+    await renameBox.press("Enter");
+    await renameBox.waitFor({ state: "detached" });
+    check(true, "composing: a plain Enter there takes the name");
+    const names = await store(one, () => window.__emberisle.getState().seats.map((s) => s.name).join());
+    check(names === "Ember,Ember 2,Pine", `two players called Ember are named by the host (${names})`);
+
+    for (const t of [one, two, pine]) await t.page.getByRole("button", { name: "Ready", exact: true }).click();
+    await one.page.getByRole("button", { name: "Start", exact: true }).and(one.page.locator(":enabled")).click();
+    for (const t of [one, two, pine]) {
+      await t.page.waitForFunction(() => window.__emberisle.getState().screen === "play" && window.__emberisle.getState().state);
+      await closeChat(t);
+    }
+    // Nobody has chatted. Ember drops, Ember 2 says the table's first line, Ember is back and gets it as history: no bubble.
+    // Pine, who was there, sees it as a bubble.
+    const twoId = await store(two, () => window.__emberisle.getState().localId);
+    const lineBubble = (t) => t.page.getByTestId(`rail-${twoId}`).getByTestId("chat-bubble").filter({ hasText: "first words" });
+    await store(one, () => { window.__held = []; window.__emberisle.getState().net.drop(); });
+    await store(two, () => window.__emberisle.getState().sendChat("first words"));
+    await lineBubble(pine).waitFor({ timeout: 5000 });
+    check(true, "a table's first chat line bubbles for a player who was there");
+    await until(() => store(one, () => window.__held.length > 0), "Ember's rejoin is on its way");
+    const bubbled = lineBubble(one).waitFor({ timeout: 3000 }).then(() => true, () => false);
+    await store(one, () => { const go = window.__held; window.__held = null; go.forEach((f) => f()); });
+    await until(() => store(one, () => window.__emberisle.getState().chat.length === 1), "Ember's history has the line");
+    check(!(await bubbled), "a rejoin whose history is one line shows no bubble for it");
+
+    // A mention lights for the whole name only, and the longest name at the table wins.
+    for (const t of [one, two]) await openChat(t);
+    const lit = (t, text) => t.page.getByTestId("chat-log").locator("li", { hasText: text }).locator("mark").allTextContents();
+    for (const [text, forOne, forTwo] of [
+      ["ore for @Ember 2 please", [], ["@Ember 2"]],
+      ["wool for @Ember please", ["@Ember"], []],
+      ["both @Ember, and @Ember 2, not @Emberly", ["@Ember"], ["@Ember 2"]],
+    ]) {
+      await SAY(pine, text);
+      for (const [t, want, who] of [[one, forOne, "Ember"], [two, forTwo, "Ember 2"]]) {
+        await t.page.getByTestId("chat-log").locator("li", { hasText: text }).waitFor({ timeout: 5000 });
+        const got = await lit(t, text);
+        check(got.join() === want.join(), `mention: "${text}" lights ${JSON.stringify(got)} for ${who}`);
+      }
+    }
+
+    const chatBox = one.page.getByPlaceholder("Say something…");
+    await chatBox.fill("にほん");
+    await compose(chatBox);
+    check((await chatBox.inputValue()) === "にほん" && (await one.page.getByTestId("chat-log").getByText("にほん").count()) === 0, "composing: Enter in the chat box sends nothing and keeps the text");
+    await chatBox.press("Enter");
+    await two.page.getByTestId("chat-log").getByText("にほん").waitFor({ timeout: 5000 });
+    check((await chatBox.inputValue()) === "", "composing: a plain Enter there sends the line");
+    for (const t of [one, two, pine]) await t.page.context().close();
+  }
 
   // 6.
   check(polishFailures.length === 0, `chat polish at both sizes${polishFailures.length ? `\n${polishFailures.join("\n")}` : ""}`);

@@ -1,9 +1,9 @@
-// #440: each roll is shown once, big and centred, then the dice settle into the HUD. Practice versus the isle at 1280x720,
+// #440: each roll is shown once, big, on the water by the island (#3234), then the dice settle into the HUD. Practice versus the isle at 1280x720,
 // 390x844 and 844x390 (touch), played to the person's first roll through the real roll-off and setup. #1539: only the
 // sideways-phone column keeps a dice row; elsewhere the moment holds 900 ms and goes with no flight, and the roll rests in
 // the tray's event line (log-line), the one other place its sum shows:
 // - the person's roll (a real click on Roll): the moment mounts in the same frame the roll is applied, so no frame shows the
-//   roll without it; it is centred within ±10 % of the viewport, the sum's computed font-size ≥ 48 px, and the resting dice
+//   roll without it; it is in its place for the size (within ±10 % of the viewport), whole on the screen and on the water, clear of the island (#3234), the sum's computed font-size ≥ 48 px, and the resting dice
 //   row is hidden (the centre sum is up, and the chip may show it too, #954);
 // - after a hold of at least 900 ms it shrinks into the resting dice row: one flight of 220 ms, no delay, --ease-out, fill
 //   forwards, whose last keyframe puts the chip on the row (centre within 4 px, one side matching); afterwards the row shows
@@ -17,7 +17,7 @@
 // - online seats and watchers mount a table with loadState and get rolls as pushed states: a table loaded with dice on it
 //   shows nothing, one roll on shows one moment (a 7 in danger, read out by name), a jump of two rolls shows none.
 // Hotseat at 1280x720: a seat's roll shows one moment and is read out by the seat's name, not "You".
-// Reduced motion at 1280x720: the moment still shows centred and large, with no entry animation and no flight, and goes
+// Reduced motion at 1280x720: the moment still shows on the water and large, with no entry animation and no flight, and goes
 // after its hold. #1687, #1699: a 3+4 with a bot on 9 goods: the bot's discard goes in the log, and the event line keeps
 // "<name> rolled 7!" (owner decision 2026-11-14), at 1280x720, 390x844 and reduced motion. Zero console errors throughout.
 import { mkdirSync } from "node:fs";
@@ -35,9 +35,11 @@ await vite.listen();
 
 const errors = [];
 let failures = 0;
-const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-});
+const args = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+const painted = await chromium.launch({ args });
+// #3048: practice() times the moment at every size with the board painting, and so do the hotseat and reduced-motion cases.
+// The rest check what the event line and log say, so their board isn't painted.
+const browser = await chromium.launch({ paintBoard: SHOTS, args });
 
 function check(ok, label) {
   console.log(`${ok ? "ok  " : "FAIL"} ${label}`);
@@ -67,6 +69,18 @@ function recorders() {
     last = now;
   }, 10);
   window.__stall = (a, b) => gaps.reduce((n, [x, y]) => n + Math.max(0, Math.min(y, b) - Math.max(x, a) - 10), 0);
+  // The island's box on screen: every corner of the land, at the water and at the cap.
+  window.__landBox = () => {
+    const at = window.__emberisle.getState().state.vertices.flatMap((v) => [0, 0.35].map((y) => window.__isle.screenAt(v.x, y, v.z)));
+    const xs = at.map((p) => p.x), ys = at.map((p) => p.y);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  };
+  // The moment's sum, or null with no moment. #3234: and null while the person's own dice are in the air, when the roll is not
+  // told yet (dice-tumble-prove checks that part), so each case below starts as the dice land.
+  window.__momentSum = (m) => {
+    const sum = m?.querySelector('[data-testid="roll-sum"]');
+    return !m || (sum && getComputedStyle(sum).visibility === "hidden") ? null : (sum?.textContent ?? "");
+  };
   let current = null;
   let subscribed = false;
   let said = "";
@@ -116,7 +130,13 @@ function recorders() {
         animation: getComputedStyle(m).animationName,
         rowHidden: row ? getComputedStyle(row).visibility === "hidden" : null,
         shown: window.__sumShown(sum),
+        box: { left: r.left, right: r.right, top: r.top, bottom: r.bottom },
+        land: window.__landBox(),
+        landed: getComputedStyle(sumEl).visibility !== "hidden",
       });
+    } else if (m && !window.__moments.at(-1).landed && getComputedStyle(m.querySelector('[data-testid="roll-sum"]')).visibility !== "hidden") {
+      // #3234: the person's own dice tumble first (dice-tumble-prove), so where the roll is shown is read as they land.
+      Object.assign(window.__moments.at(-1), { landed: true, shown: window.__sumShown(window.__moments.at(-1).sum) });
     } else if (!m && current) {
       current = null;
       window.__moments.at(-1).gone = performance.now();
@@ -157,10 +177,10 @@ function recorders() {
   };
 }
 
-async function open(viewport, { reduced = false, touch = false } = {}) {
+async function open(viewport, { reduced = false, touch = false, on = browser } = {}) {
   // #2537: a size may carry safe-area `insets`, applied the way win-sheet-prove does.
   const { insets, ...size } = viewport;
-  const context = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference" });
+  const context = await on.newContext({ viewport: size, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference" });
   const page = await context.newPage();
   if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -179,9 +199,17 @@ async function playUntil(page, until) {
     const done = new Function("s", `return (${until})(s)`);
     const g = window.__emberisle;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let rushed = false;
     for (let i = 0; i < 600; i++) {
       const s = g.getState();
-      if (done(s)) return true;
+      if (done(s)) {
+        // A banner from the rushed setup would still be up when the roll comes; at the app's own pace it has gone by then.
+        for (let t = 0; rushed && g.getState().banner; t++) {
+          if (t === 200) return false;
+          await sleep(50);
+        }
+        return true;
+      }
       const st = s.state;
       if (s.offer && s.offer.from !== s.localId) s.answerTrade(false);
       const me = s.mode === "hotseat" ? st.current : s.localId;
@@ -196,6 +224,12 @@ async function playUntil(page, until) {
           const a = chooseBotAction(st, me);
           if (a) s.dispatch(a, me);
         }
+      } else if (st.phase === "rollOff" || st.phase.startsWith("setup")) {
+        // #3048: nothing here is checked before the first pair of dice, so a bot's setup move doesn't wait for the app's 700 ms.
+        s.runBots();
+        rushed = true;
+        await sleep(20);
+        continue;
       }
       await sleep(150);
     }
@@ -228,6 +262,13 @@ function restCheck(column, shown, tag, moved) {
   check(shown.join() === want, `${tag}: ${moved ? "after that move" : "once the moment has gone"} the 7 shows ${want ? `in ${want.replace(",", " and ")}` : "nowhere"}, ${column ? "the dice row being the column's resting row" : "with no column"} (${JSON.stringify(shown)})`);
   return column ? shown.filter((id) => id !== "dice-row") : shown;
 }
+
+// #3234: the middle of the roll at each size, on the largest water beside the island (dice-spot.ts), written down here so a
+// change of place has to be meant. A size that is not listed fails.
+const PLACE = {
+  "390x844": [195, 255], "320x568": [160, 81], "466x678": [211, 91], "626x890": [313, 107], "844x390": [762, 225],
+  "568x320": [420, 78], "678x466": [475, 116], "890x626": [581, 39], "1280x720": [1024, 313],
+};
 
 async function settleChecks(page, tag, { applied, dice }, { reduced = false } = {}) {
   const sum = dice[0] + dice[1];
@@ -268,8 +309,11 @@ async function settleChecks(page, tag, { applied, dice }, { reduced = false } = 
   // The check above nets out stalls, so a long synchronous render inside the moment would hide in it: also cap the raw time loosely.
   check(up <= 350, `${tag}: the raw time up is within a loose 350 ms cap (${up.toFixed(0)} ms), stall included`);
   check(m.dice.join() === dice.join() && m.sum === sum, `${tag}: the moment shows the rolled faces ${m.dice} and sum ${m.sum}`);
-  check(Math.abs(m.centreX - m.vw / 2) <= m.vw * 0.1, `${tag}: centred horizontally (${m.centreX.toFixed(0)} of ${m.vw}, ±10 %)`);
-  check(Math.abs(m.centreY - m.vh / 2) <= m.vh * 0.1, `${tag}: centred vertically (${m.centreY.toFixed(0)} of ${m.vh}, ±10 %)`);
+  const [atX, atY] = PLACE[`${m.vw}x${m.vh}`] ?? [NaN, NaN];
+  check(Math.abs(m.centreX - atX) <= m.vw * 0.1, `${tag}: in its place across the screen (${m.centreX.toFixed(0)}, meant ${atX}, ±10 % of ${m.vw})`);
+  check(Math.abs(m.centreY - atY) <= m.vh * 0.1, `${tag}: in its place down the screen (${m.centreY.toFixed(0)}, meant ${atY}, ±10 % of ${m.vh})`);
+  check(m.box.left >= 0 && m.box.top >= 0 && m.box.right <= m.vw && m.box.bottom <= m.vh, `${tag}: whole on the screen (${JSON.stringify(m.box)} of ${m.vw}x${m.vh})`);
+  check(m.box.right <= m.land.left || m.box.left >= m.land.right || m.box.bottom <= m.land.top || m.box.top >= m.land.bottom, `${tag}: on the water, clear of the island (${JSON.stringify(m.land)})`);
   check(m.fontSize >= 48, `${tag}: the sum is ${m.fontSize}px (≥ 48)`);
   check(m.sumColor === (sum === 7 ? "rgb(179, 38, 30)" : "rgb(38, 61, 60)"), `${tag}: the sum is ${sum === 7 ? "danger on a 7" : "ink"} (${m.sumColor})`);
   // #954: the chip's roll sum is not a second dice readout. The checks below still mean the centre sum, then the dice row.
@@ -318,7 +362,7 @@ async function practice(viewport, touch) {
   // producing hex (about 1 game in 60). The fixture below needs two, so deal another game rather than bend the fixture.
   let ok = false;
   for (let deal = 0; deal < 10 && !ok; deal++) {
-    page = await open(viewport, { touch });
+    page = await open(viewport, { touch, on: painted });
     await page.getByRole("button", { name: "Play with bots", exact: true }).click();
     await playUntil(page, myRoll);
     await frames(page);
@@ -390,7 +434,9 @@ async function practice(viewport, touch) {
       if (!document.querySelector('[data-testid="roll-moment"]')) return;
       watch.disconnect();
       // The next task: after the moment's own listeners are in, long before its 900 ms hold can end.
-      setTimeout(() => {
+      // #3234: once the dice have landed; a press while they tumble lands them (dice-tumble-prove).
+      const pressWhenLanded = () => {
+        if (getComputedStyle(document.querySelector('[data-testid="roll-sum"]')).visibility === "hidden") return setTimeout(pressWhenLanded, 10);
         window.__pressed = 0; // the Roll click's own pointerdown came first
         window.__pressedAt = performance.now();
         if (touch) {
@@ -400,7 +446,8 @@ async function practice(viewport, touch) {
         } else {
           document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true, composed: true }));
         }
-      });
+      };
+      setTimeout(pressWhenLanded);
     });
     watch.observe(document.body, { subtree: true, childList: true });
   }, touch);
@@ -481,7 +528,7 @@ async function practice(viewport, touch) {
 // sideways-phone column has a dice row to fly to, so this runs there.
 async function noFlight() {
   const tag = "animate throws 844x390";
-  const page = await open({ width: 844, height: 390 }, { touch: true });
+  const page = await open({ width: 844, height: 390 }, { touch: true, on: painted });
   await page.getByRole("button", { name: "Pass and play" }).click();
   await playUntil(page, myRoll);
   await page.evaluate(() => (window.__animateThrows = true));
@@ -497,7 +544,7 @@ async function noFlight() {
 
 async function hotseat() {
   const tag = "hotseat 1280x720";
-  const page = await open({ width: 1280, height: 720 });
+  const page = await open({ width: 1280, height: 720 }, { on: painted });
   await page.getByRole("button", { name: "Pass and play" }).click();
   await playUntil(page, myRoll);
   const roll = await clickRoll(page);
@@ -509,7 +556,7 @@ async function hotseat() {
 
 async function reduced() {
   const tag = "reduced motion 1280x720";
-  const page = await open({ width: 1280, height: 720 }, { reduced: true });
+  const page = await open({ width: 1280, height: 720 }, { reduced: true, on: painted });
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
   await playUntil(page, myRoll);
   // #1666: the roll stays random, but on a 7 a hand over 7 goods must discard, and a bot does it on the app's 700 ms timer,
@@ -573,7 +620,7 @@ async function discardSeven(viewport, { reduced = false, touch = false } = {}) {
       const m = document.querySelector('[data-testid="roll-moment"]');
       const line = document.querySelector('[data-testid="log-line"]');
       const s = {
-        moment: m ? m.querySelector('[data-testid="roll-sum"]')?.textContent ?? "" : null,
+        moment: window.__momentSum(m),
         line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(),
         lineRoll: line?.dataset.roll ?? null,
         banner: document.querySelector('[data-testid="banner"]')?.textContent ?? null,
@@ -711,7 +758,7 @@ async function myDiscardSeven(viewport, { touch = false, botRoll = false } = {})
       const m = document.querySelector('[data-testid="roll-moment"]');
       const line = document.querySelector('[data-testid="log-line"]');
       const s = {
-        moment: m ? m.querySelector('[data-testid="roll-sum"]')?.textContent ?? "" : null,
+        moment: window.__momentSum(m),
         line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(),
         lineRoll: line?.dataset.roll ?? null,
         lineVisible: line?.checkVisibility({ visibilityProperty: true }) ?? false,
@@ -849,7 +896,7 @@ async function discardInMoment(viewport, { touch = false } = {}) {
       const line = document.querySelector('[data-testid="log-line"]');
       return {
         frame: window.__frame,
-        moment: m ? m.querySelector('[data-testid="roll-sum"]')?.textContent ?? "" : null,
+        moment: window.__momentSum(m),
         line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(),
         lineRoll: line?.dataset.roll ?? null,
         lineVisible: line?.checkVisibility({ visibilityProperty: true }) ?? false,
@@ -874,7 +921,10 @@ async function discardInMoment(viewport, { touch = false } = {}) {
     const watch = new MutationObserver(() => {
       if (document.querySelector('[data-testid="roll-moment"]')?.querySelector('[data-testid="roll-sum"]')?.textContent !== "7") return;
       watch.disconnect();
-      setTimeout(() => {
+      // #3234: a key lands the tumbling dice at once, so the discard still beats the bot's own; it goes as they land.
+      setTimeout(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })));
+      const discard = () => {
+        if (window.__momentSum(document.querySelector('[data-testid="roll-moment"]')) === null) return setTimeout(discard, 1);
         const s = g.getState();
         const me = s.state.players.find((p) => p.id === bot.id);
         const at = performance.now();
@@ -886,7 +936,8 @@ async function discardInMoment(viewport, { touch = false } = {}) {
           frames.push({ at: performance.now(), ...read() });
           requestAnimationFrame(() => frames.push({ at: performance.now(), ...read() }));
         });
-      });
+      };
+      setTimeout(discard, 1);
     });
     watch.observe(document.body, { subtree: true, childList: true, characterData: true });
     return { id: bot.id, name: bot.name, goods: total(bot), me: st.players.find((p) => p.id === g.getState().localId).name };
@@ -1002,7 +1053,7 @@ async function wayfarerOff(viewport, { touch = false } = {}) {
       const m = document.querySelector('[data-testid="roll-moment"]');
       const line = document.querySelector('[data-testid="log-line"]');
       const s = {
-        moment: m ? m.querySelector('[data-testid="roll-sum"]')?.textContent ?? "" : null,
+        moment: window.__momentSum(m),
         line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(),
         lineRoll: line?.dataset.roll ?? null,
         lineVisible: line?.checkVisibility({ visibilityProperty: true }) ?? false,
@@ -1076,7 +1127,14 @@ async function wayfarerOff(viewport, { touch = false } = {}) {
   await page.close();
 }
 
-try {
+// The sizes run as three CI steps, because each takes minutes: `--sizes duo` and `--sizes small`, and the first three sizes
+// with the cases that run at one size only when there is no flag.
+const GROUP = process.argv.includes("--sizes") ? process.argv[process.argv.indexOf("--sizes") + 1] : null;
+if (GROUP !== null && !["duo", "small"].includes(GROUP)) {
+  console.log(`FAIL --sizes ${GROUP}: pick duo or small`);
+  process.exit(1);
+}
+async function firstSizes() {
   await practice({ width: 1280, height: 720 }, false);
   await practice({ width: 390, height: 844 }, true);
   // #1539: the dice row and the flight into it live on in the sideways-phone column.
@@ -1095,17 +1153,22 @@ try {
   await discardInMoment({ width: 390, height: 844 }, { touch: true });
   await wayfarerOff({ width: 1280, height: 720 });
   await wayfarerOff({ width: 390, height: 844 }, { touch: true });
+}
+
+try {
+  if (!GROUP) await firstSizes();
   // #2537: the Duo upright and the 320x568 phone, each with its safe-area insets. #2556: and the three sideways ones (the Duo's
   // inner and outer screens and the small phone), where the roll rests in the column's dice row.
   const extra = [
-    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
-    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
-    { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
-    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
-    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
-    { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { group: "duo", width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { group: "small", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { group: "small", width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { group: "duo", width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { group: "duo", width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { group: "small", width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   ];
-  for (const vp of extra) {
+  for (const { group, ...vp } of extra) {
+    if (group !== GROUP) continue;
     console.log(`size ${vp.width}x${vp.height}`);
     await practice(vp, true);
     await discardSeven(vp, { touch: true });
@@ -1118,6 +1181,7 @@ try {
   console.error(e);
   failures++;
 } finally {
+  await painted.close();
   await browser.close();
   await vite.close();
 }
