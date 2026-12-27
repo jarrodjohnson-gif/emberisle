@@ -47,7 +47,7 @@ const read = (goods) => {
   const rgb = (c) => { probe.style.color = ""; probe.style.color = c; return getComputedStyle(probe).color; };
   const label = (el) => (el.getAttribute("aria-label") || el.closest("button, li, p, tr")?.textContent || el.textContent || el.tagName).replace(/\s+/g, " ").trim().slice(0, 40);
   const ink = rgb("CanvasText");
-  const marks = [...document.querySelectorAll('span.rounded-full[aria-hidden="true"][style*="background"], .trade-need-dot')].filter((d) => shown(d) && d.style.background !== "transparent").map((d) => {
+  const marks = [...document.querySelectorAll('span.rounded-full[aria-hidden="true"][style*="background"], .trade-need-dot')].filter((d) => shown(d) && !["transparent", "none", ""].includes(d.style.background)).map((d) => {
     const cs = getComputedStyle(d);
     return { label: label(d), want: rgb(d.style.backgroundColor), got: cs.backgroundColor, ringed: cs.outlineStyle === "solid" && parseFloat(cs.outlineWidth) >= 1 && cs.outlineColor === ink };
   });
