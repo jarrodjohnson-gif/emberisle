@@ -20,14 +20,16 @@ name: auto-merge
 on:
   pull_request_target:
     # labeled, unlabeled: the owner adding `owner-ok`, or `needs-owner` coming off, re-checks the PR.
-    types: [synchronize, ready_for_review, labeled, unlabeled]
+    # edited: a PR retargeted to main once its parent merged (#3048). An edited title or body starts no job.
+    types: [synchronize, ready_for_review, labeled, unlabeled, edited]
   # Any conclusion: `decide` reads `checks` itself, so a red advisory job must not stop the re-check.
   workflow_run:
     workflows: [CI]
     types: [completed]
   # The desk's clean marker, or the owner's owner-replaced marker (#1914), can land after CI ends, so it triggers a check too.
+  # An edit can put the marker in place too.
   issue_comment:
-    types: [created]
+    types: [created, edited]
   # Re-check one PR by hand, for example a PR that went green before phase 2 was switched on.
   workflow_dispatch:
     inputs:
@@ -69,6 +71,7 @@ jobs:
         github.event_name == 'workflow_dispatch' ||
         (github.event_name == 'pull_request_target' && (
           github.event.action == 'ready_for_review' ||
+          (github.event.action == 'edited' && github.event.changes.base) ||
           (github.event.action == 'labeled' && (github.event.label.name == 'owner-ok' || github.event.label.name == 'owner-merge')) ||
           (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner'))) ||
         (github.event_name == 'workflow_run' &&

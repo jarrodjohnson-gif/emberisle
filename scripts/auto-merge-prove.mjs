@@ -538,13 +538,20 @@ const ciDone = (conclusion) => ({ name: "workflow_run", workflow_run: { event: "
 const EVENTS = [
   ["marked ready", prEvent("ready_for_review"), true], ["owner-ok added", prEvent("labeled", "owner-ok"), true], ["owner-merge added", prEvent("labeled", "owner-merge"), true],
   ["needs-owner removed", prEvent("unlabeled", "needs-owner"), true], ["a run by hand", { name: "workflow_dispatch" }, true],
-  ["CI green", ciDone("success"), true], ["CI red", ciDone("failure"), true], ["CI cancelled", ciDone("cancelled"), true],
+  ["CI green, a re-run of its failed jobs included", ciDone("success"), true], ["CI red", ciDone("failure"), true], ["CI cancelled", ciDone("cancelled"), true],
   ["a clean review", said("<!-- review-desk: clean " + SHA + " -->"), true], ["an owner-replaced marker", said("<!-- owner-replaced: {} -->"), true],
+  ["a comment edited into a clean review", { ...said("<!-- review-desk: clean " + SHA + " -->"), action: "edited", changes: { body: { from: "Reading." } } }, true],
+  ["a comment edited into an owner-replaced marker", { ...said("<!-- owner-replaced: {} -->"), action: "edited", changes: { body: { from: "x" } } }, true],
+  ["retargeted to main", { ...prEvent("edited"), changes: { base: { ref: { from: "claude/parent" } } } }, true],
+  ["a new title or body", { ...prEvent("edited"), changes: { title: { from: "x" } } }, false],
   ["a push, whose head has no checks yet", prEvent("synchronize"), false], ["another label added", prEvent("labeled", "signal:green"), false],
   ["needs-owner added", prEvent("labeled", "needs-owner"), false], ["owner-ok removed", prEvent("unlabeled", "owner-ok"), false], ["another comment", said("Looks good."), false],
 ];
 for (const [name, event, runs] of EVENTS) assert.equal(mergeRuns(workflow, event), runs, `${name}: the merge job ${runs ? "runs" : "takes no runner"}`);
-for (const [name, from] of [["owner-merge", " || github.event.label.name == 'owner-merge'"], ["needs-owner coming off", " ||\n          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner')"], ["ready for review", "github.event.action == 'ready_for_review' ||"]]) {
+assert.match(workflow, /^ {4}types: \[synchronize, ready_for_review, labeled, unlabeled, edited\]$/m, "every one of these PR events starts the workflow");
+assert.match(workflow, /^ {2}issue_comment:\n {4}types: \[created, edited\]$/m, "so does a comment, new or edited");
+assert.match(ci, /^ {2}loosen:\n/m, "loosen is a job of CI, so CI ending covers it");
+for (const [name, from] of [["a retarget", "(github.event.action == 'edited' && github.event.changes.base) ||"], ["owner-merge", " || github.event.label.name == 'owner-merge'"], ["needs-owner coming off", " ||\n          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner')"], ["ready for review", "github.event.action == 'ready_for_review' ||"]]) {
   assert.ok(workflow.includes(from), `${name}: the event mutant applies`);
   const broken = workflow.replace(from, "");
   assert.ok(EVENTS.some(([, event, runs]) => mergeRuns(broken, event) !== runs), `${name}: dropping it is caught`);

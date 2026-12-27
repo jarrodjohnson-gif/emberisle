@@ -68,6 +68,7 @@ for (const [name, runs, eventName, event] of [
   ['a push', true, 'pull_request_target', {}],
   ['a review, posted or deleted', true, 'issue_comment', on(review().body)],
   ['a review edited into something else', true, 'issue_comment', on('Withdrawn.', { changes: { body: { from: review().body } } })],
+  ['a comment edited into a review', true, 'issue_comment', on(review().body, { changes: { body: { from: 'Reading.' } } })],
   ['another comment', false, 'issue_comment', on('Looks good.')],
   ['another comment, edited', false, 'issue_comment', on('Looks good.', { changes: { body: { from: 'Looks god.' } } })],
   ['a review on an issue', false, 'issue_comment', { issue: {}, comment: review() }],
