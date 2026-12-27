@@ -18,7 +18,9 @@ void (async () => {
   // #3099: a tab that was playing with bots goes back to that game instead.
   if (!resumeOnLoad() && useGame.getState().rejoinTable()) void online.prefetch();
   // #3152: index.html's wordmark stays up until the loading screen can take its place in one frame, not a blank page.
-  if (!useGame.getState().restoring) await loadingScreen.prefetch();
+  // A page that skips the loading screen (EmberisleApp's `intro`) has nothing to wait for.
+  const { screen, restoring } = useGame.getState();
+  if (screen === "title" && !restoring && !(window as { __emberisleSkipIntro?: unknown }).__emberisleSkipIntro) await loadingScreen.prefetch();
   createRoot(document.getElementById("root")!).render(
     <StrictMode><EmberisleApp /></StrictMode>,
   );
