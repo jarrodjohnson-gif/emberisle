@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { online } from "@/components/game/chunks";
+import { loadingScreen, online } from "@/components/game/chunks";
 import { EmberisleApp } from "@/components/game/EmberisleApp";
 import { useGame } from "@/lib/game/store";
 import "./styles.css";
@@ -15,6 +15,8 @@ void (async () => {
   } catch { /* the optional motor must not prevent the game from loading */ }
   // The dial still starts before React, in parallel with the first render and island load (#196/#543).
   if (useGame.getState().rejoinTable()) void online.prefetch();
+  // #3152: index.html's wordmark stays up until the loading screen can take its place in one frame, not a blank page.
+  if (!useGame.getState().restoring) await loadingScreen.prefetch();
   createRoot(document.getElementById("root")!).render(
     <StrictMode><EmberisleApp /></StrictMode>,
   );

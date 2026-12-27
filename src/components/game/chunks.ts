@@ -78,7 +78,8 @@ export const WantCount = playAgain.pick((m) => m.WantCount);
 export const island = chunk(() => import("@/components/scene/IslandCanvas"));
 
 // #1281: the startup loading screen, preloaded by the built page beside the index (vite.config.ts).
-export const LoadingScreen = chunk(() => import("@/components/game/LoadingScreen")).pick((m) => m.LoadingScreen);
+export const loadingScreen = chunk(() => import("@/components/game/LoadingScreen"));
+export const LoadingScreen = loadingScreen.pick((m) => m.LoadingScreen);
 
 export const moments = chunk(() => import("@/components/game/moments"));
 export const TurnMoment = moments.pick((m) => m.TurnMoment);
