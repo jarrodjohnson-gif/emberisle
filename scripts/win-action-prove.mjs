@@ -84,7 +84,7 @@ try{
   const saved=JSON.parse(readFileSync(path.join(dir,`${f.code}.json`)));assert.equal(saved.game.winReason.trigger,f.trigger);
  }
  for(const ws of sockets)ws.terminate();host.kill('SIGKILL');await new Promise(r=>host.once('exit',r));await start();
- await vite.listen();browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});mkdirSync('test-results',{recursive:true});
+ await vite.listen();browser=await chromium.launch({paintBoard: false, args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});mkdirSync('test-results',{recursive:true});
  const errors=[];
  for(const [width,height,reduced,insets] of sizes){
   for(const f of fixtures){

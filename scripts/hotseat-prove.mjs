@@ -35,7 +35,7 @@ await vite.listen();
 const errors = [];
 let code = 0;
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 try {
   for (const v of VIEWS) {
@@ -412,6 +412,14 @@ try {
       console.log("Leave played", JSON.stringify(leavePlays));
       try {
         if (leavePlays.join() !== "/audio/click_001.wav,/audio/click_001.wav") throw new Error(`Leave table and Leave played ${JSON.stringify(leavePlays)}, not click_001.wav once each`);
+        // A third clip would start 150 ms behind the second (sound.ts GAP_MS), after the list above was read: wait for 400 ms of quiet.
+        await page.waitForFunction((quietMs) => {
+          const n = window.__plays.length, now = performance.now();
+          if (window.__quietN !== n) { window.__quietN = n; window.__quietAt = now; }
+          return window.__pendingPumps === 0 && now - window.__quietAt >= quietMs;
+        }, 400, { timeout: 4000 });
+        const allLeavePlays = await page.evaluate((n) => window.__plays.slice(n), playsBeforeLeave);
+        if (allLeavePlays.length !== 2) throw new Error(`Leave table and Leave went on to play ${JSON.stringify(allLeavePlays)}, not two clips`);
       } catch (failure) {
         try {
           const diagnostic = await page.evaluate(({ baseline, observed }) => ({

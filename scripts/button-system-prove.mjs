@@ -30,7 +30,7 @@ const INK = "rgb(38, 61, 60)";
 const PENDING_TYPE = new Set(["fortunes-button"]);
 const PENDING_FOCUS = new Set(["win-row"]);
 // #2294: the title's fields, selects and section toggles, read with both sections open.
-const TITLE_FIELDS = ["Join code", "Your seat", "Your name", "Game options", "Seats", "Online number tokens", "Online fog of war", "Practice wayfarer", "Online wayfarer", "Hotseat wayfarer"];
+const TITLE_FIELDS = ["Join code", "Your seat", "Your name", "Game options", "Seats", "Online number tokens", "Online fog of war", "Practice wayfarer", "Online wayfarer", "Pass and play wayfarer"];
 
 let rooms;
 let host;
@@ -156,7 +156,7 @@ try {
   await vite.listen();
   url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
   browser = await chromium.launch({
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    paintBoard: !!pictures, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
 
   for (const [width, height] of SIZES) {
@@ -279,6 +279,9 @@ try {
     await screen(table, "results", 12);
     await table.context().close();
     out.sizes.push(rec);
+    // Every screen really had the buttons and the focus stops its loops walked: none of them ran over an empty list.
+    for (const name of ["trade", "fortunes", "menu", "results"]) assert.ok(rec.screens[name].focus.length > 3, `${tag}: Tab reaches the ${name} screen's buttons (${rec.screens[name].focus.length})`);
+    for (const [name, s] of Object.entries(rec.screens)) assert.ok(s.buttons.some((b) => b.primitive), `${tag}: the ${name} screen shows a Button, so its size, wrap and type were read`);
     console.log(`${tag}: ${Object.entries(rec.screens).map(([n, s]) => `${n} ${s.buttons.length} buttons, ${s.focus.length} focused`).join("; ")}`);
   }
 } finally {
