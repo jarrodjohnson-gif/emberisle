@@ -120,6 +120,28 @@ try {
     shot(true);
     shot(true);
     out.sharedAgain = shot(true).shared;
+    // #3289's own probe, on a GPU it takes for a real one: its last timed frame is drawn the old way, 15 ms frames
+    // end in a multisampled target (drawn the old way from then on, same picture), 20 ms frames in a shared scene.
+    const real = (ms) => {
+      i.software = false;
+      i.crispMs = null;
+      i.probe = { stage: "crystal", frames: 100003, ms: ms * 1e5 };
+      const last = shot(true);
+      shot(true);
+      shot(false);
+      const plain = shot(false), f = shot(true);
+      const r = { ended: !i.probe, crispMs: i.crispMs, last: last.shared, samples: i.composer.renderTarget1.samples, ratio: i.renderer.getPixelRatio(), shared: f.shared, tris: f.tris, bytes: differ(plain.px, f.px), size: plain.px.length === old.px.length };
+      i.software = true;
+      i.crispMs = null;
+      i.applyWater();
+      return r;
+    };
+    out.real15 = real(15);
+    shot(true);
+    shot(true);
+    out.real20 = real(20);
+    shot(true);
+    out.afterReal = shot(true).shared;
     // The simple sea has no under pass: nothing to share, the shadows are still kept.
     window.__emberisle.getState().setWaterChoice("simple");
     await new Promise((done) => setTimeout(done, 300));
@@ -166,6 +188,11 @@ try {
   assert.equal(r.afterProbe, true, "after the probe the scene is shared again");
   assert.deepEqual([r.smooth.shared, r.smooth.bytes], [false, 0], "a multisampled target is drawn the old way, same picture");
   assert.equal(r.sharedAgain, true, "without samples the scene is shared again");
+  assert.deepEqual([r.real15.ended, r.real15.crispMs, r.real15.last, r.real15.ratio, r.real15.size], [true, 15, false, 2, true], `the probe's last timed frame is drawn the old way (${JSON.stringify(r.real15)})`);
+  assert.deepEqual([r.real15.samples, r.real15.shared, r.real15.bytes], [4, false, 0], `15 ms frames: 4 samples, drawn the old way, same picture (${JSON.stringify(r.real15)})`);
+  assert.deepEqual([r.real20.ended, r.real20.crispMs, r.real20.last, r.real20.samples, r.real20.shared, r.real20.bytes], [true, 20, false, 0, true, 0], `20 ms frames: no samples, the scene shared, same picture (${JSON.stringify(r.real20)})`);
+  assert.ok(r.real20.tris <= TRIS, `20 ms frames: an idle frame is at most ${TRIS} triangles (${r.real20.tris})`);
+  assert.equal(r.afterReal, true, "back on the software GPU the scene is shared again");
   assert.equal(r.water, "simple", "the simple sea is on");
   for (const [k, f] of r.simple.entries()) assert.deepEqual([f.bytes, f.shared], [0, false], `simple sea frame ${k}: the old picture, nothing shared`);
   assert.equal(last(r.simple).shadow, "kept", "simple sea: no shadow is drawn while nothing moves");
