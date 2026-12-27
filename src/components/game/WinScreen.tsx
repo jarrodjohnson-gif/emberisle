@@ -6,7 +6,7 @@ import { totalVP, victoryTarget } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { useViewport } from "@/lib/viewport";
 import { LazyBoundary } from "@/lib/lazy";
-import { Award, DiceStrip, playAgain, resultsStory, WantAgain, WantCount, WinList, winList } from "@/components/game/chunks";
+import { Award, DiceStrip, playAgain, resultsStory, WantAgain, WantCount, WinList, winList, WinMoment, winMoment } from "@/components/game/chunks";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { cancelForeground } from "@/lib/sound";
 import type { PlayerState } from "@/lib/game/types";
@@ -40,8 +40,18 @@ export function WinScreen() {
   useEffect(() => {
     void winList.prefetch();
     void resultsStory.prefetch();
+    void winMoment.prefetch();
     // #1411: the guest's I'll play again and the count, in memory before the game ends.
     if (useGame.getState().mode === "online") void playAgain.prefetch();
+  }, []);
+  // #541: the win moment plays only for a win that lands while this page is at the table, and only from memory: a table already
+  // over when it lands, or a chunk still on its way, goes straight to the results. `watched`: the last unfinished state here was a game.
+  const watched = useRef(false);
+  const [shown, setShown] = useState<Wait | null>(null);
+  useEffect(() => {
+    const look = ({ state } = useGame.getState()) => state?.phase !== "over" && (watched.current = !!state);
+    look();
+    return useGame.subscribe(look);
   }, []);
   const winnerId = useGame((s) => s.state?.phase === "over" ? s.state.winner : null);
   // #1695: a table already over when it lands (a join, a rejoin or a watch) may not have the list yet. The dialog waits for
@@ -52,8 +62,9 @@ export function WinScreen() {
   const wait = useMemo((): Wait | null => {
     if (!winnerId) return null;
     const list = winList.ready();
-    if ((list as { status?: string }).status) return { list, late: false };
-    const w: Wait = { list, late: false };
+    const live = watched.current && loaded(winMoment.ready());
+    if (loaded(list)) return { list, live, late: false };
+    const w: Wait = { list, live, late: false };
     w.list = Promise.race([list, new Promise<void>((r) => (w.out = () => ((w.late = true), r())))]);
     return w;
   }, [winnerId]);
@@ -64,11 +75,14 @@ export function WinScreen() {
     void wait.list.then(() => clearTimeout(timer));
     return () => clearTimeout(timer);
   }, [wait]);
-  return wait ? <Suspense fallback={null}><Panel key={winnerId} wait={wait} /></Suspense> : null;
+  if (!wait) return null;
+  const panel = <Suspense fallback={null}><Panel key={winnerId} wait={wait} /></Suspense>;
+  return wait.live && shown !== wait ? <LazyBoundary failed={panel}><WinMoment onDone={() => setShown(wait)} /></LazyBoundary> : panel;
 }
 
+const loaded = (p: Promise<void>) => !!(p as { status?: string }).status;
 const LIST_WAIT_MS = 4000;
-type Wait = { list: Promise<void>; late: boolean; out?: () => void };
+type Wait = { list: Promise<void>; live: boolean; late: boolean; out?: () => void };
 
 function Panel({ wait }: { wait: Wait }) {
   use(wait.list);
