@@ -85,7 +85,7 @@ export async function withMainScripts(files, read) {
 }
 
 // True when every line the patch adds registers a proof: in package.json a script under a new name, in ci.yml a whole
-// step, a run_named line below another one, or a comment. A step must also end where the next one starts.
+// step, a run_named line below another one (past any comments), or a comment. A step must also end where the next one starts.
 function registersOnly(f, isCi) {
   const lines = String(f.patch ?? "").split("\n").filter((l) => !/^[-\\]/.test(l));
   const names = new Set(f.mainScripts);
@@ -114,12 +114,14 @@ function registersOnly(f, isCi) {
       added = [before, ...added.slice(0, -1)];
     }
     if (!added.every((l) => PLAIN.test(l))) return false;
+    // Each hunk's `@@` line is in here too, so a search upward never runs past it.
+    const shown = lines.slice(0, i).map((l) => l.slice(1));
     let step = false;
     for (let k = 0; k < added.length; k++) {
       if (COMMENT_LINE.test(added[k])) continue;
       if (LANE_LINE.test(added[k])) {
-        const above = k ? added[k - 1] : before;
-        if (!LANE_LINE.test(above) && !LANE_COMMENT.test(above)) return false;
+        const above = [...shown, ...added.slice(0, k)].findLast((l) => !LANE_COMMENT.test(l));
+        if (!LANE_LINE.test(above ?? "")) return false;
         continue;
       }
       if (STEP_IF.test(added[k]) && STEP_RUN.test(added[k + 1] ?? "")) k++;
