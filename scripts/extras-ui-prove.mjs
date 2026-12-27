@@ -3,6 +3,7 @@
 // - A practice game with every extra off never asks for their rules or drawing; with them on it deals them, and Play again flies the flag.
 // - The tray's line at each size: Open bottle, Pass goods, the hand, the action row and End turn are on screen, 44 px and
 //   clear of each other; a bottle is opened and a good passed by pressing; the volcano, flag, bottle and rich soil are drawn.
+// - At each size and at large text the tray keeps one height, whoever's turn it is, with a picker, an offer or a discard open.
 // - The end of a game of pairs names both winners. Online, the lobby names the extras and the pairs, a rival's card holds the
 //   record between the two, and the win that ends a run says so on the win screen.
 // Run: npm run extras-ui-prove. SHOTS=<dir> also writes pictures.
@@ -160,8 +161,34 @@ try {
       if (more.ash) { s.extras.ash = 3; s.hexes.find((h) => h.pip === 9).ash = true; }
       if (more.other) s.current = more.other === true ? "p1" : more.other;
       if (more.phase) s.phase = more.phase;
-      window.__emberisle.setState({ state: s, localId: "p0", mode: "ai", screen: "play", runBots: () => {}, buildMode: "none", banner: null, toast: null });
+      if (more.dry) s.extras.bottles = {};
+      if (more.phase === "roll") s.dice = null;
+      if (more.phase === "discard") s.discardNeeded = { p0: 4 };
+      const offer = more.offer ? { tradeId: `o${s.seq}`, from: more.offer, fromName: s.players.find((x) => x.id === more.offer).name, give: { ore: 1 }, want: { clay: 1 }, until: null } : null;
+      window.__emberisle.setState({ state: s, localId: "p0", mode: "ai", screen: "play", runBots: () => {}, buildMode: "none", banner: null, toast: null, offer, declined: [] });
     }, { g: fixture, more });
+  // One tray height all game: whoever's turn it is, whatever it holds, a button or a picker in it or not.
+  const steady = async (q, size) => {
+    const seen = {};
+    for (const [name, more, press] of [
+      ["your turn", {}], ["a bottle's goods", {}, "open-bottle"], ["goods to pass", {}, "pass-goods"], ["no bottle", { dry: true }],
+      ["your roll", { phase: "roll" }], ["the wayfarer", { phase: "robber" }], ["a discard", { phase: "discard" }], ["an offer of yours", { offer: "p0" }],
+      ["another turn", { other: true }], ["another turn, a bottle's goods", { other: true }, "open-bottle"], ["another turn, no bottle", { other: true, dry: true, rich: true }],
+      ["another roll", { other: true, phase: "roll" }], ["an offer to you", { other: true, offer: "p1" }],
+    ]) {
+      await put(q, more);
+      if (more.offer) await q.locator(".trade-answers").waitFor();
+      if (more.phase === "discard") await q.locator(".discard-pick").waitFor();
+      if (press) await q.getByTestId(press).click();
+      await q.waitForTimeout(150);
+      const { top, bottom } = await q.locator("[data-hud-stack]").evaluate((el) => el.getBoundingClientRect().toJSON());
+      seen[name] = `${top.toFixed(0)}..${bottom.toFixed(0)}`;
+      if (press) await q.getByTestId("extras-done").click();
+    }
+    assert.equal(new Set(Object.values(seen)).size, 1, `${size}: one tray height ${JSON.stringify(seen)}`);
+    await put(q);
+    await q.getByTestId("pass-goods").waitFor();
+  };
   for (const [w, h] of [[1280, 720], [390, 844], [844, 390], [320, 568], [568, 320]]) {
     const size = `${w}x${h}`;
     const q = await open(w, h);
@@ -183,8 +210,9 @@ try {
     // The island is fitted above the taller tray, as it is above the plain one.
     const [declared, live] = await q.evaluate(() => [window.__isle.insets().bottom, window.__isle.liveInsets().bottom]);
     if (h > w || w > 1000) assert(live <= declared + 1 && live >= declared - 30, `${size}: the tray takes ${live} px, the island leaves ${declared}`);
-    assert.equal(await q.getByTestId("pass-goods").innerText(), h <= 620 ? "Give" : "Pass goods", `${size}: never just "Pass"`);
+    assert.equal(await q.getByTestId("pass-goods").innerText(), w < 1000 ? "Give" : "Pass goods", `${size}: never just "Pass"`);
     await shot(q, `row-${size}`);
+    await steady(q, size);
     const hand = () => get(q, (s) => s.state.players.map((x) => [x.id, x.resources.clay]));
     const clay = async (id) => Object.fromEntries(await hand())[id];
     const [mine, mates] = [await clay("p0"), await clay("p2")];
@@ -256,6 +284,7 @@ try {
     };
     await inView("the tray");
     await shot(q, `row-${w}x${h}-${text}`);
+    await steady(q, size);
     await q.getByTestId("open-bottle").click();
     await inView("a bottle's goods");
     await shot(q, `pick-${w}x${h}-${text}`);
@@ -285,6 +314,7 @@ try {
     assert(b.clear && b.whole, `200% text: ${id} ${JSON.stringify(b)}`);
   }
   await shot(big, "row-390x844-200");
+  await steady(big, "390x844 at 200%");
   await big.context().close();
   ok("200% text: both buttons can be reached and read");
 

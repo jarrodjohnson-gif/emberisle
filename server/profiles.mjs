@@ -365,6 +365,7 @@ async function writeDurable(dir, name, text) {
   }
   try {
     await fs.rename(tmp, path.join(dir, name));
+    if (process.platform === "win32") return; // Windows cannot sync a directory; result-journal.mjs skips it too.
     const d = await fs.open(dir, "r");
     try {
       await d.sync();

@@ -676,12 +676,12 @@ export class IsleRenderer {
     // The keyboard is an overlay like the chat above it: only the notch counts.
     const { phone } = readViewport();
     const hole = playHole(c.clientWidth, c.clientHeight, phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, matchMedia(RAIL_WIDE).matches);
-    // The table extras' line makes the tray taller, but not the sideways column. Room for its buttons stays while they come and
-    // go. Measured like playHole's table; extras-ui-prove holds it to the live tray.
-    const on = this.lastState?.extras?.on.filter((x) => x !== "flag" && x !== "rivals") ?? [];
-    if (on[0] && (!phone || c.clientHeight > c.clientWidth)) {
-      const buttons = on[1] || on[0] !== "volcano";
-      hole.bottom += phone ? (!buttons ? 30 : c.clientHeight <= 620 ? (c.clientWidth < 360 ? 32 : 56) : !on[1] ? 56 : c.clientWidth < 380 ? 104 : 80) : buttons ? 52 : 28;
+    // The table extras' line makes the tray taller, but not the sideways column: one line of facts, or 44 px where a button can
+    // come, with its gap (on a computer also the 8 px that keep an offer the same height, game-extras.css). extras-ui-prove holds it to the live tray.
+    const on = this.lastState?.extras?.on;
+    if (on && (!phone || c.clientHeight > c.clientWidth)) {
+      const gap = phone ? 10 : 16;
+      hole.bottom += on.includes("bottle") || on.includes("teams") ? 44 + gap : on.includes("volcano") ? 20 + gap : 0;
     }
     return hole;
   }

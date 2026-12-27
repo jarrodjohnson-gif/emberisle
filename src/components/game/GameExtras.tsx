@@ -113,11 +113,8 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
   if (picking) {
     return (
       <div data-testid="extras-picker" role="group" aria-label={picking === "bottle" ? "Take one good" : `Pass goods to ${mate!.name}`} className="extras-row extras-pick">
-        <div className="flex w-full items-center justify-between gap-2">
-          <p className="min-w-0">{picking === "bottle" ? "Take one good." : `Tap a good for ${mate!.name}.`}</p>
-          <Button size="sm" variant="ghost" data-testid="extras-done" className="h-[44px] shrink-0 px-[12px] text-[14px]" onClick={() => setOpen(null)}>{picking === "bottle" ? "Later" : "Done"}</Button>
-        </div>
-        <div className="flex w-full gap-[4px]">
+        <p className="min-w-0">{picking === "bottle" ? "Take one good." : `Tap a good for ${mate!.name}.`}</p>
+        <div className="extras-goods">
           {RESOURCES.map((r) => {
             const Icon = RESOURCE_ICON[r];
             const left = picking === "bottle" ? state.bank[r] : me.resources[r];
@@ -141,16 +138,19 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
             );
           })}
         </div>
+        <Button size="sm" variant="ghost" data-testid="extras-done" className="h-[44px] shrink-0 px-[12px] text-[14px]" onClick={() => setOpen(null)}>{picking === "bottle" ? "Later" : "Done"}</Button>
       </div>
     );
   }
   const facts: [string, string, string][] = [];
   if (x.heat !== undefined) facts.push(x.ash ? ["ash", "Ash", `${x.ash} roll${x.ash > 1 ? "s" : ""}`] : ["heat", "Volcano", `${x.heat}/5`]);
-  if (state.hexes.some((h) => h.rich)) facts.push(["rich", "Rich soil", "+1"]);
   if (x.dry && !watching) facts.push(["dry", "Dry rolls", `${x.dry[me.id] ?? 0}/5`]);
+  // Last: a narrow tray has no room for a third line, and the ring on the land says it too.
+  if (state.hexes.some((h) => h.rich)) facts.push(["rich", "Rich soil", "+1"]);
   if (!facts.length && !x.teams && !canOpen) return null;
   return (
-    <div data-testid="extras-row" className="extras-row">
+    <div data-testid="extras-row" className={cn("extras-row", !watching && (x.dry || x.teams) && "extras-tall")}>
+      <div className="extras-facts">
       {x.teams?.map((team) => {
         const pair = team.map((id) => state.players.find((p) => p.id === id)!);
         const points = pair.reduce((n, p) => n + publicVP(state, p.id), 0);
@@ -163,9 +163,10 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
         );
       })}
       {facts.map(([id, label, value]) => <span key={id} data-testid={`extras-${id}`} className="tabular-nums">{id === "dry" ? <Label long={label} short="Dry" /> : label} {value}</span>)}
+      </div>
       {canOpen || canPass ? (
         <div className="extras-do">
-          {canOpen ? <Button size="sm" variant="secondary" data-testid="open-bottle" aria-label="Open bottle" onClick={() => setOpen("bottle")}><Label long="Open bottle" short="Bottle" />{bottles > 1 ? ` · ${bottles}` : ""}</Button> : null}
+          {canOpen ? <Button size="sm" variant="secondary" data-testid="open-bottle" aria-label={bottles > 1 ? `Open bottle, ${bottles} left` : "Open bottle"} onClick={() => setOpen("bottle")}><Label long="Open bottle" short="Bottle" />{bottles > 1 ? <span className="extras-count">· {bottles}</span> : null}</Button> : null}
           {canPass ? <Button size="sm" variant="secondary" data-testid="pass-goods" onClick={() => setOpen("pass")}><Label long="Pass goods" short="Give" /></Button> : null}
         </div>
       ) : null}

@@ -34,6 +34,7 @@ Asked for by Mason on 2026-12-26 in the agent 2 project: build all five ideas an
 
 - `src/lib/game/extras.ts` holds the rules. It loads only when an extra is on, and registers `turnRules.extras`, as `expanded.ts` does for paired turns.
 - `src/components/game/GameExtras.tsx` holds the switches, the lobby line, How to play, the tray line and the rival's record.
+- The tray keeps one height all game (`game-extras.css`). A table where a button can come has 44 px for the line; a table with only the volcano has 20 px. On an upright phone a picker takes the place of the line and the hand together, and each good shows how many you hold. On a computer it takes the place of the line.
 - `src/lib/scene/extras-scene.ts` draws the volcano, the flag, the bottles and the ring round rich soil.
 - `server/extras.mjs` holds the host's part. A page from before extras is told to reload when it tries to join a table that has them.
 - `GameState.extras` is the only saved field. It is absent when every extra is off.
