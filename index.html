@@ -4,6 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Emberisle</title>
+    <!-- #3185: what a chat app shows for a shared link. The same for every link: never a table code or a name. The picture's
+         address is the published copy of the game, because a chat app needs a full address and the host's changes with its
+         tunnel. The number is the picture's version (scripts/make-join-preview.mjs). No og:url: an app that follows it would
+         drop ?code= from the link. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Emberisle" />
+    <meta property="og:description" content="Tap to play with friends" />
+    <meta property="og:image" content="https://jarrodjohnson-gif.github.io/emberisle/images/join-preview-1.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Emberisle island, partway through a game" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- #468: Add to Home Screen opens full-screen. Relative paths, so the page works wherever it is served from. -->
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#f3f6f5" />
@@ -13,8 +26,8 @@
     <meta name="apple-mobile-web-app-title" content="Emberisle" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpolygon points=%2216,2 29,9 29,23 16,30 3,23 3,9%22 fill=%22%23efeae0%22 stroke=%22%23c45c3e%22 stroke-width=%222%22/%3E%3C/svg%3E" />
-    <!-- #543: a reload into a table in play paints the wordmark at once, before any script has run; the app swaps it for the
-         board. Keep the look the same as Restoring in EmberisleApp.tsx.
+    <!-- #543, #3099: a reload into a table in play or a practice game paints the wordmark at once, before any script has run; the
+         app swaps it for the board. Keep the look the same as Restoring in EmberisleApp.tsx.
          #3152: every other load that takes longer than 0.4 s shows a card with the wordmark, where and as big as the one in
          loading.css, so the wordmark stays put when the app takes over. The same card says so when the game can't start. -->
     <style>
@@ -43,7 +56,7 @@
     <script>
       try {
         var seat = JSON.parse(localStorage.getItem("emberisle-seat"));
-        if (seat && seat.code === localStorage.getItem("emberisle-seat-live")) document.documentElement.className = "restoring";
+        if ((seat && seat.code === localStorage.getItem("emberisle-seat-live")) || (sessionStorage.getItem("emberisle-practice") && !/[?&](code|watch)=/i.test(location.search))) document.documentElement.className = "restoring";
       } catch (e) {}
     </script>
     <!-- #3152: the game's main script did not arrive, or this browser can't run it. Plain old JavaScript, since the browsers it
@@ -112,7 +125,9 @@
       })();
     </script>
   </head>
-  <body>
+  <!-- #3142: a page translator swaps each piece of text for its own copy, and React goes on updating the original, so points and
+       turns would freeze on screen. The rules in HowTo.tsx opt back in. -->
+  <body translate="no">
     <div id="root"><div id="splash" role="status"><div><h1>Emberisle</h1><p class="back">Back to your table…</p><p class="wait"><noscript><style>#splash { animation: none !important; } #splash .wait > span { display: none; }</style><span>Emberisle needs JavaScript. Turn it on in your browser's settings, then reload this page.</span></noscript><span>Loading…</span></p><button type="button">Reload</button></div></div></div>
     <script nomodule>emberisleTooOld();</script>
     <script type="module" src="/src/main.tsx"></script>
