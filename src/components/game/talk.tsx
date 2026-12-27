@@ -26,7 +26,11 @@ export const QUICK_REACTIONS = [
   { emoji: "🐑", label: "sheep" },
 ] as const;
 
-export const { until: loadEmotes } = steady(() => import("@/components/game/emotes"));
+const importEmotes = () => import("@/components/game/emotes");
+// The tray's list, asked for again after a failed download (#3090).
+export const { until: untilEmotes } = steady(importEmotes);
+// One try: the id-to-image map, or a rejection. The proofs read the stickers through it; the game uses untilEmotes.
+export const loadEmotes = () => importEmotes().then((m) => m.EMOTES);
 
 const COOLDOWN = 1000;
 // The host takes one soundboard tap per seat every 3 s (server/host.mjs SOUND_MS); the chips rest for the same time.
