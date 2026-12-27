@@ -34,7 +34,7 @@ function NumberChoice() {
   const value = useGame((s) => s.numberTokensChoice);
   return <>
     <label className="flex min-h-11 flex-wrap items-center justify-between gap-2 text-sm">
-      Online numbers<select aria-label="Online number tokens" aria-describedby="number-tokens-help" value={value} onChange={(e) => useGame.getState().setNumberTokensChoice(e.target.value === "random" ? "random" : "official")} className="h-11 min-w-0 max-w-full rounded-control border bg-surface px-2 text-fg">
+      Online numbers<select aria-label="Online number tokens" aria-describedby="number-tokens-help" value={value} onChange={(e) => useGame.setState({ numberTokensChoice: e.target.value === "random" ? "random" : "official" })} className="h-11 min-w-0 max-w-full rounded-control border bg-surface px-2 text-fg">
         <option value="official">Official spiral</option><option value="random">Random</option>
       </select>
     </label>
@@ -48,7 +48,7 @@ function FogChoice() {
   const value = useGame((s) => s.fogChoice);
   return <>
     <label className="flex min-h-11 items-center justify-between gap-2 text-sm">
-      Fog of war<select aria-label="Online fog of war" aria-describedby="fog-help" value={value} onChange={(e) => useGame.getState().setFogChoice(e.target.value === "on" ? "on" : "off")} className="h-11 w-32 min-w-0 max-w-full rounded-control border bg-surface px-2 text-fg">
+      Fog of war<select aria-label="Online fog of war" aria-describedby="fog-help" value={value} onChange={(e) => useGame.setState({ fogChoice: e.target.value === "on" ? "on" : "off" })} className="h-11 w-32 min-w-0 max-w-full rounded-control border bg-surface px-2 text-fg">
         <option value="off">Off</option><option value="on">On</option>
       </select>
     </label>

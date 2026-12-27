@@ -235,7 +235,7 @@ function Panel({ wait }: { wait: Wait }) {
           </p>
         </div>
         {result && !result.tracked ? <p data-testid="win-untracked" className="win-how">This game isn't tracked.</p> : null}
-        {result?.runEnded ? <p data-testid="win-run" className="win-how">{result.runEnded}</p> : null}
+        {typeof result?.runEnded === "string" ? <p data-testid="win-run" className="win-how">{result.runEnded}</p> : null}
         <div data-testid="win-table-wrap" className="mt-1 min-h-0 overflow-auto border-t border-border text-left short:mt-0">
           <LazyBoundary failed={plain}><Suspense fallback={wait.late ? plain : null}><WinList rows={rows} /></Suspense></LazyBoundary>
           {story(<DiceStrip />)}

@@ -298,16 +298,17 @@ const expanded = chunk(() => import("./expanded"));
 const extras = chunk(() => import("./extras"));
 export const rulesFor = (big: unknown, on: unknown) => (on ? extras : big ? expanded : null);
 let deals = 0;
+// What the page says when a part of the game could not be fetched.
+const LOST = { error: "Could not load. Try again.", toast: "Could not load. Try again." };
 export const dropDeal = () => deals++;
 function deal(o: GameOptions, go: (s: GameState) => void, old?: GameState | null, was?: string[]) {
   const n = ++deals;
   const on = useGame.getState().extrasChoice;
   const rules = rulesFor(o.humans.length + o.bots > 4, on[0]);
   if (!rules) return go(createGame(o));
-  const error = "Could not load. Try again.";
   rules.load().then(
     (m) => n === deals && go(m.createAnyGame(o, on, old, was)),
-    () => n === deals && useGame.setState({ error, toast: error }),
+    () => n === deals && useGame.setState(LOST),
   );
 }
 
@@ -322,12 +323,21 @@ export type GameResult = { tracked: boolean; wins: Record<string, number | null>
 // #1156: a host from before the setting sends none and deals the official spiral, which is the generator's default.
 const tokensFrom = (value: unknown): NumberTokens => (value === "random" ? "random" : "official");
 
+// A table's own settings, as the host sends them with the welcome and with every seat list.
+const tableRules = ({ victoryTarget, wayfarerMode, numberTokens, variant, fog, extras }: Parameters<TableEvents["welcome" | "seats"]>[0]) => ({
+  tableVictoryTarget: victoryTarget === 7 ? (7 as const) : (10 as const),
+  tableWayfarerMode: wayfarerMode ?? "on",
+  tableNumberTokens: tokensFrom(numberTokens),
+  tableVariant: variant,
+  tableFog: fog === "on" ? ("on" as const) : ("off" as const),
+  tableExtras: extras ?? [],
+});
+
 function gameResult(r: unknown): GameResult | null {
   const v = r as Partial<GameResult> | null;
   if (!v || typeof v !== "object" || typeof v.tracked !== "boolean" || !v.wins || typeof v.wins !== "object") return null;
-  const wins = Object.entries(v.wins);
-  if (!wins.every(([, n]) => n === null || (Number.isSafeInteger(n) && (n as number) >= 0))) return null;
-  return { runEnded: typeof v.runEnded === "string" ? v.runEnded : undefined, tracked: v.tracked, wins: Object.fromEntries(wins) };
+  if (!Object.values(v.wins).every((n) => n === null || (Number.isSafeInteger(n) && (n as number) >= 0))) return null;
+  return v as GameResult;
 }
 
 // The window listeners that wake a backing-off table; one connection at a time, so one remover.
@@ -484,13 +494,11 @@ interface GameStore {
   wayfarerChoices: Partial<Record<"ai" | "online" | "hotseat", WayfarerMode>>;
   setWayfarerChoice: (context: "ai" | "online" | "hotseat", mode: WayfarerMode) => void;
   tableWayfarerMode: WayfarerMode;
-  // #1156: how an online table this tab opens lays its number tokens (Game options), and how the joined table lays them.
+  // #1156: how an online table this tab opens lays its number tokens (set in Game options, SeatChoice.tsx), and how the joined table lays them.
   numberTokensChoice: NumberTokens;
-  setNumberTokensChoice: (value: NumberTokens) => void;
   tableNumberTokens: NumberTokens;
-  // #2120: fog of war for an online table this tab opens (Game options), and the joined table's setting.
+  // #2120: fog of war for an online table this tab opens (set in SeatChoice.tsx), and the joined table's setting.
   fogChoice: FogMode;
-  setFogChoice: (value: FogMode) => void;
   tableFog: FogMode;
   // The table extras: this title's switches for the next game, and the joined table's setting.
   extrasChoice: Extra[];
@@ -897,12 +905,6 @@ export const useGame = create<GameStore>((set, get) => ({
   tableFog: "off",
   extrasChoice: [],
   tableExtras: [],
-  setFogChoice: (value) => {
-    if (get().screen === "title" && (value === "off" || value === "on")) set({ fogChoice: value });
-  },
-  setNumberTokensChoice: (value) => {
-    if (get().screen === "title" && (value === "official" || value === "random")) set({ numberTokensChoice: value });
-  },
   setWayfarerChoice: (context, mode) => {
     if (get().screen === "title" && ["on", "off"].includes(mode)) set({ wayfarerChoices: { ...get().wayfarerChoices, [context]: mode } });
   },
@@ -1401,8 +1403,7 @@ export function resumePractice(auto?: boolean) {
   const live = () => n === deals && (!auto || useGame.getState().restoring);
   // A load that hangs must not hold the loading screen: the title offers the game instead, and the late load does nothing.
   if (auto) setTimeout(() => live() && useGame.setState({ restoring: false }), 5000);
-  const error = "Could not load. Try again.";
-  return practiceSave.load().then((m) => m.resume(live, auto)).catch(() => (live() && useGame.setState({ restoring: false, error, toast: error }), true));
+  return practiceSave.load().then((m) => m.resume(live, auto)).catch(() => (live() && useGame.setState({ restoring: false, ...LOST }), true));
 }
 
 // main.tsx, once a page load. A seat at a table in play goes first.
@@ -1516,7 +1517,7 @@ function counterAction(...command: import("./practice-counter").CounterCommand):
 async function practiceCounterAction(...command: import("./practice-counter").CounterCommand) {
   const deal = deals;
   try { practiceCounter ??= await counterModule.load(); }
-  catch { if (deal === deals) useGame.getState().refuse("Could not load. Try again."); return; }
+  catch { if (deal === deals) useGame.getState().refuse(LOST.error); return; }
   if (deal === deals) practiceCounter.action(...command);
 }
 
@@ -1633,17 +1634,17 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     welcome: (w) => {
       bankRest = sent = null;
       down = false;
-      const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant, fog, extras: on } = w;
+      const { proto, serverSha, code, you, host, chat, secret, spectator } = w;
       hostTags(url, (w as { hostTag?: unknown }).hostTag);
       pending = false;
       // An expanded table's island needs expanded.ts, and extras need extras.ts: they start loading now, so the first state rarely waits (#1611).
-      void rulesFor(variant, on)?.prefetch();
+      void rulesFor(w.variant, w.extras)?.prefetch();
       welcomed = true;
       firstState = true;
       // G2: a host on a newer wire protocol than this page says so where errors go, and keeps saying it after every state.
       outdated = (proto ?? 0) > PROTO ? "This page is out of date. Reload to update." : null;
       clearOfferTimers();
-      set({ serverSha: typeof serverSha === "string" && /^(?:[a-f0-9]{7,40}|dev)$/.test(serverSha) ? serverSha : null, resync: true, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", tableExtras: on ?? [], offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
+      set({ serverSha: typeof serverSha === "string" && /^(?:[a-f0-9]{7,40}|dev)$/.test(serverSha) ? serverSha : null, resync: true, ...tableRules(w), offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
       if (secret) rememberSeat({ host: here(url), code, secret });
       // A page-load rejoin has no state yet, so it passes through the lobby until the host's state push moves it to play.
       // A mid-game reconnect already holds the game: stay on the board so the HUD keeps its local state.
@@ -1708,12 +1709,13 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       setTimeout(() => set({ reactions: get().reactions.filter((x) => x !== r) }), 2000);
     },
     // A peek answers id/color/ready only (G10); the lobby is not shown until the full broadcast after sitting replaces it.
-    seats: ({ code, seats, watching, victoryTarget, wayfarerMode, numberTokens, variant, fog, extras: on, choose }) => {
+    seats: (msg) => {
+      const { code, seats, watching, choose } = msg;
       const before = get().seats;
       const after = seats as Seat[];
       const me = get().localId;
       void tradeSounds.then((m) => m?.diggerBell(play, before, after, me));
-      set({ code, seats: seats as Seat[], watching: watching ?? 0, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", tableExtras: on ?? [], rematchChoice: choose });
+      set({ code, seats: seats as Seat[], watching: watching ?? 0, ...tableRules(msg), rematchChoice: choose });
       // #3086: the first seat list after the seat is back. A seat with a `player` is in a game, where names are fixed.
       if (down || owedName === null) return;
       const name = owedName;
@@ -1739,7 +1741,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       const n = deals;
       load.then(
         () => n === deals && held?.forEach((m) => applyState({ ...m, serverNow: m.serverNow && m.serverNow + Date.now() })),
-        () => n === deals && set({ error: "Could not load. Try again.", toast: "Could not load. Try again." }),
+        () => n === deals && set(LOST),
       ).finally(() => (held = null));
     },
     log: (text) => set({ lobbyLog: text, gameLog: appendLog(get().gameLog, [text]) }),
