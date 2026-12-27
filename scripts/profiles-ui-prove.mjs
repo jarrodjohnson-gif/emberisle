@@ -884,6 +884,39 @@ try {
   for (const page of [other, joiner]) await page.context().close();
   ok("chip: the seat takes the profile's name and colour hosted and joined, a taken colour joins as a free one, practice and a guest keep the typed ones");
 
+  // #3199: a sign-in that has run out (the PIN was changed on another device), found on opening Wins or Your games: the sign-in
+  // form says why it opened, and the next sign-in opens the summary, not those records.
+  // Kelp plays it on host C: host A takes 20 profile requests a minute from one address, and its players here use most of them.
+  const stale = await open(desk), changer = await open(desk);
+  let nowPin = "8080";
+  const kelpSignIn = async (page) => {
+    await sheet(page).getByLabel("Login").fill("kelp-user");
+    await sheet(page).getByLabel("PIN", { exact: true }).fill(nowPin);
+    await sheet(page).getByRole("button", { name: "Sign in", exact: true }).click();
+  };
+  for (const page of [stale, changer]) { await goto(page, C); await openSheet(page); await kelpSignIn(page); await sheet(page).getByText("Signed in as Kelp").waitFor(); }
+  for (const [label, next] of [["Wins", "9753"], ["Your games", "8642"]]) {
+    await sheet(changer).getByRole("button", { name: "Change PIN" }).click();
+    const change = sheet(changer).getByRole("form", { name: "Change PIN" });
+    await change.getByLabel("Current PIN").fill(nowPin);
+    await change.getByLabel("New PIN", { exact: true }).fill(next);
+    await change.getByLabel("Confirm new PIN").fill(next);
+    await change.getByRole("button", { name: "Save PIN" }).click();
+    await change.waitFor({ state: "detached" });
+    nowPin = next;
+    await sheet(stale).getByRole("button", { name: label, exact: true }).click();
+    await sheet(stale).getByRole("form", { name: "Sign in" }).waitFor();
+    await sheet(stale).getByRole("alert").filter({ hasText: "Signed out on this device. Sign in again." }).waitFor({ timeout: 5000 })
+      .catch(() => assert.fail(`${label}: the sign-in form says why it opened`));
+    await kelpSignIn(stale);
+    await sheet(stale).getByText("Signed in as Kelp").waitFor({ timeout: 5000 }).catch(() => assert.fail(`${label}: the next sign-in opens the summary`));
+    assert.equal(await sheet(stale).getByTestId("profile-records").count(), 0, `${label}: the next sign-in opens no records`);
+    assert.equal(await sheet(stale).getByRole("alert").count(), 0, `${label}: the reason is gone once signed in`);
+  }
+  await stale.context().close();
+  await changer.context().close();
+  ok("a sign-in that has run out, found on opening Wins or Your games: the sign-in form says why, and the next sign-in opens the summary");
+
   // #1352, completion test 5: an Edit profile save shows the new name and colour on the chip, at the four sizes.
   const editor = await open(desk);
   await goto(editor, `${wss}/a2`);

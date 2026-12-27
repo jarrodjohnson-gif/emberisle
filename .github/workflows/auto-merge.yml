@@ -20,15 +20,17 @@ name: auto-merge
 on:
   pull_request_target:
     # labeled, unlabeled: the owner adding `owner-ok`, or `needs-owner` coming off, re-checks the PR.
-    types: [synchronize, ready_for_review, labeled, unlabeled]
+    # edited: a PR retargeted to main once its parent merged (#3048). An edited title or body starts no job.
+    types: [synchronize, ready_for_review, labeled, unlabeled, edited]
   # Any conclusion: `decide` reads `checks` itself, so a red advisory job must not stop the re-check.
   workflow_run:
     workflows: [CI]
     types: [completed]
   # The desk's clean marker, the owner's owner-replaced marker (#1914) or Fable's fable-replaced marker (#3306, owner decision
   # 2026-12-27) can land after CI ends, so it triggers a check too.
+  # An edit can put the marker in place too.
   issue_comment:
-    types: [created]
+    types: [created, edited]
   # Re-check one PR by hand, for example a PR that went green before phase 2 was switched on.
   workflow_dispatch:
     inputs:
@@ -62,11 +64,17 @@ jobs:
           done
   merge:
     needs: reset
+    # #3048: only an event that can turn a no into a yes takes a runner. A push cannot: its new head has no green checks yet.
     # Only a reset that finished, or one this event never needed, lets the merge run: a timed-out or cancelled reset may
     # have left the old head's labels on.
     if: >-
       !cancelled() && (needs.reset.result == 'success' || needs.reset.result == 'skipped') && vars.AUTO_MERGE == 'on' && (
-        github.event_name == 'pull_request_target' || github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'pull_request_target' && (
+          github.event.action == 'ready_for_review' ||
+          (github.event.action == 'edited' && github.event.changes.base) ||
+          (github.event.action == 'labeled' && (github.event.label.name == 'owner-ok' || github.event.label.name == 'owner-merge')) ||
+          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner'))) ||
         (github.event_name == 'workflow_run' &&
           github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path == '.github/workflows/ci.yml') ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request &&

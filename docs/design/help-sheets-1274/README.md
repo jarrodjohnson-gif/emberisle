@@ -27,7 +27,7 @@ Author: Fable (Claude Fable 5.1), 2026-11-07, on `main` at `a482f380`.
 |---|---|
 | Backdrop | mist `--ground` at 70 %, no blur. One token for both. This is an open `Question:` on #1305 (A is this; B keeps today's white at 45 %); the pictures draw A. |
 | Position | bottom-anchored on phones (`items-end`), centred from 640 px. The gutter around the sheet is the approved one (decision 11 of #1274): 16 px on phones, 24 px on desktop, or the safe-area inset where that is more. Today the sheets sit in `p-safe`, 12 px. Normal reading order; nothing is reversed. |
-| Sheet | white `--surface`, 20 px corners (`--radius-sheet`), `--shadow-sheet`, no border, 448 px wide at most, 80 dvh tall at most |
+| Sheet | white `--surface`, 20 px corners (`--radius-sheet`), `--shadow-sheet`, no border, 448 px wide at most, 80 dvh tall at most. How to play alone may be 90 dvh tall (#3343, Fable, 2026-12-27): its eight blocks then fit an upright 390x844 phone without scrolling. On an upright phone it stays 48 px short of the full gutter height, clear of the seat strip |
 | Title | 20 px / 26 px, weight 600, the UI face (`text-title`), one per sheet |
 | Close | 44 x 44 ghost icon at the top right of the title row, focused on open, `ui_back`, always on screen |
 | Padding | 16 px; 4 px between the title row and the body |

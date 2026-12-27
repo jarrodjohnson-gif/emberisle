@@ -553,6 +553,8 @@ try {
     ok(all.every((m) => m.source === "practice-action" && typeof m.text === "string" && m.text.length > 0), "every moment has a public line");
     ok(all.filter((m) => m.kind === "fortune").every((m) => !PRIVATE_FORTUNES.test(JSON.stringify(m))), "no bought fortune leaks in a whole game");
     ok(all.filter((m) => m.kind === "discard").every((m) => !resourceWords.test(JSON.stringify(m))), "no discard leaks in a whole game");
+    // `every` is true of an empty list, so the two leak checks above need a game that made both kinds.
+    ok(all.some((m) => m.kind === "fortune") && all.some((m) => m.kind === "discard"), `control: the whole game made fortune and discard moments to check (${all.filter((m) => m.kind === "fortune").length} and ${all.filter((m) => m.kind === "discard").length})`);
     eq(new Set(all.map((m) => m.id)).size, all.length, "ids are unique in a whole game");
     const kinds = [...new Set(all.map((m) => m.kind))].sort();
     console.log(`bot-moments-event-prove: whole game, ${all.length} moments, kinds ${kinds.join(", ")}`);
