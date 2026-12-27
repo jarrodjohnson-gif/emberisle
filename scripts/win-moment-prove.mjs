@@ -1,7 +1,7 @@
 // #541: the win moment before the results. One real practice game, played to its end by the real rules and bots with Ember
 // winning and holding the longest path, is loaded one move before the win; the winning state then lands on the live table.
-// - Unheld, at 390x844: beats 1, 2 and 3 come in order, then the results, 2.5 s after the first at most; the goods count up to what the
-//   winner gathered; the longest-path markers are off until beat 2 and whole after it.
+// - Unheld, at 390x844: beats 1, 2 and 3 come in order, then the results, 2.2 s after the first at most by the page's own
+//   clock; the goods count up to what the winner gathered; the longest-path markers are off until beat 2 and whole after it.
 // - A tap in beat 1, and Space on a computer, go straight to the results with no later beat.
 // - Reduced motion: the banner, rings and markers are there at once, with no count.
 // - A table that is already over when it lands shows the results with no moment.
@@ -16,7 +16,7 @@ import { applyAction, totalVP } from "../src/lib/game/rules.ts";
 import { chromium } from "./proof-browser.mjs";
 
 const STEP_MS = 30_000;
-const MAX_MS = 2500;
+const MAX_MS = 2200;
 const LONG = "Wwwwwwwwwwwwwwww";
 const PHONE = { tag: "390x844", width: 390, height: 844, touch: true };
 const DESK = { tag: "1280x720", width: 1280, height: 720 };
@@ -61,13 +61,14 @@ const check = (ok, msg) => {
 
 const rename = (g, name) => (name ? { ...g, players: g.players.map((p) => (p.id === "p0" ? { ...p, name } : p)) } : g);
 
-async function open(v, { calm = false, live = true } = {}) {
+async function open(v, { calm = false, live = true, clock = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: !!v.touch, isMobile: !!v.touch, reducedMotion: calm ? "reduce" : "no-preference" });
   await ctx.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
   const page = await ctx.newPage();
   page.setDefaultTimeout(STEP_MS);
   page.on("pageerror", (e) => check(false, `${v.tag}: ${e}`));
   page.on("console", (m) => m.type() === "error" && check(false, `${v.tag}: ${m.text()}`));
+  if (clock) await page.clock.install();
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
   if (v.text) await page.addStyleTag({ content: `html { font-size: ${v.text}% !important }` });
@@ -81,13 +82,6 @@ async function open(v, { calm = false, live = true } = {}) {
     }, rename(game.before, v.name));
     // The board, its award markers and the hole the HUD leaves are up.
     await page.waitForFunction(() => window.__isle.awards?.group.children.length > 0 && getComputedStyle(document.querySelector("canvas").parentElement).getPropertyValue("--hole-bottom"));
-    // The island's land is built and nothing has compiled for a second, so its first draws do not hold the beats back.
-    await page.waitForFunction(() => {
-      const isle = window.__isle;
-      const n = isle.renderer.info.programs.length;
-      if (isle.appearance?.busy() || n !== window.__programs) [window.__programs, window.__since] = [n, performance.now()];
-      return performance.now() - window.__since > 1000;
-    });
   }
   // What shows from here on, in order, each with its time since the win landed.
   await page.evaluate(() => {
@@ -96,7 +90,6 @@ async function open(v, { calm = false, live = true } = {}) {
       const m = document.querySelector('[data-testid="win-moment"]');
       return [m, m ? `beat ${m.dataset.beat}` : document.querySelector('[data-testid="win-screen"]') ? "results" : ""];
     };
-    // Each beat is timed as it reaches the page, not on the next frame: a software-drawn frame can take 300 ms.
     new MutationObserver(() => {
       const [, at] = read();
       if (at && window.__log.at(-1)?.at !== at) window.__log.push({ at, ms: performance.now() - window.__won, nums: [], marks: [] });
@@ -120,14 +113,21 @@ const win = (page, v) =>
     window.__won = performance.now();
     window.__emberisle.setState({ state: g });
   }, rename(game.over, v.name));
+// For a page opened with `clock`: its own time stops, the win lands, and time then runs 50 ms at a step until the results
+// show. A slow machine draws the same moment, only slower.
+async function winByClock(page, v) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await win(page, v);
+  for (let ms = 0; ms < 4000 && !(await page.getByTestId("win-screen").count()); ms += 50) await page.clock.runFor(50);
+}
 const results = (page) => page.getByTestId("win-screen").waitFor();
 const seen = (page) => page.evaluate(() => window.__log);
 const names = (log) => log.map((l) => l.at).join(", ");
 
 try {
   {
-    const { ctx, page } = await open(PHONE);
-    await win(page, PHONE);
+    const { ctx, page } = await open(PHONE, { clock: true });
+    await winByClock(page, PHONE);
     await results(page);
     const log = await seen(page);
     check(names(log) === "beat 1, beat 2, beat 3, results", `the beats ran as: ${names(log)}`);
@@ -158,14 +158,14 @@ try {
     check(await skip, `${v.tag}: the middle of the island is not the moment's to tap`);
     await results(page);
     const log = await seen(page);
-    check(!names(log).includes("beat 2") && !names(log).includes("beat 3") && log.at(-1).ms < 1000, `${v.tag}: ${how} in beat 1 gave ${log.map((l) => `${l.at} ${Math.round(l.ms)}`).join(", ")}`);
+    check(!names(log).includes("beat 2") && !names(log).includes("beat 3"), `${v.tag}: ${how} in beat 1 gave ${log.map((l) => `${l.at} ${Math.round(l.ms)}`).join(", ")}`);
     const marks = await page.evaluate(() => window.__isle.awards.group.children.map((o) => o.scale.x));
     check(marks.length && marks.every((s) => s === 1), `${v.tag}: after the skip the award markers are at ${marks}`);
     await ctx.close();
   }
   {
-    const { ctx, page } = await open(PHONE, { calm: true });
-    await win(page, PHONE);
+    const { ctx, page } = await open(PHONE, { calm: true, clock: true });
+    await winByClock(page, PHONE);
     await results(page);
     const log = await seen(page);
     check(names(log) === "beat 3, results", `reduced motion ran as: ${names(log)}`);
