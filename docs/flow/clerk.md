@@ -126,7 +126,7 @@ Query `decisions` for documents with `log: true` and no `logged` field. If there
    - A row has the date, the rule in one bold sentence, his note in quotes, and the card id.
    - If the note is empty, quote his option's label.
    - Change nothing else in the file, and no other file.
-4. Open the PR ready for review. Its body is `Agent: clerk`, `Model: claude-sonnet-5-5`, and one line per decision with its card id. It has no issue and no claim.
+4. Open the PR ready for review. Its body is `Agent: clerk`, `Model: claude-sonnet-5-6`, and one line per decision with its card id. It has no issue and no claim.
 5. Set `logged` to the PR's number on every decision this job found. That includes the ones whose row was already there.
 
 Then it is a PR like any other. The dispatcher sends a chat to get it reviewed. Once it is red, job 2 gives it a `merge: true` card. One PR holds every decision until he merges it. New rows move its head, so it is reviewed again and gets a fresh card.
