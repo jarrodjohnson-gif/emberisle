@@ -105,7 +105,9 @@ const CEILINGS = [
   { name: "sheets", gzipBytes: 8600 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
-  { name: "moments", gzipBytes: 5700 },
+  // moments 5,850 B: the notice for a player who left (#3346, PR #3410), measured 5,785 B (main 4,909 B). 2026-12-27, set in the
+  // dispatch thread under Jarrod's size delegation.
+  { name: "moments", gzipBytes: 5850 },
   // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
   // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
   // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
@@ -197,6 +199,9 @@ const CEILINGS = [
   { name: "GameLog", gzipBytes: 1750 },
   // #2018: the log grouped into turns, split out of GameLog so the log card over a tall sideways column shares it.
   { name: "log-turns", gzipBytes: 700 },
+  // #3236, 2026-12-27: the tray's "While you waited" words, fetched on idle by the table; measured 770 B gzip. New chunk only,
+  // measured plus about 10%, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "WaitedGoods", gzipBytes: 900 },
   // #1609: the five and six seat island and paired turns (src/lib/game/expanded.ts), loaded only for those games; measured
   // 2,952 B gzip. New chunk; the desk set this ceiling (PR #1655, 2026-11-14, with q1655-five-six-start A).
   { name: "expanded", gzipBytes: 3300 },

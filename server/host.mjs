@@ -149,7 +149,7 @@ const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./roo
 // cut can lose more. A new table's first write still waits SAVE_MS. The proofs shorten it through env.
 const SAVE_MS = envMs("SAVE_MS", 250);
 // #3059: a table whose write failed is tried again after SAVE_MS, then twice as long each time up to this, until one lands.
-const SAVE_RETRY_MAX_MS = 10_000;
+const SAVE_RETRY_MAX_MS = envMs("SAVE_RETRY_MAX_MS", 10_000);
 // A table that still cannot be saved gets one log line in this long.
 const SAVE_LOG_MS = envMs("SAVE_LOG_MS", 60 * 1000);
 const ROOM_TTL = 24 * 60 * 60 * 1000;
