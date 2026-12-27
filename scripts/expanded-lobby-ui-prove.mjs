@@ -350,6 +350,14 @@ try {
     check(!gr.some((r) => r.add), `${v.tag}: a guest's empty rows offer nothing`);
     check((await statusText(g1.page)) === "Need 2 more players", `${v.tag}: guest status "${await statusText(g1.page)}"`);
 
+    // #3199: Play games counts to this table's size too, so its line and the bar say the same.
+    await tap(v, g1.page.getByRole("tab", { name: "Play games" }));
+    const shelf = (await g1.page.locator(".lr").textContent()).trim();
+    const bar = await statusText(g1.page);
+    check(bar === "Need 2 more players" && shelf.endsWith(` · ${bar}`), `${v.tag}: Play games says "${shelf}", the bar "${bar}"`);
+    await tap(v, g1.page.getByRole("tab", { name: "Table", exact: true }));
+    await g1.page.getByTestId("lobby-players").waitFor();
+
     // #2337: while seats are empty the host's status is its longest, and the bar must not grow over the seats.
     if (v.scrolls) {
       await layout(h, `${v.tag} waiting host lobby`);

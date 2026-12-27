@@ -186,6 +186,14 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
     if (mustChange) void open("pin");
   }, [signedIn, mustChange]);
 
+  // #3199: the host refused a records request because this sign-in has run out, so the client dropped the session and the sign-in
+  // form takes this view's place. Say why, and let the next sign-in open the summary.
+  useEffect(() => {
+    if (signedIn || (view != "wins" && view != "history")) return;
+    back();
+    setErrors({ form: new ProfileClientError("signedOut").message });
+  }, [signedIn]);
+
   // Every request confirms the host shown above it, then reports a refusal beside the field it is about.
   const send = async (run: () => Promise<unknown>) => {
     setBusy(true);

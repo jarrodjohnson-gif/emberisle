@@ -11,7 +11,7 @@ import { JOIN_CODE, LazyBoundary, preloadOnIdle, reloadOnStaleChunk } from "@/li
 import { play, setMusicWanted, setMuted, useMuted } from "@/lib/sound";
 import { useTurnTitle } from "@/lib/turn-title";
 import { PLAYER_COLORS, PLAYER_NAMES } from "@/lib/game/types";
-import { cn } from "@/lib/utils";
+import { cn, composing } from "@/lib/utils";
 import { useViewport } from "@/lib/viewport";
 
 // The island mounts once its chunk is in, never on the first pass. A failed download leaves the title standing and waits for
@@ -336,7 +336,7 @@ function Title({ arrive }: { arrive: boolean }) {
               value={joinName}
               onChange={(e) => setJoinName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
+                if (e.key !== "Enter" || composing(e)) return;
                 e.preventDefault();
                 joinLinked();
               }}

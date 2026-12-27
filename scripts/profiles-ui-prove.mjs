@@ -918,6 +918,35 @@ try {
   await editor.context().close();
   ok("chip: an Edit profile save shows the new name and colour on the chip at 390x844, 844x390, 1280x720 and 1280x500");
 
+  // #3199: a sign-in that has run out (the PIN was changed on another device), found on opening Wins or Your games: the sign-in
+  // form says why it opened, and the next sign-in opens the summary, not those records.
+  const stale = await open(desk), changer = await open(desk);
+  for (const page of [stale, changer]) { await goto(page, A); await signIn(page); await openSheet(page); }
+  let nowPin = "4821";
+  for (const [label, next] of [["Wins", "9753"], ["Your games", "8642"]]) {
+    await sheet(changer).getByRole("button", { name: "Change PIN" }).click();
+    const change = sheet(changer).getByRole("form", { name: "Change PIN" });
+    await change.getByLabel("Current PIN").fill(nowPin);
+    await change.getByLabel("New PIN", { exact: true }).fill(next);
+    await change.getByLabel("Confirm new PIN").fill(next);
+    await change.getByRole("button", { name: "Save PIN" }).click();
+    await change.waitFor({ state: "detached" });
+    nowPin = next;
+    await sheet(stale).getByRole("button", { name: label, exact: true }).click();
+    await sheet(stale).getByRole("form", { name: "Sign in" }).waitFor();
+    await sheet(stale).getByRole("alert").filter({ hasText: "Signed out on this device. Sign in again." }).waitFor({ timeout: 5000 })
+      .catch(() => assert.fail(`${label}: the sign-in form says why it opened`));
+    await sheet(stale).getByLabel("Login").fill("ember-user");
+    await sheet(stale).getByLabel("PIN", { exact: true }).fill(nowPin);
+    await sheet(stale).getByRole("button", { name: "Sign in", exact: true }).click();
+    await sheet(stale).getByText("Signed in as Reef").waitFor({ timeout: 5000 }).catch(() => assert.fail(`${label}: the next sign-in opens the summary`));
+    assert.equal(await sheet(stale).getByTestId("profile-records").count(), 0, `${label}: the next sign-in opens no records`);
+    assert.equal(await sheet(stale).getByRole("alert").count(), 0, `${label}: the reason is gone once signed in`);
+  }
+  await stale.context().close();
+  await changer.context().close();
+  ok("a sign-in that has run out, found on opening Wins or Your games: the sign-in form says why, and the next sign-in opens the summary");
+
   assert.deepEqual(errors, [], "no browser errors");
   console.log("profiles-ui-prove: pass");
 } finally {
