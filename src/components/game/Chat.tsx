@@ -305,8 +305,9 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
                 />
                 <button
                   type="button"
+                  data-press="silent"
                   onClick={send}
-                  className="h-11 min-w-11 cursor-pointer rounded-control bg-fg px-3 text-sm font-medium text-bg hover:bg-fg/90"
+                  className="h-11 min-w-11 cursor-pointer rounded-control bg-fg px-3 text-sm font-medium text-bg"
                 >
                   Send
                 </button>

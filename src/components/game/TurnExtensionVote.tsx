@@ -29,7 +29,7 @@ export function TurnExtensionVote({ tray }: { tray?: boolean }) {
   const big = parseFloat(getComputedStyle(document.documentElement).fontSize) > 16 || undefined;
   const name = (pid: string) => game.players.find((p) => p.id == pid)?.name ?? "Player";
   const result = extension.result;
-  const button = "min-h-11 min-w-11 rounded-lg border border-white/60 bg-white/70 px-3 py-2 text-sm font-medium text-zinc-900 hover:bg-white focus-visible:outline-2 focus-visible:outline-fg disabled:opacity-50";
+  const button = "min-h-11 min-w-11 rounded-lg border border-white/60 bg-white/70 px-3 py-2 text-sm font-medium text-zinc-900 focus-visible:outline-2 focus-visible:outline-fg disabled:opacity-50";
   if (vote) {
     const canVote = vote.voters.includes(localId) && !vote.yes.includes(localId) && !vote.no.includes(localId);
     const seconds = Math.max(0, Math.ceil((vote.until - skew - now) / 1000));

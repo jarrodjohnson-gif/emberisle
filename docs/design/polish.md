@@ -178,13 +178,16 @@ edge are enough). No gradients on controls.
 |---|---|---|---|
 | **Primary** | `fg` fill, `bg` text, no border | 48 px tall, full width on phones | The one next action: Roll, Play, Start, Confirm discard, Send offer. **One per screen.** |
 | **Secondary** | `raised` fill, `fg` text, 1 px inner ring `black/10` (edge contrast on `surface` sheets, WCAG 1.4.11), `rounded-control` | 44 px | Real alternatives: Trade, Join, Host, a build you can afford. |
-| **Quiet** | text only, `fg`, hover `fg/5` (this overrides the bible §3.4's stone-filled button for this level) | 44 px | Back, Cancel, How to play, Leave, End turn when there is still something to do. |
+| **Quiet** | text only, `fg` (this overrides the bible §3.4's stone-filled button for this level) | 44 px | Back, Cancel, How to play, Leave, End turn when there is still something to do. |
 | **Disabled build** | secondary at 50 % with its price (`Path · 1 timber 1 clay`) | 44 px | Only the three builds in `main` (bible §4.2). |
 
 - Colour buttons (`sea`, `accent` variants) are retired as screens are touched: colour is information,
   not hierarchy. End turn becomes Primary once nothing else is affordable, Quiet before; as Quiet it stays
   on screen at its full 44 px target, never hidden or shrunk.
-- Press: scale 0.97, 80 ms, `--ease-out`, `ui_click` on pointerdown (#425, PR #431).
+- Press: every button sinks 1 px and its fill darkens 12 %, a dark fill 36 %, in 80 ms, with `ui_click` on pointerdown (#425, #3330).
+  With reduced motion only the colour changes.
+- Hover, on pointers that can: half the press's darkening, never lighter. Both lines override the bible's §3.4 and §8. One rule
+  in `styles.css` draws them for every button, and one listener in `lib/sound.ts` plays the click.
 - Focus: 2 px `sea-ink` outline, 2 px offset, on `:focus-visible` only.
 - Labels are verbs plus the amount where there is one: "Roll", "Place outpost", "Bank 4 ore → 1 grain".
 
@@ -192,7 +195,7 @@ edge are enough). No gradients on controls.
 
 | Token | Value | Use |
 |---|---|---|
-| `--duration-press` | 80 ms | button press scale |
+| `--duration-press` | 80 ms | button press and hover |
 | `--duration-quick` | 150 ms | hover, toggles, a die face settling |
 | `--duration-base` | 220 ms | chips and toasts entering, a path growing, the hand appearing |
 | `--duration-settle` | 280 ms | an outpost landing, a sheet opening (a stronghold adds its 1.05 bounce: 320 ms, bible §8) |

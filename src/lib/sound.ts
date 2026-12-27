@@ -124,6 +124,18 @@ if (typeof window !== "undefined") {
   };
   window.addEventListener("pointerdown", unlock, { once: true, capture: true, passive: true });
   window.addEventListener("keydown", unlock, { once: true, capture: true, passive: true });
+  // #3330: every button clicks as it goes down, or on Enter and Space. `data-press` changes that: "back" plays ui_back, and
+  // "silent" and "none" are for a button whose own action plays a sound. A refused press stays quiet here, and the trade
+  // tokens play their own click (TradeResource.tsx).
+  const press = (e: PointerEvent | KeyboardEvent) => {
+    if ("key" in e ? e.repeat || (e.key !== "Enter" && e.key !== " ") : e.button) return;
+    const b = (e.target as Element).closest?.<HTMLElement>("button, summary, [role='button']");
+    if (!b || b.matches(":disabled, [aria-disabled='true'], [data-press='silent'], [data-press='none'], .trade-add, .trade-remove")) return;
+    play(b.dataset.press ? "ui_back" : "ui_click");
+  };
+  // After `unlock`, so the first press of the visit is heard too.
+  window.addEventListener("pointerdown", press, { capture: true, passive: true });
+  window.addEventListener("keydown", press, { capture: true, passive: true });
 }
 
 export function isMuted() {
