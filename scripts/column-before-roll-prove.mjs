@@ -177,16 +177,20 @@ async function messages(width, height) {
 // The clock and "Ask for more time" take a row or two. The same moment is read with the greyed parts and with them taken out.
 async function online(width, height) {
   const { context, page } = await open(width, height, false);
-  const reach = () => page.evaluate(() => {
+  // `without`: the greyed parts are lifted out of the page while it is read, so no rule that looks for them applies, then put back.
+  const reach = (without) => page.evaluate((without) => {
+    const lifted = without ? [...document.querySelectorAll(".early-slot")].map((el) => { const mark = document.createComment(""); el.replaceWith(mark); return [mark, el]; }) : [];
     const stack = document.querySelector("[data-hud-stack]");
     const seen = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
     const roll = stack.querySelector("[data-after-fortune]");
-    return {
+    const out = {
       scrolls: stack.scrollHeight - stack.clientHeight, roll: roll ? Math.round(stack.getBoundingClientRect().bottom - roll.getBoundingClientRect().bottom) : null,
       ask: !!document.querySelector('[data-testid^="turn-extension-"]'), clock: !!document.querySelector('[data-testid="turn-countdown"]'),
       goods: seen(stack.querySelector(".hand-early")), greyRoll: seen(stack.querySelector(".roll-early")),
     };
-  });
+    for (const [mark, el] of lifted) mark.replaceWith(el);
+    return out;
+  }, without);
   for (const percent of [100, 150, 200]) {
     await page.evaluate((percent) => { document.documentElement.style.fontSize = `${percent}%`; window.dispatchEvent(new Event("resize")); }, percent);
     for (const step of ["rollOff", "setupSettle"]) {
@@ -204,11 +208,9 @@ async function online(width, height) {
       await page.getByTestId("turn-countdown").waitFor();
       await page.waitForFunction(() => document.querySelector('[data-testid^="turn-extension-"]'));
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const now = await reach();
+      const now = await reach(false);
       await page.screenshot({ path: path.join(SHOTS, `${width}x${height}-online-${percent}-${step}.png`) });
-      const style = await page.addStyleTag({ content: ".early-slot { display: none !important; }" });
-      const bare = await reach();
-      await style.evaluate((el) => el.remove());
+      const bare = await reach(true);
       check(`${tag}: the clock and the ask are up`, now.clock && now.ask, now);
       check(`${tag}: the column scrolls no more than without the greyed parts`, now.scrolls <= bare.scrolls, { now, bare });
       check(`${tag}: ${step === "rollOff" ? "the live Roll is where it is without them" : "there is no live Roll"}`, now.roll === bare.roll && (step === "rollOff") === (now.roll !== null), { now, bare });
