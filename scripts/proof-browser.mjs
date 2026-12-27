@@ -5,7 +5,11 @@
 // docs/design/first-minute: `true` also opens the title on its Play page, where every choice is, so a proof presses a choice
 // at once. launch({ front: true }) sets "front" instead: the loading screen is skipped and the title opens on its front page
 // (first-minute-prove).
+// #3063: on a Linux machine that draws system-ui in Inter, text is drawn in DejaVu Sans, as CI does. It is wider, so text that
+// fits in Inter was cut off in CI. PROOF_FONT=system keeps the machine's own font.
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { chromium as real } from "playwright";
 
 const CHROMIUM = "/opt/pw-browsers/chromium";
@@ -18,10 +22,40 @@ const skipLoad = () => {
   window.__emberisleSkipIntro = "front";
 };
 
+const CI_FONTS = fileURLToPath(new URL("./fixtures/ci-fonts.conf", import.meta.url));
+
+// The family `system-ui` resolves to, or null where fontconfig is missing (macOS, Windows).
+function systemFont(env) {
+  try {
+    return execFileSync("fc-match", ["-f", "%{family}", "system-ui"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return null;
+  }
+}
+
+// The browser's environment: `env` as it is in CI and where the default is already CI's font, or with ci-fonts.conf added.
+let said = false;
+function withCiFont(env) {
+  if (process.platform !== "linux" || env.CI || env.PROOF_FONT === "system" || env.FONTCONFIG_FILE) return env;
+  const own = systemFont(env);
+  if (own === null || own.startsWith("DejaVu Sans")) return env;
+  const ci = { ...env, FONTCONFIG_FILE: CI_FONTS };
+  const got = systemFont(ci);
+  const ok = got?.startsWith("DejaVu Sans");
+  if (!said) {
+    said = true;
+    console.error(ok
+      ? `proof-browser: text is drawn in DejaVu Sans, as in CI, not in this machine's ${own}. PROOF_FONT=system keeps ${own}.`
+      : `proof-browser: CI draws text in DejaVu Sans and this machine in ${got ?? own}, so text widths here can differ from CI.`);
+  }
+  return ok ? ci : env;
+}
+
 async function launch({ front, ...options } = {}) {
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
     ...options,
+    env: withCiFont(options.env ?? process.env),
     executablePath: options.executablePath ?? (process.env.CHROMIUM_PATH || (existsSync(CHROMIUM) ? CHROMIUM : undefined)),
   });
   const newContext = browser.newContext.bind(browser);
