@@ -6,6 +6,7 @@
 //   apart: each message comes long after the last, so each is drawn by itself. This is what the page did before #3385 even
 //   when they came together;
 //   together: all of them come at once, as the host sends them.
+// Both times the live region for screen readers is given every line, once and in order.
 // Together must render at least five times fewer components, and end on the same state and log with the same sound cues.
 // Then: two rolls that come at once are each read out for the player who rolled; a line with no state behind it still shows,
 // also when the connection drops right after it; a state waits for nothing; a table left takes its waiting line with it.
@@ -121,6 +122,10 @@ try {
     const page = await table();
     runs[how] = await page.evaluate(async ({ frames, how }) => {
       window.__cues.length = window.__renders = 0;
+      const region = document.querySelector('[data-testid="announce-log"]');
+      const heard = [];
+      const ear = new MutationObserver(() => region.textContent && heard.push(region.textContent));
+      ear.observe(region, { childList: true, subtree: true, characterData: true });
       let commits = 0;
       const stop = window.__emberisle.subscribe(() => commits++);
       if (how === "together") {
@@ -132,7 +137,8 @@ try {
         await new Promise((r) => setTimeout(r, 80));
       }
       stop();
-      return { renders: window.__renders, changes: commits };
+      ear.disconnect();
+      return { renders: window.__renders, changes: commits, heard };
     }, { frames, how });
     // A cue may be asked for a little later, behind another one.
     await page.waitForTimeout(1500);
@@ -146,6 +152,7 @@ try {
   check(JSON.stringify(together.legal) === JSON.stringify(apart.legal), "the same legal moves");
   const said = round.filter((f) => f.type === "log").map((f) => f.text);
   check(JSON.stringify(together.log.slice(-said.length)) === JSON.stringify(said), "every log line is there, in the host's order", said.length);
+  check([apart, together].every((r) => r.heard.join(" ") === said.join(" ")), "a screen reader is given every line once, in order, both ways", { apart: apart.heard.length, together: together.heard.length });
   check(JSON.stringify(together.log) === JSON.stringify(apart.log) && together.lobbyLog === apart.lobbyLog, "the same game log");
   check(together.cues.length > 0 && JSON.stringify(together.cues) === JSON.stringify(apart.cues), "every sound cue is still asked for, in the same order", { apart: apart.cues, together: together.cues });
 
