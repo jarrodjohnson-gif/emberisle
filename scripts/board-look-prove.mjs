@@ -283,6 +283,9 @@ try {
         const isle = window.__isle, r0 = isle.renders;
         await new Promise((res) => { const p = () => { if (isle.renders > r0 + 1) return res(); isle.wake(); requestAnimationFrame(p); }; p(); });
       });
+      // #3318: the fish swim through the shallows, and reduced motion freezes them where they are, so one can lie on the sample point
+      // (seed 489800233 does it). This reads the water, so the fish are out of the frame.
+      await page.evaluate(() => { window.__isle.oceanLife.fish.visible = false; });
       // #2804: wait for the shallow patch itself to hold still, not just for two frames: the sea's motion uniform is 0, and the 9 px mean
       // reads the same on four frames in a row (10 s ceiling), so a frame drawn before reduced motion reached the sea cannot be the sample.
       {
