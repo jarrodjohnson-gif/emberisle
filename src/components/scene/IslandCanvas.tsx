@@ -147,7 +147,7 @@ export default function IslandCanvas() {
       }
     });
     renderer.setMomentUp(useMomentUp.getState().up);
-    const unsubMoment = useMomentUp.subscribe((m) => renderer.setMomentUp(m.up));
+    const unsubMoment = useMomentUp.subscribe((m) => renderer.setMomentUp(m.up, !!m.before));
     // #1926: a committed local theft sends Bruno's rat (practice and hotseat only; the store sends none online).
     const onRobbery = (r: PublicRobbery) => void renderer.robbery(r);
     robberyTap.on = onRobbery;
