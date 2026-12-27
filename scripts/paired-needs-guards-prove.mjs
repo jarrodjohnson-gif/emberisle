@@ -54,6 +54,9 @@ function refuse(g, pid, action, wantError, label) {
   const r = applyAction(g, pid, action);
   eq(r.error, wantError, `${label}: error`);
   eq(r.state, g, `${label}: returned prev reference`);
+  // `eq` compares by value, so a copy of the state passes it. A refusal hands back the very same object.
+  assert.ok(r.state === g, `${label}: the state handed back is the same object, not a copy`);
+  checks++;
   eq(JSON.stringify(g), before, `${label}: input unmutated`);
 }
 
