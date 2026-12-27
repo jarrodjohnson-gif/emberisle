@@ -145,7 +145,6 @@
     "win-action-small-prove": "node --import ./server/register.mjs scripts/win-action-prove.mjs --sizes=small",
     "win-list-prove": "node --import ./server/register.mjs scripts/win-list-prove.mjs",
     "results-story-ui-prove": "node --import ./server/register.mjs scripts/results-story-ui-prove.mjs",
-    "one-name-prove": "node --import ./server/register.mjs scripts/one-name-prove.mjs",
     "win-moment-prove": "node --import ./server/register.mjs scripts/win-moment-prove.mjs",
     "win-sheet-prove": "node --import ./server/register.mjs scripts/win-sheet-prove.mjs",
     "play-again-prove": "node --import ./server/register.mjs scripts/play-again-prove.mjs",
