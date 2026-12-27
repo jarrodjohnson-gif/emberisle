@@ -400,6 +400,7 @@
     "splash-prove": "node scripts/splash-prove.mjs",
     "pages-prove": "node scripts/pages-prove.mjs",
     "invite-night-prove": "node scripts/invite-night-prove.mjs",
+    "invite-offline-prove": "node scripts/invite-offline-prove.mjs",
     "hand-placelist-guards-prove": "node --import ./server/register.mjs scripts/hand-placelist-guards-prove.mjs",
     "code-alphabet-prove": "node --import ./server/register.mjs scripts/code-alphabet-prove.mjs"
   },
