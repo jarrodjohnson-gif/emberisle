@@ -55,11 +55,11 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
 }
 
 // #3160: the player card's rows. On a phone's sheet (`pad`, its padding) they scroll in a box of their own that ends at the
-// sheet's bottom border, with the tray's "more below" shade over the box's foot until its end is in view.
+// sheet's bottom border, and while there is more below they fade into the sheet at its foot (Fable, PR #3168).
 export function SheetBody({ pad, children }: { pad?: string | undefined; children: ReactNode }) {
   const [ref, more] = useMoreBelow();
   if (!pad) return children;
   return createElement(Fragment, null,
     createElement("div", { ref, "data-testid": "menu-scroll", className: `@container flex flex-col gap-1 overflow-y-auto overscroll-contain ${pad}` }, children),
-    more && createElement("div", { "data-testid": "menu-more", className: "pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-zinc-900/40 to-transparent" }));
+    more && createElement("div", { "data-testid": "menu-more", className: "pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-surface to-transparent" }));
 }

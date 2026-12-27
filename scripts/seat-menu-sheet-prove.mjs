@@ -13,7 +13,7 @@
 // - #2841: at 100%, 150% and 200% text the sheet shows the seat's name whole, Close stays on screen and at least 44x44, every
 //   row can be scrolled to, and at 100% the name stays on Close's line.
 // - #3160: tapped with all five kinds of fortune held, the sheet opens unscrolled with the name and Close in view, focus inside
-//   it, and Tab from Close scrolls the first row into view; at 100% and 200% text. While there is more below, a shade lies
+//   it, and Tab from Close scrolls the first row into view; at 100% and 200% text. While there is more below, a fade lies
 //   along the sheet's foot and takes no taps; it is gone at the end of the scroll. At 466x678 also with no fortunes held.
 // Run: npm run seat-menu-sheet-prove. Screenshots to test-results/seat-menu-sheet-*.png.
 import assert from "node:assert/strict";
