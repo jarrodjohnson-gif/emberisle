@@ -480,6 +480,9 @@ jobs:
       # #3054: about 70 s of waiting on real timers, so it runs on the lighter leg, and alone.
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: timeout -k 10 180 npm run dead-link-prove
+      # #3058: about 8 s. It is here because the main part is nearer its time limit.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: timeout -k 10 90 npm run profile-night-prove
       # #1673, #1682, #1782: run independent Node and host proofs in two bounded side lanes beside npm test.
       # Each lane uses isolated temp dirs and per-proof time limits so hangs fail loudly and logs always print.
       # #1862: every proof that fails is named at the end. npm test is one script of many files, and a failure used to name none.
