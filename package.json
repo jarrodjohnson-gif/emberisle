@@ -355,6 +355,7 @@
     "game-night-prove": "node --import ./server/register.mjs server/game-night-prove.mjs",
     "dead-link-prove": "node --import ./server/register.mjs server/dead-link-prove.mjs",
     "profile-night-prove": "node --import ./server/register.mjs server/profile-night-prove.mjs",
+    "profile-save-cost-prove": "node --import ./server/register.mjs server/profile-save-cost-prove.mjs",
     "backlog-prove": "node --import ./server/register.mjs server/backlog-prove.mjs",
     "cap-prove": "node --import ./server/register.mjs server/cap-prove.mjs",
     "restart-prove": "node --import ./server/register.mjs server/restart-prove.mjs",
