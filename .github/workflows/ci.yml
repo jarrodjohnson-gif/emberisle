@@ -1363,6 +1363,9 @@ jobs:
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
+      # #3092: three random online games over a bad connection, under 2 minutes here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run online-monkey-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
