@@ -52,8 +52,11 @@ const SCRIPT_LINE = new RegExp(`^ {4}"(${PROOF})": "node(?: --import \\./server/
 const STEP_IF = /^ {6}- if: needs\.changes\.outputs\.(?:docs_only != 'true'|browser != 'false')(?: && matrix\.(?:part|suite) == '[a-z0-9-]+')?$/;
 const STEP_RUN = new RegExp(`^ {8}run: npm run ${PROOF}(?: -- --size \\d+x\\d+)?$`);
 const STEP_ONE_LINE = new RegExp(`^ {6}- run: npm run ${PROOF}$`);
-const LANE_LINE = new RegExp(`^ +run_named (${PROOF}) \\d+ npm run \\1 \\|\\| status=\\$\\?$`);
+const LANE_LINE = new RegExp(`^ {12}run_named (${PROOF}) \\d+ npm run \\1 \\|\\| status=\\$\\?$`);
 const COMMENT_LINE = /^ *#/;
+const LANE_COMMENT = /^ {12}#/;
+// Printable ASCII only, and no expression.
+const PLAIN = /^(?!.*\$\{\{)[ -~]*$/;
 const OPEN_ENDED = /(?:\\|&&|\|)\s*$/;
 // The check runs that must be green at the head. `loosen` is advisory in CI, but a PR that loosens a proof never merges on its own.
 const REQUIRED_RUNS = ["checks", "loosen"];
@@ -82,7 +85,7 @@ export async function withMainScripts(files, read) {
 }
 
 // True when every line the patch adds registers a proof: in package.json a script under a new name, in ci.yml a whole
-// step, a run_named line or a comment. A step must also end where the next one starts.
+// step, a run_named line below another one, or a comment. A step must also end where the next one starts.
 function registersOnly(f, isCi) {
   const lines = String(f.patch ?? "").split("\n").filter((l) => !/^[-\\]/.test(l));
   const names = new Set(f.mainScripts);
@@ -110,9 +113,15 @@ function registersOnly(f, isCi) {
       after.unshift(before);
       added = [before, ...added.slice(0, -1)];
     }
+    if (!added.every((l) => PLAIN.test(l))) return false;
     let step = false;
     for (let k = 0; k < added.length; k++) {
-      if (COMMENT_LINE.test(added[k]) || LANE_LINE.test(added[k])) continue;
+      if (COMMENT_LINE.test(added[k])) continue;
+      if (LANE_LINE.test(added[k])) {
+        const above = k ? added[k - 1] : before;
+        if (!LANE_LINE.test(above) && !LANE_COMMENT.test(above)) return false;
+        continue;
+      }
       if (STEP_IF.test(added[k]) && STEP_RUN.test(added[k + 1] ?? "")) k++;
       else if (!STEP_ONE_LINE.test(added[k])) return false;
       step = true;
