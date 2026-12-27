@@ -174,6 +174,7 @@ try {
     const v = [startsAt, ...set.filter((x) => x[0] > 0).map((x) => x[1])];
     // Safari lets a play() at level 0 through outside a gesture, does not unlock the element, and pauses it when the file comes.
     assert.ok(set[0][1] > 0, `late music is asked to play at a level above 0 ${what}`);
+    assert.ok(set[0][1] <= 0.005, `late music is asked to play next to silent ${what} (${set[0][1]})`);
     const up = v.slice(1).map((x, i) => x - v[i]);
     assert.ok(Math.min(...up) >= 0 && Math.max(...up) <= 0.0051, `it rises in small steps ${what} (${v.map((x) => x.toFixed(3)).join(" ")})`);
     const full = set.find((x) => x[1] === 0.12)[0];
