@@ -161,7 +161,10 @@ const roll = (page, { bot = false, pressAt = 0 } = {}) =>
     }
     watch.disconnect();
     const net = (at) => at - start - window.__stall(start, at);
-    return { land, pressed: pressed && net(pressed), looks: looks.map((l) => ({ ...l, ms: net(l.at) })) };
+    // The landing is a timer set as the dice appear: only a stall past its 600 ms can excuse it, so only that is taken off.
+    const from = looks.find((l) => l.up)?.at;
+    const air = (at) => at - from - window.__stall(from + 600, at);
+    return { land, pressed: pressed && net(pressed), looks: looks.map((l) => ({ ...l, ms: net(l.at), air: air(l.at) })) };
   }, { bot, pressAt });
 
 const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -176,11 +179,11 @@ try {
     const own = await roll(page);
     const up = own.looks.find((l) => l.up);
     const down = landed(own), line = told(own);
-    console.log(`${size}: up ${up?.ms.toFixed(0)} ms, landed ${down?.ms.toFixed(0)}, told ${line?.ms.toFixed(0)}, ring ${own.looks.find((l) => l.rings)?.ms.toFixed(0)}; ${own.looks.length} looks`);
+    console.log(`${size}: up ${up?.ms.toFixed(0)} ms, landed ${down?.ms.toFixed(0)} (${down?.air.toFixed(0)} in the air), told ${line?.ms.toFixed(0)}, ring ${own.looks.find((l) => l.rings)?.ms.toFixed(0)}; ${own.looks.length} looks`);
     const air = own.looks.filter((l) => l.up && !l.sum);
     check(air.some((l) => l.moving.filter((n) => /^die-tumble/.test(n)).length === 2), `${size}: both dice tumble on the person's own roll`);
     check(up && over(own).length === 0, `${size}: no part of the dice or the sum is over the island at any point (${over(own).length} of ${own.looks.length} looks)`);
-    check(down && down.ms <= 650 && down.sum.text === "8" && down.sum.px >= 48 && down.dice.map((d) => d.value).join() === "3,5", `${size}: they land by 600 ms on 3 and 5 with an 8 beside them (${JSON.stringify(down?.sum)})`);
+    check(down && down.ms <= 650 && down.air <= 650 && down.sum.text === "8" && down.sum.px >= 48 && down.dice.map((d) => d.value).join() === "3,5", `${size}: they land by 600 ms on 3 and 5 with an 8 beside them (${down?.air.toFixed(0)} ms in the air, ${JSON.stringify(down?.sum)})`);
     check(line && line.ms <= 700, `${size}: the event line has the roll within 700 ms (${line?.ms.toFixed(0)})`);
     check(air.length > 0 && air.every((l) => !/ rolled 8!$/.test(l.line) && !l.rings), `${size}: neither the event line nor a ring gives it away before they land`);
     check(own.looks.some((l) => l.sum && l.rings > 0), `${size}: a paying hex is ringed as they land`);
