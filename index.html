@@ -28,7 +28,9 @@
       } catch (e) {}
     </script>
   </head>
-  <body>
+  <!-- #3142: a page translator swaps each piece of text for its own copy, and React goes on updating the original, so points and
+       turns would freeze on screen. The rules in HowTo.tsx opt back in. -->
+  <body translate="no">
     <div id="root"><div id="splash" role="status"><h1>Emberisle</h1><p>Back to your table…</p></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -863,6 +863,7 @@ input, select, textarea { border-color: var(--control-line); }
 .help-wash { --gutter: 16px; background: color-mix(in srgb, var(--ground) 70%, transparent); padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(var(--gutter), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left)); }
 @media (min-width: 1024px) { .help-wash { --gutter: 24px; } }
 .help-scroll { scrollbar-width: thin; scrollbar-color: var(--control-line) transparent; }
+.help-scroll:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .hud-col .goods-tray { padding-left: 0; padding-right: 0; }
 .hud-tray .action-utilities[data-fortunes] > .tray-end { display: contents; }
 .hud-tray .action-utilities[data-fortunes] button { flex: 1 1 auto; width: auto; }

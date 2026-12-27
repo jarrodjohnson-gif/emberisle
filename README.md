@@ -181,6 +181,7 @@ npm run hand-cards-prove     # readable chalk faces, stable counts, bounded move
 npm run hand-hidden-prove    # hand bar is not on table until seat holds a good; second outpost paying mounts hand rising over 220 ms, stays once held
 npm run hole-prove           # declared hole covers HUD persistent footprint; live hole never exceeds declared hole across width sweep on phone
 npm run howto-prove          # title's How to play is a dialog over the whole screen at 3 sizes, Close button takes tap and closes; sounds play
+npm run translate-prove      # with every text swapped the way a page translator does it, points, hands, turn line and lobby still match the game; the rules and the invite stay translatable
 npm run help-sheets-prove    # How to play and Costs share one sheet chrome on the mist wash at 7 sizes; Costs body scrolls under a fixed Close
 npm run hud-safe-area-prove  # in-game HUD keeps every control and island hole out of the notch and home bar on 3 phones held upright and sideways
 npm run idle-prove           # with nothing moving the board renders at about 12 fps; a drag or a state push brings back full rate

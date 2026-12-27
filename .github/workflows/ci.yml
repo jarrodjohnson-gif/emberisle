@@ -863,6 +863,9 @@ jobs:
         run: npm run lobby-wait-box-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run lobby-tictactoe-prove
+      # #3142: 55 s locally.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
+        run: npm run translate-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run secondary-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
