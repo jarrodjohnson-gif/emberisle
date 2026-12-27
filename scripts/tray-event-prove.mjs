@@ -163,6 +163,9 @@ try {
       if (m.lines > c.lines) failures.push(`${at}: "${text}" takes ${m.lines} lines, over ${c.lines}`);
       if (Math.abs(m.card - short.card) > 0.5) failures.push(`${at}: "${text}" moved the card's top (${short.card} -> ${m.card})`);
       if (Math.abs(m.hand - short.hand) > 0.5 || Math.abs(m.end - short.end) > 0.5) failures.push(`${at}: "${text}" moved the hand (${short.hand} -> ${m.hand}) or End turn (${short.end} -> ${m.end})`);
+      // With no End turn row found, both tops are undefined and their difference is NaN, which is not over 0.5: the line
+      // above then passes. Every size here is a sideways phone, where the column has that row.
+      if (!Number.isFinite(short.end) || !Number.isFinite(m.end)) failures.push(`${at}: "${text}": no End turn row to measure (${short.end} -> ${m.end})`);
     }
     await ctx.close();
   }
