@@ -47,15 +47,17 @@ export function HowTo({ onClose }: { onClose: () => void }) {
             <X className="size-4" />
           </Button>
         </div>
-        {/* Focusable so the keyboard can scroll it; Close stays above the scroll. */}
+        {/* Focusable so the keyboard can scroll it; Close stays above the scroll. #3142: the rules are the one part a page translator
+            may change. A line with a value in it is one string: React then replaces the whole line, translated or not. */}
         <div
           role="region"
+          translate="yes"
           aria-label="Rules and setup"
           tabIndex={0}
-          className="help-scroll min-h-0 flex-1 space-y-3 overflow-y-auto rounded-sheet px-4 pb-4 pt-2 text-[0.9375rem] leading-[1.375rem] text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink)]"
+          className="help-scroll min-h-0 flex-1 space-y-3 overflow-y-auto rounded-sheet px-4 pb-4 pt-2 text-[0.9375rem] leading-[1.375rem] text-fg"
         >
-          <p>Win at {target} points.</p>
-          <p>Each turn: roll. Matching numbers pay goods from tiles you touch. {wayfarerRules(mode)}</p>
+          <p>{`Win at ${target} points.`}</p>
+          <p>{`Each turn: roll. Matching numbers pay goods from tiles you touch. ${wayfarerRules(mode)}`}</p>
           <p>Build paths (wood + brick), outposts (wood, brick, sheep, wheat), strongholds (three wheat, two stone). Fortunes cost sheep, wheat, stone.</p>
           <p>Outposts score 1, strongholds 2. Longest path of five and largest army of three wayfarer cards score 2 more. Docks cut bank trade to 3:1 or 2:1.</p>
           <p>Drag to orbit the isle. Tap glowing corners and paths to build.</p>

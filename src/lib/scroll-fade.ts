@@ -27,7 +27,8 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
       // #2257: the pinned answer row (styles.css), never the quiet More time link or a vote with no buttons. Upright, the tray
       // keeps room for all of it (the vote is two lines at 200%); the column keeps its own floor. Held at the foot (its bottom
       // where its sticky bottom holds it, over the bottom padding) the row takes the shade; resting just above that, it does not (#2984).
-      const row = el.querySelector<HTMLElement>(".trade-answers,:scope>div:has(>button[data-testid^=turn-ext]:not([data-quiet]),>[data-testid=turn-extension-vote] button)");
+      // #3016: on an upright phone the row sits in the tray's top line.
+      const row = el.querySelector<HTMLElement>(".trade-answers,:is(:scope,.tray-clock[data-clock=top])>div:has(>button[data-testid^=turn-ext]:not([data-quiet]),>[data-testid=turn-extension-vote] button)");
       const floor = row && !el.classList.contains("hud-col") ? row.offsetHeight + 26 + "px" : "";
       if (el.style.minHeight != floor) el.style.minHeight = floor;
       // A row taller than the room between the padding and its sticky line (the wrapped last-30-s link in the column at 200%)

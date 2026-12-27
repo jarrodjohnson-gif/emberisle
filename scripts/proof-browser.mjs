@@ -12,6 +12,9 @@
 // docs/design/first-minute: `true` also opens the title on its Play page, where every choice is, so a proof presses a choice
 // at once. launch({ front: true }) sets "front" instead: the loading screen is skipped and the title opens on its front page
 // (first-minute-prove).
+// #3099: a practice game is saved, and a page opened again in the same tab goes back to it. Every page load here starts without a
+// saved one, as it did before, so a proof that starts practice games view after view still opens on the title each time.
+// launch({ saved: true }) keeps the save (practice-save-prove).
 // #3063: on a Linux machine that draws system-ui in Inter, text is drawn in DejaVu Sans, as CI does. It is wider, so text that
 // fits in Inter was cut off in CI. PROOF_FONT=system keeps the machine's own font.
 import { execFileSync } from "node:child_process";
@@ -28,6 +31,15 @@ const skipPast = () => {
 
 const skipLoad = () => {
   window.__emberisleSkipIntro = "front";
+};
+
+const dropSave = () => {
+  try {
+    sessionStorage.removeItem("emberisle-practice");
+    localStorage.removeItem("emberisle-practice-save");
+  } catch {
+    // a page without storage has no save
+  }
 };
 
 const CI_FONTS = fileURLToPath(new URL("./fixtures/ci-fonts.conf", import.meta.url));
@@ -72,7 +84,7 @@ const skipPaint = (on) => {
   }
 };
 
-async function launch({ front, paintBoard = true, ...options } = {}) {
+async function launch({ front, saved, paintBoard = true, ...options } = {}) {
   if (typeof paintBoard !== "boolean" && paintBoard !== "switch") throw new Error(`paintBoard must be true, false or "switch", not ${paintBoard}`);
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
@@ -87,12 +99,14 @@ async function launch({ front, paintBoard = true, ...options } = {}) {
     const ctx = await newContext(o);
     await ctx.addInitScript(skipIntro);
     if (paintBoard !== true) await ctx.addInitScript(skipPaint, paintBoard === "switch");
+    if (!saved) await ctx.addInitScript(dropSave);
     return ctx;
   };
   browser.newPage = async (o) => {
     const page = await newPage(o);
     await page.context().addInitScript(skipIntro);
     if (paintBoard !== true) await page.context().addInitScript(skipPaint, paintBoard === "switch");
+    if (!saved) await page.context().addInitScript(dropSave);
     return page;
   };
   return browser;

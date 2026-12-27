@@ -12,7 +12,7 @@
 // the viewport, horizontal scroll, tap targets under 44 px, and the island's share of the viewport (law 3 in
 // docs/design/app-review/laws/open-questions.md: at least 60 % of the height upright; sideways the full height beside a
 // column of at most 42 % of the width).
-// The table is a practice table with a crafted state, as docs/design/button-audit/capture.mjs builds it; the results
+// The table is a practice table with a crafted state, as the old button-audit capture built it; the results
 // screen is that table with its phase set to "over" (no played game, so its numbers are the sheet's, not a real score).
 // Run one browser proof at a time: npm run duo-viewport-prove
 // It writes to a new temp folder. Add --save to write into docs/design/duo-viewports/, replacing the committed files.
@@ -49,7 +49,7 @@ const check = (ok, msg) => {
 };
 
 const rooms = mkdtempSync(path.join(tmpdir(), "emberisle-1814-rooms-"));
-const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms } });
+const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results` } });
 const hostPort = await new Promise((resolve, reject) => {
   host.on("error", reject);
   host.stdout.on("data", (d) => { const m = String(d).match(/listening (\d+)/); if (m) resolve(Number(m[1])); });
@@ -131,7 +131,7 @@ const law3 = (m, width, height) => {
   return height > width ? { rule: "upright: island height share >= 0.60", value: d.heightShare, met: d.heightShare >= 0.6 } : { rule: "sideways: a column of at most 0.42 of the width (the height share is reported, the header takes the top)", value: { heightShare: d.heightShare, columnWidthShare: d.chromeWidthShare }, met: d.chromeWidthShare <= 0.42 };
 };
 
-// A practice table with pieces and goods, as docs/design/button-audit/capture.mjs crafts it.
+// A practice table with pieces and goods, as the old button-audit capture crafted it.
 const craft = async (page, phase) => {
   await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
   await page.waitForFunction(() => window.__emberisle.getState().state);
