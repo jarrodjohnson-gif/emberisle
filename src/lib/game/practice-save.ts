@@ -33,17 +33,28 @@ function remove() {
   }
 }
 
+// The game this tab has taken the save for, and what it last wrote (null once a write failed). Another tab may have gone on
+// with the same game, left it or started a new one since: then the save is not what this tab wrote, and this tab, the older
+// one, plays on unsaved. Only a new deal or a resume takes the save over.
 let marked: number | undefined;
+let last: string | null = null;
+const ours = () => localStorage.getItem(PRACTICE_KEY) === last;
+
 function write() {
   const game = useGame.getState();
   const state = practising(game);
   if (!state || state.phase === "over") return;
   const body = JSON.stringify({ state, log: game.gameLog, asked: botAsked, declined: [...botDeclined] } satisfies PracticeSave);
   try {
-    localStorage.setItem(PRACTICE_KEY, `${VERSION}:${sum(body)}:${body}`);
+    const taken = marked === state.seed;
+    if (taken && !ours()) return;
     // The tab playing this game goes straight back to it after a reload; any other tab offers it on the title.
     // Marked once a game: a table whose drawing failed drops its mark (TableRecoveryBoundary) while the bots play on.
-    if (marked !== state.seed) sessionStorage.setItem(PRACTICE_TAB, `${(marked = state.seed)}`);
+    if (!taken) sessionStorage.setItem(PRACTICE_TAB, `${(marked = state.seed)}`);
+    const text = `${VERSION}:${sum(body)}:${body}`;
+    last = null;
+    localStorage.setItem(PRACTICE_KEY, text);
+    last = text;
   } catch {
     // Full or blocked: the game plays on unsaved, and an older game must not come back in its place.
     remove();
@@ -88,18 +99,24 @@ export function readPractice(seed?: string | null): PracticeSave | null {
 // The saved game goes back on the table: this tab's own after a reload (`auto`), else the newest. `live` turns false when the
 // player has gone elsewhere meanwhile. False when there is no such save; a failed load rejects.
 export async function resume(live: () => boolean, auto?: boolean) {
-  const save = readPractice(auto ? sessionStorage.getItem(PRACTICE_TAB) : null);
+  const read = () => readPractice(auto ? sessionStorage.getItem(PRACTICE_TAB) : null);
+  let save = read();
+  const { net } = useGame.getState();
+  // Five or six seats need the paired turn rules before any move (store.ts deal). Another tab may play on meanwhile.
+  if (save?.state.variant) {
+    await expanded.load();
+    save = read();
+  }
   if (!save) {
     if (live()) useGame.setState({ restoring: false });
     return false;
   }
   const { state, log, asked, declined } = save;
-  // Five or six seats need the paired turn rules before any move (store.ts deal).
-  if (state.variant) await expanded.load();
-  if (!live()) return true;
+  // Hosting or joining meanwhile opened a connection of its own.
+  if (!live() || useGame.getState().net !== net) return true;
   // The page is at its title or still opening, so nothing of another game is left to clear: only a table still dialing.
   clearWake();
-  const { net, synced, wayfarerChoices } = useGame.getState();
+  const { synced, wayfarerChoices } = useGame.getState();
   net?.close();
   setBotAsked(asked);
   botDeclined.clear();
@@ -132,8 +149,12 @@ useGame.subscribe((s, p) => {
   const was = practising(p);
   if (now === was) return;
   if (now && now.phase !== "over") return write();
-  // Over or left. A newer game of another tab stays.
-  if (readPractice(`${(now ?? was)!.seed}`)) remove();
+  // Over or left. What another tab saved since stays.
+  try {
+    if (ours()) remove();
+  } catch {
+    // storage can be blocked
+  }
   leavePractice();
   marked = undefined;
 });

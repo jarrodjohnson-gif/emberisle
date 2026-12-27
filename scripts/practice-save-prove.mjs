@@ -171,7 +171,7 @@ const release = (page) =>
     window.__emberisle.setState({ runBots: window.__runBots });
   });
 const botsButton = (page) => page.getByRole("button", { name: "Play with bots", exact: true });
-const offer = (page) => page.getByTestId("continue-practice");
+const offer = (page) => page.getByRole("button", { name: "Continue game", exact: true });
 const inPlay = (page, ms = STEP_MS) => page.waitForFunction(() => window.__emberisle?.getState().screen === "play" && window.__emberisle.getState().state, null, { timeout: ms }).then(() => true, () => false);
 const read = (page) =>
   page.evaluate(() => {
@@ -190,7 +190,7 @@ async function start(page, g) {
 }
 async function titleWorks(page, name) {
   const up = await botsButton(page).waitFor({ timeout: STEP_MS }).then(() => true, () => false);
-  await page.waitForFunction(() => !document.querySelector('[data-testid="continue-practice"]'), null, { timeout: STEP_MS }).catch(() => {});
+  await offer(page).waitFor({ state: "hidden", timeout: STEP_MS }).catch(() => {});
   const offered = await offer(page).count();
   if (up) await botsButton(page).tap();
   const plays = up && (await inPlay(page));
@@ -448,6 +448,69 @@ try {
     await later.context().close();
   };
 
+  // 5b. Two tabs. The one that saved last keeps the save, and the older one neither overwrites nor removes it.
+  const tabs = async () => {
+    const g = CASES["on your turn, before the roll"];
+    const old = await open();
+    await start(old, g);
+    const next = await old.context().newPage();
+    watch(next);
+    await next.addInitScript(() => sessionStorage.setItem("held", "1"));
+    await next.goto(URL_);
+    await offer(next).tap({ timeout: STEP_MS });
+    await inPlay(next);
+    const roll = (page) => page.evaluate(() => (window.__emberisle.getState().dispatch({ type: "roll" }), window.__emberisle.getState().state.dice));
+    // Headless tabs are never hidden, so the two events that write a save are sent by hand.
+    const wake = (page) => page.evaluate(() => (document.dispatchEvent(new Event("visibilitychange")), window.dispatchEvent(new Event("pagehide"))));
+    const saved = async () => (await stored(next)).save;
+
+    await roll(next);
+    const newest = await saved();
+    check("two tabs: the tab that goes on with the game saves it", !!newest?.includes(`"seq":${g.seq + 1},`));
+    await wake(old);
+    check("two tabs: showing or hiding the older tab writes nothing", (await saved()) === newest);
+    await roll(old);
+    check("two tabs: a roll in the older tab is not saved", (await saved()) === newest);
+    const dice = (await read(next)).state.dice;
+    await old.reload();
+    await inPlay(old);
+    check("two tabs: a reload of the older tab has the newer tab's dice", same((await read(old)).state?.dice, dice));
+
+    await next.evaluate(() => window.__emberisle.getState().goTitle());
+    check("two tabs: leaving the game removes the save", !(await saved()));
+    await wake(old);
+    check("two tabs: the older tab does not bring a left game back", !(await saved()));
+
+    await start(next);
+    const fresh = await saved();
+    check("two tabs: a new game is saved", !!fresh?.includes(`"seed":${(await read(next)).state.seed},`));
+    await wake(old);
+    check("two tabs: the older tab does not replace a new game", (await saved()) === fresh);
+    await old.evaluate(() => window.__emberisle.getState().goTitle());
+    check("two tabs: leaving the older game keeps the new game's save", (await saved()) === fresh);
+
+    // The older tab deals again: now its game is the newest.
+    await start(old);
+    const again = await saved();
+    check("two tabs: a new deal in the older tab takes the save over", !!again?.includes(`"seed":${(await read(old)).state.seed},`));
+    await wake(next);
+    check("two tabs: and the other tab is now the older one", (await saved()) === again);
+    await old.context().close();
+  };
+
+  // 5c. The chunk that saves cannot load: the older game is not offered in place of the new one.
+  const offline = async () => {
+    const page = await open();
+    await start(page, CASES["on your turn, before the roll"]);
+    const later = await page.context().newPage();
+    watch(later);
+    await later.route(/practice-save/, (r) => r.abort());
+    await later.goto(URL_);
+    await start(later);
+    check("a new game whose save code cannot load still drops the older save", !(await stored(later)).save);
+    await page.context().close();
+  };
+
   // 6. A seat at an online table in play goes first.
   const online = async () => {
     const page = await open();
@@ -498,7 +561,7 @@ try {
   const sizes = [[390, 844], [844, 390], [320, 568], [568, 320], [440, 956], [956, 440], [667, 375], [466, 678], [626, 890], [1280, 720]];
 
   // Every job has a browser context of its own, so three run at a time.
-  const jobs = [saves, ways, bots, leaves, online, storage, ...Object.entries(CASES).map((c) => () => moment(c)), ...sizes.map((size) => () => fits(size))];
+  const jobs = [saves, ways, bots, leaves, tabs, offline, online, storage, ...Object.entries(CASES).map((c) => () => moment(c)), ...sizes.map((size) => () => fits(size))];
   await Promise.all([1, 2, 3].map(async () => {
     for (let job; (job = jobs.shift()); ) await job().catch((e) => check(String(e.message).split("\n")[0], false));
   }));

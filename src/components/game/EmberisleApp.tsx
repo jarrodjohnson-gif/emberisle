@@ -392,7 +392,7 @@ function Title({ arrive }: { arrive: boolean }) {
               {/* #3099: a saved practice game takes the primary; the row stays one line, as Pass and play's below. */}
               <div className="flex flex-wrap gap-2">
                 {saved ? (
-                  <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="min-w-fit flex-[1_1_0] px-3" data-testid="continue-practice" onClick={() => void resumePractice().then(setSaved)}>
+                  <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="min-w-fit flex-[1_1_0] px-3" onClick={() => void resumePractice().then(setSaved)}>
                     Continue game
                   </Button>
                 ) : null}

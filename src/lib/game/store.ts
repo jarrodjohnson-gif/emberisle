@@ -885,6 +885,8 @@ export const useGame = create<GameStore>((set, get) => ({
     deal({ humans: [{ name }], bots: (get().seatCount ?? 4) - 1, wayfarerMode: get().wayfarerChoices.ai ?? "on" }, (state) => {
       set({
         ...clearPlay(),
+        // The older game goes now, not once the chunk that saves this one is here (#3099).
+        ...remember(PRACTICE_KEY, {}, ""),
         screen: "play",
         mode: "ai",
         host: true,
