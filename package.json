@@ -264,6 +264,7 @@
     "roll-moment-prove": "node scripts/roll-moment-prove.mjs",
     "roll-moment-duo-prove": "node scripts/roll-moment-prove.mjs --sizes duo",
     "roll-moment-small-prove": "node scripts/roll-moment-prove.mjs --sizes small",
+    "dice-tumble-prove": "node scripts/dice-tumble-prove.mjs",
     "table-menu-prove": "node scripts/table-menu-prove.mjs",
     "control-names-prove": "node scripts/control-names-prove.mjs",
     "table-menu-text-prove": "node scripts/table-menu-text-prove.mjs",
