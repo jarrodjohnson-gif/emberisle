@@ -64,7 +64,9 @@ const CEILINGS = [
   { name: "index", gzipBytes: 130700 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
-  { name: "IslandCanvas", gzipBytes: 140000 },
+  // #3394, 2026-12-27: raised from 140,000 B to 142,000 B: main at 98fd23ac merged with the open test groups (#3244, #3319, #3359,
+  // #3376, #3379) measured 139,882 B (main 137,091 B). Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "IslandCanvas", gzipBytes: 142000 },
   // #1857, 2026-11-28: the soft shadows (SSAOPass, SimplexNoise, SSAOShader) load after the first frame; measured 5,078 B gzip.
   // New chunk only; ceiling is measured plus about 10%. Owner chose A (shadows may arrive a moment later) on #1857.
   { name: "ssao-attach", gzipBytes: 5600 },
@@ -132,7 +134,9 @@ const CEILINGS = [
   // cut by Sign out on a 320 px tall screen; measured about 6,620 B (main 6,504 B).
   // #2930, 2026-12-24: raised from 6,700 B to 6,800 B under the same delegation: Wins and Your games keep their first entry
   // above Back at large text; measured 6,699 B (main about 6,620 B), and hash names alone move it by several bytes.
-  { name: "ProfileSheet", gzipBytes: 6800 },
+  // #3394, 2026-12-27: raised from 6,800 B to 7,000 B under the same delegation: main merged with the open test groups and #3355 and
+  // #3208 measured 6,787 B, and hash names alone could take it over.
+  { name: "ProfileSheet", gzipBytes: 7000 },
   // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
   // (2026-11-30, "you have full control over game size").
   { name: "focus-trap", gzipBytes: 600 },
