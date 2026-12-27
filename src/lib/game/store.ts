@@ -1531,8 +1531,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       clearOfferTimers();
       set({ buildMode: "none", roadPicks: [], pendingPlace: null, banner: null, tradeOpen: false, offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null, menuFor: null, rematchChoice: undefined });
     }
-    get().loadState(game, me, get().isHost, get().code);
+    // Before the state goes in: whoever reacts to it may move at once.
     if (sent && game.seq !== sent.seq && !(sent.discard && game.phase === "discard" && game.discardNeeded[me])) sent = null;
+    get().loadState(game, me, get().isHost, get().code);
     if (bankRest && (game.turn !== bankRest.turn || game.current !== bankRest.current || game.phase !== "main")) bankRest = null;
     if (bankRest && game.players.find((p) => p.id === me)?.resources[bankRest.want] === bankRest.got) get().bankTrades(bankRest.trades);
     if (recovery && !get().spectator) {
