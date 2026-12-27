@@ -251,7 +251,6 @@
     "banner-stable-prove": "node scripts/banner-stable-prove.mjs",
     "polish-tokens-prove": "node scripts/polish-tokens-prove.mjs",
     "roll-moment-prove": "node scripts/roll-moment-prove.mjs",
-    "dice-tumble-prove": "node scripts/dice-tumble-prove.mjs",
     "table-menu-prove": "node scripts/table-menu-prove.mjs",
     "control-names-prove": "node scripts/control-names-prove.mjs",
     "table-menu-text-prove": "node scripts/table-menu-text-prove.mjs",
