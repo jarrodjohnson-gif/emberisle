@@ -723,6 +723,14 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   84% { opacity: 1; animation-timing-function: var(--ease-in); }
   100% { opacity: 0; }
 }
+/* #3346: a line about a player who left stays up 4 s (SeatNews.tsx, NEWS_MS); reduced motion shows it steady. It is two
+   sentences, so it is smaller than a bot's line and covers less of the island. */
+.seat-news { font-size: 1rem; line-height: 1.375rem; letter-spacing: 0; animation: turn-stay-in var(--duration-base) var(--ease-out) both, seat-news-out 160ms var(--ease-in) 3840ms forwards; }
+@keyframes seat-news-out { to { opacity: 0; } }
+/* A strip cell under 100 px has no room for its points beside the seconds: they stay for screen readers, as in the roll-off. */
+@container (max-width: 100px) {
+  [data-testid="seat-vp"]:has(~ .seat-away .away-count) { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 /* docs/design/first-minute: the title is one tray, the table tray's surface and soft fills (docs/design/one-tray). */
 .title-cover { padding: 14px 16px; border-radius: 22px; background: var(--color-surface); box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .title-cover .border-control-line, .title-cover .bg-bg { border-color: transparent; }
@@ -1026,6 +1034,16 @@ input, select, textarea { border-color: var(--control-line); }
   .tray-event-room { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 20px; overflow: hidden; }
   .tray-event-room::before { content: ""; width: 0; height: 20px; }
 }
+/* #3236: "While you waited: +2 wood, −1 stone". What does not fit is dropped whole, never cut (WaitedGoods.tsx sets data-fit): the
+   lead, then the words for the hand's icons, then the last goods. What is dropped stays for a screen reader. */
+.tray-event[data-waited] { position: relative; font-size: 12px; text-overflow: clip; }
+.tray-event [data-waited-good] { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.tray-event .goods-icon { display: none; width: 14px; height: 14px; margin-left: 2px; vertical-align: -2px; }
+.tray-event .goods-wool { --fleece: var(--fill); }
+.tray-event:is([data-fit="icons"], [data-fit="some"]) .goods-icon { display: inline-block; }
+.tray-event:is([data-fit="icons"], [data-fit="some"]) [data-waited-good] ~ [data-waited-good] { margin-left: 4px; }
+.tray-event[data-fit="some"] .waited-more::before { content: "…"; color: var(--ink); font-weight: 600; }
+.tray-event:not([data-fit="all"]) > .waited-lead, .tray-event:is([data-fit="icons"], [data-fit="some"]) .waited-word, .tray-event [data-left-out] { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
    the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays, up to #2996. */
 @media (min-width: 768px) {

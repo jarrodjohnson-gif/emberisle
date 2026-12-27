@@ -1025,6 +1025,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run tray-answers-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run seat-news-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run draw-once-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run game-log-prove
@@ -1463,6 +1465,9 @@ jobs:
       # #3226: under a minute.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run turn-said-once-prove
+      # #3236: under two minutes.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run while-you-waited-prove
       # #3152: about 1.5 minutes; scene-land had the most room (15.6 of 30 minutes at its slowest).
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run first-load-prove
