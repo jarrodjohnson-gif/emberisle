@@ -165,6 +165,15 @@ async function prove(p, moment, { island = true } = {}) {
           if (/auto|scroll/.test(overflowX)) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
           if (/auto|scroll/.test(overflowY)) Object.assign(r, { top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) });
         }
+        // #3160: a scroller paints its rows inside its border only. Where a row runs under that border (the player card's bottom
+        // room), the covered strip is not on screen, but only if a tap in the middle of the strip really misses the row.
+        for (let a = el.parentElement; a; a = a.parentElement) {
+          if (!/auto|scroll/.test(getComputedStyle(a).overflowY)) continue;
+          const edge = a.getBoundingClientRect().top + a.clientTop + a.clientHeight;
+          if (r.bottom <= edge + 0.5) continue;
+          const from = Math.max(r.top, edge);
+          if (!document.elementsFromPoint((r.left + r.right) / 2, (from + r.bottom) / 2).includes(el)) r.bottom = from;
+        }
         if (r.right - r.left < 1 || r.bottom - r.top < 1) continue;
         seen++;
         if (r.left >= safe.l - 0.5 && r.top >= safe.t - 0.5 && r.right <= safe.r + 0.5 && r.bottom <= safe.b + 0.5) continue;
