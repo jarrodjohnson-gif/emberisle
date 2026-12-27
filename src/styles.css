@@ -658,6 +658,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    to 340 px tall, so it does not cover the seats or run off the screen. */
 @media (orientation: landscape) and (max-height: 480px) { .bot-stamp { font-size: min(1.25rem, 30px); line-height: min(1.625rem, 39px); } }
 @media (orientation: landscape) and (max-height: 340px) { .bot-stamp { font-size: min(1.25rem, 20px); line-height: min(1.625rem, 26px); } }
+/* #3081: a wide hole up to 215 px tall is a short window with a mouse, its tray under the island. The line stays 20 px there too, and its
+   card widens with large text, from 310 px at normal size to 560 px at 150%. Any line then takes two rows, which fit between the seats and
+   the tray also with a Fortune card in hand (116 px at 200% text). */
+@container (min-width: 600px) and (max-height: 215px) { .bot-stamp { max-width: min(100cqw - 32px, max(310px, min(560px, 310px + 25 * (1.25rem - 20px)))); font-size: min(1.25rem, 20px); line-height: min(1.625rem, 26px); } }
 .bot-stamp-dot { width: 14px; height: 14px; border: 2px solid var(--ink); box-shadow: none; }
 @keyframes bot-line {
   0% { opacity: 0; transform: scale(0.96); animation-timing-function: var(--ease-out); }
