@@ -25,7 +25,9 @@ const CEILINGS = [
   { name: "SeatNeeds", gzipBytes: 1900 },
   // #1611: raised from 2,500 B to 2,600 B by the owner (q1656-online-six A, 2026-11-14): six lobby rows with seat numbers;
   // measured 2,527 B.
-  { name: "LobbyView", gzipBytes: 2600 },
+  // #3199, 2026-12-27: raised from 2,600 B to 2,800 B, Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  // Main measured 2,557 B; with PR #3173 (screen readers) 2,581 B, with PR #3242 2,577 B, with both 2,601 B.
+  { name: "LobbyView", gzipBytes: 2800 },
   // #1262: Sandwich Stacker shelf and player, measured 1867 B gzip. The owner must OK this new ceiling before merge.
   { name: "LobbyWaitBox", gzipBytes: 2100 }, // #1366, 2026-11-07: back to 2,100 B after the trim in PR #1373
   // #1263: tic-tac-toe tile and board, loaded with the shelf; measured 1390 B gzip. Decided 2026-11-07, q-size-standing.
@@ -64,7 +66,9 @@ const CEILINGS = [
   { name: "index", gzipBytes: 130700 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
-  { name: "IslandCanvas", gzipBytes: 140000 },
+  // #3394, 2026-12-27: raised from 140,000 B to 142,000 B: main at 98fd23ac merged with the open test groups (#3244, #3319, #3359,
+  // #3376, #3379) measured 139,882 B (main 137,091 B). Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "IslandCanvas", gzipBytes: 142000 },
   // #1857, 2026-11-28: the soft shadows (SSAOPass, SimplexNoise, SSAOShader) load after the first frame; measured 5,078 B gzip.
   // New chunk only; ceiling is measured plus about 10%. Owner chose A (shadows may arrive a moment later) on #1857.
   { name: "ssao-attach", gzipBytes: 5600 },
@@ -79,7 +83,9 @@ const CEILINGS = [
   { name: "jelly-board", gzipBytes: 9000 },
   { name: "hex-jelly", gzipBytes: 50000 },
   { name: "harbor-jelly", gzipBytes: 11500 },
-  { name: "online", gzipBytes: 9000 },
+  // 9,400 B, 2026-12-27: online play's own file is at 8,907 B on main, and the reviewed online fixes waiting in #3244 and #3319
+  // bring it to about 9,000 B. Room for those and the next few. Claude's call under Jarrod's size delegation (2026-11-30).
+  { name: "online", gzipBytes: 9400 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
   // #2867: 2,900 to 3,300 B for placing a large-text bubble beside Open chat; measured 3.20 kB.
   { name: "Reactions", gzipBytes: 3300 },
@@ -132,7 +138,9 @@ const CEILINGS = [
   // cut by Sign out on a 320 px tall screen; measured about 6,620 B (main 6,504 B).
   // #2930, 2026-12-24: raised from 6,700 B to 6,800 B under the same delegation: Wins and Your games keep their first entry
   // above Back at large text; measured 6,699 B (main about 6,620 B), and hash names alone move it by several bytes.
-  { name: "ProfileSheet", gzipBytes: 6800 },
+  // #3394, 2026-12-27: raised from 6,800 B to 7,000 B under the same delegation: main merged with the open test groups and #3355 and
+  // #3208 measured 6,787 B, and hash names alone could take it over.
+  { name: "ProfileSheet", gzipBytes: 7000 },
   // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
   // (2026-11-30, "you have full control over game size").
   { name: "focus-trap", gzipBytes: 600 },
@@ -223,6 +231,9 @@ const CEILINGS = [
   { name: "TableMenuPanel", gzipBytes: 4100 },
   // #2993: the lucide Eye icon the panel shares with the profile forms, split out by the bundler; measured 220 B. New chunk only.
   { name: "eye", gzipBytes: 260 },
+  // #3180, 2026-12-27: puts the hexes a fog reveal uncovers on the board that is up, loaded with a fog table; measured 2,331 B.
+  // New chunk only; proposed (about 10% over), Claude in the project dispatch thread sets this ceiling.
+  { name: "jelly-reveal", gzipBytes: 2600 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
@@ -246,7 +257,10 @@ const ALLOWANCE = {
   BotMoment: 750, // #725 leaf 2 (PR #2179), for this change only: the client bot event feed, +717 B over main. Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #1926, for this change only: Bruno's rat runs to a robbery's victim and back with a plain card (rat-robbery.ts and its
   // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
-  IslandCanvas: 1300,
+  // #3313 (PR 3328), 2026-12-27, for this change only, then back to 1,300 B: one draw of the solid scene a frame and kept
+  // shadows (frame-share.ts and its wiring), +2,205 B over main 6d789e53; IslandCanvas is 138.19 of 140.00 kB. Coordinator's
+  // call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  IslandCanvas: 2300,
   // #1762, for this change only: the tray's counter states for all three seats (+730 B); dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #2182, for this change only: the counter name's 3-letter floor (+796 B in all with #1762); dispatch size call 2026-12-12
   // under Jarrod's size delegation.

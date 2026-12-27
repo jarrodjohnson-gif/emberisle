@@ -45,9 +45,9 @@ assert.equal(fortuneBreakdown(emptyHand), "");
 
 // wayfarerRules assertions matching fortunes.ts:25-28
 const expectedWayfarerOn =
-  "On a seven, anyone with more than seven goods discards half. Move and block a hex; the wayfarer takes a card from an adjacent seat. Blocked land pays nothing.";
+  "Anyone with over 7 goods discards half. The roller moves the wayfarer: that hex pays nothing, and they take 1 good from a player on it.";
 const expectedWayfarerOff =
-  "On a seven, anyone with more than seven goods discards half. No movement, blocked land or taking cards. Wayfarer fortunes add 1 to the army.";
+  "Anyone with over 7 goods discards half. The wayfarer is off here, so nothing is blocked or taken.";
 
 assert.equal(wayfarerRules("on"), expectedWayfarerOn);
 assert.equal(wayfarerRules("off"), expectedWayfarerOff);
