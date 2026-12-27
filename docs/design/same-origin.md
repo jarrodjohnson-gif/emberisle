@@ -30,8 +30,9 @@ a static handler. No new dependency: `node:fs/promises`, `node:path`.
   `text/css`, `.json` `application/json`, `.svg` `image/svg+xml`, `.png`, `.jpg`/`.jpeg`, `.webp`,
   `.woff2`, `.ogg`, `.mp3`; anything else `application/octet-stream`. Add
   `x-content-type-options: nosniff` to every static answer.
-- Files are read with `readFile` per request. `dist/` is under 1 MB and a table is four people, so no
-  cache in memory.
+- Files are sent by `server/static.mjs` (#3084): text as brotli or gzip, an ETag on every file, single byte ranges for
+  sounds. Answers stay in memory up to 32 MB. Each request asks the disk whether the file changed, so a new build is
+  served at once.
 - The WebSocket is untouched: `ws` takes upgrade requests on any path before the request handler sees them.
 
 ## 2. The client dials its own origin
