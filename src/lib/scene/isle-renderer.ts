@@ -343,6 +343,14 @@ export class IsleRenderer {
   private probed: { path: WaterPath; ms: number } | null = null;
   private probe: { stage: WaterPath; frames: number; ms: number } | null = null;
   private crystalOk = false;
+  // #3289: the crystal sea's frame time as the probe measured it (at a pixel ratio of at most 2, with no multisampling), or
+  // null until it has. Only a GPU with time to spare draws sharper than before, so a slow one keeps its picture and its cost,
+  // and the picture only ever steps up, once.
+  private crispMs: number | null = null;
+  // Up to SMOOTH_MS the scene is multisampled (about a fifth more per frame, inside the sea's 22 ms budget). Up to FINE_MS a
+  // screen finer than 2 gets its full pixel ratio, up to 3: 2.25 times the pixels, still under 16 ms.
+  private static readonly SMOOTH_MS = 16;
+  private static readonly FINE_MS = 7;
   private motion = { value: 1 };
   // The sea's shared clock, motion and paper fade (inner and outer radius), for the crystal sea, its floor and the simple sea.
   private sea!: SeaUniforms;
@@ -1157,6 +1165,7 @@ export class IsleRenderer {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
     this.composer?.setSize(w, h);
+    if (this.composer) this.smoothEdges();
     const ratio = this.renderer.getPixelRatio();
     this.under?.setSize(Math.round(w * ratio), Math.round(h * ratio));
     this.sizeSsao();
@@ -1850,6 +1859,8 @@ export class IsleRenderer {
     this.choice = choice;
     // The probe runs once, when nothing has chosen for it: first on the simple sea, then (if that is quick) on the crystal one.
     this.probe = !choice && !this.probed && this.crystalOk ? { stage: "simple", frames: 0, ms: 0 } : null;
+    // #3289: a saved Crystal times the crystal sea once too, for the sharpness alone (the sea stays as chosen).
+    if (choice === "crystal" && this.crispMs === null && this.crystalOk && !this.software) this.probe = { stage: "crystal", frames: 0, ms: 0 };
     this.applyWater();
   }
 
@@ -1868,14 +1879,40 @@ export class IsleRenderer {
     if (this.crystal) this.crystal.group.visible = path === "crystal";
     // The crystal sea's edge strip draws its own thin lace.
     this.opaqueSea.visible = this.foam.visible = path === "simple";
-    const ratio = Math.min(window.devicePixelRatio, path === "simple" && this.coarse() ? 1.5 : 2);
+    const ratio = path === "crystal" && this.fine() ? Math.min(window.devicePixelRatio, 3) : Math.min(window.devicePixelRatio, path === "simple" && this.coarse() ? 1.5 : 2);
     // The first call at boot is usually the simple sea at the ratio the constructor set: no second resize then.
     if (ratio !== this.renderer.getPixelRatio()) {
       this.renderer.setPixelRatio(ratio);
       this.composer.setPixelRatio(ratio);
       this.resize();
-    } else this.wake();
+    } else {
+      this.smoothEdges();
+      this.wake();
+    }
     this.onWater({ path, source: this.choice ? "saved" : "probe", ms: this.probed?.ms ?? null });
+  }
+
+  // #3289: a screen with more than 2 pixels a point, on a real GPU quick enough to fill it.
+  private fine() {
+    return window.devicePixelRatio > 2 && !this.software && this.crispMs !== null && this.crispMs <= IsleRenderer.FINE_MS;
+  }
+
+  // #3289: the scene is drawn into the composer's own target, which the canvas's antialiasing never reaches, so its edges
+  // were stair-stepped. On the crystal sea, once the GPU has shown time to spare, the target is multisampled: 4 samples up
+  // to 2.6 million pixels, 2 up to 6 million, none above (graphics memory grows with samples times pixels). Not above a
+  // pixel ratio of 2, where the pixels are fine enough; not on the simple sea, a slow GPU or a software one, which keep
+  // their picture and their cost.
+  private smoothEdges() {
+    const ratio = this.renderer.getPixelRatio();
+    const mp = (this.sizeW * ratio * this.sizeH * ratio) / 1e6;
+    const quick = !this.software && this.crispMs !== null && this.crispMs <= IsleRenderer.SMOOTH_MS;
+    const samples = this.waterPath !== "crystal" || !quick || ratio > 2 ? 0 : mp <= 2.6 ? 4 : mp <= 6 ? 2 : 0;
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples === samples) continue;
+      t.samples = samples;
+      // The next frame builds it again with the new sample count.
+      t.dispose();
+    }
   }
 
   // Dock targets follow camera and canvas changes; ambient frames leave their cached positions alone.
@@ -1972,7 +2009,9 @@ export class IsleRenderer {
     if (p.stage === "simple" && ms <= budget) this.probe = { stage: "crystal", frames: 0, ms: 0 };
     else {
       this.probe = null;
-      this.probed = { path: p.stage === "crystal" && ms <= budget ? "crystal" : "simple", ms };
+      // A saved choice keeps its "saved" report: its probe was for the sharpness alone.
+      if (!this.choice) this.probed = { path: p.stage === "crystal" && ms <= budget ? "crystal" : "simple", ms };
+      if (p.stage === "crystal") this.crispMs = ms;
     }
     this.applyWater();
   }
