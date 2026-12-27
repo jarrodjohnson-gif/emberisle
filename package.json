@@ -82,6 +82,7 @@
     "rules-draft-prove": "node --import ./server/register.mjs scripts/rules-draft-prove.mjs",
     "rules-refusals-prove": "node --import ./server/register.mjs scripts/rules-refusals-prove.mjs",
     "board-helpers-prove": "node --import ./server/register.mjs scripts/board-helpers-prove.mjs",
+    "board-moments-gaps-prove": "node --import ./server/register.mjs scripts/board-moments-gaps-prove.mjs",
     "board-math-bounds-prove": "node --import ./server/register.mjs scripts/board-math-bounds-prove.mjs",
     "ci-leg-times-prove": "node scripts/ci-leg-times-prove.mjs",
     "hex-math-prove": "node --import ./server/register.mjs scripts/hex-math-prove.mjs",

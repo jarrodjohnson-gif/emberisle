@@ -458,6 +458,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run board-math-bounds-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
+        run: npm run board-moments-gaps-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run ci-leg-times-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run hex-math-prove
