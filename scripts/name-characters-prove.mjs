@@ -15,12 +15,16 @@ for (const name of NAMES) {
 }
 console.log(`bot lines: ${NAMES.length} names, three lines each, carry the name as typed`);
 
-// Names without emoji shorten exactly as before.
+// Names without emoji shorten exactly as before: main's rule was the first three UTF-16 units, or the first unit and a trailing number.
+const PLAIN = ["Jarrod", "Al", "", "Élodie", "Zoe\u0308", "E\u0301lodie", "\u0928\u092E\u0938\u094D\u0924\u0947", "\u0939\u093F\u0928\u094D\u0926\u0940", "\u05E9\u05B8\u05C1\u05DC\u05D5\u05B9\u05DD", "\u7530\u4E2D\u592A\u90CE", "\u0645\u062D\u0645\u062F", "Seat 2", "\u05D3\u05DF 7", "-_-", "A1b"];
+for (const name of PLAIN) {
+  const n = /\d+$/.exec(name)?.[0];
+  assert.equal(shortName(name), n ? `${name[0]}${n}` : name.slice(0, 3), `${JSON.stringify(name)} shortens as on main`);
+}
 assert.equal(shortName("Jarrod"), "Jar");
-assert.equal(shortName("Al"), "Al");
 assert.equal(shortName("Seat 2"), "S2");
-assert.equal(shortName("Élodie"), "Élo");
-assert.equal(shortName("E\u0301lodie"), "E\u0301l", "a letter with a separate accent is one character of two units");
+// Letters of two units each are no emoji: three of them fit, and none is cut in half.
+assert.equal(shortName("\u{1D4D9}\u{1D4F8}\u{1D4FC}\u{1D4F1}"), "\u{1D4D9}\u{1D4F8}\u{1D4FC}");
 assert.deepEqual(shortNames([{ name: "Ember" }, { name: "Emberly" }, { name: "Tide (bot)" }]), ["E1", "E2", "Tid"]);
 assert.deepEqual(shortNames([{ name: "Ember", seat: 4 }, { name: "Emberly", seat: 6 }]), ["E4", "E6"]);
 
@@ -38,6 +42,8 @@ const CASES = [
   [`${FIRE}Ember`, `${FIRE}E`],
   [`Em${FIRE}ber`, "Em"],
   [`E${FIRE}mber`, `E${FIRE}`],
+  ["1\uFE0F\u20E3up", "1\uFE0F\u20E3u"],
+  ["\u{1F44D}\u{1F3FD}ok", "\u{1F44D}\u{1F3FD}o"],
 ];
 for (const [name, short] of CASES) {
   assert.ok(whole(shortName(name)), `${JSON.stringify(name)} is cut inside a character: ${JSON.stringify(shortName(name))}`);
@@ -45,5 +51,5 @@ for (const [name, short] of CASES) {
 }
 const clash = shortNames([{ name: `${FIRE}${WAVE}Ember` }, { name: `${FIRE}${WAVE}Eddy` }]);
 assert.deepEqual(clash, [`${FIRE}1`, `${FIRE}2`], "two names with one short form fall back to a whole first character and the seat");
-console.log(`short seat names: ${CASES.length} emoji names keep whole characters, plain names are unchanged`);
+console.log(`short seat names: ${CASES.length} emoji names keep whole characters, ${PLAIN.length} plain names shorten as on main`);
 console.log("name-characters-prove: OK");

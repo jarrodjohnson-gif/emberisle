@@ -1,10 +1,13 @@
 // Short seat names for narrow seat cells (SeatRail). Kept apart from the component so a proof can run them in node.
 import type { PlayerState } from "@/lib/game/types";
 
-// A name's characters as a reader sees them. A plain slice counts UTF-16 units, so it can stop inside an emoji and
-// leave half of one on the seat (#3264). The code-point fallback is for a browser without Intl.Segmenter.
+// A name with an emoji, or any character of two UTF-16 units, is cut by whole character: a plain slice counts units,
+// so it can stop inside one and leave half of it on the seat (#3264). Every other name is cut exactly as before.
+// The code-point fallback is for a browser without Intl.Segmenter.
+const FANCY = /[\u{10000}-\u{10FFFF}\p{Extended_Pictographic}\u20E3]/u;
+const WIDE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u;
 const seg = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
-const letters = (name: string) => (seg ? Array.from(seg.segment(name), (s) => s.segment) : Array.from(name));
+const letters = (name: string) => (!FANCY.test(name) ? name.split("") : seg ? Array.from(seg.segment(name), (s) => s.segment) : Array.from(name));
 
 // Hotseat's "Seat 2" .. "Seat 4" would all read "Sea", so a trailing number keeps the initial and the number ("S2").
 export function shortName(name: string) {
@@ -13,7 +16,7 @@ export function shortName(name: string) {
   if (n) return `${all[0]}${n}`;
   // An emoji is about as wide as two letters, so it takes two of the cell's three places.
   let short = "";
-  for (let i = 0, room = 3; i < all.length && (room -= all[i]!.length > 1 ? 2 : 1) >= 0; i++) short += all[i];
+  for (let i = 0, room = 3; i < all.length && (room -= WIDE.test(all[i]!) ? 2 : 1) >= 0; i++) short += all[i];
   return short;
 }
 
