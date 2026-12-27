@@ -38,10 +38,14 @@ function free() {
 function sync(s: GameStore) {
   if (seated(s) === on) return;
   on = !on;
-  if (on) void ask();
-  else free();
+  if (on) {
+    document.addEventListener("visibilitychange", ask);
+    void ask();
+  } else {
+    document.removeEventListener("visibilitychange", ask);
+    free();
+  }
 }
 
 useGame.subscribe(sync);
 sync(useGame.getState());
-document.addEventListener("visibilitychange", ask);
