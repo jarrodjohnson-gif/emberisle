@@ -922,6 +922,8 @@ input, select, textarea { border-color: var(--control-line); }
 .help-wash { --gutter: 16px; background: color-mix(in srgb, var(--ground) 70%, transparent); padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(var(--gutter), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left)); }
 @media (min-width: 1024px) { .help-wash { --gutter: 24px; } }
 .help-scroll { scrollbar-width: thin; scrollbar-color: var(--control-line) transparent; }
+/* #3343: while How to play has more below, its last line's height fades out, so no line is cut in half. */
+.help-scroll[data-more] { --fade: linear-gradient(to bottom, #000 calc(100% - 1lh - 4px), transparent); mask-image: var(--fade); -webkit-mask-image: var(--fade); }
 .help-scroll:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .hud-col .goods-tray { padding-left: 0; padding-right: 0; }
 .hud-tray .action-utilities[data-fortunes] > .tray-end { display: contents; }
@@ -948,6 +950,15 @@ input, select, textarea { border-color: var(--control-line); }
    ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */
 @media (min-width: 360px) and (max-width: 767px) {
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* #3163: upright in the roll-off and setup the line has its own box, the room beside the instruction, and is whole there or not
+   seen, never cut to "B…": words too long for the box wrap under the empty first item, out of its one 20 px row. Under 360 px the box
+   is a row of its own (#2041) and, like a tablet's, keeps the ellipsis. */
+.tray-event-room { flex: 1 1 0; min-width: 0; }
+@media (max-width: 359px) { .hud-tray .tray-top > .tray-event-room { flex: 1 1 9rem; } }
+@media (min-width: 360px) and (max-width: 767px) {
+  .tray-event-room { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 20px; overflow: hidden; }
+  .tray-event-room::before { content: ""; width: 0; height: 20px; }
 }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
    the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays, up to #2996. */
