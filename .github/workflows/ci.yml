@@ -303,12 +303,19 @@ jobs:
           cd "$RUNNER_TEMP/base"
           npm ci
           npm run build
-      - if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request'
+      - if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request' && !startsWith(github.head_ref, 'claude/group-')
         run: node scripts/size-prove.mjs --base "$RUNNER_TEMP/base"
+      # #3048: a group holds several PRs, so each is held to the growth one PR may have.
+      - if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/group-')
+        run: |
+          git fetch -q --unshallow --filter=blob:none origin
+          node scripts/ci-group-size.mjs --base "$RUNNER_TEMP/base"
       - if: needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request'
         run: npm run size-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run size-delta-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run ci-group-size-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run island-normal-shader-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -319,6 +326,8 @@ jobs:
         run: npm run piece-shapes-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-draft-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run tile-details-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run profiles-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -456,6 +465,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run board-math-bounds-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
+        run: npm run board-moments-gaps-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run ci-leg-times-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run hex-math-prove
@@ -499,6 +510,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run rules-fuzz-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run rules-refusals-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run feed-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run data-lock-prove
@@ -538,6 +551,9 @@ jobs:
       # #3058: about 8 s. It is here because the main part is nearer its time limit.
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: timeout -k 10 90 npm run profile-night-prove
+      # #3179: it times the profile store, so it runs alone, on the lighter leg.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: timeout -k 10 120 npm run profile-save-cost-prove
       # #1673, #1682, #1782: run independent Node and host proofs in two bounded side lanes beside npm test.
       # Each lane uses isolated temp dirs and per-proof time limits so hangs fail loudly and logs always print.
       # #1862: every proof that fails is named at the end. npm test is one script of many files, and a failure used to name none.
@@ -960,6 +976,8 @@ jobs:
         run: npm run trade-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run trade-bank-stock-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
+        run: npm run trade-bank-amount-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run trade-bank-online-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
@@ -1006,6 +1024,8 @@ jobs:
         run: npm run tray-offers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run tray-answers-text-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run draw-once-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run game-log-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -1081,6 +1101,8 @@ jobs:
       # pages-prove rebuilds dist/ under /emberisle/; browser-a has no later dist/ reader.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run pages-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run screen-reader-prove
       # #2705: the added sizes about double the proof's time, so they run apart from the base sizes in a5.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run rotate-overlays-sizes-prove
@@ -1292,6 +1314,8 @@ jobs:
         run: npm run hand-offer-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run build-cost-preview-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run build-prices-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run served-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
@@ -1366,10 +1390,16 @@ jobs:
         run: npm run tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run pieces-prove
+      # #3352: the pieces' outlines as drawn, about 15 s.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
+        run: npm run piece-outlines-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run pieces-land-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run legal-edge-prove
+      # #3291: the see-through piece on a tapped spot.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run pending-ghost-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run keep-marks-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
@@ -1412,6 +1442,9 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run payout-flight-life-prove
       # #3237: the white ring a placed piece lands with, and bot turns no longer for it.
+      # #3235: each flying good on its white coin, read from the pixels.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run payout-coin-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run landing-ripple-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
@@ -1427,11 +1460,17 @@ jobs:
       # #3063: a few seconds. Before the leg's long proofs, so a changed CI font is the first thing to fail.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run proof-font-prove
+      # #3226: under a minute.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run turn-said-once-prove
       # #3152: about 1.5 minutes; scene-land had the most room (15.6 of 30 minutes at its slowest).
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run first-load-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
+      # #3177: a new board uses the last board's shader programs.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run board-programs-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
@@ -1516,6 +1555,8 @@ jobs:
         run: npm run number-tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
         run: npm run fog-board-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run fog-reveal-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run watch-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
@@ -1635,6 +1676,9 @@ jobs:
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
+      # #3171: about 1 minute.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run column-before-roll-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run roll-moment-duo-prove
       # #3092: three random online games over a bad connection, under 2 minutes here.
@@ -1676,6 +1720,8 @@ jobs:
         run: npm run hand-hidden-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run hand-focus-ring-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
+        run: npm run goods-one-color-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run install-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
