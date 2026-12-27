@@ -72,7 +72,7 @@ export function CostCard({ onClose }: { onClose: () => void }) {
           role="region"
           aria-label="Costs"
           tabIndex={0}
-          className="help-scroll min-h-0 overflow-y-auto px-4 pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink)] sm:grid sm:grid-cols-2 sm:gap-x-6"
+          className="help-scroll min-h-0 overflow-y-auto px-4 pt-2 sm:grid sm:grid-cols-2 sm:gap-x-6"
         >
           <ul className="mt-2 flex flex-col gap-2">
             {(Object.keys(COST) as Price[]).map((kind) => (

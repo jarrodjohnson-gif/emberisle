@@ -215,10 +215,21 @@ async function win(port, code) {
 }
 // Every pending outcome, every room's frozen roster and outcome rows, and every stored result row, as text.
 function rowsText(d) {
-  const rooms = readdirSync(d.rooms).map((n) => readFileSync(path.join(d.rooms, n), "utf8")).map((t) => JSON.parse(t)).map((r) => ({ roster: r.roster, outcome: r.outcome, seats: r.seats.map((s) => s.profileId ?? null) }));
+  // A host stopped in the middle of a save leaves that room's .tmp cut off. It can't be parsed, so its profile ids are read as text.
+  const cutOff = [];
+  const rooms = readdirSync(d.rooms).flatMap((n) => {
+    const text = readFileSync(path.join(d.rooms, n), "utf8");
+    try {
+      return [JSON.parse(text)];
+    } catch (error) {
+      if (!n.endsWith(".tmp")) throw error;
+      cutOff.push(text.match(/"profileId":"[^"]*/g));
+      return [];
+    }
+  }).map((r) => ({ roster: r.roster, outcome: r.outcome, seats: r.seats.map((s) => s.profileId ?? null) }));
   const pending = existsSync(d.results) ? readdirSync(d.results).map((n) => readFileSync(path.join(d.results, n), "utf8")) : [];
   const s = store(d);
-  return JSON.stringify({ rooms, pending, results: s.results, records: s.records, receipts: s.receipts });
+  return JSON.stringify({ rooms, cutOff, pending, results: s.results, records: s.records, receipts: s.receipts });
 }
 
 function logMatches(d, x) {

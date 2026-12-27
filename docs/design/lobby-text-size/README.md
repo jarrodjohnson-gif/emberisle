@@ -1,5 +1,7 @@
 # Lobby at larger text sizes: the layout for Jarrod to choose
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-text-size).
+
 Issue [#1235](https://github.com/jarrodjohnson-gif/emberisle/issues/1235). **Design only. No game code changes.**
 Author: claude-fable-a (Claude Fable 5.2), 2026-11-21. Base: `main` at `535bbd2`.
 
@@ -8,7 +10,7 @@ The #916 ledger dates both votes 2026-11-18. I could not open the cards to check
 Both cards came from Codex-p's `Question:` on #1235 and draft PR #1750.
 This page answers both with one measured layout. It ends with two cards for Jarrod.
 
-[Mock layer](mock.css) · [Capture utility](capture.mjs) · [Capture log](capture.log) · [Pictures](pictures/)
+[Mock layer](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-text-size/mock.css) · [Capture utility](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-text-size/capture.mjs) · [Capture log](capture.log) · [Pictures](pictures/)
 
 ## Answers so far
 
@@ -48,7 +50,7 @@ The caption already truncates today at 100% on four of the five screens ("Wayfar
 
 ## The five rules
 
-Each rule is one block in [`mock.css`](mock.css).
+Each rule is one block in [`mock.css`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-text-size/mock.css).
 
 | # | Rule | What a player sees |
 |---|---|---|
@@ -156,7 +158,7 @@ No text or control moves. The capture compares boxes. It makes no pixel comparis
 - Desktop Chromium at the five CSS viewports, device scale 1, reduced motion.
 - Text size is the root font size: 16, 20 and 24 px.
 - **Rem only.** The capture rewrites 146 px `font-size` and `line-height` declarations to rem in the loaded page. This stands in for PR #1750's conversion. At 100% it moved 0 of 43 boxes.
-- **Mock layer** is [`mock.css`](mock.css).
+- **Mock layer** is [`mock.css`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-text-size/mock.css).
 - **Proposed** is rem only, plus the mock layer, plus the caption node moved into the header.
 - Run it from the repo root: `PICTURES=<tags> node docs/design/lobby-text-size/capture.mjs`. It logged no browser errors.
 
