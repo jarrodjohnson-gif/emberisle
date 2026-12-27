@@ -103,7 +103,9 @@ const CEILINGS = [
   { name: "sheets", gzipBytes: 8200 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
-  { name: "moments", gzipBytes: 5700 },
+  // moments 5,850 B: the notice for a player who left (#3346, PR #3410), measured 5,785 B (main 4,909 B). 2026-12-27, set in the
+  // dispatch thread under Jarrod's size delegation.
+  { name: "moments", gzipBytes: 5850 },
   // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
   // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
   // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
@@ -261,7 +263,9 @@ const ALLOWANCE = {
   // #2018 (owner card 2026-12-01, B online, A with bots), for this change only: the room over a tall sideways column and its log
   // card ride with the moments (GapLog.tsx), so the first load stays inside its ceiling. Size is Claude's call (Jarrod, project
   // chat 2026-11-30 15:17 UTC: "you have full control over game size").
-  moments: 700,
+  // #3346 (PR #3410), 2026-12-27: 900 B for this change only, then back to 700 B. The notice for a player who left, came back or
+  // is played by a bot, and its turns with the turn banner. Set in the dispatch thread under Jarrod's size delegation.
+  moments: 900,
   // #2318 (PR #2387), 2026-12-18, for this change only: the online-only turn timer moves out of index into online (+977 B
   // over main a9aa2db, while index drops 919 B, so the first load shrinks). Size is Claude's call (Jarrod, project chat
   // 2026-11-30: "you have full control over game size"; 2026-12-10: "YOU control size!!!!! always.").

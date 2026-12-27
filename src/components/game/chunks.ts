@@ -91,6 +91,8 @@ export const LoadingScreen = loadingScreen.pick((m) => m.LoadingScreen);
 
 export const moments = chunk(() => import("@/components/game/moments"));
 export const TurnMoment = moments.pick((m) => m.TurnMoment);
+// #3346: the line for a player who leaves, comes back or is played by a bot, and the seconds on their chip.
+export const AwayCount = moments.pick((m) => m.AwayCount);
 export const MyNumbers = moments.pick((m) => m.MyNumbers);
 export const FirstGameCoach = moments.pick((m) => m.FirstGameCoach);
 export const GapRoom = moments.pick((m) => m.GapRoom);

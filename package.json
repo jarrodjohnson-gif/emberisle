@@ -104,6 +104,7 @@
     "trade-bank-stock-prove": "node --import ./server/register.mjs scripts/trade-bank-stock-prove.mjs",
     "trade-bank-amount-prove": "node --import ./server/register.mjs scripts/trade-bank-amount-prove.mjs",
     "trade-bank-online-prove": "node --import ./server/register.mjs scripts/trade-bank-online-prove.mjs",
+    "seat-news-prove": "node --import ./server/register.mjs scripts/seat-news-prove.mjs",
     "slow-tap-prove": "node --import ./server/register.mjs scripts/slow-tap-prove.mjs",
     "reconnect-taps-prove": "node --import ./server/register.mjs scripts/reconnect-taps-prove.mjs",
     "reconnect-moves-prove": "node --import ./server/register.mjs scripts/reconnect-moves-prove.mjs",
