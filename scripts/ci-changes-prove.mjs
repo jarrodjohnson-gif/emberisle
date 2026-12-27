@@ -144,11 +144,12 @@ function inspect(text, log = () => {}) {
   assert.deepEqual([...pairs].sort(), ["false,false", "false,true", "true,false"], "the script gives exactly three output pairs");
 
   const jobs = jobsOf(text);
-  for (const [name, suites, added = []] of [["browser-a-suites", ["a1", "a2", "a3"], ["a4", "a5", "a6"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"], ["presentation-5", "flows-e", "presentation-6"]]]) {
+  for (const [name, suites, added = []] of [["browser-a-suites", ["a1", "a2", "a3"], ["a4", "a5", "a6", "a7", "a8"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"], ["presentation-5", "flows-e", "presentation-6"]]]) {
     if (name === "browser-b") added.push("presentation-7", "presentation-8"); // #2807
     if (name === "browser-b") added.push("presentation-9"); // #2573
     if (name === "browser-b") added.push("presentation-10"); // #2948
     if (name === "browser-b") added.push("presentation-11"); // #2976
+    if (name === "browser-b") added.push("presentation-12", "presentation-13", "presentation-14", "presentation-15", "presentation-16", "presentation-17", "presentation-18"); // #3048
     const job = jobs[name];
     assert.ok(job, `${name}: job exists`);
     assert.match(job, new RegExp(`suite: \\[${suites.join(", ")}\\]`), `${name}: matrix legs unchanged`);
