@@ -5,7 +5,8 @@
 //      The same right after a return from the background, when the host's health budget is used up.
 //   2. A slow connection is never dropped: moves for a minute with every answer 2 s late, a move with only another
 //      player's frame after it, and a page that stood still for 7 s and reads its answer just after.
-// SILENT_TAP_ONLY=<text> runs the cases whose name holds it.
+// Every page is an iPhone 17 Pro Max (440 px wide, touch).
+// SILENT_TAP_ONLY=<text> runs the cases whose name holds it. `-- --engine webkit` runs them in Safari's engine.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -15,9 +16,11 @@ import path from "node:path";
 import { createServer } from "vite";
 import WebSocket, { WebSocketServer } from "../server/node_modules/ws/wrapper.mjs";
 import { createGame } from "../src/lib/game/board.ts";
-import { chromium } from "./proof-browser.mjs";
+import { chromium, devices, webkit } from "./proof-browser.mjs";
 
 const dir = mkdtempSync(path.join(tmpdir(), "emberisle-silent-tap-"));
+const { defaultBrowserType: _, ...PHONE } = devices["iPhone 17 Pro Max"];
+const engine = process.argv.includes("--engine") && process.argv[process.argv.indexOf("--engine") + 1] === "webkit" ? webkit : chromium;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A three-person table in `phase` with p0 to move and no goods in any hand.
@@ -100,12 +103,12 @@ try {
   const port = Number(process.env.VITE_PORT) || 18784;
   vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
   await vite.listen();
-  browser = await chromium.launch();
+  browser = await engine.launch();
   const pageErrors = [];
 
   async function seat(code) {
     const net = await relay();
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext(PHONE);
     const page = await context.newPage();
     page.setDefaultTimeout(30_000);
     page.on("pageerror", (e) => pageErrors.push(e.message));
@@ -145,7 +148,7 @@ try {
     // A player who keeps tapping: the button may be off while the page redials.
     while (!count(net.reached, "roll")) {
       if (performance.now() - from > 15_000) throw Error("a new tap has not reached the host 15 s after the first");
-      await roll(page).click({ timeout: 250 }).catch(() => {});
+      await roll(page).click({ timeout: 1000 }).catch(() => {});
       await wait(100);
     }
     const played = performance.now() - from;
