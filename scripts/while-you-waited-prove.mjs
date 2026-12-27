@@ -79,8 +79,8 @@ async function run(width, height, touch) {
       const g = window.__emberisle;
       const st = structuredClone(g.getState().state);
       const me = st.players.find((p) => p.id === g.getState().localId);
-      // A roll of this seat's own that pays nobody, and one of each good to lose.
-      st.phase = "main"; st.dice = [1, 1]; st.seq += 1;
+      // A roll of this seat's own that pays nobody (counted, as every game past its first roll has one), and one of each good to lose.
+      st.phase = "main"; st.dice = [1, 1]; st.rolls = (st.rolls ?? 0) + 1; st.seq += 1;
       for (const r of Object.keys(me.resources)) { st.bank[r] += me.resources[r] - 1; me.resources[r] = 1; }
       g.setState({ state: st });
     });
