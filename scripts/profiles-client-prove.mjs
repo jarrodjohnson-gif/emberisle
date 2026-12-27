@@ -21,7 +21,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function host(name, development = false) {
   const proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), PROFILES_DEV: development ? "1" : "", SAVE_MS: "20", OPEN_IP_CAP: "20" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR: path.join(dir, name, "rooms"), PROFILES_DIR: path.join(dir, name, "profiles"), RESULTS_DIR: path.join(dir, name, "results"), PROFILES_DEV: development ? "1" : "", SAVE_MS: "20", OPEN_IP_CAP: "20" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const item = { proc, log: "" }; hosts.push(item);

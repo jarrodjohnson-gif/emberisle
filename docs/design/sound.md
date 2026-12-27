@@ -42,7 +42,7 @@ the file it plays is in `public/audio/`.
 | Player joins / leaves the lobby | `store.ts:1021` (`seats`) | none | everyone at the table | missing | Not added (Decision 5). |
 | Rejoin / reconnect | `store.ts:771` (`rejoinTable`), `store.ts:1007` (`reconnecting`), `store.ts:969` (`welcome`) | none | the rejoining seat | missing | Not added (Decision 5). |
 | Game start | 635:140 (online), 635:587 (practice) | `game_start` → `game_start.mp3` at 1.0 (leveled to -18 LUFS) | **#635** every seat, once per board | has | Hotseat never plays it (`store.ts:491`, `startHotseat`). The first roll cuts it off. |
-| Match point (one point from winning) | 635:150 | `match_point` → `match_point.mp3` at 1.0 (leveled to -18 LUFS) | **#635** everyone | has | Counts public points only, once per player per game. 4.2 s long. |
+| Match point (one point from winning) | 635:150 | `match_point` → `match_point.mp3` at 1.0 (leveled to -18 LUFS) | **#635** everyone | has | Counts public points only, once per player per game. 3.7 s long. |
 | Win (you won) | `store.ts:38` (635:39) | `win` → `pluck_001.wav` | main: everyone; #635: the winner (and every seat in hotseat) | **wrong** | One short pluck, while on #635 the losers get a 3.4 s sting. Jarrod picks the replacement; the pluck stays until then (Decision 4). |
 | Lose | 635:39 | `game_lose` → `game_lose.mp3` at 1.0 (leveled to -18 LUFS) | **#635** every seat but the winner (not hotseat) | has | A watcher counts as having lost, so they hear it too. |
 | End music | 635:145, stopped at 635:89, 635:142 and `sound.ts` 635:95 | `end_music` → `end_music.mp3` at 1.0 (leveled to -18 LUFS), 1.5 s after the sting | **#635** every seat (not hotseat) | has | A 14.6 s mp3, which is stopped at the end screen, at a rematch and at mute. |

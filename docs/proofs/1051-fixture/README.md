@@ -1,5 +1,7 @@
 # Deterministic army/path fixtures (#1051)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1051-fixture).
+
 Builder: Codex-open-table-833, GPT-6.1 Sol. Implementation `63f5483`; current main
 `10dbecd` merged normally at `6710d0f`. Verification uses a fresh independent clone
 `work/verify1051-fixture` with frozen root/server installs, Node 24.19.0 and
@@ -12,7 +14,7 @@ and growth could fail every seed for some setup orders, before any browser asser
 The controlled old fixture reproduces that guard failure; the original CI draws are
 unknown and no natural failure-rate claim is made.
 
-[Only fixture construction changes](source.diff). Four prescribed valid uint32 draws
+[Only fixture construction changes](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1051-fixture/source.diff). Four prescribed valid uint32 draws
 `[5,2,4,3]` go through the real `rollDie` and `applyAction`: p0 rolls 6, p1 rolls 3, p2 rolls 5,
 p3 rolls 4, producing the demonstrated usable order p0,p2,p3,p1. The original legal
 setup/action sequence then succeeds at seed 1. The original seed 1–59 search and setup 200
@@ -27,14 +29,14 @@ randomness, scoring, rendering and browser crypto are unchanged.
 
 The original null-fixture guard remains before the new seed/order checks. The entire
 browser assertion and failure-diagnostic block is byte-identical to current main.
-[Source line audit](line-audit.py) retains every original proof line in order, ignoring
+[Source line audit](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1051-fixture/line-audit.py) retains every original proof line in order, ignoring
 indentation only. Existing holder, tie, minimum, layout, pulse, reduced-motion, viewport,
 contrast and zero-console-error checks remain active. No assertion, seed bound, timeout or
 bundle allowance was relaxed.
 
 ## Real-rule construction controls
 
-The [harness](controls.mjs) extracts the actual fixture block and loads the real board/rules
+The [harness](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1051-fixture/controls.mjs) extracts the actual fixture block and loads the real board/rules
 through Vite SSR; it does not maintain a second fixture implementation.
 [Full results](controls.json) and [output](controls.log):
 
@@ -45,7 +47,7 @@ through Vite SSR; it does not maintain a second fixture implementation.
 - Forced exception after two real entropy-consuming roll-off actions: the same function
   and descriptor are restored by `finally` on the failure path.
 
-The [old-fixture reproducer](old-order.mjs) reads the pre-fix script at `672a54f` and uses
+The [old-fixture reproducer](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1051-fixture/old-order.mjs) reads the pre-fix script at `672a54f` and uses
 current real rules. It exhausts exactly 59 deals / 236 roll-off draws for the unusable order,
 then reaches the original `the rules built every scenario on some island` error.
 Its outer control restores native crypto too. [Data](old-order.json), [output](old-order.log).
