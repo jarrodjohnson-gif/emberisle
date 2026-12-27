@@ -140,16 +140,21 @@ await part("menu", {}, async ({ page, menu, button, set, frames, focus, heardBac
     }
     await rows();
     same(await count("side-toggle"), 0, "a wide screen has no Side row");
-    // Each look row shows its picked choice and says both (#3491), and a press swaps them.
+    // Each look row shows its picked choice and says both (#3491), and a press swaps them. A saved Crystal comes first: with none, the
+    // graphics check may still be choosing the water, and could swap the row under the press.
+    await page.evaluate(() => window.__emberisle.getState().setWaterChoice("crystal"));
+    await page.waitForFunction(() => window.__emberisle.getState().water?.source === "saved");
     for (const [id, title, a, b] of [["water", "Water", "Crystal", "Simple"], ["view", "View", "Diorama", "Overhead"], ["board", "Board", "Jelly", "Classic"]]) {
       const group = page.getByTestId(`${id}-toggle`);
       const row = group.getByRole("button");
       const shown = async () => [(await row.allTextContents()).map((t) => t.trim()), await row.evaluateAll((all) => all.map((el) => el.getAttribute("aria-label")))];
-      if ((await row.textContent()).trim() === `${title} ${a}`) await row.click(), await frames();
-      for (const [pick, other] of [[a, b], [b, a], [a, b]]) {
-        await group.getByRole("button", { name: `${title}: ${other}. Switch to ${pick}.`, exact: true }).click();
-        await frames();
-        same(await shown(), [[`${title} ${pick}`], [`${title}: ${pick}. Switch to ${other}.`]], `${id}: ${pick} is the one shown and said after a press`);
+      // Each row starts on its first choice, which is checked before any press.
+      for (const [step, [pick, other]] of [[a, b], [b, a], [a, b]].entries()) {
+        if (step > 0) {
+          await group.getByRole("button", { name: `${title}: ${other}. Switch to ${pick}.`, exact: true }).click();
+          await frames();
+        }
+        same(await shown(), [[`${title} ${pick}`], [`${title}: ${pick}. Switch to ${other}.`]], `${id}: ${pick} is the one shown and said`);
       }
     }
     await page.evaluate(() => window.__emberisle.setState({ boardFail: { text: "Jelly did not load.", retry: () => (window.__retried = true) } }));

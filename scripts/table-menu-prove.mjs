@@ -395,6 +395,9 @@ try {
       // Water: each chip switches the sea in place, as a saved choice, and the last one is still chosen after a reload.
       const water = () => page.evaluate(() => ({ ...window.__emberisle.water, saved: localStorage.getItem("emberisle-water") }));
       await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+      // A saved Crystal first: with none, the graphics check may still be choosing the water, and could swap the row under the press.
+      await page.evaluate(() => window.__emberisle.getState().setWaterChoice("crystal"));
+      await page.waitForFunction(() => window.__emberisle.water?.source === "saved");
       for (const [chip, path] of [["Simple", "simple"], ["Crystal", "crystal"], ["Simple", "simple"]]) {
         await trigger.click();
         await menu.getByRole("button", { name: `Switch to ${chip}` }).click();
