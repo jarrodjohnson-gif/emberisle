@@ -63,9 +63,16 @@ jobs:
       # The browser legs a proof-only PR can affect, or 'all'. scripts/ci-legs.mjs has the rules.
       legs: ${{ steps.legs.outputs.legs }}
     steps:
+      # #3048: 770 MB of the repo is pictures in docs/ that no test reads. Every job here leaves them out of its
+      # checkout, which took about 20 seconds with them. Proofs that write pictures there still can.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
       - id: check
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -145,6 +152,12 @@ jobs:
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/setup-node@v4
         id: node
@@ -196,6 +209,12 @@ jobs:
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/setup-node@v4
         id: node
@@ -250,16 +269,9 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run island-normal-shader-prove
       - if: needs.changes.outputs.docs_only != 'true'
-        run: npm run named-tunnel-test
-      - if: needs.changes.outputs.docs_only != 'true'
-        run: npm run tunnel-reconnect-prove
-      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run scene-motion-guards-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run nearest-coast-prove
-      # #2338: here, not beside engine-guards-prove, because the server job is close to its 15 minutes.
-      - if: needs.changes.outputs.docs_only != 'true'
-        run: npm run rules-fuzz-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run profiles-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
@@ -328,6 +340,12 @@ jobs:
     steps:
       # desk-gate-prove uses Node built-ins and runs even for docs-only PRs.
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -419,6 +437,13 @@ jobs:
         run: npm run bot-action-order-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run bot-moments-event-prove
+      # #3048: these three moved here from build: the browser-b legs wait for that job, so it does little beyond building.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run named-tunnel-test
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run tunnel-reconnect-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run rules-fuzz-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run feed-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
@@ -643,6 +668,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -675,6 +706,11 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -703,6 +739,12 @@ jobs:
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/setup-node@v4
         id: node
@@ -966,6 +1008,12 @@ jobs:
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/setup-node@v4
         id: node
