@@ -173,6 +173,13 @@ function inspect(text, log = () => {}) {
       for (const s of full) if (proofOf(s)) ran.add(proofOf(s));
     }
     assert.deepEqual([...ran].sort(), [...new Set(proofs)].sort(), `${name}: every proof step runs in some leg on a runtime PR`);
+    if (name === "browser-a-suites") for (const suite of [...suites, ...added]) { // browser-a never downloads dist/
+      const order = legRun(steps, suite, "false", "true").map(proofOf).filter(Boolean);
+      const at = (proof) => order.findIndex((p) => p.includes(proof));
+      for (const reader of ["verify-play", "turn-panel-prove", "lobby-wait-box-prove"]) if (at(reader) >= 0) {
+        assert.ok(at("connection-health-prove") >= 0 && at("connection-health-prove") < at(reader), `${name} (${suite}): ${reader} reads dist/, so it runs after connection-health-prove, which builds it`);
+      }
+    }
     log(`ok   ${name}: ${suites.length + added.length} legs; docs-only runs nothing, non-runtime runs setup only, runtime runs all ${proofs.length} proof steps`);
   }
 
