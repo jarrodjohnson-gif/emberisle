@@ -171,6 +171,8 @@ export interface GameLogLine {
   text: string;
 }
 export const GAME_LOG_MAX = 200;
+// How long an online log line waits for the state of its move.
+const LOG_WAIT_MS = 50;
 const WATER_KEY = "emberisle-water";
 const VIEW_KEY = "emberisle-view";
 const BOARD_KEY = "emberisle-board-look";
@@ -296,10 +298,16 @@ let deals = 0;
 export const dropDeal = () => deals++;
 function deal(o: GameOptions, go: (s: GameState) => void) {
   const n = ++deals;
-  if (o.humans.length + o.bots < 5) return go(createGame(o));
+  const start = (s: GameState) => {
+    // The older saved game goes now, not once the chunk that saves this one is here (#3099).
+    remember(PRACTICE_KEY, 0, "");
+    go(s);
+    void practiceSave.prefetch();
+  };
+  if (o.humans.length + o.bots < 5) return start(createGame(o));
   const error = "Could not load. Try again.";
   expanded.load().then(
-    (m) => n === deals && go(m.createExpandedGame(o)),
+    (m) => n === deals && start(m.createExpandedGame(o)),
     () => n === deals && useGame.setState({ error, toast: error }),
   );
 }
@@ -669,7 +677,7 @@ function inPlayAtSavedSeat() {
   }
 }
 
-// #3099: the saved practice game (practice-save.ts). PRACTICE_TAB is this tab's own mark: the seed of the game it is playing.
+// #3099, #3202: the saved practice or pass and play game (practice-save.ts). PRACTICE_TAB is this tab's own mark: the seed of the game it is playing.
 export const PRACTICE_KEY = "emberisle-practice-save";
 export const PRACTICE_TAB = "emberisle-practice";
 const practiceSave = chunk(() => import("./practice-save"));
@@ -909,8 +917,6 @@ export const useGame = create<GameStore>((set, get) => ({
     deal({ humans: [{ name }], bots: (get().seatCount ?? 4) - 1, wayfarerMode: get().wayfarerChoices.ai ?? "on" }, (state) => {
       set({
         ...clearPlay(),
-        // The older game goes now, not once the chunk that saves this one is here (#3099).
-        ...remember(PRACTICE_KEY, {}, ""),
         screen: "play",
         mode: "ai",
         host: true,
@@ -921,7 +927,6 @@ export const useGame = create<GameStore>((set, get) => ({
         peeking: false,
         spectator: false,
       });
-      void practiceSave.prefetch();
       playForeground("game_start", "start");
     });
   },
@@ -1544,6 +1549,18 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   // The best clock estimate: the largest sample since this socket's welcome or the start of the window shown, whichever is later.
   // A redial starts it over (a rejoin may reach a different host clock); a new window does too, so a clock step heals there.
   let bestSkew = -Infinity;
+  // #3385: the host sends a move as a message for each log line and then its state, and a bots' round has twenty of them. The
+  // lines wait for that state and go in with it, so the page draws once for the move and not once for every line. A line with
+  // no state behind it goes in by itself after LOG_WAIT_MS. Each keeps the time it came, which places it among the chat lines.
+  let lines: GameLogLine[] = [];
+  let linesTimer: ReturnType<typeof setTimeout> | undefined;
+  const addLines = () => {
+    clearTimeout(linesTimer);
+    const waiting = lines;
+    lines = [];
+    // A table left meanwhile took its log with it.
+    if (waiting.length && get().net === table) set({ lobbyLog: waiting.at(-1)!.text, gameLog: [...get().gameLog, ...waiting].slice(-GAME_LOG_MAX) });
+  };
   // #3086: from a drop until the seat is back, and the last name picked meanwhile. Both belong to this one connection, so
   // neither can reach another table.
   let down = false;
@@ -1558,6 +1575,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     if (asked?.net === table) get().setTradeOpen(false);
   };
   const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result, outcome, feed }) => {
+    addLines();
     set({ gameResult: game.phase === "over" ? gameResult(result) : null });
     // A watcher's `you` is null: "" matches no player, so nothing is ever its turn and the your-turn chime never fires.
     const me = you ?? "";
@@ -1724,7 +1742,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
         () => n === deals && set({ error: "Could not load. Try again.", toast: "Could not load. Try again." }),
       ).finally(() => (held = null));
     },
-    log: (text) => set({ lobbyLog: text, gameLog: appendLog(get().gameLog, [text]) }),
+    log: (text) => {
+      if (lines.push(...stamp([text])) === 1) linesTimer = setTimeout(addLines, LOG_WAIT_MS);
+    },
     ttt: (ttt) => set({ ttt }),
     tradeOffer: ({ tradeId, from, give, want, seconds, counter }) => {
       clearOfferTimers();

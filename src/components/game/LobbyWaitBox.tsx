@@ -25,7 +25,7 @@ type Arrow = "ArrowLeft" | "ArrowRight";
 
 // The shelf and the player share this chunk. The lobby renders it only after Play games is chosen, and the player
 // (and therefore the Ruffle script) mounts only after Play.
-export function LobbyPlay({ onGame }: { onGame: (open: boolean) => void }) {
+export function LobbyPlay({ onGame, status }: { onGame: (open: boolean) => void; status: string }) {
   const seats = useGame((s) => s.seats);
   const [stacker, setStacker] = useState(false);
   const [board, setBoard] = useState(false);
@@ -33,9 +33,6 @@ export function LobbyPlay({ onGame }: { onGame: (open: boolean) => void }) {
     onGame(stacker || board);
     return () => onGame(false);
   }, [stacker, board, onGame]);
-  const missing = 3 - seats.length;
-  const readyCount = seats.filter((s) => s.ready).length;
-  const status = missing > 0 ? `Need ${missing} more player${missing === 1 ? "" : "s"}` : readyCount === seats.length ? "All ready" : `${readyCount} of ${seats.length} ready`;
   return (
     <div className="ly">
       <p className="lr">{seats.map((s) => s.name).join(" · ")} · {status}</p>
