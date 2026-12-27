@@ -132,15 +132,21 @@ export class FrameShare {
     this.from = this.into = null;
   }
 
+  // The graphics memory is gone (#3111): the kept depths with it, and three's listeners on their target must go too.
+  drop() {
+    this.still?.depthTexture?.dispose();
+    this.still?.dispose();
+    this.still = null;
+    this.stale = true;
+  }
+
   dispose() {
     this.release();
     this.scene.onBeforeRender = this.scene.onAfterRender = () => {};
     this.scene.remove(this.hook);
     this.hook.geometry.dispose();
     (this.hook.material as THREE.Material).dispose();
-    this.still?.depthTexture?.dispose();
-    this.still?.dispose();
-    this.still = null;
+    this.drop();
     this.seen.clear();
     this.casters = [];
   }

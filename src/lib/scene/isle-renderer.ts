@@ -2245,6 +2245,7 @@ export class IsleRenderer {
       if (m.isInstancedMesh) m.dispose();
     });
     free(this.under);
+    this.share?.drop();
     free(this.composer?.renderTarget1);
     free(this.composer?.renderTarget2);
     for (const pass of this.composer?.passes ?? []) {
