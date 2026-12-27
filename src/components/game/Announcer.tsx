@@ -4,6 +4,7 @@
 // WinScreen's dialog, so none of those are repeated here.
 import { useEffect, useState } from "react";
 import { offerLine } from "@/components/game/offer-line";
+import { useSeatNews } from "@/components/game/seat-away";
 import { useGame } from "@/lib/game/store";
 
 export function Announcer() {
@@ -19,6 +20,9 @@ export function Announcer() {
     return offerLine(s.offer.from === s.localId ? null : s.offer.fromName, s.offer.give, s.offer.want);
   });
   const event = useGame((s) => s.chatOpen ? "" : (s.gameLog.at(-1)?.text ?? ""));
+  // #3346: a player who left, came back or is now played by a bot is told here in the banner's words, not again from the log.
+  const seat = useSeatNews((s) => s.said);
+  const told = seat !== null && / (lost connection|is back|is played by the bot until they return)\.$/.test(event);
   const error = useGame((s) => s.error);
   const announcement = useGame((s) => s.announcement);
   const errorSeq = useGame((s) => s.errorSeq);
@@ -32,7 +36,8 @@ export function Announcer() {
       <p data-testid="announce-turn" aria-live="polite" aria-atomic="true">
         {mounted ? turn : ""}
       </p>
-      <p data-testid="announce-log" aria-live="polite" aria-atomic="true">{mounted ? event : ""}</p>
+      <p data-testid="announce-log" aria-live="polite" aria-atomic="true">{mounted && !told ? event : ""}</p>
+      <p data-testid="announce-seat" aria-live="polite" aria-atomic="true">{seat}</p>
       <p data-testid="announce-trade" aria-live="polite" aria-atomic="true">{mounted ? trade : ""}</p>
       {/* Keyed by errorSeq: a repeat of the same error replaces the text node, so it is read again. */}
       <p data-testid="announce-error" role="alert">

@@ -8,7 +8,7 @@
 // #1608: a five or six seat table numbers its seats (SeatNo, `PlayerState.seat`) beside each dot; a classic seat has no number.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type LucideIcon, Route, Swords } from "lucide-react";
-import { PlayerMenu, SeatBubbles } from "@/components/game/chunks";
+import { AwayCount, PlayerMenu, SeatBubbles } from "@/components/game/chunks";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import { seatAway } from "@/components/game/seat-away";
 import { useMomentUp } from "@/components/game/Dice";
@@ -97,6 +97,7 @@ function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: 
       <span aria-hidden="true" className={cn("truncate", strip && "text-caption @max-[200px]:hidden")}>
         Away
       </span>
+      {p.kind === "human" ? <LazyBoundary failed={null}><AwayCount pid={p.id} /></LazyBoundary> : null}
       <span className="sr-only">reconnecting</span>
     </span>
   ) : null;

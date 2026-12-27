@@ -660,6 +660,14 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   84% { opacity: 1; animation-timing-function: var(--ease-in); }
   100% { opacity: 0; }
 }
+/* #3346: a line about a player who left stays up 4 s (SeatNews.tsx, NEWS_MS); reduced motion shows it steady. It is two
+   sentences, so it is smaller than a bot's line and covers less of the island. */
+.seat-news { font-size: 1rem; line-height: 1.375rem; letter-spacing: 0; animation: turn-stay-in var(--duration-base) var(--ease-out) both, seat-news-out 160ms var(--ease-in) 3840ms forwards; }
+@keyframes seat-news-out { to { opacity: 0; } }
+/* A strip cell under 100 px has no room for its points beside the seconds: they stay for screen readers, as in the roll-off. */
+@container (max-width: 100px) {
+  [data-testid="seat-vp"]:has(~ .seat-away .away-count) { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 /* docs/design/first-minute: the title is one tray, the table tray's surface and soft fills (docs/design/one-tray). */
 .title-cover { padding: 14px 16px; border-radius: 22px; background: var(--color-surface); box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .title-cover .border-control-line, .title-cover .bg-bg { border-color: transparent; }
