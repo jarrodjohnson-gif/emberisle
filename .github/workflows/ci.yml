@@ -1607,6 +1607,9 @@ jobs:
         run: npm run six-tab-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run roll-moment-duo-prove
+      # #3092: three random online games over a bad connection, under 2 minutes here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run online-monkey-prove
       # #3111: the board after the browser takes its graphics memory back.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run context-loss-prove

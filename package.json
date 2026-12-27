@@ -338,6 +338,7 @@
     "paired-hud-small-prove": "node scripts/paired-hud-prove.mjs --sizes small",
     "expanded-lobby-ui-prove": "node scripts/expanded-lobby-ui-prove.mjs",
     "six-tab-prove": "node scripts/six-tab-prove.mjs",
+    "online-monkey-prove": "node --import ./server/register.mjs scripts/online-monkey-prove.mjs",
     "seat-dot-ring-prove": "node scripts/seat-dot-ring-prove.mjs",
     "high-contrast-prove": "node scripts/high-contrast-prove.mjs",
     "sharp-island-prove": "node scripts/sharp-island-prove.mjs",
