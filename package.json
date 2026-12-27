@@ -156,6 +156,7 @@
     "haptics-startup-prove": "node scripts/haptics-startup-prove.mjs",
     "orphan-check": "node scripts/orphan-check.mjs",
     "chat-prove": "node scripts/chat-prove.mjs",
+    "chat-rows-prove": "node scripts/chat-rows-prove.mjs",
     "chat-text-prove": "node scripts/chat-text-prove.mjs --sizes=desktop",
     "chat-text-phones-prove": "node scripts/chat-text-prove.mjs --sizes=phones",
     "chat-sheet-text-prove": "node scripts/chat-sheet-text-prove.mjs",
