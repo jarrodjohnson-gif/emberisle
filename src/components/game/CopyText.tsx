@@ -21,13 +21,13 @@ export function useCopy<K extends string>(key?: unknown) {
     reset();
     return cancel;
   }, [key]);
-  const copy = (what: K, text: string) => {
+  const copy = (what: K, text: string, ms = 1500) => {
     const mine = ++seq.current;
     window.clearTimeout(timer.current);
     const done = (ok: boolean) => {
       if (mine !== seq.current) return;
       setState({ what, text, ok });
-      if (ok) timer.current = window.setTimeout(() => setState(null), 1500);
+      if (ok) timer.current = window.setTimeout(() => setState(null), ms);
     };
     try {
       if (typeof navigator.clipboard?.writeText !== "function") done(false);

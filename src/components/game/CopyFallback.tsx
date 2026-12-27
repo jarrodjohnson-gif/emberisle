@@ -4,7 +4,7 @@ import type { CopyState } from "@/components/game/CopyText";
 import { cn } from "@/lib/utils";
 
 // The polite live region is always mounted so a change is announced; the field shows only after a failed copy.
-export function CopyFallback({ state, label, className }: { state: CopyState<string>; label: string; className?: string }) {
+export function CopyFallback({ state, label, className, done = "Copied" }: { state: CopyState<string>; label: string; className?: string; done?: string | undefined }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (state && !state.ok) {
@@ -15,7 +15,7 @@ export function CopyFallback({ state, label, className }: { state: CopyState<str
   return (
     <>
       <p aria-live="polite" className="sr-only" data-testid="copy-status">
-        {state ? (state.ok ? "Copied" : "Select and copy") : ""}
+        {state ? (state.ok ? done : "Select and copy") : ""}
       </p>
       {state && !state.ok ? (
         <label className={cn("flex flex-col gap-1 text-xs text-muted", className)}>
