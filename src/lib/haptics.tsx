@@ -99,9 +99,9 @@ function Row() {
   const enabled = useSyncExternalStore(subscribe, isHapticsOn, () => false);
   if (!available()) return null;
   return (
-    <Button variant="ghost" className="h-11 w-full justify-start px-3 text-body" data-testid="haptics-toggle" aria-pressed={enabled} silent onClick={() => { setHaptics(!enabled); play("ui_click"); }}>
-      <Smartphone className="size-4 shrink-0 text-muted" />
-      Haptics {enabled ? "on" : "off"}
+    <Button variant="ghost" className="h-11 w-full justify-start gap-3 px-3 text-body font-medium" data-testid="haptics-toggle" aria-pressed={enabled} silent onClick={() => { setHaptics(!enabled); play("ui_click"); }}>
+      <Smartphone className="size-4.5 shrink-0 text-muted" />
+      Haptics <span className="menu-value capitalize">{enabled ? "on" : "off"}</span>
     </Button>
   );
 }
