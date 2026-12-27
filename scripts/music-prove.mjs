@@ -398,7 +398,13 @@ try {
     // A clean start: visible, sound and music on, no long clip, the track playing.
     await show(true);
     await call((m) => { m.setMuted(false); m.setMusicOn(true); m.setMusicWanted(true); m.cancelForeground(); });
-    await awayPage.evaluate(() => { for (const a of window.__audios) a.__refuse = false; });
+    // The case before may have left a short sound playing (the chime lasts longer than a fast case): stop it too.
+    await awayPage.evaluate((track) => {
+      for (const a of window.__audios) {
+        a.__refuse = false;
+        if (!a.src.endsWith(track)) a.pause();
+      }
+    }, TRACK);
     try {
       await awayPage.keyboard.press("Shift");
       await until(() => live(TRACK), "the track plays before the case");
@@ -406,7 +412,7 @@ try {
       ok(`away: ${what}`);
     } catch (e) {
       failed.push(what);
-      console.log(`FAIL away: ${what}: ${String(e.message).split("\n")[0]}`);
+      console.log(`FAIL away: ${what}: ${String(e.message).replace(/\s+/g, " ").slice(0, 600)}`);
     }
     await sleep(200); // outlasts the 150 ms burst gap, so the next case's clip is not dropped as a repeat
   };
