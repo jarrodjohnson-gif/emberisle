@@ -7,7 +7,7 @@ import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
 import { Dice, RollMoment } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
-import { HandDock } from "@/components/game/Hand";
+import { HandDock, HandEarly, handUp } from "@/components/game/Hand";
 import { PlaceChip } from "@/components/game/PlaceChip";
 import { SheetsFailed } from "@/components/game/SheetsFailed";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -354,6 +354,9 @@ export function Hud() {
   // nothing to press, the action row stays with its buttons greyed out. They are drawn, not disabled buttons: nothing there acts.
   const steady = upright && !spectator && /^(roll|main|robber|discard)$/.test(state.phase);
   const idle = steady && !pending && !armedNow && !choosing && !discarder && !(mine && /^(roll|main)$/.test(state.phase));
+  // #3171 (Jarrod's card 2026-12-27, B): on a sideways phone the goods row and Roll are in their first-roll places through the
+  // roll-off and setup, greyed the same way. Not where the seats sit over the column (a tablet, the open Duo).
+  const early = column && !headOver && !spectator && /^(rollOff|setupSettle|setupRoad)$/.test(state.phase);
   // The online clock and "more time" ride in a slot, so they never add a row: the top line's right end, or, where the line is
   // taken (an offer, a discard, who to take from), above the tray like the banner.
   const clockAt = !steady ? null : tradeVisible || choosing || discarder ? "over" : "top";
@@ -568,7 +571,7 @@ export function Hud() {
               </p>
             ) : null}
 
-            {spectator ? null : <HandDock me={me} phase={state.phase} />}
+            {spectator ? null : <HandDock me={me} phase={state.phase} early={early} />}
 
             {discarder ? (
               <LazyBoundary
@@ -599,7 +602,19 @@ export function Hud() {
             ) : null}
             {/* #1962: the column is one size every turn (styles.css, .hud-col). The slack sits here, so the title and the hand
                 stay at the top and the action rows and port chips stay at the foot whichever rows the turn has. */}
-            {column ? <div data-testid="hud-gap" className="hud-gap"><div className="hud-gap-box">{floaters}</div></div> : null}
+            {column ? (
+              <div data-testid="hud-gap" className="hud-gap">
+                <div className="hud-gap-box">
+                  {early && !handUp(me, state.phase) ? <HandEarly /> : null}
+                  {floaters}
+                  {early && !pending && !(mine && state.phase === "rollOff") ? (
+                    <div className="early-slot roll-early tray-idle">
+                      <span role="button" aria-disabled aria-hidden data-testid="roll-early"><Dices className="mr-2 size-5" /> Roll</span>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
 
             {/* #1539: one action row. An armed build or fortune leaves one button, Cancel; otherwise Build, Trade, the held
                 fortunes and End turn. The builds themselves, with their costs and reasons, are in the Build list. */}
