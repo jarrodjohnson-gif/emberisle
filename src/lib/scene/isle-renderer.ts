@@ -44,6 +44,7 @@ import { hashStr } from "@/lib/utils";
 import { dealSeeder } from "./land-seed";
 import { LAND_MS } from "@/lib/scene/landing";
 import { LandingDust } from "@/lib/scene/landing-dust";
+import { LandingRipple } from "@/lib/scene/landing-ripple";
 import { BotCues, footprint, type CueTarget } from "@/lib/scene/bot-cues";
 import { boot, chunk } from "@/lib/lazy";
 import { LIGHT, PAINT, RIM } from "@/lib/scene/palette";
@@ -315,6 +316,7 @@ export class IsleRenderer {
   private landStart = new Map<string, number>();
   private landings: { obj: THREE.Object3D; kind: PieceKind; start: number; restY: number; dusted?: boolean }[] = [];
   private dust = new LandingDust();
+  private ripple = new LandingRipple();
   // #722: the decorative cue under a bot's line. Its own group: never in marks or pickables.
   private cues = new BotCues();
   private legalIds = new Set<string>();
@@ -411,6 +413,7 @@ export class IsleRenderer {
   // Until when the loop runs at full rate: a drag, a camera move, a walk or a state change holds it there for 1 s (#331).
   private busyUntil = 0;
   private lastMarks = "";
+  private marksKey: string | null = null;
   private wasCalm = false;
   // prefers-reduced-motion (#382): nothing ambient moves, and the loop draws only on a change.
   private calmMq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -561,7 +564,7 @@ export class IsleRenderer {
     this.lantern = this.bruno.lantern;
     this.living.add(this.wayfarer);
     this.rat = new RatRun(this.bruno.rat, this.bruno.ratBody, BRUNO_SCALE);
-    this.scene.add(this.land, this.living, this.pieces, this.marks, this.payRings, this.dust.group, this.cues.group, this.rat.group);
+    this.scene.add(this.land, this.living, this.pieces, this.marks, this.payRings, this.dust.group, this.ripple.group, this.cues.group, this.rat.group);
 
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", this.onDown);
@@ -988,7 +991,12 @@ export class IsleRenderer {
       this.buildPieces(state, landChanged || this.lastSeq === -1);
       this.lastSeq = state.seq;
     }
-    this.buildMarks(state, highlights, interactive);
+    // #3386: built again only when something they are drawn from changed: the land, the spots, the colour of the seat to act, or
+    // which of the corners holds a home. Each build throws the old marks' shaders away, and the next frame links them again.
+    const homes = new Set(state.vertices.filter((v) => v.building).map((v) => v.id));
+    const marksKey = interactive ? `${marks}|${state.players.find((p) => p.id === state.current)?.color}|${highlights.vertices.filter((id) => homes.has(id))}` : "";
+    if (landChanged || marksKey !== this.marksKey) this.buildMarks(state, highlights, interactive);
+    this.marksKey = marksKey;
     this.syncAwards(state);
     this.syncExtras(state);
     // #722: the same ids, placed on the board as it is now; a target that is gone drops out. Only while a cue is up.
@@ -1227,6 +1235,7 @@ export class IsleRenderer {
     this.textWatch.disconnect();
     this.safeProbe?.remove();
     this.dust?.dispose?.();
+    this.ripple?.clear?.();
     this.oceanLife?.dispose?.();
     this.bruno?.dispose?.();
     this.under?.dispose?.();
@@ -1826,6 +1835,7 @@ export class IsleRenderer {
     // Reading `matches` here can swallow the change event, so a flip seen on this frame wakes the loop itself.
     if (calm !== this.wasCalm) this.wake();
     this.stepLandings(now, calm);
+    this.ripple.step(calm ? Infinity : now); // reduced motion: no ring, and one in flight ends
     this.stepAwards();
     if (this.held && (calm || now >= this.held.until)) this.pay(this.held.state);
     // #1923: reduced motion draws no flights, and turning it on ends any in the air. Waiting goods need no frames of their
@@ -1848,7 +1858,7 @@ export class IsleRenderer {
     this.ratScene.state = this.lastState;
     this.ratScene.still = !this.walk;
     const ratting = this.rat.busy && this.rat.step(now, this.ratScene);
-    const busy = ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
+    const busy = ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active || this.ripple.active;
     const gap = calm ? (busy ? 0 : Infinity) : this.titleMode ? (boot.lift ? 0 : 1000 / 30) : this.walk || pulsing || busy ? 0 : 1000 / 12;
     if (now - this.lastFrame < gap - 2) return;
     // Camera constraints and glides are input state: process them even when the next draw waits on the GPU.
@@ -2492,6 +2502,7 @@ export class IsleRenderer {
     this.flashes = [];
     this.payRings.clear();
     this.dust.clear();
+    this.ripple.clear();
     // #2144: a fog reveal rebuilds the land but keeps the deal's seed, so the sea life plays on.
     const sea = this.seedOf(state, landKey(state));
     if (sea !== this.oceanSeed) this.oceanLife.reset((this.oceanSeed = sea));
@@ -2594,7 +2605,10 @@ export class IsleRenderer {
   private buildPieces(state: GameState, fresh: boolean) {
     disposeGroup(this.pieces);
     const now = performance.now();
-    if (fresh) this.landStart.clear();
+    if (fresh) {
+      this.landStart.clear();
+      this.ripple.clear();
+    }
     const before = fresh ? new Map<string, PieceKind>() : this.placed;
     const calm = this.calm();
     this.placed = new Map();
@@ -2602,7 +2616,9 @@ export class IsleRenderer {
     const land = (obj: THREE.Object3D, key: string, kind: PieceKind, _seat: string) => {
       obj.userData = { piece: kind, key, restY: obj.position.y };
       this.placed.set(key, kind);
-      const start = !fresh && !calm && before.get(key) !== kind ? now : this.landStart.get(key);
+      const placed = !fresh && !calm && before.get(key) !== kind;
+      const start = placed ? now : this.landStart.get(key);
+      if (placed) this.ripple.add(obj.position.x, obj.position.y, obj.position.z, now + LAND_MS[LAND_SOUND[kind]]);
       if (start === undefined || now - start >= LAND_MS[LAND_SOUND[kind]]) {
         this.landStart.delete(key);
         return;
