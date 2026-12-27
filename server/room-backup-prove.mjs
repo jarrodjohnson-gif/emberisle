@@ -156,6 +156,9 @@ try {
     writeFileSync(path.join(d.rooms, "KEPT.json.unsupported"), "not a room file");
     const before = files(d.rooms);
     delete before["KEPT.json.unsupported"];
+    // The kill -9 can land while the host is writing the table, now that a lone change is saved at once (#3050). The temp file
+    // it leaves is not a room, so the backup must not hold it.
+    delete before["BKAA.json.tmp"];
     const older = whole(d);
     const h = await boot(d);
     assert.equal(existsSync(path.join(d.rooms, "GONE.json")), false, "load() deleted the expired room, so the copy came first");
