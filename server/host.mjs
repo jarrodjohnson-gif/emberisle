@@ -1235,7 +1235,12 @@ async function recordPending() {
 // the game has not advanced; a rematch rotates it too, since turn/seq start over on the new island.
 function actionStamp(room, ws) {
   ws.actionConnection ??= randomBytes(16).toString("hex");
-  return { turn: room.game.turn, baseSeq: room.game.seq, connection: ws.actionConnection };
+  const { turn, seq, phase, current } = room.game;
+  // #3108: the first table of this discard phase that this connection was given. `turn` counts rounds, so the player on
+  // turn is part of the key.
+  if (phase !== "discard") ws.discardFrom = null;
+  else if (ws.discardFrom?.turn !== turn || ws.discardFrom.current !== current) ws.discardFrom = { turn, current, seq };
+  return { turn, baseSeq: seq, connection: ws.actionConnection };
 }
 
 function freshAction(ws, room, msg) {
@@ -1244,12 +1249,16 @@ function freshAction(ws, room, msg) {
   // Discards and offer replies from other seats can race with progress in the same turn.
   // Their rules still validate the outstanding discard/offer; connection and cid prevent replays.
   const parallel = ws.seat.pid !== room.game.current && ["discard", "tradeAnswer", "tradeCounter", "tradeCounterCancel", "turnExtensionAsk", "turnExtensionAnswer"].includes(msg.type);
+  // #3108: the player on turn may discard from an older table of this discard phase: only other players' discards can
+  // have changed it since. A table from before the roll is still refused.
+  const ownDiscard = msg.type === "discard" && ws.seat.pid === room.game.current && room.game.phase === "discard" &&
+    room.game.discardNeeded[ws.seat.pid] > 0 && msg.baseSeq >= ws.discardFrom.seq;
   if (
     ws.seat.ws !== ws ||
     typeof msg.cid !== "string" || msg.cid.length === 0 || msg.cid.length > 64 ||
     !Number.isSafeInteger(msg.turn) || msg.turn !== stamp.turn ||
     !Number.isSafeInteger(msg.baseSeq) || msg.baseSeq < 0 || msg.baseSeq > stamp.baseSeq ||
-    (!parallel && msg.baseSeq !== stamp.baseSeq) ||
+    (!parallel && !ownDiscard && msg.baseSeq !== stamp.baseSeq) ||
     msg.connection !== stamp.connection || seen.includes(msg.cid)
   ) {
     send(ws, { type: "error", message: "The table has updated. Please try again." });
