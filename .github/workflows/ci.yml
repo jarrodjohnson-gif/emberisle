@@ -456,6 +456,8 @@ jobs:
           failfile="$RUNNER_TEMP/failed-proofs.txt"
           : > "$failfile"
           # npm test is one `&&` chain. This shell names the file that stops it. A script with no `&&` runs unchanged.
+          # #3048: most of its files wait on real timers, so three copies of npm test run side by side and each takes every
+          # third file (LANE 0, 1, 2 of LANES). Without LANES a copy runs them all.
           cat > "$RUNNER_TEMP/named-test.sh" << 'EOF'
           #!/bin/bash
           script=$2
@@ -464,6 +466,7 @@ jobs:
             *) exec /bin/bash -c "$script" ;;
           esac
           rest=$script
+          at=0
           while true; do
             case "$rest" in
               *" && "*) cmd=${rest%% && *}; rest=${rest#* && } ;;
@@ -471,7 +474,12 @@ jobs:
             esac
             name=$(printf '%s\n' "$cmd" | grep -oE '[A-Za-z0-9._-]+\.mjs' | grep -vx 'register\.mjs' | head -1)
             [ -n "$name" ] || name=$cmd
-            /bin/bash -c "$cmd" && code=0 || code=$?
+            code=0
+            if [ $((at % ${LANES:-1})) -eq "${LANE:-0}" ]; then
+              echo "npm test: $name"
+              /bin/bash -c "$cmd" || code=$?
+            fi
+            at=$((at + 1))
             if [ "$code" -ne 0 ]; then
               echo "FAILED $name (exit $code)" | tee -a "${FAILED_PROOFS:-/dev/stderr}"
               exit "$code"
@@ -481,7 +489,7 @@ jobs:
           EOF
           sed -i.bak 's/^          //' "$RUNNER_TEMP/named-test.sh" && rm -f "$RUNNER_TEMP/named-test.sh.bak"
           chmod +x "$RUNNER_TEMP/named-test.sh"
-          mkdir -p "$RUNNER_TEMP/main-host" "$RUNNER_TEMP/side-host"
+          mkdir -p "$RUNNER_TEMP/side-host"
           # name is the proof; the npm run line is what registered-prove reads.
           run_named() {
             local name=$1 limit=$2 code=0
@@ -551,22 +559,33 @@ jobs:
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
-          status=0
-          code=0
-          before=$(wc -l < "$failfile" | tr -d ' ')
-          ROOMS_DIR="$RUNNER_TEMP/main-host/rooms" \
-          PROFILES_DIR="$RUNNER_TEMP/main-host/profiles" \
-          RESULTS_DIR="$RUNNER_TEMP/main-host/results" \
-          FAILED_PROOFS="$failfile" \
-          npm_config_script_shell="$RUNNER_TEMP/named-test.sh" \
-          npm test || code=$?
-          after=$(wc -l < "$failfile" | tr -d ' ')
-          if [ "$code" -ne 0 ]; then
-            if [ "$after" -le "$before" ]; then
-              echo "FAILED npm test (exit $code)" | tee -a "$failfile"
+          # Each lane has its own data dirs, and prints after it ends so the lanes' lines do not mix.
+          lane() {
+            local code=0
+            mkdir -p "$RUNNER_TEMP/main-host-$1"
+            LANE=$1 LANES=3 \
+            ROOMS_DIR="$RUNNER_TEMP/main-host-$1/rooms" \
+            PROFILES_DIR="$RUNNER_TEMP/main-host-$1/profiles" \
+            RESULTS_DIR="$RUNNER_TEMP/main-host-$1/results" \
+            FAILED_PROOFS="$failfile" \
+            npm_config_script_shell="$RUNNER_TEMP/named-test.sh" \
+            npm test > "$RUNNER_TEMP/npm-test-$1.log" 2>&1 || code=$?
+            if [ "$code" -ne 0 ]; then
+              echo "FAILED npm test, lane $1 (exit $code)" >> "$failfile"
             fi
-            status=$code
-          fi
+            return "$code"
+          }
+          status=0
+          lane 0 & lane0=$!
+          lane 1 & lane1=$!
+          lane 2 & lane2=$!
+          wait "$lane0" || status=$?
+          wait "$lane1" || status=$?
+          wait "$lane2" || status=$?
+          for n in 0 1 2; do
+            echo "----- npm test, lane $n -----"
+            cat "$RUNNER_TEMP/npm-test-$n.log"
+          done
           wait "$pid1" || status=$?
           wait "$pid2" || status=$?
           echo "----- expanded-bots-prove, expanded-turns-prove and award-witness-prove -----"
