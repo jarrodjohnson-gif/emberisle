@@ -363,7 +363,7 @@ export function yourTurn() {
 export function slowLine() {
   const big = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((e) => e.transferSize > 5e4);
   const [page] = performance.getEntriesByType("navigation") as PerformanceResourceTiming[];
-  return big.length ? big.every((e) => e.transferSize < 150 * e.duration) : page && page.responseStart - page.requestStart > 200;
+  return big.length ? big.every((e) => e.transferSize / e.duration < 150) : page && page.responseStart - page.requestStart > 200;
 }
 
 // On a slow line a file comes after the board is drawn, one file at a time, while music is on: a small piece, then a rest as
@@ -372,33 +372,34 @@ export function slowLine() {
 let line = Promise.resolve() as Promise<unknown> as Promise<Blob>;
 export const fetchQuietly = (file: string) =>
   (line = line.then(async () => {
-    const parts: Blob[] = [];
-    for (let at = 0, size = 1, rest = 0; at < size; ) {
+    let got = new Blob();
+    for (let more = true, rest = 0; more; ) {
       await new Promise((r) => setTimeout(r, rest));
-      const from = performance.now();
+      const from = Date.now();
+      const at = got.size;
       rest = 2000;
       if (audible("music") && boot.scenes) try {
         const res = await fetch(`${import.meta.env.BASE_URL}audio/${file}`, { headers: { range: `bytes=${at}-${at + 24575}` }, cache: at ? "force-cache" : "default" });
         const part = await res.blob();
         if (res.ok) {
-          at += part.size;
-          parts.push(part);
-          // No content-range (NaN, which ends the loop): a host that sends no pieces has sent the whole file.
-          size = Number(res.headers.get("content-range")?.split("/")[1]);
-          rest = performance.now() - from;
+          got = new Blob([got, part], part); // the piece names the type
+          // Shorter: the last piece. Longer: a host that sends no pieces has sent the whole file.
+          more = part.size === 24576;
+          rest = Date.now() - from;
         }
       } catch {
         // asked again after the rest
       }
     }
-    return new Blob(parts, parts[0]); // the first piece names the type
+    return got;
   }));
 
 // Background music (#814, #1279): "Medieval: The Old Tower Inn" (docs/design/sound.md). The file is fetched on the first
 // start, after the first gesture, never before, and is not part of any JS chunk. It plays while the screen wants it (the
 // title, the lobby and play, not the end screen), unless muted or switched off; it dips under the stings.
 const MUSIC_FILE = "old_tower_inn_loop.mp3";
-export const BG_VOLUME = 0.12;
+// Not a constant: music that comes late, on a slow line, starts at 0 and rises to this (syncMusic).
+export let BG_VOLUME = 0.12;
 const BG_DUCK = 0.3;
 const DUCKERS: ReadonlySet<SoundName> = new Set<SoundName>(["game_start", "match_point", "game_lose", "end_music"]);
 const MUSIC_KEY = "emberisle-music";
@@ -462,10 +463,15 @@ function syncMusic() {
   }
   try {
     if (!bg) {
-      bg = slowLine() ? new Audio() : new Audio(`${import.meta.env.BASE_URL}audio/${MUSIC_FILE}`);
       // On a slow line the element has no file yet. It is still told to play in the tap, below, as iOS asks, and an element that
       // was told so starts by itself once it has its file.
-      if (!bg.src) void fetchQuietly(MUSIC_FILE).then((file) => { bg!.src = URL.createObjectURL(file); });
+      if (slowLine()) {
+        bg = new Audio();
+        BG_VOLUME = 0;
+        // It may come in the middle of a turn, so it fades in: a small step at each tick of its own clock, about 6 s in all.
+        bg.ontimeupdate = () => { BG_VOLUME = Math.min(0.12, BG_VOLUME + 0.005); duckMusic(); };
+        void fetchQuietly(MUSIC_FILE).then((file) => { bg!.src = URL.createObjectURL(file); });
+      } else bg = new Audio(`${import.meta.env.BASE_URL}audio/${MUSIC_FILE}`);
       bg.loop = true;
     }
     duckMusic();

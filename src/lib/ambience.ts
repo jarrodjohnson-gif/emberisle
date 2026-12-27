@@ -31,11 +31,14 @@ function update() {
 
 async function load(c: AudioContext) {
   const file = "amb_sea.mp3";
-  const res = slowLine() ? new Response(await fetchQuietly(file)) : await fetch(`${import.meta.env.BASE_URL}audio/${file}`);
-  if (!res.ok) throw new Error(`ambience ${res.status}`);
+  const late = slowLine();
+  const res = late ? new Response(await fetchQuietly(file)) : await fetch(`${import.meta.env.BASE_URL}audio/${file}`);
+  if (!res.ok) throw new Error();
   const buffer = await c.decodeAudioData(await res.arrayBuffer());
   gain = c.createGain();
-  gain.gain.value = level;
+  gain.gain.value = late ? 0 : level;
+  // On a slow line the sea fades in too, over about 4 s. A new level (update) ends the fade.
+  if (late) gain.gain.setTargetAtTime(level, c.currentTime, 1);
   gain.connect(c.destination);
   const source = c.createBufferSource();
   source.buffer = buffer;

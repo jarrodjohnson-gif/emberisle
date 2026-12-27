@@ -3,11 +3,12 @@
 // - with sound on, a friend's chat line takes at most 0.3 s longer than with sound off: the median of the first minute after
 //   the tap, and of its first 20 s;
 // - nothing of the music or the sea is asked for before the board is drawn, and then one piece at a time with a rest after each;
-// - the music does play in the end, whole, byte for byte, and the sea after it;
+// - the music does play in the end, whole, byte for byte, and the sea after it; both fade in, in small steps;
+// - while the music loads, the sound button looks as it does when music plays, and nothing says that music is playing;
 // - a line that drops in mid-download, stays down, and comes back: the music goes on from the piece it was at;
 // - muting stops the download and unmuting goes on with it;
 // - the next visit plays both from the browser's cache;
-// - on a fast line the tap itself starts the music from its own address, as it always did, and the sea comes in one download.
+// - on a fast line the tap itself starts the music from its own address, as it always did, at its full level, and the sea comes in one download.
 // Draws are stubbed. Headless Chromium: how iOS treats a tap is not tested here. Needs dist/. Run: npm run quiet-music-prove
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -115,9 +116,20 @@ try {
       for (const fn of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[fn] = function () {};
       window.__audios = [];
       const Real = window.Audio;
-      window.Audio = function (...src) { const a = new Real(...src); window.__audios.push(a); return a; };
+      const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "volume");
+      window.Audio = function (...src) {
+        const a = new Real(...src);
+        // Every level it is given, with the time on its own clock; and the level at which it starts.
+        a.__levels = [];
+        Object.defineProperty(a, "volume", { get() { return get.call(this); }, set(v) { set.call(this, v); this.__levels.push([this.currentTime, v]); } });
+        a.addEventListener("playing", () => { a.__startsAt ??= a.volume; });
+        window.__audios.push(a);
+        return a;
+      };
       const start = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function (...a) { if (this.loop) window.__sea = this; return start.apply(this, a); };
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (to, ...a) { if (this.loop) window.__seaGain = [to, to.gain.value]; return connect.call(this, to, ...a); };
     }, soundOff);
     return c;
   };
@@ -144,12 +156,32 @@ try {
     const a = window.__audios.find((x) => x.loop);
     return a && { src: a.src, paused: a.paused, t: a.currentTime, volume: a.volume, muted: a.muted };
   });
+  const levels = (page) => page.evaluate(() => { const a = window.__audios.find((x) => x.loop); return { startsAt: a.__startsAt, set: a.__levels }; });
   const plays = async (page, ms, what) => {
     const at = await until(async () => { const a = await track(page); return a && !a.paused && a.t > 0 && a; }, `the music plays ${what}`, ms);
     await until(async () => (await track(page)).t > at.t + 0.5, `the music's clock runs ${what}`, 10_000);
-    assert.equal(at.volume, 0.12, `the music plays at its own volume ${what}`);
     assert.equal(at.muted, false);
   };
+  // Late music starts at nothing and rises to its own level, 0.12, in small steps over some seconds, and stays there.
+  const fadesIn = async (page, what) => {
+    await until(async () => (await track(page)).volume === 0.12, `the music reaches its own level ${what}`, 20_000);
+    await sleep(1000); // some more steps, which must change nothing
+    const { startsAt, set } = await levels(page);
+    assert.ok(startsAt <= 0.005, `late music starts at nothing ${what} (it started at ${startsAt})`);
+    const v = set.map((x) => x[1]);
+    const up = v.map((x, i) => x - (v[i - 1] ?? 0));
+    assert.ok(Math.min(...up) >= 0 && Math.max(...up) <= 0.0051, `it rises in small steps ${what} (${v.map((x) => x.toFixed(3)).join(" ")})`);
+    const full = set.find((x) => x[1] === 0.12)[0];
+    assert.ok(full >= 3 && full <= 10, `it takes some seconds to rise ${what} (${full} s)`);
+    assert.equal(v.at(-1), 0.12);
+    console.log(`the music rises from ${startsAt} to 0.12 over its first ${full.toFixed(1)} s ${what}`);
+  };
+  const seaStart = (page) => page.evaluate(() => window.__seaGain[1]);
+  // What the sound button and the browser's own media panel say.
+  const says = (page) => page.evaluate(() => {
+    const b = document.querySelector('[data-testid="sound-toggle"]');
+    return { label: b.getAttribute("aria-label"), pressed: b.getAttribute("aria-pressed"), title: b.title, icon: b.innerHTML, busy: b.getAttribute("aria-busy"), media: navigator.mediaSession?.metadata ?? null, state: navigator.mediaSession?.playbackState, claims: /(now )?playing|music/i.test(document.body.innerText) };
+  });
   const seaPlays = (page, ms, what) => until(() => page.evaluate(() => window.__sea?.context.state === "running" && Math.abs(window.__sea.buffer.duration - 20) < 0.05), `the sea plays ${what}`, ms);
   // The element's own file, against the file in the build.
   const whole = async (page) => {
@@ -223,13 +255,16 @@ try {
   ok(`a chat line takes ${median(on.minute)} ms with sound on and ${median(off.minute)} ms with sound off`);
   await plays(on.page, 90_000, "on a slow line");
   await whole(on.page);
+  await fadesIn(on.page, "on a slow line");
   await seaPlays(on.page, 90_000, "on a slow line");
+  assert.equal(await seaStart(on.page), 0, "the late sea starts at nothing");
+  await until(() => on.page.evaluate(() => window.__seaGain[0].gain.value > 0.1), "the sea rises to its own level", 20_000);
   assert.ok(on.asked[0].from >= on.drawn, `nothing is asked for before the board is drawn (${Math.round(on.asked[0].from - on.drawn)} ms after it)`);
   assert.ok(on.asked.every((r) => r.range), "every request is for a piece");
   assert.ok(oneAtATime(on.asked), "one piece at a time");
   const busy = on.asked.reduce((n, r) => n + r.to - r.from, 0) / (on.asked.at(-1).to - on.asked[0].from);
   assert.ok(busy < 0.6, `the line rests between pieces (busy ${Math.round(busy * 100)}% of the time)`);
-  ok(`on a slow line the music plays, whole, and then the sea, in ${on.asked.length} pieces, one at a time, after the board is drawn`);
+  ok(`on a slow line the music plays, whole, and then the sea, in ${on.asked.length} pieces, one at a time, after the board is drawn; both fade in`);
   await on.c.close();
   await off.c.close();
 
@@ -250,6 +285,8 @@ try {
   await page.getByTestId("title-card").waitFor({ timeout: 60_000 });
   await page.touchscreen.tap(8, 8);
   await until(() => done().length >= 4 && asked.at(-1).to === undefined, "four pieces came and a fifth is on its way", 60_000);
+  const loading = await says(page);
+  assert.equal((await track(page)).src, "", "the music is still loading");
   link.drop(true);
   const before = done().length;
   await until(() => asked.filter((r) => r.failed).length >= 2, "the lost piece is asked for again while the line is down", 20_000);
@@ -268,6 +305,7 @@ try {
   await until(() => asked.length > stopped, "unmuted: the download goes on", 10_000);
   ok("muting stops the download and unmuting goes on with it");
   await plays(page, 60_000, "after a drop and a mute");
+  await fadesIn(page, "after a drop and a mute");
   await whole(page);
   await seaPlays(page, 60_000, "after a drop and a mute");
   for (const file of [MUSIC, SEA]) {
@@ -284,6 +322,7 @@ try {
   await next.page.getByTestId("title-card").waitFor({ timeout: 60_000 });
   await next.page.touchscreen.tap(8, 8);
   await plays(next.page, 60_000, "on the next visit");
+  await fadesIn(next.page, "on the next visit");
   await seaPlays(next.page, 60_000, "on the next visit");
   const again = next.asked.reduce((n, r) => n + r.bytes, 0);
   assert.ok(again < 10_000, `the next visit downloads neither file again (${again} bytes of ${bytes(MUSIC) + bytes(SEA)})`);
@@ -301,8 +340,14 @@ try {
   assert.ok(atTap?.src.endsWith(`/audio/${MUSIC}`) && !atTap.paused, `the tap itself starts the music from its own address (${JSON.stringify(atTap)})`);
   await plays(fast.page, 10_000, "on a fast line");
   await seaPlays(fast.page, 10_000, "on a fast line");
+  const heard = await levels(fast.page);
+  assert.ok(heard.startsAt === 0.12 && heard.set.every((x) => x[1] === 0.12), `music that starts at the tap has its full level at once (${JSON.stringify(heard)})`);
+  assert.ok((await seaStart(fast.page)) > 0.1, "so has the sea");
+  assert.deepEqual(loading, await says(fast.page), "while music loads, the sound button says what it says when music plays");
+  assert.ok(loading.pressed === "true" && !loading.claims && !loading.media && loading.state === "none", `nothing says that music is playing (${JSON.stringify({ ...loading, icon: undefined })})`);
+  ok("while the music loads the sound button looks as it always does, and nothing says that music is playing");
   assert.deepEqual(fast.asked.filter((r) => r.file === SEA).map((r) => r.range), [undefined], "the sea comes in one download");
-  ok("on a fast line the tap itself starts the music from its own address, and the sea comes in one download");
+  ok("on a fast line the tap itself starts the music from its own address, at its full level, and the sea comes in one download");
 } catch (e) {
   console.log("FAIL", e.message);
   code = 1;
