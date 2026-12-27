@@ -23,6 +23,8 @@ const EDGE = RIM.dark;
 export const FACE = RIM.light;
 const BAND = 0.005;
 
+const FLIP_MS = 280;
+
 export type AwardThree = Pick<
   typeof THREE,
   "BufferGeometry" | "Float32BufferAttribute" | "Group" | "Mesh" | "Color" | "CylinderGeometry" | "MeshStandardMaterial" | "DoubleSide" | "Box3" | "Vector3"
@@ -204,16 +206,23 @@ export class AwardMarkers {
 
   // Hide a marker while its piece lands (`busy` keys), while its edge or corner is a legal or pending target (`cued`), and
   // while any corner of its bounds falls outside the hole (or the canvas). It returns, unchanged, once these clear.
-  // True when any visibility flipped.
-  step(busy: Set<string>, cued: (id: string) => boolean, view: AwardView): boolean {
+  // #541: `flip` grows the markers it names from nothing over FLIP_MS. True when anything changed.
+  step(busy: Set<string>, cued: (id: string) => boolean, view: AwardView, flip?: { keys: string; at: number } | null): boolean {
     let flipped = false;
     if (!this.group.children.length) return flipped;
+    const u = flip ? Math.min(1, Math.max(0, (performance.now() - flip.at) / FLIP_MS)) : 1;
+    const k = 1 - (1 - u) ** 4;
     const { cam, w, h, hole } = view;
     const [l, t, r, b] = hole ? [hole.left, hole.top, w - hole.right, h - hole.bottom] : [0, 0, w, h];
     cam.updateMatrixWorld();
     const box = new T.Box3();
     const p = new T.Vector3();
     for (const o of this.group.children) {
+      const s = flip?.keys.includes((o.userData["key"] as string)[0]!) ? k || 0.001 : 1;
+      if (o.scale.x !== s) {
+        flipped = true;
+        o.scale.setScalar(s);
+      }
       let show = !busy.has(o.userData["key"] as string) && !cued(o.userData["id"] as string);
       if (show) {
         box.setFromObject(o);

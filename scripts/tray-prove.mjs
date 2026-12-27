@@ -120,7 +120,7 @@ if (SHOTS) mkdirSync(SHOT_DIR, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
 const PORT = vite.httpServer.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 const failures = [];
 const check = (ok, msg) => {
@@ -290,7 +290,10 @@ try {
           const icon = c.querySelector("svg");
           return shows(c, 20) && getComputedStyle(c).opacity === "1" && shows(icon, 16) && getComputedStyle(icon).color !== getComputedStyle(c).backgroundColor;
         };
-        const isHollow = (c) => seen(c) && getComputedStyle(c).backgroundColor === WHITE && /^rgb\((?!255, 255, 255)[^)]*\) 0px 0px 0px [1-9][\d.]*px inset$/.test(getComputedStyle(c).boxShadow);
+        // The edge and the icon are the good's own colour (--sym, hand-motion.css): a pale edge on white is a chip nobody can see.
+        const SYM = { timber: "rgb(47, 106, 79)", clay: "rgb(184, 83, 61)", wool: "rgb(97, 119, 68)", grain: "rgb(140, 114, 45)", ore: "rgb(99, 116, 138)" };
+        const inGood = (c) => { const want = SYM[c.dataset.testid.split("-")[2]]; return getComputedStyle(c).boxShadow.startsWith(want) && getComputedStyle(c.querySelector("svg")).color === want; };
+        const isHollow = (c) => seen(c) && inGood(c) && getComputedStyle(c).backgroundColor === WHITE && /^rgb\((?!255, 255, 255)[^)]*\) 0px 0px 0px [1-9][\d.]*px inset$/.test(getComputedStyle(c).boxShadow);
         const goods = (chips) => chips.map((c) => c.dataset.testid.split("-")[2]);
         return Object.fromEntries(KINDS.map((k) => {
           const chips = [...el.querySelectorAll(`[data-testid^="cost-${k}-"]`)];
