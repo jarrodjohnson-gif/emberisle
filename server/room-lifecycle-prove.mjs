@@ -323,6 +323,30 @@ for (const p of [...paths, ...restarted]) await prove(p);
   for (const t of ts) leave(t.seats[0]);
   await closed(ts.map((x) => x.code), 0, "last check");
 }
+// Paths 1 and 7.1 close the socket straight after Leave, and a closed socket frees the lobby by itself after
+// LOBBY_HOLD_MS. So here the socket stays open: only the Leave message can end these two tables, before a restart and
+// after one. A third table then opens at ROOM_MAX 2 only if their slots came back.
+{
+  const ts = [await lobby("leave, socket open, table 1"), await lobby("leave, socket open, table 2")];
+  for (const t of ts) t.seats[0].send({ type: "leave" });
+  await closed(ts.map((x) => x.code), 0, "leave with the socket kept open");
+  if (ts.some((t) => t.seats[0].closed)) fail("leave with the socket kept open: a socket closed, so the hold could have ended the table");
+  const back = [await lobby("leave, socket open, restart, table 1"), await lobby("leave, socket open, restart, table 2")];
+  await restart();
+  restoredBoth(back, "leave, socket open, restart");
+  for (const t of back) {
+    const c = client();
+    await hello(c, { code: t.code, secret: t.secret }, `leave, socket open, restart: Ember back at ${t.code}`);
+    t.seats = [c];
+    c.send({ type: "leave" });
+  }
+  await closed(back.map((x) => x.code), 0, "leave with the socket kept open, after a restart");
+  if (back.some((t) => t.seats[0].closed)) fail("leave with the socket kept open, after a restart: a socket closed, so the hold could have ended the table");
+  const again = [await lobby("after the open-socket leaves, table 1"), await lobby("after the open-socket leaves, table 2")];
+  for (const t of again) leave(t.seats[0]);
+  await closed(again.map((x) => x.code), 0, "after the open-socket leaves");
+  console.log("leave with the socket kept open: 4 tables, 2 of them across a restart, every slot and room file given back by the Leave alone");
+}
 const stray = readdirSync(ROOMS_DIR);
 if (stray.length) fail(`ROOMS_DIR still holds ${stray.join(", ")}`);
 console.log(`room-lifecycle-prove: ok (${((Date.now() - t0) / 1000).toFixed(1)} s)`);

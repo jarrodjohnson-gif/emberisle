@@ -318,6 +318,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run piece-shapes-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run rules-draft-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run profiles-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run store-lifecycle-guards-prove
@@ -327,6 +329,8 @@ jobs:
         run: npm run saved-seat-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run unused-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run class-merge-prove
       # #1817: apt mirror flakes kept turning main red. Cache a pinned static ffmpeg; the apt step below is the fallback.
       - if: needs.changes.outputs.docs_only != 'true'
         id: ffmpeg-cache
@@ -502,6 +506,8 @@ jobs:
         run: npm run host-sound-reads-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run robbery-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run deflate-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run bot-feed-client-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
@@ -516,6 +522,8 @@ jobs:
         run: npm run award-plan-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run trade-counter-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run emberisle-up-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run hud-helpers-guards-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
@@ -642,6 +650,7 @@ jobs:
             run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
             run_named game-night-prove 90 npm run game-night-prove || status=$?
             run_named backlog-prove 120 npm run backlog-prove || status=$?
+            run_named timer-guard-prove 120 npm run timer-guard-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
@@ -1608,6 +1617,8 @@ jobs:
         run: npm run player-menu-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run title-setup-guards-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
+        run: npm run seat-names-column-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run seat-tray-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
