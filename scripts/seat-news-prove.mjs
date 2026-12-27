@@ -4,6 +4,7 @@
 // - a screen reader is given each line once, in its own region, and the host's own words are not read from the log as well;
 //   with the chat open its log is the one that reads;
 // - the line waits for the roll moment and leaves after 4 s; one seat's newer line replaces its older one;
+// - a watcher, who is sent no seed, is told nothing at a rematch, and after the win the log's own words are read again;
 // - a page that loads while a seat is empty is told nothing about it, and counts nothing;
 // - the chip keeps its 44 px and the count whole at every phone size, with four seats, and its points too from 100 px wide.
 // SEAT_NEWS_SHOTS=<folder> saves pictures. Run: npm run seat-news-prove
@@ -207,6 +208,36 @@ try {
   await a.waitForTimeout(300);
   const reread = (await seen(a)).filter((n) => /^announce-/.test(n.k) && /Wilhelmina/.test(n.v));
   check("with the chat open its log reads the line, and closing it reads nothing again", own.length === 0 && reread.length === 0, reread);
+
+  // A watcher is sent no seed, so its state here has none. A rematch reuses the player ids: a bot in a person's old id is no hand-over.
+  // Wilhelmina's hand-over comes first: the host's state would undo the ones set here.
+  await a.waitForFunction(() => window.__emberisle.getState().state.players[2].kind === "bot", null, { timeout: GRACE_MS + 5000 });
+  await a.waitForFunction(() => !document.querySelector('[data-testid="seat-news"]'), null, { timeout: 15000 });
+  const flip = (phase, kind, name) =>
+    a.evaluate(([phase, kind, name]) => {
+      const { seed: _, ...state } = window.__emberisle.getState().state;
+      window.__emberisle.setState({ state: { ...state, phase, players: state.players.map((p) => (p.id === "p3" ? { ...p, kind, name } : p)) } });
+    }, [phase, kind, name]);
+  await flip("main", "human", "Dune");
+  await watch(a);
+  await flip("main", "bot", "Dune (bot)");
+  check("a watcher sees the hand-over too", !!(await until(a, "banner", "A bot now plays for Dune")));
+  await flip("over", "human", "Dune");
+  await a.waitForFunction(() => !document.querySelector('[data-testid="seat-news"]'));
+  await watch(a);
+  await flip("main", "bot", "Bot Sam");
+  await a.waitForTimeout(600);
+  const rematch = await seen(a);
+  check("a watcher's rematch tells nothing", !rematch.some((n) => /Bot Sam/.test(n.v) && /banner|seat/.test(n.k)), rematch);
+
+  // After the win no line shows, so the log's own words are read, once each.
+  await flip("over", "human", "Dune");
+  await watch(a);
+  await dune.close();
+  await until(a, "announce-log", "Dune lost connection.");
+  await a.waitForTimeout(600);
+  const afterWin = (await seen(a)).filter((n) => /Dune|Robin|Wilhelmina/.test(n.v)).map((n) => `${n.k}: ${n.v}`);
+  check("after the win a screen reader still hears who left, once", JSON.stringify(afterWin) === JSON.stringify(["announce-log: Dune lost connection."]), afterWin);
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser?.close();

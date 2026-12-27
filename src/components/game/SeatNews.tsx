@@ -31,13 +31,16 @@ function useNews() {
     useSeatNews.setState({ said: "", botAt: {} });
     const stop = useGame.subscribe((s, was) => {
       if (s.seats === was.seats && s.state === was.state && s.resync === was.resync) return;
-      // Another table or game, or a welcome until its first state: a new start, with nothing to tell.
-      if (s.mode !== "online" || s.resync || was.resync || !s.state || s.state.seed !== was.state?.seed) {
+      const over = s.state?.phase === "over";
+      // Another table or game, or a welcome until its first state: a new start, with nothing to tell. A watcher is sent no
+      // seed, so a rematch is also the first state after a game that was over.
+      if (s.mode !== "online" || s.resync || was.resync || !s.state || s.state.seed !== was.state?.seed || (was.state?.phase === "over" && !over)) {
         useSeatNews.setState({ said: "", botAt: {} });
         return setNews([]);
       }
-      if (s.state.phase === "over") {
-        useSeatNews.setState({ botAt: {} });
+      if (over) {
+        // No line shows after the win, so from the first seat that changes the log reads the host's own words again.
+        useSeatNews.setState(s.seats === was.seats ? { botAt: {} } : { botAt: {}, said: null });
         return setNews([]);
       }
       const botAt = { ...useSeatNews.getState().botAt };
