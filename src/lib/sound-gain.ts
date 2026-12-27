@@ -8,7 +8,8 @@ let ctx: AudioContext | undefined;
 let refresh = () => {};
 const gains = new WeakMap<HTMLAudioElement, GainNode>();
 
-// iOS starts a context, or restarts one that a phone call or another app interrupted, only inside a gesture.
+// iOS starts a context, or restarts one that a phone call or another app interrupted, only inside a gesture. A page that
+// comes back gets here through sound.ts, which sets the music's level again as it plays on.
 function wake() {
   if (!Ctx || ctx?.state === "running") return;
   try {
@@ -48,8 +49,5 @@ export function start(sync: () => void) {
     if (!isMuted()) wake();
   };
   for (const type of ["pointerdown", "pointerup", "touchend", "keydown"]) addEventListener(type, press, { capture: true, passive: true });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && ctx) press();
-  });
   sync();
 }

@@ -117,6 +117,11 @@ async function open(how, { press = true, slowChunk = false } = {}) {
   if (slowChunk) {
     const gate = new Promise((r) => { release = r; });
     await page.route("**/sound-gain.ts*", async (route) => { await gate; await route.continue(); });
+    // The chunk is in place once it listens for presses; its listener is the one that calls wake().
+    await page.addInitScript(() => {
+      const listen = window.addEventListener;
+      window.addEventListener = function (type, fn, how) { if (type === "touchend" && String(fn).includes("wake")) window.__gainLoaded = true; return listen.call(window, type, fn, how); };
+    });
   }
   await page.addInitScript(setup, how);
   if (how.audio === "none") await page.addInitScript(() => { window.__level = (f) => { const a = window.__audios.find((x) => x.src.endsWith(f)); return !a || a.paused ? null : window.__realVolume(a); }; });
@@ -222,6 +227,7 @@ try {
 
   const own = () => [...window.__joins.values()][0].ctx;
   await run("an interrupted context: the next press brings the sound back", { lock: "late" }, {}, async ({ heard, page }) => {
+    await page.mouse.click(5, 5); // sound.ts acts on the first pointer press itself; the one below must not be the first
     await heard(TRACK, 0.12, "before");
     await page.evaluate(`(${own})().suspend()`);
     await heard(TRACK, 0, "interrupted");
@@ -258,8 +264,9 @@ try {
 
   await run("the chunk arrives after the first press: what plays gets its level", { lock: "late" }, { slowChunk: true }, async ({ heard, page, release }) => {
     await heard(TRACK, 1, "before the chunk, as on main");
+    const loaded = page.waitForFunction(() => window.__gainLoaded, undefined, { timeout: 10_000 });
     release();
-    await sleep(300);
+    await loaded;
     await page.mouse.click(5, 5);
     await heard(TRACK, 0.12, "at the next press");
   });
