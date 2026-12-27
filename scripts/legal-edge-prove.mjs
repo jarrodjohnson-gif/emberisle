@@ -262,7 +262,7 @@ try {
       check(`${tag}: overhead and requested motion preference`, info.view === "overhead" && info.wasCalm === reduce);
       check(`${tag}: original edge pick targets`, JSON.stringify([...info.proxies].sort()) === JSON.stringify([...info.legal].sort()));
       check(`${tag}: original bar dimensions and seat fill`, info.bars.every(b => b.width === 0.16 && b.height === 0.07 && Math.abs(b.length - b.span * 0.72) < 1e-8 && `#${b.color}` === info.color));
-      check(`${tag}: outline only for ivory`, pale ? info.rim?.count === info.legal.length : info.rim === null, info.rim);
+      check(`${tag}: one dark, non-pickable outline group covers every legal path, for every seat`, info.rim?.count === info.legal.length && info.rim.geometries === 1 && !info.rim.pickable && `#${info.rim.color}` === (pale ? RIM.dark : "#1c120a"), info.rim);
       if (pale) {
         check(`${tag}: one dark non-pickable instanced group`, info.rim?.geometries === 1 && info.rim.instanced && !info.rim.pickable && `#${info.rim.color}` === RIM.dark);
         check(`${tag}: every bar has a wider, longer rim below its top`, info.bars.every(b => {
