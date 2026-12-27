@@ -381,10 +381,15 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
   :root[data-controls="right"] :is(.tray-sheet:not(.win-sheet), .trade-composer) { translate: min(0px, max(calc(-136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50% - 50vw + 12px + env(safe-area-inset-left)))) 0; }
 }
-.build-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
+/* #3294: a row is its name and price, then the Place pill or the reason it is blocked at the right end. Either one drops
+   under the price when large text leaves no room beside it. */
+.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
 .build-row[aria-disabled='true'] { cursor: not-allowed; }
 .build-row[aria-disabled='true'] b { color: var(--color-muted); }
-.build-pill { padding: 6px 12px; border-radius: 999px; background: #1f3d3b; color: #fff; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+/* A good the hand is short of is a hollow chip: the good's symbol colour (--sym, hand-motion.css) on its edge and icon. */
+.build-row [data-have='false'] { background: var(--color-surface); color: var(--sym); box-shadow: inset 0 0 0 1.5px currentColor; }
+.build-row .build-why { flex: 1 1 8em; color: var(--color-muted); font-size: 13px; line-height: 20px; text-align: right; text-wrap: balance; }
+.build-pill { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: #e9f0ee; box-shadow: inset 0 0 0 1.5px #1f3d3b; color: #1f3331; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
 .hud-actions > .action-utilities { flex: 1; }
 .hud-tray { gap: 10px; padding: 12px 14px 14px; border-radius: 22px; background: #fbfdfc; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .hud-tray .hud-actions { background: transparent; padding: 0; }
@@ -925,6 +930,8 @@ input, select, textarea { border-color: var(--control-line); }
 .help-wash { --gutter: 16px; background: color-mix(in srgb, var(--ground) 70%, transparent); padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(var(--gutter), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left)); }
 @media (min-width: 1024px) { .help-wash { --gutter: 24px; } }
 .help-scroll { scrollbar-width: thin; scrollbar-color: var(--control-line) transparent; }
+/* #3343: while How to play has more below, its last line's height fades out, so no line is cut in half. */
+.help-scroll[data-more] { --fade: linear-gradient(to bottom, #000 calc(100% - 1lh - 4px), transparent); mask-image: var(--fade); -webkit-mask-image: var(--fade); }
 .help-scroll:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .hud-col .goods-tray { padding-left: 0; padding-right: 0; }
 .hud-tray .action-utilities[data-fortunes] > .tray-end { display: contents; }
@@ -951,6 +958,15 @@ input, select, textarea { border-color: var(--control-line); }
    ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */
 @media (min-width: 360px) and (max-width: 767px) {
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* #3163: upright in the roll-off and setup the line has its own box, the room beside the instruction, and is whole there or not
+   seen, never cut to "B…": words too long for the box wrap under the empty first item, out of its one 20 px row. Under 360 px the box
+   is a row of its own (#2041) and, like a tablet's, keeps the ellipsis. */
+.tray-event-room { flex: 1 1 0; min-width: 0; }
+@media (max-width: 359px) { .hud-tray .tray-top > .tray-event-room { flex: 1 1 9rem; } }
+@media (min-width: 360px) and (max-width: 767px) {
+  .tray-event-room { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 20px; overflow: hidden; }
+  .tray-event-room::before { content: ""; width: 0; height: 20px; }
 }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
    the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays, up to #2996. */

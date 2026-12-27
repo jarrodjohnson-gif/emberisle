@@ -212,8 +212,8 @@ try {
     check(`reload ${name}: the same board, hands, fortunes, turn and log`, same(after.state, before.state) && same(after.state, g) && same(after.log, before.log), { seq: [g.seq, after.state.seq] });
     check(`reload ${name}: straight to the board, no title`, after.titles === 0 && after.mode === "ai", { titles: after.titles });
     check(`reload ${name}: Play again would deal the same table`, after.seatCount === g.players.length && after.wayfarer === (g.wayfarerMode ?? "on"), after);
-    // Setup has no hand on screen yet.
-    if (name !== "in setup") await page.getByTestId("hand-dock").waitFor({ timeout: STEP_MS });
+    // Setup has no hand on screen yet. The discard bar hides the hand once it has loaded (styles.css), so that is what to wait for.
+    if (name !== "in setup") await page.getByTestId(name === "at your discard" ? "discard-pick" : "hand-dock").waitFor({ timeout: STEP_MS });
 
     // The same moves on the restored game in the page and on the untouched one here.
     const { moves, end: want } = playOut(g);
@@ -459,15 +459,22 @@ try {
     await next.goto(URL_);
     await offer(next).tap({ timeout: STEP_MS });
     await inPlay(next);
+    // Each tab is a process of its own, and a write reaches the other one a moment later: read the save once both see the same.
+    const saved = async () => {
+      const end = Date.now() + STEP_MS;
+      for (;;) {
+        const [a, b] = [(await stored(old)).save, (await stored(next)).save];
+        if (a === b || Date.now() > end) return b;
+      }
+    };
     // The older tab may still have bots moving, so its next move comes before the newer tab's first.
-    const taken = (await stored(next)).save;
+    const taken = await saved();
     await old.evaluate(() => window.__emberisle.setState((s) => ({ state: { ...s.state, seq: s.state.seq + 5 } })));
     check("two tabs: Continue takes the save over at once", !!taken && (await stored(next)).save === taken);
 
     const roll = (page) => page.evaluate(() => (window.__emberisle.getState().dispatch({ type: "roll" }), window.__emberisle.getState().state.dice));
     // Headless tabs are never hidden, so the two events that write a save are sent by hand.
     const wake = (page) => page.evaluate(() => (document.dispatchEvent(new Event("visibilitychange")), window.dispatchEvent(new Event("pagehide"))));
-    const saved = async () => (await stored(next)).save;
 
     await roll(next);
     const newest = await saved();
