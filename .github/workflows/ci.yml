@@ -1,6 +1,7 @@
 name: CI
 
-# Non-draft pull requests run the full suite; main pushes run build and server checks.
+# Non-draft pull requests run a short suite, and the group branch that carries them to main runs the full one (scripts/ci-quick.mjs).
+# Main pushes run build and server checks.
 # build, server and browser-a run on separate runners; browser-b has twenty-six matrix legs after build's dist/:
 # flows-a, flows-b, flows-c, flows-d, flows-e, presentation, presentation-2, presentation-3, presentation-4,
 # presentation-5, presentation-6, presentation-7, presentation-8, presentation-9, presentation-10,
@@ -72,6 +73,9 @@ jobs:
       browser: ${{ steps.check.outputs.browser }}
       # The browser legs a proof-only PR can affect, or 'all'. scripts/ci-legs.mjs has the rules.
       legs: ${{ steps.legs.outputs.legs }}
+      # 'short' for a PR that would run every browser leg on its own: it gets the quick job, and `checks-short` instead of `checks`.
+      # scripts/ci-quick.mjs has the rules.
+      mode: ${{ steps.mode.outputs.mode }}
     steps:
       # #3048: 770 MB of the repo is pictures in docs/ that no test reads. Every job here leaves them out of its
       # checkout, which took about 20 seconds with them. Proofs that write pictures there still can.
@@ -154,6 +158,21 @@ jobs:
           set -euo pipefail
           if [ "$EVENT_NAME" != pull_request ]; then echo "legs=all" >> "$GITHUB_OUTPUT"; exit 0; fi
           node scripts/ci-legs.mjs --base "$(git merge-base "origin/$BASE_REF" HEAD || true)" | tee -a "$GITHUB_OUTPUT"
+      - id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          DOCS_ONLY: ${{ steps.check.outputs.docs_only }}
+          BROWSER: ${{ steps.check.outputs.browser }}
+          LEGS: ${{ steps.legs.outputs.legs }}
+          GH_TOKEN: ${{ github.token }}
+          NUM: ${{ github.event.pull_request.number }}
+        # The labels as they are now: a re-run carries the event of the first run. If they can't be read, the run is short.
+        run: |
+          set -euo pipefail
+          LABELS=$([ -z "$NUM" ] || gh api "repos/$GITHUB_REPOSITORY/issues/$NUM/labels?per_page=100" --jq '.[].name' || echo "::warning::Could not read this PR's labels, so full-run does not count in this run." >&2)
+          export LABELS
+          node scripts/ci-quick.mjs mode | tee -a "$GITHUB_OUTPUT"
 
   dependencies:
     needs: changes
@@ -299,6 +318,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run piece-shapes-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run rules-draft-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run profiles-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run store-lifecycle-guards-prove
@@ -308,6 +329,8 @@ jobs:
         run: npm run saved-seat-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run unused-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run class-merge-prove
       # #1817: apt mirror flakes kept turning main red. Cache a pinned static ffmpeg; the apt step below is the fallback.
       - if: needs.changes.outputs.docs_only != 'true'
         id: ffmpeg-cache
@@ -403,6 +426,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run ci-legs-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
+        run: npm run ci-quick-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run registered-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run land-layout-prove
@@ -481,6 +506,8 @@ jobs:
         run: npm run host-sound-reads-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run robbery-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run deflate-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run bot-feed-client-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
@@ -495,6 +522,8 @@ jobs:
         run: npm run award-plan-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run trade-counter-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run emberisle-up-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run hud-helpers-guards-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
@@ -509,6 +538,9 @@ jobs:
       # #3058: about 8 s. It is here because the main part is nearer its time limit.
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: timeout -k 10 90 npm run profile-night-prove
+      # #3179: it times the profile store, so it runs alone, on the lighter leg.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: timeout -k 10 120 npm run profile-save-cost-prove
       # #1673, #1682, #1782: run independent Node and host proofs in two bounded side lanes beside npm test.
       # Each lane uses isolated temp dirs and per-proof time limits so hangs fail loudly and logs always print.
       # #1862: every proof that fails is named at the end. npm test is one script of many files, and a failure used to name none.
@@ -621,6 +653,7 @@ jobs:
             run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
             run_named game-night-prove 90 npm run game-night-prove || status=$?
             run_named backlog-prove 120 npm run backlog-prove || status=$?
+            run_named timer-guard-prove 120 npm run timer-guard-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
@@ -816,7 +849,7 @@ jobs:
   browser-a-suites:
     name: browser-a (${{ matrix.suite }})
     needs: [changes, dependencies]
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.changes.outputs.mode != 'short'
     runs-on: ubuntu-latest
     # The browser jobs run about 19-20 minutes on a busy runner; 20 cancelled them mid-proof.
     timeout-minutes: 30
@@ -940,6 +973,8 @@ jobs:
         run: npm run reconnect-taps-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-keep-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run reconnect-moves-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-backdrop-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -970,6 +1005,8 @@ jobs:
         run: npm run tray-event-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run gap-log-text-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run menu-log-gaps-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run tray-offers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
@@ -1067,8 +1104,10 @@ jobs:
   # fire that token on an always() job that already started, so a cancelled suite asks for a force-cancel and waits.
   # actions: write on this job is only for that call. A real suite failure still fails the check.
   browser-a:
+    # GitHub counts a skipped job as a pass, so where the suites were skipped this one must not carry the required name.
+    name: ${{ needs.browser-a-suites.result == 'skipped' && 'browser-a-not-run' || 'browser-a' }}
     needs: browser-a-suites
-    if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.browser-a-suites.result != 'skipped'
     permissions:
       actions: write
     runs-on: ubuntu-latest
@@ -1097,9 +1136,83 @@ jobs:
           fi
           test "$result" = success
 
+  # #3048: the browser part of a short run, about 30 machine minutes with the jobs above instead of about 500: a few proofs that
+  # play the game, the proofs this PR changes, and the proofs that name a file it changes. The full run of its group has them all.
+  quick:
+    needs: [changes, dependencies]
+    if: needs.changes.outputs.mode == 'short'
+    runs-on: ubuntu-latest
+    # Setup, the 12 minutes in which a proof may start, and the slowest single proof (15 minutes before #3048) with room to spare.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - uses: actions/cache@v4
+        id: dependencies
+        with:
+          path: |
+            node_modules
+            server/node_modules
+          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'package-lock.json', 'server/package.json', 'server/package-lock.json') }}
+      - if: steps.dependencies.outputs.cache-hit != 'true'
+        run: npm ci
+      - if: steps.dependencies.outputs.cache-hit != 'true'
+        run: npm ci --prefix server
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/playwright-debs
+          key: playwright-debs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - run: sudo cp ~/playwright-debs/*.deb /var/cache/apt/archives/ || true
+      - run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
+      # Its own dist/, so it need not wait for the build job.
+      - run: npm run build
+      # HEAD is the merge commit, so its first parent is the main this PR would land on.
+      - run: node scripts/ci-quick.mjs run --base HEAD^1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # #3048: the result of a short run. `checks`, browser-a and the browser-b legs, which the ruleset requires, are missing from the
+  # run, so GitHub refuses to merge on it. A builder may start the review on this one.
+  checks-short:
+    needs: [changes, dependencies, build, server, quick]
+    if: always() && needs.changes.outputs.mode == 'short'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo 'dependencies=${{ needs.dependencies.result }} build=${{ needs.build.result }} server=${{ needs.server.result }} quick=${{ needs.quick.result }}'
+          test '${{ needs.dependencies.result }}' = success
+          test '${{ needs.build.result }}' = success
+          test '${{ needs.server.result }}' = success
+          test '${{ needs.quick.result }}' = success
+          echo "The short run passed. This PR still needs a full run, on its own or in a group, before it can merge."
+
   browser-b:
     needs: [changes, build]
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.changes.outputs.mode != 'short'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Skips each command when changes.legs says this PR cannot affect this leg. The leg still reports.
@@ -1184,6 +1297,8 @@ jobs:
         run: npm run hand-offer-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run build-cost-preview-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run build-prices-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run served-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
@@ -1263,6 +1378,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run legal-edge-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run keep-marks-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run bot-cues-prove:base
       # #2590: the Duo and small-phone sizes on a shorter leg; scene-life ran 19 of its 30 minutes.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-5'
@@ -1301,6 +1418,9 @@ jobs:
         run: npm run payout-flight-cancel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run payout-flight-life-prove
+      # #3237: the white ring a placed piece lands with, and bot turns no longer for it.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run landing-ripple-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run roll-moment-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
@@ -1309,11 +1429,19 @@ jobs:
         run: npm run classic-builder-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run classic-switch-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run setup-sentence-prove
       # #3063: a few seconds. Before the leg's long proofs, so a changed CI font is the first thing to fail.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run proof-font-prove
+      # #3152: about 1.5 minutes; scene-land had the most room (15.6 of 30 minutes at its slowest).
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run first-load-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
+      # #3177: a new board uses the last board's shader programs.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run board-programs-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
@@ -1398,6 +1526,8 @@ jobs:
         run: npm run number-tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
         run: npm run fog-board-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run fog-reveal-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run watch-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
@@ -1408,12 +1538,17 @@ jobs:
         run: npm run visual-direction-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run jelly-ocean-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run frame-share-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run waves-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run splash-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run polish-tokens-prove
+      # #3163: under a minute.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run event-line-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run roll-moment-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
@@ -1432,6 +1567,8 @@ jobs:
         run: npm run bot-moment-centre-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-action-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
+        run: npm run dice-tumble-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
         run: npm run win-action-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
@@ -1492,6 +1629,8 @@ jobs:
         run: npm run player-menu-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run title-setup-guards-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
+        run: npm run seat-names-column-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run seat-tray-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
@@ -1510,11 +1649,16 @@ jobs:
         run: npm run six-tab-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run roll-moment-duo-prove
+      # #3092: three random online games over a bad connection, under 2 minutes here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run online-monkey-prove
       # #3111: the board after the browser takes its graphics memory back.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run context-loss-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run high-contrast-prove
       # #3289: about 2.5 minutes here.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run sharp-island-prove
@@ -1568,8 +1712,11 @@ jobs:
   # whose checks must each pass. Main pushes require build/server success and skipped browser jobs.
   # Every other run keeps always() and the explicit tests below.
   checks:
+    # Only a full run may carry the name the ruleset and every merge route read. A short run skips this job, and a run started
+    # by hand on a branch has no browser suites, so in both it has another name.
+    name: ${{ (needs.changes.outputs.mode == 'short' || (github.event_name != 'pull_request' && github.ref != 'refs/heads/main')) && 'checks-not-full' || 'checks' }}
     needs: [changes, dependencies, build, server, browser-a, browser-b]
-    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.changes.outputs.mode != 'short'
     permissions:
       actions: write
     runs-on: ubuntu-latest

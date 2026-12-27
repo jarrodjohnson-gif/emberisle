@@ -37,6 +37,7 @@ try{
    const descriptor=Object.getOwnPropertyDescriptor(WebSocket.prototype,'onmessage');
    Object.defineProperty(WebSocket.prototype,'onmessage',{...descriptor,set(callback){
     descriptor.set.call(this,event=>{
+     const said=JSON.parse(event.data);if(said.type==='error')(window.__refusals??=[]).push(said);
      const later=JSON.parse(event.data).type==='seats';
      if(later&&window.__holdNeedSeats)(window.__needSeats??=[]).push(()=>callback.call(this,event));
      else if(later)setTimeout(()=>callback.call(this,event),250);else callback.call(this,event);
@@ -129,6 +130,7 @@ try{
  assert.equal(await chip.getAttribute('aria-label'),'Jarrod needs Stone','unrelated host ACT rate errors leave the published need');
  const rejectedSeq=await a.evaluate(()=>window.__emberisle.getState().errorSeq);
  const rejectedAt=Date.now();
+ await a.evaluate(()=>{window.__refusals=[];});
  await a.evaluate(()=>{
   // Exhaust and choose in one task: no intervening browser round trip can refill an ACT token.
   for(let i=0;i<30;i++)window.__emberisle.getState().net.rename('Still the same person');
@@ -136,6 +138,9 @@ try{
  });
  await a.waitForFunction(n=>window.__emberisle.getState().errorSeq>n,rejectedSeq);
  assert(Date.now()-rejectedAt<1000,'a rate-rejected Need from Ask the table is refused promptly');
+ // The renames above are refused with the same words and raise errorSeq too. Only the ask's own refusal says it was for a need.
+ await a.waitForFunction(()=>window.__refusals.some(m=>m.request==='need'),null,{timeout:5000});
+ assert.deepEqual(await a.evaluate(()=>window.__refusals.filter(m=>m.request==='need').map(m=>m.message)),['Slow down.'],"the ask's own need is refused, once, as too fast");
  assert.equal(await a.evaluate(()=>window.__emberisle.getState().error),'Slow down.','a genuinely rate-rejected Need rolls back to the authoritative selection');
  await a.evaluate(()=>{window.__holdNeedSeats=false;for(const deliver of window.__needSeats??[])deliver();window.__needSeats=[];});
  assert.equal(await chip.getAttribute('aria-label'),'Jarrod needs Stone','a rate-rejected Need leaves the authoritative selection');

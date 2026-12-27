@@ -30,6 +30,7 @@ const TEMP_PIN_MS = 15 * MIN;
 let passed = 0;
 const PINS = new Set();
 const CREDENTIALS = new Set();
+let hostLogs = "";
 
 function fail(why, extra) {
   console.log("FAIL", why, extra === undefined ? "" : JSON.stringify(extra));
@@ -49,6 +50,9 @@ async function startHost(env = {}, dir = PROFILES_DIR) {
   });
   const h = { proc, log: "" };
   hosts.add(h);
+  // Everything any host here writes, kept after it stops, for the secret scan.
+  proc.stdout.on("data", (d) => (hostLogs += d));
+  proc.stderr.on("data", (d) => (hostLogs += d));
   proc.stderr.on("data", (d) => (h.log += d));
   h.port = await new Promise((resolve, reject) => {
     proc.stdout.on("data", (d) => {
@@ -77,10 +81,11 @@ function tunnel(ip = `10.${nextIp >> 8}.${nextIp++ & 255}.1`) {
 async function client(h, headers = {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${h.port}`, { headers });
   sockets.add(ws);
-  const c = { ws, inbox: [], waiters: [] };
+  const c = { ws, inbox: [], heard: [], waiters: [] };
   ws.on("message", (raw) => {
     const msg = JSON.parse(String(raw));
     c.inbox.push(msg);
+    c.heard.push(String(raw));
     for (const w of c.waiters.splice(0)) w();
   });
   ws.on("error", () => {});
@@ -522,6 +527,13 @@ await g2B.next((m) => m.type === "state", 5000, "game state");
 const frames = [...g2A.inbox, ...g2B.inbox].map((m) => JSON.stringify(m)).join("\n");
 check("game frames contain no fixture PINs", ![...PINS].some((p) => frames.includes(`"${p}"`)), { sample: frames.slice(0, 200) });
 check("game frames contain no credentials", ![...CREDENTIALS].some((c) => frames.includes(c)));
+// next() takes the frame it waited for out of the inbox, so the scan above never sees the welcomes or the first state. Every frame:
+const everyFrame = [...g2A.heard, ...g2B.heard];
+const types = new Set(everyFrame.map((raw) => JSON.parse(raw).type));
+check("the frames kept for the scan include the welcomes and a state", types.has("welcome") && types.has("state"), [...types]);
+// A PIN on its own, in quotes or not; four digits inside a longer word, a longer or decimal number, or an id's groups are not one.
+const leaked = (text) => [...PINS].some((p) => new RegExp(`(?<![\\w.-])${p}(?![\\w-])`).test(text)) || [...CREDENTIALS].some((c) => text.includes(c));
+check("no frame of the game holds a fixture PIN or a credential", !everyFrame.some(leaked), { frames: everyFrame.length });
 
 // --- Restart durability: reopen store, state is preserved -------------------------------------------
 const duneC4 = await client(h, tunnel());
@@ -545,6 +557,8 @@ await h.stop();
   const firstOwner = await runStoreFixture("prepare");
   const nextOwner = await runStoreFixture("reopen");
   check("direct-store reopening uses a different process", Number.isInteger(firstOwner) && Number.isInteger(nextOwner) && firstOwner !== nextOwner);
+// What the hosts wrote on their own output, over all of the above: the start line is there, and no PIN or credential is.
+check("the hosts' logs hold no fixture PIN and no credential", /listening \d+/.test(hostLogs) && !leaked(hostLogs), { bytes: hostLogs.length });
 }
 
 // Direct store calls make queued revocation races and expiry clocks deterministic.

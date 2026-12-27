@@ -1,26 +1,31 @@
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { model } from './auto-merge-eligible.mjs';
 
-// Only a complete desk footer counts. A later complete footer supersedes an older one.
+const isReview = ({ body, author_association }) => ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(author_association) && body?.includes('<!-- review-desk -->');
+
+// The verdict of one desk review, or null when its footer is not complete. Model names compare as auto-merge compares them.
+function verdict({ body }) {
+  const match = body.match(/Reviewer:\s*([^·\r\n]+?)\s*·\s*Builder:\s*([^·\r\n]+?)\s*·\s*Head:\s*([0-9a-f]{40})(?=\s|$)/i);
+  if (!match || !model(match[1]) || !model(match[2])) return null;
+  const head = match[3].toLowerCase();
+  const heading = body.split('<!-- review-desk -->', 2)[1].split(/\r?\n/).map((line) => line.trim()).find(Boolean)?.replace(/^#{1,6}\s+/, '').replace(/\*\*/g, '').trim() || '';
+  const cleanHeading = /^(?:clean[.!]?|(?:re-)?review of (?:pr\s+#\d+|head\s+[0-9a-f]{7,40}):\s*clean[.!]?|(?:re-)?review of pr\s+#\d+\s*\(clean\)[.!]?)$/i.test(heading)
+    || /^(?:re-)?review of pr\s+#\d+\s*\(clean\)[.!](?:\s|$)/i.test(heading);
+  const cleanMarker = [...body.matchAll(/<!--\s*review-desk:\s*clean\s+([0-9a-f]{40})\s*-->/gi)]
+    .some((marker) => marker[1].toLowerCase() === head);
+  return { reviewer: model(match[1]), builder: model(match[2]), head, clean: cleanHeading || cleanMarker };
+}
+
+// Only the newest desk review counts: when its footer is not complete, an older review never stands in for it.
 export function deskGate(pr, comments) {
-  const footer = [...comments].reverse().map(({ body = '', author_association }) => {
-    if (!['OWNER', 'MEMBER', 'COLLABORATOR'].includes(author_association)) return null;
-    if (!body.includes('<!-- review-desk -->')) return null;
-    const match = body.match(/Reviewer:\s*([^·\r\n]+?)\s*·\s*Builder:\s*([^·\r\n]+?)\s*·\s*Head:\s*([0-9a-f]{40})(?=\s|$)/i);
-    if (!match || !match[1].trim() || !match[2].trim()) return null;
-    const head = match[3].toLowerCase();
-    const heading = body.split('<!-- review-desk -->', 2)[1].split(/\r?\n/).map((line) => line.trim()).find(Boolean)?.replace(/^#{1,6}\s+/, '').replace(/\*\*/g, '').trim() || '';
-    const cleanHeading = /^(?:clean[.!]?|(?:re-)?review of (?:pr\s+#\d+|head\s+[0-9a-f]{7,40}):\s*clean[.!]?|(?:re-)?review of pr\s+#\d+\s*\(clean\)[.!]?)$/i.test(heading)
-      || /^(?:re-)?review of pr\s+#\d+\s*\(clean\)[.!](?:\s|$)/i.test(heading);
-    const cleanMarker = [...body.matchAll(/<!--\s*review-desk:\s*clean\s+([0-9a-f]{40})\s*-->/gi)]
-      .some((marker) => marker[1].toLowerCase() === head);
-    return { reviewer: match[1].trim(), builder: match[2].trim(), head, clean: cleanHeading || cleanMarker };
-  }).find(Boolean);
+  const review = [...comments].reverse().find(isReview);
+  const footer = review && verdict(review);
   if (pr.draft) return { state: 'failure', description: 'Draft PR cannot pass the desk gate' };
   if (!footer) return { state: 'failure', description: 'No complete desk review footer' };
   if (!footer.clean) return { state: 'failure', description: 'Desk review is not clean' };
   if (footer.head !== pr.head.sha.toLowerCase()) return { state: 'failure', description: 'Desk review is for a different head' };
-  if (footer.reviewer.toLowerCase() === footer.builder.toLowerCase()) return { state: 'failure', description: 'Reviewer and builder must differ' };
+  if (footer.reviewer === footer.builder) return { state: 'failure', description: 'Reviewer and builder are the same model' };
   return { state: 'success', description: 'Different-model desk review matches this head' };
 }
 

@@ -215,6 +215,8 @@ try {
     );
     // If the seeded story reaches the top by 160s without a late fall, he sits.
     if (late.sit) check("age 160: on the summit when seated", late.dist < 0.05, late);
+    // The seed is fixed (676: he reaches the top at the first try), so age 160 has one right answer: 8 s of gear and a 150 s climb are over.
+    check("age 160: this seed's climber sits on the summit", late.sit && late.dist < 0.05, late);
     check("age 800: all seeded retries have ended on the summit", samples[800].sit && samples[800].dist < 0.05, samples[800]);
 
     await screenshotAge(4, "1280x720");

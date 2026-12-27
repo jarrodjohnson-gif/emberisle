@@ -3,7 +3,7 @@
 // Ask the table and the bank. Send counter is off, with its reason in a line that always keeps its 20 px, until the terms
 // change, both sides hold a good, and this seat holds what it would give. Closing it sends nothing and answers nothing.
 // Its own chunk, loaded with the first offer that takes counters, so the trade sheet's chunk does not grow.
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,21 @@ const Stepper = chunk(() => import("./TradeResource")).pick((m) => m.TradeResour
 const full = (bag: Bag) => Object.fromEntries(RESOURCES.map((r) => [r, bag[r] ?? 0])) as Record<Resource, number>;
 const only = (bag: Record<Resource, number>) => Object.fromEntries(RESOURCES.filter((r) => bag[r]).map((r) => [r, bag[r]])) as Bag;
 
-export function CounterSheet({ offer, opener, onClose }: { offer: { tradeId: string; fromName: string; give: Bag; want: Bag }; opener: HTMLElement; onClose: () => void }) {
+// #3122: the goods of a counter that could not be sent. The sheet goes with its offer when the page notices the drop, so they
+// wait here for the same offer at the same table.
+let kept: { net: unknown; tradeId: string; give: Record<Resource, number>; want: Record<Resource, number> } | null = null;
+
+export function CounterSheet({ offer, opener, onClose: close }: { offer: { tradeId: string; fromName: string; give: Bag; want: Bag }; opener: HTMLElement; onClose: () => void }) {
   const me = useGame((s) => s.state?.players.find((p) => p.id === s.localId));
   const counterTrade = useGame((s) => s.counterTrade);
   // The offer turned to this seat's side: it gives what the asker wants and gets what the asker gives.
-  const [give, setGive] = useState(() => full(offer.want));
-  const [want, setWant] = useState(() => full(offer.give));
+  const [draft] = useState(() => (kept?.net === useGame.getState().net && kept?.tradeId === offer.tradeId ? kept : null));
+  const [give, setGive] = useState(() => draft?.give ?? full(offer.want));
+  const [want, setWant] = useState(() => draft?.want ?? full(offer.give));
+  const onClose = useCallback(() => {
+    kept = null;
+    close();
+  }, [close]);
   const panel = useRef<HTMLElement>(null);
   const whyId = useId();
   const backdrop = useBackdropClose(onClose);
@@ -54,8 +63,8 @@ export function CounterSheet({ offer, opener, onClose }: { offer: { tradeId: str
   // The asker gives what this seat gets, and gets what this seat gives.
   const send = () => {
     if (why) return;
-    void counterTrade(offer.tradeId, only(want), only(give));
-    onClose();
+    if (counterTrade(offer.tradeId, only(want), only(give)) === false) kept = { net: useGame.getState().net, tradeId: offer.tradeId, give, want };
+    else onClose();
   };
 
   return createPortal(
