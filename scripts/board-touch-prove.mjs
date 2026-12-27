@@ -150,6 +150,7 @@ for (const terrain of Object.keys(CLIP)) {
   if (!(await hexesOf(terrain)).length) continue;
   await clear();
   const id = await tapHex(terrain);
+  assert.ok(id, `${terrain}: one of its hexes is clear of the controls, so it was tapped`);
   if (!id) continue;
   await awaitPlay(CLIP[terrain], 1, 500);
   const got = await page.evaluate(() => window.__plays);
@@ -250,11 +251,16 @@ assert.deepEqual(await plays(), ["plop.wav"], "a tap on open water plays plop.wa
 ok("tap on open water: plop.wav once");
 await settle();
 
+// The pan and pinch above leave the view moved and zoomed in, where some boards have every Pasture hex off the screen. Go back to
+// the fitted view, where the setup tap found one.
+await page.evaluate(() => window.__isle.goHome());
+await settle();
+
 // An armed build: a tap on a Pasture hex plays nothing.
 await page.evaluate(() => window.__emberisle.getState().setBuildMode("outpost"));
 await frames(3);
 await clear();
-await tapHex("wool");
+assert.ok(await tapHex("wool"), "armed: a Pasture hex is reachable, so it was tapped");
 await sleep(600);
 assert.deepEqual(await plays(), [], "armed: a Pasture tap plays nothing");
 await page.evaluate(() => window.__emberisle.getState().setBuildMode("none"));
@@ -266,7 +272,7 @@ ok("armed build: a Pasture tap is silent");
 await page.evaluate(async () => (await import("/src/lib/sound.ts")).setMuted(true));
 await clear();
 await sleep(500);
-await tapHex("wool");
+assert.ok(await tapHex("wool"), "muted: a Pasture hex is reachable, so it was tapped");
 await sleep(600);
 assert.deepEqual(await plays(), [], "muted: a tap plays nothing");
 await page.evaluate(async () => (await import("/src/lib/sound.ts")).setMuted(false));

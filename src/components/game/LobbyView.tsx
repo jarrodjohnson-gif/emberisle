@@ -5,6 +5,7 @@ import { CopyFallback, useCopy } from "@/components/game/CopyText";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import { useGame } from "@/lib/game/store";
 import type { Seat } from "@/lib/net/table";
+import { composing } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import "./lobby.css";
 
@@ -52,7 +53,7 @@ function OwnName({ seat }: { seat: Seat }) {
       onBlur={(e) => finish(true, e.currentTarget.value)}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key == "Enter" || e.key == "Escape") {
+        if (!composing(e) && (e.key == "Enter" || e.key == "Escape")) {
           e.preventDefault();
           finish(e.key == "Enter", e.currentTarget.value, true);
         }
@@ -137,7 +138,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
               <ConnectionStatus />
             </div>
           </div>
-          {games ? <LazyBoundary failed={<Button variant="outline" onClick={() => setGames(false)}>Close</Button>}><Play onGame={setOpen} /></LazyBoundary> : (
+          {games ? <LazyBoundary failed={<Button variant="outline" onClick={() => setGames(false)}>Close</Button>}><Play onGame={setOpen} status={status} /></LazyBoundary> : (
           <>
           <ul data-testid="lobby-players" className="lobby-players">
             {[...Array(most).keys()].map(i => {

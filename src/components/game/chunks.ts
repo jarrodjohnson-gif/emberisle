@@ -30,7 +30,9 @@ export const SoundSheet = soundSheet.pick((m) => m.SoundSheet);
 // The full game log, a sheet opened from the Table menu (docs/design/end-of-game); fetched with the Sound panel as the menu opens.
 export const gameLog = chunk(() => import("@/components/game/GameLog"));
 export const GameLog = gameLog.pick((m) => m.GameLog);
-export const SetupReference =chunk(() => import("@/components/game/SetupReference")).pick(m => m.SetupReference);
+// #3343: the How to play blocks after the first; HowTo fetches it as the sheets land.
+export const setupReference = chunk(() => import("@/components/game/SetupReference"));
+export const SetupReference = setupReference.pick((m) => m.SetupReference);
 export const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick(m => m.WayfarerOptions);
 // #766: the title's profile sheet and its profile client load only when Profile is pointed at, focused or pressed.
 export const profileSheet = chunk(() => import("@/components/game/ProfileSheet"));
@@ -84,7 +86,8 @@ export const WantCount = playAgain.pick((m) => m.WantCount);
 export const island = chunk(() => import("@/components/scene/IslandCanvas"));
 
 // #1281: the startup loading screen, preloaded by the built page beside the index (vite.config.ts).
-export const LoadingScreen = chunk(() => import("@/components/game/LoadingScreen")).pick((m) => m.LoadingScreen);
+export const loadingScreen = chunk(() => import("@/components/game/LoadingScreen"));
+export const LoadingScreen = loadingScreen.pick((m) => m.LoadingScreen);
 
 export const moments = chunk(() => import("@/components/game/moments"));
 export const TurnMoment = moments.pick((m) => m.TurnMoment);

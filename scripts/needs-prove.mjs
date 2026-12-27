@@ -37,6 +37,7 @@ try{
    const descriptor=Object.getOwnPropertyDescriptor(WebSocket.prototype,'onmessage');
    Object.defineProperty(WebSocket.prototype,'onmessage',{...descriptor,set(callback){
     descriptor.set.call(this,event=>{
+     const said=JSON.parse(event.data);if(said.type==='error')(window.__refusals??=[]).push(said);
      const later=JSON.parse(event.data).type==='seats';
      if(later&&window.__holdNeedSeats)(window.__needSeats??=[]).push(()=>callback.call(this,event));
      else if(later)setTimeout(()=>callback.call(this,event),250);else callback.call(this,event);
@@ -129,6 +130,7 @@ try{
  assert.equal(await chip.getAttribute('aria-label'),'Jarrod needs Stone','unrelated host ACT rate errors leave the published need');
  const rejectedSeq=await a.evaluate(()=>window.__emberisle.getState().errorSeq);
  const rejectedAt=Date.now();
+ await a.evaluate(()=>{window.__refusals=[];});
  await a.evaluate(()=>{
   // Exhaust and choose in one task: no intervening browser round trip can refill an ACT token.
   for(let i=0;i<30;i++)window.__emberisle.getState().net.rename('Still the same person');
@@ -136,6 +138,9 @@ try{
  });
  await a.waitForFunction(n=>window.__emberisle.getState().errorSeq>n,rejectedSeq);
  assert(Date.now()-rejectedAt<1000,'a rate-rejected Need from Ask the table is refused promptly');
+ // The renames above are refused with the same words and raise errorSeq too. Only the ask's own refusal says it was for a need.
+ await a.waitForFunction(()=>window.__refusals.some(m=>m.request==='need'),null,{timeout:5000});
+ assert.deepEqual(await a.evaluate(()=>window.__refusals.filter(m=>m.request==='need').map(m=>m.message)),['Slow down.'],"the ask's own need is refused, once, as too fast");
  assert.equal(await a.evaluate(()=>window.__emberisle.getState().error),'Slow down.','a genuinely rate-rejected Need rolls back to the authoritative selection');
  await a.evaluate(()=>{window.__holdNeedSeats=false;for(const deliver of window.__needSeats??[])deliver();window.__needSeats=[];});
  assert.equal(await chip.getAttribute('aria-label'),'Jarrod needs Stone','a rate-rejected Need leaves the authoritative selection');
@@ -284,7 +289,7 @@ try{
    const targets=tokens.map(token=>{const box=token.querySelector('.trade-add').getBoundingClientRect();return {label:token.querySelector('.trade-add').getAttribute('aria-label'),width:box.width,height:box.height,fill:getComputedStyle(token).backgroundColor,pressed:String(token.hasAttribute('data-selected')),dots:[...token.querySelectorAll('[data-testid="trade-need-dot"]')].map(d=>d.textContent)};}),gaps=tokens.slice(1).map((token,i)=>token.getBoundingClientRect().left-tokens[i].getBoundingClientRect().right);
    return {targets,gaps,noOverflow:field.scrollWidth<=field.clientWidth&&scroll.scrollWidth<=scroll.clientWidth,gap:Number.parseFloat(style.columnGap),scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight,viewport:{top:viewport.top,bottom:viewport.bottom},giveControls:controls};
   });
-  geometry.at(-1).picker=picker;if(!picker.noOverflow)geometryProblems.push(`${width}x${height}: picker horizontal overflow`);if(picker.targets.some(target=>target.width<44||target.height<44))geometryProblems.push(`${width}x${height}: picker target below44px`);if(width===844&&picker.giveControls.some(control=>!control.visible))geometryProblems.push(`${width}x${height}: give heading/steppers must sit inside scrollable region after scroll`);if(picker.gap<8)geometryProblems.push(`${width}x${height}: picker gap below8px`);if(picker.targets.length!==5||picker.targets.some(t=>t.height!==64)||picker.gaps.some(g=>g<8))geometryProblems.push(`${width}x${height}: five 64px Get tokens with 8px gaps differ ${JSON.stringify(picker.targets)}`);if(picker.targets.some(t=>t.fill!==(t.pressed==='true'?'rgb(228, 244, 234)':'rgb(233, 240, 238)')))geometryProblems.push(`${width}x${height}: a chosen Get token must be the Get tint and a resting one the soft fill ${JSON.stringify(picker.targets)}`);if(picker.targets.map(t=>t.dots.length).join()!=='0,0,0,3,3'||picker.targets.some(t=>t.dots.some(label=>!/^(Joshua|Dune|Ember) needs (wheat|stone)$/.test(label))))geometryProblems.push(`${width}x${height}: the three other seats' Stone and Wheat needs must show as labelled dots ${JSON.stringify(picker.targets)}`);
+  geometry.at(-1).picker=picker;if(!picker.noOverflow)geometryProblems.push(`${width}x${height}: picker horizontal overflow`);if(picker.targets.some(target=>target.width<44||target.height<44))geometryProblems.push(`${width}x${height}: picker target below44px`);if(width===844&&picker.giveControls.some(control=>!control.visible))geometryProblems.push(`${width}x${height}: give heading/steppers must sit inside scrollable region after scroll`);if(picker.gap<8)geometryProblems.push(`${width}x${height}: picker gap below8px`);if(picker.targets.length!==5||picker.targets.some(t=>t.height!==64)||picker.gaps.some(g=>g<8))geometryProblems.push(`${width}x${height}: five 64px Get tokens with 8px gaps differ ${JSON.stringify(picker.targets)}`);if(picker.targets.some(t=>t.fill!==(t.pressed==='true'?'rgb(228, 244, 234)':'rgb(255, 255, 255)')))geometryProblems.push(`${width}x${height}: a chosen Get token must be the Get tint and a resting one white ${JSON.stringify(picker.targets)}`);if(picker.targets.map(t=>t.dots.length).join()!=='0,0,0,3,3'||picker.targets.some(t=>t.dots.some(label=>!/^(Joshua|Dune|Ember) needs (wheat|stone)$/.test(label))))geometryProblems.push(`${width}x${height}: the three other seats' Stone and Wheat needs must show as labelled dots ${JSON.stringify(picker.targets)}`);
   // C3 11.1 (#1537 one tray): the sheet is #fbfdfc, and the Get names and Give counts read at 4.5:1 on their tokens.
   const white=await page.getByTestId('trade-panel').evaluate(panel=>{
    const rgb=c=>c.match(/[\d.]+/g).slice(0,3).map(Number),lum=c=>{const [r,g,b]=rgb(c).map(v=>{v/=255;return v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4;});return 0.2126*r+0.7152*g+0.0722*b;};

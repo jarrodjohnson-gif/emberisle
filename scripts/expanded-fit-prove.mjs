@@ -416,6 +416,13 @@ try {
       // The diorama looks at the island's middle; the overhead fit is made about it (its look-at point is shifted onto the hole).
       if (m.view === "diorama") check(`${tag}: the eye looks at the expanded island's middle (${(0.5 * w).toFixed(3)}, 0)`, near(m.target[0], 0.5 * w) && near(m.target[1], 0), m.target.map((v) => v.toFixed(3)).join(", "));
       else check(`${tag}: the overhead fit is made about the expanded island's middle (${(0.5 * w).toFixed(3)}, 0)`, near(m.isle.cx, 0.5 * w) && near(m.isle.cz, 0), `look-at ${m.target.map((v) => v.toFixed(3)).join(", ")}`);
+      // That line reads the island's measured middle, which goes into the fit. What comes out: the middle stands halfway across the room the fit leaves it.
+      if (m.view === "overhead") {
+        const midX = await page.evaluate((x) => window.__isle.screenAt(x, 0, 0).x, 0.5 * w);
+        const side = (inset) => (upright ? Math.max(fit.EDGE_GAP, inset - 12 + fit.EDGE_GAP) : inset);
+        const wantX = (side(m.hole.left) + m.w - side(m.hole.right)) / 2;
+        check(`${tag}: the expanded island's middle stands halfway across the hole`, Math.abs(midX - wantX) <= 1, `x ${midX.toFixed(1)}, want ${wantX.toFixed(1)}`);
+      }
       check(`${tag}: all 30 hex centres inside the declared hole`, m.hexOut.length === 0, m.hexOut.length ? m.hexOut : `hole ${JSON.stringify(m.box)}`);
       check(`${tag}: all ${coastCount} coast corners inside the declared hole`, m.coastOut.length === 0, m.coastOut.length ? m.coastOut : `x ${m.coastX.map(Math.round).join("..")}`);
       if (upright) {

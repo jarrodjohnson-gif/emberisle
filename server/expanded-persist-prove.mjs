@@ -157,6 +157,19 @@ async function fileUntil(dir, code, pick, what) {
   }
 }
 
+// The room file as the running host wrote it after `at`. savedAt() above matches on the game's seq, which the file from
+// before a restart already has, so by itself it can hand back that old file and "restored" would compare it with itself.
+async function savedSince(dir, code, at) {
+  const end = Date.now() + 5000;
+  for (;;) {
+    try {
+      const r = roomFile(dir, code);
+      if (r.savedAt > at) return r;
+    } catch {}
+    if (Date.now() > end) throw new Error(`${code} was not saved again after ${at}: ${existsSync(file(dir, code)) ? roomFile(dir, code).savedAt : "no file"}`);
+    await sleep(20);
+  }
+}
 async function savedAt(dir, code, seq) {
   const end = Date.now() + 5000;
   for (;;) {
@@ -495,6 +508,7 @@ try {
     if (f.saved.game) {
       for (const c of back) await c.until(() => c.state, "state");
       const after = await savedAt(A, code, f.saved.game.seq);
+      ok((await savedSince(A, code, f.fresh.savedAt)).game.seq === f.saved.game.seq, `${f.name}: the restored host wrote the room again, at the same seq`);
       await sleep(100);
       const now = roomFile(A, code);
       eq(gameText(now), gameText(f.saved), `${f.name}: the game is byte for byte the saved one`);
@@ -594,6 +608,7 @@ try {
   ok(Math.abs(off5) < 1000 && Math.abs(off6) < 1000, `windows resumed (${off5} ms, ${off6} ms from the saved deadlines)`);
   const after5 = await savedAt(A, X5, g5c.seq);
   const after6 = await savedAt(A, X6, before6.game.seq);
+  for (const [code, before] of [[X5, before5], [X6, before6]]) ok((await savedSince(A, code, before.savedAt)).game.seq === before.game.seq, `${code}: the restarted host wrote the room again, at the same seq`);
   await sleep(100);
   eq(gameText(roomFile(A, X5)), gameText(before5), "X5: the restarted game is byte for byte the saved one");
   eq(gameText(roomFile(A, X6)), gameText(before6), "X6: the restarted game is byte for byte the saved one");

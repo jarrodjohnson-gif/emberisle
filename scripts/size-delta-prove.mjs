@@ -32,6 +32,12 @@ check("a removed chunk passes and is reported", ["--sizes", fx("base.json"), "--
 check("a chunk gone from the PR that still has a ceiling fails", ["--sizes", fx("base-old.json"), "--base-sizes", fx("base.json")], 1, "FAIL VictoryTargetSelect: no chunk named");
 check("without a base only the ceilings run and the delta command is printed", ["--sizes", fx("pass.json")], 0, "no base given", "--base <dir");
 check("over the absolute ceiling fails even inside the allowance", ["--sizes", fx("over-ceiling.json"), "--base-sizes", fx("over-ceiling.json")], 1, "FAIL index: 130.75 kB gzip, ceiling 130.70 kB");
+// The second +300 B for real: the PR is 300 B over a base that already holds the first 300 B, so growth is measured from
+// the new base (600 B over the old one would fail). The case above gives the same file as both sides.
+check("a second +300 B, measured from the base that holds the first, passes", ["--sizes", fx("fail.json"), "--base-sizes", fx("pass.json")], 0, "ok   index growth: base 122300 B, PR 122600 B, +300 B, allowance 400 B");
+// The header's last case: a built chunk that has no ceiling fails by name, with a base and without one.
+check("a chunk with no ceiling fails and is named", ["--sizes", fx("base-with-legacy.json"), "--base-sizes", fx("base-with-legacy.json")], 1, "FAIL chunk with no ceiling: legacy");
+check("a chunk with no ceiling fails without a base too", ["--sizes", fx("base-with-legacy.json")], 1, "FAIL chunk with no ceiling: legacy");
 
 if (failed) process.exit(1);
 console.log("size-delta-prove: all cases behave");

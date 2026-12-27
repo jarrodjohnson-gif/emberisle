@@ -505,11 +505,11 @@ export function Hud() {
         <LazyBoundary failed={<TrayFailed close={() => openMenu(null)} />}>
           <PlayerMenu
             player={menuPlayer}
-            sheet
+            sheet={portrait ? "pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "p-4 pb-0"}
             className={cn(
-              // The bottom room is a border, not padding: a border is outside the scrollport, so rows that scroll never pass under the home bar.
-              "absolute bottom-0 z-30 rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))] border-b-surface p-4 pb-0 shadow-[var(--shadow-sheet)]",
-              portrait ? "inset-x-0 max-h-[50dvh] border-x-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh]", right ? "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-right))))]" : "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-left))))]"),
+              // The bottom room is a border, not padding: the box that scrolls ends above it, so rows never pass under the home bar.
+              "absolute bottom-0 z-30 overflow-hidden rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))] border-b-surface shadow-[var(--shadow-sheet)]",
+              portrait ? "inset-x-0 max-h-[50dvh] border-x-0" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh]", right ? "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-right))))]" : "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-left))))]"),
             )}
           />
         </LazyBoundary>
