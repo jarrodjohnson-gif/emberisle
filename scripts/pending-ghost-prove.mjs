@@ -212,6 +212,8 @@ async function run(width, height) {
   const [tile, other] = await spots(page, "hexes");
   // Beside each tile's number, and on it.
   const points = await page.evaluate((ids) => ids.flatMap((id) => { const i = window.__isle, { x, y, z } = i.cueAt(id); return [i.screenAt(x + 0.5, y, z), i.screenAt(x, y, z)]; }), [tile.id, other.id]);
+  // The path placed above still spreads its landing ring (#3237) over these tiles.
+  await page.waitForFunction(() => !window.__isle.ripple.active, null, { timeout: STEP_MS });
   const plain = await colours(page, points);
   await tap(page, tile);
   g = await readGhost(page);
