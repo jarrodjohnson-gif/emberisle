@@ -16,7 +16,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gate:
-    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    # #3048: the gate reads only comments that hold the review-desk marker, so no other comment takes a runner.
+    if: >-
+      github.event_name != 'issue_comment' || (github.event.issue.pull_request &&
+        (contains(github.event.comment.body, 'review-desk') || contains(github.event.changes.body.from, 'review-desk')))
     runs-on: ubuntu-latest
     steps:
       # Always use trusted base code, never code from the pull request.

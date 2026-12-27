@@ -61,11 +61,16 @@ jobs:
           done
   merge:
     needs: reset
+    # #3048: only an event that can turn a no into a yes takes a runner. A push cannot: its new head has no green checks yet.
     # Only a reset that finished, or one this event never needed, lets the merge run: a timed-out or cancelled reset may
     # have left the old head's labels on.
     if: >-
       !cancelled() && (needs.reset.result == 'success' || needs.reset.result == 'skipped') && vars.AUTO_MERGE == 'on' && (
-        github.event_name == 'pull_request_target' || github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'pull_request_target' && (
+          github.event.action == 'ready_for_review' ||
+          (github.event.action == 'labeled' && (github.event.label.name == 'owner-ok' || github.event.label.name == 'owner-merge')) ||
+          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner'))) ||
         (github.event_name == 'workflow_run' &&
           github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path == '.github/workflows/ci.yml') ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request &&

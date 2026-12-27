@@ -524,6 +524,33 @@ for (const [name, from, to] of WORKFLOW_MUTANTS) {
   console.log(`ok   workflow mutant caught: ${name}`);
 }
 
+// #3048: the merge job takes a runner only for an event that can turn a no into a yes. GitHub's own condition runs here as JavaScript.
+const mergeRuns = (text, event) => {
+  const condition = text.match(/^ {2}merge:\n[\s\S]*?^ {4}if: >-\n((?: {6}.*\n)+)/m)[1]
+    .replace(/!cancelled\(\)/, "true").replace(/needs\.reset\.result/g, "'success'").replace(/vars\.AUTO_MERGE/, "'on'").replace(/github\.event_name/g, "event_name")
+    .replace(/github\.event\.([\w.]+)/g, (_, path) => `event?.${path.replaceAll(".", "?.")}`);
+  assert.doesNotMatch(condition, /github\.|needs\.|vars\./, "every part of the merge condition is known");
+  return !!new Function("event_name", "event", "contains", `return (${condition.replace(/\s+/g, " ")});`)(event.name, event, (text, part) => String(text ?? "").toLowerCase().includes(part.toLowerCase()));
+};
+const prEvent = (action, label) => ({ name: "pull_request_target", action, label: label && { name: label } });
+const said = (body) => ({ name: "issue_comment", action: "created", issue: { pull_request: {} }, comment: { body } });
+const ciDone = (conclusion) => ({ name: "workflow_run", workflow_run: { event: "pull_request", path: ".github/workflows/ci.yml", conclusion } });
+const EVENTS = [
+  ["marked ready", prEvent("ready_for_review"), true], ["owner-ok added", prEvent("labeled", "owner-ok"), true], ["owner-merge added", prEvent("labeled", "owner-merge"), true],
+  ["needs-owner removed", prEvent("unlabeled", "needs-owner"), true], ["a run by hand", { name: "workflow_dispatch" }, true],
+  ["CI green", ciDone("success"), true], ["CI red", ciDone("failure"), true], ["CI cancelled", ciDone("cancelled"), true],
+  ["a clean review", said("<!-- review-desk: clean " + SHA + " -->"), true], ["an owner-replaced marker", said("<!-- owner-replaced: {} -->"), true],
+  ["a push, whose head has no checks yet", prEvent("synchronize"), false], ["another label added", prEvent("labeled", "signal:green"), false],
+  ["needs-owner added", prEvent("labeled", "needs-owner"), false], ["owner-ok removed", prEvent("unlabeled", "owner-ok"), false], ["another comment", said("Looks good."), false],
+];
+for (const [name, event, runs] of EVENTS) assert.equal(mergeRuns(workflow, event), runs, `${name}: the merge job ${runs ? "runs" : "takes no runner"}`);
+for (const [name, from] of [["owner-merge", " || github.event.label.name == 'owner-merge'"], ["needs-owner coming off", " ||\n          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner')"], ["ready for review", "github.event.action == 'ready_for_review' ||"]]) {
+  assert.ok(workflow.includes(from), `${name}: the event mutant applies`);
+  const broken = workflow.replace(from, "");
+  assert.ok(EVENTS.some(([, event, runs]) => mergeRuns(broken, event) !== runs), `${name}: dropping it is caught`);
+}
+console.log(`ok   the merge job runs for the ${EVENTS.filter((e) => e[2]).length} events that can change its answer and for none of the other ${EVENTS.filter((e) => !e[2]).length}`);
+
 // #1914: loosenedLines() reads the `loosen` job's log, so the words it matches must still be what loosen-prove and the job print.
 const loosenSrc = readFileSync(new URL("./loosen-prove.mjs", import.meta.url), "utf8");
 for (const words of [

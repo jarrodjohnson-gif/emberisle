@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { deskGate, run } from './desk-gate.mjs';
 
 const head = 'a'.repeat(40), old = 'b'.repeat(40);
@@ -56,3 +57,19 @@ assert.equal(requests.length, 0);
 await run({ event: { pull_request: { number: 42 } }, eventName: 'pull_request_target', repository: 'o/r', token: 'fixture', fetchImpl });
 assert.equal(requests.length, 4);
 console.log('desk-gate-prove: 38 checks passed (decision, trust, verdict, pagination, events and head status)');
+
+// #3048: only a comment the gate can read takes a runner. Every other comment on a PR leaves its answer as it was.
+const condition = readFileSync(new URL('../.github/workflows/desk-gate.yml', import.meta.url), 'utf8').match(/^    if: >-\n((?: {6}.*\n)+)/m)[1];
+const gateRuns = (eventName, event) => !!new Function('name', 'event', 'contains', `return (${condition
+  .replace(/github\.event_name/g, 'name').replace(/github\.event\.([\w.]+)/g, (_, path) => `event?.${path.replaceAll('.', '?.')}`).replace(/\s+/g, ' ')});`)(
+  eventName, event, (text, part) => String(text ?? '').toLowerCase().includes(part.toLowerCase()));
+const on = (body, over = {}) => ({ issue: { pull_request: {} }, comment: { body }, ...over });
+for (const [name, runs, eventName, event] of [
+  ['a push', true, 'pull_request_target', {}],
+  ['a review, posted or deleted', true, 'issue_comment', on(review().body)],
+  ['a review edited into something else', true, 'issue_comment', on('Withdrawn.', { changes: { body: { from: review().body } } })],
+  ['another comment', false, 'issue_comment', on('Looks good.')],
+  ['another comment, edited', false, 'issue_comment', on('Looks good.', { changes: { body: { from: 'Looks god.' } } })],
+  ['a review on an issue', false, 'issue_comment', { issue: {}, comment: review() }],
+]) assert.equal(gateRuns(eventName, event), runs, `${name}: the gate ${runs ? 'runs' : 'takes no runner'}`);
+console.log('ok   desk-gate starts only for a push, a draft change or a review comment');
