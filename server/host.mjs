@@ -131,9 +131,10 @@ const PING_MS = envMs("PING_MS", 30 * 1000);
 // whose unsent backlog passes this many bytes is cut too (#2339): a seat is held like any other drop, a watcher leaves.
 const SEND_BACKLOG_MAX = envMs("SEND_BACKLOG_MAX", 4 * 1024 * 1024);
 // Limits for all connections together (#3134, connection-limits.mjs). Seats and watchers are already limited by ROOM_MAX, so
-// LOOSE_MAX counts only the connections with neither. A person sends a few hundred bytes a second at most, so both paces, in
+// LOOSE_MAX counts only the connections with neither. After a restart everyone comes back at once, so by default it has room
+// for every seat and watcher of a full host (1,096 with the default limits). A person sends a few hundred bytes a second at most, so both paces, in
 // bytes and bytes a second, are far above real play; an address gets the pace of 16 connections.
-const LOOSE_MAX = envNum("LOOSE_MAX", 600);
+const LOOSE_MAX = envNum("LOOSE_MAX", 200 + ROOM_MAX * (6 + SPECTATOR_MAX));
 const UNSENT_MAX = envMs("UNSENT_MAX", 128 * 1024 * 1024);
 const SOCKET_RATE = Math.max(1, envNum("SOCKET_RATE", 16 * 1024));
 const SOCKET_PACE = { burst: 8 * SOCKET_RATE, rate: SOCKET_RATE };

@@ -62,7 +62,7 @@ Proof: `server/deflate-prove.mjs`.
 
 These cover all of the host's connections together (#3134). The code is `server/connection-limits.mjs`. None of them refuses a new connection, so a player can always come back to a seat.
 
-- **Connections with no seat and no table to watch:** at most `LOOSE_MAX` (600). Past that, the host lets go the oldest one of the address that has the most. Seats and watchers never count here; `ROOM_MAX` and `SPECTATOR_MAX` limit those.
+- **Connections with no seat and no table to watch:** at most `LOOSE_MAX`. The default is 200 plus every seat and watcher of a full host, 1,096 in all, because everyone comes back at once after a restart. Past that, the host lets go the oldest one of the address that has the most. Seats and watchers never count here; `ROOM_MAX` and `SPECTATOR_MAX` limit those.
 - **Incoming messages:** each connection has a pace of 16 KB a second (`SOCKET_RATE`) after a burst of 128 KB. A message counts as its size plus 256 bytes. The host reads a faster connection later and drops nothing.
 - **One address:** its connections with no seat also share a pace of 256 KB a second after a burst of 1 MB. The first message of a connection never waits, so sitting down and coming back are never held up.
 - **Unsent updates:** at most `UNSENT_MAX` (128 MB) for the whole host. Past that, the host lets go the connection with the most. A seat is held as after any other drop.
