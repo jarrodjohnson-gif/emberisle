@@ -317,6 +317,9 @@ jobs:
           command -v ffmpeg && command -v ffprobe
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run audio-level-prove
+      # #3148: every clip but the two loops starts and ends without a long silence.
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run audio-silence-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run ambience-loop-prove
 

@@ -2,7 +2,8 @@
 // scripts/audio-level-lib.mjs (memes -16 LUFS, music -18 LUFS, table effects -18 short-clip loudness, true peak <= -1 dBTP;
 // mp3: two-pass loudnorm where it lands, else measured gain + alimiter; wav: measured gain + alimiter; same name, rate, channels).
 //
-// Two modes. Neither ever levels a file twice, and neither touches a file it was not asked about.
+// Three modes. None ever levels a file twice, and none touches a file it was not asked about. The first two also cut the silence
+// before and after each clip they write (#3148, scripts/audio-trim-lib.mjs).
 //
 //   node scripts/level-audio.mjs [--report out.md] [--listen dir]
 //     REPRODUCE the #1073 levelling: reads the original files from git history (ORIGINALS_REV, the last commit before the
@@ -14,12 +15,17 @@
 //     be leveled yet) and levels it in place. Add the name to TYPE_OF in scripts/audio-level-lib.mjs first (a new kind of sound
 //     may need its own target, which is the owner's call). Every other file is left alone.
 //
+//   node scripts/level-audio.mjs --trim
+//     CUT SILENCE ONLY: every clip in public/audio but the two loops, without encoding it again. A clip already within the limits
+//     keeps its exact bytes. Prints what it cut, and the volume step if the cut took a clip off its type's target.
+//
 // The synth wavs of scripts/make-sounds.mjs are leveled by make-sounds itself through the same levelFile().
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { levelFile, measure, TARGETS, typeOf } from "./audio-level-lib.mjs";
+import { levelFile, measure, TARGETS, TOLERANCE, typeOf } from "./audio-level-lib.mjs";
+import { GAIN_STEP_DB, stepGain, trimFile } from "./audio-trim-lib.mjs";
 
 export const ORIGINALS_REV = "8d5e23c";
 // Clips replaced on main after ORIGINALS_REV (still unleveled there): their original is read from the commit that replaced them,
@@ -31,9 +37,26 @@ const work = mkdtempSync(join(tmpdir(), "level-audio-"));
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const git = (...a) => execFileSync("git", ["-C", root, ...a], { maxBuffer: 1 << 28 });
 
+// Cuts the silence of a leveled clip. Silence counts in a short clip's measured loudness, so without it the clip can read louder
+// than its type's target (sb_perfect, 0.4 s of sound in 1.6 s: 2.7 LU over). Such an mp3 is stepped back to the target.
+function trimLeveled(file) {
+  const result = trimFile(file);
+  const type = typeOf(file);
+  const off = result.trimmed ? measure(file, type).level - TARGETS[type].target : 0;
+  const steps = Math.abs(off) > TOLERANCE ? -Math.round(off / GAIN_STEP_DB) : 0;
+  if (steps) stepGain(file, steps);
+  return { ...result, steps };
+}
+
 const rows = [];
 const newMode = process.argv.indexOf("--new");
-if (newMode > 0) {
+if (process.argv.includes("--trim")) {
+  for (const name of readdirSync(audio).filter((f) => /\.(mp3|wav)$/.test(f)).sort()) {
+    const { before, after, trimmed, steps } = trimLeveled(join(audio, name));
+    const s = (n) => n.toFixed(3).padStart(6);
+    if (trimmed) console.log(`${name.padEnd(24)} before the sound ${s(before.lead)} -> ${s(after.lead)} s, after it ${s(before.tail)} -> ${s(after.tail)} s, length ${s(before.seconds)} -> ${s(after.seconds)} s${steps ? `, volume ${(steps * GAIN_STEP_DB).toFixed(1)} dB` : ""}`);
+  }
+} else if (newMode > 0) {
   const asked = process.argv.slice(newMode + 1).filter((a) => !a.startsWith("--"));
   if (!asked.length) throw new Error("--new needs at least one clip name");
   for (const n of asked) {
@@ -44,6 +67,7 @@ if (newMode > 0) {
     const type = typeOf(name); // throws, naming the file, until it has a type
     const out = join(work, name);
     const { before, how } = levelFile(src, out, type);
+    trimLeveled(out);
     copyFileSync(out, join(audio, name));
     rows.push({ before: { ...before, file: name }, after: measure(join(audio, name), type), type, how, src });
   }
@@ -55,6 +79,7 @@ if (newMode > 0) {
     const type = typeOf(name);
     const out = join(work, name);
     const { before, how } = levelFile(src, out, type);
+    trimLeveled(out);
     copyFileSync(out, join(audio, name));
     rows.push({ before: { ...before, file: name }, after: measure(join(audio, name), type), type, how, src });
   }

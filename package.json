@@ -108,6 +108,7 @@
     "sound-lifecycle-prove": "node scripts/sound-lifecycle-prove.mjs",
     "sound-sheet-prove": "node scripts/sound-sheet-prove.mjs",
     "audio-level-prove": "node scripts/audio-level-prove.mjs",
+    "audio-silence-prove": "node scripts/audio-silence-prove.mjs",
     "your-turn-cue-prove": "node scripts/your-turn-cue-prove.mjs",
     "music-prove": "node scripts/music-prove.mjs",
     "ambience-loop-prove": "node scripts/ambience-loop-prove.mjs",

@@ -47,7 +47,7 @@ The issue column lists numbers named in each script's opening comment.
 | `trim-island-shaders.mjs` | Imported by `vite.config.ts`; no standalone command. | Blanks unused three.js shader chunks in the island build. Kept keys make a needed shader fail at compile. | Yes: `ci.yml` (`npm run build`, `npm run island-normal-shader-prove`) | #1877 |
 | `tunnel-reconnect-prove.mjs` | `npm run tunnel-reconnect-prove` | Simulates phone-lock and Wi-Fi switch reconnect flows against real host rules. | Yes: `ci.yml` (`npm run tunnel-reconnect-prove`) | #197 |
 | `verify-play.mjs` | `npm run verify-play` | Runs real practice actions in a browser. Writes screenshots to a temp directory. Uses no state injection, sleeps, or retries. | Yes: `ci.yml` (`npm run verify-play`) | #1883 |
-| Libraries | Imported or loaded by scripts; no standalone command. | `audio-level-lib.mjs`, `proof-browser.mjs`, `proof-host-port.mjs`, `roll-off-oracle.mjs`, `fixtures/`, `hex-jelly.html`, `hex-jelly-lineup.html`, and `jelly-board.html` support scripts and proofs. | Through callers | #1073, #1281, #1286, #1556 |
+| Libraries | Imported or loaded by scripts; no standalone command. | `audio-level-lib.mjs`, `audio-trim-lib.mjs`, `proof-browser.mjs`, `proof-host-port.mjs`, `roll-off-oracle.mjs`, `fixtures/`, `hex-jelly.html`, `hex-jelly-lineup.html`, and `jelly-board.html` support scripts and proofs. | Through callers | #1073, #1281, #1286, #1556 |
 
 The `emote.mjs` command copies the header's arrow notation; the arrow describes output, not a shell operator.
 The `trade-map.test.mjs` command copies its header; choose an installed browser path when running locally.
