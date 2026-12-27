@@ -38,7 +38,11 @@ const dropSave = () => {
 };
 
 const tapCover = () => {
-  new MutationObserver(() => document.querySelector('[data-testid="pass-cover"] button')?.click()).observe(document, { childList: true, subtree: true });
+  new MutationObserver(() => {
+    const show = document.querySelector('[data-testid="pass-cover"] button');
+    // Only where the game means it: a cover on a practice or online table stays up, for the proof that meets it to fail on.
+    if (show && window.__emberisle?.getState().mode === "hotseat") show.click();
+  }).observe(document, { childList: true, subtree: true });
 };
 
 const CI_FONTS = fileURLToPath(new URL("./fixtures/ci-fonts.conf", import.meta.url));

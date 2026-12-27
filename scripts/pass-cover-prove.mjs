@@ -4,7 +4,7 @@
 //   2. Every change of hands has one: each discard on another seat's turn, then back to the roller. Under it no place on the
 //      island is lit, the seat's menu does not name its fortunes and its hidden points do not show. A roller's own discard has none.
 //   3. A reload and Continue game start at the cover. No other hand is ever drawn.
-//   4. The opening, a finished game and a practice game have none.
+//   4. The opening, a trade or a purchase in a turn, a finished game, a practice game and an online table have none.
 //   5. A cover that can't load shows no hand and offers Try again.
 // The real host serves the built game. SHOTS=<dir> saves the screens.
 // Run: npm run build, then npm run pass-cover-prove
@@ -306,6 +306,17 @@ const none = async () => {
   }
   check("the roll-off and the opening have no cover, nor has the first turn of the seat that placed last", steps > 16 && steps < 60 && covers === 0 && !(await cover(page).count()), { steps, covers });
 
+  const rich = structuredClone(MAIN);
+  Object.assign(seat(rich, rich.current).resources, { timber: 5, wool: 2, grain: 2, ore: 2 });
+  await put(page, rich, rich.current);
+  for (const action of [{ type: "bankTrade", give: "timber", want: "clay" }, { type: "buyCard" }]) {
+    const done = await page.evaluate((a) => new Promise((r) => {
+      const { ok, error } = window.__emberisle.getState().dispatch(a);
+      requestAnimationFrame(() => r(ok || error));
+    }), action);
+    check(`no cover after a ${action.type} in the same turn`, done === true && !(await cover(page).count()) && (await look(page)).hand === `hand ${rich.current}`, done);
+  }
+
   const over = structuredClone(MAIN);
   Object.assign(over, { phase: "over", winner: over.current });
   await put(page, over, after(MAIN).id);
@@ -317,6 +328,36 @@ const none = async () => {
   await page.evaluate((g) => window.__emberisle.setState({ state: { ...g, players: g.players.map((p) => ({ ...p, kind: p.id === "p0" ? "human" : "bot" })) } }), { ...MAIN, current: "p0", phase: "roll" });
   await button(page, "Roll").waitFor({ timeout: STEP_MS });
   check("a practice game has no cover", !(await cover(page).count()) && (await look(page)).hand === "hand p0");
+  await page.context().close();
+};
+
+// A real table on the host, with a turn on it that has a cover in pass and play.
+const online = async () => {
+  const page = await open();
+  await page.getByRole("button", { name: "Host a table" }).click({ timeout: STEP_MS });
+  const game = (f, arg) => page.evaluate(f, arg);
+  await page.waitForFunction(() => window.__emberisle.getState().screen === "lobby" && window.__emberisle.getState().seats.length, null, { timeout: STEP_MS });
+  // Three seats make a table.
+  for (const n of [2, 3]) {
+    await game(() => window.__emberisle.getState().addBot());
+    await page.waitForFunction((n) => window.__emberisle.getState().seats.length === n, n, { timeout: STEP_MS });
+  }
+  await game(() => window.__emberisle.getState().setReady(true));
+  await page.waitForFunction(() => window.__emberisle.getState().seats.every((s) => s.bot || s.ready), null, { timeout: STEP_MS });
+  await game(() => window.__emberisle.getState().startTable());
+  await inPlay(page);
+  for (const whose of ["its own", "another seat's"]) {
+    const on = await game(([g, own]) => new Promise((r) => {
+      const { localId } = window.__emberisle.getState();
+      const other = g.players.find((p) => p.id !== localId).id;
+      window.__emberisle.setState({ state: { ...g, current: own ? localId : other, phase: "roll" }, seen: own ? other : localId });
+      requestAnimationFrame(() => {
+        const { mode, state } = window.__emberisle.getState();
+        r({ mode, phase: state.phase, hand: window.__hand() === `hand ${localId}`, cover: !!document.querySelector('[data-testid="pass-cover"], [data-covered]') });
+      });
+    }), [MAIN, whose === "its own"]);
+    check(`an online table has no cover on ${whose} turn`, on.mode === "online" && on.phase === "roll" && on.hand && !on.cover, on);
+  }
   await page.context().close();
 };
 
@@ -339,7 +380,7 @@ const lost = async () => {
 
 try {
   // Every job has a browser context of its own, so four run at a time.
-  const jobs = [reload, seven, none, lost, ...VIEWS.map((v) => () => size(v))];
+  const jobs = [reload, seven, none, online, lost, ...VIEWS.map((v) => () => size(v))];
   await Promise.all([1, 2, 3, 4].map(async () => {
     for (let job; (job = jobs.shift()); ) await job().catch((e) => check(String(e.message).split("\n")[0], false));
   }));
