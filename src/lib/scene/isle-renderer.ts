@@ -735,6 +735,7 @@ export class IsleRenderer {
   // Glow the hexes that paid: each warms and fades back, once, while its scene does the roll payoff's jelly squash and
   // ripple (not under reduced motion).
   flashHexes(ids: string[]) {
+    this.payRingMat.opacity = 1;
     for (const id of ids) {
       const mat = this.caps.get(id);
       if (!mat) continue;
@@ -800,10 +801,11 @@ export class IsleRenderer {
 
   // Canonical grants identify the actual paying corner, including coalesced builds before/after the roll.
   // Older saved grants have no vertex identity: keep those silent rather than guessing a neighbour.
-  private pulsePayers(state: GameState) {
+  // `age` below zero: they wait for the dice (#3234), and the island keeps drawing meanwhile.
+  private pulsePayers(state: GameState, age = 0) {
     const paid = new Set((state.lastProduction ?? []).map((g) => g.vertex));
     const ordered = state.players.flatMap((p) => state.vertices.filter((v) => paid.has(v.id) && v.building?.playerId === p.id));
-    this.payingPieces = ordered.map((v, i) => ({ key: `v:${v.id}`, owner: v.building!.playerId, age: 0, delay: i * 0.09, sounded: false }));
+    this.payingPieces = ordered.map((v, i) => ({ key: `v:${v.id}`, owner: v.building!.playerId, age, delay: i * 0.09, sounded: false }));
   }
 
   private clearPayers() {
@@ -926,8 +928,10 @@ export class IsleRenderer {
       this.held = null;
     }
     if (rolled) {
-      if ((payerSeat === true || payerSeat === state.current) && !this.calm() && !document.hidden) this.held = { state, until: performance.now() + LAND_BY_MS };
-      else this.pay(state);
+      if ((payerSeat === true || payerSeat === state.current) && !this.calm() && !document.hidden) {
+        this.held = { state, until: performance.now() + LAND_BY_MS };
+        this.pulsePayers(state, -Infinity);
+      } else this.pay(state);
     }
     this.syncFlights(state, !!rolled && !landChanged);
     // #826: blacken the blocked hex and its token; skip the Wastes.
