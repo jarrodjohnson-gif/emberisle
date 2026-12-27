@@ -1125,6 +1125,9 @@ jobs:
       # #3063: a few seconds. Before the leg's long proofs, so a changed CI font is the first thing to fail.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run proof-font-prove
+      # #3226: under a minute.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run turn-said-once-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
