@@ -49,6 +49,7 @@
     "feed-prove": "node --import ./server/register.mjs server/feed-prove.mjs",
     "robbery-prove": "node --import ./server/register.mjs server/robbery-prove.mjs",
     "deflate-prove": "node --import ./server/register.mjs server/deflate-prove.mjs",
+    "connection-limits-prove": "node --import ./server/register.mjs server/connection-limits-prove.mjs",
     "bot-feed-client-prove": "node --import ./server/register.mjs scripts/bot-feed-client-prove.mjs",
     "bot-feed-online-prove": "node --import ./server/register.mjs scripts/bot-feed-online-prove.mjs",
     "bot-feed-online-fixture-prove": "node --import ./server/register.mjs scripts/bot-feed-online-fixture-prove.mjs",

@@ -16,6 +16,7 @@ import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable,
 import { COST, PLAYER_COLORS, RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 import { JOIN_CODE, PROTO } from "../src/lib/net/proto.ts";
 import { allow, cleanText, loadEmotes, remember, SOUNDBOARD } from "./chat.mjs";
+import { connectionLimits } from "./connection-limits.mjs";
 import { cue } from "./cue.mjs";
 import { PROFILE_TYPES, profileGate, profileHandler, seatCredential, seatProfile, tableCard, watchRefusal } from "./profile-protocol.mjs";
 import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, redactText, UUID } from "./profiles.mjs";
@@ -129,6 +130,14 @@ const PING_MS = envMs("PING_MS", 30 * 1000);
 // a throttled background tab, a watcher that never reads) would keep every frame for its table queued here, so a socket
 // whose unsent backlog passes this many bytes is cut too (#2339): a seat is held like any other drop, a watcher leaves.
 const SEND_BACKLOG_MAX = envMs("SEND_BACKLOG_MAX", 4 * 1024 * 1024);
+// Limits for all connections together (#3134, connection-limits.mjs). Seats and watchers are already limited by ROOM_MAX, so
+// LOOSE_MAX counts only the connections with neither. A person sends a few hundred bytes a second at most, so both paces, in
+// bytes and bytes a second, are far above real play; an address gets the pace of 16 connections.
+const LOOSE_MAX = envNum("LOOSE_MAX", 600);
+const UNSENT_MAX = envMs("UNSENT_MAX", 128 * 1024 * 1024);
+const SOCKET_RATE = Math.max(1, envNum("SOCKET_RATE", 16 * 1024));
+const SOCKET_PACE = { burst: 8 * SOCKET_RATE, rate: SOCKET_RATE };
+const ADDRESS_PACE = { burst: 64 * SOCKET_RATE, rate: 16 * SOCKET_RATE, longest: 60 };
 // Compressed updates (#3089). Only `state` messages are packed (send, pushState). A seat's `welcome`, every profile message and
 // all the rest go out plain, so a secret never shares a compressor with text other people choose.
 // A state is nearly the last one again, so each socket keeps its compressor between states (context takeover) with the full
@@ -2250,6 +2259,11 @@ function play(ws, room, msg, automated = false) {
   pushState(room);
 }
 
+// A connection that holds a seat at a live table, or watches one.
+const inRoom = (ws) => Boolean(ws.watch) || (ws.seat?.ws === ws && rooms.get(ws.room?.code) === ws.room);
+const limits = connectionLimits({ clients: wss.clients, held: inRoom, looseMax: LOOSE_MAX, unsentMax: UNSENT_MAX, socketPace: SOCKET_PACE, addressPace: ADDRESS_PACE });
+wss.on("close", limits.stop);
+
 wss.on("connection", (ws, req) => {
   ws.ipKey = ipKey(req.socket.remoteAddress, req.headers["cf-connecting-ip"]);
   ws.profileGate = profileGate(req, PROFILES_DEV);
@@ -2262,6 +2276,7 @@ wss.on("connection", (ws, req) => {
   ws.packs = ws.extensions !== "";
   ws.shipped = ws.asked = ws.read = 0;
   if (ws.packs) packing++;
+  limits.admit(ws);
   ws.on("pong", (data) => heardPong(ws, data));
   ws.on("message", (raw) => {
     metrics.counters.messagesIn++;
@@ -2273,7 +2288,9 @@ wss.on("connection", (ws, req) => {
       console.error("message failed:", err);
       send(ws, { type: "error", message: "not ready" });
     }
+    limits.heard(ws, raw.length);
   });
+  ws.on("ping", (data) => limits.heard(ws, data.length));
   ws.on("close", () => {
     if (ws.packs) packing--;
     try {
