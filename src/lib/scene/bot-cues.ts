@@ -35,7 +35,7 @@ export interface CueRequest {
 // Sizes in world units, as [outer, inner] half-sizes: a corner ring's radii, a hex rim's corner radii, or a path plate's
 // half width and half length (as a share of the edge). A built piece's base ends at about 0.28 (HOME_HALO in
 // isle-renderer.ts), so the corner ring lies outside it, clear of the legal-corner ring (0.2) and the home halo (0.31 to
-// 0.39). A jelly path's base is 0.345 wide (pieces-jelly.ts), so the plate is 0.6 wide. At the diorama's tilt the far half
+// 0.39). A jelly path's base is 0.242 wide (pieces-jelly.ts), so the plate is 0.6 wide. At the diorama's tilt the far half
 // hides behind the piece, so both are wide. The light rim is 0.03 wider all round than the accent band and the dark outline
 // 0.03 wider again, and the cue lies LIFT above the ground (`RIM_W` and `LIFT`).
 // A ring's third number is its segments round: 6 makes the hex rim, its corners turned onto the board's.
@@ -47,7 +47,7 @@ export const CUE = {
 export const RIM_W = 0.03;
 export const LIFT = 0.05;
 // About the top of a stronghold over its corner's ground.
-const PIECE_H = 0.5;
+const PIECE_H = 0.7;
 
 // The cue's bands from the outside in: the dark outline, the light rim, the seat's accent (docs/design/bot-action-moments.md,
 // "Decorative targets": its strongest part stands 3:1 from the ground on every terrain, on water, for every seat). Only the

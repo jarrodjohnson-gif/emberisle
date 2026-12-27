@@ -98,7 +98,10 @@ export function TradePanel() {
     : give[g] < rate ? null
     : [`${where} needs ${rate * n}`, `Need ${rate * n} ${low(g)} for the ${where.toLowerCase()}.`];
   const bankLabel = refusal?.[0] ?? (rate === 2 ? `${RESOURCE_LABEL[g!]} dock 2:1` : `${where} ${rate}:1`);
-  const bankHint = refusal?.[1] ?? (fit ? `Give ${give[g]} ${low(g!)}, get ${getText}.` : `Give ${rate} ${low(g!)}, get 1 ${low(w!)}.`);
+  const deal = refusal ? "" : fit ? `${give[g]} ${low(g)}, get ${getText}` : `${rate} ${low(g!)}, get 1 ${low(w!)}`;
+  const bankHint = refusal?.[1] ?? `Give ${deal}.`;
+  // #3329: what one tap on the Bank button takes, in visible words. The offer sentence already says a mixed Get in full.
+  const bankLine = deal && (w || bankOnly) ? `${where}: give ${deal}` : "";
 
   const bank = () => {
     if (refusal) return;
@@ -158,6 +161,8 @@ export function TradePanel() {
               </> : <span className="trade-empty">Pick what to give and what to get.</span>}
             </p>
           ) : null}
+          {/* The button's description below says the same to a screen reader. */}
+          <p className="trade-bank-line" data-testid="trade-bank-line" aria-hidden="true">{bankLine}</p>
         </div>
 
         <footer className="trade-composer-footer">

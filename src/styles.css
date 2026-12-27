@@ -459,7 +459,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col { --hud-col-min: 326px; min-height: min(100%, var(--hud-col-min)); }
 @media (max-height: 480px) { .hud-col { --hud-col-min: 302px; } }
 .hud-col .turn-instruction { min-height: 40px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.hud-col > [data-testid="hand-dock"] > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
+.hud-col > [data-testid="hand-dock"] > .goods-tray, .hand-early > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
 .hud-tray.hud-col:has(.hand-offer-delta) [data-testid="hand-dock"] { padding-top: 0; }
 .hud-tray > .hud-gap { flex: 1 0 0px; min-height: 0; }
 .hud-tray:not(.hud-col) > .hud-gap { display: none; }
@@ -480,8 +480,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-gap-box { position: relative; height: 100%; }
   /* Four lines fit in 100 px; a longer line ends in an ellipsis (the column's event line has the same news). */
   /* A row under the title, not a card in the card (docs/design/first-minute): the accent rule keeps the cue. */
-  .hud-gap-box > * { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
-  .hud-gap-box > p, .hud-gap-box > * > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  .hud-gap-box > :not(.early-slot) { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
+  .hud-gap-box:has(> [data-testid="banner"], > [data-testid="first-game-coach"]) > .hand-early { visibility: hidden; }
+  .hud-gap-box > p, .hud-gap-box > :not(.early-slot) > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 }
 /* #2828 (Jarrod, 2026-12-25): on a sideways phone the banner's text stops growing at 21 px on a 30 px line. Four such lines are
    120 px, so on a 320 px screen, where a long line beside the column runs off the bottom, the banner takes the column's middle from
@@ -557,8 +558,11 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-tray .hud-roll > div > [data-after-fortune] > svg { width: 20px; height: 20px; }
 .hud-tray .action-utilities button { min-width: 44px; gap: 8px; padding-inline: 12px; }
 .hud-tray .action-utilities button > svg { width: 16px; height: 16px; }
-.hud-tray .build-ready-mark { width: 16px; height: 16px; }
+/* #3228: just far enough in from both edges that the round mark is inside the button's rounded corner */
+.hud-tray .build-ready-mark { top: 1.25px; right: 1.25px; width: 16px; height: 16px; }
 .hud-tray .build-ready-mark > svg { width: 10px; height: 10px; }
+/* The smallest phone's Build button is so narrow that a 16 px mark moved in would touch its word */
+@media (max-height: 340px) { .hud-tray .build-ready-mark { top: 1.5px; right: 1.5px; width: 14px; height: 14px; } }
 .hud-tray [data-testid="fortunes-button"] { min-width: 44px; padding-inline: 12px; font-size: 14px; line-height: 20px; }
 /* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
    this seat only watches, or its result, takes the same room. */
@@ -604,6 +608,14 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock), :has([data-big])) > div:has(> [data-testid="turn-countdown"], > [data-testid^="turn-extension-"]) { flex-shrink: 0; min-height: 44px; margin-block: -8px -4px; }
 }
 @media (max-height: 340px) { .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock), :has([data-big])) > div:has(> [data-testid="turn-countdown"], > [data-testid^="turn-extension-"]) { margin-block: -4px; } }
+/* #3258: at 320 px tall, large text gives the clock and "Ask for more time" 140 px, which pushed your roll-off's Roll under the column's
+   edge. The newest-event line steps aside, as it does above, and the ask's two lines close up. */
+@media (max-height: 340px) {
+  .hud-tray.hud-col[data-phase="rollOff"]:has(> div > button[data-testid="turn-extension-ask"][data-big]:not([data-quiet])) > .tray-top > .tray-event { display: none; }
+  .hud-tray.hud-col[data-phase="rollOff"]:has(> div > button[data-testid="turn-extension-ask"][data-big]:not([data-quiet])) > .tray-top { min-height: 20px; }
+  .hud-tray.hud-col[data-phase="rollOff"]:has(> div > button[data-testid="turn-extension-ask"][data-big]:not([data-quiet])) > .tray-top > .turn-instruction { min-height: 20px; }
+  .hud-tray.hud-col[data-phase="rollOff"]:has(> div > button[data-testid="turn-extension-ask"][data-big]:not([data-quiet])) > div > button[data-testid="turn-extension-ask"] { min-height: 44px; line-height: 1.15; }
+}
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }
 .trade-above-chat { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
@@ -1055,6 +1067,29 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-steady > .take-row .rounded-full { width: 12px; height: 12px; }
 .hud-steady .action-utilities > .tray-end { display: flex; height: 48px; }
 .tray-idle > span { display: flex; height: 48px; align-items: center; justify-content: center; border-radius: 12px; background: #f1f5f4; color: #8b9895; font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* #3171: the sideways column's goods and Roll before the first roll, greyed like the buttons. They stand at the two ends of the gap,
+   where the hand and Roll come in. They only ever fill room the gap has: where a clock or larger text leaves less, the greyed Roll goes
+   first, then the goods, so nothing real is pushed out of view. A banner or the first-game tip takes the goods' place while it is in
+   the column (#2012; at 320 px tall a banner has its own limit, #2828), and at larger text, where its lines need it, Roll's too. */
+.hud-gap-box:has(> .early-slot) { display: flex; flex-direction: column; height: 100%; }
+.early-slot { display: none; }
+.roll-early { margin-top: auto; }
+@container hud-gap (min-height: 48px) { .roll-early { display: block; } }
+@container hud-gap (min-height: 64px) { .hand-early { display: block; } }
+@container hud-gap (max-height: 111.9px) { .hand-early ~ .roll-early { display: none; } }
+@media (min-height: 481px) {
+  @container hud-gap (max-height: 87.9px) { .hand-early { display: none; } }
+  @container hud-gap (max-height: 135.9px) { .hand-early ~ .roll-early { display: none; } }
+}
+@container hud-gap (max-height: calc(5rem + 47px)) {
+  .hud-gap-box:has(> [data-testid="banner"], > [data-testid="first-game-coach"]) > .roll-early { visibility: hidden; }
+}
+@media (max-height: 340px) {
+  @container hud-gap (min-height: max(100px, min(5rem, 120px) - 8px)) { .hud-gap-box:has(> [data-testid="banner"]) > .hand-early { visibility: hidden; } }
+}
+.hand-early .goods-card > * { color: #8b9895; }
+.hand-early .goods-card { --fill: #fbfdfc; }
+.hand-early .goods-icon { opacity: 0.6; }
 .tray-idle[data-fortunes] > span { flex: 1 1 auto; padding: 0 6px; }
 .hud-tray .tray-idle[data-fortunes] > button[data-testid="fortunes-button"] { flex: 1 0 auto; }
 .hud-tray:is(:has(.trade-answers), :has(.take-row), :has(.discard-pick)) > .tray-idle { display: none; }
