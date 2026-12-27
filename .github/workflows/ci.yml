@@ -930,6 +930,8 @@ jobs:
         run: npm run trade-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run trade-bank-stock-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
+        run: npm run trade-bank-amount-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run trade-bank-online-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
