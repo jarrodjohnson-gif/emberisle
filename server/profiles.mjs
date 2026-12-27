@@ -196,7 +196,9 @@ export function redactOutcome(o, gone) {
 // that names a deleted profile loses its id and name, wherever it sits. If a deleted profile's id is still in the text,
 // because it does not parse or holds the id somewhere else, the whole text is replaced. Returns the new text, or null when
 // nothing names a deleted profile. A frozen outcome is fingerprinted first, so a restored copy still matches its receipt (#2997).
-export function redactText(text, gone) {
+// The host writes ids in lower case; a file edited by hand may not, so an id counts in any case.
+export function redactText(text, deleted) {
+  const gone = (id) => deleted(id.toLowerCase());
   let out = null;
   try {
     const v = JSON.parse(text);
@@ -215,7 +217,7 @@ export function redactText(text, gone) {
     walk(v);
     if (changed) out = JSON.stringify(v);
   } catch {}
-  if ((out ?? text).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g)?.some(gone)) return JSON.stringify({ redacted: "this file named a deleted profile" });
+  if ((out ?? text).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)?.some(gone)) return JSON.stringify({ redacted: "this file named a deleted profile" });
   return out;
 }
 
