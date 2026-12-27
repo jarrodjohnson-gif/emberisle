@@ -358,12 +358,13 @@ export function yourTurn() {
 
 // The two long background files, the music and the sea (#3176). A download that runs flat out on a slow line leaves every move
 // and chat line waiting behind it, so there they come quietly, below. On any other line they come as they always did.
-// The line is judged by the big files this page has just downloaded: slow if none of them made 150 bytes a ms. On a later
-// visit they come from the browser's cache and say nothing, so the page's own round trip to the host decides: over 200 ms.
+// The line is judged by the big files this page has just downloaded: slow if none of them made 100 bytes a ms, the wait
+// for the first byte included (a fast line with a 200 ms round trip makes about 140). On a later visit they come from the
+// browser's cache and say nothing, so the page's own round trip to the host decides: over 200 ms.
 export function slowLine() {
   const big = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((e) => e.transferSize > 5e4);
   const [page] = performance.getEntriesByType("navigation") as PerformanceResourceTiming[];
-  return big.every((e) => e.transferSize / e.duration < 150) && (big.length > 0 || page?.responseStart! - page?.requestStart! > 200);
+  return big.every((e) => e.transferSize / e.duration < 100) && (big.length > 0 || page?.responseStart! - page?.requestStart! > 200);
 }
 
 // On a slow line a file comes after the board is drawn, one file at a time, while music is on: a small piece, then a rest as
