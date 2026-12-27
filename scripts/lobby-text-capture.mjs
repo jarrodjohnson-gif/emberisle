@@ -104,7 +104,7 @@ try {
         const box = rect(code), glyphs = range(code), button = rect(code.closest("button"));
         const selectors = {
           code: '[data-testid="table-code"]', name: '[data-testid="lobby-name"] button', status: ".lobby-player-status",
-          chat: '[data-testid="chat-log"] > li', input: "#chat-input", ready: ".lobby-action-buttons > button", summary: '[data-testid="lobby-status"]',
+          chat: '[data-testid="chat-log"] li', input: "#chat-input", ready: ".lobby-action-buttons > button", summary: '[data-testid="lobby-status"]',
         };
         const text = [], clippedText = [], caption = [], cutCaption = [];
         const walker = document.createTreeWalker(document.querySelector(".lobby-layout"), NodeFilter.SHOW_TEXT);

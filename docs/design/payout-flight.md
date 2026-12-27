@@ -113,6 +113,10 @@ Use a quadratic arc rising at most 32 pixels above the direct segment.
 Shrink to 6 pixels during the last 120 ms and disappear beneath the card.
 Do not bounce the card, alter its count or trigger another hand flash upon arrival.
 
+Each object rides a white coin 1.92 times its width, about 27 pixels, rimmed in the tray's colour for that good ([#3235](https://github.com/jarrodjohnson-gif/emberisle/issues/3235)).
+Without it brown logs vanish on forest and grey ore on rock.
+The coin is part of the object's geometry and shrinks with it; where two cross, the later one lies whole on top.
+
 Camera orbit, zoom, Home and view changes reproject the source without restarting elapsed time.
 Read the target's current rectangle while active, including hand entry transforms.
 Interpolate using the original progress and newly measured endpoints.

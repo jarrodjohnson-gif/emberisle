@@ -327,6 +327,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run rules-draft-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run tile-details-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run profiles-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run store-lifecycle-guards-prove
@@ -463,6 +465,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run board-math-bounds-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
+        run: npm run board-moments-gaps-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run ci-leg-times-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run hex-math-prove
@@ -505,6 +509,8 @@ jobs:
         run: npm run tunnel-reconnect-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run rules-fuzz-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run rules-refusals-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run feed-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
@@ -1095,6 +1101,8 @@ jobs:
       # pages-prove rebuilds dist/ under /emberisle/; browser-a has no later dist/ reader.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run pages-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run screen-reader-prove
       # #2705: the added sizes about double the proof's time, so they run apart from the base sizes in a5.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run rotate-overlays-sizes-prove
@@ -1434,6 +1442,9 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run payout-flight-life-prove
       # #3237: the white ring a placed piece lands with, and bot turns no longer for it.
+      # #3235: each flying good on its white coin, read from the pixels.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run payout-coin-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run landing-ripple-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
