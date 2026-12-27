@@ -6,6 +6,12 @@ import { isMuted } from "./sound";
 const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 let ctx: AudioContext | undefined;
 let refresh = () => {};
+// The music, muted until it joins: at full level its first moment would be about eight times too loud. If the context does not
+// run within GIVE_UP_MS of a press, the music plays as it is.
+let held: HTMLAudioElement | undefined;
+let gaveUp = false;
+let timer: number | undefined;
+const GIVE_UP_MS = 1500;
 const gains = new WeakMap<HTMLAudioElement, GainNode>();
 
 // iOS starts a context, or restarts one that a phone call or another app interrupted, only inside a gesture. A page that
@@ -40,13 +46,30 @@ export function setGain(el: HTMLAudioElement, level: number) {
     }
   }
   if (gain) gain.gain.value = level;
+  // Only the music loops. A context that runs without the join means the browser refused it.
+  if (!el.loop) return;
+  if (!gain && Ctx && !gaveUp && ctx?.state !== "running") (held = el).muted = true;
+  else release();
+}
+
+function release() {
+  if (held) held.muted = false;
+  held = undefined;
 }
 
 // `sync` sets every element's level again. It runs whenever the context starts to run, so what already plays joins then.
 export function start(sync: () => void) {
   refresh = sync;
   const press = () => {
-    if (!isMuted()) wake();
+    if (isMuted()) return;
+    wake();
+    if (!held) return;
+    // iOS lets a muted element play outside a gesture, but pauses it when it is unmuted. A play() inside one lifts that.
+    if (!held.paused) held.play().catch(() => {});
+    timer ??= window.setTimeout(() => {
+      gaveUp = true;
+      release();
+    }, GIVE_UP_MS);
   };
   for (const type of ["pointerdown", "pointerup", "touchend", "keydown"]) addEventListener(type, press, { capture: true, passive: true });
   sync();

@@ -6,6 +6,7 @@
 // node counts at its own real volume, which is 1 on such a page. Checked:
 // - music plays at 0.12, dips to 0.036 under a sting, and follows All sound, Music and mute; game sounds, board touches and
 //   the soundboard follow their own sliders; a silenced sting does not dip the music;
+// - the first tap or key starts the music, which is never heard above its level before it joins; it is held for 1.5 s at most;
 // - the track still loops, and a clip starts in the same task as its request;
 // - a context that starts a moment after a gesture, and only in one, as on an iPhone, still gets every level;
 // - after an interrupted context (stood in for by suspend()) the next press brings the sound back, and so does a hidden page's
@@ -42,7 +43,7 @@ function setup({ lock, audio, muted }) {
   window.__joins = new Map();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__gesture = false;
-  for (const type of ["pointerdown", "pointerup", "click", "keydown"]) window.addEventListener(type, () => { window.__gesture = true; setTimeout(() => { window.__gesture = false; }, 0); }, { capture: true });
+  for (const type of ["pointerup", "click", "keydown"]) window.addEventListener(type, () => { window.__gesture = true; setTimeout(() => { window.__gesture = false; }, 0); }, { capture: true });
   const RealAudio = window.Audio;
   window.Audio = function (src) {
     const a = new RealAudio(src);
@@ -50,6 +51,25 @@ function setup({ lock, audio, muted }) {
     return a;
   };
   const proto = HTMLMediaElement.prototype;
+  // The loudest the music has been while it was not in Web Audio.
+  window.__raw = 0;
+  setInterval(() => { for (const a of window.__audios) if (a.loop && !a.paused && !a.muted && !window.__joins.has(a)) window.__raw = Math.max(window.__raw, window.__realVolume(a)); }, 4);
+  if (lock) {
+    // WebKit's rule, kept here for the music alone (this proof asks for clips outside a gesture): sound starts only from a play() inside a gesture (a pointerdown is none on a touch screen). A muted
+    // element may play without one, and is paused when it is unmuted, unless it has had a play() inside a gesture.
+    const allowed = new WeakSet();
+    const play = proto.play;
+    proto.play = function () {
+      if (window.__gesture) allowed.add(this);
+      return !this.loop || allowed.has(this) || this.muted ? play.call(this) : Promise.reject(new DOMException("refused", "NotAllowedError"));
+    };
+    const muting = Object.getOwnPropertyDescriptor(proto, "muted");
+    Object.defineProperty(proto, "muted", {
+      configurable: true,
+      get: muting.get,
+      set(v) { muting.set.call(this, v); if (!v && this.loop && !allowed.has(this) && !window.__gesture) this.pause(); },
+    });
+  }
   const real = Object.getOwnPropertyDescriptor(proto, "volume");
   window.__realVolume = (a) => real.get.call(a);
   if (lock) {
@@ -79,7 +99,7 @@ function setup({ lock, audio, muted }) {
     get state() { return this.__runs ? super.state : "suspended"; }
     resume() {
       if (audio === "refused" || !window.__gesture) return Promise.reject(new DOMException("refused", "NotAllowedError"));
-      return super.resume().then(() => sleep(150)).then(() => { this.__runs = true; this.dispatchEvent(new Event("statechange")); });
+      return super.resume().then(() => sleep(audio === "slow" ? 2500 : 150)).then(() => { this.__runs = true; this.dispatchEvent(new Event("statechange")); });
     }
     suspend() { this.__runs = false; return super.suspend(); }
     createMediaElementSource(el) {
@@ -98,7 +118,7 @@ function setup({ lock, audio, muted }) {
     const a = window.__audios.find((x) => x.src.endsWith(file));
     if (!a || a.paused || a.ended) return null;
     const join = window.__joins.get(a);
-    if (!join) return window.__realVolume(a);
+    if (!join) return a.muted ? 0 : window.__realVolume(a);
     if (join.ctx.state !== "running") return 0;
     const rms = (m) => { const d = new Float32Array(m.fftSize); m.getFloatTimeDomainData(d); return Math.hypot(...d); };
     const into = rms(join.into);
@@ -124,7 +144,7 @@ async function open(how, { press = true, slowChunk = false } = {}) {
     });
   }
   await page.addInitScript(setup, how);
-  if (how.audio === "none") await page.addInitScript(() => { window.__level = (f) => { const a = window.__audios.find((x) => x.src.endsWith(f)); return !a || a.paused ? null : window.__realVolume(a); }; });
+  if (how.audio === "none") await page.addInitScript(() => { window.__level = (f) => { const a = window.__audios.find((x) => x.src.endsWith(f)); return !a || a.paused ? null : a.muted ? 0 : window.__realVolume(a); }; });
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(async () => { window.S = await import("/src/lib/sound.ts"); window.M = await import("/src/lib/sound-settings.ts"); });
@@ -207,6 +227,19 @@ try {
     assert.ok(!t.requests.some((r) => r.includes("sound-gain")), "sound-gain is not fetched");
   });
 
+  for (const press of ["tap", "key"]) await run(`the first ${press}: the music starts with it, and is never above its level`, { lock: "late" }, { press: false }, async ({ heard, page }) => {
+    if (press === "key") await page.keyboard.press("Shift");
+    else await page.mouse.click(5, 5);
+    await heard(TRACK, 0.12, "from the first press");
+    assert.equal(await page.evaluate(() => window.__raw), 0, "no music outside Web Audio");
+  });
+
+  await run("a context that runs only after 2.5 s: the music plays as it is, then at its level", { lock: "late", audio: "slow" }, {}, async ({ heard }) => {
+    await heard(TRACK, 0, "held at first");
+    await heard(TRACK, 1, "not held for ever");
+    await heard(TRACK, 0.12, "once the context runs");
+  });
+
   await run("mute silences a playing clip and the music", { lock: "late" }, {}, async ({ heard, page, S }) => {
     await heard(TRACK, 0.12, "before");
     await S("play", "sb_wololo");
@@ -266,6 +299,7 @@ try {
     const loaded = page.waitForFunction(() => window.__gainLoaded, undefined, { timeout: 10_000 });
     release();
     await loaded;
+    await heard(TRACK, 0, "in place, and held until a press");
     await page.mouse.click(5, 5);
     await heard(TRACK, 0.12, "at the next press");
   });

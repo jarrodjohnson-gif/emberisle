@@ -233,7 +233,7 @@ These answer section 4 and override any recommendation above that disagrees.
 
 - iPhones and iPads ignore an element's `volume`. The page finds this by trying it. WebKit shows the written value at first and undoes it in a later task, so the page looks again after 100 ms.
 - There, and only there, `src/lib/sound-gain.ts` sends each clip and the track through a Web Audio gain. The levels are the same as elsewhere: the sliders, the 0.12 bed and the dip.
-- An element joins only while the audio context runs, because a joined element is silent when it does not. Until then it plays at full level, so the first moment after the first tap can be loud.
+- An element joins only while the audio context runs, because a joined element is silent when it does not. Until then a clip plays at full level. The track is muted until it joins, for at most 1.5 s after a press; then it plays as it is.
 - A press, or the page's return, restarts a context that a call interrupted. With no Web Audio, or if it is refused, everything plays as it did before.
 
 Background bed level, Jarrod 2026-11-03 (#1284): `BG_VOLUME` 0.25 → 0.12; `BG_DUCK` remains 0.3. Sting gains stay unchanged. Final listening acceptance remains with Jarrod.
