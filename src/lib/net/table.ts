@@ -315,7 +315,20 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   let heardAt = 0;
   let awaitingState = false;
   const health = (status: ConnectionHealth["status"], rtt: number | null = null) => on.health?.({ status, rtt });
+  // #3254: runs from a move until the host's next frame of any kind. The host answers every move, so 5 s without one means
+  // the connection is dead, and a move uses none of the probes' budget. A page that slept or froze through the 5 s may not
+  // have read its answer yet, so it listens for another 5 s.
+  let answerTimer: ReturnType<typeof setTimeout> | undefined;
+  const awaitAnswer = () => {
+    const late = performance.now() + 5500;
+    answerTimer = setTimeout(() => (performance.now() > late ? awaitAnswer() : drop()), 5000);
+  };
+  const answered = () => {
+    clearTimeout(answerTimer);
+    answerTimer = undefined;
+  };
   const stopHealth = () => {
+    answered();
     clearTimeout(healthTimer);
     healthTimer = probe = undefined;
   };
@@ -376,6 +389,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   const act = (msg: Record<string, unknown> | null) => {
     if (!msg || !stamp || ws.readyState !== 1 || rejoining || closedByUs) return false;
     raw({ ...msg, ...stamp, cid: randomNonce() });
+    if (!answerTimer) awaitAnswer();
     return true;
   };
 
@@ -448,6 +462,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     ws.onmessage = (ev) => {
       if (sock !== ws) return;
       heardAt = performance.now();
+      answered();
       try { handle(JSON.parse(String(ev.data))); } catch {}
     };
   };

@@ -117,7 +117,8 @@ The client finds that out with its health check (#3054). After `wake()` it sends
 3 s it drops the socket and redials. On an idle page a check goes out every 30 s; a missed one shows `Reconnecting`, and
 the client waits 2 s more and asks once again before it redials. Any frame from the host counts as an answer. The host
 answers two checks at once, then one per 30 s, so the client never sends more than that. If a second `wake()` comes
-soon after the first, its check can wait up to 30 s for that budget. A watcher has no seat to redial, so a
+soon after the first, its check can wait up to 30 s for that budget. A move needs no check (#3254): the host answers every
+one, so 5 s after a move with no frame at all, the client drops the socket and redials. The move is not sent again. A watcher has no seat to redial, so a
 missed check only changes its label.
 
 After a mid-game drop, the store keeps the board state and displays `Reconnecting… (try N)`. On welcome
