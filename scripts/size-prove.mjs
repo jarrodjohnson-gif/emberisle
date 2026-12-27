@@ -245,7 +245,10 @@ const ALLOWANCE = {
   BotMoment: 750, // #725 leaf 2 (PR #2179), for this change only: the client bot event feed, +717 B over main. Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #1926, for this change only: Bruno's rat runs to a robbery's victim and back with a plain card (rat-robbery.ts and its
   // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
-  IslandCanvas: 1300,
+  // #3313 (PR 3328), 2026-12-27, for this change only, then back to 1,300 B: one draw of the solid scene a frame and kept
+  // shadows (frame-share.ts and its wiring), +2,205 B over main 6d789e53; IslandCanvas is 138.19 of 140.00 kB. Coordinator's
+  // call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  IslandCanvas: 2300,
   // #1762, for this change only: the tray's counter states for all three seats (+730 B); dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #2182, for this change only: the counter name's 3-letter floor (+796 B in all with #1762); dispatch size call 2026-12-12
   // under Jarrod's size delegation.

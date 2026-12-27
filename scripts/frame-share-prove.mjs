@@ -12,6 +12,9 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 const errors = [];
 // The issue's limit for an idle frame on the upright phone table. Drawn the old way it is about 1.2 million.
 const TRIS = 600_000;
+// Where the sea and a boat are exactly as deep in a pixel, the one drawn later shows, and the sea is now drawn after the
+// boats. At about one held moment in six that is one pixel (3 bytes); a fault here is thousands of bytes.
+const TIE = 12;
 try {
   const context = await browser.newContext({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
   await context.addInitScript(() => {
@@ -66,9 +69,11 @@ try {
     out.again = differ(old.px, shot(false).px);
     // A held moment: twelve frames the new way, each against the old one.
     const rebuilt0 = S.rebuilt;
+    let first = null;
     for (let k = 0; k < 12; k++) {
       const f = shot(true);
-      out.held.push({ bytes: differ(old.px, f.px), tris: f.tris, calls: f.calls, shared: f.shared, shadow: f.shadow });
+      first ??= f.px;
+      out.held.push({ bytes: differ(old.px, f.px), drift: differ(first, f.px), tris: f.tris, calls: f.calls, shared: f.shared, shadow: f.shadow });
     }
     out.rebuiltHeld = S.rebuilt - rebuilt0;
     // A still caster moves: its shadow follows in that frame, and its kept depths are drawn again.
@@ -163,7 +168,8 @@ try {
   assert.equal(r.again, 0, "two frames drawn the old way at a held moment are the same picture");
   assert.ok(r.old.tris > TRIS && !r.old.shared && r.old.shadow === "full", `the old way draws the scene twice and every shadow (${r.old.tris} triangles)`);
   for (const [k, f] of r.held.entries()) {
-    assert.equal(f.bytes, 0, `held frame ${k}: the picture is the old one (${f.bytes} bytes differ, shadows ${f.shadow})`);
+    assert.ok(f.bytes <= TIE, `held frame ${k}: the picture is the old one (${f.bytes} bytes differ, shadows ${f.shadow})`);
+    assert.equal(f.drift, 0, `held frame ${k}: the same picture as held frame 0, whatever the shadow pass did (${f.shadow})`);
     assert.ok(f.shared, `held frame ${k}: the solid scene is drawn once`);
   }
   assert.equal(last(r.held).shadow, "kept", "nothing moves: no shadow is drawn");
@@ -172,9 +178,9 @@ try {
   assert.ok(r.held.some((f) => f.shadow === "rebuilt") && r.rebuiltHeld <= 4, `the still depths are drawn a few times while things come to rest, not every frame (${r.rebuiltHeld})`);
   assert.ok(r.caster, "a still caster to move");
   assert.ok(r.nudged.moved > 1000, `moving a caster changes the picture (${r.nudged.moved} bytes)`);
-  assert.equal(r.nudged.bytes, 0, "the moved caster's shadow is the old way's in the same frame");
+  assert.ok(r.nudged.bytes <= TIE, "the moved caster's shadow is the old way's in the same frame");
   assert.deepEqual([r.nudged.shadow, r.nudged.rebuilt], ["rebuilt", 1], "a still caster that moves has the kept depths drawn again");
-  assert.equal(r.back, 0, "put back and at rest, the picture is the first one again");
+  assert.ok(r.back <= TIE, "put back and at rest, the picture is the first one again");
   for (const [k, f] of r.moving.entries()) {
     // Where the sea and a solid thing are exactly equally deep, the later drawn shows: a handful of pixels on a waterline.
     assert.ok(f.bytes <= 64, `moving frame ${k}: the picture is the old one (${f.bytes} bytes of ${r.W * r.H * 4} differ)`);
@@ -190,7 +196,7 @@ try {
   assert.equal(r.sharedAgain, true, "without samples the scene is shared again");
   assert.deepEqual([r.real15.ended, r.real15.crispMs, r.real15.last, r.real15.ratio, r.real15.size], [true, 15, false, 2, true], `the probe's last timed frame is drawn the old way (${JSON.stringify(r.real15)})`);
   assert.deepEqual([r.real15.samples, r.real15.shared, r.real15.bytes], [4, false, 0], `15 ms frames: 4 samples, drawn the old way, same picture (${JSON.stringify(r.real15)})`);
-  assert.deepEqual([r.real20.ended, r.real20.crispMs, r.real20.last, r.real20.samples, r.real20.shared, r.real20.bytes], [true, 20, false, 0, true, 0], `20 ms frames: no samples, the scene shared, same picture (${JSON.stringify(r.real20)})`);
+  assert.deepEqual([r.real20.ended, r.real20.crispMs, r.real20.last, r.real20.samples, r.real20.shared, r.real20.bytes <= TIE], [true, 20, false, 0, true, true], `20 ms frames: no samples, the scene shared, same picture (${JSON.stringify(r.real20)})`);
   assert.ok(r.real20.tris <= TRIS, `20 ms frames: an idle frame is at most ${TRIS} triangles (${r.real20.tris})`);
   assert.equal(r.afterReal, true, "back on the software GPU the scene is shared again");
   assert.equal(r.water, "simple", "the simple sea is on");
@@ -200,7 +206,7 @@ try {
   assert.equal(r.err, 0, "no WebGL error");
   assert.deepEqual(r.left, { cast: true, mask: 1, clear: true, auto: true }, "a frame leaves the scene as it found it");
   assert.deepEqual(errors, [], "zero browser errors");
-  console.log(`frame-share-prove: idle frame ${last(r.held).tris} triangles and ${last(r.held).calls} draw calls (old way ${r.old.tris} and ${r.old.calls}); moving frame ${last(r.moving).tris} (old way ${last(r.moving).old}); most bytes that differ on a moving frame ${Math.max(...r.moving.map((f) => f.bytes))} of ${r.W * r.H * 4}; simple sea ${last(r.simple).tris} (old way ${r.simpleOld})`);
+  console.log(`frame-share-prove: idle frame ${last(r.held).tris} triangles and ${last(r.held).calls} draw calls (old way ${r.old.tris} and ${r.old.calls}); moving frame ${last(r.moving).tris} (old way ${last(r.moving).old}); most bytes that differ on a held frame ${Math.max(...r.held.map((f) => f.bytes))}, on a moving frame ${Math.max(...r.moving.map((f) => f.bytes))} of ${r.W * r.H * 4}; simple sea ${last(r.simple).tris} (old way ${r.simpleOld})`);
   console.log("frame-share-prove: all checks passed");
 } finally {
   await browser.close();
