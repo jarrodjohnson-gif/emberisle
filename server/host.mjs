@@ -532,7 +532,9 @@ function snapshot(room, over = {}) {
 
 // One write at a time per room: changes that land mid-write set `dirty` again and the next write follows.
 // Write then rename, so a crash mid-write never leaves half a room behind.
-// `room.saving` is the write in flight, if any; commitRoom shares it, so the two never race on one room file.
+// `room.saving` is the write in flight, if any; commitRoom shares it, so the two never race on one room file. It is cleared as
+// soon as it settles: a caller that waits in `while (room.saving) await room.saving` spins on a settled promise and stops the
+// whole host (#3143). So a write's own cleanup is part of the promise.
 async function flush(room) {
   room.saveTimer = null;
   // A durable commit is in flight: it reschedules this write when it is done.
@@ -542,10 +544,15 @@ async function flush(room) {
   const tmp = `${file}.tmp`;
   const began = (room.wroteAt = performance.now());
   const run = (async () => {
-    const json = snapshot(room);
-    await mkdir(ROOMS, { recursive: true });
-    await writeFile(tmp, json);
-    await rename(tmp, file);
+    try {
+      const json = snapshot(room);
+      await mkdir(ROOMS, { recursive: true });
+      await writeFile(tmp, json);
+      await rename(tmp, file);
+    } catch (err) {
+      await rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
   })();
   room.saving = run;
   try {
@@ -555,7 +562,6 @@ async function flush(room) {
   } catch (err) {
     room.dirty = true;
     metrics.counters.saveFailures++;
-    await rm(tmp, { force: true }).catch(() => {});
     if (!room.dropped) saveFailed(room, err);
   }
   room.saving = null;

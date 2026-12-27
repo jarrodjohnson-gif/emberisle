@@ -13,6 +13,8 @@
 //  5. Durable start: a failed start write refuses the start and keeps the lobby; a crash after it restores the new game.
 //  6. A stale nonterminal snapshot of a finished game is fenced at startup and never resumes.
 //  7. Room deletion (the last seat let go) and startup expiry leave the pending outcome in place.
+//  8. A start, a game's end and a rematch that land while a save of their table is failing on a full disk never stop the
+//     host (#3143): it and another table still answer, and each one is on disk once there is room again.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -400,6 +402,91 @@ try {
   });
 
   // 6. A stale snapshot of a finished game never resumes.
+  // 8. While the file FULL exists, a save of a room takes 300 ms and then fails, and a durable write fails at once.
+  const FULL_DISK = `data:text/javascript,${encodeURIComponent(`
+    import fs from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const { writeFile, open } = fs.promises;
+    const full = () => fs.existsSync(process.env.FULL);
+    const noSpace = () => Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+    fs.promises.writeFile = async (file, ...rest) => {
+      if (!full() || !String(file).startsWith(process.env.ROOMS_DIR)) return writeFile(file, ...rest);
+      console.log("slow write " + file);
+      await new Promise((r) => setTimeout(r, 300));
+      console.log("failed write " + file);
+      throw noSpace();
+    };
+    fs.promises.open = async (file, flags, ...rest) => {
+      const ours = [process.env.ROOMS_DIR, process.env.RESULTS_DIR].some((dir) => String(file).startsWith(dir));
+      if (full() && flags === "wx" && ours) throw noSpace();
+      return open(file, flags, ...rest);
+    };
+    syncBuiltinESMExports();
+  `)}`;
+  await scenario("a full disk during a start, an end and a rematch", async () => {
+    const d = folders();
+    const { gameId } = seedRoom(d, "DISK");
+    seedRoom(d, "CALM");
+    const FULL = path.join(d.rooms, "..", "full");
+    const h = start(d, { FULL, SAVE_MS: "50", NODE_OPTIONS: `--import=${FULL_DISK}` });
+    const port = await h.port;
+    const calm = await rejoin(port, "CALM", "p0");
+    const heard = [];
+    calm.ws.prependListener("message", (raw) => JSON.parse(String(raw)).type === "chat" && heard.push(raw));
+    const [a, b, c] = await Promise.all(["p0", "p1", "p2"].map((p) => rejoin(port, "DISK", p, diskAt(d, "DISK", gameId))));
+    await every([calm, a, b, c], (x) => x.state, "states");
+    const file = (code) => path.join(d.rooms, `${code}.json`);
+
+    // `act` lands while a save of the table is on its way to failing. Then the host and another table must still answer; a
+    // frozen host answers nothing, so the health request has a limit.
+    async function whileFailing(who, code, what, act) {
+      const from = h.out.length;
+      writeFileSync(FULL, "");
+      const sees = async (text) => {
+        for (const end = Date.now() + 5000; !h.out.slice(from).includes(`${text} ${file(code)}`); await sleep(5)) assert(Date.now() < end, `${what}: no "${text}"`);
+      };
+      who.send({ type: "chat", text: `before the ${what}` });
+      await sees("slow write");
+      act();
+      await sees("failed write");
+      await sleep(100);
+      const res = await fetch(`http://127.0.0.1:${port}/metrics`, { signal: AbortSignal.timeout(2000) }).catch((e) => assert.fail(`the host froze at a ${what} during a failing save (${e.message})`));
+      assert((await res.json()).counters.saveFailures > 0);
+      const had = heard.length;
+      calm.send({ type: "chat", text: `still here at the ${what}` });
+      await calm.until(() => heard.length > had, `the other table plays on during the ${what}`, 2000);
+    }
+    const refused = (c) => c.errors.filter((e) => e === "Couldn't save the new game. Try again.").length;
+
+    const t = await lobby(port);
+    const [s] = t.all;
+    await whileFailing(s, t.code, "start", () => s.send({ type: "start" }));
+    await s.until(() => refused(s) === 1, "the start is refused");
+    assert(t.all.every((x) => !x.state), "no game message after a refused start");
+    rmSync(FULL);
+    s.send({ type: "start" });
+    await s.until(() => s.state, "the started game");
+    assert(readJson(file(t.code)).roster?.gameId, "the started game is on disk");
+
+    await whileFailing(a, "DISK", "game's end", () => a.act({ type: "pass" }));
+    await a.until(() => a.logs.includes("Couldn't save the result. Retrying…"), "the table hears of the failed save");
+    assert(![a, b, c].some((x) => x.atOver), "no final state before it is on disk");
+    rmSync(FULL);
+    await every([a, b, c], (x) => x.state.game.phase === "over", "the final state after the recovery");
+    publishedDurably(a, gameId);
+    publishedDurably(b, gameId);
+
+    await whileFailing(a, "DISK", "rematch", () => a.send({ type: "again" }));
+    await a.until(() => refused(a) === 1, "the rematch is refused");
+    assert.equal(readJson(file("DISK")).roster.gameId, gameId, "the finished game is still on disk");
+    rmSync(FULL);
+    a.send({ type: "again" });
+    await a.until(() => a.state.game.phase === "rollOff", "the rematch");
+    const next = readJson(file("DISK"));
+    assert(next.roster.gameId !== gameId && next.game.phase === "rollOff", "the rematch is on disk");
+    await h.stop();
+  });
+
   await scenario("stale snapshot fenced", async () => {
     const d = folders();
     const { gameId, text } = seedRoom(d, "STAL");
