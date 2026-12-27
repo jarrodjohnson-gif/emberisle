@@ -280,6 +280,8 @@ try {
           const r = b.getBoundingClientRect();
           return [k, { build: b.dataset.build, state: b.dataset.buildState, disabled: b.getAttribute("aria-disabled") === "true", why: why?.textContent.trim() ?? null, red: why ? getComputedStyle(why).color : null, whySize: why ? parseFloat(getComputedStyle(why).fontSize) : null, pill: b.querySelector(".build-pill")?.textContent.trim() ?? null, h: r.height, w: r.width }];
         })), KINDS);
+      // #3294: the goods each row marks as short with a hollow chip.
+      const hollow = await list.evaluate((el, KINDS) => Object.fromEntries(KINDS.map((k) => [k, [...el.querySelectorAll(`[data-testid^="cost-${k}-"][data-have="false"]`)].map((c) => c.dataset.testid.split("-")[2])])), KINDS);
       for (const k of KINDS) {
         const w = want[k];
         const r = rows[k];
@@ -292,7 +294,7 @@ try {
         else {
           check(r.why === w.why && r.pill === null, `${atk}: says "${r.why}", want "${w.why}"`);
           check(r.whySize >= 12, `${atk}: the reason is ${r.whySize} px`);
-          if (w.state === "missing") check(r.red === "rgb(179, 38, 30)" || /^rgb\((1[5-9]\d|2\d\d), ([0-6]\d), ([0-6]\d)\)$/.test(r.red), `${atk}: the missing goods line is red (${r.red})`);
+          if (w.state === "missing") check(!/^rgb\((1[5-9]\d|2\d\d), ([0-6]\d), ([0-6]\d)\)$/.test(r.red) && hollow[k].join() === RESOURCES.filter((res) => (COST[k][res] ?? 0) > g.players.find((p) => p.id === "p0").resources[res]).join(), `${atk}: the missing goods line is not red (${r.red}) and each missing good is a hollow chip (${hollow[k]})`);
         }
       }
       if (c.name === "rich, a free corner") {
