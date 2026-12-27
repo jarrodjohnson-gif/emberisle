@@ -1,5 +1,7 @@
 # Phone haptics verification (#542 / #844)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/542-haptics).
+
 Builder: Codex-open-table-833, GPT-6.1 Sol; original Cursor history retained.
 The engineering split follows [the desk answer](https://github.com/jarrodjohnson-gif/emberisle/issues/542#issuecomment-6383719450).
 The approved row and all existing bundle limits remain unchanged.
@@ -61,7 +63,7 @@ proof (before the bounded-evaluation helper/capture-only final change). Removing
 initialization fails the interactive-controls gate; removing the live coarse-pointer guard
 fails the pointer-change check; removing mute fails the existing mute assertion. Each
 source mutation is restored in `finally`; all three exit 1 at the intended assertion.
-The [harness](controls.py) records the clone and environment used; individual logs are here.
+The [harness](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/542-haptics/controls.py) records the clone and environment used; individual logs are here.
 Earlier fixture/harness development attempts are not counted as successful controls.
 
 [Typecheck](types.log), [build](build.log), [registration of all 130 proofs](registered.log),
@@ -99,7 +101,7 @@ Fresh independent clone `work/verify844-climber`, frozen root/server installs:
   on a supported phone while the haptics request is held. Old helper fails with the exact
   undefined/getState error; the new helper waits across a 250 ms hold, then the native
   Four-seats action uses seed 676 and restores Math.random. [Results](climber-cold.json)
-  and [portable harness](climber-cold.mjs) are included. The controlled navigation uses
+  and [portable harness](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/542-haptics/climber-cold.mjs) are included. The controlled navigation uses
   DOMContentLoaded to hold startup deliberately; it is a deterministic fixture-readiness
   control, not a replay of the CI runner.
 - [Types](climber-types.log), [build](climber-build.log), [registration130](climber-registered.log),

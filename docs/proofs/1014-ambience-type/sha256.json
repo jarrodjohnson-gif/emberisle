@@ -1,5 +1,4 @@
 {
-  "controls.py": "e6468e3142ce73c6e6d26c202e62df20e61655294e58c24094199042af8d9a66",
   "README.md": "69a8fa0d54d4eebb10a4cd2ae7bfc94ac7069731708eb957fcf4ac0acd35c333",
   "logs/controls.log": "35a5fe6e43b1e6ed01e76443952939a19b815932ef99e05088649b650129a904",
   "logs/size.log": "4b996a8735f81a0b11f54b470cbf0aefe24896ef8182cbb6fb1e8bdc9fc271b2",
@@ -21,6 +20,5 @@
   "logs/loop.log": "4c558247c03916f02faafbbba03b14fe84a552bd58065102dbb5fb9eb104da0f",
   "logs/mastering.md": "81cbb7e4933a4a704511a054c7a8f384795f61392e1463938a3825e1122da8fd",
   "logs/audio-level.log": "6399616da0a6543cee42c44ee6fd574a0e21cd6d2b777a2b317cbe87cd8397ef",
-  "logs/scope-audit.mjs": "a257fc4c144d4295d3d50ae53c346a7c2cc05ada514d7a3bb4599e4d18f941a9",
   "logs/duplicate-type.log": "23c991557367bc8251f6b272c6cf563ba8389e60c3f0db16e18677cee8813096"
 }

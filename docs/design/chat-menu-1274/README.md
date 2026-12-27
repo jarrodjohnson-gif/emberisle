@@ -1,5 +1,7 @@
 # Chat and Table menu: one control look (#1304, for #1274)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design).
+
 **Design stage only. No game code changes.** Jarrod accepts the pictures and answers the question below; then a builder takes it with #736 (chat) and #669 (Sound).
 Author: Claude Opus 5.5, 2026-11-07. Base: the PR base, current `main`.
 
@@ -88,7 +90,7 @@ How it is done: seat bubbles move under the menu (stacking level 10, not 30), an
 
 ## Measurements
 
-From the final run of [capture.mjs](capture.mjs). The full numbers are in [measurements.json](measurements.json). Chromium 153.0.8010.12, browser errors 0.
+From the final run of [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/chat-menu-1274/capture.mjs). The full numbers are in [measurements.json](measurements.json). Chromium 153.0.8010.12, browser errors 0.
 
 The capture fails, and writes no pictures or numbers, unless every proposed state is inside the screen, has no control under 44 × 44, keeps 8 px between targets, has nothing past the sheet's edge and no cut tab label; and unless, in the proposed layers at every size, a seat bubble is tested and draws under the menu, the menu and the chat are never open together, the menu is what is drawn at its own centre, and Escape (from inside the menu, and after the tap) puts focus back on `…`. Where a seat's bubble does not reach the menu (844 × 390 and 1280 × 720), the capture moves it over the menu's centre for the test. Today's layers and keys, and the other numbers below, are recorded, not checked.
 
@@ -145,9 +147,9 @@ Everything else in this spec does not depend on the answer.
 
 ## How it was made
 
-- [capture.mjs](capture.mjs) starts a real host. Jarrod hosts at each size. Bartholomew Lee joins on a phone (15 letters; the game allows 16), and a bot sits too. The guest sends a long line and a mention through the real host.
+- [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/chat-menu-1274/capture.mjs) starts a real host. Jarrod hosts at each size. Bartholomew Lee joins on a phone (15 letters; the game allows 16), and a bot sits too. The guest sends a long line and a mention through the real host.
 - It measures today's layers and keys first, before any of this proposal's styles are on the page.
-- [chat-menu.css](chat-menu.css) is then added to the running page. It uses only the game's own colours and sizes. The Sound row is the #1276 entry (`docs/design/sound-sheet-1276/sheet.mjs`).
+- [chat-menu.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/chat-menu-1274/chat-menu.css) is then added to the running page. It uses only the game's own colours and sizes. The Sound row is the #1276 entry (`docs/design/sound-sheet-1276/sheet.mjs`).
 - The failed-send line, and the rule that opening the menu closes the chat, are added to the page by the capture: neither exists in the game yet.
 - No `src/` file changed. The built CSS is byte-identical with and without this folder.
 - Run it from the repo root: `node docs/design/chat-menu-1274/capture.mjs`. It writes to a temp folder; add `--save` to write here.
