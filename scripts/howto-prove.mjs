@@ -164,14 +164,15 @@ try {
     assert.match(text, new RegExp(`Win at ${want.target} points`), `${tag}: target ${want.target}`);
     assert.match(text, /Roll: each hex with that number pays every outpost touching it 1 good, a stronghold 2\. Then trade and build\./, `${tag}: what a roll pays`);
     assert.match(text, /Setting up\s+Highest roll first/, `${tag}: the roll-off sets the order`);
+    assert.match(text, /Highest roll first \(rematch: last winner\)/, `${tag}: winner-first rematch rule`);
     assert.match(text, /Outposts go on your paths, at least 2 paths from any building\. A stronghold replaces an outpost/, `${tag}: where pieces go`);
     assert.match(text, /then again in reverse/, `${tag}: forward then back`);
-    assert.match(text, /place an outpost and a path/, `${tag}: outpost plus path`);
+    assert.match(text, /place an outpost and path/, `${tag}: outpost plus path`);
     assert.match(text, /your second outpost collects 1 good per hex/, `${tag}: only the second outpost pays`);
     assert.match(text, /Swap with players, or give the bank 4 of one good for 1 \(4:1\)\. A dock you build on gives 3:1 or 2:1/, `${tag}: trading, the bank's 4:1 and docks`);
     assert.match(text, /Anyone with over 7 goods discards half/, `${tag}: what a 7 costs`);
     assert.match(text, /Secret cards: one-time powers and hidden points\. Play one a turn, never the turn you buy it/, `${tag}: fortunes`);
-    assert.match(text, /2 points each for the longest path \(5 or more\) and largest army \(3 or more Wayfarers played\)/, `${tag}: bonuses`);
+    assert.match(text, /2 points each for longest path \(5 or more\) and largest army \(3 or more Wayfarers played\)/, `${tag}: bonuses`);
     // #3343: eight blocks, each a bold lead word and its text; the four prices under Build are the Costs sheet's chips.
     const LEADS = ["Goal", "Your turn", "Build", "Trade", "A 7", "Fortunes", "Bonuses", "Setting up"];
     const leads = dialog.getByRole("heading", { level: 3 });
