@@ -5,7 +5,7 @@ import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, 
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
-import { Dice, RollMoment } from "@/components/game/Dice";
+import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
 import { HandDock } from "@/components/game/Hand";
 import { PlaceChip } from "@/components/game/PlaceChip";
@@ -273,7 +273,10 @@ export function Hud() {
   if (!state || !me) return null;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
-  const rollChip = hudRollChip(gameLog, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
+  // #3234: while the person's own dice are in the air the event line keeps what it said before the roll.
+  const air = useMomentUp((s) => s.tumbling);
+  const events = air ? gameLog.slice(0, gameLog.findLastIndex((l) => / rolled \d+!$/.test(l.text))) : gameLog;
+  const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
   // Hotseat has no bots: the first seat still owing a discard takes the bar, whoever rolled the 7.
   const discarder =
     state.phase !== "discard"
@@ -510,7 +513,7 @@ export function Hud() {
                     <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
                     !
                   </span>
-                ) : gameLog.at(-1)?.text}
+                ) : events.at(-1)?.text}
               </p>
               {/* Slice C: an open offer is the top line and, for a seat that can answer or cancel, the action row (styles.css). */}
               {tradeVisible ? (

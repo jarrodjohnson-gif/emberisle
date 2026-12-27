@@ -81,6 +81,39 @@ body {
   to { transform: scale(1); }
 }
 
+/* #3234: the roll on the water (Dice.tsx RollMoment; its place, die side --die and sum size --sum come from dice-spot.ts, whose
+   groupSize mirrors this box). It sits by its middle with margins, not a transform: the entry and the flight own that. */
+.roll-moment { position: absolute; display: flex; align-items: center; gap: 12px; --high: max(var(--die), 36px); --wide: calc(var(--sum) * 1.6);
+  width: calc(var(--die) * 2 + 20px + var(--wide)); height: var(--high); margin: calc(var(--high) / -2) 0 0 calc(var(--die) * -1 - 10px - var(--wide) / 2); }
+.roll-moment[data-stack] { --w: max(var(--die) * 2 + 8px, var(--wide)); flex-direction: column; gap: 8px; width: var(--w); height: calc(var(--die) + 8px + var(--high));
+  margin: calc((var(--die) + 8px + var(--high)) / -2) 0 0 calc(var(--w) / -2); }
+.roll-pair { display: flex; gap: 8px; }
+.roll-sum { box-sizing: border-box; width: var(--wide); height: var(--high); border-radius: 14px; background: var(--color-surface);
+  box-shadow: 0 4px 10px rgba(14, 60, 66, 0.22); font-size: var(--sum); line-height: var(--high); text-align: center; font-weight: 800; letter-spacing: -0.02em; }
+.die-big { width: var(--die); height: var(--die); border-radius: calc(var(--die) * 0.2); padding: calc(var(--die) * 0.125); }
+.die-pip { width: calc(var(--die) * 0.17); height: calc(var(--die) * 0.17); }
+.die-spot { perspective: 420px; filter: drop-shadow(0 4px 5px rgba(14, 60, 66, 0.3)); rotate: -6deg; }
+.die-spot + .die-spot { rotate: 8deg; }
+.die-cube { position: relative; display: block; width: var(--die); height: var(--die); }
+/* In the air: a cube set back by half a side, so its front face lies exactly where the landed die does. */
+.die-air { transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--die) / -2); animation: die-tumble 500ms var(--ease-out) both; }
+.die-spot + .die-spot .die-air { animation-name: die-tumble-2; }
+.die-air > * { animation: none; backface-visibility: hidden; }
+.die-side { position: absolute; inset: 0; transform-origin: 50% 50% calc(var(--die) / -2); background: #e9efee; }
+.die-side:nth-child(2) { transform: rotateY(90deg); }
+.die-side:nth-child(3) { transform: rotateX(90deg); }
+.die-side:nth-child(4) { transform: rotateX(-90deg); }
+.die-side:nth-child(5) { transform: rotateY(-90deg); }
+.die-side:nth-child(6) { transform: rotateY(180deg); }
+@keyframes die-tumble {
+  from { transform: translate(calc(var(--from) * var(--die) * 1.6), calc(var(--die) * -0.9)) rotateX(-420deg) rotateY(-250deg) rotateZ(-70deg); }
+  to { transform: translate(0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+@keyframes die-tumble-2 {
+  from { transform: translate(calc(var(--from) * var(--die) * 0.9), calc(var(--die) * -1.4)) rotateX(-330deg) rotateY(340deg) rotateZ(80deg); }
+  to { transform: translate(0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+
 /* #439: the hand rises in over --duration-base. Opacity and translateY only: the layout is already final when it mounts. */
 @keyframes hand-in {
   from { opacity: 0; transform: translateY(8px); }
