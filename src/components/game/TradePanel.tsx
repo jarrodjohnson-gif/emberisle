@@ -1,5 +1,5 @@
 // #1537: the trade sheet. Give and Get tokens feed one sentence, Ask the table, and one Bank button.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBackdropClose } from "@/lib/backdrop-close";
@@ -18,8 +18,6 @@ const picker = chunk(() => import("./TradeResource"));
 picker.prefetch();
 const Stepper = picker.pick((m) => m.TradeResource);
 
-const ZERO: Record<Resource, number> = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
-
 export function TradePanel() {
   const open = useGame((s) => s.tradeOpen);
   const setTradeOpen = useGame((s) => s.setTradeOpen);
@@ -29,8 +27,9 @@ export function TradePanel() {
   const bankTrades = useGame((s) => s.bankTrades);
   const askTable = useGame((s) => s.askTable);
   const opener = useGame((s) => s.tradeOpener);
-  const [draftGive, setGive] = useState(ZERO);
-  const [want, setWant] = useState(ZERO);
+  const draft = useGame((s) => s.tradeDraft);
+  const [draftGive, setGive] = useState(draft.give);
+  const [want, setWant] = useState(draft.want);
   const panel = useRef<HTMLElement>(null);
 
   const actor = mode === "hotseat" ? state?.current : localId;
@@ -50,7 +49,7 @@ export function TradePanel() {
       for (const r of RESOURCES) next[r] = Math.min(next[r], me.resources[r]);
       return RESOURCES.some((r) => next[r] !== old[r]) ? next : old;
     });
-  }, [me?.resources]);
+  }, [me?.resources, open]);
 
   const backdrop = useBackdropClose(() => setTradeOpen(false));
   // #378: a modal dialog. Focus lands on Close (the first focusable), Tab cycles inside, and focus goes back to the opener on close.
@@ -60,11 +59,11 @@ export function TradePanel() {
     // The turn moved on (or the game ended) with the panel up: drop it rather than pop it on the next turn.
     if (open && !mine) setTradeOpen(false);
   }, [open, mine, setTradeOpen]);
-  useEffect(() => {
-    if (open) return;
-    setGive(ZERO);
-    setWant(ZERO);
-  }, [open]);
+  useLayoutEffect(() => {
+    // #3087: empty each time, or the goods of an offer that did not reach the table.
+    setGive(draft.give);
+    setWant(draft.want);
+  }, [open, draft]);
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
@@ -107,8 +106,7 @@ export function TradePanel() {
   };
   // #1537: your own needs follow from your offer: its Get goods, at most two.
   const ask = () => {
-    setPlayerNeeds(me.id, wanting.slice(0, 2));
-    askTable(give, want);
+    if (askTable(give, want)) setPlayerNeeds(me.id, wanting.slice(0, 2));
   };
 
   return (
