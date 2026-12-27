@@ -7,7 +7,9 @@
 //    without, and the live hole stays inside the declared one;
 // 6. (#2974) at 890x626 and 956x440 the strip may use its whole row, at 100% and 200% text;
 // 7. (#2985) there, with a chip ending right at the row's edge, an arrow at the edge shows there are more; it is gone at the end
-//    of the swipe and when every chip fits, and it changes neither the row's height nor the swipe's length.
+//    of the swipe and when every chip fits, and it changes neither the row's height nor the swipe's length;
+// 8. (#3131) at 890x626, 956x440 and 568x320, while chips are hidden, Tab reaches the strip, its focus ring is drawn whole and clear
+//    of the End turn row, and the right arrow key scrolls it; when every chip fits, Tab passes it by.
 // Screenshots to test-results/my-numbers-<size>.png. Run: npm run my-numbers-prove
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -210,6 +212,67 @@ try {
         await page.evaluate((full) => window.__emberisle.setState({ state: { ...full, seq: full.seq + 2 } }), full);
         await measure();
       }
+    }
+    // 8 (#3131): the strip from the keyboard, at 100% text. Every building a stronghold, so there are more chips than fit.
+    if (w === 890 || w === 956 || w === 568) {
+      const strip = page.locator('[data-testid="my-numbers"]');
+      const buildings = (many) =>
+        page.evaluate((many) => {
+          document.activeElement?.blur();
+          document.documentElement.style.fontSize = "";
+          const g = window.__emberisle;
+          const st = structuredClone(g.getState().state);
+          const mine = st.vertices.filter((v) => v.building?.playerId === st.players[0].id);
+          mine.forEach((v, i) => (v.building = many || !i ? { ...v.building, kind: many ? "stronghold" : "outpost" } : null));
+          if (!many) for (const x of st.hexes) if (x.terrain !== "waste") x.pip = 8;
+          st.seq++;
+          g.setState({ state: st });
+        }, many);
+      // Press Tab until the strip has the focus, or until the page has been gone through.
+      const tabTo = async () => {
+        for (let i = 0; i < 60; i++) {
+          await page.keyboard.press("Tab");
+          if (await strip.evaluate((el) => el === document.activeElement)) return true;
+        }
+        return false;
+      };
+      await buildings(true);
+      await frames(page, 4);
+      const stop = await strip.evaluate((el) => ({ tab: el.getAttribute("tabindex"), over: el.scrollWidth - el.clientWidth }));
+      check(`8 ${tag}: the strip is a Tab stop while chips are hidden`, stop.over > 1 && stop.tab === "0" && (await tabTo()), JSON.stringify(stop));
+      await frames(page, 4);
+      // The ring as drawn: the pixel 2 px clear of the strip, at a quarter, half and three quarters of each side, in its own colour.
+      const ring = async () => {
+        const box = await strip.boundingBox();
+        const png = (await page.screenshot()).toString("base64");
+        return strip.evaluate(async (el, { png, box }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${png}`;
+          await img.decode();
+          const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+          c.drawImage(img, 0, 0);
+          const want = getComputedStyle(el).outlineColor.match(/\d+/g).map(Number);
+          const drawn = (x, y) => Math.hypot(...[...c.getImageData(Math.floor(x), Math.floor(y), 1, 1).data].slice(0, 3).map((v, i) => v - want[i])) < 30;
+          const at = [0.25, 0.5, 0.75];
+          const side = { top: (t) => [box.x + box.width * t, box.y - 3], bottom: (t) => [box.x + box.width * t, box.y + box.height + 2], left: (t) => [box.x - 3, box.y + box.height * t], right: (t) => [box.x + box.width + 2, box.y + box.height * t] };
+          return Object.fromEntries(Object.entries(side).map(([name, point]) => [name, at.filter((t) => drawn(...point(t))).length]));
+        }, { png, box });
+      };
+      const atRest = await ring();
+      check(`8 ${tag}: its focus ring is drawn whole`, Object.values(atRest).every((n) => n === 3), JSON.stringify(atRest));
+      await page.screenshot({ path: `test-results/my-numbers-${tag}-focus.png` });
+      await page.keyboard.press("ArrowRight");
+      const moved = await page.waitForFunction(() => document.querySelector('[data-testid="my-numbers"]').scrollLeft > 0, null, { timeout: 5000 }).then(() => true, () => false);
+      check(`8 ${tag}: the right arrow key scrolls it`, moved);
+      // At the end there is no arrow, so the plain right-hand fade would be back, and cut the ring.
+      await strip.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      await frames(page, 4);
+      const atEnd = await ring();
+      check(`8 ${tag}: the ring is whole at the end too`, Object.values(atEnd).every((n) => n === 3), JSON.stringify(atEnd));
+      await buildings(false);
+      await frames(page, 4);
+      const one = await strip.evaluate((el) => ({ tab: el.getAttribute("tabindex"), over: el.scrollWidth - el.clientWidth }));
+      check(`8 ${tag}: Tab passes it by when every chip fits`, one.over <= 0 && one.tab === null && !(await tabTo()), JSON.stringify(one));
     }
     await ctx.close();
   }

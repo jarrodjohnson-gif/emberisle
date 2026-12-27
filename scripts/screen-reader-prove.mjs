@@ -25,7 +25,6 @@ const KNOWN = [
   { rule: "label-content-name-mismatch", css: '[data-testid="build-list"] [data-build]', word: true, reason: "the name is the piece; the line under it is in the description" },
   { rule: "label-content-name-mismatch", css: ".take-row button", word: true, reason: "draws \"Tide 12\"; the name says \"Tide, 12 cards\"" },
   { rule: "label-content-name-mismatch", css: ".trade-add", reason: "draws counts only, which its description says" },
-  { rule: "scrollable-region-focusable", css: '[data-testid="my-numbers"]', reason: "#3131: focus on the strip would show, so it is its own issue" },
 ];
 const LIST = process.argv.includes("--list"); // print every fault, moderate ones too
 
