@@ -5377,7 +5377,8 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
   });
   let crowdsMoved = false;
   const _m4 = new THREE.Matrix4();
-  // #3205: a see-through mesh at opacity 0 (the roll's snow, a ripple between leaps, a window by day) is hidden, so nothing draws it.
+  // #3205: a see-through mesh at opacity 0 (the roll's snow, a ripple between leaps) is hidden, so nothing draws it.
+  // The night windows write depth, which shows at their edges even by day, so they stay.
   const fades: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [];
   props?.g.traverse((o) => {
     const m = o as (typeof fades)[0];
