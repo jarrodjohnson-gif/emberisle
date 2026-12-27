@@ -5,7 +5,7 @@ import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, 
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
-import { Dice, RollMoment } from "@/components/game/Dice";
+import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
 import { HandDock } from "@/components/game/Hand";
 import { PlaceChip } from "@/components/game/PlaceChip";
@@ -272,11 +272,15 @@ export function Hud() {
   }, [readyKey]);
 
   const hold = useGame(covered);
+  // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
+  const before = useMomentUp((s) => s.before);
+  const events = before?.gameLog ?? gameLog;
 
   if (!state || !me) return null;
+  const seen = before?.state ?? state;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
-  const rollChip = hudRollChip(gameLog, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
+  const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
   // Hotseat has no bots: the first seat still owing a discard takes the bar, whoever rolled the 7.
   const discarder =
     state.phase !== "discard"
@@ -370,9 +374,13 @@ export function Hud() {
     >{turnText}</p>
   );
 
+  // #3163: upright, the roll-off's and setup's long instructions leave the line a few letters ("B…"). It gets a box of its own there
+  // and is out of sight when it does not fit whole (styles.css).
+  const lineAlone = upright && /^(rollOff|setupSettle|setupRoad)$/.test(state.phase);
+
   const numbers = (
     <LazyBoundary failed={null}>
-      <MyNumbers state={state} playerId={me.id} />
+      <MyNumbers state={seen} playerId={me.id} />
     </LazyBoundary>
   );
   const endRow = (
@@ -386,9 +394,32 @@ export function Hud() {
   );
 
   // #459: the banner floats above the stack, so it coming and going never reflows the stack; the first-game tip with it.
+  const bannerShown = !!banner && !(tradeOutcome && banner.endsWith("'s trade"));
+  // #3161: a banner that says the newest event's own sentence (who places first) takes the tray line's place; the line keeps its room.
+  const newest = events.at(-1)?.text;
+  const told = bannerShown && !rollChip && !!newest && banner.includes(newest);
+  // The newest event: quiet text on the right of the tray's top line (in the column, under the title).
+  const eventLine = (
+    <p
+      hidden={tradeVisible}
+      data-testid="log-line"
+      data-roll={rollChip ? rollChip.sum : undefined}
+      data-own={rollChip?.own ? "true" : undefined}
+      className={cn("tray-event min-w-0 shrink truncate text-[13px] leading-5", told && "invisible")}
+    >
+      {rollChip ? (
+        <span className={rollChip.own ? "text-gain" : undefined}>
+          <span data-testid="log-roll-name" className={rollChip.own ? "font-bold" : undefined}>{rollChip.name}</span>
+          <span> rolled </span>
+          <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
+          !
+        </span>
+      ) : newest}
+    </p>
+  );
   const floaters = (
     <>
-      {banner && !(tradeOutcome && banner.endsWith("'s trade")) ? (
+      {bannerShown ? (
         <p
           role="status"
           data-testid="banner"
@@ -404,7 +435,7 @@ export function Hud() {
       ) : null}
       <LazyBoundary failed={null}>
         <FirstGameCoach
-          hidden={!!banner && !(tradeOutcome && banner.endsWith("'s trade"))}
+          hidden={bannerShown}
           className={cn("absolute inset-x-0", column ? beside : "bottom-full mb-2")}
         />
       </LazyBoundary>
@@ -525,22 +556,7 @@ export function Hud() {
             <div className="tray-top flex shrink-0 items-center justify-between gap-3">
               {instruction}
               {phone || spectator || tradeVisible ? null : numbers}
-              <p
-                hidden={tradeVisible}
-                data-testid="log-line"
-                data-roll={rollChip ? rollChip.sum : undefined}
-                data-own={rollChip?.own ? "true" : undefined}
-                className="tray-event min-w-0 shrink truncate text-[13px] leading-5"
-              >
-                {rollChip ? (
-                  <span className={rollChip.own ? "text-gain" : undefined}>
-                    <span data-testid="log-roll-name" className={rollChip.own ? "font-bold" : undefined}>{rollChip.name}</span>
-                    <span> rolled </span>
-                    <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
-                    !
-                  </span>
-                ) : gameLog.at(-1)?.text}
-              </p>
+              {lineAlone ? <div className="tray-event-room">{eventLine}</div> : eventLine}
               {clock("top")}
               {/* Slice C: an open offer is the top line and, for a seat that can answer or cancel, the action row (styles.css). */}
               {tradeVisible ? (
@@ -563,7 +579,7 @@ export function Hud() {
               </p>
             ) : null}
 
-            {spectator ? null : <HandDock me={me} phase={state.phase} />}
+            {spectator ? null : <HandDock me={seen.players.find((p) => p.id === me.id) ?? me} phase={state.phase} />}
 
             {discarder ? (
               <LazyBoundary

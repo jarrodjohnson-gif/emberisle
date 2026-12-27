@@ -134,7 +134,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ paintBoard: false });
   const tabs = [];
   for (const [i, viewport] of [{ width: 1280, height: 720 }, { width: 390, height: 844 }].entries()) {
     const page = await browser.newPage({ viewport, reducedMotion: "reduce" });

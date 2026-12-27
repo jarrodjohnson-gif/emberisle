@@ -107,7 +107,7 @@ const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, optimi
 await vite.listen();
 const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
 const { chooseBotAction } = await vite.ssrLoadModule("/src/lib/game/ai.ts");
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
 const errors = [];
 const failures = [];
@@ -540,6 +540,8 @@ try {
     }
     check(await t.page.getByTestId("win-screen").isVisible(), `${t.label} shows the win screen: "${(await t.page.getByTestId("win-headline").textContent()).trim()}"`);
     check((await t.page.getByTestId("win-row").count()) === 6, `${t.label}'s win screen lists six seats`);
+    const headline = (await t.page.getByTestId("win-headline").textContent()).trim();
+    check(headline === `${nameOf(gw, gw.winner)} wins`, `${t.label}'s headline names the winner, ${nameOf(gw, gw.winner)}: "${headline}"`);
   }
   for (const k of DRAWN) await shot(tabs[k], "win");
   console.log(`win: ${((Date.now() - t0) / 1000).toFixed(0)} s in`);

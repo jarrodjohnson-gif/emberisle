@@ -6,8 +6,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// `checks` and `browser-a` fail whenever a job they need fails, so they never have a flake of their own.
-const AGGREGATE_JOBS = ["checks", "browser-a"];
+// `checks`, `checks-short` and `browser-a` fail whenever a job they need fails, so they never have a flake of their own.
+const AGGREGATE_JOBS = ["checks", "checks-short", "browser-a"];
 const FAILED = ["failure", "cancelled", "timed_out"];
 
 export function loadFlakes(text) {
@@ -21,6 +21,12 @@ function flakeFor(step, log, flakes) {
   return flakes.find((f) => new RegExp(`(^|\\s)npm run ${escape(f.id)}$`).test(step.name) && f.regex.test(log)) || null;
 }
 
+// The short run's `quick` job runs its proofs in one step, and scripts/ci-quick.mjs ends by naming the failed ones (#3048).
+function quickFlakes(log, flakes) {
+  const failed = [...log.matchAll(/(?:##\[error\]|::error::)failed: (.+)$/gm)].at(-1)?.[1].trim().split(", ") ?? [null];
+  return failed.map((id) => flakes.find((f) => f.id === id && f.regex.test(log)) || null);
+}
+
 // jobs: the run attempt's jobs from the API. logs: job id -> log text, for the failed jobs.
 export function decide({ runAttempt, jobs, logs, flakes }) {
   if (runAttempt !== 1) return { rerun: false, reason: `run attempt ${runAttempt}, only attempt 1 is re-run`, jobs: [] };
@@ -29,7 +35,7 @@ export function decide({ runAttempt, jobs, logs, flakes }) {
   const results = failed.map((job) => {
     const steps = (job.steps || []).filter((s) => FAILED.includes(s.conclusion));
     const log = logs[job.id] ?? "";
-    const matched = steps.map((s) => flakeFor(s, log, flakes));
+    const matched = job.name === "quick" && steps.length === 1 ? quickFlakes(log, flakes) : steps.map((s) => flakeFor(s, log, flakes));
     const ok = job.conclusion === "failure" && steps.length > 0 && matched.every(Boolean);
     return { name: job.name, flakes: ok ? matched.map((f) => f.id) : null };
   });
