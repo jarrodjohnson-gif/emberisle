@@ -28,9 +28,32 @@ for (const [name, change] of [
   ["a push to main", { event: "push" }], ["a run started by hand", { event: "workflow_dispatch" }], ["a group branch", { headRef: "claude/group-12" }],
   ["a docs-only PR", { docsOnly: "true" }], ["a PR no browser leg can fail on", { browser: "false" }], ["a proof-only PR", { legs: "a1+flows-b" }],
   ["no legs", { legs: "none" }], ["missing legs", { legs: "" }], ["missing docs_only", { docsOnly: undefined }], ["no branch name", { headRef: "" }],
+  ["the full-run label", { labels: "needs-owner\nfull-run" }],
 ]) assert.equal(modeFor({ ...pr, ...change }), "full", `${name}: a full run`);
 assert.equal(modeFor({ ...pr, headRef: "x/claude/group-1" }), "short", "a branch that only contains the group name");
-console.log("ok   short only for a PR that would run every browser leg and is not a group");
+for (const labels of ["", "needs-owner\nfull-run-later", "not full-run"]) assert.equal(modeFor({ ...pr, labels }), "short", `labels ${JSON.stringify(labels)}: still short`);
+{
+  // The step in ci.yml reads the labels live, and a failed read leaves the run short.
+  const step = jobs.changes.split(/(?=^      - )/m).find((s) => s.startsWith("      - id: mode\n"));
+  const body = step.slice(step.indexOf("        run: |\n")).split("\n").slice(1).map((l) => l.slice(10)).join("\n");
+  const bin = mkdtempSync(path.join(tmpdir(), "emberisle-ci-mode-"));
+  try {
+    const go = (gh) => {
+      writeFileSync(path.join(bin, "gh"), `#!/bin/sh\n${gh}\n`);
+      chmodSync(path.join(bin, "gh"), 0o755);
+      const out = path.join(bin, "out");
+      writeFileSync(out, "");
+      const { status } = spawnSync("bash", ["-c", body], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: "o/r", NUM: "1", EVENT_NAME: "pull_request", HEAD_REF: "claude/x", DOCS_ONLY: "false", BROWSER: "true", LEGS: "all" } });
+      return [status, readFileSync(out, "utf8")];
+    };
+    assert.deepEqual(go("echo full-run"), [0, "mode=full\n"], "the label gives a full run");
+    assert.deepEqual(go("echo lane:ui"), [0, "mode=short\n"], "another label does not");
+    assert.deepEqual(go("exit 1"), [0, "mode=short\n"], "labels that can't be read leave the run short");
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+console.log("ok   short only for a PR that would run every browser leg, is not a group and has no full-run label");
 
 // The names a job reports under. GitHub's own expression for each `if` and `name` runs here as JavaScript.
 const REQUIRED = ["browser-a", "browser-b (flows-a)", "browser-b (flows-b)", "browser-b (presentation)", "browser-b (presentation-2)", "server", "build", "checks"];

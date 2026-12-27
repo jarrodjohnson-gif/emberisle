@@ -23,11 +23,12 @@ A full CI run uses about 25 to 35 machines, and only about 40 can run at once. S
 - **The merge thread lands the group**, today the thread "Test finished PRs together", pinned to the group's head and with a merge commit, so each reviewed commit reaches main unchanged. It does so when all of these hold:
   - `checks` and `loosen` are green on the group's head;
   - every member is still at the head the group holds, with a clean review of that head by a model other than its builder's;
-  - no member has `needs-owner`, waits for an `owner-merge` it needs, or has a red `loosen`, except as [below](#a-red-loosen-the-owner-approved). A member that needs `owner-merge` or a direct merge alone needs it in a group too;
-  - the group's own commits are merges that git made by itself. If someone resolved a conflict by hand, a different model reviews the group's head first, and its clean review is on the group's PR;
+  - no member has `needs-owner` or a red `loosen`, or changes a file that needs `owner-merge` or a direct merge;
+  - the group's own commits are merges that git made by itself. If someone resolved a conflict by hand, a different model reviews the group's head first. That review says `Clean.` with its footer, but never carries the `<!-- review-desk: clean ... -->` marker: with it, auto-merge would squash the group and skip these rules;
   - the two [repo switches](#the-repo-switches) allow it, as for a direct merge.
 
   The group's PR needs no other review: the members have theirs. So `desk-gate` stays red on it, and it is not a required check.
+- **A PR that can't join a group lands on its own.** That is a PR with a red `loosen` the owner approved ([below](#a-red-loosen-the-owner-approved)), one that needs `owner-merge`, and one for the [direct merge](#direct-merge-by-claude). Once its review is clean, the merge thread adds the label `full-run` and re-runs all jobs of its CI run. That run is full and ends in `checks`, and the PR then lands by the rules above, unchanged. The label only asks for more tests, so it never needs Jarrod.
 - **A clean PR never waits for company.** A group forms as soon as one PR is clean and no group is running. It may hold only that PR.
 - **A red group is split in halves, and each half runs again.** Don't argue about which PR did it. One re-run of a known flaky proof comes first. The half that is green lands, and the PR that is left goes back to its builder.
 

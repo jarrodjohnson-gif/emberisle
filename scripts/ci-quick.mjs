@@ -11,13 +11,16 @@ import { readSources } from "./ci-legs.mjs";
 
 // A group of reviewed PRs, or one PR on its own, is tested in full on a branch with this name.
 const GROUP = /^claude\/group-/;
+// A PR that must land on its own carries this label, and gets the full run on its own branch (docs/flow/merging.md).
+const FULL = "full-run";
 // Play a practice game, trade, reload into it, and open the built game as a phone app does. About two minutes together.
 const SMOKE = ["client-prove", "practice-trade-prove", "restore-prove", "install-prove"];
 // No proof starts after this long. The quick job's own limit is longer than this plus the slowest proof.
 const BUDGET_MS = 12 * 60_000;
 
 // Short only for a PR that would run every browser leg. Anything unexpected is full.
-export function modeFor({ event, headRef, docsOnly, browser, legs }) {
+export function modeFor({ event, headRef, docsOnly, browser, legs, labels = "" }) {
+  if (labels.split("\n").includes(FULL)) return "full";
   return event === "pull_request" && docsOnly === "false" && browser === "true" && legs === "all" && !!headRef && !GROUP.test(headRef) ? "short" : "full";
 }
 
@@ -92,8 +95,8 @@ function run(base) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { EVENT_NAME, HEAD_REF, DOCS_ONLY, BROWSER, LEGS } = process.env;
-  if (process.argv[2] === "mode") console.log(`mode=${modeFor({ event: EVENT_NAME, headRef: HEAD_REF, docsOnly: DOCS_ONLY, browser: BROWSER, legs: LEGS })}`);
+  const { EVENT_NAME, HEAD_REF, DOCS_ONLY, BROWSER, LEGS, LABELS } = process.env;
+  if (process.argv[2] === "mode") console.log(`mode=${modeFor({ event: EVENT_NAME, headRef: HEAD_REF, docsOnly: DOCS_ONLY, browser: BROWSER, legs: LEGS, labels: LABELS })}`);
   else if (process.argv[2] === "run" && process.argv[3] === "--base" && process.argv[4]) run(process.argv[4]);
   else throw new Error("usage: ci-quick.mjs mode | run --base <sha>");
 }
