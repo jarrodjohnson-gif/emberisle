@@ -713,6 +713,11 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .win-dice text { font-size: 12px; fill: var(--color-muted); text-anchor: middle; }
 /* #2397: over 160% text the Fortunes title stops at 32 px, or a wide font pushes Close out of a sideways tray (13 px in DejaVu Sans). */
 #fortune-title { font-size: min(1.25rem, 32px); }
+/* #3292: in the 260 px sideways column five 44 px goods chips and their gaps take 236 px, 20 more than a row's inside, so stone ran past
+   the row and was cut. The rows go 6 px nearer the tray's edges and the chips use the row's side padding, up to 6 px from its edges. */
+.fortune-column { scrollbar-width: thin; }
+.fortune-column > ul { margin-inline: -6px; }
+.fortune-column .fortune-chips { margin-inline: -12px -8px; padding-inline: clamp(0px, (100% - 216px) / 2, 6px); }
 /* #2397: the strip's viewBox scales with the sheet; under 351 px wide 12 px drew under 11. */
 @media (max-width: 350px) { .win-dice text { font-size: 14px; } }
 .win-dice p { margin: 2px 0 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--color-fg); }

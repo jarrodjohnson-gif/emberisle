@@ -19,7 +19,7 @@ const lower = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
 // Plenty's chips count their picks in the label and the caption under them is a live region; Monopoly's are radios.
 function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; picks: Resource[]; bank: Record<Resource, number>; onPick: (r: Resource) => void }) {
   return (
-    <div role={kind === "plenty" ? "group" : "radiogroup"} aria-label={kind === "plenty" ? "Goods to take" : "Kind to take"} className="flex gap-[4px]">
+    <div role={kind === "plenty" ? "group" : "radiogroup"} aria-label={kind === "plenty" ? "Goods to take" : "Kind to take"} className="fortune-chips flex gap-[4px]">
       {RESOURCES.map((r) => {
         const Icon = RESOURCE_ICON[r];
         const n = picks.filter((x) => x === r).length;
