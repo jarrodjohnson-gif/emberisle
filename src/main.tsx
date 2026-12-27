@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { online } from "@/components/game/chunks";
 import { EmberisleApp } from "@/components/game/EmberisleApp";
 import { useGame } from "@/lib/game/store";
+import "@/lib/wake-lock";
 import "./styles.css";
 
 // Phone haptics must be ready before either restored network events or the first interactive tap.

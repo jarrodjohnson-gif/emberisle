@@ -1,5 +1,7 @@
 # Mini games hub: draft mock
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/mini-games-hub).
+
 > The spec for Jarrod to accept is [`docs/design/mini-games-shelf`](../mini-games-shelf/README.md) (#929): this mock at the accepted lobby type and target scale, with pictures.
 
 A clickable draft of the lobby "Play games" tab and the "While you wait" shelf. It is an input for Astra's whole-app review ([#903](https://github.com/jarrodjohnson-gif/emberisle/issues/903)) and the mini-games spec issue ([#929](https://github.com/jarrodjohnson-gif/emberisle/issues/929)). It is not the spec, and nothing should be built from it until Jarrod approves a direction.

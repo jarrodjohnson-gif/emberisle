@@ -1,5 +1,7 @@
 # Sound sheet mocks (#1276, for #669)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/sound-sheet-1276).
+
 **Design stage only. No game code changes.** Jarrod picks one option, then #669 is built from it.
 Author: Claude Opus 5.5, 2026-11-07. Base: `main` at `5b83aa1`.
 
@@ -44,7 +46,7 @@ The way in is the same for every option. "Table sounds on" and "Music on" fold i
 
 ## Measurements
 
-From the final run of [capture.mjs](capture.mjs). The full numbers are in [measurements.json](measurements.json).
+From the final run of [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/sound-sheet-1276/capture.mjs). The full numbers are in [measurements.json](measurements.json).
 
 | Option | Size | Sheet (w × h at x, y) | Under the fold | Controls under 44 px | Map moved |
 |---|---|---|---|---|---|
@@ -72,6 +74,6 @@ Its cost: on a phone held sideways, half of the second muted player sits under t
 ## How it was made
 
 - A real host and a real online table ran: Jarrod hosting, Josh as a guest, one bot.
-- [capture.mjs](capture.mjs) opens the game at each size and measures the gap the header and dock leave. It then adds each option from [sheet.mjs](sheet.mjs) and [sheet.css](sheet.css) to the running page.
+- [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/sound-sheet-1276/capture.mjs) opens the game at each size and measures the gap the header and dock leave. It then adds each option from [sheet.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/sound-sheet-1276/sheet.mjs) and [sheet.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/sound-sheet-1276/sheet.css) to the running page.
 - The sheets use only the game's own CSS tokens from `src/styles.css`. No `src/` file changed.
 - Run it from the repo root: `node docs/design/sound-sheet-1276/capture.mjs`. Each run deals a new board, so the island differs between runs.
