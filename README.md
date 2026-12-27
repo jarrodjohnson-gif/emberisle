@@ -198,7 +198,6 @@ npm run react-prove          # phone tap sends board reaction to every seat with
 npm run render-recovery-prove # table recovery boundary intercepts render error after online join; Rejoin restores seat and persisted game
 npm run restart-prove        # a waited-on seat's window survives a host restart, and its total-turn budget survives a drop and rejoin
 npm run metrics-prove        # the host's /metrics counts the actions, drops and rejoins of a scripted table, holds numbers only, and is a 404 to everyone but the host PC
-node server/host-load.mjs --tables 5 --seconds 30  # how many tables this computer can host: starts its own host on a temporary folder and plays against it, never a live one (docs/research/host-capacity-2026-12.md)
 npm run room-backup-prove    # each boot copies the saved rooms to a ring of 3 backups first; a failed copy costs no backup and never stops the host
 npm run restore-prove        # reload restores table in about three seconds median under 4x CPU slowdown and Fast 3G; board and hand on screen inside 3000 ms
 npm run roll-moment-prove    # each roll shown once, big and centred, then dice settle into HUD; 220 ms flight to resting row, practice at 1280x720 and 390x844

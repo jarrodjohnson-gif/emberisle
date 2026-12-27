@@ -12,9 +12,10 @@
 ## Answer
 
 - **The build machine carried 1,400 tables in all three runs, and 1,500 in one of three.** Past that, more than 5% of moves took over 100 ms to reach every player.
+  Read this as roughly 1,300 to 1,400: the reviewer's one repeat, on another machine of the same model, carried 1,300 and not 1,400.
 - **The processor gives out first.** The host does its work on one thread, and that thread is full at 1,500 to 1,600 tables. Memory and saving still had room.
 - **At home the upload line should give out long before that.** One table sends about 35 KB a second, or 0.28 Mbit/s. This is arithmetic from the measured bytes. No test here had a slow line.
-- **Players can still finish games past the limit.** At 1,700 tables no turn timed out and no player was dropped. The win screen is what suffers: it came up to 7.8 s late.
+- **Players can still finish games past the limit.** At 1,700 tables no turn timed out and no player was dropped. Every move slows down: the median at 1,700 tables was 49 to 286 ms here, and 425 to 452 ms at 1,600 and 1,700 in the reviewer's repeat. Winning moves are slowest, up to 7.8 s.
 - **The host allows 64 tables by default (`ROOM_MAX`).** On this machine that limit is far below what the processor can do.
 
 ## How it was measured
@@ -32,7 +33,7 @@
 
 ### Tables that fit
 
-`node server/host-load.mjs --tables 1700 --from 1400 --steps 4 --seconds 20`, three runs:
+`node server/host-load.mjs --tables 1700 --from 1400 --steps 4 --seconds 20`, three runs. One run takes 10 to 25 minutes, because each new table first plays its quick moves:
 
 | Tables | Sockets | Moves a second | 95% of moves reach players within (runs 1, 2, 3) | Host thread busy | Host memory (RSS) | Sent |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -221,7 +222,7 @@ The compression trial changed one line: `perMessageDeflate: { threshold: 1024, c
 2. In the game folder, run `node server/host-load.mjs --tables 64 --steps 4 --seconds 30`. It takes a few minutes and cleans up after itself.
 3. Read the last lines. They say how many tables kept 95% of moves under 100 ms.
 4. If that is "the most tried", run it again with `--tables 400`, then higher.
-5. Find the upload speed with any speed test. Divide the Mbit/s by 0.28. That is about how many tables the line can carry with today's uncompressed messages.
+5. Find the upload speed with any speed test. Divide the Mbit/s by 0.28. That is about how many tables the line can carry with today's uncompressed messages. Work it out again once #3117 merges.
 
 The smaller of steps 3 and 5 is the limit. For example, 20 Mbit/s of upload is about 70 tables, and 10 Mbit/s is about 35.
 
