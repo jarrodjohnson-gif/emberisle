@@ -178,6 +178,9 @@ const CEILINGS = [
   // #662, 2026-11-08: the sea-and-wind ambience loop, loaded on its first start after the first gesture; measured 461 B gzip.
   // New chunk only; the desk sets this ceiling.
   { name: "ambience", gzipBytes: 550 },
+  // #3156, 2026-12-27: the Web Audio levels for iPhones and iPads, loaded only where `volume` cannot be set; measured 464 B gzip.
+  // New chunk only; Claude's call under Jarrod's size delegation (2026-11-30).
+  { name: "sound-gain", gzipBytes: 750 },
   // #1411, 2026-11-08: a guest's I'll play again and the win screen's count, loaded as an online table starts; measured
   // 412 B gzip. New chunk only; the desk set this ceiling.
   { name: "PlayAgain", gzipBytes: 450 },
