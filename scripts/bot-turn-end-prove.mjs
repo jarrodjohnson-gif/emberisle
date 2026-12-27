@@ -4,6 +4,7 @@
 //   dice have left;
 // - a bot that builds: the build after the pause, the end at once; "Your turn" still leaves that build the pause on screen;
 // - a bot with a table ask to make still asks after the pause, and does not end its turn over it;
+// - the tray's event line and the screen-reader line keep a bot's last move for the pause, and so does the answer to its ask;
 // - a roll that paid a person keeps the pause before the end, so the next roll does not take their goods before they fly.
 // Run: npm run bot-turn-end-prove (SHOTS=1 writes docs/proofs/3445). Port from VITE_PORT, default 8745.
 import { mkdirSync } from "node:fs";
@@ -65,7 +66,7 @@ try {
   const play = async (opts) => {
     // A "Your turn" still up from the run before is put away.
     await page.keyboard.press("Shift");
-    return page.evaluate(async ({ seat, phase, hand, dice, alone }) => {
+    return page.evaluate(async ({ seat, phase, hand, dice, alone, decline, rolled }) => {
       const store = window.__emberisle;
       const base = window.__base;
       const none = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
@@ -74,7 +75,7 @@ try {
       const seq = store.getState().state.seq + 10;
       // `alone` leaves only Ember's buildings, so a roll gives the bot nothing to build with.
       const vertices = alone ? base.vertices.map((v) => (v.building && v.building.playerId !== "p0" ? { ...v, building: null } : v)) : base.vertices;
-      const state = { ...base, vertices, seq, turn: seq, phase, current: seat, dice: null, lastProduction: [], trade: null, deck: [], players: base.players.map((p) => ({ ...p, resources: { ...none, ...(p.id === seat ? hand : {}) }, fortunes: [] })) };
+      const state = { ...base, vertices, seq, turn: seq, phase, current: seat, dice: rolled ?? null, lastProduction: [], trade: null, deck: [], players: base.players.map((p) => ({ ...p, resources: { ...none, ...(p.id === seat ? hand : {}) }, fortunes: [] })) };
       window.__dice = [...dice];
       const steps = [];
       let last = state;
@@ -85,6 +86,28 @@ try {
         last = s.state;
         steps.push({ at: performance.now() - start, by: was.current, to: last.current, phase: last.phase, rolled: last.rolls !== was.rolls, paths: last.edges.filter((e) => e.path).length - was.edges.filter((e) => e.path).length });
       });
+      // What the tray's line, the screen reader's line and the trade answer said, and for how long each said it.
+      const texts = { tray: [], sr: [], answer: [] };
+      const read = () => {
+        const at = performance.now() - start;
+        for (const [key, id] of [["tray", "log-line"], ["sr", "announce-log"], ["answer", "trade-outcome"]]) {
+          const el = document.querySelector(`[data-testid="${id}"]`);
+          const text = el && !el.hidden ? el.textContent : "";
+          const was = texts[key].at(-1);
+          if (was?.text === text) continue;
+          if (was) was.for = Math.round(at - was.at);
+          texts[key].push({ text, at });
+        }
+      };
+      let answered = false;
+      const watched = new MutationObserver(() => {
+        read();
+        if (decline && !answered && store.getState().offer) {
+          answered = true;
+          setTimeout(() => store.getState().answerTrade(false), 500);
+        }
+      });
+      watched.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
       let pill = null;
       const seen = new MutationObserver(() => {
         if (pill === null && last.current === "p0" && document.querySelector('[data-testid="turn-moment"]')) pill = performance.now() - start;
@@ -93,14 +116,20 @@ try {
       // A change of runBots re-arms the app's timers, as a change of the game does.
       store.setState({ state, offer: null, buildMode: "none", runBots: window.__run });
       const end = performance.now() + 9000;
-      while (performance.now() < end && !store.getState().offer && !(last.current === "p0" && (pill !== null || performance.now() - start > (steps.at(-1)?.at ?? 0) + 3000))) await new Promise((r) => setTimeout(r, 50));
+      while (performance.now() < end && !(store.getState().offer && !decline) && !(last.current === "p0" && (pill !== null || performance.now() - start > (steps.at(-1)?.at ?? 0) + 3000))) await new Promise((r) => setTimeout(r, 50));
+      read();
       stop();
       seen.disconnect();
+      watched.disconnect();
       const offer = store.getState().offer;
       store.setState({ runBots: () => {}, offer: null });
-      return { steps, pill, current: last.current, offer: offer ? { from: offer.from, after: performance.now() - start } : null };
+      return { steps, texts, pill, current: last.current, offer: offer ? { from: offer.from, after: performance.now() - start } : null };
     }, { phase: "roll", hand: {}, dice: [], ...opts });
   };
+
+  // Every line that was replaced during a run stayed for the pause. The first is what stood before the run.
+  const short = (spans, about) => spans.slice(1).filter((x) => x.for !== undefined && x.text && about.test(x.text) && x.for < PAUSE_MIN).map((x) => [x.text, x.for]);
+  const said = (spans, about) => spans.filter((x) => about.test(x.text)).map((x) => [x.text, x.for]);
 
   // Three bots that only roll, nobody paid: no building stands on a 2 (dice 1 and 1) unless the deal put one there, so pick a total no building has.
   const totals = await page.evaluate(() => {
@@ -128,8 +157,17 @@ try {
   check(apart.every((g) => g >= 880 && g < 1600), "the next roll waits for the last roll's dice to leave", apart);
   console.log(`     Ember's turn comes after ${Math.round(s.at(-1)?.at ?? 0)} ms (before #3445: six pauses, 4200 ms)`);
 
+  check(said(quiet.texts.tray, /rolled/).length === 3 && short(quiet.texts.tray, /./).length === 0, "the tray line keeps each bot's roll for the pause", said(quiet.texts.tray, /./));
+  check(said(quiet.texts.sr, /./).length >= 3 && short(quiet.texts.sr, /./).length === 0, "the screen-reader line keeps each bot's news for the pause", said(quiet.texts.sr, /./));
+  check(/^Bot passed for /.test(quiet.texts.tray.at(-1).text) && /^Bot passed for /.test(quiet.texts.sr.at(-1).text), "on Ember's turn both lines say the last bot passed", [quiet.texts.tray.at(-1).text, quiet.texts.sr.at(-1).text]);
+
+  const followed = await play({ seat: first, phase: "main", hand: { timber: 1, clay: 1 }, dice: faces(totals.quiet) });
+  const built = /path/;
+  check([followed.texts.tray, followed.texts.sr].every((t) => said(t, built).length === 1 && short(t, built).length === 0), "a build with another bot to follow stays on both lines for the pause", [said(followed.texts.tray, built), said(followed.texts.sr, built)]);
+
   const build = await play({ seat: lastBot, phase: "main", hand: { timber: 1, clay: 1 } });
   const [b, e] = build.steps;
+  check([build.texts.tray, build.texts.sr].every((t) => said(t, /path/).length === 1 && short(t, /./).length === 0 && /^Bot passed for /.test(t.at(-1).text)), "the last bot's build stays on both lines for the pause, then the turn line", [said(build.texts.tray, /./), said(build.texts.sr, /./)]);
   check(build.steps.length === 2 && b.paths === 1 && e.by === lastBot && e.to === "p0", "a bot builds a path, then ends its turn", build.steps);
   check(b?.at >= PAUSE_MIN, "the build still waits the usual pause", b?.at);
   check(e && e.at - b.at < AT_ONCE_MAX, "the turn ends at once after it", e && e.at - b.at);
@@ -150,6 +188,11 @@ try {
   const ask = await play({ seat: first, phase: "main", hand });
   check(ask.offer?.from === first && ask.offer.after >= PAUSE_MIN && ask.steps.every((x) => x.to === first), "the ask still comes after the pause, with the turn still the bot's", ask);
   await page.evaluate(() => window.__emberisle.setState({ offer: null, declined: [] }));
+
+  const answered = await play({ seat: first, phase: "main", hand, decline: true, rolled: faces(totals.quiet), dice: faces(totals.quiet) });
+  const nobody = said(answered.texts.answer, /Nobody took it/);
+  // It is up until it is replaced or, at the run's end, still there.
+  check(nobody.length === 1 && (nobody[0][1] === undefined || nobody[0][1] >= PAUSE_MIN), '"Nobody took it." stays for the pause though the turn ends at once', { nobody, steps: answered.steps.map((x) => [x.by, x.to, Math.round(x.at)]) });
 
   const paid = await play({ seat: lastBot, dice: faces(totals.mine), alone: true });
   const [r, end] = paid.steps;
