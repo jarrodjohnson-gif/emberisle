@@ -329,6 +329,9 @@ jobs:
           command -v ffmpeg && command -v ffprobe
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run audio-level-prove
+      # #3148: every clip but the two loops starts and ends without a long silence.
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run audio-silence-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run ambience-loop-prove
 
@@ -454,6 +457,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run feed-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run data-lock-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run host-sound-reads-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run robbery-prove
@@ -479,6 +484,9 @@ jobs:
       # socket proofs (the side host lane and npm test) and made them late. It runs alone, first.
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: timeout -k 10 300 npm run dice-prove
+      # #3054: about 70 s of waiting on real timers, so it runs on the lighter leg, and alone.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: timeout -k 10 180 npm run dead-link-prove
       # #3058: about 8 s. It is here because the main part is nearer its time limit.
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: timeout -k 10 90 npm run profile-night-prove
@@ -551,6 +559,7 @@ jobs:
             run_named profile-derive-error-prove 60 npm run profile-derive-error-prove || status=$?
             run_named profile-permissions-prove 60 npm run profile-permissions-prove || status=$?
             run_named profile-socket-rate-prove 60 npm run profile-socket-rate-prove || status=$?
+            run_named profile-shared-address-prove 120 npm run profile-shared-address-prove || status=$?
             run_named profile-lock-prove 60 npm run profile-lock-prove || status=$?
             run_named profile-normalise-prove 60 npm run profile-normalise-prove || status=$?
             run_named profile-expiry-prove 60 npm run profile-expiry-prove || status=$?
@@ -829,6 +838,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-bank-online-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run slow-tap-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-backdrop-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run trade-contrast-prove
@@ -864,6 +875,8 @@ jobs:
         run: npm run tray-answers-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run game-log-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run name-characters-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run health-clock-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -910,6 +923,9 @@ jobs:
         run: npm run lobby-wait-box-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run lobby-tictactoe-prove
+      # #3142: 55 s locally.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
+        run: npm run translate-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run secondary-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
@@ -922,6 +938,8 @@ jobs:
         run: npm run my-numbers-glow-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run invite-night-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run invite-offline-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run bot-moments-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -1144,6 +1162,9 @@ jobs:
         run: npm run award-markers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run payout-flight-prove
+      # #3099: a practice game survives a reload, Back and a closed tab.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run practice-save-prove
       # #2998: the Play games tab's pinned buttons at large text.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run lobby-large-text-pinned-prove
@@ -1304,6 +1325,8 @@ jobs:
         run: npm run results-story-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run win-sheet-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+        run: npm run win-moment-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run play-again-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
@@ -1373,8 +1396,14 @@ jobs:
       # #3092: three random online games over a bad connection, under 2 minutes here.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run online-monkey-prove
+      # #3111: the board after the browser takes its graphics memory back.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run context-loss-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
+      # #3289: about 2.5 minutes here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run sharp-island-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run longest-army-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
@@ -1385,6 +1414,8 @@ jobs:
         run: npm run public-score-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-menu-sheet-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run steady-tray-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run seat-menu-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
