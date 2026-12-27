@@ -178,6 +178,12 @@ try {
       if (more.other) s.current = more.other === true ? "p1" : more.other;
       if (more.phase) s.phase = more.phase;
       if (more.dry) s.extras.bottles = {};
+      if (more.late) {
+        for (const team of s.extras.teams) for (const v of s.vertices.filter((x) => x.building?.kind === "outpost" && team.includes(x.building.playerId)).slice(0, 2)) v.building.kind = "stronghold";
+        s.extras.heat = 4;
+        s.extras.bottles = { p0: 2 };
+      }
+      if (more.gain) for (const r of ["clay", "grain", "ore"]) s.players.find((x) => x.id === "p0").resources[r] += 2;
       if (more.phase === "roll") s.dice = null;
       if (more.phase === "discard") s.discardNeeded = { p0: 4 };
       const offer = more.offer ? { tradeId: `o${s.seq}`, from: more.offer, fromName: s.players.find((x) => x.id === more.offer).name, give: { ore: 1 }, want: { clay: 1 }, until: null } : null;
@@ -313,6 +319,51 @@ try {
     await q.getByTestId("pass-goods").click();
     await inView("goods to pass");
     ok(`${size}: every button is in view, and the picker closes with the turn`);
+    await q.context().close();
+  }
+
+  // Late in a game each pair has 10 points or more and you may hold two bottles: every fact is still whole, on your turn and while
+  // the +N tabs of a gain are up, and no button is pushed out of view.
+  for (const [w, h, text] of [[320, 568, 100], [360, 740, 100], [390, 844, 100], [568, 320, 100], [667, 375, 100], [667, 375, 150], [667, 375, 200], [844, 390, 100]]) {
+    const size = `${w}x${h} at ${text}%, late in a game`;
+    const q = await open(w, h, text > 100 ? { text } : {});
+    await q.evaluate(() => {
+      window.__emberisle.setState({ extrasChoice: ["volcano", "teams", "bottle", "flag"] });
+      window.__emberisle.getState().startAi();
+    });
+    await q.waitForFunction(() => window.__emberisle.getState().state?.extras);
+    await put(q, { late: true });
+    await q.getByTestId("extras-row").waitFor();
+    await q.waitForTimeout(400);
+    const facts = (what) => q.evaluate(() => {
+      const box = document.querySelector(".extras-facts").getBoundingClientRect();
+      const tabs = [...document.querySelectorAll(".goods-tab")].map((e) => e.getBoundingClientRect());
+      const all = [...document.querySelectorAll('[data-testid="extras-team"], [data-testid="extras-heat"], [data-testid="extras-dry"]')];
+      return { n: all.length, tabs: tabs.length, bad: all.flatMap((e) => {
+        const r = e.getBoundingClientRect();
+        const whole = r.width > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1;
+        // The last 4 px of a line are below its letters.
+        const covered = tabs.some((t) => t.left < r.right && t.right > r.left && t.top < r.bottom - 4 && t.bottom > r.top);
+        return whole && !covered ? [] : [`${e.textContent}${whole ? " under a +N tab" : " cut off"}`];
+      }) };
+    }).then((r) => {
+      assert.equal(r.n, 4, `${size}, ${what}: two pairs, the volcano and the dry rolls`);
+      assert.deepEqual(r.bad, [], `${size}, ${what}`);
+      return r;
+    });
+    await facts("your turn");
+    assert.match((await q.getByTestId("extras-team").allTextContents()).join("|"), /10.*\|.*10/, `${size}: 10 points each`);
+    const hidden = await q.evaluate(() => [...document.querySelectorAll(".hud-tray button")].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width && !e.disabled && ![r.top + 3, r.bottom - 3].every((y) => e.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+    }).map((e) => e.textContent));
+    assert.deepEqual(hidden, [], `${size}: every button is in view`);
+    await put(q, { late: true, gain: true });
+    await q.locator(".goods-tab").first().waitFor();
+    await q.waitForTimeout(300);
+    assert((await facts("goods just gained")).tabs > 0, `${size}: the +N tabs are up`);
+    await shot(q, `late-${w}x${h}-${text}`);
+    ok(`${size}: every fact is whole and every button in view`);
     await q.context().close();
   }
 

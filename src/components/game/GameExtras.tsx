@@ -108,7 +108,7 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
   }
   const x = state.extras!;
   const playing = !watching && state.phase !== "over";
-  const bottles = x.bottles?.[me.id] ?? 0;
+  const bottles = Math.min(x.bottles?.[me.id] ?? 0, seen.extras!.bottles?.[me.id] ?? 0);
   const mate = state.players.find((p) => p.id !== me.id && teamOf(state, me.id).includes(p.id));
   const canOpen = playing && bottles > 0 && state.phase !== "discard";
   const canPass = playing && !!mate && state.current === me.id && state.phase === "main" && cards(me) > 0;
@@ -131,8 +131,7 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
                 className={cn("h-[44px] min-w-[44px] flex-1 border-0 px-0 ring-1 ring-inset ring-black/10 disabled:opacity-40", RESOURCE_PAINT[r])}
                 onClick={() => {
                   if (picking === "pass") return dispatch({ type: "passGoods", to: mate!.id, resource: r });
-                  setOpen(null);
-                  dispatch({ type: "openBottle", resource: r });
+                  if (dispatch({ type: "openBottle", resource: r }).ok) setOpen(null);
                 }}
               >
                 <Icon className="size-[16px]" aria-hidden />

@@ -94,3 +94,7 @@
   .hud-col:has(> .extras-row) > [data-testid="hand-dock"] > .goods-tray { padding-top: 10px; }
   .hud-col:has(> .extras-row) > .hud-actions { margin-top: -12px; }
 }
+@media (max-width: 389px) { .hud-steady .extras-count { display: none; } }
+@media (max-width: 359px) { .hud-steady > .extras-row :nth-child(1 of [data-testid="extras-team"]) > .extras-goal { display: none; } }
+@media (max-height: 480px) { .hud-col > .extras-row .extras-goal { display: none; } }
+@media (max-height: 340px) { .hud-col:has(> .extras-row) .goods-tab { top: -12px; } }
