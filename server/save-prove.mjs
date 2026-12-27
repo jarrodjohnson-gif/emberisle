@@ -247,7 +247,7 @@ function listen(host) {
 }
 const health = async (port) => (await fetch(`http://127.0.0.1:${port}/metrics`)).json();
 
-async function outage(env, ms) {
+async function outage(env, ms, every = 50) {
   const base = mkdtempSync(path.join(tmpdir(), "emberisle-save-"));
   dirs.push(base);
   const dir = path.join(base, "rooms");
@@ -261,7 +261,7 @@ async function outage(env, ms) {
   const before = heard.tries();
   renameSync(dir, `${dir}.away`);
   writeFileSync(dir, "");
-  for (const end = Date.now() + ms; Date.now() < end; await wait(50)) a.toggle();
+  for (const end = Date.now() + ms; Date.now() < end; await wait(every)) a.toggle();
   if (!a.ready) a.toggle(); // the state on disk before the outage is not ready
   await wait(100);
   const down = { tries: heard.tries() - before, lines: heard.lines(), metrics: await health(port) };
@@ -293,11 +293,15 @@ async function recovers() {
   return `outage: ${down.tries} tries and ${down.lines.length} log line in 5 s, newest state on disk ${back} ms after the folder came back`;
 }
 
-// An outage that lasts is said again every SAVE_LOG_MS (a minute; 1 s here), not on every try.
+// An outage that lasts is said again every SAVE_LOG_MS (a minute; 1 s here), not on every try. Only one change is made here, so
+// the tries go on, and it lands at the end, because the host still owes that write.
 async function reminds() {
-  const { code, host, heard, down } = await outage({ SAVE_LOG_MS: "1000" }, 5000);
+  const { code, dir, host, heard, down } = await outage({ SAVE_LOG_MS: "1000" }, 5000, 5000);
   assert.ok(down.lines.length >= 2 && down.lines.length < down.tries, `${down.tries} tries, ${down.lines.length} lines:\n${heard.err}`);
   assert.match(down.lines[1], new RegExp(`${code} still not saved after \\d+ tries \\(E[A-Z]+\\)`));
+  rmSync(dir);
+  renameSync(`${dir}.away`, dir);
+  await until(() => readyOnDisk(dir, code) === true, 11_000, "the one change made during the outage on disk");
   host.kill("SIGKILL");
   await host.exited;
   return `a lasting outage is said again: ${down.lines.length} lines for ${down.tries} tries`;

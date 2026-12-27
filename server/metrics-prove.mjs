@@ -121,6 +121,7 @@ try {
   const played = await readUntil((m) => m.gauges.unsaved === 0, "the last move on disk", 5000);
   assert.equal(played.counters.actionsAccepted, N);
   assert.equal(played.counters.actionsRefused, 0);
+  assert.equal(played.counters.saveFailures, 0, "no save failed");
   assert.equal(played.actionToBroadcastMs.samples, N, "one time per accepted move");
   assert(played.actionToBroadcastMs.p95 > 0 && played.actionToBroadcastMs.p95 < P95_MS, `p95 ${played.actionToBroadcastMs.p95} ms`);
   assert(played.saveMs.samples > 0 && played.saveMs.p50 > 0 && played.saveMs.p95 >= played.saveMs.p50, "saves are timed");
