@@ -745,6 +745,67 @@ for (const [name, from, to] of WORKFLOW_MUTANTS) {
   console.log(`ok   workflow mutant caught: ${name}`);
 }
 
+// #3048: the merge job takes a runner only for an event that can turn a no into a yes. GitHub's own condition runs here as JavaScript.
+const mergeRuns = (text, event) => {
+  const condition = text.match(/^ {2}merge:\n[\s\S]*?^ {4}if: >-\n((?: {6}.*\n)+)/m)[1]
+    .replace(/!cancelled\(\)/, "true").replace(/needs\.reset\.result/g, "'success'").replace(/vars\.AUTO_MERGE/, "'on'").replace(/github\.event_name/g, "event_name")
+    .replace(/github\.event\.([\w.]+)/g, (_, path) => `event?.${path.replaceAll(".", "?.")}`);
+  assert.doesNotMatch(condition, /github\.|needs\.|vars\./, "every part of the merge condition is known");
+  return !!new Function("event_name", "event", "contains", `return (${condition.replace(/\s+/g, " ")});`)(event.name, event, (text, part) => String(text ?? "").toLowerCase().includes(part.toLowerCase()));
+};
+const prEvent = (action, label) => ({ name: "pull_request_target", action, label: label && { name: label } });
+const prSaid = (body) => ({ name: "issue_comment", action: "created", issue: { pull_request: {} }, comment: { body } });
+const ciDone = (conclusion) => ({ name: "workflow_run", workflow_run: { event: "pull_request", path: ".github/workflows/ci.yml", conclusion } });
+const EVENTS = [
+  ["marked ready", prEvent("ready_for_review"), true], ["owner-ok added", prEvent("labeled", "owner-ok"), true], ["owner-merge added", prEvent("labeled", "owner-merge"), true],
+  ["needs-owner removed", prEvent("unlabeled", "needs-owner"), true], ["a run by hand", { name: "workflow_dispatch" }, true],
+  ["CI green, a re-run of its failed jobs included", ciDone("success"), true], ["CI red", ciDone("failure"), true], ["CI cancelled", ciDone("cancelled"), true],
+  ["a clean review", prSaid("<!-- review-desk: clean " + SHA + " -->"), true], ["an owner-replaced marker", prSaid("<!-- owner-replaced: {} -->"), true],
+  ["a fable-replaced marker", prSaid("Fable decision (replaced test lines): yes\n<!-- fable-replaced: {} -->"), true],
+  ["a comment edited into a clean review", { ...prSaid("<!-- review-desk: clean " + SHA + " -->"), action: "edited", changes: { body: { from: "Reading." } } }, true],
+  ["a comment edited into an owner-replaced marker", { ...prSaid("<!-- owner-replaced: {} -->"), action: "edited", changes: { body: { from: "x" } } }, true],
+  ["retargeted to main", { ...prEvent("edited"), changes: { base: { ref: { from: "claude/parent" } } } }, true],
+  ["a new title or body", { ...prEvent("edited"), changes: { title: { from: "x" } } }, false],
+  ["a push, whose head has no checks yet", prEvent("synchronize"), false], ["another label added", prEvent("labeled", "signal:green"), false],
+  ["needs-owner added", prEvent("labeled", "needs-owner"), false], ["owner-ok removed", prEvent("unlabeled", "owner-ok"), false], ["another comment", prSaid("Looks good."), false],
+];
+for (const [name, event, runs] of EVENTS) assert.equal(mergeRuns(workflow, event), runs, `${name}: the merge job ${runs ? "runs" : "takes no runner"}`);
+assert.match(workflow, /^ {4}types: \[synchronize, ready_for_review, labeled, unlabeled, edited\]$/m, "every one of these PR events starts the workflow");
+assert.match(workflow, /^ {2}issue_comment:\n {4}types: \[created, edited\]$/m, "so does a comment, new or edited");
+assert.match(ci, /^ {2}loosen:\n/m, "loosen is a job of CI, so CI ending covers it");
+for (const [name, from] of [["a fable-replaced marker", " ||\n            contains(github.event.comment.body, '<!-- fable-replaced:')"], ["a retarget", "(github.event.action == 'edited' && github.event.changes.base) ||"], ["owner-merge", " || github.event.label.name == 'owner-merge'"], ["needs-owner coming off", " ||\n          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner')"], ["ready for review", "github.event.action == 'ready_for_review' ||"]]) {
+  assert.ok(workflow.includes(from), `${name}: the event mutant applies`);
+  const broken = workflow.replace(from, "");
+  assert.ok(EVENTS.some(([, event, runs]) => mergeRuns(broken, event) !== runs), `${name}: dropping it is caught`);
+}
+console.log(`ok   the merge job runs for the ${EVENTS.filter((e) => e[2]).length} events that can change its answer and for none of the other ${EVENTS.filter((e) => !e[2]).length}`);
+// The desk gate starts for a PR event, or a comment that holds a review now or held one before its edit. Read here, not in desk-gate-prove,
+// which ci-install-prove runs with nothing but its own two files.
+const gateWorkflow = readFileSync(new URL("../.github/workflows/desk-gate.yml", import.meta.url), "utf8");
+const gateRuns = (text, event) => {
+  const condition = text.match(/^ {4}if: >-\n((?: {6}.*\n)+)/m)[1]
+    .replace(/github\.event_name/g, "event_name").replace(/github\.event\.([\w.]+)/g, (_, path) => `event?.${path.replaceAll(".", "?.")}`);
+  assert.doesNotMatch(condition, /github\./, "every part of the gate condition is known");
+  return !!new Function("event_name", "event", "contains", `return (${condition.replace(/\s+/g, " ")});`)(event.name, event, (text, part) => String(text ?? "").toLowerCase().includes(part.toLowerCase()));
+};
+const REVIEW = "<!-- review-desk -->\n<!-- review-desk: clean " + SHA + " -->", edited = (body, from) => ({ ...prSaid(body), action: "edited", changes: { body: { from } } });
+const GATE_EVENTS = [
+  ["a push", prEvent("synchronize"), true], ["a review, posted or deleted", prSaid(REVIEW), true], ["a review edited into something else", edited("Withdrawn.", REVIEW), true],
+  ["a comment edited into a review", edited(REVIEW, "Reading."), true], ["another comment", prSaid("Looks good."), false], ["another comment, edited", edited("Looks good.", "Looks god."), false],
+  ["a review on an issue", { ...prSaid(REVIEW), issue: {} }, false],
+];
+for (const [name, event, runs] of GATE_EVENTS) assert.equal(gateRuns(gateWorkflow, event), runs, `${name}: the gate ${runs ? "runs" : "takes no runner"}`);
+for (const [name, from] of [["a new review", "contains(github.event.comment.body, 'review-desk') || "], ["a withdrawn review", " || contains(github.event.changes.body.from, 'review-desk')"], ["a push", "github.event_name != 'issue_comment' || "]]) {
+  assert.ok(gateWorkflow.includes(from), `${name}: the gate mutant applies`);
+  assert.ok(GATE_EVENTS.some(([, event, runs]) => gateRuns(gateWorkflow.replace(from, ""), event) !== runs), `${name}: dropping it is caught`);
+}
+// GitHub keeps one waiting run in a concurrency group. On the workflow, a chatter run that the condition skips would still cancel a waiting review's.
+for (const [file, text] of [["auto-merge.yml", workflow], ["desk-gate.yml", gateWorkflow]]) {
+  assert.doesNotMatch(text, /^concurrency:/m, `${file}: a skipped run takes no place in the concurrency group`);
+  assert.match(text, /^ {4}concurrency:\n {6}group: \S.*\n {6}cancel-in-progress: false$/m, `${file}: the job itself still runs one at a time for each PR`);
+}
+console.log(`ok   desk-gate starts for the ${GATE_EVENTS.filter((e) => e[2]).length} events it can act on and for none of the other ${GATE_EVENTS.filter((e) => !e[2]).length}`);
+
 // #1914: loosenedLines() reads the `loosen` job's log, so the words it matches must still be what loosen-prove and the job print.
 const loosenSrc = readFileSync(new URL("./loosen-prove.mjs", import.meta.url), "utf8");
 for (const words of [

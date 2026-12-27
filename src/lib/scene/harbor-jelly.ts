@@ -964,8 +964,37 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
         cm,
       );
       geos.push(cat.geometry);
-      const c = world(0, DECK + 0.07, gv);
-      cat.position.copy(c);
+      // On top of the goods as built, wherever they are highest and flat enough to sit on (#3205).
+      const white = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+      const goods = goodsParts.map((geometry) => new THREE.Mesh(geometry, white));
+      const ray = new THREE.Raycaster();
+      const down = new THREE.Vector3(0, -1, 0);
+      const topAt = (x: number, v: number) => {
+        ray.set(world(x, 1, v), down);
+        return ray.intersectObjects(goods, false)[0]?.point.y ?? DECK;
+      };
+      // Under its body, and round it: nothing beside it stands higher (a sheaf's stalks by a sack), and it keeps off a rim.
+      const RING = Array.from({ length: 12 }, (_, k) => {
+        const [a, d] = k < 4 ? [(k * Math.PI) / 2, 0.013] : [(k * Math.PI) / 4, 0.045];
+        return [Math.cos(a) * d, Math.sin(a) * d] as const;
+      });
+      let seat = new THREE.Vector3(0, DECK, gv);
+      let best = -Infinity;
+      for (let v = goodsBounds.min.z; v <= goodsBounds.max.z; v += 0.015)
+        for (const x of [0, -0.03, 0.03, -0.044, 0.044]) {
+          const top = topAt(x, v);
+          if (top < best) continue;
+          const round = RING.map(([dx, dv]) => topAt(x + dx, v + dv));
+          const drop = top - Math.min(...round.slice(0, 4));
+          const rim = round.slice(4).reduce((sum, y) => sum + top - y, 0) / 8;
+          const score = top - 2 * drop - 0.05 * rim;
+          if (Math.max(...round) > top + 0.004 || score <= best) continue;
+          best = score;
+          seat = new THREE.Vector3(x, top - 0.002, v);
+        }
+      white.dispose();
+      cat.position.copy(world(seat.x, seat.y, seat.z));
+      cat.name = "cat";
       cat.rotation.y = yaw;
       group.add(cat);
       life.push((t) => (cat.rotation.y = yaw + 0.5 * Math.sin(t * 0.4 + di) * (Math.sin(t * 0.13) > 0 ? 1 : 0.2)));

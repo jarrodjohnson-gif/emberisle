@@ -164,7 +164,8 @@ try {
     await lobby.getByTestId("lobby-card").waitFor();
     await lobby.getByTestId("add-bot").first().click();
     await lobby.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
-    const empty = await lobby.evaluate(() => [...document.querySelectorAll(".lobby-layout .dot")].filter((d) => d.style.background === "transparent").map((d) => getComputedStyle(d).boxShadow));
+    // Some Chromium versions (159 is one) read the inline "transparent" back as "none" (#3172), so the drawn colour decides.
+    const empty = await lobby.evaluate(() => [...document.querySelectorAll(".lobby-layout .dot")].filter((d) => d.style.background && getComputedStyle(d).backgroundColor === "rgba(0, 0, 0, 0)").map((d) => getComputedStyle(d).boxShadow));
     assert.deepEqual(empty, ["none", "none"], `${v.tag}: the lobby's two empty seats draw no ring`);
     for (let n = 3; n <= 4; n++) {
       await lobby.getByTestId("add-bot").first().click();

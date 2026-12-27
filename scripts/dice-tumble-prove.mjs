@@ -114,11 +114,11 @@ async function table(size) {
   return page;
 }
 
-// The camera has settled on its fit.
+// The camera has settled on its fit, and the last roll's lit number has gone out: going out in the air, it reads as an early tell.
 const settled = (page) =>
   page.waitForFunction(() => {
     const now = JSON.stringify(window.__land());
-    const same = now === window.__was;
+    const same = now === window.__was && !document.querySelector("[data-lit]");
     window.__was = now;
     return same;
   }, null, { timeout: STEP_MS, polling: 200 });
