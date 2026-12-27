@@ -119,12 +119,16 @@ export const haptics: Partial<typeof import("./haptics").api> = {};
 if (typeof window !== "undefined") {
   const unlock = () => {
     unlocked = true;
+    // Nothing plays before the first press, so nothing needs pausing before it. Adding the same listener twice adds one.
+    window.document?.addEventListener("visibilitychange", syncLong);
     syncMusic();
     syncAmbience();
   };
   window.addEventListener("pointerdown", unlock, { once: true, capture: true, passive: true });
   window.addEventListener("keydown", unlock, { once: true, capture: true, passive: true });
 }
+// Hidden: another tab or app is in front, or the screen is off (#3114). A test page may have no document.
+const hidden = () => !!window.document?.hidden;
 
 export function isMuted() {
   return muted;
@@ -184,6 +188,8 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
   const gain = volume * categoryGain(category);
   // Music off (the saved switch) silences the stings too, not only the track.
   if (muted || !gain || (category === "music" && !bgOn)) return void finish(token);
+  // A long clip asked for on a hidden page is dropped, never started late on the return.
+  if (token !== undefined && owner?.role !== "board" && hidden()) return void finish(token);
   const file = FILES[name as keyof typeof FILES] ?? extraFiles?.[name as ExtraSoundName];
   if (!file) {
     if (extraFiles) return void finish(token);
@@ -204,12 +210,17 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
   }
   try {
     // The first roll cuts the game-start sting off.
-    if (name === "dice_land") clips.get("game_start")?.pause();
+    if (name === "dice_land") {
+      const sting = clips.get("game_start");
+      if (sting && owner?.clip === sting) owner = null;
+      sting?.pause();
+    }
     const key = category === soundCategory(name) ? name : `${name}:${category}`;
     let clip = clips.get(key);
     if (!clip || clip.error) {
       clip = new Audio(`${import.meta.env.BASE_URL}audio/${file}`);
       clips.set(key, clip);
+      clip.addEventListener("pause", interrupted);
       if (DUCKERS.has(name)) for (const e of ["play", "pause", "ended"]) clip.addEventListener(e, duckMusic);
     }
     gains.set(clip, [volume, category]);
@@ -220,7 +231,8 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
       clip.addEventListener("ended", () => finish(token), { once: true });
       clip.addEventListener("error", () => finish(token), { once: true });
     }
-    clip.play()?.catch(() => finish(token));
+    // An AbortError is a pause() while the file still loads (the page was hidden), not a refusal: syncLong() starts it again.
+    clip.play()?.catch((e) => { if (e?.name !== "AbortError") finish(token); });
   } catch {
     // a blocked or unsupported file stays quiet
     finish(token);
@@ -239,8 +251,9 @@ let owner: Owner | null = null;
 let tokens = 0;
 
 const audible = (category: SoundCategory) => unlocked && !muted && categoryGain(category) > 0 && (category !== "music" || bgOn);
-// A clip still loading its file counts as playing; a paused or finished one does not.
-const playing = () => !!owner && (!owner.clip || (!owner.clip.paused && !owner.clip.ended));
+// A clip still loading its file counts as playing; a paused or finished one does not, except an outcome held on a hidden page:
+// a soundboard tap does not replace it, and its end music still waits.
+const playing = () => !!owner && (!owner.clip || (!owner.clip.paused && !owner.clip.ended) || (owner.role === "outcome" && hidden()));
 
 // A clip that stops without having ended never started: the play() refusal, a file error. Its `fail` fallback (the default outcome clip, #1942) plays once instead, and whatever
 // waited behind the clip waits for that. A request cancelled or replaced meanwhile no longer owns the channel and does nothing.
@@ -406,7 +419,7 @@ const MUSIC_KEY = "emberisle-music";
 let bg: HTMLAudioElement | null = null;
 let bgWanted = false;
 let bgOn = savedMusicOn();
-let bgRetry = false;
+let retrying = false;
 
 function savedMusicOn() {
   try {
@@ -452,9 +465,40 @@ function duckMusic() {
   bg.volume = BG_VOLUME * (ducked ? BG_DUCK : 1) * categoryGain("music");
 }
 
+const musicDue = () => bgWanted && bgOn && unlocked && !muted && !!categoryGain("music") && !hidden();
+
+// The long clip a hidden page or an interruption stopped, and may go on. Soundboard clips play on while hidden.
+const heldClip = () => (owner && owner.role !== "board" && owner.clip?.paused && !owner.clip.ended ? owner.clip : undefined);
+
+// #3114: a hidden page pauses the music and the long clip; a visible one lets both go on from where they stopped.
+function syncLong() {
+  if (hidden()) {
+    if (owner?.role !== "board") owner?.clip?.pause();
+  } else heldClip()?.play()?.catch(onNextPress);
+  syncMusic();
+}
+
+// Something else paused the music on a visible page (a phone call, the headset): the next press brings it back. Our own
+// pauses never get here: by the time their event arrives the music is not due, or it plays again.
+function interrupted() {
+  if (!hidden() && ((musicDue() && bg?.paused) || heldClip())) onNextPress();
+}
+
+// The browser refused, or something interrupted: once more on the next press or key.
+function onNextPress() {
+  if (retrying) return;
+  retrying = true;
+  const again = () => {
+    retrying = false;
+    syncLong();
+  };
+  window.addEventListener("pointerup", again, { once: true, passive: true });
+  window.addEventListener("keydown", again, { once: true, passive: true });
+}
+
 function syncMusic() {
   if (typeof Audio === "undefined") return;
-  if (!(bgWanted && bgOn && unlocked && !muted && categoryGain("music"))) {
+  if (!musicDue()) {
     if (bg) {
       bg.pause();
       if (!bgWanted) bg.currentTime = 0;
@@ -473,19 +517,10 @@ function syncMusic() {
         void fetchQuietly(MUSIC_FILE).then((file) => { bg!.src = URL.createObjectURL(file); });
       } else bg = new Audio(`${import.meta.env.BASE_URL}audio/${MUSIC_FILE}`);
       bg.loop = true;
+      bg.addEventListener("pause", interrupted);
     }
     duckMusic();
-    bg.play()?.catch(() => {
-      // refused: try once more on the next press or key
-      if (bgRetry) return;
-      bgRetry = true;
-      const again = () => {
-        bgRetry = false;
-        syncMusic();
-      };
-      window.addEventListener("pointerup", again, { once: true, passive: true });
-      window.addEventListener("keydown", again, { once: true, passive: true });
-    });
+    bg.play()?.catch(onNextPress);
   } catch {
     // a blocked or unsupported file stays quiet
   }
