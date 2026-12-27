@@ -400,7 +400,7 @@ const MUTANTS = [
   { check: "failed", file: "/src/lib/trade-sound.ts", from: "song ? () => playForeground(plain, \"outcome\") : undefined", to: "undefined", why: "no default clip when the song fails" },
 ];
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ paintBoard: false });
 async function run(names, mutant) {
   const vite = await createServer({
     server: { host: "127.0.0.1", port: 0 }, logLevel: "error",

@@ -17,7 +17,7 @@ const SIZES = [
 const FRAMES = 3;
 const CORE = ['rollOff-me', 'rollOff-bot', 'roll-me', 'roll-bot', 'main-me', 'main-bot'];
 const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'error' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ paintBoard: false, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const url = `http://127.0.0.1:${server.httpServer.address().port}`;
 const errors = [];
 try {
