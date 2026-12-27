@@ -521,7 +521,6 @@ export function Hud() {
                 data-own={rollChip?.own ? "true" : undefined}
                 className="tray-event min-w-0 shrink truncate text-[13px] leading-5"
               >
-                {/* #3163: the words are their own box, so a narrow upright phone can hide them and keep the line's room (styles.css). */}
                 {rollChip ? (
                   <span className="tray-event-words"><span className={rollChip.own ? "text-gain" : undefined}>
                     <span data-testid="log-roll-name" className={rollChip.own ? "font-bold" : undefined}>{rollChip.name}</span>
