@@ -15,6 +15,14 @@
 // 13. A deleted profile leaves a saved game's file even when its seat is already gone.
 // 14. A finished game that does not count says so.
 // 15. The buttons a player is offered match the pieces they have left and the part of the turn.
+// 16 to 22 are the smaller rules of #3218:
+// 16. A player who comes back while a rematch is being saved keeps their seat.
+// 17. A table opens only with a Wayfarer choice the host knows.
+// 18. The player who made an offer cannot answer it.
+// 19. A second No to the same offer says nothing more.
+// 20. A Yes without the goods is refused in the rules' own words, and the offer stays open.
+// 21. The message of a roll lists what each player gained.
+// 22. One refused action does not make the next good one count as refused.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -28,6 +36,38 @@ import { createExpandedGame } from "../src/lib/game/expanded.ts";
 import { applyAction } from "../src/lib/game/rules.ts";
 import { PLAYER_COLORS, RESOURCES } from "../src/lib/game/types.ts";
 
+// Loaded into the host before host.mjs. After { hold: code }, the next synced write of that table's file (the one that starts
+// a game) stops before its bytes are written, until { go: true }. { dice: [a, b] } fixes the next two dice of the whole host. Nothing is timed by sleeps.
+const GATE = `
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const { open } = fs.promises;
+let code = null, go = null;
+fs.promises.open = async (file, ...rest) => {
+  const fh = await open(file, ...rest);
+  if (code === null || !String(file).includes("." + code + ".json.")) return fh;
+  code = null;
+  const write = fh.writeFile.bind(fh);
+  fh.writeFile = async (...args) => {
+    await new Promise((r) => { go = r; process.send("held"); });
+    return write(...args);
+  };
+  return fh;
+};
+syncBuiltinESMExports();
+let dice = [];
+const random = crypto.getRandomValues.bind(crypto);
+crypto.getRandomValues = (list) => {
+  if (!dice.length) return random(list);
+  list[0] = dice.shift() - 1;
+  return list;
+};
+process.on("message", (m) => {
+  if (m.hold) { code = m.hold; process.send("armed"); }
+  if (m.go) go();
+  if (m.dice) { dice = [...m.dice]; process.send("dice set"); }
+});
+`;
 const BOT_ANSWER_MS = 1000; // a bot answers 1 to 2 s after an offer opens
 const root = mkdtempSync(path.join(tmpdir(), "emberisle-gaps-"));
 let host = null;
@@ -59,12 +99,13 @@ const fileOf = (code) => path.join(ROOMS, `${code}.json`);
 const readRoom = (code) => JSON.parse(readFileSync(fileOf(code), "utf8"));
 
 async function start() {
-  const proc = (host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+  const proc = (host = spawn(process.execPath, ["--import", "./register.mjs", "--import", `data:text/javascript,${encodeURIComponent(GATE)}`, "host.mjs"], {
     cwd: new URL(".", import.meta.url),
     env: { ...process.env, PORT: "0", ROOMS_DIR: ROOMS, RESULTS_DIR: RESULTS, PROFILES_DIR: PROFILES, SAVE_MS: "20", RESULT_FAULT: "", ACT_CAP: "1000", ACT_RATE: "1000", TURN_MS: "60000", GRACE_MS: "60000", HOLD_MS: "60000", LOBBY_HOLD_MS: "60000", BOT_ANSWER_MS: String(BOT_ANSWER_MS), PEOPLE_FIRST_MS: "30000" },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
   }));
-  const h = { proc, out: "", err: "" };
+  const h = { proc, out: "", err: "", gate: [] };
+  proc.on("message", (m) => h.gate.push(m));
   proc.stdout.on("data", (x) => (h.out += x));
   proc.stderr.on("data", (x) => (h.err += x));
   h.port = await until(() => {
@@ -74,7 +115,8 @@ async function start() {
   return h;
 }
 
-const openSockets = async (h) => (await (await fetch(`http://127.0.0.1:${h.port}/metrics`)).json()).gauges.sockets;
+const metrics = async (h) => (await fetch(`http://127.0.0.1:${h.port}/metrics`)).json();
+const openSockets = async (h) => (await metrics(h)).gauges.sockets;
 
 async function socket(h) {
   const ws = new WebSocket(`ws://127.0.0.1:${h.port}`);
@@ -444,8 +486,117 @@ check("15 the buttons match the pieces left and the part of the turn", () => {
   };
 });
 
+check("16 a player back while a rematch is being saved keeps their seat", () => {
+  seed("GAPS", over(game(NAMES)));
+  return async (h) => {
+    const [a] = await sit(h, "GAPS", [0, 1, 2]);
+    h.proc.send({ hold: "GAPS" });
+    await until(() => h.gate.includes("armed"), "the gate");
+    a.send({ type: "again" });
+    await until(() => h.gate.includes("held"), "the new game's save to be held open");
+    const [back] = await sit(h, "GAPS", [3]);
+    h.proc.send({ go: true });
+    assert.equal((await a.next("error")).message, "The table changed. Try again.");
+    a.send({ type: "again" });
+    const { game: next } = await back.next("state", (m) => m.game.phase !== "over");
+    assert.equal(next.players.length, 4, "the player who came back is in the next game");
+  };
+});
+
+check("17 a table opens only with a known Wayfarer choice", () => async (h) => {
+  const a = await socket(h);
+  assert.equal(await a.refused({ type: "hello", name: "Ember", wayfarerMode: "maybe" }), "Choose Wayfarer On or Off.");
+  a.send({ type: "hello", name: "Ember", wayfarerMode: "off" });
+  assert.equal((await a.next("welcome")).wayfarerMode, "off");
+});
+
+check("18 the player who made an offer cannot answer it", () => {
+  const g = game(NAMES.slice(0, 3));
+  hand(g, 0, { timber: 1 });
+  hand(g, 1, { clay: 1 });
+  seed("GAPT", g);
+  return async (h) => {
+    const [a, b] = await sit(h, "GAPT", [0, 1, 2]);
+    a.send({ type: "tradeAsk", give: { timber: 1 }, want: { clay: 1 } });
+    const id = await tradeId(b, 0);
+    for (const yes of [false, true]) assert.equal(await a.refused({ type: "tradeAnswer", tradeId: id, yes }), "Offer is gone.", `answering ${yes}`);
+    b.send({ type: "tradeAnswer", tradeId: id, yes: true });
+    assert.equal((await a.next("tradeClosed")).taker, "p1", "the offer was still open for the others");
+  };
+});
+
+check("19 a second No to the same offer says nothing more", () => {
+  const g = game(NAMES.slice(0, 3));
+  hand(g, 0, { timber: 1 });
+  seed("GAPU", g);
+  return async (h) => {
+    const [a, b] = await sit(h, "GAPU", [0, 1, 2]);
+    a.send({ type: "tradeAsk", give: { timber: 1 }, want: { clay: 1 } });
+    const id = await tradeId(b, 0);
+    for (let i = 0; i < 2; i++) b.send({ type: "tradeAnswer", tradeId: id, yes: false });
+    await b.settle();
+    const heard = await a.settle();
+    assert.equal(heard.filter((m) => m.type === "tradeDeclined").length, 1);
+    assert.equal(heard.filter((m) => m.type === "log" && m.text === "Tide declines.").length, 1);
+  };
+});
+
+check("20 a Yes without the goods is refused and the offer stays open", () => {
+  const g = game(NAMES.slice(0, 3));
+  hand(g, 0, { timber: 1 });
+  hand(g, 2, { clay: 1 });
+  seed("GAPV", g);
+  return async (h) => {
+    const [a, b, c] = await sit(h, "GAPV", [0, 1, 2]);
+    a.send({ type: "tradeAsk", give: { timber: 1 }, want: { clay: 1 } });
+    const id = await tradeId(b, 0);
+    assert.equal(await b.refused({ type: "tradeAnswer", tradeId: id, yes: true }), "You lack those goods.");
+    c.send({ type: "tradeAnswer", tradeId: id, yes: true });
+    assert.equal((await a.next("tradeClosed")).taker, "p2");
+  };
+});
+
+check("21 a roll's message lists what each player gained", () => {
+  const g = Object.assign(game(NAMES.slice(0, 3)), { phase: "roll", dice: null });
+  // A roll that pays: the number of a tile beside one of p0's outposts.
+  const mine = g.vertices.filter((v) => v.building?.playerId === "p0").flatMap((v) => v.hexes);
+  const { pip } = g.hexes.find((x) => mine.includes(x.id) && x.pip && !x.blocked);
+  const dice = [Math.max(1, pip - 6), Math.min(6, pip - 1)];
+  seed("GAPW", g);
+  return async (h) => {
+    const cs = await sit(h, "GAPW", [0, 1, 2]);
+    h.proc.send({ dice });
+    await until(() => h.gate.includes("dice set"), "the dice");
+    cs[0].send({ type: "roll" });
+    const { gains } = await cs[1].next("rolled", (m) => m.sum === pip);
+    // Every hand was empty, so what each player holds now is what they gained.
+    const hands = [];
+    for (const [i, c] of cs.entries()) {
+      const { resources } = (await c.next("state", (m) => m.game.phase === "main")).game.players[i];
+      for (const resource of RESOURCES) if (resources[resource]) hands.push({ player: `p${i}`, name: NAMES[i], resource, amount: resources[resource] });
+    }
+    assert.ok(hands.length > 0, "the roll paid someone");
+    assert.deepEqual(gains, hands);
+  };
+});
+
+check("22 a refused action does not mark the next good one", () => {
+  const g = game(NAMES.slice(0, 3));
+  hand(g, 0, { timber: 1 });
+  seed("GAPX", g);
+  return async (h) => {
+    const [a] = await sit(h, "GAPX", [0]);
+    const { counters: before } = await metrics(h);
+    assert.equal(await a.refused({ type: "tradeCancel" }), "Offer is gone.");
+    a.send({ type: "tradeAsk", give: { timber: 1 }, want: { clay: 1 } });
+    await a.settle();
+    const { counters: after } = await metrics(h);
+    assert.deepEqual([after.actionsRefused - before.actionsRefused, after.actionsAccepted - before.actionsAccepted], [1, 1]);
+  };
+});
+
 // Every table is seeded by now. The checks share the host and never each other's table, so they run together, after
-// check 4: it counts the host's open connections.
+// checks 4, 21 and 22: those read or set something the whole host shares.
 const began = Date.now();
 const h = await start();
 const failed = [];
@@ -458,8 +609,9 @@ const tryIt = async ({ name, run }) => {
     console.log(`FAIL ${name}: ${err.message}`);
   }
 };
-await tryIt(checks.find((c) => c.name.startsWith("4 ")));
-await Promise.all(checks.filter((c) => !c.name.startsWith("4 ")).map(tryIt));
+const alone = checks.filter((c) => /^(4|21|22) /.test(c.name));
+for (const c of alone) await tryIt(c);
+await Promise.all(checks.filter((c) => !alone.includes(c)).map(tryIt));
 if (failed.length) {
   console.log(`${failed.length} of ${checks.length} checks failed`);
   process.exit(1);
