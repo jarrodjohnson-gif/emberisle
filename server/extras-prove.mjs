@@ -301,8 +301,9 @@ const spawnHost = (name, more) => spawn(process.execPath, ["--import", "./regist
   stdio: ["ignore", "pipe", "pipe"],
 });
 const host = spawnHost("a");
-// Here nobody moves in time, so the host makes every move.
-const idleHost = spawnHost("idle", { TURN_MS: "25", TURN_TOTAL_MS: "150" });
+// Here nobody moves in time, so the host makes every move. Faster than this, a busy machine reads the states too slowly
+// and the host drops the players, as it should.
+const idleHost = spawnHost("idle", { TURN_MS: "60", TURN_TOTAL_MS: "360" });
 process.on("exit", () => {
   host.kill("SIGKILL");
   idleHost.kill("SIGKILL");
@@ -389,24 +390,31 @@ async function move(p, m) {
   }
   throw Error(`no answer to ${JSON.stringify(m)}`);
 }
-for (let i = 0; i < 3000 && a.state.game.phase !== "over"; i++) {
-  const g = a.state.game;
-  // The first bottle waits for another seat's turn, so every game shows one opened there.
-  const rich = people.find((p) => p.state.game.extras.bottles[p.state.you] && (offTurn > 0 || p.state.you !== g.current) && g.phase !== "discard" && g.bank.wool > 0);
-  if (rich) {
-    if (rich.state.you !== g.current) offTurn++;
-    await move(rich, { type: "openBottle", resource: "wool" });
-    continue;
+// The host deals each island at random, and in some games no bottle can be opened on another seat's turn. Then the rematch is
+// played too, up to six games in all.
+for (let game = 1; ; game++) {
+  for (let i = 0; i < 3000 && a.state.game.phase !== "over"; i++) {
+    const g = a.state.game;
+    // The first bottle waits for another seat's turn, so every game shows one opened there.
+    const rich = people.find((p) => p.state.game.extras.bottles[p.state.you] && (offTurn > 0 || p.state.you !== g.current) && g.phase !== "discard" && g.bank.wool > 0);
+    if (rich) {
+      if (rich.state.you !== g.current) offTurn++;
+      await move(rich, { type: "openBottle", resource: "wool" });
+      continue;
+    }
+    const pid = waited(g);
+    const p = people.find((q) => q.state.you === pid);
+    // Its own view: other hands are counts, so the bot code gets the counts as goods.
+    const view = structuredClone(p.state.game);
+    for (const q of view.players) q.resources ??= { timber: q.goods, clay: 0, wool: 0, grain: 0, ore: 0 };
+    view.deck = Array(view.deckLeft).fill("knight");
+    const action = extrasBotAction(view, pid) ?? { type: "endTurn" };
+    if (action.type === "passGoods") passes++;
+    await move(p, toMsg(action));
   }
-  const pid = waited(g);
-  const p = people.find((q) => q.state.you === pid);
-  // Its own view: other hands are counts, so the bot code gets the counts as goods.
-  const view = structuredClone(p.state.game);
-  for (const q of view.players) q.resources ??= { timber: q.goods, clay: 0, wool: 0, grain: 0, ore: 0 };
-  view.deck = Array(view.deckLeft).fill("knight");
-  const action = extrasBotAction(view, pid) ?? { type: "endTurn" };
-  if (action.type === "passGoods") passes++;
-  await move(p, toMsg(action));
+  if (offTurn > 0 || game === 6) break;
+  a.send({ type: "again" });
+  for (let i = 0; i < 5000 && people.some((p) => p.state.game.phase === "over"); i++) await wait(2);
 }
 const end = a.state.game;
 assert.equal(end.phase, "over");
@@ -432,12 +440,19 @@ const timedOut = await Promise.all([1, 2, 3, 4].map(async () => {
   for (const p of table) p.send({ type: "ready", value: true });
   await first.next("seats", (m) => m.seats.length === 4 && m.seats.every((s) => s.ready));
   first.send({ type: "start" });
-  let hits = [];
+  const hits = [];
+  let [read, last] = [0, null];
   for (let i = 0; i < 240 && hits.length < 12; i++) {
     await wait(250);
-    const states = first.all.filter((m) => m.type === "state").map((m) => m.game);
-    hits = states.slice(1).map((g, k) => hitsPartner(states[k], g)).filter((x) => x !== null);
+    for (; read < first.all.length; read++) {
+      if (first.all[read].type !== "state") continue;
+      const { game } = first.all[read];
+      const hit = last && hitsPartner(last, game);
+      if (hit !== null) hits.push(hit);
+      last = game;
+    }
   }
+  assert(table.every((p) => p.ws.readyState === WebSocket.OPEN), "every idle player stayed connected");
   assert(hits.length >= 12, `only ${hits.length} wayfarer moves at an idle table`);
   for (const p of table) p.ws.close();
   return hits;
