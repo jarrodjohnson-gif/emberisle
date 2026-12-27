@@ -45,7 +45,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { entries: ["index.html", "src/**/*.{ts,tsx}"] }, logLevel: "error" });
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
-  browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ paintBoard: !!process.env.LOBBY_LARGE_TEXT_OUT, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   for (const [width, height] of PINNED ? [PINNED_SIZES[0]] : UPRIGHT ? [UPRIGHT_SIZES[1]] : SIZES) {
     const contexts = [];
     const client = async name => {

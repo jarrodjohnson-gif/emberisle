@@ -156,7 +156,7 @@ try {
   await vite.listen();
   url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
   browser = await chromium.launch({
-    paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    paintBoard: !!pictures, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
 
   for (const [width, height] of SIZES) {

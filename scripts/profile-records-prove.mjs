@@ -182,7 +182,7 @@ try {
   let lane = 0;
   const nextHost = () => `${origin.replace("https:", "wss:")}/h${lane++}`;
   browser = await chromium.launch({
-    paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    paintBoard: !!SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   const errors = [];
   // Every frame, and switches to hold the next reply of one type for a while, or refuse every reply of one type until cleared. The app's handlers

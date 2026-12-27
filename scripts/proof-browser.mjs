@@ -6,6 +6,7 @@
 // whole page through the same software GPU as the board: at 1280x720 and scale 2 a CI runner managed 2.4 frames a second, 60 with them.
 // launch({ paintBoard: false }) is for a proof that never looks at the 3D board's pixels: the board still builds, moves, answers
 // taps and runs its frames, but its WebGL draw and clear calls do nothing. In CI's software GL those pixels keep all four cores busy (paint-board-prove).
+// A proof that can save pictures for a person paints when it is asked for them: launch({ paintBoard: !!process.env.SHOTS }).
 // launch({ paintBoard: "switch" }) starts with the board painted and lets the proof stop and restart it: page.evaluate(() => { window.__paintBoard = false; }).
 // It is for a proof that looks at the pixels of a few frames only; it must paint those frames again before it looks.
 // docs/design/first-minute: `true` also opens the title on its Play page, where every choice is, so a proof presses a choice
@@ -72,6 +73,7 @@ const skipPaint = (on) => {
 };
 
 async function launch({ front, paintBoard = true, ...options } = {}) {
+  if (typeof paintBoard !== "boolean" && paintBoard !== "switch") throw new Error(`paintBoard must be true, false or "switch", not ${paintBoard}`);
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
     ...options,
