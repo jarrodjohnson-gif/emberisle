@@ -164,7 +164,7 @@ export function ownerAsked(comments) {
 }
 
 // "Claude Opus 5.5", "opus-5.5" and "Opus  5.5" are one model.
-const model = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^claude/, "");
+export const model = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^claude/, "");
 
 // The footer of the newest review comment from a trusted account, or null. Only the newest review counts: if its
 // footer is missing or malformed, an older clean review never stands in for it.

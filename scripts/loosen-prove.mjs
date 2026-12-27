@@ -2,11 +2,13 @@
 // between the base and HEAD, fail on a removed or edited check line, a new `.skip`, fewer checks, an added
 // process.exit(0) or process.exitCode = 0, or a deleted proof.
 // A check is assert(...), assert.x(...), expect(...), check(...), fail(...), throw, process.exit(1) or process.exitCode = 1.
-// Comments (/* */ blocks and whole // lines) are removed first, so a commented-out check counts as removed.
+// Comments (/* */ blocks and whole // lines) are removed first, so a commented-out check counts as removed. A comment mark
+// inside a string, a template literal or a regular expression starts no comment, and a check moved into one of those, or
+// into a trailing comment, counts as removed.
 // Advisory: CI runs it as the non-required `loosen` job. It does not replace a human review of REVIEWING.md item 4.
 // A check that continues past its line is compared from the start of that line (so a guard before the token is seen)
-// through the matching close parenthesis of its call (so a tolerance on a later line is seen). Parentheses inside
-// strings and template literals do not count. Whitespace outside those literals is squeezed, so a reformat is the
+// through the matching close parenthesis of its call and of any call chained to it, like expect(x).toBe(1) (so a
+// tolerance on a later line is seen). Parentheses inside strings, template literals and regular expressions do not count. Whitespace outside those literals is squeezed, so a reformat is the
 // same call. A call that opens and closes on one line is still that whole line.
 // #947 retirement: a proof whose feature was removed on purpose may be deleted only when docs/retired-proofs.json on the
 // base already lists that exact path, so the owner lists it in an earlier PR. A rename away from *-prove.mjs still fails,
@@ -33,190 +35,155 @@ const DECISIONS = "docs/DECISIONS.md";
 const GUARDS = new Set(["scripts/loosen-prove.mjs", "scripts/registered-prove.mjs"]);
 
 const count = (text, re) => text.match(re)?.length ?? 0;
-const code = (text) =>
-  text
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => !l.startsWith("//"));
 
-const onLine = new RegExp(CHECK.source);
-
-const skipString = (src, i) => {
-  const q = src[i];
-  let j = i + 1;
-  while (j < src.length) {
-    if (src[j] === "\\") { j += 2; continue; }
-    if (src[j] === "\n" || src[j] === q) return src[j] === q ? j + 1 : j;
-    j++;
-  }
-  return j;
-};
-
-const skipLineComment = (src, i) => {
-  let j = i;
-  while (j < src.length && src[j] !== "\n") j++;
-  return j;
-};
-
-const skipTemplate = (src, i) => {
-  let j = i + 1;
-  while (j < src.length) {
-    if (src[j] === "\\") { j += 2; continue; }
-    if (src[j] === "`") return j + 1;
-    if (src[j] === "$" && src[j + 1] === "{") { j = skipBraces(src, j + 1); continue; }
-    j++;
-  }
-  return j;
-};
-
-const skipBraces = (src, i) => {
-  let depth = 0;
-  let j = i;
-  while (j < src.length) {
-    const c = src[j];
-    const jumped = skipLiteral(src, j);
-    if (jumped != null) { j = jumped; continue; }
-    if (c === "{") depth++;
-    else if (c === "}") {
-      depth--;
-      if (depth === 0) return j + 1;
-    }
-    j++;
-  }
-  return j;
-};
-
-// Strings, template literals, and // comments. null when `i` is ordinary code.
-const skipLiteral = (src, i) => {
-  const c = src[i];
-  if (c === "'" || c === '"') return skipString(src, i);
-  if (c === "`") return skipTemplate(src, i);
-  if (c === "/" && src[i + 1] === "/") return skipLineComment(src, i);
-  return null;
-};
-
-const callClose = (src, index, token) => {
-  if (token.includes("exitCode")) return null;
-  let i = index;
-  let depth = 0;
-  if (token.includes("(")) i = index + token.indexOf("(");
-  else {
-    i = index + token.length;
-    while (i < src.length) {
-      const jumped = skipLiteral(src, i);
-      if (jumped != null) { i = jumped; continue; }
-      if (src[i] === "(") break;
-      if (src[i] === ";") return null;
+// The kind of every character of `src`. Code inside a template's ${} is CODE. A slash starts a regular expression only
+// where a value may start and when it closes on its line; anywhere else it divides.
+const [CODE, STRING, TEMPLATE, REGEX, LINE_COMMENT, BLOCK_COMMENT] = [0, 1, 2, 3, 4, 5];
+const REGEX_LITERAL = /\/(?![*/])(?:[^\\/[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/y;
+const BEFORE_VALUE = /(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|new|else|do|instanceof|yield|await)$/;
+const BEFORE_BODY = /(?:^|[^\w$.])(?:if|while|for|for await)\s*$/;
+export function kinds(src) {
+  const kind = new Uint8Array(src.length);
+  const braces = []; // one entry per open brace: true when it is a template's ${
+  const parens = []; // one entry per open parenthesis: true when it follows if, while or for
+  let valueNext = true;
+  let i = 0;
+  const take = (end, k) => {
+    kind.fill(k, i, end);
+    i = end;
+  };
+  // The end of a quoted run that starts at `from`: past its closing `quote`, or before `stop`.
+  const quoted = (from, quote, stop) => {
+    let j = from;
+    while (j < src.length && src[j] !== quote && !src.startsWith(stop, j)) j += src[j] === "\\" ? 2 : 1;
+    return Math.min(src.length, src[j] === quote ? j + 1 : j);
+  };
+  const template = () => {
+    const end = quoted(i + 1, "`", "${");
+    const opens = src.startsWith("${", end);
+    if (opens) braces.push(true);
+    take(opens ? end + 2 : end, TEMPLATE);
+    valueNext = opens;
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (src.startsWith("//", i)) {
+      const end = src.indexOf("\n", i);
+      take(end < 0 ? src.length : end, LINE_COMMENT);
+    } else if (src.startsWith("/*", i)) {
+      const end = src.indexOf("*/", i + 2);
+      take(end < 0 ? src.length : end + 2, BLOCK_COMMENT);
+    } else if (c === "'" || c === '"') {
+      take(quoted(i + 1, c, "\n"), STRING);
+      valueNext = false;
+    } else if (c === "`" || (c === "}" && braces.pop())) {
+      template();
+    } else if (c === "/" && valueNext && ((REGEX_LITERAL.lastIndex = i), REGEX_LITERAL.test(src))) {
+      take(REGEX_LITERAL.lastIndex, REGEX);
+      valueNext = false;
+    } else {
+      const last = src.slice(Math.max(0, i - 12), i);
+      if (c === "{") braces.push(false);
+      if (c === "(") parens.push(BEFORE_BODY.test(last));
+      if (c === ")") valueNext = Boolean(parens.pop());
+      else if (/[\w$]/.test(c)) valueNext = BEFORE_VALUE.test(last + c);
+      else if (/\S/.test(c)) valueNext = c !== "]";
       i++;
     }
-    if (src[i] !== "(") return null;
   }
-  while (i < src.length) {
-    const jumped = skipLiteral(src, i);
-    if (jumped != null) { i = jumped; continue; }
+  return kind;
+}
+
+// The text without comments: no /* */ blocks, no lines that are only a // comment. Every line is trimmed.
+const code = (text) => {
+  const kind = kinds(text);
+  const bare = [...Array(text.length).keys()].filter((i) => kind[i] !== BLOCK_COMMENT);
+  const lines = [[]];
+  for (const i of bare) {
+    if (text[i] === "\n") lines.push([]);
+    else lines.at(-1).push(i);
+  }
+  return lines
+    .filter((line) => kind[line.find((i) => /\S/.test(text[i]))] !== LINE_COMMENT)
+    .map((line) => line.map((i) => text[i]).join("").trim())
+    .join("\n");
+};
+
+// The offset of the parenthesis that closes the first call at or after `from`, or null. Only characters of the kind at
+// `from` count, and a call inside a literal or a comment ends with it.
+const callClose = (src, kind, from) => {
+  let depth = 0;
+  for (let i = from; i < src.length; i++) {
+    if (kind[from] === TEMPLATE ? src[i] === "`" : kind[from] !== CODE && kind[i] !== kind[from]) return null;
+    if (kind[i] !== kind[from]) continue;
     if (src[i] === "(") depth++;
-    else if (src[i] === ")") {
-      depth--;
-      if (depth === 0) return i;
-    }
-    i++;
+    else if (src[i] === ")" && --depth <= 0) return depth ? null : i;
+    else if (src[i] === ";" && !depth) return null;
   }
   return null;
 };
 
-const squeezeCall = (src, from, to) => {
-  let out = "";
-  let i = from;
-  const end = to + 1;
-  while (i < end) {
-    const jumped = skipLiteral(src, i);
-    if (jumped != null) {
-      if (src[i] !== "/") out += src.slice(i, Math.min(jumped, end));
-      i = jumped;
-      continue;
-    }
-    if (!/\s/.test(src[i])) out += src[i];
-    i++;
+// The last offset of the chain after a call that closes at `end`: `.not.toBe(1)`, also on later lines.
+const chainEnd = (src, kind, end) => {
+  const link = /\s*\??\.\s*[\w$]+(\s*\()?/y;
+  for (;;) {
+    link.lastIndex = end + 1;
+    const m = link.exec(src);
+    if (!m) return end;
+    const next = m[1] ? callClose(src, kind, link.lastIndex - 1) : link.lastIndex - 1;
+    if (next == null) return end;
+    end = next;
   }
+};
+
+// Code without its spaces and // comments; literals keep theirs.
+const squeeze = (src, kind, from, to) => {
+  let out = "";
+  for (let i = from; i <= to; i++) if (kind[i] !== LINE_COMMENT && (kind[i] !== CODE || /\S/.test(src[i]))) out += src[i];
   return out;
 };
 
-// One entry per check. A call that stays on its line is that whole line. A call that continues is the squeezed text
-// from the start of the token's line through the matching close parenthesis.
-const lineCall = (line) => {
-  const m = new RegExp(CHECK.source).exec(line);
-  if (!m) return null;
-  const end = callClose(line, m.index, m[0]);
-  if (end == null) return null;
-  if (new RegExp(CHECK.source).test(line.slice(end + 1))) return null;
-  const squeezed = squeezeCall(line, 0, end);
-  return squeezed === line ? null : squeezed;
-};
-
-const checkUnits = (lines) => {
-  const src = lines.join("\n");
-  const starts = [];
-  let p = 0;
-  for (const line of lines) {
-    starts.push(p);
-    p += line.length + 1;
-  }
-  const at = (off) => {
-    let lo = 0;
-    let hi = starts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (starts[mid] <= off) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo;
-  };
+// One entry per check: { text, squeezed, live }. A check that stays on its line has that whole line as its text, and
+// `squeezed` is the same call as it would read if it continued, or null. A check that continues has the squeezed text from
+// the start of its line through the end of its call. live: false when the check is text in a literal or a comment.
+const checkUnits = (src) => {
+  const kind = kinds(src);
   const units = [];
   const emitted = new Set();
-  const re = new RegExp(CHECK.source, "g");
-  let m;
-  while ((m = re.exec(src))) {
-    const end = callClose(src, m.index, m[0]);
-    const li = at(m.index);
-    if (end == null || at(end) === li) {
-      if (end == null && !onLine.test(lines[li])) continue;
-      if (emitted.has(li)) continue;
-      emitted.add(li);
-      units.push(lines[li]);
-    } else units.push(squeezeCall(src, starts[li], end));
+  const found = [...src.matchAll(CHECK)];
+  for (const m of found) {
+    const start = src.lastIndexOf("\n", m.index - 1) + 1;
+    const stop = src.indexOf("\n", m.index) < 0 ? src.length : src.indexOf("\n", m.index);
+    const open = m.index + (m[0].endsWith("(") ? m[0].length - 1 : 0);
+    const close = m[0].includes("exitCode") ? null : callClose(src, kind, open);
+    const end = close == null ? null : chainEnd(src, kind, close);
+    if (end != null && end >= stop) {
+      units.push({ text: squeeze(src, kind, start, end), squeezed: null, live: kind[m.index] === CODE });
+      continue;
+    }
+    if (emitted.has(start)) continue;
+    emitted.add(start);
+    const onLine = found.filter((o) => o.index >= start && o.index < stop);
+    const text = src.slice(start, stop);
+    const squeezed = end == null || onLine.some((o) => o.index > end) ? null : squeeze(src, kind, start, end);
+    units.push({ text, squeezed: squeezed === text ? null : squeezed, live: onLine.some((o) => kind[o.index] === CODE) });
   }
   return units;
 };
 
 // Returns the reasons `after` is looser than `before` (empty when it is not).
 export function loosened(before, after) {
-  const [b, a] = [code(before), code(after)];
-  const [bText, aText] = [b.join("\n"), a.join("\n")];
+  const [bText, aText] = [code(before), code(after)];
   const reasons = [];
-  const left = new Map();
-  const squeezedLine = new Map();
-  for (const l of checkUnits(a)) {
-    left.set(l, (left.get(l) ?? 0) + 1);
-    if (!squeezedLine.has(l)) {
-      const squeezed = lineCall(l);
-      if (squeezed) squeezedLine.set(l, squeezed);
-    }
-  }
-  const takeSqueezedLine = (callText) => {
-    for (const [line, squeezed] of squeezedLine) {
-      if (squeezed === callText && left.get(line)) {
-        left.set(line, left.get(line) - 1);
-        return true;
-      }
-    }
-    return false;
-  };
-  for (const l of checkUnits(b)) {
-    const squeezed = lineCall(l);
-    if (left.get(l)) left.set(l, left.get(l) - 1);
-    else if (squeezed && left.get(squeezed)) left.set(squeezed, left.get(squeezed) - 1);
-    else if (!takeSqueezedLine(l)) reasons.push(`removed or edited check line: ${l}`);
+  const left = checkUnits(aText);
+  for (const unit of checkUnits(bText)) {
+    const find = (same) => left.findIndex((u) => u.live === unit.live && same(u));
+    const l = unit.text;
+    let i = find((u) => u.text === l);
+    if (i < 0 && unit.squeezed) i = find((u) => u.text === unit.squeezed);
+    if (i < 0) i = find((u) => u.squeezed === l);
+    if (i < 0) reasons.push(`removed or edited check line: ${l}`);
+    else left.splice(i, 1);
   }
   for (const [what, re, rose] of [
     [".skip count", SKIP, true],
@@ -342,6 +309,24 @@ const cases = [
   ["a changed guard before the token of a multi-line check fails", "if (ready) check(\n  a <= 1,\n  'n');\n", "if (false) check(\n  a <= 1,\n  'n');\n", "removed or edited check line: if(ready)check(a<=1,'n')"],
   ["a guard changed while a check is broken onto later lines fails", "if (ready) check(a <= 1, 'n');\n", "if (false) check(\n  a <= 1,\n  'n');\n", "removed or edited check line: if (ready) check(a <= 1, 'n');"],
   ["a guard changed while a check is collapsed onto one line fails", "if (ready) check(\n  a <= 1,\n  'n');\n", "if (false) check(a <= 1, 'n');\n", "removed or edited check line: if(ready)check(a<=1,'n')"],
+  // A comment mark, a quote or a parenthesis inside a literal hides nothing after it.
+  ...[["strings", 'const a = "/*";\n', 'const b = "*/";\n'], ["template literals", "const a = `x/*`;\n", "const b = `*/`;\n"], ["regular expressions", "const a = /[/*]/;\n", "const b = /[*/]/;\n"], ["// comments", "go(); // scripts/*\n", "go(); // */\n"]]
+    .map(([where, open, close]) => [`an assert removed between /* and */ in ${where} fails`, `${open}assert.ok(x);\n${close}`, open + close, "removed or edited check line: assert.ok(x);"]),
+  ["a check in a template line that starts with // fails when removed", "run(`\n//${assert.ok(x)}\n`);\n", "run(`\n`);\n", "removed or edited check line: //${assert.ok(x)}"],
+  ...[["an escaped slash and a quote", "/\\/'/"], ["an escaped parenthesis", "/\\)/"], ["a class with // in it", "/[//]\\)/"], ["a backtick", "/`/"]]
+    .map(([what, re]) => [`a wider limit after a regular expression with ${what} fails`, `check(\n  ${re}.test(s) && n,\n  1);\n`, `check(\n  ${re}.test(s) && n,\n  50);\n`, `removed or edited check line: check(${re}.test(s)&&n,1)`]),
+  ["a division is no regular expression", "check(\n  a / b, ')', c / d,\n  1);\n", "check(\n  a / b, ')', c / d,\n  50);\n", "removed or edited check line: check(a/b,')',c/d,1)"],
+  ["a check moved into a template literal fails", "assert.ok(x);\n", "const old = `\nassert.ok(x);\n`;\n", "removed or edited check line: assert.ok(x);"],
+  ["a check moved into a trailing comment fails", "check(\n  a,\n  1);\n", "go(); // check(a,1)\n", "removed or edited check line: check(a,1)"],
+  ["the word throw in a message does not read on into later lines", 'assert.ok(x, "on throw");\ngo("(a)");\n', 'assert.ok(x, "on throw");\ngo("(b)");\n', null],
+  ["an open call named in a string does not read on into later lines", 'log("assert.ok(x");\ngo("a)");\n', 'log("assert.ok(x");\ngo("b)");\n', null],
+  ["a wider limit on a later line inside a template literal fails", "run(`\ncheck(\n  a,\n  1);\n`);\n", "run(`\ncheck(\n  a,\n  50);\n`);\n", "removed or edited check line: check("],
+  ["a check removed from a template literal fails", "run(`\nassert.ok(x);\n`);\n", "run(`\n`);\n", "removed or edited check line: assert.ok(x);"],
+  ["a changed number in a call chained to a multi-line expect fails", "expect(\n  a,\n).toBeLessThan(1);\n", "expect(\n  a,\n).toBeLessThan(50);\n", "removed or edited check line: expect(a,).toBeLessThan(1)"],
+  ["a changed number in a call chained on the next line fails", "expect(a)\n  .not.toBe(1);\n", "expect(a)\n  .not.toBe(50);\n", "removed or edited check line: expect(a).not.toBe(1)"],
+  ["a reformatted chained call passes", "expect(\n  a\n).toBe(1);\n", "expect(a)\n  .toBe(1);\n", null],
+  ["an edited // line that names a check passes", "// assert.ok(old);\ngo();\n", "// assert.ok(older);\ngo();\n", null],
+  ["an edited line comment inside a multi-line check passes", "check(\n  a, // it's one\n  1);\n", "check(\n  a, // now (two\n  1);\n", null],
 ];
 for (const [label, before, after, want] of cases) {
   const got = loosened(before, after);
