@@ -1001,6 +1001,16 @@ input, select, textarea { border-color: var(--control-line); }
   .tray-event-room { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 20px; overflow: hidden; }
   .tray-event-room::before { content: ""; width: 0; height: 20px; }
 }
+/* #3236: "While you waited: +2 wood, −1 stone". What does not fit is dropped whole, never cut (WaitedGoods.tsx sets data-fit): the
+   lead, then the words for the hand's icons, then the last goods. What is dropped stays for a screen reader. */
+.tray-event[data-waited] { position: relative; font-size: 12px; text-overflow: clip; }
+.tray-event [data-waited-good] { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.tray-event .goods-icon { display: none; width: 14px; height: 14px; margin-left: 2px; vertical-align: -2px; }
+.tray-event .goods-wool { --fleece: var(--fill); }
+.tray-event:is([data-fit="icons"], [data-fit="some"]) .goods-icon { display: inline-block; }
+.tray-event:is([data-fit="icons"], [data-fit="some"]) [data-waited-good] ~ [data-waited-good] { margin-left: 4px; }
+.tray-event[data-fit="some"] .waited-more::before { content: "…"; color: var(--ink); font-weight: 600; }
+.tray-event:not([data-fit="all"]) > .waited-lead, .tray-event:is([data-fit="icons"], [data-fit="some"]) .waited-word, .tray-event [data-left-out] { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
    the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays, up to #2996. */
 @media (min-width: 768px) {

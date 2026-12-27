@@ -66,6 +66,9 @@ export const PlayerMenu = playerMenu.pick((m) => m.PlayerMenu);
 // #748: the win screen's compact list on touch and narrow screens; the win screen fetches it on phones as the table starts.
 export const winList = chunk(() => import("@/components/game/WinList"));
 export const WinList = winList.pick((m) => m.WinList);
+// #3236: the "While you waited" words; the HUD fetches them on idle, long before a second turn can show them.
+export const waitedGoods = chunk(() => import("@/components/game/WaitedGoods"));
+export const WaitedGoods = waitedGoods.pick((m) => m.WaitedGoods);
 // #1452 and #1453: the results screen's awards and dice strip; the win screen fetches it as the table starts.
 export const resultsStory = chunk(() => import("@/components/game/ResultsStory"));
 export const Award = resultsStory.pick((m) => m.Award);

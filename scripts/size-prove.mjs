@@ -191,6 +191,9 @@ const CEILINGS = [
   { name: "GameLog", gzipBytes: 1750 },
   // #2018: the log grouped into turns, split out of GameLog so the log card over a tall sideways column shares it.
   { name: "log-turns", gzipBytes: 700 },
+  // #3236, 2026-12-27: the tray's "While you waited" words, fetched on idle by the table; measured 770 B gzip. New chunk only,
+  // measured plus about 10%, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "WaitedGoods", gzipBytes: 900 },
   // #1609: the five and six seat island and paired turns (src/lib/game/expanded.ts), loaded only for those games; measured
   // 2,952 B gzip. New chunk; the desk set this ceiling (PR #1655, 2026-11-14, with q1655-five-six-start A).
   { name: "expanded", gzipBytes: 3300 },
