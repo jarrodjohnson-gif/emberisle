@@ -2,7 +2,8 @@
 // sandbox: its own home, a small git repo with its own origin, and a free port in place of 8787. npm, pkill, cloudflared, dig
 // and the public link are stand-ins; git, curl to this machine, the processes and the port are real. The stand-in pkill
 // matches real command lines but only touches processes of its own sandbox, so no other host on this machine is stopped.
-//  1. A stray host started by `npm run host` on old code: it is stopped, and the new version answers.
+//  1. A stray host started by `npm run host` on old code: it is stopped, and the new version answers. A second host on a port
+//     of its own plays on, here and in 3.
 //  2. The same, with the new commit already saved as running (what the old script left behind).
 //  3. Another program holds the port and stays: one FAIL line, nothing saved, and the program is left alone.
 //  4. A normal start; a second run leaves that host alone; an update replaces it.
@@ -112,8 +113,8 @@ async function sandbox(name) {
     saved: () => (existsSync(path.join(box.state, "host-sha")) ? readFileSync(path.join(box.state, "host-sha"), "utf8") : null),
     // "<version> <pid>" of whatever serves the port now.
     serving: async () => (await (await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(3000) })).text()).split(" "),
-    spawn(cwd, args) {
-      const p = spawn(process.execPath, args, { cwd: path.join(checkout, cwd), env, stdio: ["ignore", "pipe", "inherit"] });
+    spawn(cwd, args, on = port) {
+      const p = spawn(process.execPath, args, { cwd: path.join(checkout, cwd), env: { ...env, PORT: String(on) }, stdio: ["ignore", "pipe", "inherit"] });
       running.add(p);
       p.once("exit", () => running.delete(p));
       return new Promise((resolve, reject) => {
@@ -133,11 +134,13 @@ async function sandbox(name) {
   sandboxes.push(box);
   return box;
 }
+const HOST_ARGS = ["--import", "./register.mjs", "host.mjs"];
 const SUCCESS = { code: 0, out: "SUCCESS https://sand-box.trycloudflare.com" };
 
 async function strayHost(name, poisoned) {
   const box = await sandbox(name);
-  await box.spawn("server", ["--import", "./register.mjs", "host.mjs"]);
+  await box.spawn("server", HOST_ARGS);
+  const second = await box.spawn("server", HOST_ARGS, await freePort());
   const sha = box.release("new");
   if (poisoned) {
     mkdirSync(box.state, { recursive: true });
@@ -146,6 +149,7 @@ async function strayHost(name, poisoned) {
   assert.equal((await box.serving())[0], "old");
   assert.deepEqual(await box.up(), SUCCESS, name);
   assert.equal((await box.serving())[0], "new", `${name}: SUCCESS, so the new version must be the one serving`);
+  assert.ok(second.exitCode === null && second.signalCode === null, `${name}: the host on another port still runs`);
   assert.equal(box.saved(), sha);
 }
 
@@ -153,11 +157,13 @@ async function portTaken() {
   const box = await sandbox("port-taken");
   box.release("new");
   const other = await box.spawn(".", ["-e", 'require("node:http").createServer((q, s) => s.end("other 0")).listen(process.env.PORT, () => console.log("listening"))']);
+  const second = await box.spawn("server", HOST_ARGS, await freePort());
   const { code, out } = await box.up();
   assert.equal(code, 1);
   assert.match(out, new RegExp(`^FAIL [^\\n]*port ${box.port}[^\\n]*$`), "one FAIL line that names the port");
   assert.equal(box.saved(), null, "the new commit is not saved as running");
-  assert.equal(other.exitCode, null, "the other program still runs");
+  assert.ok(other.exitCode === null && other.signalCode === null, "the other program still runs");
+  assert.ok(second.exitCode === null && second.signalCode === null, "the host on another port still runs");
 }
 
 async function normal() {
