@@ -208,6 +208,7 @@ npm run rotate-overlays-prove # simultaneous phone overlays through rotation: ch
 npm run rotate-prove         # rotating phone or resizing window refits island to HUD hole within 3 frames; camera glides to fit and corners stay inside hole
 npm run save-prove           # room saves are coalesced and asynchronous against real host; valid JSON at every instant, flush on SIGTERM/SIGINT
 npm run seat-rail-prove      # each seat is one line with the points as the number; box ≤ 44 px tall, points largest text, responsive strip and rail
+npm run seat-names-column-prove # sideways tablet and opened Duo: four whole seat names in two rows over the column, the menu button and island where they were
 npm run size-prove           # built JS chunks stay inside a gzip size budget (run after npm run build)
 npm run size-delta-prove     # the growth check on fixture sizes (no build)
 npm run music-prove          # gameplay background music (docs/design/sound.md): silent before the first gesture, loops, ducks under stings, mute, win screen and title stop it
