@@ -761,11 +761,11 @@ try {
   await c.page.evaluate((text) => window.__emberisle.getState().sendChat(text), mutedLine);
   await a.page.waitForFunction((text) => window.__emberisle.getState().chat.some((line) => line.text === text), mutedLine);
   check((await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).count()) === 0, "mute: Pine's chat line is hidden only in Ember's view");
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute Pine", exact: true }).click();
   await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).waitFor();
   check(true, "mute: unmuting Pine restores the earlier chat line");
 
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute Pine", exact: true }).click();
   await openChat(c);
   await c.page.getByTestId("emoji-row").getByRole("button", { name: "React fire", exact: true }).click();
   await closeChat(c);
@@ -773,12 +773,12 @@ try {
   const mutedFloat = a.page.locator(`[data-testid="rail-${mutedPlayer}"] [data-testid="reaction"][data-emote="🔥"]`);
   const mutedReactLine = a.page.getByTestId("chat-log").locator('[data-testid="react-line"][data-emote="🔥"]').filter({ hasText: "Pine" });
   check((await mutedFloat.count()) === 0 && (await mutedReactLine.count()) === 0, "mute: Pine's reaction bubble and its log line are hidden only in Ember's view");
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute Pine", exact: true }).click();
   await mutedFloat.waitFor({ timeout: 10_000 });
   await mutedReactLine.first().waitFor({ timeout: 10_000 });
   check(true, "mute: unmuting Pine restores the active reaction and its log line");
 
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute Pine", exact: true }).click();
   await a.page.getByRole("button", { name: "Close chat" }).click();
   const mutedUnread = `muted-unread-${Date.now()}`;
   await c.page.evaluate((text) => window.__emberisle.getState().sendChat(text), mutedUnread);
@@ -791,7 +791,7 @@ try {
   await a.page.getByRole("button", { name: "Open chat, 1 unread", exact: true }).click();
   await a.page.getByTestId("chat-unread").waitFor({ state: "detached" });
   await a.page.getByRole("button", { name: "Mute players", exact: true }).click();
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute Pine", exact: true }).click();
 
   // Storage can be unavailable in a private or quota-limited context. The preference still applies in this tab.
   await a.page.evaluate(() => {
@@ -802,11 +802,11 @@ try {
     };
     window.__restoreStorageSetItem = () => { Storage.prototype.setItem = original; };
   });
-  await a.page.getByRole("button", { name: "Mute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Mute Pine", exact: true }).click();
   check(await a.page.getByTestId(`chat-mute-seat-${mutedSeat}`).getAttribute("aria-pressed") === "true", "mute: blocked storage still mutes in the current tab");
   check((await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).count()) === 0, "mute: blocked storage still hides Pine's chat line");
   await a.page.evaluate(() => window.__restoreStorageSetItem());
-  await a.page.getByRole("button", { name: "Unmute player Pine", exact: true }).click();
+  await a.page.getByRole("button", { name: "Unmute Pine", exact: true }).click();
   await a.page.getByTestId("chat-log").locator("li").filter({ hasText: mutedLine }).waitFor();
   check(true, "mute: blocked-storage preference can be cleared in the current tab");
   await a.page.getByRole("button", { name: "Close chat" }).click();
