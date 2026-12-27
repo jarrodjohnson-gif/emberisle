@@ -9,6 +9,8 @@
 //   title's Play, the lobby's Ready and both cards sit inside the safe area, and so does every button of the in-game HUD;
 // - held sideways (844x390, 47 left and right, 21 bottom), the title's Play, the lobby's Ready and both cards do too;
 // - a join link (?code=) opens Join table <code> with no code box; a watch link (?watch=) still fills the code and shows Watch.
+// - #3185: the link-preview tags are the same words for every link, a live table's too, with no table code, no name, no host
+//   address and no og:url. The picture they name is in the build at the size they claim, and the game never asks for it.
 // Chromium has no standalone display-mode to emulate; the page's safe-area CSS is unconditional (env() is 0 in a plain
 // tab), so the insets are what installing changes, and those are emulated over CDP. Zero console errors.
 // Run: npm run build && npm run install-prove
@@ -107,10 +109,61 @@ async function proveStatic(name, origin) {
   return scope;
 }
 
+// #3185: what a chat app reads from a shared link.
+const PREVIEW = {
+  "og:type": "website",
+  "og:title": "Emberisle",
+  "og:description": "Tap to play with friends",
+  "og:image": "https://jarrodjohnson-gif.github.io/emberisle/images/join-preview-1.jpg",
+  "og:image:type": "image/jpeg",
+  "og:image:width": "1200",
+  "og:image:height": "630",
+  "og:image:alt": "The Emberisle island, partway through a game",
+  "twitter:card": "summary_large_image",
+};
+const PICTURE = "images/join-preview-1.jpg";
+
+// Width and height from a JPEG's start-of-frame marker.
+function jpegSize(buf) {
+  assert.equal(buf.readUInt16BE(0), 0xffd8, "not a JPEG");
+  for (let at = 2; at < buf.length; at += 2 + buf.readUInt16BE(at + 2)) {
+    assert.equal(buf[at], 0xff, "a JPEG marker");
+    if (buf[at + 1] >= 0xc0 && buf[at + 1] <= 0xc3) return `${buf.readUInt16BE(at + 7)}x${buf.readUInt16BE(at + 5)}`;
+  }
+  throw new Error("the JPEG has no size");
+}
+
+// The page as a chat app reads it at `origin` + `query`, once its link-preview tags are the ones above and nothing else.
+async function previewPage(name, origin, query = "") {
+  const html = await (await fetch(origin + query)).text();
+  const tags = [...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(tags, Object.entries(PREVIEW), `${name}${query}: link-preview tags`);
+  assert.equal((html.match(/(?:og|twitter):[a-z:]+"/g) ?? []).length, tags.length, `${name}${query}: a link-preview tag written another way`);
+  assert.ok(!html.includes(new URL(origin).host), `${name}${query}: the page holds the host's own address`);
+  return html;
+}
+
+async function provePreview(name, origin) {
+  const plain = await previewPage(name, origin);
+  for (const query of ["?code=QZXW", "?watch=QZXW"]) {
+    assert.equal(await previewPage(name, origin, query), plain, `${name}: ${query} changes the page a chat app reads`);
+  }
+  assert.ok(PREVIEW["og:image"].endsWith(`/emberisle/${PICTURE}`), "the picture's address is the published build's");
+  const r = await fetch(new URL(PICTURE, origin));
+  assert.equal(r.status, 200, `${name}: ${PICTURE} is ${r.status}`);
+  assert.equal(r.headers.get("content-type"), "image/jpeg", `${name}: ${PICTURE} content-type`);
+  const bytes = Buffer.from(await r.arrayBuffer());
+  assert.equal(jpegSize(bytes), `${PREVIEW["og:image:width"]}x${PREVIEW["og:image:height"]}`, `${name}: ${PICTURE} pixel size`);
+  // WhatsApp shows no picture for a big file, and 300 kB is the usual advice.
+  assert.ok(bytes.length < 300_000, `${name}: ${PICTURE} is ${bytes.length} B`);
+  console.log(`ok   ${name}: link-preview tags are the same for every link; the picture is ${jpegSize(bytes)}, ${bytes.length} B`);
+}
+
 const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];
+const pictureRequests = [];
 
 async function phone(width, height, insets) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
@@ -118,6 +171,7 @@ async function phone(width, height, insets) {
   const tag = `${width}x${height}`;
   page.on("console", (m) => m.type() === "error" && errors.push(`${tag}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${tag}: ${e}`));
+  page.on("request", (r) => r.url().includes("join-preview") && pictureRequests.push(`${tag}: ${r.url()}`));
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
   return { ctx, page, tag, insets };
@@ -141,6 +195,7 @@ try {
   for (const [name, origin] of Object.entries(ORIGINS)) {
     const s = await proveStatic(name, origin);
     if (name === "host") scope = s;
+    await provePreview(name, origin);
   }
 
   // Portrait iPhone 14/15: the notch and the home bar.
@@ -175,6 +230,11 @@ try {
   await inSafe(p, p.page.getByTestId("lobby-card"), `${p.tag} lobby card`);
   await p.page.screenshot({ path: "test-results/install-lobby-390x844.png" });
   console.log(`ok   ${p.tag}: Ready and the lobby card inside the safe area (table ${tableCode})`);
+
+  // #3185: a live table's own link reads the same to a chat app as the game's plain address.
+  const shared = await previewPage("host", HOST, `?code=${tableCode}`);
+  assert.equal(shared, await previewPage("host", HOST), "a live table's link changes the page a chat app reads");
+  console.log(`ok   ?code=${tableCode}: a chat app reads the same page as without it`);
 
   // A join link opened at the installed address: inside the manifest scope, so Android opens it in the app.
   const join = await phone(390, 844, { top: 47, bottom: 34, left: 0, right: 0 });
@@ -251,6 +311,7 @@ try {
   await l.ctx.close();
   console.log(`ok   ${l.tag}: Play, Ready and both cards inside the safe area`);
 
+  assert.deepEqual(pictureRequests, [], "the game asked for the link-preview picture");
   assert.deepEqual(errors, [], "console errors");
   console.log("install-prove: ok");
 } catch (e) {

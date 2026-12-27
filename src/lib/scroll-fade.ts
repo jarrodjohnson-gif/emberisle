@@ -27,10 +27,12 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
       // #2257: the pinned answer row (styles.css), never the quiet More time link or a vote with no buttons. Upright, the tray
       // keeps room for all of it (the vote is two lines at 200%); the column keeps its own floor. Held at the foot (its bottom
       // where its sticky bottom holds it, over the bottom padding) the row takes the shade; resting just above that, it does not (#2984).
-      const row = el.querySelector<HTMLElement>(".trade-answers,:scope>div:has(>button[data-testid^=turn-ext]:not([data-quiet]),>[data-testid=turn-extension-vote] button)");
-      // #3223: when only the tray's own bottom padding is out of view, nothing is cut and there is no shade. A row pinned at the
-      // foot (End turn in the column, the answers) lies over what is below it, so there every pixel counts.
-      const more = below > (row || el.classList.contains("hud-col") ? 1 : parseFloat(cs.paddingBottom) + 1);
+      // #3016: on an upright phone the row sits in the tray's top line.
+      const row = el.querySelector<HTMLElement>(".trade-answers,:is(:scope,.tray-clock[data-clock=top])>div:has(>button[data-testid^=turn-ext]:not([data-quiet]),>[data-testid=turn-extension-vote] button)");
+      // #3223: on another player's turn a lone Fortune button (.tray-extra) ends the tray. While only the padding under it is out of
+      // view nothing is cut, so there is no shade.
+      const lone = !row && !el.classList.contains("hud-col") && !!el.lastElementChild?.matches(".tray-extra");
+      const more = below > (lone ? parseFloat(cs.paddingBottom) + 1 : 1);
       setMore(more);
       const floor = row && !el.classList.contains("hud-col") ? row.offsetHeight + 26 + "px" : "";
       if (el.style.minHeight != floor) el.style.minHeight = floor;

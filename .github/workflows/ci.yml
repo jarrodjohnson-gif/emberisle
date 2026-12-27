@@ -329,6 +329,9 @@ jobs:
           command -v ffmpeg && command -v ffprobe
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run audio-level-prove
+      # #3148: every clip but the two loops starts and ends without a long silence.
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run audio-silence-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run ambience-loop-prove
 
@@ -454,6 +457,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run feed-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run host-sound-reads-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run robbery-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run bot-feed-client-prove
@@ -549,6 +554,7 @@ jobs:
             run_named profile-derive-error-prove 60 npm run profile-derive-error-prove || status=$?
             run_named profile-permissions-prove 60 npm run profile-permissions-prove || status=$?
             run_named profile-socket-rate-prove 60 npm run profile-socket-rate-prove || status=$?
+            run_named profile-shared-address-prove 120 npm run profile-shared-address-prove || status=$?
             run_named profile-lock-prove 60 npm run profile-lock-prove || status=$?
             run_named profile-normalise-prove 60 npm run profile-normalise-prove || status=$?
             run_named profile-expiry-prove 60 npm run profile-expiry-prove || status=$?
@@ -827,6 +833,8 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-bank-online-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run slow-tap-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-backdrop-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run trade-contrast-prove
@@ -908,6 +916,9 @@ jobs:
         run: npm run lobby-wait-box-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run lobby-tictactoe-prove
+      # #3142: 55 s locally.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
+        run: npm run translate-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run secondary-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
@@ -920,6 +931,8 @@ jobs:
         run: npm run my-numbers-glow-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run invite-night-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run invite-offline-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run bot-moments-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -1380,6 +1393,8 @@ jobs:
         run: npm run public-score-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-menu-sheet-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run steady-tray-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run seat-menu-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
