@@ -25,7 +25,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { levelFile, measure, TARGETS, TOLERANCE, typeOf } from "./audio-level-lib.mjs";
-import { GAIN_STEP_DB, stepGain, trimFile } from "./audio-trim-lib.mjs";
+import { decode, edges, GAIN_STEP_DB, stepGain, trimFile } from "./audio-trim-lib.mjs";
 
 export const ORIGINALS_REV = "8d5e23c";
 // Clips replaced on main after ORIGINALS_REV (still unleveled there): their original is read from the commit that replaced them,
@@ -44,8 +44,10 @@ function trimLeveled(file) {
   const type = typeOf(file);
   const off = result.trimmed ? measure(file, type).level - TARGETS[type].target : 0;
   const steps = Math.abs(off) > TOLERANCE ? -Math.round(off / GAIN_STEP_DB) : 0;
-  if (steps) stepGain(file, steps);
-  return { ...result, steps };
+  if (!steps) return { ...result, steps };
+  stepGain(file, steps);
+  const now = decode(file); // quieter, so a little more of each end is silence
+  return { ...result, after: { ...edges(now), seconds: now.length / now.rate }, steps };
 }
 
 const rows = [];
