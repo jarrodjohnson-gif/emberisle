@@ -23,7 +23,7 @@ assert.equal(end.phase, "over");
 assert.equal(end.winner, "p0");
 const named = (g, awards) => Object.fromEntries(g.players.map((p) => [p.name, awards[p.id] ? `${awards[p.id].title} · ${awards[p.id].fact}` : null]));
 assert.deepEqual(named(end, islandAwards(end)), {
-  Jarrod: "Ore baron · 63 ore from rolls",
+  Jarrod: "Stone baron · 63 stone from rolls",
   Josh: "Trade broker · 2 trades with the table",
   Maya: "Hit by 7s · threw away 8 goods on 7s",
   "Bartholomew Featherstonehaugh": "Wayfarer's favourite · lost 13 goods to steals",
@@ -32,7 +32,7 @@ assert.deepEqual(named(end, islandAwards(end)), {
 assert.equal(end.players.find((p) => p.id === "p0").tally.discarded, 13);
 assert.deepEqual(end.rollSums, [3, 6, 17, 17, 14, 12, 21, 11, 5, 4, 3]);
 assert.deepEqual(diceLine(end.rollSums), { total: 113, sum: null, line: "8 came up most, 21 times. 2 and 12 came up least, 3 times each." });
-console.log("pictured game: Ore baron, Trade broker, Hit by 7s, Wayfarer's favourite; dice line states plain facts at 113 rolls");
+console.log("pictured game: Stone baron, Trade broker, Hit by 7s, Wayfarer's favourite; dice line states plain facts at 113 rolls");
 
 // ---- islandAwards on made-up tables -----------------------------------------------------------------------------------
 const zero = () => ({ earned: { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 }, discarded: 0, stole: 0, tableTrades: 0, bankTrades: 0 });
@@ -75,8 +75,8 @@ assert.equal(AWARDS.length, 7, "seven main titles");
     ["Trade broker", 2, (k) => ({ tally: { tableTrades: k } }), (k) => `${k} trades with the table`],
     ["Brick baron", 8, (k) => ({ earned: { clay: k } }), (k) => `${k} brick from rolls`],
     ["Light fingers", 3, (k) => ({ tally: { stole: k } }), (k) => `stole ${k} goods`],
-    ["Harbour regular", 4, (k) => ({ tally: { bankTrades: k } }), (k) => `${k} trades at the bank and docks`],
-    ["Road crew", 8, (k) => ({ paths: k }), (k) => `built ${k} paths`],
+    ["Dock regular", 4, (k) => ({ tally: { bankTrades: k } }), (k) => `${k} trades at the bank and docks`],
+    ["Path crew", 8, (k) => ({ paths: k }), (k) => `built ${k} paths`],
   ];
   for (const [title, min, make, fact] of cases) {
     // The loser p1 sits at the threshold; one below it, the title is skipped and p1 falls back to Dry spell.
@@ -89,9 +89,9 @@ assert.equal(AWARDS.length, 7, "seven main titles");
 }
 // Each good names its baron; the count is the most of one good.
 assert.deepEqual(rules(table([{}, { earned: { timber: 9, ore: 8 } }]), "wood")[1], "Wood baron · 9 wood from rolls");
-assert.deepEqual(rules(table([{}, { earned: { wool: 12 } }]), "wool")[1], "Wool baron · 12 wool from rolls");
-assert.deepEqual(rules(table([{}, { earned: { grain: 10 } }]), "grain")[1], "Grain baron · 10 grain from rolls");
-assert.deepEqual(rules(table([{}, { earned: { ore: 8 } }]), "ore")[1], "Ore baron · 8 ore from rolls");
+assert.deepEqual(rules(table([{}, { earned: { wool: 12 } }]), "wool")[1], "Sheep baron · 12 sheep from rolls");
+assert.deepEqual(rules(table([{}, { earned: { grain: 10 } }]), "grain")[1], "Wheat baron · 10 wheat from rolls");
+assert.deepEqual(rules(table([{}, { earned: { ore: 8 } }]), "ore")[1], "Stone baron · 8 stone from rolls");
 // One of a thing reads in the singular.
 assert.deepEqual(rules(table([{}, { tally: { tableTrades: 2 } }, { earned: { wool: 1 } }]), "singular"), [null, "Trade broker · 2 trades with the table", "Dry spell · gathered only 1 good from rolls"]);
 
@@ -109,7 +109,7 @@ assert.deepEqual(
 // Fallbacks: the fewest goods from rolls among those left is a Dry spell (ties share), anyone else is a Good sport.
 assert.deepEqual(
   rules(table([{ earned: { ore: 30 } }, { earned: { timber: 5 } }, { earned: { clay: 3, wool: 2 } }, { earned: { grain: 7 } }]), "fallbacks"),
-  ["Ore baron · 30 ore from rolls", "Dry spell · gathered only 5 goods from rolls", "Dry spell · gathered only 5 goods from rolls", "Good sport · played to the last turn"],
+  ["Stone baron · 30 stone from rolls", "Dry spell · gathered only 5 goods from rolls", "Dry spell · gathered only 5 goods from rolls", "Good sport · played to the last turn"],
 );
 // The winner gets the first main title nobody holds whose threshold it reaches, never one a loser holds.
 assert.deepEqual(rules(table([{ lost: 9, tally: { tableTrades: 5 } }, { lost: 3 }]), "winner leftover"), ["Trade broker · 5 trades with the table", "Wayfarer's favourite · lost 3 goods to steals"]);
@@ -117,7 +117,7 @@ assert.deepEqual(rules(table([{ lost: 9, tally: { tableTrades: 5 } }, { lost: 3 
 assert.deepEqual(rules(table([{ lost: 9 }, { lost: 3 }, {}]), "winner none"), [null, "Wayfarer's favourite · lost 3 goods to steals", "Dry spell · gathered no goods from rolls"]);
 // An old save with no counts: every loser shares a Dry spell and the winner gets nothing. goodsLost and paths still count.
 assert.deepEqual(rules(table([{ none: true }, { none: true }, { none: true }, { none: true }]), "old save"), [null, "Dry spell · gathered no goods from rolls", "Dry spell · gathered no goods from rolls", "Dry spell · gathered no goods from rolls"]);
-assert.deepEqual(rules(table([{ none: true, paths: 12 }, { none: true, lost: 5 }, { none: true }]), "old save counts"), ["Road crew · built 12 paths", "Wayfarer's favourite · lost 5 goods to steals", "Dry spell · gathered no goods from rolls"]);
+assert.deepEqual(rules(table([{ none: true, paths: 12 }, { none: true, lost: 5 }, { none: true }]), "old save counts"), ["Path crew · built 12 paths", "Wayfarer's favourite · lost 5 goods to steals", "Dry spell · gathered no goods from rolls"]);
 // A loser may win the table on its own count: the winner is not part of the losers' pass at all.
 assert.deepEqual(rules(table([{}, {}], "p1"), "second seat wins"), ["Dry spell · gathered no goods from rolls", null]);
 console.log("awards: one title each at most, every loser exactly one, ties share, best among the rest, fallbacks for losers only, winner leftover or none");
