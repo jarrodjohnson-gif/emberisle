@@ -477,7 +477,7 @@ const MUTANTS = [
   { check: "callers", file: "/src/lib/game/store.ts", from: "  if (before?.phase === \"over\" && after.phase !== \"over\") cancelForeground();\n", to: "", why: "no cancel on a rematch" },
 ];
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ paintBoard: false });
 
 async function run(names, mutant) {
   const vite = await createServer({
