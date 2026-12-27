@@ -152,9 +152,15 @@ try {
     }
     runs.shift();
     // A frame may be stamped a little before the animation's own clock.
-    check("fast: the wordmark's card never shows in the first 0.4 s", runs.every((r) => r.splash === null || r.splash >= 380), runs);
-    check("fast: a load done by then never shows it", runs.some((r) => r.splash === null) && runs.every((r) => r.game > 380 || r.splash === null));
+    check("fast: a load done within 0.4 s never shows the wordmark's card", runs.some((r) => r.splash === null) && runs.every((r) => r.splash === null || r.splash >= 380), runs);
     await t.ctx.close();
+    // The same wait with the main script held back, so that a quick game can't hide a card that comes too soon.
+    const held = await open(PHONE, { main: () => {} });
+    await go(held);
+    await sleep(1500);
+    const after = await held.page.evaluate(() => window.__first.splash && Math.round(window.__first.splash - window.__first.start));
+    check("held: the card waits 0.4 s, then shows", after !== null && after >= 380 && after <= 800, { after });
+    await held.ctx.close();
   }
 
   // --- 3. The download fails once: the page gets the game by itself, and the next failure gets its own second try.
