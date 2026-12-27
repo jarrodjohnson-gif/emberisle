@@ -7,6 +7,7 @@
 //   wherever it fits in the column;
 // - online, with the turn's clock and "Ask for more time" up, the greyed parts take only room that is over: the column does not scroll
 //   for them and the roll-off's live Roll is as far in view as without them, at 100%, 150% and 200% text;
+//   that Roll, the clock and the ask are whole in the column before anyone scrolls it, and the two buttons at least 44 px tall (#3258);
 // - an upright phone and a sideways tablet have none of this.
 // Run: npm run column-before-roll-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
@@ -183,7 +184,10 @@ async function online(width, height) {
     const stack = document.querySelector("[data-hud-stack]");
     const seen = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
     const roll = stack.querySelector("[data-after-fortune]");
+    const whole = (el) => { if (!el) return false; const a = el.getBoundingClientRect(), b = stack.getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom && (el.tagName !== "BUTTON" || a.height >= 43.5) && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1; };
+    const ask = stack.querySelector('[data-testid="turn-extension-ask"]'), clock = stack.querySelector('[data-testid="turn-countdown"]');
     const out = {
+      whole: { roll: whole(roll), ask: whole(ask), clock: whole(clock) }, tall: [clock, ask, roll].map((el) => el && Math.round(el.getBoundingClientRect().height)), at: stack.scrollTop,
       scrolls: stack.scrollHeight - stack.clientHeight, roll: roll ? Math.round(stack.getBoundingClientRect().bottom - roll.getBoundingClientRect().bottom) : null,
       ask: !!document.querySelector('[data-testid^="turn-extension-"]'), clock: !!document.querySelector('[data-testid="turn-countdown"]'),
       goods: seen(stack.querySelector(".hand-early")), greyRoll: seen(stack.querySelector(".roll-early")),
@@ -214,6 +218,7 @@ async function online(width, height) {
       check(`${tag}: the clock and the ask are up`, now.clock && now.ask, now);
       check(`${tag}: the column scrolls no more than without the greyed parts`, now.scrolls <= bare.scrolls, { now, bare });
       check(`${tag}: ${step === "rollOff" ? "the live Roll is where it is without them" : "there is no live Roll"}`, now.roll === bare.roll && (step === "rollOff") === (now.roll !== null), { now, bare });
+      if (step === "rollOff") check(`${tag}: Roll, the clock and the ask are whole in the column at rest`, now.at === 0 && now.whole.roll && now.whole.ask && now.whole.clock, now);
       if (percent === 100 && height > 340) check(`${tag}: the greyed goods show`, now.goods, now);
     }
     await page.evaluate(() => window.__emberisle.setState({ mode: "ai", turnTimer: null, net: null }));
