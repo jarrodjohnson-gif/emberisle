@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { create } from "zustand";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/lib/game/store";
-import type { DiceSpot } from "@/lib/scene/dice-spot";
 
 // Cells of a 3x3 grid, row by row from the top left, that hold a pip for each face.
 const PIPS: Record<number, number[]> = {
@@ -55,8 +54,12 @@ function Tumbler({ value, air }: { value: number; air: boolean }) {
 
 // True while the roll moment holds the dice on screen, so the resting row waits for them to land (#440), and the gains
 // and the turn moment wait for the centre to be free. `turn`: the turn moment holds or is due to take it, so a bot line
-// (#721, BotMoment.tsx) waits. `tumbling`: the person's own dice are in the air (#3234), so the tray and the island hold the result.
-export const useMomentUp = create<{ up: boolean; turn?: boolean; tumbling?: boolean }>(() => ({ up: false }));
+// (#721, BotMoment.tsx) waits. `before`: the person's own dice are in the air (#3234), and this is the game as it was before the
+// roll, which the goods, the numbers, the logs and the island go on showing until the dice land.
+type Game = ReturnType<typeof useGame.getState>;
+export const useMomentUp = create<{ up: boolean; turn?: boolean; before?: Game | undefined }>(() => ({ up: false }));
+
+const land = () => useMomentUp.setState({ before: undefined });
 
 export function Dice({ values }: { values: [number, number] }) {
   const [rawA = 1, rawB = 1] = Array.isArray(values) ? values : [1, 1];
@@ -86,7 +89,7 @@ const SETTLE_MS = 220;
 const TUMBLE_MS = 500;
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-type Roll = { n: number; dice: [number, number]; said: string; spot: DiceSpot | null | undefined };
+type Roll = { n: number; dice: [number, number]; said: string; spot: CSSProperties | undefined };
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // #440: each roll is shown once, big, on the clear water by the island (#3234, dice-spot.ts), then shrinks into the resting
@@ -103,42 +106,50 @@ export function RollMoment() {
   const spectator = useGame((s) => s.spectator);
   const rolls = state?.rolls ?? 0;
   const seen = useRef(rolls);
-  const seq = useRef(state?.seq ?? 0);
   const [roll, setRoll] = useState<Roll | null>(null);
   const [said, setSaid] = useState<Roll | null>(null);
   const chip = useRef<HTMLDivElement>(null);
 
+  // #3234: as the store takes the roll, before anything draws it, so not even one render shows the goods early.
+  useLayoutEffect(() => useGame.subscribe((s, before) => {
+    const now = s.state, was = before.state;
+    if (now?.dice && was && now.rolls === (was.rolls ?? 0) + 1 && now.seq - was.seq < 2 && !s.spectator && (s.mode === "hotseat" || now.current === s.localId) && !calm()) {
+      // Online the host's log lines come ahead of its state, so the log is cut at the roll's own line.
+      useMomentUp.setState({ before: { ...before, gameLog: s.gameLog.slice(0, s.gameLog.findLastIndex((l) => / rolled \d+!$/.test(l.text))) } });
+    }
+  }), []);
   // Before paint, so the moment shows in the same frame as the dice, not one frame later.
   useLayoutEffect(() => {
     const was = seen.current;
     seen.current = rolls;
-    const moves = (state?.seq ?? 0) - seq.current;
-    seq.current = state?.seq ?? 0;
-    if (rolls < was) {
-      setRoll(null);
-      setSaid(null);
+    if (rolls === was) return;
+    if (rolls !== was + 1 || !state?.dice) {
+      land();
+      if (rolls < was) {
+        setRoll(null);
+        setSaid(null);
+      }
       return;
     }
-    if (rolls !== was + 1 || !state?.dice) return;
     const [rawA = 1, rawB = 1] = state.dice;
     const a = Number.isFinite(rawA) ? Math.min(6, Math.max(1, Math.round(rawA))) : 1;
     const b = Number.isFinite(rawB) ? Math.min(6, Math.max(1, Math.round(rawB))) : 1;
     const you = mode !== "hotseat" && !spectator && state.current === localId;
     const who = you ? "You" : (state.players.find((p) => p.id === state.current)?.name ?? "Someone");
-    const spot = (window as unknown as { __isle?: { diceSpot?: () => DiceSpot | null } }).__isle?.diceSpot?.();
+    // Where the island leaves water for them; with no island, or no room, the middle of the screen (styles.css).
+    const spot = (window as unknown as { __isle?: { diceStyle?: () => CSSProperties | undefined } }).__isle?.diceStyle?.();
     const next = { n: rolls, dice: [a, b] as [number, number], said: `${who} rolled ${a} and ${b}: ${a + b}.`, spot };
     setRoll(next);
     setSaid(next);
     // #721: in this frame, so a bot line leaves before the roll is painted.
-    useMomentUp.setState({ up: true, tumbling: (you || (mode === "hotseat" && !spectator)) && moves < 2 && !calm() });
+    useMomentUp.setState({ up: true });
   }, [rolls, state, mode, localId, spectator]);
 
   useEffect(() => {
     if (!roll) return;
     useMomentUp.setState({ up: true });
     let flight: Animation | null = null;
-    const land = () => useMomentUp.setState({ tumbling: false });
-    const end = () => (useMomentUp.getState().tumbling ? land() : setRoll(null));
+    const end = () => (useMomentUp.getState().before ? land() : setRoll(null));
     const landing = setTimeout(land, TUMBLE_MS);
     // The schedule is the clock's, not the animation's: a slow frame may cut the flight short, never keep the moment up.
     let done: ReturnType<typeof setTimeout> | undefined;
@@ -164,7 +175,7 @@ export function RollMoment() {
       done = setTimeout(end, SETTLE_MS);
     }, MOMENT_MS);
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
-    const stopFlight = () => { if (preference.matches && (flight || useMomentUp.getState().tumbling)) end(); };
+    const stopFlight = () => { if (preference.matches && (flight || useMomentUp.getState().before)) end(); };
     preference.addEventListener("change", stopFlight);
     window.addEventListener("pointerdown", end, true);
     window.addEventListener("keydown", end, true);
@@ -176,13 +187,13 @@ export function RollMoment() {
       preference.removeEventListener("change", stopFlight);
       window.removeEventListener("pointerdown", end, true);
       window.removeEventListener("keydown", end, true);
-      useMomentUp.setState({ up: false, tumbling: false });
+      land();
+      useMomentUp.setState({ up: false });
     };
   }, [roll]);
 
-  const air = !!useMomentUp((s) => s.tumbling);
+  const air = !!useMomentUp((s) => s.before);
   const sum = roll ? roll.dice[0] + roll.dice[1] : 0;
-  const spot = roll?.spot ?? { x: innerWidth / 2, y: innerHeight / 2, die: 56, sum: 56, stack: false, from: -1 };
   return (
     <>
       <p data-testid="announce-roll" className="sr-only" aria-live="polite" aria-atomic="true">
@@ -195,9 +206,8 @@ export function RollMoment() {
             ref={chip}
             key={roll.n}
             data-testid="roll-moment"
-            data-stack={spot.stack || undefined}
             className={cn("roll-moment motion-safe:animate-[roll-in_220ms_var(--ease-snap)]", air && "roll-air")}
-            style={{ left: spot.x, top: spot.y, "--die": `${spot.die}px`, "--sum": `${spot.sum}px`, "--from": spot.from } as CSSProperties}
+            style={roll.spot}
           >
             <span className="roll-pair">
               <Tumbler value={roll.dice[0]} air={air} />

@@ -778,7 +778,12 @@ export class IsleRenderer {
 
   // #3234: where the roll's dice lie at this layout (dice-spot.ts), from the fitted view, not the player's pan and zoom: it
   // stays put for every roll until the layout changes or a sheet or the chat takes its water. Null when there is no room.
-  diceSpot(): DiceSpot | null {
+  diceStyle() {
+    const s = this.diceSpot();
+    return s ? { left: s.x, top: s.y, "--die": `${s.die}px`, "--sum": `${s.sum}px`, "--from": s.from, "--stack": s.stack ? 1 : undefined } : undefined;
+  }
+
+  private diceSpot(): DiceSpot | null {
     const c = this.renderer.domElement, s = this.lastState, shell = c.parentElement;
     if (!this.play() || !this.fit || !s || !shell) return null;
     const base = c.getBoundingClientRect(), safe = this.safe(false);

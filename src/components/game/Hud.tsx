@@ -270,12 +270,14 @@ export function Hud() {
     return () => clearTimeout(t);
   }, [readyKey]);
 
+  // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
+  const before = useMomentUp((s) => s.before);
+  const events = before?.gameLog ?? gameLog;
+
   if (!state || !me) return null;
+  const seen = before?.state ?? state;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
-  // #3234: while the person's own dice are in the air the event line keeps what it said before the roll.
-  const air = useMomentUp((s) => s.tumbling);
-  const events = air ? gameLog.slice(0, gameLog.findLastIndex((l) => / rolled \d+!$/.test(l.text))) : gameLog;
   const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
   // Hotseat has no bots: the first seat still owing a discard takes the bar, whoever rolled the 7.
   const discarder =
@@ -362,7 +364,7 @@ export function Hud() {
 
   const numbers = (
     <LazyBoundary failed={null}>
-      <MyNumbers state={state} playerId={me.id} />
+      <MyNumbers state={seen} playerId={me.id} />
     </LazyBoundary>
   );
   const endRow = (
@@ -536,7 +538,7 @@ export function Hud() {
               </p>
             ) : null}
 
-            {spectator ? null : <HandDock me={me} phase={state.phase} />}
+            {spectator ? null : <HandDock me={seen.players.find((p) => p.id === me.id) ?? me} phase={state.phase} />}
 
             {discarder ? (
               <LazyBoundary

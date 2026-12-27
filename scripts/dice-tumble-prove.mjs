@@ -6,6 +6,7 @@
 // - a press 100 ms in lands them: the event line and the sum are there within 150 ms, and the dice stay to be read;
 // - a bot's roll lies there already landed, in the same place, with no tumble;
 // - reduced motion: the dice are there at once, with no animation on them at all, and the rings show at full strength;
+// - until they land the goods, their +N, the seats' card counts, the lit number and the Duo's log card stay as they were;
 // - 844x390, 568x320, 320x568, 466x678 and 890x626: the landed dice clear the island, the seats and the tray, no die under 28 px,
 //   the sum at least 48 px;
 // - no space for them (the search in dice-spot.ts given a full view) finds nothing rather than a spot over the land.
@@ -59,6 +60,13 @@ function recorder() {
       end: !!end && !end.disabled && seen(end),
       rings: isle.payRings?.children.length ?? 0,
       ringOpacity: isle.payRingMat?.opacity ?? 0,
+      // What else could tell the roll early: the hand and its +N, the seats' card counts, the lit number, the log card.
+      goods: [...document.querySelectorAll('[data-testid="hand-count"], [data-testid="seat-goods"]')].map((e) => e.textContent).join(),
+      plus: document.querySelectorAll('[data-testid="resource-flash"]').length,
+      // An upright phone has no strip of numbers.
+      strip: !!document.querySelector('[data-testid="my-numbers"]'),
+      lit: [...document.querySelectorAll('[data-testid="my-numbers"] [data-lit]')].map((e) => e.dataset.n).join(),
+      card: document.querySelector('[data-testid="gap-log"] ol')?.textContent ?? null,
     };
   };
   // The island's box on screen: every corner of the land, at the water and at the cap.
@@ -120,7 +128,8 @@ async function again(page) {
   await page.waitForFunction(() => !document.querySelector('[data-testid="roll-moment"]'), null, { timeout: STEP_MS });
   await page.evaluate(() => {
     const g = window.__emberisle, now = g.getState().state;
-    g.setState({ state: { ...structuredClone(window.__before), seq: now.seq + 1, rolls: now.rolls ?? 0 } });
+    // An empty log too: another 8 with the same goods would read the same on the log card.
+    g.setState({ state: { ...structuredClone(window.__before), seq: now.seq + 1, rolls: now.rolls ?? 0 }, gameLog: [] });
   });
   await settled(page);
 }
@@ -134,9 +143,9 @@ const roll = (page, { bot = false, pressAt = 0 } = {}) =>
       st.current = st.players.find((p) => p.id !== g.getState().localId).id;
       g.setState({ state: st });
     }
-    // A hex that pays on 8 for certain: one with a building on it, off the wayfarer.
+    // A hex that pays the person on 8 for certain: one with a building of theirs on it, off the wayfarer.
     const st = structuredClone(g.getState().state);
-    const built = new Set(st.vertices.filter((v) => v.building).flatMap((v) => v.hexes));
+    const built = new Set(st.vertices.filter((v) => v.building?.playerId === g.getState().localId).flatMap((v) => v.hexes));
     st.hexes.find((h) => built.has(h.id) && h.terrain !== "waste" && h.id !== st.robberHex).pip = 8;
     g.setState({ state: st });
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -147,6 +156,7 @@ const roll = (page, { bot = false, pressAt = 0 } = {}) =>
     const watch = new MutationObserver(() => looks.push(window.__look()));
     watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
     const land = window.__land();
+    const was = window.__look();
     const start = performance.now();
     let pressed = 0;
     if (pressAt) setTimeout(() => {
@@ -164,13 +174,22 @@ const roll = (page, { bot = false, pressAt = 0 } = {}) =>
     // The landing is a timer set as the dice appear: only a stall past its 600 ms can excuse it, so only that is taken off.
     const from = looks.find((l) => l.up)?.at;
     const air = (at) => at - from - window.__stall(from + 600, at);
-    return { land, pressed: pressed && net(pressed), looks: looks.map((l) => ({ ...l, ms: net(l.at), air: air(l.at) })) };
+    return { land, was, pressed: pressed && net(pressed), looks: looks.map((l) => ({ ...l, ms: net(l.at), air: air(l.at) })) };
   }, { bot, pressAt });
 
 const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const over = (r) => r.looks.filter((l) => l.parts.some((p) => meets(p, r.land)));
 const told = (r) => r.looks.find((l) => / rolled 8!$/.test(l.line));
 const landed = (r) => r.looks.find((l) => l.sum);
+// The goods, the +N, the lit number and the log card: as they were in every look before the dice land, and told as they do.
+// The chip lights from an effect, so it may take the next look or two.
+const kept = (r) => {
+  const air = r.looks.filter((l) => l.up && !l.sum), down = landed(r);
+  const early = air.filter((l) => l.goods !== r.was.goods || l.plus > r.was.plus || l.lit !== r.was.lit || l.card !== r.was.card);
+  const chip = r.looks.find((l) => l.lit === "8");
+  const told = !!down && down.goods !== r.was.goods && down.plus > 0 && (!r.was.strip || (!!chip && chip.at - down.at <= 100)) && (r.was.card === null || down.card !== r.was.card);
+  return { ok: air.length > 0 && early.length === 0 && told, why: `${early.length} of ${air.length} looks in the air tell it; goods ${r.was.goods} to ${down?.goods}, +N ${down?.plus}, chip ${chip && down ? `${(chip.at - down.at).toFixed(0)} ms after` : r.was.strip ? "never" : "not shown here"}` };
+};
 const middle = (l) => { const p = l.parts; return [Math.min(...p.map((b) => b.left)) + Math.max(...p.map((b) => b.right)), Math.min(...p.map((b) => b.top)) + Math.max(...p.map((b) => b.bottom))].map((n) => Math.round(n / 2)); };
 
 try {
@@ -186,6 +205,7 @@ try {
     check(down && down.ms <= 650 && down.air <= 650 && down.sum.text === "8" && down.sum.px >= 48 && down.dice.map((d) => d.value).join() === "3,5", `${size}: they land by 600 ms on 3 and 5 with an 8 beside them (${down?.air.toFixed(0)} ms in the air, ${JSON.stringify(down?.sum)})`);
     check(line && line.ms <= 700, `${size}: the event line has the roll within 700 ms (${line?.ms.toFixed(0)})`);
     check(air.length > 0 && air.every((l) => !/ rolled 8!$/.test(l.line) && !l.rings), `${size}: neither the event line nor a ring gives it away before they land`);
+    check(kept(own).ok, `${size}: the goods, their +N, the seats' counts and the lit number wait for the landing (${kept(own).why})`);
     check(own.looks.some((l) => l.sum && l.rings > 0), `${size}: a paying hex is ringed as they land`);
     check(up?.end, `${size}: End turn can be pressed from the dice's first frame`);
     await again(page);
@@ -193,6 +213,7 @@ try {
     const tapped = told(tap), tapDown = landed(tap);
     check(tap.looks.filter((l) => l.ms < tap.pressed && l.up).at(-1)?.sum === null, `${size}: the press comes while they are in the air`);
     check(tapped && tapped.ms - tap.pressed <= 150 && tapDown && tapDown.ms - tap.pressed <= 150, `${size}: a press ${tap.pressed.toFixed(0)} ms in lands them and tells the roll within 150 ms (${(tapped?.ms - tap.pressed).toFixed(0)}, ${(tapDown?.ms - tap.pressed).toFixed(0)})`);
+    check(tapDown && tapDown.goods !== tap.was.goods && tapDown.plus > 0, `${size}: and the goods come with them`);
     check(tapDown && tap.looks.some((l) => l.up && l.ms > tapDown.ms + 100), `${size}: and they stay to be read`);
     await again(page);
     const bot = await roll(page, { bot: true });
@@ -205,6 +226,7 @@ try {
     const calm = await roll(page);
     const still = calm.looks.find((l) => l.up);
     check(still?.sum?.text === "8" && / rolled 8!$/.test(still.line), `${size}: reduced motion shows the landed dice and the roll at once`);
+    check(still && still.goods !== calm.was.goods && still.plus > 0, `${size}: and the goods with them`);
     check(calm.looks.every((l) => l.moving.length === 0), `${size}: reduced motion runs no animation on them (${[...new Set(calm.looks.flatMap((l) => l.moving))]})`);
     const rings = calm.looks.filter((l) => l.rings);
     check(rings.length > 0 && rings.every((l) => l.ringOpacity === 1), `${size}: reduced motion rings the paying hexes without a fade`);
@@ -217,12 +239,15 @@ try {
     const [width, height] = size.split("x").map(Number);
     await page.setViewportSize({ width, height });
     await again(page);
+    if (size === "890x626") await page.getByTestId("gap-log").waitFor({ timeout: STEP_MS });
     const r = await roll(page);
     const l = landed(r);
     const hud = await page.evaluate(() => [...document.querySelectorAll('[data-testid="seat-strip"], [data-hud-stack]')].map((e) => e.getBoundingClientRect().toJSON()));
     const clear = l && !l.parts.some((p) => meets(p, r.land) || hud.some((h) => meets(p, h)));
     check(clear, `${size}: the landed dice and sum clear the island, the seats and the tray`);
     check(l && l.dice.every((d) => d.side >= 28) && l.sum.px >= 48, `${size}: dice ${l?.dice[0]?.side} px (28 or more), sum ${l?.sum?.px} px (48 or more)`);
+    if (size !== "890x626") continue;
+    check(r.was.card !== null && kept(r).ok, `${size}: the game log card, the goods and the lit number wait for the landing (${kept(r).why})`);
   }
 
   const { findSpot } = await vite.ssrLoadModule("/src/lib/scene/dice-spot.ts").catch(() => ({}));

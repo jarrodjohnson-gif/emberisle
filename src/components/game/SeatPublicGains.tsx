@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createPortal } from 'react-dom';
 import { ClaySymbol, GrainSymbol, OreSymbol, TimberSymbol, WoolSymbol } from '@/components/game/ResourceSymbols';
 import { publicSeatChanges, type SeatChange } from '@/components/game/seat-public-gains';
+import { useMomentUp } from '@/components/game/Dice';
 import { useGame } from '@/lib/game/store';
 import { RESOURCES, RESOURCE_LABEL } from '@/lib/game/types';
 import './seat-public-gains.css';
@@ -44,10 +45,12 @@ const fmt = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
 export function SeatPublicGains({ scope }: { scope: 'rail' | 'seat' }) {
   const changes = useCues(s => s.changes);
   const players = useGame(s => s.state?.players);
+  const air = useMomentUp((s) => s.before);
   const [mounted, setMounted] = useState(false);
   // A new rail/strip's anchors enter the DOM in this commit, after its initial render.
   useLayoutEffect(() => setMounted(true), []);
-  if (!mounted) return null;
+  // #3234: a roll's goods wait for the person's own dice to land.
+  if (!mounted || air) return null;
   return changes.map(change => {
     const anchor = document.querySelector<HTMLElement>(`.seat-card[data-testid="${scope}-${change.player}"]`);
     if (!anchor) return null;

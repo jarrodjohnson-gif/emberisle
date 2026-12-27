@@ -83,9 +83,9 @@ body {
 
 /* #3234: the roll on the water (Dice.tsx RollMoment; its place, die side --die and sum size --sum come from dice-spot.ts, whose
    groupSize mirrors this box). It sits by its middle with margins, not a transform: the entry and the flight own that. */
-.roll-moment { position: absolute; display: flex; align-items: center; gap: 12px; --high: max(var(--die), 36px); --wide: calc(var(--sum) * 1.6);
+.roll-moment { --die: 56px; --sum: 56px; --from: -1; position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: 12px; --high: max(var(--die), 36px); --wide: calc(var(--sum) * 1.6);
   width: calc(var(--die) * 2 + 20px + var(--wide)); height: var(--high); margin: calc(var(--high) / -2) 0 0 calc(var(--die) * -1 - 10px - var(--wide) / 2); }
-.roll-moment[data-stack] { --w: max(var(--die) * 2 + 8px, var(--wide)); flex-direction: column; gap: 8px; width: var(--w); height: calc(var(--die) + 8px + var(--high));
+.roll-moment[style*="--stack"] { --w: max(var(--die) * 2 + 8px, var(--wide)); flex-direction: column; gap: 8px; width: var(--w); height: calc(var(--die) + 8px + var(--high));
   margin: calc((var(--die) + 8px + var(--high)) / -2) 0 0 calc(var(--w) / -2); }
 .roll-pair { display: flex; gap: 8px; }
 .roll-sum { box-sizing: border-box; width: var(--wide); height: var(--high); border-radius: 14px; background: var(--color-surface);
