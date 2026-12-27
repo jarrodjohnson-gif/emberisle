@@ -1125,6 +1125,8 @@ jobs:
         run: npm run proof-font-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run piece-upload-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
