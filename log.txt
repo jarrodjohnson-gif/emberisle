@@ -1,0 +1,66 @@
+results: 0 pending outcome(s) kept for recording, 0 repaired from rooms, 0 room(s) fenced
+host listening 8080
+phone: iPhone 17 Pro Max, iOS-26-5 +4.8s
+phone is up +331.3s
+POST /session took 6641 ms +377.5s
+session on try 1: Safari 26.5, iOS 26.5 +377.5s
+POST url took 4967 ms +382.5s
+POST execute/sync took 3888 ms +386.4s
+POST execute/sync took 11618 ms +398.1s
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: CE0D9694-AC4E-4662-A3B4-A38CE39CE4D8 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberisle/emberisle/test-results/ios-sim/01-loading.png
+picture test-results/ios-sim/01-loading.png +455.6s
+pressed Start +457.3s
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: CE0D9694-AC4E-4662-A3B4-A38CE39CE4D8 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberisle/emberisle/test-results/ios-sim/02-title.png
+picture test-results/ios-sim/02-title.png +475.7s
+{
+  screen: '440x956 at 3x',
+  'safe area top / right / bottom / left': '0 / 0 / 0 / 0',
+  userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1',
+  '100svh / 100dvh / 100lvh': '796 / 796 / 836',
+  page: '440x796'
+}
+ok title +476.0s
+pressed Play with bots +477.9s
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: CE0D9694-AC4E-4662-A3B4-A38CE39CE4D8 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberisle/emberisle/test-results/ios-sim/03-practice-start.png
+picture test-results/ios-sim/03-practice-start.png +497.2s
+pressed Roll +497.8s
+pressed Roll +500.6s
+pressed place-chip +506.5s
+pressed place-chip +509.9s
+POST execute/sync took 3220 ms +514.9s
+POST execute/sync took 15406 ms +533.6s
+POST execute/sync took 2727 ms +536.6s
+POST execute/sync took 2260 ms +538.8s
+pressed place-chip +541.0s
+pressed place-chip +542.8s
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: CE0D9694-AC4E-4662-A3B4-A38CE39CE4D8 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberisle/emberisle/test-results/ios-sim/04-setup-done.png
+picture test-results/ios-sim/04-setup-done.png +582.5s
+ok setup +582.7s
+pressed Roll +583.0s
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: CE0D9694-AC4E-4662-A3B4-A38CE39CE4D8 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberisle/emberisle/test-results/ios-sim/05-turn-1.png
+picture test-results/ios-sim/05-turn-1.png +598.8s
+ok turn 1 +598.9s
+pressed End turn +599.1s
+pressed Roll +604.1s
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: CE0D9694-AC4E-4662-A3B4-A38CE39CE4D8 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberisle/emberisle/test-results/ios-sim/06-turn-2.png
+picture test-results/ios-sim/06-turn-2.png +618.5s
+ok turn 2 +618.7s
+pressed End turn +618.9s
+PASS: 12 buttons pressed and 4 pieces placed +618.9s
+POST actions took 6680 ms +625.6s
+WebDriver touch actions: accepted +628.9s
+POST actions took 4784 ms +634.2s
+WebDriver mouse actions: accepted +634.2s
+DELETE /session/B1E79B52-C0C6-4AC6-9A4D-8AA50A07A128 took 2404 ms +636.6s
