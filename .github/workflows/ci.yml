@@ -34,7 +34,7 @@ name: CI
 # #2876: presentation-4 reached 29.6 minutes. dock-piles-visibility-small-prove (about 6 min) moved to presentation-8.
 # the browser-a job itself only reports whether every leg passed, or that the run was cancelled, because the ruleset requires that name.
 # `checks` requires every browser suite on pull requests and verifies browsers are skipped on main pushes.
-# The advisory `loosen` job is not required.
+# The advisory `loosen` and `webkit` jobs are not required.
 # Docs-only PRs (see changes job) skip the heavy steps but still report success so required checks stay green.
 # #1174: non-runtime PRs (changes job, `browser` output) also skip the browser-a and browser-b steps, the same way.
 on:
@@ -230,6 +230,20 @@ jobs:
           mkdir ~/playwright-debs
           cp /var/cache/apt/archives/*.deb ~/playwright-debs/ || { rmdir ~/playwright-debs; exit 1; }
           ls -l ~/playwright-debs
+
+      # #3113: the same for the webkit job: Playwright's WebKit and the apt files it needs, saved by main and read by PRs.
+      # Only main does this, and only when the cache is missing, so it adds nothing to a PR's wait.
+      - if: github.event_name != 'pull_request'
+        uses: actions/cache@v4
+        id: webkit
+        with:
+          path: ~/playwright-webkit
+          key: playwright-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          lookup-only: true
+      - if: github.event_name != 'pull_request' && steps.webkit.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        continue-on-error: true
+        run: bash scripts/ci-webkit-install.sh
 
   build:
     needs: [changes, dependencies]
@@ -762,6 +776,64 @@ jobs:
           node-version: 22
       - run: npm run empty-commit-prove -- --base "$(git rev-parse HEAD^1)" --head "$(git rev-parse HEAD^2)"
 
+  # #3113: one short game in WebKit, the engine every browser on an iPhone uses. Advisory, like `loosen`: it is not in
+  # `checks.needs`, so a red run shows on the PR and holds nothing. It joins `checks` once it has been green three runs in a row.
+  # It is a job of its own, so no browser leg gets longer. It starts with browser-b and ends long before it.
+  webkit:
+    needs: [changes, build]
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - if: needs.changes.outputs.browser != 'false'
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/**/*.png
+            !/docs/**/*.jpg
+          sparse-checkout-cone-mode: false
+      - if: needs.changes.outputs.browser != 'false'
+        uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - if: needs.changes.outputs.browser != 'false'
+        uses: actions/cache@v4
+        id: dependencies
+        with:
+          path: |
+            node_modules
+            server/node_modules
+          key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'package-lock.json', 'server/package.json', 'server/package-lock.json') }}
+      - if: needs.changes.outputs.browser != 'false' && steps.dependencies.outputs.cache-hit != 'true'
+        run: npm ci && npm ci --prefix server
+      - if: needs.changes.outputs.browser != 'false'
+        uses: actions/cache@v4
+        with:
+          path: ~/playwright-webkit
+          key: playwright-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - if: needs.changes.outputs.browser != 'false'
+        run: bash scripts/ci-webkit-install.sh || { sleep 20; bash scripts/ci-webkit-install.sh; }
+      - if: needs.changes.outputs.browser != 'false'
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - if: needs.changes.outputs.browser != 'false'
+        run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run webkit-prove
+      - if: failure() && needs.changes.outputs.browser != 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-failure
+          path: test-results/webkit-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   browser-a-suites:
     name: browser-a (${{ matrix.suite }})
     needs: [changes, dependencies]
@@ -1265,6 +1337,8 @@ jobs:
         run: npm run music-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run ambience-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
+        run: npm run quiet-music-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run ore-tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'

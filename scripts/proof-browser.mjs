@@ -20,7 +20,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { chromium as real } from "playwright";
+import { chromium as real, devices, webkit as realWebkit } from "playwright";
 
 const CHROMIUM = "/opt/pw-browsers/chromium";
 const SOFTWARE_GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
@@ -119,3 +119,21 @@ export const chromium = new Proxy(real, {
     return typeof value === "function" ? value.bind(target) : value;
   },
 });
+
+// Playwright's phone descriptions: screen size, scale, touch and user agent.
+export { devices };
+
+// #3113: WebKit, the engine of Safari and of every browser on an iPhone, for webkit-prove. It takes none of the Chromium flags
+// or paths above. Its pages open on the title like the others; `newContext({ intro: true })` keeps the startup loading screen.
+export const webkit = {
+  async launch(options = {}) {
+    const browser = await realWebkit.launch({ ...options, env: withCiFont(options.env ?? process.env) });
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async ({ intro, ...o } = {}) => {
+      const ctx = await newContext(o);
+      if (!intro) await ctx.addInitScript(skipPast);
+      return ctx;
+    };
+    return browser;
+  },
+};
