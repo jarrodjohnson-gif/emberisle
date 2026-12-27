@@ -59,7 +59,7 @@ import { OceanLife } from "@/lib/scene/ocean-life";
 import { makeBruno, SCALE as BRUNO_SCALE, type Bruno } from "@/lib/scene/bruno";
 import { RatRun, type RatScene } from "@/lib/scene/rat-robbery";
 import type { PublicRobbery } from "@/lib/game/robbery";
-import { makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
+import { freePieceShapes, makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
 import { CAUSTIC_GLSL, PAPER, SPLASH, addSplashRings, makeCrystalSea, makeFloorProps, makeSeaFloor, makeSplashes, makeSwell, makeWash, nearestCoast, type SeaUniforms, type WaterPath, type WaterStatus } from "@/lib/scene/crystal-water";
 import { Wobble } from "@/lib/scene/wobble";
 import { haptics, play, touchHex } from "@/lib/sound";
@@ -432,6 +432,8 @@ export class IsleRenderer {
     // `?fps` on the page's address: a small overlay of the frame's cost (frame interval, the draw's CPU time, the GPU's lag
     // behind it by fence), draw calls and triangles, for reading numbers off a phone.
     if (new URLSearchParams(location.search).has("fps")) this.fps = makeFps(this.renderer);
+    // #3178: three starts anew after a loss but leaves its listeners on what it had sent; the shapes outlive a loss, so take them off.
+    canvas.addEventListener("webglcontextlost", freePieceShapes);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1088,6 +1090,7 @@ export class IsleRenderer {
     this.oceanLife?.dispose?.();
     this.bruno?.dispose?.();
     this.under?.dispose?.();
+    freePieceShapes();
     this.renderer?.dispose?.();
   }
 
@@ -2745,7 +2748,7 @@ function disposeGroup(g: THREE.Group) {
     c.traverse((o) => {
       if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
       const m = o as THREE.Mesh;
-      m.geometry?.dispose?.();
+      if (!m.geometry?.userData["shared"]) m.geometry?.dispose?.();
       const mat = m.material;
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else if (mat && !(mat as THREE.Material).userData?.["shared"]) mat.dispose?.();
