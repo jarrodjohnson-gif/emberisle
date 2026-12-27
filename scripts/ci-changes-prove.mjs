@@ -176,11 +176,11 @@ function inspect(text, log = () => {}) {
   }
 
   // The required checks still always report: browser-a always runs and needs its suites, and checks still requires
-  // browser-a and browser-b success on pull requests.
+  // both suites' success on pull requests.
   assert.match(jobs["browser-a"], /needs: browser-a-suites\n    if: always\(\) && github\.event_name == 'pull_request'/, "browser-a always reports");
-  assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a, browser-b\]/, "checks needs every suite");
+  assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a-suites, browser-b\]/, "checks needs every suite");
   assert.match(jobs.checks, /if: always\(\)/, "checks always reports");
-  for (const leg of ["browser-a", "browser-b"]) assert.ok(jobs.checks.includes(`test '\${{ needs.${leg}.result }}' = success`), `checks requires ${leg} success on a pull request`);
+  for (const leg of ["browser-a-suites", "browser-b"]) assert.ok(jobs.checks.includes(`test '\${{ needs.${leg}.result }}' = success`), `checks requires ${leg} success on a pull request`);
   log("ok   browser-a and checks still always report and require both browser jobs");
 }
 

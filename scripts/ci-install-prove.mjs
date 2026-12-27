@@ -27,14 +27,19 @@ const inspectWorkflow = (workflow) => {
     assert.equal(commands.length, 2, `${name}: both clean installs remain available`);
     installs.set(name, commands.map(step => {
       const condition = step.match(/- if: (.+)/)?.[1];
-      assert.equal(condition, "needs.changes.outputs.docs_only != 'true' && steps.dependencies.outputs.cache-hit != 'true'", `${name}: install only after a cache miss`);
+      // #3048: dependencies starts beside changes, so it cannot read docs_only.
+      const docsGate = name === "dependencies" ? "" : "needs.changes.outputs.docs_only != 'true' && ";
+      assert.equal(condition, `${docsGate}steps.dependencies.outputs.cache-hit != 'true'`, `${name}: install only after a cache miss`);
       return { condition, command: step.match(/run: (.+)/)[1] };
     }));
     assert.ok(job.indexOf("id: dependencies") < job.indexOf("run: npm ci"), `${name}: restore precedes install`);
-    if (name !== "dependencies") assert.match(job, name === "browser-b" ? /needs: \[changes, build\]/ : /needs: \[changes, dependencies\]/, `${name}: seed publishes the cold cache first`);
+    if (name !== "dependencies") assert.match(job, /^    needs: \[changes, dependencies\]$/m, `${name}: seed publishes the cold cache first`);
+    else assert.doesNotMatch(job, /^    needs:/m, "dependencies: starts at once, so no job waits behind three others (#3048)");
   }
   assert.match(jobs.build, /cd "\$RUNNER_TEMP\/base"\n          npm ci\n          npm run build/, "size baseline retains its own lockfile install");
-  assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a, browser-b\]/, "required gate retains every suite");
+  assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a-suites, browser-b\]/, "required gate retains every suite");
+  assert.match(jobs.dependencies, /      - run: npm run build\n      - uses: actions\/upload-artifact@v4\n        with:\n          name: dist\n          path: dist\/\n/, "dependencies builds the dist/ browser-b downloads");
+  assert.match(jobs["browser-b"], /uses: actions\/download-artifact@v4\n        with:\n          name: dist\n/, "browser-b downloads dist/");
   assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]/);
   assert.match(jobs["browser-a-suites"], /suite: \[a1, a2, a3\]\n\s+include:\n\s+- suite: a4\n\s+- suite: a5\n/, "#2267: browser-a adds legs a4 and a5");
   assert.match(jobs["browser-b"], /suite: \[flows-a, flows-b, presentation, presentation-2, flows-c, presentation-3, scene-life, scene-water, flows-d, presentation-4, scene-land\]/);
@@ -99,7 +104,8 @@ try {
     ["cold", "false", "false", "true", 2],
     ["warm", "false", "true", "true", 0],
     ["unavailable", "false", "", "", 44],
-    ["docs", "true", "", "", 0],
+    ["docs", "true", "true", "", 0],
+    ["docs, cold", "true", "false", "", 2],
   ]) {
     const log = path.join(dir, scenario);
     let calls = 0;
