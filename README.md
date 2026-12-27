@@ -201,6 +201,7 @@ npm run render-recovery-prove # table recovery boundary intercepts render error 
 npm run restart-prove        # a waited-on seat's window survives a host restart, and its total-turn budget survives a drop and rejoin
 npm run metrics-prove        # the host's /metrics counts the actions, drops and rejoins of a scripted table, holds numbers only, and is a 404 to everyone but the host PC
 npm run room-backup-prove    # each boot copies the saved rooms to a ring of 3 backups first; a failed copy costs no backup and never stops the host
+npm run data-lock-prove      # a second host on a running host's folders stops with one plain line and changes no file; nothing a killed host leaves keeps the next one from starting
 npm run restore-prove        # reload restores table in about three seconds median under 4x CPU slowdown and Fast 3G; board and hand on screen inside 3000 ms
 npm run roll-moment-prove    # each roll shown once, big and centred, then dice settle into HUD; 220 ms flight to resting row, practice at 1280x720 and 390x844
 npm run rotate-overlays-prove # simultaneous phone overlays through rotation: chat sheet, trade toast and prompt inside safe area with no overlap at 3 and 4 seats

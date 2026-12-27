@@ -468,7 +468,8 @@ check("game frames carry no profile fields", !/profile|login|credential|pinGuard
 check("the store never names a custom media binding", Object.values(store().profiles).every((p) => p.mediaKey === null && p.winSongId === null));
 
 // --- One writer, and refusal of stores this host cannot trust ----------------------------------------------------------------
-const second = await startHost();
+// #3112: it has its own rooms, because two hosts can no longer share those.
+const second = await startHost({ ROOMS_DIR: `${ROOMS_DIR}/second`, RESULTS_DIR: `${ROOMS_DIR}/second/results` });
 check("a second host on the same profile directory refuses profiles", (await (await client(second, tunnel())).req({ type: "profileHello" })).reason === "unavailable");
 const g3 = await guestTable(second);
 check("that second host still seats guests", g3.wb.code === g3.wa.code);

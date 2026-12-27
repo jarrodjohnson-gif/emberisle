@@ -216,7 +216,26 @@ try {
     await page.getByRole("button", { name: "Close" }).click();
     await closed();
 
-    // Path fortune: Play arms the two-edge pick; two picks lay two paths.
+    // #3282: on my own turn, while the wayfarer is moved or the table discards, the reason names that step, not "On your turn".
+    for (const [phase, why] of [["robber", "After the wayfarer"], ["discard", "After the discards"]]) {
+      await craft({ knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 1 });
+      await store((phase) => {
+        const g = window.__emberisle;
+        const st = structuredClone(g.getState().state);
+        st.phase = phase;
+        st.seq += 1;
+        g.setState({ state: st });
+      }, phase);
+      await open();
+      const step = await tray.evaluate((el) => [...el.querySelectorAll('[data-testid="fortune-blocked"]')].map((p) => p.textContent));
+      assert.deepEqual(step, [why, why, why, why], `${v.tag}: my turn, ${phase}: ${JSON.stringify(step)}`);
+      const cut = await tray.evaluate((el) => [...el.querySelectorAll('[data-testid="fortune-blocked"]')].filter((p) => p.scrollWidth > p.clientWidth + 0.5 || p.getClientRects().length !== 1).length);
+      assert.equal(cut, 0, `${v.tag}: my turn, ${phase}: ${cut} reasons are cut or wrapped`);
+      await page.getByRole("button", { name: "Close" }).click();
+      await closed();
+    }
+    console.log(`${v.tag}: on my turn the tray says "After the wayfarer" and "After the discards"`);
+
     await craft({ knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 1 });
     await open();
     await page.getByTestId("fortune-play-road").click();
