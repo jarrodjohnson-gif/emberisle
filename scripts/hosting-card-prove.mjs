@@ -1,7 +1,7 @@
 // #3333: a host who left a running game can go back to it or close it, on a real host with real pages.
 // Ada hosts, Bea sits down, both add a bot and start. Ada leaves from the Table menu, and Host a table answers with a card:
 // "Your table CODE is still open", with Rejoin and Close table. Rejoin brings Ada back to the board as host, without the
-// lobby on the way. Close table ends the game: Bea lands on the title with "The table closed.", and Ada hosts a new table.
+// lobby on the way. Close table asks once, and Keep it goes back; the second Close table ends the game: Bea lands on the title with "The table closed.", and Ada hosts a new table.
 // The card fits its tray at six sizes and at 200% text, is announced once, and gives the focus back to Host a table.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -81,35 +81,49 @@ try {
   assert.deepEqual(await card.getByRole("button").allTextContents(), ["Rejoin", "Close table"], "the card's two buttons");
   assert.equal(await ada.getByText("You're already hosting a table.").count(), 0, "the card takes the old line's place");
   assert.equal(await ada.locator('[data-testid="title-card"] [role="alert"]').count(), 1, "one alert, so it is announced once");
-  for (const [width, height] of SIZES) {
-    await ada.setViewportSize({ width, height });
-    for (const text of ["100%", "200%"]) {
-      const tag = `${width}x${height} at ${text}`;
-      const fit = await ada.evaluate(async (size) => {
-        document.documentElement.style.fontSize = size;
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const card = document.querySelector('[data-testid="hosting-card"]');
-        const tray = document.querySelector('[data-testid="title-card"]');
-        card.scrollIntoView({ block: "nearest" });
-        const r = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; };
-        const words = [...card.querySelectorAll("p, button")].map((el) => {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          return { name: el.textContent, text: r(range), box: r(el) };
-        });
-        return { card: r(card), tray: r(tray), words, wide: tray.scrollWidth - tray.clientWidth };
-      }, text);
-      assert.ok(fit.wide <= 0, `${tag}: the tray does not scroll sideways`);
-      assert.ok(fit.card.left >= fit.tray.left && fit.card.right <= fit.tray.right, `${tag}: the card is inside the tray ${JSON.stringify(fit)}`);
-      for (const { name, text: t, box } of fit.words) {
-        assert.ok(t.left >= box.left - 0.5 && t.right <= box.right + 0.5 && t.top >= box.top - 0.5 && t.bottom <= box.bottom + 0.5, `${tag}: "${name}" is not cut ${JSON.stringify({ t, box })}`);
-        if (name === "Rejoin" || name === "Close table") assert.ok(box.w >= 44 && box.h >= 44, `${tag}: "${name}" is a 44 px target`);
+  // The card scrolls itself into view, and the tray's own bottom padding shows under it.
+  const gap = (page) => page.evaluate(() => {
+    const tray = document.querySelector('[data-testid="title-card"]');
+    const card = document.querySelector('[data-testid="hosting-card"]').getBoundingClientRect();
+    return { below: tray.getBoundingClientRect().bottom - card.bottom, above: card.top - tray.getBoundingClientRect().top, pad: parseFloat(getComputedStyle(tray).paddingBottom) };
+  });
+  await ada.setViewportSize({ width: 568, height: 320 });
+  await ada.reload();
+  await ask();
+  const room = await gap(ada);
+  assert.ok(room.above >= 0 && room.below >= room.pad - 0.5, `568x320: the card has the tray's padding under it ${JSON.stringify(room)}`);
+  const fits = async (step) => {
+    for (const [width, height] of SIZES) {
+      await ada.setViewportSize({ width, height });
+      for (const text of ["100%", "200%"]) {
+        const tag = `${step}, ${width}x${height} at ${text}`;
+        const fit = await ada.evaluate(async (size) => {
+          document.documentElement.style.fontSize = size;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const card = document.querySelector('[data-testid="hosting-card"]');
+          const tray = document.querySelector('[data-testid="title-card"]');
+          card.scrollIntoView({ block: "nearest" });
+          const r = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; };
+          const words = [...card.querySelectorAll("p, button")].map((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return { name: el.textContent, text: r(range), box: r(el) };
+          });
+          return { card: r(card), tray: r(tray), words, wide: tray.scrollWidth - tray.clientWidth };
+        }, text);
+        assert.ok(fit.wide <= 0, `${tag}: the tray does not scroll sideways`);
+        assert.ok(fit.card.left >= fit.tray.left && fit.card.right <= fit.tray.right, `${tag}: the card is inside the tray ${JSON.stringify(fit)}`);
+        for (const { name, text: t, box } of fit.words) {
+          assert.ok(t.left >= box.left - 0.5 && t.right <= box.right + 0.5 && t.top >= box.top - 0.5 && t.bottom <= box.bottom + 0.5, `${tag}: "${name}" is not cut ${JSON.stringify({ t, box })}`);
+          if (["Rejoin", "Keep it", "Close table"].includes(name)) assert.ok(box.w >= 44 && box.h >= 44, `${tag}: "${name}" is a 44 px target`);
+        }
+        if (text === "100%") assert.ok(fit.card.top >= fit.tray.top - 0.5 && fit.card.bottom <= fit.tray.bottom + 0.5, `${tag}: the whole card shows at once ${JSON.stringify(fit)}`);
+        await ada.screenshot({ path: path.join(SHOTS, `${step}-${width}x${height}-${text.replace("%", "")}.png`) });
       }
-      if (text === "100%") assert.ok(fit.card.top >= fit.tray.top - 0.5 && fit.card.bottom <= fit.tray.bottom + 0.5, `${tag}: the whole card shows at once ${JSON.stringify(fit)}`);
-      await ada.screenshot({ path: path.join(SHOTS, `card-${width}x${height}-${text.replace("%", "")}.png`) });
+      await ada.evaluate(() => { document.documentElement.style.fontSize = ""; });
     }
-    await ada.evaluate(() => { document.documentElement.style.fontSize = ""; });
-  }
+  };
+  await fits("card");
   console.log(`ok  the card fits its tray at ${SIZES.length} sizes, at 100% and 200% text`);
 
   // Rejoin: back on the board as host, and no lobby on the way.
@@ -127,7 +141,31 @@ try {
   // Close table: the game ends for Bea too, and hosting is free.
   await leave(ada);
   await ask();
-  await card.getByRole("button", { name: "Close table" }).click();
+  const close = card.getByRole("button", { name: "Close table" });
+  await ada.evaluate(() => addEventListener("click", (e) => { window.__tap = { x: e.clientX, y: e.clientY }; }, true));
+  const focused = () => ada.evaluate(() => document.activeElement?.textContent);
+  // The question comes up under the finger with Keep it, never the Close table that ends the game, at every size.
+  for (const [width, height] of SIZES) {
+    await ada.setViewportSize({ width, height });
+    await close.click();
+    const under = await ada.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const { x, y } = window.__tap;
+      done(document.elementFromPoint(x, y)?.closest("button")?.textContent ?? "");
+    }))));
+    assert.notEqual(under, "Close table", `${width}x${height}: a second tap in the same place does not close the table`);
+    await card.getByRole("button", { name: "Keep it" }).click();
+  }
+  await close.click();
+  assert.equal(await card.locator("p").first().textContent(), `Close table ${code} for everyone?`, "Close table asks first");
+  assert.deepEqual([(await card.getByRole("button").allTextContents()).sort(), await focused()], [["Close table", "Keep it"], "Keep it"], "the question's two buttons, with the focus on the safe one");
+  assert.equal(await ada.locator('[data-testid="title-card"] [role="alert"]').count(), 1, "the question is one alert");
+  await fits("confirm");
+  await card.getByRole("button", { name: "Keep it" }).click();
+  assert.deepEqual([await card.getByRole("button").allTextContents(), await focused()], [["Rejoin", "Close table"], "Close table"], "Keep it goes back");
+  assert.equal(await get(bea, "screen"), "play", "nothing closed yet");
+  await close.click();
+  await card.getByRole("button", { name: "Keep it" }).waitFor();
+  await close.click();
   await card.waitFor({ state: "detached" });
   assert.equal(await ada.evaluate(() => document.activeElement?.textContent), "Host a table", "the focus goes back to Host a table");
   assert.equal(await ada.locator('[data-testid="title-card"] [role="alert"]').count(), 0, "no error is left behind");

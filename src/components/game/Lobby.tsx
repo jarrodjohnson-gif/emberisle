@@ -20,21 +20,28 @@ export function Lobby() {
 
 // #3333: on the title, in the error line's place, when the host refuses a second table: the way back to the first one, or
 // its end. A short screen scrolls it into view. Once it goes, focus returns to Host a table, where it came from.
+// Close table ends the game for everyone, so it asks once, as Leave table does. Keep it takes the place of the pressed
+// button, and its focus, so a double tap or a second Enter keeps the table.
 export function HostingCard({ code }: { code: string }) {
   const card = useRef<HTMLDivElement>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     card.current?.scrollIntoView({ block: "nearest" });
-    return () => document.querySelector<HTMLElement>("[data-host-table]")?.focus();
-  }, []);
+  }, [asking]);
+  useEffect(() => () => document.querySelector<HTMLElement>("[data-host-table]")?.focus(), []);
   return (
-    <div ref={card} data-testid="hosting-card" className="flex flex-col gap-2 rounded-[12px] border border-border p-3 text-sm text-fg">
+    <div ref={card} data-testid="hosting-card" className="flex scroll-mb-3.5 flex-col gap-2 rounded-[12px] border border-border p-[12px] text-sm text-fg">
       <div role="alert">
-        <p className="font-semibold">Your table {code} is still open</p>
-        <p className="text-muted">Closing it ends the game for everyone.</p>
+        <p className="font-semibold">{asking ? `Close table ${code} for everyone?` : `Your table ${code} is still open`}</p>
+        {asking ? null : <p className="text-muted">Closing it ends the game for everyone.</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="sea" className="min-w-fit flex-1" onClick={() => useGame.getState().rejoinHosted()}>Rejoin</Button>
-        <Button variant="secondary" className="min-w-fit flex-1" onClick={() => useGame.getState().closeHosted()}>Close table</Button>
+        <Button variant={asking ? "secondary" : "sea"} className="min-w-fit flex-1" onClick={() => (asking ? useGame.getState().closeHosted() : useGame.getState().rejoinHosted())}>
+          {asking ? "Close table" : "Rejoin"}
+        </Button>
+        <Button variant={asking ? "sea" : "secondary"} className="min-w-fit flex-1" onClick={() => setAsking(!asking)}>
+          {asking ? "Keep it" : "Close table"}
+        </Button>
       </div>
     </div>
   );
