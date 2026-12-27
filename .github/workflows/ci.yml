@@ -989,6 +989,8 @@ jobs:
         run: npm run tray-event-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run gap-log-text-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run menu-log-gaps-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run tray-offers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
