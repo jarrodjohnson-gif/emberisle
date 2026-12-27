@@ -433,6 +433,7 @@
     "trade-counter-prove": "node --import ./server/register.mjs server/trade-counter-prove.mjs",
     "host-sound-reads-prove": "node --import ./server/register.mjs server/host-sound-reads-prove.mjs",
     "trade-hold-prove": "node --import ./server/register.mjs server/trade-hold-prove.mjs",
+    "table-faults-prove": "node --import ./server/register.mjs server/table-faults-prove.mjs",
     "seat-secret-log-prove": "node --import ./server/register.mjs server/seat-secret-log-prove.mjs",
     "preseat-prove": "node --import ./server/register.mjs server/preseat-prove.mjs",
     "victory-target-prove": "node --import ./server/register.mjs scripts/victory-target-prove.mjs",
