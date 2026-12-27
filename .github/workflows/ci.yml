@@ -401,6 +401,9 @@ jobs:
         run: npm run registered-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run land-layout-prove
+      # #3383: about 12 s, Node only. On the lighter leg.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run island-build-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run fog-props-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
