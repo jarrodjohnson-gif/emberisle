@@ -1310,6 +1310,9 @@ jobs:
       # #3063: a few seconds. Before the leg's long proofs, so a changed CI font is the first thing to fail.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run proof-font-prove
+      # #3152: about 1.5 minutes; scene-land had the most room (15.6 of 30 minutes at its slowest).
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run first-load-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
