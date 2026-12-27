@@ -142,18 +142,27 @@ try {
   await leave(ada);
   await ask();
   const close = card.getByRole("button", { name: "Close table" });
-  await ada.evaluate(() => addEventListener("click", (e) => { window.__tap = { x: e.clientX, y: e.clientY }; }, true));
   const focused = () => ada.evaluate(() => document.activeElement?.textContent);
-  // The question comes up under the finger with Keep it, never the Close table that ends the game, at every size.
-  for (const [width, height] of SIZES) {
+  // The question comes up under the finger with Keep it: no part of the pressed button becomes the Close table that ends the
+  // game, at every size and text size.
+  const box = (name) => ada.evaluate((n) => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const el = [...document.querySelectorAll('[data-testid="hosting-card"] button')].find((x) => x.textContent === n);
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    done({ left, right, top, bottom });
+  }))), name);
+  for (const [width, height] of [...SIZES, [360, 640], [667, 375], [430, 932]]) {
     await ada.setViewportSize({ width, height });
-    await close.click();
-    const under = await ada.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
-      const { x, y } = window.__tap;
-      done(document.elementFromPoint(x, y)?.closest("button")?.textContent ?? "");
-    }))));
-    assert.notEqual(under, "Close table", `${width}x${height}: a second tap in the same place does not close the table`);
-    await card.getByRole("button", { name: "Keep it" }).click();
+    for (const text of ["100%", "125%", "150%", "200%"]) {
+      await ada.evaluate((size) => { document.documentElement.style.fontSize = size; document.querySelector('[data-testid="hosting-card"]').scrollIntoView({ block: "nearest" }); }, text);
+      await close.scrollIntoViewIfNeeded();
+      const pressed = await box("Close table");
+      await close.evaluate((el) => el.click()); // no scroll of Playwright's own between the two boxes
+      const ends = await box("Close table");
+      const apart = ends.right <= pressed.left || ends.left >= pressed.right || ends.bottom <= pressed.top || ends.top >= pressed.bottom;
+      assert.ok(apart, `${width}x${height} at ${text}: a second tap anywhere on the pressed button does not close the table ${JSON.stringify({ pressed, ends })}`);
+      await card.getByRole("button", { name: "Keep it" }).click();
+    }
+    await ada.evaluate(() => { document.documentElement.style.fontSize = ""; });
   }
   await close.click();
   assert.equal(await card.locator("p").first().textContent(), `Close table ${code} for everyone?`, "Close table asks first");

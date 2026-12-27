@@ -35,11 +35,12 @@ export function HostingCard({ code }: { code: string }) {
         <p className="font-semibold">{asking ? `Close table ${code} for everyone?` : `Your table ${code} is still open`}</p>
         {asking ? null : <p className="text-muted">Closing it ends the game for everyone.</p>}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button variant={asking ? "secondary" : "sea"} className="min-w-fit flex-1" onClick={() => (asking ? useGame.getState().closeHosted() : useGame.getState().rejoinHosted())}>
+      {/* Equal slots, the same in both states, so no part of the pressed button turns into the Close table that ends the game. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2">
+        <Button variant={asking ? "secondary" : "sea"} className="px-1" onClick={() => (asking ? useGame.getState().closeHosted() : useGame.getState().rejoinHosted())}>
           {asking ? "Close table" : "Rejoin"}
         </Button>
-        <Button variant={asking ? "sea" : "secondary"} className="min-w-fit flex-1" onClick={() => setAsking(!asking)}>
+        <Button variant={asking ? "sea" : "secondary"} className="px-1" onClick={() => setAsking(!asking)}>
           {asking ? "Keep it" : "Close table"}
         </Button>
       </div>
