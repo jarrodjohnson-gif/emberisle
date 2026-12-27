@@ -7,7 +7,7 @@
 //      the same table does not free a second tap.
 //   3. While a move is on its way: a trade ask waits with its sheet open; a withdrawal waits; chat, stickers, needs and a
 //      trade answer go out.
-//   4. The wait ends: after a drop with the move unsent, after a drop with only its answer lost, after both kinds of refusal,
+//   4. The wait ends: as the answering state lands, after a drop with the move unsent, after a drop with only its answer lost, after both kinds of refusal,
 //      and after leaving for another table. The next tap plays.
 // SLOW_TAP_ONLY=<text> runs the cases whose name holds it.
 import assert from "node:assert/strict";
@@ -58,6 +58,7 @@ table("SAAA", "setupSettle");
 table("DBBB", "discard", seven("p1"));
 table("PBBB", "main");
 table("TAAA", "main", rich);
+table("MAAA", "main", rich);
 table("NAAA", "main");
 table("CAAA", "main");
 table("CBBB", "roll");
@@ -282,6 +283,19 @@ try {
       await page.evaluate(() => window.__emberisle.getState().cancelTrade());
       await until(page, "the withdrawal", () => !window.__emberisle.getState().offer);
       assert.deepEqual(net.reached, ["place", "tradeAsk", "tradeCancel"], "once the path is down, the ask and the withdrawal go");
+    }],
+    // A store subscriber hears the answering state while it is being applied; its move must not count as a second tap.
+    ["a move made as the answer lands", "MAAA", async (page) => {
+      await page.evaluate((edge) => {
+        const stop = window.__emberisle.subscribe((s, was) => {
+          if (s.state.seq === was.state.seq) return;
+          stop();
+          s.dispatch({ type: "endTurn" });
+        });
+        window.__emberisle.getState().dispatch({ type: "buildPath", edgeId: edge });
+      }, legalRoads(buildGame, "p0", false)[0]);
+      await current(page, "p1");
+      assert.deepEqual({ reached: net.reached, refused: await refused(page) }, { reached: ["place", "pass"], refused: [] }, "both moves reach the host");
     }],
     ["dropped before the move arrived", "NAAA", async (page) => {
       net.hold("up");
