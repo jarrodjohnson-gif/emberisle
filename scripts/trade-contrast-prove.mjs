@@ -100,10 +100,29 @@ try {
       }
     }
 
+    // #3229: a token you can tap never looks like a disabled button; one you cannot tap does.
+    const face = (side, good) => page.getByTestId(`trade-${side}-${good}`).evaluate((el) => {
+      const line = getComputedStyle(el.querySelector(".trade-add"));
+      return { fill: getComputedStyle(el).backgroundColor, line: `${line.borderTopWidth} ${line.borderTopStyle} ${line.borderTopColor}` };
+    });
+    assert.equal(await page.getByRole("button", { name: "Ask the table" }).isDisabled(), true, `${v.tag}: Ask the table is off with nothing chosen`);
+    const off = await page.locator(".trade-ask").evaluate((el) => getComputedStyle(el).backgroundColor);
+    for (const side of ["give", "want"]) {
+      for (const good of ["timber", "clay", "wool", "grain", "ore"]) {
+        const live = await face(side, good);
+        assert.notEqual(live.fill, off, `${v.tag} ${side} ${good}: a live token's fill differs from the disabled Ask the table`);
+        assert.deepEqual(live, { fill: "rgb(255, 255, 255)", line: "1px solid rgb(120, 131, 122)" }, `${v.tag} ${side} ${good}: a live token is white with the control line`);
+      }
+    }
+
     // 2. Select Brick, Wheat, Stone on give side
     await page.getByRole("button", { name: "More Brick to give" }).click();
     await page.getByRole("button", { name: "More Wheat to give" }).click();
     await page.getByRole("button", { name: "More Stone to give" }).click();
+
+    // #3229: Brick is being given, so it cannot be asked for: that Get token takes the disabled button's fill and no line.
+    assert.equal(await page.getByRole("button", { name: "More Brick to want" }).isDisabled(), true, `${v.tag}: Get Brick is off while Brick is given`);
+    assert.deepEqual(await face("want", "clay"), { fill: off, line: "1px solid rgba(0, 0, 0, 0)" }, `${v.tag}: a token you cannot tap looks like the disabled button`);
 
     // --- CONTROL PHASE: Inject a low-contrast selected fill (the Give edge red) to prove the measure catches a failure (#1537) ---
     const controlStyle = await page.addStyleTag({

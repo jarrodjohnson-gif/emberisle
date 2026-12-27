@@ -5,6 +5,7 @@ import { CopyFallback, useCopy } from "@/components/game/CopyText";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import { useGame } from "@/lib/game/store";
 import type { Seat } from "@/lib/net/table";
+import { composing } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import "./lobby.css";
 
@@ -52,7 +53,7 @@ function OwnName({ seat }: { seat: Seat }) {
       onBlur={(e) => finish(true, e.currentTarget.value)}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key == "Enter" || e.key == "Escape") {
+        if (!composing(e) && (e.key == "Enter" || e.key == "Escape")) {
           e.preventDefault();
           finish(e.key == "Enter", e.currentTarget.value, true);
         }
@@ -101,11 +102,15 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
     return `${location.origin}${location.pathname}?code=${code}${host ? `&host=${encodeURIComponent(host)}` : ""}`;
   };
   // #3334: the share sheet where there is one, else a copy. Closing the sheet is not an error; a sheet that can't open copies.
+  // A quick second tap finds the first sheet still opening (InvalidStateError), so it does nothing.
+  const shared = useRef(0);
   const share = () => {
     const url = joinLink();
     const copyIt = () => copy("invite", url, 2000);
     if (!navigator.share) return copyIt();
-    navigator.share({ text: "Join my Emberisle table", url }).catch((e) => e?.name == "AbortError" || copyIt());
+    const again = Date.now() - shared.current < 1000;
+    shared.current = Date.now();
+    navigator.share({ text: "Join my Emberisle table", url }).catch((e) => e?.name == "AbortError" || (again && e?.name == "InvalidStateError") || copyIt());
   };
   const codeElement = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -136,8 +141,8 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
         <div className="lobby-cover lobby-layout-cover">
           <div className="lobby-header">
             {/* #1430: the code is the copy button. A tap copies the join link, and the code fades to a small "Copied" in place. */}
-            <button type="button" className="lobby-code" data-copied={(copied?.ok && !invite) || undefined} aria-label={`Table code ${[...code].join(" ")}. Copy link`} onClick={() => copy("link", joinLink())}>
-              <span ref={codeElement} data-testid="table-code" className="font-display">{code}</span>
+            <button type="button" id="lobby-code" aria-labelledby="lobby-code lobby-code-text" className="lobby-code" data-copied={(copied?.ok && !invite) || undefined} aria-label={`Table code ${[...code].join(" ")}. Copy link`} onClick={() => copy("link", joinLink())}>
+              <span ref={codeElement} id="lobby-code-text" data-testid="table-code" className="font-display">{code}</span>
               <span>Copied</span>
             </button>
             {/* #3334: Jarrod's pick, 2026-12-27. "Link copied" shows in the button's own box, so nothing moves. */}
@@ -161,7 +166,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
               <ConnectionStatus />
             </div>
           </div>
-          {games ? <LazyBoundary failed={<Button variant="outline" onClick={() => setGames(false)}>Close</Button>}><Play onGame={setOpen} /></LazyBoundary> : (
+          {games ? <LazyBoundary failed={<Button variant="outline" onClick={() => setGames(false)}>Close</Button>}><Play onGame={setOpen} status={status} /></LazyBoundary> : (
           <>
           <ul data-testid="lobby-players" className="lobby-players">
             {[...Array(most).keys()].map(i => {

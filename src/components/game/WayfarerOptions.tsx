@@ -20,8 +20,8 @@ export function WayfarerOptions({ rules, choose }: {
       <legend className="-mb-2 text-xs font-semibold">Wayfarer moves</legend>
       {row("ai", "Practice")}
       {row("online", "Online")}
-      {row("hotseat", "Hotseat")}
-      <p id="wayfarer-help" className="py-1 text-xs text-muted">Off never moves or blocks. Sevens still discard. Off fortunes add to the army.</p>
+      {row("hotseat", "Pass and play")}
+      <p id="wayfarer-help" className="py-1 text-xs text-muted">Off: the wayfarer never moves or blocks. Sevens still discard, and its fortunes add to the army.</p>
     </fieldset>
   );
 }

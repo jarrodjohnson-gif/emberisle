@@ -280,6 +280,9 @@ useGame.setState({
   gameLog: [{ at: 1, text: "old log" }],
 });
 localStorage.setItem("emberisle-seat", JSON.stringify({ code: "GONE", secret: "dead-secret" }));
+// The trade outcome line and its taker are set too, so "cleared on closed" below has something to clear.
+useGame.setState({ tradeOutcome: "Tide takes it.", tradeTaker: "p1" });
+assert.deepEqual([g().tradeOutcome, g().tradeTaker], ["Tide takes it.", "p1"], "4: a trade outcome is showing before the table is lost");
 g().rejoinTable();
 await waitFor(() => g().screen === "title" && g().net === null, "closed returned to title");
 assert.equal(localStorage.getItem("emberisle-seat"), null, "4: dead seat cleared from localStorage");
@@ -288,6 +291,7 @@ assert.equal(g().offer, null, "4: offer cleared on closed");
 assert.deepEqual(g().declined, [], "4: declined cleared on closed");
 assert.equal(g().tradeOpen, false, "4: tradeOpen cleared on closed");
 assert.equal(g().tradeOutcome, null, "4: tradeOutcome cleared on closed");
+assert.equal(g().tradeTaker, null, "4: tradeTaker cleared on closed");
 assert.equal(g().buildMode, "none", "4: buildMode cleared on closed");
 assert.deepEqual(g().roadPicks, [], "4: roadPicks cleared on closed");
 assert.equal(g().pendingPlace, null, "4: pendingPlace cleared on closed");
@@ -352,6 +356,11 @@ useGame.setState({
   offer: { tradeId: "stale", from: "p0", fromName: "Ember", give: { timber: 1 }, want: { wool: 1 }, until: null },
   banner: "win banner",
 });
+// A line only the finished game has: a log thrown away and refilled by the new deal is as long or longer, so the length
+// check below cannot tell keep from reset. This line can.
+const KEPT = "A line from the finished game.";
+useGame.setState({ gameLog: [...g().gameLog, { at: 1, text: KEPT }] });
+const logWithKept = g().gameLog.map((l) => l.text);
 g().playAgain();
 await waitFor(() => g().state?.phase !== "over", "6-seat hotseat rematch dealt");
 assert.equal(g().state.players.length, 6, "4: hotseat rematch keeps 6 seats");
@@ -359,6 +368,8 @@ assert.equal(g().menuFor, null, "4: hotseat rematch clears menuFor");
 assert.equal(g().offer, null, "4: hotseat rematch clears offer");
 assert.equal(g().banner, null, "4: hotseat rematch clears banner");
 assert.ok(g().gameLog.length >= logBefore, "4: hotseat rematch keeps gameLog");
+assert.deepEqual(g().gameLog.map((l) => l.text).slice(0, logWithKept.length), logWithKept, "4: hotseat rematch keeps every line of the finished game's log, in order, before the new deal's");
+assert.ok(g().gameLog.length > logWithKept.length, "4: hotseat rematch adds the new deal's lines after them");
 
 // goTitle clears gameResult, tableVariant, rematchChoice, ttt, and banner.
 useGame.setState({

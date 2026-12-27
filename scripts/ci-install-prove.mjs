@@ -153,7 +153,7 @@ const executeDeskPath = (source, docs, failProof = false) => {
       if (!vm.runInNewContext(expression)) continue;
       if (step === checkout) {
         mkdirSync(path.join(root, 'scripts'), { recursive: true });
-        for (const file of ['package.json', 'scripts/desk-gate.mjs', 'scripts/desk-gate-prove.mjs']) {
+        for (const file of ['package.json', 'scripts/auto-merge-eligible.mjs', 'scripts/desk-gate.mjs', 'scripts/desk-gate-prove.mjs']) {
           copyFileSync(new URL(`../${file}`, import.meta.url), path.join(root, file));
         }
         if (failProof) writeFileSync(path.join(root, 'scripts/desk-gate-prove.mjs'), "throw new Error('injected desk assertion failure');\n");

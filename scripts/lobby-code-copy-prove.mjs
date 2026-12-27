@@ -56,7 +56,7 @@ const near = (a, b, label) => assert.ok(Math.abs(a - b) <= 0.5, `${label} (${a} 
 async function copies(page, tag, code) {
   for (const gone of ["Copy", "Copy link", "Share"]) assert.equal(await page.getByRole("button", { name: gone, exact: true }).count(), 0, `${tag}: no ${gone} button`);
   assert.deepEqual(await page.locator(".lobby-header button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), [`Table code ${[...code].join(" ")}. Copy link`, ...(page.viewportSize().width > 340 ? ["Invite"] : []), "Random numbers"], `${tag}: the header holds only the code, one Invite (not at 320x568) and the Numbers switch`);
-  const button = page.getByRole("button", { name: `Table code ${[...code].join(" ")}. Copy link`, exact: true });
+  const button = page.getByRole("button", { name: `Table code ${[...code].join(" ")}. Copy link ${code}`, exact: true });
   await button.waitFor();
   const want = new URL(url);
   want.search = "";
@@ -146,7 +146,12 @@ async function invites(page, guest, tag, code) {
   assert.ok(rest.numbers.x >= b.right + 7.5 || rest.numbers.y >= b.bottom - 0.5, `${tag}: Numbers is 8 px from Invite, or on its own row ${JSON.stringify(rest)}`);
   assert.ok(rest.numbers.bottom <= rest.header.bottom + 0.5 && rest.numbers.right <= rest.card.right + 0.5, `${tag}: Numbers is whole in the header ${JSON.stringify(rest)}`);
   const said = () => page.evaluate(() => ({ copies: window.__copies.length, shares: window.__shares.length, live: document.querySelector('[data-testid="copy-status"]').textContent, marked: document.querySelectorAll("[data-copied]").length, alerts: [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent).join(""), error: window.__emberisle.getState().error }));
-  const share = (fail) => page.evaluate((name) => Object.defineProperty(navigator, "share", { configurable: true, value: name === "none" ? undefined : async (d) => { window.__shares.push(d); if (name) throw new DOMException("no", name); } }), fail);
+  const share = (fail) => page.evaluate((name) => Object.defineProperty(navigator, "share", { configurable: true, value: name === "none" ? undefined : async (d) => {
+    window.__shares.push(d);
+    // "busy" is a sheet that stays open: the first call waits, and one made meanwhile is refused.
+    if (name === "busy" && !window.__sheetOpen) return void (window.__sheetOpen = true);
+    if (name) throw new DOMException("no", name === "busy" ? "InvalidStateError" : name);
+  } }), fail);
 
   const before = await said();
   await button.click();
@@ -160,7 +165,17 @@ async function invites(page, guest, tag, code) {
   await page.waitForTimeout(100);
   assert.deepEqual(await said(), { ...before, shares: before.shares + 2 }, `${tag}: closing the share sheet shows no error and copies nothing`);
 
-  for (const missing of ["NotAllowedError", "none"]) {
+  // A double tap: the browser refuses the second while the first sheet is opening. Nothing is copied and nothing is said.
+  await page.waitForTimeout(1000);
+  await share("busy");
+  await button.dblclick();
+  await page.waitForFunction((n) => window.__shares.length > n, before.shares + 3);
+  await page.waitForTimeout(100);
+  assert.deepEqual(await said(), { ...before, shares: before.shares + 4 }, `${tag}: a double tap opens one share sheet, copies nothing and says nothing`);
+  // A sheet that a browser never lets go of is not a dead button: a later tap copies.
+  await page.waitForTimeout(1000);
+
+  for (const missing of ["InvalidStateError", "NotAllowedError", "none"]) {
     await share(missing);
     const n = (await said()).copies;
     await button.click();
