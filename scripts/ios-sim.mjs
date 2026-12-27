@@ -15,7 +15,6 @@ assert.ok(existsSync("dist/index.html"), "no dist/index.html: run npm run build 
 const PORT = 8080;
 const DRIVER = "http://127.0.0.1:4444";
 const SHOTS = "test-results/ios-sim";
-const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const T0 = Date.now();
 const log = (what) => console.log(`${what} +${((Date.now() - T0) / 1000).toFixed(1)}s`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -112,7 +111,6 @@ const tapAt = (x, y) =>
     Element.prototype.setPointerCapture = capture;
   }, x, y);
 
-// Every command and how long it took, so a dropped connection shows what was slow before it.
 const find = (name) => {
   const named = (el) => (el.getAttribute("aria-label") ?? el.textContent).trim() === name;
   const shown = (el) => el.getBoundingClientRect().width > 0 && !el.disabled;
