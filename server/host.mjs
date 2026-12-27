@@ -2278,7 +2278,10 @@ wss.on("connection", (ws, req) => {
   ws.shipped = ws.asked = ws.read = 0;
   if (ws.packs) packing++;
   limits.admit(ws);
-  ws.on("pong", (data) => heardPong(ws, data));
+  ws.on("pong", (data) => {
+    heardPong(ws, data);
+    limits.heard(ws, data.length, false);
+  });
   ws.on("message", (raw) => {
     metrics.counters.messagesIn++;
     ws.heardAt = performance.now();
@@ -2653,6 +2656,7 @@ function leave(ws) {
 // terminate() fires "close", so leave() holds the seat and starts the grace like any other drop.
 const pinger = setInterval(() => {
   for (const ws of wss.clients) {
+    if (limits.waiting(ws)) continue;
     if (!ws.alive) {
       ws.terminate();
       continue;

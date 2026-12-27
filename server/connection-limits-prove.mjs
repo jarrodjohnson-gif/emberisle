@@ -4,7 +4,7 @@
 // 2. at that limit six friends on that same address sit down, start and are watched, and one drops and comes back;
 // 3. a seat that sends faster than its pace is answered later, with no message lost, while its table mates are not slowed;
 // 4. connections without a seat share their address's pace: a new player there still sits down at once, a seat there and
-//    other addresses are not slowed;
+//    other addresses are not slowed. Waiting to be read, for many heartbeats long, closes no connection;
 // 5. past UNSENT_MAX unsent bytes the connection with the most is let go, and only that one.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -122,8 +122,8 @@ const HOME = "203.0.113.7", AWAY = "198.51.100.4";
 
 // --- 3 and 4. The pace of incoming messages ------------------------------------------------------------------------------
 {
-  const host = await boot();
-  const { people: [quick, mate, pinger], code } = await table(host, HOME, 3);
+  const host = await boot({ PING_MS: "300" }); // every wait below is many heartbeats long
+  const { people: [quick, mate, pinger, ponger], code } = await table(host, HOME, 4);
   let lines = 0;
   const probe = async (c) => {
     const text = `line ${++lines}`, t = Date.now(); // the table hears every seat's lines, so each has its own number
@@ -147,6 +147,8 @@ const HOME = "203.0.113.7", AWAY = "198.51.100.4";
     }
     return Date.now() - t;
   })();
+  for (let i = 0; i < 800; i++) ponger.ws.pong();
+  const ponged = probe(ponger).then(async (ms) => ms + (await probe(ponger))); // the first may still be read at once
   const near = await probe(mate);
   await pong;
   const took = Date.now() - t;
@@ -154,9 +156,10 @@ const HOME = "203.0.113.7", AWAY = "198.51.100.4";
   await until(() => quick.count("error") - before === 801, "the message after the wait is answered");
   assert(took > 3000, `the quick seat was not slowed: ${took} ms`);
   const slow = await pings;
+  assert((await ponged) > 2500, "pongs were not counted");
   assert(slow > 1500, `pings were not counted: ${slow} ms`);
   assert(near < 1500, `its table mate waited ${near} ms`);
-  assert.equal(closed([quick, mate, pinger]), 0);
+  assert.equal(closed([quick, mate, pinger, ponger]), 0);
   console.log(`ok 3 a seat sent 800 messages at once: all were answered, the next was read after ${took} ms, 500 pings took ${slow} ms; its table mate waited ${near} ms`);
 
   const loose = await Promise.all(Array.from({ length: 20 }, () => open(host, HOME)));
@@ -182,7 +185,7 @@ const HOME = "203.0.113.7", AWAY = "198.51.100.4";
   await until(() => idle.got.length === 2, "it is read again later");
   const held = Date.now() - t4;
   assert(held > 1000, `held only ${held} ms`);
-  assert.equal(closed([quick, mate, far, idle, ...loose]), 0);
+  assert.equal(closed([quick, mate, far, idle, ...loose]), 0, "a connection was closed while it waited");
   assert.equal(host.stderr, "");
   console.log(`ok 4 20 connections without a seat used up their address's pace and waited ${held} ms; another address waited ${other} ms, a new player and a seat on the same one ${all} ms together (two messages from the seat ${seat} ms)`);
 }
@@ -197,6 +200,25 @@ const HOME = "203.0.113.7", AWAY = "198.51.100.4";
   await sleep(50);
   limits.stop();
   assert.deepEqual(all.map((c) => c.readyState), [1, 1, 2, 1, 1], "more than the largest was let go");
+
+  // A connection is only excused from the heartbeat for as long as an address can have to wait.
+  const quiet = { OPEN: 1, readyState: 1, bufferedAmount: 0, ipKey: HOME, isPaused: false, pause() { this.isPaused = true; }, resume() { this.isPaused = false; }, terminate() {} };
+  const short = connectionLimits({ clients: new Set([quiet]), held: () => true, looseMax: 1, unsentMax: 1, socketPace: { burst: 1, rate: 1 }, addressPace: { ...pace, longest: 0.1 } });
+  short.admit(quiet);
+  short.heard(quiet, 1000);
+  assert(quiet.isPaused && short.waiting(quiet), "a waiting connection is not excused");
+  await sleep(200);
+  assert(quiet.isPaused && !short.waiting(quiet), "excused for longer than an address can wait");
+  short.stop();
+  // Read again, it is alive until the next heartbeat, whatever it missed.
+  const next = { ...quiet, isPaused: false, alive: false };
+  const quick = connectionLimits({ clients: new Set([next]), held: () => true, looseMax: 1, unsentMax: 1, socketPace: { burst: 1, rate: 10_000 }, addressPace: pace });
+  quick.admit(next);
+  quick.heard(next, 1000);
+  assert(next.isPaused && !next.alive);
+  await until(() => !next.isPaused, "it is read again");
+  assert(next.alive, "its heartbeat did not start afresh");
+  quick.stop();
 
   const host = await boot({ UNSENT_MAX: String(128 * 1024), SEND_BACKLOG_MAX: String(2 ** 30), PING_MS: "600000", ACT_CAP: "1000000", ACT_RATE: "1000000" });
   const { people, code } = await table(host, null, 6);

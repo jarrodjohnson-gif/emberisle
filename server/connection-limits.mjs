@@ -30,12 +30,13 @@ export function connectionLimits({ clients, held, looseMax, unsentMax, socketPac
   }
 
   // Called after a message is handled, so the first one on a new connection, a player's hello, never waits.
-  function heard(ws, bytes) {
+  // `shared` is false for what the host asked for itself (a pong): that only counts for the connection's own pace.
+  function heard(ws, bytes, shared = true) {
     const now = performance.now();
     const cost = bytes + FRAME_COST;
     let wait = charge(ws.pace, cost, socketPace, now);
     // Loopback without a relayed address has no key: everyone may share it, so it has no shared pace.
-    if (ws.ipKey && !held(ws)) {
+    if (shared && ws.ipKey && !held(ws)) {
       let meter = addresses.get(ws.ipKey);
       if (!meter) addresses.set(ws.ipKey, (meter = { used: 0, at: now }));
       wait = Math.max(wait, charge(meter, cost, addressPace, now));
@@ -43,6 +44,7 @@ export function connectionLimits({ clients, held, looseMax, unsentMax, socketPac
     if (!wait) return;
     ws.readAt = now + wait;
     if (ws.isPaused) return;
+    ws.pausedAt = now;
     ws.pause();
     resumeLater(ws, wait);
   }
@@ -52,16 +54,23 @@ export function connectionLimits({ clients, held, looseMax, unsentMax, socketPac
       if (!open(ws)) return;
       const left = ws.readAt - performance.now();
       if (left > 0) resumeLater(ws, left);
-      else ws.resume();
+      else {
+        ws.alive = true; // its pong may still be unread, so the heartbeat starts afresh
+        ws.resume();
+      }
     }, Math.ceil(ms)).unref();
   }
+
+  // The host is not reading this connection, so a missing pong says nothing about it. An address's wait is never longer than
+  // `longest` seconds; past that the heartbeat counts again.
+  const waiting = (ws) => ws.isPaused && performance.now() - ws.pausedAt <= addressPace.longest * 1000;
 
   const timer = setInterval(() => {
     const now = performance.now();
     for (const [key, meter] of addresses) if (((now - meter.at) / 1000) * addressPace.rate >= meter.used) addresses.delete(key);
-    const waiting = [...clients].filter((c) => open(c) && c.bufferedAmount > 0).sort((a, b) => b.bufferedAmount - a.bufferedAmount);
-    let total = waiting.reduce((sum, c) => sum + c.bufferedAmount, 0);
-    for (const c of waiting) {
+    const unsent = [...clients].filter((c) => open(c) && c.bufferedAmount > 0).sort((a, b) => b.bufferedAmount - a.bufferedAmount);
+    let total = unsent.reduce((sum, c) => sum + c.bufferedAmount, 0);
+    for (const c of unsent) {
       if (total <= unsentMax) break;
       total -= c.bufferedAmount;
       c.terminate();
@@ -69,5 +78,5 @@ export function connectionLimits({ clients, held, looseMax, unsentMax, socketPac
   }, checkMs);
   timer.unref();
 
-  return { admit, heard, stop: () => clearInterval(timer) };
+  return { admit, heard, waiting, stop: () => clearInterval(timer) };
 }

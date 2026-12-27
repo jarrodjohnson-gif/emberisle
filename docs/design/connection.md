@@ -64,7 +64,8 @@ These cover all of the host's connections together (#3134). The code is `server/
 
 - **Connections with no seat and no table to watch:** at most `LOOSE_MAX`. The default is 200 plus every seat and watcher of a full host, 1,096 in all, because everyone comes back at once after a restart. Past that, the host lets go the oldest one of the address that has the most. Seats and watchers never count here; `ROOM_MAX` and `SPECTATOR_MAX` limit those.
 - **Incoming messages:** each connection has a pace of 16 KB a second (`SOCKET_RATE`) after a burst of 128 KB. A message counts as its size plus 256 bytes. The host reads a faster connection later and drops nothing.
-- **One address:** its connections with no seat also share a pace of 256 KB a second after a burst of 1 MB. The first message of a connection never waits, so sitting down and coming back are never held up.
+- **One address:** its connections with no seat also share a pace of 256 KB a second after a burst of 1 MB. The first message of a connection never waits, so sitting down and coming back are never held up. This wait is at most 60 seconds.
+- **Heartbeat:** a connection that is waiting to be read is not cut for a missing pong. Its heartbeat starts afresh when the host reads it again.
 - **Unsent updates:** at most `UNSENT_MAX` (128 MB) for the whole host. Past that, the host lets go the connection with the most. A seat is held as after any other drop.
 
 Proof: `server/connection-limits-prove.mjs`.
