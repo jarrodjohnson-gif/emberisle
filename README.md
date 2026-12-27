@@ -204,6 +204,7 @@ npm run roll-moment-prove    # each roll shown once, big and centred, then dice 
 npm run rotate-overlays-prove # simultaneous phone overlays through rotation: chat sheet, trade toast and prompt inside safe area with no overlap at 3 and 4 seats
 npm run rotate-prove         # rotating phone or resizing window refits island to HUD hole within 3 frames; camera glides to fit and corners stay inside hole
 npm run save-prove           # room saves are coalesced and asynchronous against real host; valid JSON at every instant, flush on SIGTERM/SIGINT
+npm run setup-sentence-prove # who places first is said once: while the banner says it, the tray line below keeps its room and stays quiet
 npm run seat-rail-prove      # each seat is one line with the points as the number; box ≤ 44 px tall, points largest text, responsive strip and rail
 npm run size-prove           # built JS chunks stay inside a gzip size budget (run after npm run build)
 npm run size-delta-prove     # the growth check on fixture sizes (no build)

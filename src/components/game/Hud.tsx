@@ -373,9 +373,13 @@ export function Hud() {
   );
 
   // #459: the banner floats above the stack, so it coming and going never reflows the stack; the first-game tip with it.
+  const bannerShown = !!banner && !(tradeOutcome && banner.endsWith("'s trade"));
+  // #3161: a banner that says the newest event's own sentence (who places first) takes the tray line's place; the line keeps its room.
+  const newest = gameLog.at(-1)?.text;
+  const told = bannerShown && !rollChip && !!newest && banner.includes(newest);
   const floaters = (
     <>
-      {banner && !(tradeOutcome && banner.endsWith("'s trade")) ? (
+      {bannerShown ? (
         <p
           role="status"
           data-testid="banner"
@@ -391,7 +395,7 @@ export function Hud() {
       ) : null}
       <LazyBoundary failed={null}>
         <FirstGameCoach
-          hidden={!!banner && !(tradeOutcome && banner.endsWith("'s trade"))}
+          hidden={bannerShown}
           className={cn("absolute inset-x-0", column ? beside : "bottom-full mb-2")}
         />
       </LazyBoundary>
@@ -501,7 +505,7 @@ export function Hud() {
                 data-testid="log-line"
                 data-roll={rollChip ? rollChip.sum : undefined}
                 data-own={rollChip?.own ? "true" : undefined}
-                className="tray-event min-w-0 shrink truncate text-[13px] leading-5"
+                className={cn("tray-event min-w-0 shrink truncate text-[13px] leading-5", told && "invisible")}
               >
                 {rollChip ? (
                   <span className={rollChip.own ? "text-gain" : undefined}>
@@ -510,7 +514,7 @@ export function Hud() {
                     <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
                     !
                   </span>
-                ) : gameLog.at(-1)?.text}
+                ) : newest}
               </p>
               {/* Slice C: an open offer is the top line and, for a seat that can answer or cancel, the action row (styles.css). */}
               {tradeVisible ? (
