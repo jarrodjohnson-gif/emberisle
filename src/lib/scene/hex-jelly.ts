@@ -2664,7 +2664,10 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     const crows = [0, 1, 2].map((i) => {
       const c = crow(cm);
       g.add(c.g);
-      const p = xz(mid(s) + (i - 1) * 0.1, -0.4 - i * 0.12);
+      const u = mid(s) + (i - 1) * 0.1;
+      let p = xz(u, -0.4 - i * 0.12);
+      // An outer strip narrows to the hex's corner: a crow at the rim or past it comes in along its furrow, onto the soil.
+      if (hexDist(p.x, p.z) > INR - 0.1) for (let v = -0.4 - i * 0.12; hexDist(p.x, p.z) > INR - 0.16 && v < -0.1; v += 0.01) p = xz(u, v);
       return { c, p, ph: i * 1.7 };
     });
     life.push((t) => {
@@ -4240,48 +4243,8 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     g.add(instanced(cyl(0.8, 1), trunks, blobMat()));
   }
 
-  // The goat on a ledge, facing the eye, nibbling; it hops on a roll.
-  {
-    let spot: Pt | null = null;
-    for (let i = 0; i < 2000 && !spot; i++) {
-      const a = L.hillAt + (r() - 0.5) * 1.8;
-      const d = 0.4 + r() * 0.35;
-      const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
-      const h = ground(x, z);
-      const e = 0.012;
-      const sl = Math.hypot(ground(x + e, z) - ground(x - e, z), ground(x, z + e) - ground(x, z - e)) / (2 * e);
-      if (h > 0.16 && h < 0.34 && sl < 0.9 && stands.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + 0.03)) spot = { x, z };
-    }
-    if (spot) {
-      const goat = new THREE.Group();
-      goat.add(
-        mesh(
-          merge([
-            part(sphere(14), "#f4efe6", [0, 0.032, 0], [0, 0, 0], [0.022, 0.013, 0.011]),
-            part(sphere(12), "#f4efe6", [0.022, 0.045, 0], [0, 0, -0.3], [0.009, 0.008, 0.007]),
-            part(sphere(8), "#e8e0d2", [0.03, 0.036, 0], [0, 0, 0], [0.003, 0.006, 0.003]),
-            part(new THREE.TorusGeometry(0.008, 0.0016, 4, 10, Math.PI), "#3a3430", [0.016, 0.054, 0.004], [0, 0, 0.5]),
-            part(new THREE.TorusGeometry(0.008, 0.0016, 4, 10, Math.PI), "#3a3430", [0.016, 0.054, -0.004], [0, 0, 0.5]),
-            part(sphere(6), "#1a1414", [0.028, 0.048, 0.004], [0, 0, 0], [0.0013, 0.0013, 0.0013]),
-            part(sphere(6), "#1a1414", [0.028, 0.048, -0.004], [0, 0, 0], [0.0013, 0.0013, 0.0013]),
-            ...[[0.012, 0.006], [0.012, -0.006], [-0.012, 0.006], [-0.012, -0.006]].map(([x, z]) => part(cyl(0.0028, 0.0024, 6), "#e8e0d2", [x!, 0.012, z!], [0, 0, 0], [1, 0.024, 1])),
-          ]),
-          cm,
-        ),
-      );
-      goat.scale.setScalar(SIZE.sheep);
-      goat.userData["ref"] = "goat";
-      const gy = Y(spot.x, spot.z);
-      goat.position.set(spot.x, gy, spot.z);
-      goat.rotation.y = -Math.atan2(EYE.z, EYE.x) + Math.PI / 2;
-      g.add(goat);
-      stands.push({ x: spot.x, z: spot.z, r: 0.04 });
-      life.push((t) => {
-        goat.position.y = gy + (env.roll >= 0 ? 0.05 * Math.abs(Math.sin(env.roll * Math.PI * 2)) : 0);
-        goat.rotation.z = env.roll >= 0 ? 0 : -0.15 * Math.max(0, Math.sin(t * 0.8)) ** 4;
-      });
-    }
-  }
+  // The goat's place was once drawn here, 4,000 numbers of the tile's own run; they stay drawn, so nothing after them moves (#3205).
+  for (let i = 0; i < 4000; i++) r();
 
   // The eagle circling the peaks; it stoops low on a roll.
   {
@@ -4713,6 +4676,80 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
       else dots.push({ m: mat(x, Y(x, z) + 0.005, z, 0.004, 0.01, 0.004, r() * 6, (r() - 0.5) * 0.4), c: new THREE.Color(i % 2 ? "#5a9e3c" : "#79b84a") });
     }
     g.add(instanced(new THREE.ConeGeometry(1, 1, 4), dots, blobMat()));
+  }
+
+  // The goat on a ledge, side-on to the eye, nibbling; it hops on a roll. The peaks are rock standing on the ground, so the
+  // ledge is a shelf on one's flank. Placed last, round everything else, with random numbers of its own (#3205). The climber
+  // has the tallest peak to himself.
+  {
+    const own = rng32(L.seed ^ 0x60a7);
+    const foot = (q: Spot) => ground(q.x, q.z) - 0.05;
+    const others = stands.filter((q) => !L.peaks.some((k) => k.x === q.x && k.z === q.z));
+    let best = -Infinity;
+    let spot: (Pt & { y: number; a: number }) | null = null;
+    for (const p of L.peaks.slice(1))
+      for (let k = 0; k < 24 * 4; k++) {
+        const f = 0.3 + 0.1 * Math.floor(k / 24);
+        const a = ((k % 24) / 24) * Math.PI * 2 + own() * 0.2;
+        const y = foot(p) + p.h * f;
+        const d = p.r * (1 - f) + 0.014;
+        const [x, z] = [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
+        if (y < 0.08 || Math.hypot(x, z) < 0.42 || hexDist(x, z) > INR - 0.1 || nearestCorner(x, z) < 0.24) continue;
+        if (L.peaks.some((q) => q !== p && Math.hypot(q.x - x, q.z - z) < q.r * (1 - (y - foot(q)) / q.h) + 0.05)) continue;
+        if (others.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + 0.04)) continue;
+        // Not in the snowmelt's fall.
+        if (p === L.peaks[1] && Math.hypot(M["fall"]!.x - x, M["fall"]!.z - z) < 0.12) continue;
+        // On the mountain rather than on a crag of the rim. The board turns the hex with its peaks at the back, up to 60
+        // degrees either way: seen past the other peaks and the token from each.
+        let score = Math.cos(a - L.hillAt - Math.PI) + (p.h > 0.35 ? 1.5 : 0);
+        for (const turn of [-1, 0, 1]) {
+          const e = L.hillAt + Math.PI + (turn * Math.PI) / 3;
+          const seen = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].every((n) => {
+            const u = n * 0.05;
+            if (Math.hypot(x + Math.cos(e) * u, z + Math.sin(e) * u, y + 0.03 + 0.78 * u - 0.2) < 0.3) return false;
+            return L.peaks.every((q) => Math.hypot(x + Math.cos(e) * u - q.x, z + Math.sin(e) * u - q.z) > q.r * (1 - (y + 0.03 + 0.78 * u - foot(q)) / q.h));
+          });
+          if (seen) score += 1;
+        }
+        if (score > best) (best = score), (spot = { x, z, y, a });
+      }
+    if (spot) {
+      const { x, z, y, a } = spot;
+      const gy = BLOCK_H + y;
+      const ledge = mesh(
+        merge([
+          part(new THREE.CylinderGeometry(1, 0.6, 1, 7), "#8d939a", [x, gy - 0.011, z], [0, -a, 0], [0.042, 0.022, 0.05]),
+          part(new THREE.CylinderGeometry(1, 0.3, 1, 6), "#737980", [x - Math.cos(a) * 0.012, gy - 0.034, z - Math.sin(a) * 0.012], [0, -a + 0.4, 0], [0.03, 0.028, 0.036]),
+        ]),
+        cm,
+      );
+      ledge.userData["ref"] = "goat-ledge";
+      const goat = new THREE.Group();
+      goat.add(
+        mesh(
+          merge([
+            part(sphere(14), "#f4efe6", [0, 0.032, 0], [0, 0, 0], [0.022, 0.013, 0.011]),
+            part(sphere(12), "#f4efe6", [0.022, 0.045, 0], [0, 0, -0.3], [0.009, 0.008, 0.007]),
+            part(sphere(8), "#e8e0d2", [0.03, 0.036, 0], [0, 0, 0], [0.003, 0.006, 0.003]),
+            part(new THREE.TorusGeometry(0.008, 0.0016, 4, 10, Math.PI), "#3a3430", [0.016, 0.054, 0.004], [0, 0, 0.5]),
+            part(new THREE.TorusGeometry(0.008, 0.0016, 4, 10, Math.PI), "#3a3430", [0.016, 0.054, -0.004], [0, 0, 0.5]),
+            part(sphere(6), "#1a1414", [0.028, 0.048, 0.004], [0, 0, 0], [0.0013, 0.0013, 0.0013]),
+            part(sphere(6), "#1a1414", [0.028, 0.048, -0.004], [0, 0, 0], [0.0013, 0.0013, 0.0013]),
+            ...[[0.012, 0.006], [0.012, -0.006], [-0.012, 0.006], [-0.012, -0.006]].map(([x, z]) => part(cyl(0.0028, 0.0024, 6), "#e8e0d2", [x!, 0.012, z!], [0, 0, 0], [1, 0.024, 1])),
+          ]),
+          cm,
+        ),
+      );
+      goat.scale.setScalar(SIZE.sheep);
+      goat.userData["ref"] = "goat";
+      goat.position.set(x, gy, z);
+      goat.rotation.y = -L.hillAt + (own() < 0.5 ? 1 : -1) * (Math.PI / 2);
+      g.add(ledge, goat);
+      life.push((t) => {
+        goat.position.y = gy + (env.roll >= 0 ? 0.05 * Math.abs(Math.sin(env.roll * Math.PI * 2)) : 0);
+        goat.rotation.z = env.roll >= 0 ? 0 : -0.15 * Math.max(0, Math.sin(t * 0.8)) ** 4;
+      });
+    }
   }
   return { g, stands, life };
 }
@@ -5287,6 +5324,14 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
   });
   let crowdsMoved = false;
   const _m4 = new THREE.Matrix4();
+  // #3205: a see-through mesh at opacity 0 (the roll's snow, a ripple between leaps) is hidden, so nothing draws it.
+  // The night windows write depth, which shows at their edges even by day, so they stay.
+  const fades: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [];
+  props?.g.traverse((o) => {
+    const m = o as (typeof fades)[0];
+    if (m.isMesh && m.material.transparent && !m.material.depthWrite) fades.push(m);
+  });
+  const unseen = new Set<THREE.Object3D>();
   let rollAt = -Infinity;
   let stoppedAt = 0;
   return {
@@ -5309,7 +5354,14 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
       tu.flash.value = env.roll >= 0 ? 0.6 * Math.sin(Math.min(1, env.roll * 3) * Math.PI) * (1 - env.roll) : 0;
       const at = env.robber ? stoppedAt : t;
       for (const b of bouncers) b.o.scale.copy(b.base);
+      for (const o of unseen) o.visible = true;
+      unseen.clear();
       life.forEach((f) => f(at));
+      for (const o of fades)
+        if (o.visible && o.material.opacity <= 0) {
+          o.visible = false;
+          unseen.add(o);
+        }
       if (env.roll >= 0)
         for (const b of bouncers) {
           const v = env.roll * 1.6 - b.delay;

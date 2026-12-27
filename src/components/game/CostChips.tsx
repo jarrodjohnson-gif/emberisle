@@ -1,5 +1,5 @@
 // A build's cost as one chip per good, painted like its hand card. As on the board game's card, a chip alone means one
-// and carries its count only above that. The Costs card is the only caller; the build button reads the same COST table
+// and carries its count only above that. The Costs card and How to play draw them; the build button reads the same COST table
 // through buildStatus.
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
 import type { Price } from "@/components/game/BuildCost";

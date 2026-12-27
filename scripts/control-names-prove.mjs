@@ -63,7 +63,7 @@ const errors = [];
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
 const PORT = vite.config.server.port ?? vite.httpServer.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 let code = 0;
 try {
   for (const v of SIZES) {

@@ -7,7 +7,7 @@
 //   2. The bots go on by themselves, a bot that had its one ask this turn does not ask again, and an open offer is gone.
 //   3. Back and then Forward keeps the game. A later visit offers it on the title, and a join link still opens the title.
 //   4. A damaged, foreign, older or unplayable save, a failed drawing, and blocked or full storage each give a working title.
-//   5. A finished, a left and a new game leave no old save behind, and a hotseat game is never saved.
+//   5. A finished, a left and a new game leave no old save behind, and a hotseat game is saved in its turn.
 //   6. A saved seat at an online table in play goes back to that table, not to the practice game.
 //   7. The title with Continue game fits: 44 px buttons inside the card, words whole, and one primary button.
 // The real host serves the built game. SHOTS=<dir> saves the title with its offer at each size.
@@ -212,8 +212,8 @@ try {
     check(`reload ${name}: the same board, hands, fortunes, turn and log`, same(after.state, before.state) && same(after.state, g) && same(after.log, before.log), { seq: [g.seq, after.state.seq] });
     check(`reload ${name}: straight to the board, no title`, after.titles === 0 && after.mode === "ai", { titles: after.titles });
     check(`reload ${name}: Play again would deal the same table`, after.seatCount === g.players.length && after.wayfarer === (g.wayfarerMode ?? "on"), after);
-    // Setup has no hand on screen yet.
-    if (name !== "in setup") await page.getByTestId("hand-dock").waitFor({ timeout: STEP_MS });
+    // Setup has no hand on screen yet. The discard bar hides the hand once it has loaded (styles.css), so that is what to wait for.
+    if (name !== "in setup") await page.getByTestId(name === "at your discard" ? "discard-pick" : "hand-dock").waitFor({ timeout: STEP_MS });
 
     // The same moves on the restored game in the page and on the untouched one here.
     const { moves, end: want } = playOut(g);
@@ -443,8 +443,8 @@ try {
     await later.evaluate(() => window.__emberisle.getState().goTitle());
     await later.getByRole("button", { name: "Pass and play", exact: true }).tap();
     await inPlay(later);
-    // The save module is in memory here, so a hotseat game that reached it would be written at once.
-    check("a hotseat game is not saved", !(await stored(later)).save);
+    // The save module is in memory here, so the hotseat game is written at once.
+    check("a hotseat game is saved in its turn", !!(await stored(later)).save?.includes(`"seed":${(await read(later)).state.seed},`));
     await later.context().close();
   };
 
@@ -459,15 +459,22 @@ try {
     await next.goto(URL_);
     await offer(next).tap({ timeout: STEP_MS });
     await inPlay(next);
+    // Each tab is a process of its own, and a write reaches the other one a moment later: read the save once both see the same.
+    const saved = async () => {
+      const end = Date.now() + STEP_MS;
+      for (;;) {
+        const [a, b] = [(await stored(old)).save, (await stored(next)).save];
+        if (a === b || Date.now() > end) return b;
+      }
+    };
     // The older tab may still have bots moving, so its next move comes before the newer tab's first.
-    const taken = (await stored(next)).save;
+    const taken = await saved();
     await old.evaluate(() => window.__emberisle.setState((s) => ({ state: { ...s.state, seq: s.state.seq + 5 } })));
     check("two tabs: Continue takes the save over at once", !!taken && (await stored(next)).save === taken);
 
     const roll = (page) => page.evaluate(() => (window.__emberisle.getState().dispatch({ type: "roll" }), window.__emberisle.getState().state.dice));
     // Headless tabs are never hidden, so the two events that write a save are sent by hand.
     const wake = (page) => page.evaluate(() => (document.dispatchEvent(new Event("visibilitychange")), window.dispatchEvent(new Event("pagehide"))));
-    const saved = async () => (await stored(next)).save;
 
     await roll(next);
     const newest = await saved();

@@ -21,6 +21,9 @@
 //      and 1280x720 the line is as wide as before.
 //  10. Large text (#2828): at five sideways phone sizes, at 150% and 200% text, the line's text stops growing at 30 px on a 39 px
 //      line (20 px on 26 px in a window up to 340 px tall). It is on screen, over no HUD, with every word inside its card.
+//      #3081: the same in short windows with a mouse, at 844x390, 852x393 and 956x440, where the text is 20 px on 26 px, also for a
+//      bot with a 16-letter name. The bot is on turn there, as it is when it moves: the tray is shorter than on the person's turn. The
+//      person holds a Fortune card, which makes that tray as tall as it gets on a bot's turn.
 // Zero console errors. Run: npm run bot-moment-centre-prove (SHOTS=1 writes 2x screenshots to docs/proofs/721).
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -62,7 +65,7 @@ const hook = {
 };
 const vite = await createServer({ plugins: [hook], server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
 const errors = [];
 let failures = 0;
@@ -568,30 +571,41 @@ async function wide(touch) {
   }
 }
 
-// #2828: a bank trade and the longest move at large text on a phone on its side.
-async function large() {
-  const { ctx, page } = await open({ width: 852, height: 393, touch: true });
+// #2828, #3081: a bank trade and the longest move at large text, on a phone on its side and in a short window with a mouse.
+async function large(touch) {
+  const { ctx, page } = await open({ width: 852, height: 393, touch });
+  const sizes = touch ? [[568, 320], [667, 375], [678, 466], [852, 393], [956, 440]] : [[844, 390], [852, 393], [956, 440]];
   try {
     await playUntil(page, (s) => s.state.phase === "main" && s.state.current === s.localId);
+    if (!touch) {
+      await page.evaluate(() => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.current = st.players.find((p) => p.kind === "bot").id;
+        st.players.find((p) => p.id === g.getState().localId).hidden.knight = 1;
+        st.seq += 1;
+        g.setState({ runBots: () => {}, state: st });
+      });
+    }
     for (const text of [150, 200]) {
       await page.evaluate((t) => { document.documentElement.style.fontSize = `${(16 * t) / 100}px`; }, text);
-      for (const [width, height] of [[568, 320], [667, 375], [678, 466], [852, 393], [956, 440]]) {
-        const tag = `${width}x${height} at ${text}% text`;
+      for (const [width, height] of sizes) {
+        const tag = `${width}x${height}${touch ? "" : " mouse"} at ${text}% text`;
         await page.setViewportSize({ width, height });
         await page.waitForFunction(([w, h]) => {
           const isle = window.__isle, shell = isle?.renderer.domElement.parentElement;
           if (innerWidth !== w || innerHeight !== h || window.__botMountSeq === undefined || isle.renderer.domElement.clientWidth !== w) return false;
           return Object.entries(isle.insets()).every(([k, v]) => shell.style.getPropertyValue(`--hole-${k}`) === `${v}px`);
         }, [width, height], { timeout: STEP_MS });
-        for (const move of ["trades 4 Wood for 1 Wheat with the bank", "moves the wayfarer to the 8 and takes from Ember"]) {
+        const moves = ["trades 4 Wood for 1 Wheat with the bank", "moves the wayfarer to the 8 and takes from Ember"];
+        for (const [move, long] of touch ? moves.map((m) => [m]) : moves.flatMap((m) => [[m], [m, "Maximiliana Wood"]])) {
           // Up to ten tries: a gain or a stamp holds the centre for its own time first.
           let got = null;
           for (let i = 0; i < 10 && !got; i++) {
-            got = await page.evaluate(async (move) => {
+            got = await page.evaluate(async ([move, long]) => {
               const bot = window.__emberisle.getState().state.players.find((p) => p.kind === "bot"), queue = window.__botQueue;
               const id = `2828-${performance.now()}`;
               queue.reset();
-              queue.add({ id, epoch: 1e6, actor: bot.id, text: `${bot.name.replace(/ \(bot\)$/i, "")} ${move}`, targets: [], kind: "bankTrade" });
+              queue.add({ id, epoch: 1e6, actor: bot.id, text: `${long ?? bot.name.replace(/ \(bot\)$/i, "")} ${move}`, targets: [], kind: "bankTrade" });
               const until = performance.now() + 1000;
               let el;
               while (!(el = document.querySelector(`[data-line="${id}"]`))) {
@@ -607,11 +621,13 @@ async function large() {
                 .filter((n) => { const r = n.getBoundingClientRect(); return r.width > 1 && r.height > 1 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; })
                 .map((n) => n.dataset.testid ?? n.tagName);
               return { b, words: box(range.getBoundingClientRect()), over, type: `${cs.fontSize}/${cs.lineHeight}` };
-            }, move);
+            }, [move, long]);
           }
           if (!got) throw new Error(`${tag}: no line came up`);
-          const { b, words, over, type } = got, line = `${tag}: "${move.split(" ")[0]}" line`;
-          check(type === (height <= 340 ? "20px/26px" : "30px/39px"), `${line}: its text stops at the set size`, type);
+          const { b, words, over, type } = got, line = `${tag}: "${move.split(" ")[0]}" line${long ? ", long name" : ""}`;
+          if (!touch) check(type === "20px/26px", `${line}: its text stays 20 px on 26 px`, type);
+          else
+            check(type === (height <= 340 ? "20px/26px" : "30px/39px"), `${line}: its text stops at the set size`, type);
           check(b.left >= 0 && b.top >= 0 && b.right <= width && b.bottom <= height && over.length === 0, `${line}: on screen and over no HUD`, { b, over });
           check(words.left >= b.left && words.right <= b.right && words.top >= b.top && words.bottom <= b.bottom, `${line}: every word is inside its card`, { b, words });
         }
@@ -695,7 +711,7 @@ try {
     await wide(false);
     await wide(true);
   }
-  if (!ONLY || ONLY === "large") await large();
+  if (!ONLY || ONLY === "large") for (const touch of [true, false]) await large(touch);
   if (!ONLY || ONLY === "late") await late();
   if (!ONLY || ONLY === "reduced") await reduced();
   check(errors.length === 0, "zero console errors", errors);

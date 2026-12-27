@@ -167,7 +167,7 @@ export function ownerAsked(comments) {
 }
 
 // "Claude Opus 5.5", "opus-5.5" and "Opus  5.5" are one model.
-const model = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^claude/, "");
+export const model = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^claude/, "");
 
 // The footer of the newest review comment from a trusted account, or null. Only the newest review counts: if its
 // footer is missing or malformed, an older clean review never stands in for it.
@@ -425,6 +425,17 @@ export function decide({ pr, headAfter, files, checkRuns, comments, defaultBranc
   return { merge: true, reason: `${files.length} docs files, ${lines} lines, checks green${loose}, desk clean at ${sha}`, sha };
 }
 
+// GitHub works out `mergeable` only when somebody asks, and says null until it has. Few events look at a PR again (#3048), so ask
+// until it answers, for a minute at most. No answer is still a no in decide().
+export async function answered(read, wait = () => new Promise((done) => setTimeout(done, 5000))) {
+  let pr = await read();
+  for (let asked = 1; asked < 12 && pr.state === "open" && pr.mergeable === null; asked++) {
+    await wait();
+    pr = await read();
+  }
+  return pr;
+}
+
 async function main() {
   const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_OUTPUT, PR_NUMBER, RUN_HEAD_SHA, DEFAULT_BRANCH, AUTO_MERGE_CODE } = process.env;
   if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || !GITHUB_OUTPUT || !DEFAULT_BRANCH) throw new Error("needs GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_OUTPUT, DEFAULT_BRANCH");
@@ -455,7 +466,7 @@ async function main() {
   }
   if (!/^[1-9][0-9]*$/.test(number ?? "")) return console.log("no PR to check: no merge");
 
-  const pr = await get(`/pulls/${number}`);
+  const pr = await answered(() => get(`/pulls/${number}`));
   const files = await withMainScripts(await all(`/pulls/${number}/files`), () => get(`/contents/package.json?ref=${encodeURIComponent(pr.base.ref)}`));
   const sha = SHA.test(pr.head?.sha ?? "") ? pr.head.sha : null;
   const checkRuns = [];
