@@ -1357,6 +1357,9 @@ jobs:
         run: npm run tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run pieces-prove
+      # #3352: the pieces' outlines as drawn, about 15 s.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
+        run: npm run piece-outlines-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run pieces-land-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
