@@ -203,6 +203,19 @@ export function Hud() {
   useEffect(() => {
     if (won) void winList.prefetch();
   }, [won]);
+  // #3249: a sheets chunk that stalls never fails, so 4 s after the win (as WinScreen gives its list) the winner line gets
+  // the same way out as a failed one. The chunk landing or failing ends it: the win screen or SheetsFailed takes over.
+  const [sheetsLate, setSheetsLate] = useState(false);
+  useEffect(() => {
+    if (!won) return;
+    const timer = window.setTimeout(() => setSheetsLate(true), 4000);
+    const stop = () => {
+      clearTimeout(timer);
+      setSheetsLate(false);
+    };
+    void sheets.prefetch().then(stop);
+    return stop;
+  }, [won]);
   // #423: the fortune tray is open until a fortune is played, it is closed, the phase moves (a roll with the tray up) or the
   // turn moves on (hotseat: to the next seat); it never comes back on its own.
   const [fortunesOpen, setFortunesOpen] = useState(false);
@@ -528,7 +541,7 @@ export function Hud() {
             {winner || error ? (
               <p className="rounded-[16px] border border-white/50 bg-glass px-3 py-2 text-sm text-zinc-900 backdrop-blur-md">
                 {winner ? <span id="hud-winner">{`${winner.name} wins with ${totalVP(state, winner.id)} points.`}</span> : null}
-                {winner && sheetsLost === sheetsKey ? <WinFailed /> : null}
+                {winner && (sheetsLate || sheetsLost === sheetsKey) ? <WinFailed /> : null}
                 {error ? <span className={cn("block text-orange-700", winner && "mt-1")}>{error}</span> : null}
               </p>
             ) : null}
