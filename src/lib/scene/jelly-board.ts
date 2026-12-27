@@ -3,7 +3,7 @@ import type { CreateLook } from "@/lib/scene/appearance-controller";
 import * as THREE from "three";
 import { hashStr } from "@/lib/utils";
 import { type Terrain } from "@/lib/game/types";
-import { rng32, setBoardDetail, tileSteps, type Tile } from "@/lib/scene/hex-jelly";
+import { numberRows, rng32, setBoardDetail, tileSteps, type Tile } from "@/lib/scene/hex-jelly";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim as setDim } from "@/lib/scene/jelly-dims";
 
 // The jelly board (#599, docs/design/hex-jelly-prompt.md): the six Hex Jelly scenes on the game board.
@@ -140,43 +140,38 @@ const ownUniforms = (m: THREE.Material) => Object.values(m.userData).some((v) =>
 // reads, so this is most of a frame on a software GPU.
 const CREASE = Math.cos((50 * Math.PI) / 180);
 const INDEXED = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
-function indexed(geo: THREE.BufferGeometry) {
+export function indexed(geo: THREE.BufferGeometry) {
   if (geo.index) return geo;
   const hit = INDEXED.get(geo);
   if (hit) return hit;
-  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
-  const n = pos.count;
-  const faces = n / 3;
-  const fn = new Float32Array(faces * 3);
+  const out = weld(geo);
+  INDEXED.set(geo, out);
+  return out;
+}
+
+// "Exactly" is to 5e-6 for the position and to 1e-3 for the rest.
+function weld(geo: THREE.BufferGeometry) {
+  const p = geo.getAttribute("position").array;
+  const n = p.length / 3;
+  const fn = new Float32Array(n); // each face's normal
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  for (let f = 0; f < faces; f++) {
-    a.fromBufferAttribute(pos, f * 3);
-    b.fromBufferAttribute(pos, f * 3 + 1);
-    c.fromBufferAttribute(pos, f * 3 + 2);
-    c.sub(b).cross(a.sub(b)).normalize();
-    fn[f * 3] = c.x;
-    fn[f * 3 + 1] = c.y;
-    fn[f * 3 + 2] = c.z;
+  for (let f = 0; f < n; f += 3) {
+    b.fromArray(p, f * 3 + 3);
+    c.fromArray(p, f * 3 + 6).sub(b).cross(a.fromArray(p, f * 3).sub(b)).normalize().toArray(fn, f);
   }
-  const q = (v: number) => Math.round(v * 2e5);
-  const at = new Map<string, number[]>();
-  const keys: string[] = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const k = `${q(pos.getX(i))},${q(pos.getY(i))},${q(pos.getZ(i))}`;
-    keys[i] = k;
-    let l = at.get(k);
-    if (!l) at.set(k, (l = []));
-    l.push(i);
-  }
+  // The corners at each place, in order: the place's first, then each one's next (-1 at the end).
+  const { id: place, first: head } = numberRows(Float64Array.from(p, (v) => Math.round(v * 2e5)), 3);
+  const next = new Int32Array(n).fill(-1);
+  const last = Int32Array.from(head);
+  for (let i = 0; i < n; i++) if (last[place[i]!] !== i) last[place[i]!] = next[last[place[i]!]!] = i;
   const nor = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    const f = Math.floor(i / 3);
-    const [fx, fy, fz] = [fn[f * 3]!, fn[f * 3 + 1]!, fn[f * 3 + 2]!];
-    let [x, y, z] = [0, 0, 0];
-    for (const j of at.get(keys[i]!)!) {
-      const g = Math.floor(j / 3);
-      const [gx, gy, gz] = [fn[g * 3]!, fn[g * 3 + 1]!, fn[g * 3 + 2]!];
-      if (gx * fx + gy * fy + gz * fz < CREASE) continue;
+    const f = i - (i % 3);
+    let x = 0, y = 0, z = 0;
+    for (let j = head[place[i]!]!; j >= 0; j = next[j]!) {
+      const g = j - (j % 3);
+      const gx = fn[g]!, gy = fn[g + 1]!, gz = fn[g + 2]!;
+      if (gx * fn[f]! + gy * fn[f + 1]! + gz * fn[f + 2]! < CREASE) continue;
       x += gx;
       y += gy;
       z += gz;
@@ -186,38 +181,27 @@ function indexed(geo: THREE.BufferGeometry) {
     nor[i * 3 + 1] = y / l;
     nor[i * 3 + 2] = z / l;
   }
-  // Share the corners that now match.
-  const names = Object.keys(geo.attributes).filter((k) => k !== "normal");
-  const attrs = names.map((k) => geo.getAttribute(k) as THREE.BufferAttribute);
-  const seen = new Map<string, number>();
-  const remap: number[] = [];
-  const index: number[] = [];
-  const qn = (v: number) => Math.round(v * 1e3);
-  for (let i = 0; i < n; i++) {
-    let k = `${keys[i]}|${qn(nor[i * 3]!)},${qn(nor[i * 3 + 1]!)},${qn(nor[i * 3 + 2]!)}`;
-    for (const at of attrs) if (at !== pos) for (let c = 0; c < at.itemSize; c++) k += `,${qn(at.getComponent(i, c))}`;
-    let v = seen.get(k);
-    if (v === undefined) {
-      v = remap.length;
-      seen.set(k, v);
-      remap.push(i);
-    }
-    index.push(v);
+  // Share the corners that now match: one row a corner, its place and then every other attribute.
+  const names = [...Object.keys(geo.attributes).filter((k) => k !== "normal"), "normal"];
+  const from = names.map((k): [ArrayLike<number>, number] => (k === "normal" ? [nor, 3] : [geo.getAttribute(k).array, geo.getAttribute(k).itemSize]));
+  const w = from.reduce((sum, [, k]) => sum + k, -2); // the place stands for the position's three
+  const rows = new Float64Array(n * w);
+  let at = 0;
+  for (const [src, k] of from) {
+    if (src === p) for (let i = 0; i < n; i++) rows[i * w + at] = place[i]!;
+    else for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) rows[i * w + at + c] = Math.round(src[i * k + c]! * 1e3);
+    at += src === p ? 1 : k;
   }
+  const { id, first } = numberRows(rows, w);
   const out = new THREE.BufferGeometry();
-  names.forEach((name, j) => {
-    const src = attrs[j]!;
-    const arr = new Float32Array(remap.length * src.itemSize);
-    remap.forEach((i, r) => {
-      for (let c = 0; c < src.itemSize; c++) arr[r * src.itemSize + c] = src.getComponent(i, c);
+  from.forEach(([src, k], j) => {
+    const to = new Float32Array(first.length * k);
+    first.forEach((i, r) => {
+      for (let c = 0; c < k; c++) to[r * k + c] = src[i * k + c]!;
     });
-    out.setAttribute(name, new THREE.BufferAttribute(arr, src.itemSize));
+    out.setAttribute(names[j]!, new THREE.BufferAttribute(to, k));
   });
-  const na = new Float32Array(remap.length * 3);
-  remap.forEach((i, r) => na.set(nor.subarray(i * 3, i * 3 + 3), r * 3));
-  out.setAttribute("normal", new THREE.BufferAttribute(na, 3));
-  out.setIndex(remap.length > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));
-  INDEXED.set(geo, out);
+  out.setIndex(new THREE.BufferAttribute(first.length > 65535 ? id : new Uint16Array(id), 1));
   return out;
 }
 
@@ -702,7 +686,6 @@ export class JellyBoard implements LandAppearance {
     let i0 = 0;
     const W = new THREE.Matrix4();
     const NM = new THREE.Matrix3();
-    const v = new THREE.Vector3();
     const piv = new THREE.Vector3();
     for (let li = 0; li < plans.length; li++) {
       if (!(await breathe())) return null;
@@ -717,6 +700,8 @@ export class JellyBoard implements LandAppearance {
       const reads = !!(p.o.material as THREE.Material & { vertexColors: boolean }).vertexColors;
       const col = reads ? (g.getAttribute("color") as THREE.BufferAttribute | undefined) : undefined;
       const idx = g.index!;
+      // The arrays themselves: this loop runs for every corner of the board (#3383).
+      const pa = pos.array, na = nor.array, ca = col?.array, ck = col?.itemSize ?? 3, ia = idx.array, count = pos.count;
       const ex = X.map((x) => g.getAttribute(x.a) as THREE.BufferAttribute | undefined);
       const im = p.o as THREE.InstancedMesh;
       for (const h of p.k.hexes)
@@ -736,23 +721,30 @@ export class JellyBoard implements LandAppearance {
             piv.setFromMatrixPosition(_m.copy(h.T).multiply(L.top.matrixWorld));
           }
           const base = L.base[j]!;
-          for (let k = 0; k < pos.count; k++) {
-            const o = v0 + k;
-            v.fromBufferAttribute(pos, k).applyMatrix4(W).toArray(P, o * 3);
-            v.fromBufferAttribute(nor, k).applyMatrix3(NM).normalize().toArray(N, o * 3);
-            C[o * 3] = base.r * (col ? col.getX(k) : 1);
-            C[o * 3 + 1] = base.g * (col ? col.getY(k) : 1);
-            C[o * 3 + 2] = base.b * (col ? col.getZ(k) : 1);
+          const e = W.elements, m = NM.elements;
+          for (let k = 0; k < count; k++) {
+            const o = v0 + k, o3 = o * 3, k3 = k * 3;
+            const x = pa[k3]!, y = pa[k3 + 1]!, z = pa[k3 + 2]!;
+            P[o3] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!;
+            P[o3 + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!;
+            P[o3 + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!;
+            const u = na[k3]!, v = na[k3 + 1]!, w = na[k3 + 2]!;
+            const nx = m[0]! * u + m[3]! * v + m[6]! * w, ny = m[1]! * u + m[4]! * v + m[7]! * w, nz = m[2]! * u + m[5]! * v + m[8]! * w;
+            const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+            N[o3] = nx * l;
+            N[o3 + 1] = ny * l;
+            N[o3 + 2] = nz * l;
+            C[o3] = base.r * (ca ? ca[k * ck]! : 1);
+            C[o3 + 1] = base.g * (ca ? ca[k * ck + 1]! : 1);
+            C[o3 + 2] = base.b * (ca ? ca[k * ck + 2]! : 1);
             H[o] = h.slot;
             V[o * 4] = piv.x;
             V[o * 4 + 1] = piv.y;
             V[o * 4 + 2] = piv.z;
             V[o * 4 + 3] = delay;
-            X.forEach((x, xi) => {
-              for (let c = 0; c < x.k; c++) x.arr[o * x.k + c] = ex[xi]?.getComponent(k, c) ?? 0;
-            });
           }
-          for (let k = 0; k < idx.count; k++) I[i0 + k] = idx.getX(k) + v0;
+          X.forEach((x, xi) => ex[xi] && x.arr.set(ex[xi]!.array, v0 * x.k));
+          for (let k = 0; k < ia.length; k++) I[i0 + k] = ia[k]! + v0;
           v0 += pos.count;
           i0 += idx.count;
         }

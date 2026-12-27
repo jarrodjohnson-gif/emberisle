@@ -104,7 +104,12 @@ const bump = (x: number, z: number, p: Spot) => {
   return d2 < 1 ? p.h * (1 - d2) * (1 - d2) : 0;
 };
 const CORNERS = Array.from({ length: 6 }, (_, k) => [Math.cos(((30 + 60 * k) * Math.PI) / 180) * (CORNER_R - 0.06), Math.sin(((30 + 60 * k) * Math.PI) / 180) * (CORNER_R - 0.06)]);
-const nearestCorner = (x: number, z: number) => Math.min(...CORNERS.map(([cx, cz]) => Math.hypot(x - cx!, z - cz!)));
+// A plain loop: a tile asks this for every point of its ground (#3383).
+const nearestCorner = (x: number, z: number) => {
+  let d = Infinity;
+  for (const c of CORNERS) d = Math.min(d, Math.hypot(x - c[0]!, z - c[1]!));
+  return d;
+};
 
 type Pt = { x: number; z: number };
 // The forest's features (prompt "TIMBER"): a spring high on the hill, the stream's course down round one side of the clearing,
@@ -614,13 +619,14 @@ function strataMat(lip: string, kind: Terrain) {
 
 // --- the block
 
-// The block with its top, rim and strata: a hex lattice of `rings` rings warped onto the rounded outline, a rim that rolls
-// over ROUND_E, the side straight down to the base. `occlude` darkens the ground under a prop (canopy cover, contact).
-function block(L: Layout, rings: number, occlude: (x: number, z: number) => number, tint?: (x: number, z: number, y: number, c: THREE.Color) => void, crackAt?: (x: number, z: number, y: number) => number) {
-  const P = PAINTS[L.kind]!;
+// The flat lattice under every block, the same for every tile: made once per ring count, and only read (#3383).
+type Lattice = Readonly<Record<"xs" | "zs" | "index" | "ring", readonly number[]> & { outward: readonly (readonly [number, number])[] }>;
+const lattices = new Map<number, Lattice>();
+function latticeOf(R: number): Lattice {
+  const hit = lattices.get(R);
+  if (hit) return hit;
   const inrTop = INR - ROUND_E;
   const rcTop = ROUND_C - ROUND_E;
-  const R = rings;
   const s = inrTop / (SQ3 / 2) / R;
   const S = 2 * R + 1;
   const grid = new Int32Array(S * S).fill(-1);
@@ -648,9 +654,6 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
     }
   }
   const id = (a: number, b: number) => (Math.abs(a) > R || Math.abs(b) > R ? -1 : grid[(a + R) * S + b + R]!);
-  const n = xs.length;
-  const hs = new Float32Array(n);
-  for (let i = 0; i < n; i++) hs[i] = heightAt(L, xs[i]!, zs[i]!);
   const index: number[] = [];
   for (let a = -R; a < R; a++)
     for (let b = -R; b < R; b++) {
@@ -663,12 +666,26 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
   const cs: [number, number][] = [[R, 0], [0, R], [-R, R], [-R, 0], [0, -R], [R, -R]];
   const ring: number[] = [];
   for (let k = 0; k < 6; k++) for (let i = 0; i < R; i++) ring.push(id(cs[k]![0] + steps[k]![0] * i, cs[k]![1] + steps[k]![1] * i));
+  const made = { xs, zs, index, ring, outward: ring.map((p) => outlineNormal(xs[p]!, zs[p]!, inrTop, rcTop)) };
+  lattices.set(R, made);
+  return made;
+}
+
+// The block with its top, rim and strata: a hex lattice of `rings` rings warped onto the rounded outline, a rim that rolls
+// over ROUND_E, the side straight down to the base. `occlude` darkens the ground under a prop (canopy cover, contact).
+function block(L: Layout, rings: number, occlude: (x: number, z: number) => number, tint?: (x: number, z: number, y: number, c: THREE.Color) => void, crackAt?: (x: number, z: number, y: number) => number) {
+  const P = PAINTS[L.kind]!;
+  const inrTop = INR - ROUND_E;
+  const { xs, zs, ring, outward, index: topIndex } = latticeOf(rings);
+  const index = topIndex.slice();
+  const n = xs.length;
+  const hs = new Float32Array(n);
+  for (let i = 0; i < n; i++) hs[i] = heightAt(L, xs[i]!, zs[i]!);
   const N = ring.length;
 
   // Positions: the top, then the rim's rows round the ring.
   const pos: number[] = [];
   for (let i = 0; i < n; i++) pos.push(xs[i]!, BLOCK_H + hs[i]!, zs[i]!);
-  const outward: (readonly [number, number])[] = ring.map((p) => outlineNormal(xs[p]!, zs[p]!, inrTop, rcTop));
   const rimRow = (j: number) => (j === 0 ? -1 : n + (j - 1) * N);
   for (let j = 1; j <= RIM_ROWS; j++) {
     const a = (j / RIM_ROWS) * (Math.PI / 2);
@@ -833,10 +850,12 @@ const flatCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 function part(g: THREE.BufferGeometry, hex: string, p: [number, number, number], r: [number, number, number] = [0, 0, 0], k: [number, number, number] = [1, 1, 1]) {
   let flat = g.index ? flatCache.get(g) : g;
   if (!flat) flatCache.set(g, (flat = g.toNonIndexed()));
-  const geo = flat.clone().applyMatrix4(
+  // A plain geometry, not a clone: cloning an IcosahedronGeometry (every berry and pebble) builds a spare one first (#3383).
+  const geo = new THREE.BufferGeometry();
+  for (const name in flat.attributes) if (name !== "uv") geo.setAttribute(name, flat.attributes[name]!.clone());
+  geo.applyMatrix4(
     new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...k)),
   );
-  geo.deleteAttribute("uv");
   const c = new THREE.Color(hex);
   const a = new Float32Array(geo.attributes["position"]!.count * 3); // toNonIndexed keeps position
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
@@ -859,7 +878,15 @@ const sphere = (n = 12) => {
   if (!g) sphereCache.set(n, (g = new THREE.SphereGeometry(1, n, Math.max(6, n * 0.7))));
   return g;
 };
-const cyl = (rt: number, rb: number, n = 10) => new THREE.CylinderGeometry(rt, rb, 1, BOARD ? Math.max(3, Math.round(n * 0.5)) : n);
+// Shared per shape, as the spheres are: a caller that changes one clones it first.
+const cylCache = new Map<string, THREE.CylinderGeometry>();
+const cyl = (rt: number, rb: number, n = 10) => {
+  if (BOARD) n = Math.max(3, Math.round(n * 0.5));
+  const key = `${rt},${rb},${n}`;
+  let g = cylCache.get(key);
+  if (!g) cylCache.set(key, (g = new THREE.CylinderGeometry(rt, rb, 1, n)));
+  return g;
+};
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => {
   const o = new THREE.Mesh(g, m);
   o.castShadow = o.receiveShadow = true;
@@ -3162,7 +3189,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
     wheel.position.copy(V(sh, 0, 0, topY + 0.004));
     wheel.rotation.y = -QAX + Math.PI / 2;
     g.add(wheel);
-    const rope = new THREE.Mesh(cyl(1, 1, 5).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: "#d9c79a", roughness: 0.9 }));
+    const rope = new THREE.Mesh(cyl(1, 1, 5).clone().translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: "#d9c79a", roughness: 0.9 }));
     const ropeTop = V(sh, 0, 0.026, topY);
     rope.position.copy(ropeTop);
     rope.scale.set(0.0016, 0.1, 0.0016);
@@ -5310,4 +5337,29 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
 export function shoreKit() {
   TU = { dull: { value: 0 }, flash: { value: 0 } };
   return { part, merge, sphere, cyl, blobGeo, mat, instanced, mesh, critterMat, topMat, blobMat, gull, person, tuftGeo };
+}
+
+// --- for the board (jelly-board.ts): kept in this chunk, which has the room
+
+// Numbers the rows of a table of whole numbers, `w` to a row: equal rows share a number, given in order of first sight.
+// `first` holds each number's first row. Rows are found by a hash, and the numbers themselves are always compared (#3383).
+export function numberRows(q: Float64Array, w: number) {
+  const n = q.length / w;
+  const id = new Uint32Array(n);
+  const first: number[] = [];
+  let size = 16;
+  while (size < n * 2) size *= 2;
+  const table = new Uint32Array(size); // a row's number plus one, or 0
+  const same = (i: number, j: number) => {
+    for (let c = 0; c < w; c++) if (q[i * w + c] !== q[j * w + c]) return false;
+    return true;
+  };
+  for (let i = 0; i < n; i++) {
+    let h = 0;
+    for (let c = 0; c < w; c++) h = Math.imul(h ^ q[i * w + c]!, 73856093) ^ (h >>> 13);
+    h ^= h >>> 15;
+    while (table[(h &= size - 1)] && !same(i, first[table[h]! - 1]!)) h++;
+    id[i] = (table[h] ||= first.push(i)) - 1;
+  }
+  return { id, first };
 }
