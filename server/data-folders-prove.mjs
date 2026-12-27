@@ -32,10 +32,10 @@ const own = Object.fromEntries(["rooms", "profiles", "results"].map((n) => [n, p
 const opened = (dir) => existsSync(path.join(dir, "writer.lock"));
 
 // One host with only these folders set, whatever this proof's own caller set.
-async function host(why, folders) {
+async function host(why, folders, temp = TEMP) {
   const { ROOMS_DIR, PROFILES_DIR, RESULTS_DIR, ...env } = process.env;
   const child = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
-    cwd: SERVER, env: { ...env, TMPDIR: TEMP, TEMP, TMP: TEMP, PORT: "0", ...folders }, stdio: ["ignore", "pipe", "pipe"],
+    cwd: SERVER, env: { ...env, TMPDIR: temp, TEMP: temp, TMP: temp, PORT: "0", ...folders }, stdio: ["ignore", "pipe", "pipe"],
   });
   children.add(child);
   let said = "";
@@ -79,9 +79,14 @@ for (const ROOMS_DIR of [path.join(root, "moved"), `${TEMP}-not`]) {
   await h.stop();
   for (const dir of Object.values(own)) rmSync(dir, { recursive: true, force: true });
 }
-const real = await host("no folder set", {});
-assert.ok(opened(own.profiles) && existsSync(own.results), "no folder set: server/profiles and server/results");
-await real.stop();
+// The second time the whole checkout is in the temp folder, so its own rooms folder is too.
+for (const [why, temp] of [["no folder set", TEMP], ["no folder set, in a checkout inside the temp folder", root]]) {
+  const h = await host(why, {}, temp);
+  assert.ok(opened(own.profiles) && existsSync(own.results), `${why}: server/profiles and server/results`);
+  assert.ok(!existsSync(path.join(own.rooms, "profiles")) && !existsSync(path.join(own.rooms, "results")), `${why}: nothing beside the tables`);
+  await h.stop();
+  for (const dir of Object.values(own)) rmSync(dir, { recursive: true, force: true });
+}
 console.log("the real host: server/profiles and server/results, by default and with its tables moved");
 
 // 4. The rule covers a proof only if its tables are in the temp folder, so every script that starts a host puts them there.

@@ -133,10 +133,10 @@ const SEND_BACKLOG_MAX = envMs("SEND_BACKLOG_MAX", 4 * 1024 * 1024);
 // Every room is saved to ROOMS/<code>.json after each change and reloaded on boot, so a host PC
 // that sleeps or a Node crash does not end the game. Rooms saved more than a day ago are dropped.
 const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./rooms/", import.meta.url)));
-// A host whose tables are in the system's temp folder is a proof's (#3192): its profiles and results stay with them, never in the
+// A host told to keep its tables in the system's temp folder is a proof's (#3192): its profiles and results stay with them, never in the
 // real host's folders below, unless it names its own.
 const inTemp = path.relative(path.resolve(tmpdir()), ROOMS);
-if (inTemp && !path.isAbsolute(inTemp) && inTemp.split(path.sep)[0] !== "..") {
+if (process.env.ROOMS_DIR !== undefined && inTemp && !path.isAbsolute(inTemp) && inTemp.split(path.sep)[0] !== "..") {
   process.env.PROFILES_DIR ??= path.join(ROOMS, "profiles");
   process.env.RESULTS_DIR ??= path.join(ROOMS, "results");
 }
