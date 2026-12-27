@@ -67,8 +67,16 @@ export function EmberisleApp() {
 
   useEffect(() => {
     if (screen !== "play") return;
-    const t = window.setTimeout(() => runBots(), 700);
-    return () => window.clearTimeout(t);
+    // #3445: at once, only an end of turn; then the usual pause. The next roll also waits while the last one's dice are
+    // still up, so a turn that was only a roll keeps its moment.
+    let t = setTimeout(function step(end?: boolean) {
+      if (end) {
+        t = setTimeout(step, 700);
+        runBots(true);
+      } else if (useGame.getState().state?.phase === "roll" && document.querySelector(".roll-moment")) t = setTimeout(step, 50);
+      else runBots();
+    }, 0, true);
+    return () => clearTimeout(t);
   }, [seq, screen, offerOpen, runBots]);
 
   return (

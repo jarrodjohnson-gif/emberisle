@@ -495,7 +495,7 @@ interface GameStore {
   dispatch: (action: Action, asId?: string, automated?: boolean) => { ok: boolean; state?: GameState; error?: string };
   // One tap's bank trades, one per kind (#1925): applied at once locally; online, one per state push in the same turn (#2048).
   bankTrades: (trades: Extract<Action, { type: "bankTrade" }>[], automated?: boolean) => boolean;
-  runBots: () => void;
+  runBots: (endOnly?: boolean) => void;
   pickHex: (id: string) => void;
   pickVertex: (id: string) => void;
   pickEdge: (id: string) => void;
@@ -1054,10 +1054,13 @@ export const useGame = create<GameStore>((set, get) => ({
     if (rest.length) bankRest = { trades: rest, want: first!.want, got: held + (first!.count ?? 1), turn: state.turn, current: state.current };
     return true;
   },
-  runBots: () => {
+  // #3445: `endOnly` is the call with no pause: it ends a bot's turn as its last move lands, and does nothing else. A turn
+  // whose roll paid this seat waits for the usual call, or the next bot's roll would take the goods before they fly.
+  runBots: (endOnly) => {
     const { state, dispatch, mode } = get();
     // Online, the host runs the bots; a bot move sent as our own intent only draws "Not your turn."
     if (!state || mode === "online" || state.phase === "over") return;
+    if (endOnly && (state.phase !== "main" || state.lastProduction?.some((g) => g.player === get().localId))) return;
     if (state.phase === "discard") {
       for (const p of state.players) {
         if (p.kind === "bot" && (state.discardNeeded[p.id] ?? 0) > 0) {
@@ -1075,12 +1078,13 @@ export const useGame = create<GameStore>((set, get) => ({
     // Once per bot turn, before its other moves, the bot may ask the table (#363). A partner asks nobody: expanded.ts's
     // pairedTradeAsk, inline here because calling it through the loaded module costs the index chunk more (#1609).
     if (state.phase === "main" && !offer && state.role !== "partner" && botAsked !== `${state.turn}:${cur.id}`) {
-      botAsked = `${state.turn}:${cur.id}`;
       const ask = chooseTradeAsk(state, cur.id, botDeclined.get(cur.id));
+      if (endOnly && ask) return;
+      botAsked = `${state.turn}:${cur.id}`;
       if (ask) return openOffer(set, get, cur.id, ask.give, ask.want, true);
     }
     const a = chooseBotAction(state, cur.id);
-    if (a) dispatch(a, cur.id, true);
+    if (a && (!endOnly || a.type === "endTurn")) dispatch(a, cur.id, true);
   },
   pickHex: (id) => {
     const { state, localId, mode, buildMode, legal, dispatch } = get();

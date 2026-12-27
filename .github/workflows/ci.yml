@@ -1341,6 +1341,8 @@ jobs:
         run: npm run sound-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run your-turn-cue-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run bot-turn-end-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run music-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
