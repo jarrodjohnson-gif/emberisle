@@ -48,7 +48,7 @@ import { LandingRipple } from "@/lib/scene/landing-ripple";
 import { PendingGhost, type GhostSpot } from "@/lib/scene/pending-ghost";
 import { BotCues, footprint, type CueTarget } from "@/lib/scene/bot-cues";
 import { boot, chunk } from "@/lib/lazy";
-import { LIGHT, PAINT, RIM } from "@/lib/scene/palette";
+import { LIGHT, PAINT, RIM, TOKEN_EDGE } from "@/lib/scene/palette";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim, TILE_Y } from "@/lib/scene/jelly-dims";
 export { ROBBER_HEX_DIM, robberHexDim };
 import type { JellyBoard, JellyStats } from "@/lib/scene/jelly-board";
@@ -3368,7 +3368,7 @@ export function numberToken(n: number) {
   const hot = n === 6 || n === 8;
   // A cream face on a thin disc whose edge (a ring round the face, and its side) is caramel-dark, or red for 6 and 8: the
   // edge is the contrast on the light caps, the face on the dark ones (docs/design/tokens.md).
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(TOKEN_R, TOKEN_R, TOKEN_H, 40), new THREE.MeshStandardMaterial({ color: hot ? 0xb3261e : 0x6b3f22, roughness: 0.6 }));
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(TOKEN_R, TOKEN_R, TOKEN_H, 40), new THREE.MeshStandardMaterial({ color: hot ? TOKEN_EDGE.hot : TOKEN_EDGE.plain, roughness: 0.6 }));
   disc.castShadow = true;
   g.add(disc);
   const c = document.createElement("canvas");
