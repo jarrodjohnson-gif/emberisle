@@ -118,12 +118,13 @@ try {
     if (m.type === "profileHello") ws.send(JSON.stringify({ type: "profileHello", id: m.id, caps: [], available: false }));
   }));
   await new Promise((resolve) => legacyServer.listen(0, "127.0.0.1", resolve));
-  const tunnel = (port) => ({ target: `ws://127.0.0.1:${port}`, ws: true, changeOrigin: false, headers: { "cf-connecting-ip": "198.51.100.25", "x-forwarded-proto": "https" } });
+  const tunnel = (port, ip = "198.51.100.25") => ({ target: `ws://127.0.0.1:${port}`, ws: true, changeOrigin: false, headers: { "cf-connecting-ip": ip, "x-forwarded-proto": "https" } });
   vite = await createServer({
     root: root.pathname, logLevel: "silent",
     server: { host: "127.0.0.1", port: 0, hmr: false, https: { key: readFileSync(path.join(dir, "key.pem")), cert: readFileSync(path.join(dir, "cert.pem")) },
       // Anchored: a bare "/a" key is a prefix match and would send /audio/* to host A.
-      proxy: { "^/a(?:[/?]|$)": tunnel(a.port), "^/b(?:[/?]|$)": tunnel(b.port), "^/c(?:[/?]|$)": tunnel(c.port), "^/legacy(?:[/?]|$)": { target: `ws://127.0.0.1:${legacyServer.address().port}`, ws: true } } },
+      // /a2 is host A for a player at another address: the host takes 20 profile requests a minute from one address, and this proof sends more.
+      proxy: { "^/a(?:[/?]|$)": tunnel(a.port), "^/a2(?:[/?]|$)": tunnel(a.port, "198.51.100.26"), "^/b(?:[/?]|$)": tunnel(b.port), "^/c(?:[/?]|$)": tunnel(c.port), "^/legacy(?:[/?]|$)": { target: `ws://127.0.0.1:${legacyServer.address().port}`, ws: true } } },
   });
   await vite.listen();
   const origin = `https://127.0.0.1:${vite.httpServer.address().port}`;
@@ -884,11 +885,17 @@ try {
   ok("chip: the seat takes the profile's name and colour hosted and joined, a taken colour joins as a free one, practice and a guest keep the typed ones");
 
   // #3199: a sign-in that has run out (the PIN was changed on another device), found on opening Wins or Your games: the sign-in
-  // form says why it opened, and the next sign-in opens the summary, not those records. The second round puts the first PIN back.
+  // form says why it opened, and the next sign-in opens the summary, not those records.
+  // Kelp plays it on host C: host A takes 20 profile requests a minute from one address, and its players here use most of them.
   const stale = await open(desk), changer = await open(desk);
-  for (const page of [stale, changer]) { await goto(page, A); await signIn(page); await openSheet(page); }
-  let nowPin = "4821";
-  for (const [label, next] of [["Wins", "9753"], ["Your games", "4821"]]) {
+  let nowPin = "8080";
+  const kelpSignIn = async (page) => {
+    await sheet(page).getByLabel("Login").fill("kelp-user");
+    await sheet(page).getByLabel("PIN", { exact: true }).fill(nowPin);
+    await sheet(page).getByRole("button", { name: "Sign in", exact: true }).click();
+  };
+  for (const page of [stale, changer]) { await goto(page, C); await openSheet(page); await kelpSignIn(page); await sheet(page).getByText("Signed in as Kelp").waitFor(); }
+  for (const [label, next] of [["Wins", "9753"], ["Your games", "8642"]]) {
     await sheet(changer).getByRole("button", { name: "Change PIN" }).click();
     const change = sheet(changer).getByRole("form", { name: "Change PIN" });
     await change.getByLabel("Current PIN").fill(nowPin);
@@ -901,10 +908,8 @@ try {
     await sheet(stale).getByRole("form", { name: "Sign in" }).waitFor();
     await sheet(stale).getByRole("alert").filter({ hasText: "Signed out on this device. Sign in again." }).waitFor({ timeout: 5000 })
       .catch(() => assert.fail(`${label}: the sign-in form says why it opened`));
-    await sheet(stale).getByLabel("Login").fill("ember-user");
-    await sheet(stale).getByLabel("PIN", { exact: true }).fill(nowPin);
-    await sheet(stale).getByRole("button", { name: "Sign in", exact: true }).click();
-    await sheet(stale).getByText("Signed in as Ember").waitFor({ timeout: 5000 }).catch(() => assert.fail(`${label}: the next sign-in opens the summary`));
+    await kelpSignIn(stale);
+    await sheet(stale).getByText("Signed in as Kelp").waitFor({ timeout: 5000 }).catch(() => assert.fail(`${label}: the next sign-in opens the summary`));
     assert.equal(await sheet(stale).getByTestId("profile-records").count(), 0, `${label}: the next sign-in opens no records`);
     assert.equal(await sheet(stale).getByRole("alert").count(), 0, `${label}: the reason is gone once signed in`);
   }
@@ -914,7 +919,7 @@ try {
 
   // #1352, completion test 5: an Edit profile save shows the new name and colour on the chip, at the four sizes.
   const editor = await open(desk);
-  await goto(editor, A);
+  await goto(editor, `${wss}/a2`);
   await signIn(editor);
   const dotOf = (page) => chipOf(page).evaluate((el) => getComputedStyle(el.querySelector("span")).backgroundColor);
   let n = 0, prev = "";
