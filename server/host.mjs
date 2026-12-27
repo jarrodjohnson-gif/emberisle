@@ -125,6 +125,8 @@ const OFFER_MS = envMs("OFFER_MS", 20000);
 // Every socket is pinged this often; one that has not answered the last ping is cut, so a phone that
 // locked or changed Wi-Fi frees its seat for the rejoin instead of holding it half-open (#202, #113).
 const PING_MS = envMs("PING_MS", 30 * 1000);
+// How long a seat's open socket has to answer when a rejoin with its secret arrives (#3054). Under the client's 10 s rejoin deadline.
+const REJOIN_PONG_MS = 3000;
 // The ping only cuts a socket whose kernel stops answering. A client that answers pings but never reads (a frozen phone,
 // a throttled background tab, a watcher that never reads) would keep every frame for its table queued here, so a socket
 // whose unsent backlog passes this many bytes is cut too (#2339): a seat is held like any other drop, a watcher leaves.
@@ -2413,6 +2415,35 @@ function peek(ws, msg) {
   send(ws, { type: "seats", code, seats, ...(room && !room.game && expandedRoom(room) ? { palette: EXPANDED_COLORS } : {}) });
 }
 
+// A rejoin found the seat's old socket still open. It may be a live second tab, or a link that died without closing, as when a
+// phone moves from wifi to mobile data (#3054). Ping it: a pong means the seat is taken, silence cuts it, which frees the seat
+// like any other drop, and then the rejoin goes ahead.
+function checkOldSocket(ws, msg, old) {
+  if (ws.checking) return;
+  ws.checking = true;
+  const done = (next) => {
+    clearTimeout(timer);
+    old.off("pong", alive);
+    old.off("close", gone);
+    ws.checking = false;
+    if (ws.readyState !== ws.OPEN) return;
+    try {
+      next();
+    } catch (err) {
+      console.error("rejoin failed:", err);
+      send(ws, { type: "error", message: "not ready" });
+    }
+  };
+  const alive = () => done(() => send(ws, { type: "error", message: "Seat is taken." }));
+  // Added after the connection's own "close" listener, so leave() has already held the seat. The socket may have sat down
+  // elsewhere while it waited.
+  const gone = () => done(() => ws.room || ws.watch || rejoin(ws, msg));
+  const timer = setTimeout(() => old.terminate(), REJOIN_PONG_MS);
+  old.on("pong", alive);
+  old.on("close", gone);
+  old.ping();
+}
+
 // hello {code, secret} puts a dropped player back in their own seat, even after the bot took over.
 function rejoin(ws, msg) {
   const room = rooms.get(String(msg.code || "").toUpperCase());
@@ -2421,7 +2452,7 @@ function rejoin(ws, msg) {
   if (refusesClient(ws, room, msg)) return;
   const seat = room.seats.find((s) => !s.bot && s.secret === msg.secret);
   if (!seat) return send(ws, { type: "error", message: "Seat is gone." });
-  if (seat.ws && seat.ws.readyState === seat.ws.OPEN) return send(ws, { type: "error", message: "Seat is taken." });
+  if (seat.ws && seat.ws.readyState === seat.ws.OPEN) return checkOldSocket(ws, msg, seat.ws);
   clearTimeout(seat.graceTimer);
   clearTimeout(seat.holdTimer);
   seat.graceTimer = seat.holdTimer = null;
