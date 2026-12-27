@@ -1,6 +1,6 @@
 // #2167: on the title, every Game options select stays inside the card at 100%, 150% and 200% of the root size.
 // At 320x568 and 375x667, Game options open: each select ends at or before the card's right edge and the screen's, the select's row and the
-// Game options panel have no horizontal scroll (the card's own header and colour row are other issues), the select is still 44 px tall, and at 100% it is 128 px wide (Online number tokens is as wide as "Official spiral", 137 px, as on main).
+// Game options panel have no horizontal scroll (the card's own header and colour row are other issues), the select is still 44 px tall, and it fills its whole row, so a tap on the name or the icon opens it too (#3491).
 // Run: npm run options-select-fit-prove. Port from VITE_PORT, default any free port.
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -36,13 +36,13 @@ try {
           while (card && !(getComputedStyle(card).overflowY !== "visible" && card.scrollWidth >= 0 && card.getBoundingClientRect().width > r.width + 40)) card = card.parentElement;
           card ??= document.documentElement;
           const c = card.getBoundingClientRect();
-          out.push({ name: sel.getAttribute("aria-label"), right: Math.round(r.right * 10) / 10, width: r.width, height: r.height, cardRight: c.right, cardOverflow: Math.max(sel.closest("label").scrollWidth - sel.closest("label").clientWidth, sel.closest("details").scrollWidth - sel.closest("details").clientWidth), innerWidth });
+          out.push({ name: sel.getAttribute("aria-label"), right: Math.round(r.right * 10) / 10, width: r.width, height: r.height, rowWidth: sel.closest("label").getBoundingClientRect().width, panelWidth: sel.closest("details").clientWidth, cardRight: c.right, cardOverflow: Math.max(sel.closest("label").scrollWidth - sel.closest("label").clientWidth, sel.closest("details").scrollWidth - sel.closest("details").clientWidth), innerWidth });
         }
         return out;
       });
       assert.ok(rows.length >= 4, `${tag}: Seats, number tokens, fog and wayfarer selects all found: ${JSON.stringify(rows)}`);
       for (const r of rows) {
-        const ok = r.right <= r.cardRight + 0.5 && r.right <= r.innerWidth && r.cardOverflow <= 1 && r.height >= 44 && (scale !== 1 || (r.name === "Online number tokens" ? r.width >= 128 : r.width === 128));
+        const ok = r.right <= r.cardRight + 0.5 && r.right <= r.innerWidth && r.cardOverflow <= 1 && r.height >= 44 && r.width >= 128 && Math.abs(r.width - r.rowWidth) <= 0.5 && Math.abs(r.width - r.panelWidth) <= 0.5;
         console.log(`${ok ? "ok  " : "FAIL"} ${tag} ${r.name}: right ${r.right}, card right ${r.cardRight}, width ${r.width}, height ${r.height}, card overflow ${r.cardOverflow}`);
         if (!ok) failures.push(`${tag} ${r.name}`);
       }

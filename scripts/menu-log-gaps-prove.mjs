@@ -140,14 +140,16 @@ await part("menu", {}, async ({ page, menu, button, set, frames, focus, heardBac
     }
     await rows();
     same(await count("side-toggle"), 0, "a wide screen has no Side row");
-    // Each look row marks its picked choice, and pressing the other moves the mark and the setting.
-    for (const [id, a, b] of [["water", "Crystal", "Simple"], ["view", "Diorama", "Overhead"], ["board", "Jelly", "Classic"]]) {
+    // Each look row shows its picked choice and says both (#3491), and a press swaps them.
+    for (const [id, title, a, b] of [["water", "Water", "Crystal", "Simple"], ["view", "View", "Diorama", "Overhead"], ["board", "Board", "Jelly", "Classic"]]) {
       const group = page.getByTestId(`${id}-toggle`);
-      const marked = () => group.locator("[aria-pressed=true]").allTextContents();
-      for (const pick of [a, b, a]) {
-        await group.getByRole("button", { name: pick, exact: true }).click();
+      const row = group.getByRole("button");
+      const shown = async () => [(await row.allTextContents()).map((t) => t.trim()), await row.evaluateAll((all) => all.map((el) => el.getAttribute("aria-label")))];
+      if ((await row.textContent()).trim() === `${title} ${a}`) await row.click(), await frames();
+      for (const [pick, other] of [[a, b], [b, a], [a, b]]) {
+        await group.getByRole("button", { name: `${title}: ${other}. Switch to ${pick}.`, exact: true }).click();
         await frames();
-        same(await marked(), [pick], `${id}: ${pick} is the one marked after a press`);
+        same(await shown(), [[`${title} ${pick}`], [`${title}: ${pick}. Switch to ${other}.`]], `${id}: ${pick} is the one shown and said after a press`);
       }
     }
     await page.evaluate(() => window.__emberisle.setState({ boardFail: { text: "Jelly did not load.", retry: () => (window.__retried = true) } }));
@@ -719,11 +721,11 @@ await part("phone", { width: 700, height: 360, touch: true }, async ({ page, row
     const side = page.getByTestId("side-toggle");
     const picks = [];
     for (const name of ["Right", "Left"]) {
-      await side.getByRole("button", { name }).tap();
+      await side.getByRole("button", { name: `Switch to ${name}` }).tap();
       await frames();
-      picks.push(...(await side.locator("[aria-pressed=true]").allTextContents()), await page.evaluate(() => window.__emberisle.getState().controlsSide));
+      picks.push(...(await side.getByRole("button").allTextContents()).map((t) => t.trim()), await page.evaluate(() => window.__emberisle.getState().controlsSide));
     }
-    same(picks, ["Right", "right", "Left", "left"], "Side puts the controls on the side that is pressed, and marks it");
+    same(picks, ["Side Right", "right", "Side Left", "left"], "Side puts the controls on the side it names, and shows it");
     await page.setViewportSize({ width: 360, height: 700 });
     await goes(side, "an upright phone has no Side row");
   });
