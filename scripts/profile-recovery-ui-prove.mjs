@@ -89,7 +89,7 @@ try {
   const origin = `https://127.0.0.1:${vite.httpServer.address().port}`;
   const wss = origin.replace("https:", "wss:");
   browser = await chromium.launch({
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    paintBoard: !!SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   const errors = [];
   const observe = () => {

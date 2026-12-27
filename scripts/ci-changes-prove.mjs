@@ -144,11 +144,12 @@ function inspect(text, log = () => {}) {
   assert.deepEqual([...pairs].sort(), ["false,false", "false,true", "true,false"], "the script gives exactly three output pairs");
 
   const jobs = jobsOf(text);
-  for (const [name, suites, added = []] of [["browser-a-suites", ["a1", "a2", "a3"], ["a4", "a5", "a6"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"], ["presentation-5", "flows-e", "presentation-6"]]]) {
+  for (const [name, suites, added = []] of [["browser-a-suites", ["a1", "a2", "a3"], ["a4", "a5", "a6", "a7", "a8"]], ["browser-b", ["flows-a", "flows-b", "presentation", "presentation-2", "flows-c", "presentation-3", "scene-life", "scene-water", "flows-d", "presentation-4", "scene-land"], ["presentation-5", "flows-e", "presentation-6"]]]) {
     if (name === "browser-b") added.push("presentation-7", "presentation-8"); // #2807
     if (name === "browser-b") added.push("presentation-9"); // #2573
     if (name === "browser-b") added.push("presentation-10"); // #2948
     if (name === "browser-b") added.push("presentation-11"); // #2976
+    if (name === "browser-b") added.push("presentation-12", "presentation-13", "presentation-14", "presentation-15", "presentation-16", "presentation-17", "presentation-18"); // #3048
     const job = jobs[name];
     assert.ok(job, `${name}: job exists`);
     assert.match(job, new RegExp(`suite: \\[${suites.join(", ")}\\]`), `${name}: matrix legs unchanged`);
@@ -172,6 +173,13 @@ function inspect(text, log = () => {}) {
       for (const s of full) if (proofOf(s)) ran.add(proofOf(s));
     }
     assert.deepEqual([...ran].sort(), [...new Set(proofs)].sort(), `${name}: every proof step runs in some leg on a runtime PR`);
+    if (name === "browser-a-suites") for (const suite of [...suites, ...added]) { // browser-a never downloads dist/
+      const order = legRun(steps, suite, "false", "true").map(proofOf).filter(Boolean);
+      const at = (proof) => order.findIndex((p) => p.includes(proof));
+      for (const reader of ["verify-play", "turn-panel-prove", "lobby-wait-box-prove"]) if (at(reader) >= 0) {
+        assert.ok(at("connection-health-prove") >= 0 && at("connection-health-prove") < at(reader), `${name} (${suite}): ${reader} reads dist/, so it runs after connection-health-prove, which builds it`);
+      }
+    }
     log(`ok   ${name}: ${suites.length + added.length} legs; docs-only runs nothing, non-runtime runs setup only, runtime runs all ${proofs.length} proof steps`);
   }
 
