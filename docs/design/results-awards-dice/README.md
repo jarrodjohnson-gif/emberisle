@@ -118,10 +118,10 @@ They are listed in priority order. The example fact lines use counts from the pi
 | 1 | Wayfarer's favourite | goods lost to steals (`goodsLost`, #550) | 3 | lost 13 goods to steals |
 | 2 | Hit by 7s | goods thrown away on a 7 | 4 | threw away 8 goods on 7s |
 | 3 | Trade broker | accepted trades with other players, as asker or answerer | 2 | 2 trades with the table |
-| 4 | Wood, Brick, Wool, Grain or Ore baron | the most of one good gathered from rolls | 8 | 63 ore from rolls |
+| 4 | Wood, Brick, Sheep, Wheat or Stone baron | the most of one good gathered from rolls | 8 | 63 stone from rolls |
 | 5 | Light fingers | goods stolen with the wayfarer | 3 | stole 8 goods |
-| 6 | Harbour regular | bank and dock trades | 4 | 24 trades at the bank and docks |
-| 7 | Road crew | paths built (15 minus paths left) | 8 | built 15 paths |
+| 6 | Dock regular | bank and dock trades | 4 | 24 trades at the bank and docks |
+| 7 | Path crew | paths built (15 minus paths left) | 8 | built 15 paths |
 | fallback, losers only | Dry spell | fewest goods gathered from rolls | none | gathered only 12 goods from rolls; with none, "gathered no goods from rolls" |
 | fallback, losers only | Good sport | none | none | played to the last turn |
 
@@ -140,7 +140,7 @@ A title means "best among those without one yet", not "best at the table". The f
 
 | Player | Points | Award |
 |---|---|---|
-| Jarrod (won) | 10 | Ore baron · 63 ore from rolls |
+| Jarrod (won) | 10 | Stone baron · 63 stone from rolls |
 | Maya | 7 | Hit by 7s · threw away 8 goods on 7s |
 | Josh | 6 | Trade broker · 2 trades with the table |
 | Bartholomew | 6 | Wayfarer's favourite · lost 13 goods to steals |
