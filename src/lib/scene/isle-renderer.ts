@@ -407,6 +407,7 @@ export class IsleRenderer {
   // Until when the loop runs at full rate: a drag, a camera move, a walk or a state change holds it there for 1 s (#331).
   private busyUntil = 0;
   private lastMarks = "";
+  private marksKey: string | null = null;
   private wasCalm = false;
   // prefers-reduced-motion (#382): nothing ambient moves, and the loop draws only on a change.
   private calmMq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -974,7 +975,12 @@ export class IsleRenderer {
       this.buildPieces(state, landChanged || this.lastSeq === -1);
       this.lastSeq = state.seq;
     }
-    this.buildMarks(state, highlights, interactive);
+    // #3386: built again only when something they are drawn from changed: the land, the spots, the colour of the seat to act, or
+    // which of the corners holds a home. Each build throws the old marks' shaders away, and the next frame links them again.
+    const homes = new Set(state.vertices.filter((v) => v.building).map((v) => v.id));
+    const marksKey = interactive ? `${marks}|${state.players.find((p) => p.id === state.current)?.color}|${highlights.vertices.filter((id) => homes.has(id))}` : "";
+    if (landChanged || marksKey !== this.marksKey) this.buildMarks(state, highlights, interactive);
+    this.marksKey = marksKey;
     this.syncAwards(state);
     // #722: the same ids, placed on the board as it is now; a target that is gone drops out. Only while a cue is up.
     this.cues.resync(this.cueAt);

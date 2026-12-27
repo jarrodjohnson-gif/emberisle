@@ -123,6 +123,7 @@
     "classic-switch-prove": "node scripts/classic-switch-prove.mjs",
     "game-cycle-memory-prove": "node scripts/game-cycle-memory-prove.mjs",
     "classic-board-prove": "node scripts/classic-board-prove.mjs",
+    "keep-marks-prove": "node scripts/keep-marks-prove.mjs",
     "legal-edge-prove": "node scripts/legal-edge-prove.mjs",
     "bot-cues-prove": "node scripts/bot-cues-prove.mjs",
     "bot-cues-prove:base": "node scripts/bot-cues-prove.mjs --sizes base",
