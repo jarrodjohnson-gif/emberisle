@@ -12,7 +12,7 @@
 // - a held fortune adds "Fortune · N" as the fourth button of the row (the third in the sideways column);
 // - before the roll the action row is Roll; on another seat's turn there is no action row;
 // - the measured bottom inset (`__isle.liveInsets()`) is within 4 px of the declared one (`__isle.insets()`) on my main turn
-//   at 390x844, 430x932 and 1280x720;
+//   at 390x844, 430x932, 1280x720, 626x890, 466x678 and 320x568 (the sideways sizes check left and bottom);
 // - #1712: at 390x844, 440x956, 844x390 and 1280x720 each goods divider is within 1 px of the midpoint between the two goods'
 //   content centres, and each good's content is within 1 px of its column's centre;
 // - zero page errors.
