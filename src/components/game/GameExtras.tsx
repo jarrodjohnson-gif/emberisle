@@ -2,6 +2,7 @@
 // in How to play, and the line in the tray that says where each one stands. The title loads it with Game options.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useMomentUp } from "@/components/game/Dice";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
 import { SeatDot } from "@/components/game/SeatDot";
 import { cards, pointsToWin, publicVP, teamOf } from "@/lib/game/rules";
@@ -94,6 +95,8 @@ const Label = ({ long, short }: { long: string; short: string }) => <><span clas
 export function ExtrasRow({ me }: { me: PlayerState }) {
   const watching = useGame((s) => s.spectator);
   const state = useGame((s) => s.state)!;
+  // #3234: the counts wait for your own dice to land, as the rest of the tray does.
+  const seen = useMomentUp((s) => s.before)?.state ?? state;
   const dispatch = useGame((s) => s.dispatch);
   const [open, setOpen] = useState<"bottle" | "pass" | null>(null);
   // A picker closes when your own turn starts or ends. It stays open while the others play: a bottle opens on any turn.
@@ -143,10 +146,11 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
     );
   }
   const facts: [string, string, string][] = [];
-  if (x.heat !== undefined) facts.push(x.ash ? ["ash", "Ash", `${x.ash} roll${x.ash > 1 ? "s" : ""}`] : ["heat", "Volcano", `${x.heat}/5`]);
-  if (x.dry && !watching) facts.push(["dry", "Dry rolls", `${x.dry[me.id] ?? 0}/5`]);
+  const was = seen.extras!;
+  if (was.heat !== undefined) facts.push(was.ash ? ["ash", "Ash", `${was.ash} roll${was.ash > 1 ? "s" : ""}`] : ["heat", "Volcano", `${was.heat}/5`]);
+  if (was.dry && !watching) facts.push(["dry", "Dry rolls", `${was.dry[me.id] ?? 0}/5`]);
   // Last: a narrow tray has no room for a third line, and the ring on the land says it too.
-  if (state.hexes.some((h) => h.rich)) facts.push(["rich", "Rich soil", "+1"]);
+  if (seen.hexes.some((h) => h.rich)) facts.push(["rich", "Rich soil", "+1"]);
   if (!facts.length && !x.teams && !canOpen) return null;
   return (
     <div data-testid="extras-row" className={cn("extras-row", !watching && (x.dry || x.teams) && "extras-tall")}>
