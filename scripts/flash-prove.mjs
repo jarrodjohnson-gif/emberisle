@@ -17,6 +17,7 @@ await vite.listen();
 const errors = [];
 let code = 0;
 const browser = await chromium.launch({
+  paintBoard: false,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 
