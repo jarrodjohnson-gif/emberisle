@@ -1348,7 +1348,7 @@ export function resumePractice(auto?: boolean) {
 }
 
 // main.tsx, once a page load. A seat at a table in play goes first.
-export const resumeOnLoad = () => practiceHere() && !inPlayAtSavedSeat() && (void resumePractice(true), true);
+export const resumeOnLoad = () => practiceHere() && !inPlayAtSavedSeat() && resumePractice(true);
 
 export type Set = (partial: Partial<GameStore>) => void;
 export type Get = () => GameStore;
