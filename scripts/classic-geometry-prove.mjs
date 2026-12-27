@@ -7,15 +7,13 @@
 // hexDist is the max of |x| and the two projections at ±60 degrees, so the boundary is one value, the apothem.
 // A corner's Euclidean radius is larger than that apothem by 2/SQ3.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { coastOf, dirAt, hexDist, smooth } from "../src/lib/scene/terrain-classic.ts";
-import { smooth as terrainSmooth } from "../src/lib/scene/terrain.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { HEX_SIZE, hexToWorld, hexesInRadius } from "../src/lib/game/hex.ts";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const classicSrc = read("../src/lib/scene/terrain-classic.ts");
-const terrainSrc = read("../src/lib/scene/terrain.ts");
 const jellySrc = read("../src/lib/scene/hex-jelly.ts");
 
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -120,8 +118,12 @@ const smoothBody = (src, file) => {
   return found[1];
 };
 const classicBody = smoothBody(classicSrc, "terrain-classic.ts");
+// The formula the removed terrain.ts used, written out here, so neither live copy can drift, alone or together.
+const writtenBody = "  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));\n  return t * t * (3 - 2 * t);";
+const terrainSmooth = new Function("a", "b", "x", writtenBody);
 const jellyBody = smoothBody(jellySrc, "hex-jelly.ts");
-assert.equal(smoothBody(terrainSrc, "terrain.ts"), classicBody);
+assert.equal(writtenBody, classicBody);
+assert.ok(!existsSync(new URL("../src/lib/scene/terrain.ts", import.meta.url)), "the unused terrain.ts, a third copy of smooth, stays removed");
 assert.equal(jellyBody, classicBody);
 const jellySmooth = new Function("a", "b", "x", jellyBody);
 
@@ -148,7 +150,7 @@ for (const [a, b] of [
   }
 }
 check("smooth is 0 at and below a, 1 at and above b, 0.5 at the midpoint, and monotonic across 100 steps");
-check("smooth matches terrain.ts and hex-jelly.ts at those points");
+check("smooth matches the written-out formula and hex-jelly.ts at those points");
 
 const d0 = dirAt(0);
 assert.deepEqual(d0, { x: 1, z: 0 });
