@@ -296,10 +296,16 @@ let deals = 0;
 export const dropDeal = () => deals++;
 function deal(o: GameOptions, go: (s: GameState) => void) {
   const n = ++deals;
-  if (o.humans.length + o.bots < 5) return go(createGame(o));
+  const start = (s: GameState) => {
+    // The older saved game goes now, not once the chunk that saves this one is here (#3099).
+    remember(PRACTICE_KEY, 0, "");
+    go(s);
+    void practiceSave.prefetch();
+  };
+  if (o.humans.length + o.bots < 5) return start(createGame(o));
   const error = "Could not load. Try again.";
   expanded.load().then(
-    (m) => n === deals && go(m.createExpandedGame(o)),
+    (m) => n === deals && start(m.createExpandedGame(o)),
     () => n === deals && useGame.setState({ error, toast: error }),
   );
 }
@@ -646,7 +652,7 @@ function inPlayAtSavedSeat() {
   }
 }
 
-// #3099: the saved practice game (practice-save.ts). PRACTICE_TAB is this tab's own mark: the seed of the game it is playing.
+// #3099, #3202: the saved practice or pass and play game (practice-save.ts). PRACTICE_TAB is this tab's own mark: the seed of the game it is playing.
 export const PRACTICE_KEY = "emberisle-practice-save";
 export const PRACTICE_TAB = "emberisle-practice";
 const practiceSave = chunk(() => import("./practice-save"));
@@ -885,8 +891,6 @@ export const useGame = create<GameStore>((set, get) => ({
     deal({ humans: [{ name }], bots: (get().seatCount ?? 4) - 1, wayfarerMode: get().wayfarerChoices.ai ?? "on" }, (state) => {
       set({
         ...clearPlay(),
-        // The older game goes now, not once the chunk that saves this one is here (#3099).
-        ...remember(PRACTICE_KEY, {}, ""),
         screen: "play",
         mode: "ai",
         host: true,
@@ -897,7 +901,6 @@ export const useGame = create<GameStore>((set, get) => ({
         peeking: false,
         spectator: false,
       });
-      void practiceSave.prefetch();
       playForeground("game_start", "start");
     });
   },
