@@ -928,7 +928,8 @@ export class IsleRenderer {
       this.held = null;
     }
     if (rolled) {
-      if ((payerSeat === true || payerSeat === state.current) && !this.calm() && !document.hidden) {
+      // Moves after the roll in the same push: its dice are old news, and nothing waits (Dice.tsx reads it the same way).
+      if ((payerSeat === true || payerSeat === state.current) && state.seq - prev.seq < 2 && !this.calm() && !document.hidden) {
         this.held = { state, until: performance.now() + LAND_BY_MS };
         this.pulsePayers(state, -Infinity);
       } else this.pay(state);

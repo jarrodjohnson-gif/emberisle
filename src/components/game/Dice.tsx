@@ -103,6 +103,7 @@ export function RollMoment() {
   const spectator = useGame((s) => s.spectator);
   const rolls = state?.rolls ?? 0;
   const seen = useRef(rolls);
+  const seq = useRef(state?.seq ?? 0);
   const [roll, setRoll] = useState<Roll | null>(null);
   const [said, setSaid] = useState<Roll | null>(null);
   const chip = useRef<HTMLDivElement>(null);
@@ -111,6 +112,8 @@ export function RollMoment() {
   useLayoutEffect(() => {
     const was = seen.current;
     seen.current = rolls;
+    const moves = (state?.seq ?? 0) - seq.current;
+    seq.current = state?.seq ?? 0;
     if (rolls < was) {
       setRoll(null);
       setSaid(null);
@@ -127,7 +130,7 @@ export function RollMoment() {
     setRoll(next);
     setSaid(next);
     // #721: in this frame, so a bot line leaves before the roll is painted.
-    useMomentUp.setState({ up: true, tumbling: (you || (mode === "hotseat" && !spectator)) && !calm() });
+    useMomentUp.setState({ up: true, tumbling: (you || (mode === "hotseat" && !spectator)) && moves < 2 && !calm() });
   }, [rolls, state, mode, localId, spectator]);
 
   useEffect(() => {
