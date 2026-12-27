@@ -460,8 +460,10 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
         logged[type] = true;
         if (type === "state" || type === "welcome") {
           stamp = null;
-          if (!strikes && seat) drop();
+          // Counted before the drop, as a listener that throws there would skip it and the rejoins would never stop.
+          const asked = strikes;
           strikes = 2;
+          if (!asked && seat) drop();
         }
       }
     };

@@ -400,11 +400,16 @@ function client(giveUpMs) {
     t.close();
   }
   {
-    // A listener that throws while it hears of the drop does not stop the redial.
-    const { t } = applying({ state: () => { throw new Error("state"); }, reconnecting: () => { throw new Error("listener"); } });
+    // A listener that throws while it hears of the drop does not stop the redial, and does not make it repeat.
+    const { t, ev } = applying({ state: () => { throw new Error("state"); }, reconnecting: () => { ev.reconnecting++; throw new Error("listener"); } });
     sitDown(t);
     try { last().reply(state(1)); } catch {}
     await comeBack("a throwing reconnecting listener", 2);
+    for (let i = 2; i < 6; i++) {
+      try { last().reply(state(i)); } catch {}
+      if (t.act({ type: "roll" })) fail("a move was accepted against a broken state", i);
+    }
+    await stays("a throwing reconnecting listener", 2, ev);
     t.close();
   }
   console.error = realError;
