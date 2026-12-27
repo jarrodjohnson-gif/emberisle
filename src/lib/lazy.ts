@@ -103,6 +103,36 @@ export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
   return { prefetch, pick, ready, load: loadModule };
 }
 
+// #3090: a part the game plays on without (stickers, sounds, the shore). It never rejects: a failed load gives null. After a
+// failure nothing asks the network again for 2 s, then 4 s, then 8 s each time, however many callers there are, and callers
+// that ask together share one request.
+//   now()              the module, or null when it failed or the wait is still on: for a sound, which must not play late.
+//   until(alive, n)    waits and asks again, n requests at most, while alive() holds: for what stays on screen.
+export function steady<M>(load: () => Promise<M>) {
+  const part = chunk(load);
+  let asking: Promise<M | null> | undefined;
+  let gap = 0;
+  let next = 0;
+  const now = (): Promise<M | null> =>
+    (asking ??= Date.now() < next
+      ? undefined
+      : part.load().catch(() => {
+          asking = undefined;
+          gap = Math.min(gap * 2 || 2000, 8000);
+          next = Date.now() + gap;
+          return null;
+        })) ?? Promise.resolve(null);
+  const until = async (alive: () => boolean, tries = 5) => {
+    while (tries-- > 0 && alive()) {
+      for (let wait; (wait = next - Date.now()) > 0; ) await new Promise((r) => setTimeout(r, wait));
+      const m = alive() ? await now() : null;
+      if (m) return m;
+    }
+    return null;
+  };
+  return { now, until };
+}
+
 // #1281: the startup loading screen's real progress, set by the island as it comes up (first frame drawn, Hex Jelly scenes
 // in, shore in; a load that gives up counts as done, as the game plays on without it), and the push's camera lift, which
 // the island reads each title frame. It lives in the index, so neither lazy chunk imports the other. `intro`: the loading

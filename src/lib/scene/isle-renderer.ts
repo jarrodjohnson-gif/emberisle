@@ -45,7 +45,7 @@ import { dealSeeder } from "./land-seed";
 import { LAND_MS } from "@/lib/scene/landing";
 import { LandingDust } from "@/lib/scene/landing-dust";
 import { BotCues, footprint, type CueTarget } from "@/lib/scene/bot-cues";
-import { boot, chunk } from "@/lib/lazy";
+import { boot, chunk, steady } from "@/lib/lazy";
 import { LIGHT, PAINT, RIM } from "@/lib/scene/palette";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim, TILE_Y } from "@/lib/scene/jelly-dims";
 export { ROBBER_HEX_DIM, robberHexDim };
@@ -85,6 +85,9 @@ const controller = chunk(() => import("@/lib/scene/appearance-controller"), /\/a
 const awardModule = chunk(() => import("@/lib/scene/award-markers"), /\/award-markers-[\w-]+\.js$/);
 // #1923: the payout goods' flights, loaded once a table is in play (docs/design/payout-flight.md).
 const flightModule = chunk(() => import("@/lib/scene/payout-flight"), /\/payout-flight-[\w-]+\.js$/);
+// #3090: the lite board's dock marks and the soft shadows. The board plays without them, so a failed load is asked for again.
+const dockMarks = steady(() => import("./dock-marks"));
+const ssaoModule = steady(() => import("./ssao-attach.ts"));
 const loadLand = (look: LandLook) => Promise.all([landModules[look].load(), controller.load()]);
 const JELLY_RETRY_MS = 4000;
 // The jelly pieces (#638, pieces-jelly-prompt.md); ?pieces=slab keeps the slab pieces (for the classic look, #641).
@@ -565,10 +568,10 @@ export class IsleRenderer {
   // #1857: build the soft shadows in their own chunk and slot them between the scene pass and the output pass.
   // Only the new pass is sized: a resize() here would end the payout goods of a roll that beat the chunk (#2886).
   private async attachSsao() {
-    const { makeSsao } = await import("./ssao-attach.ts");
-    if (this.stopped) return;
+    const m = await ssaoModule.until(() => !this.stopped);
+    if (!m || this.stopped) return;
     // As on main: built on the perspective camera (its near and far), then pointed at the current view's camera, as setView does.
-    const ssao = makeSsao(this.scene, this.camera);
+    const ssao = m.makeSsao(this.scene, this.camera);
     ssao.camera = this.cam();
     ssao.enabled = !this.titleMode && !this.play();
     this.composer.insertPass(ssao, 1);
@@ -2276,8 +2279,10 @@ export class IsleRenderer {
       const docks = [...this.docks];
       const land = this.land;
       // The small dock-marks chunk, not the harbour shore's. A rebuild or a dispose before it lands drops it (as growScenes).
-      void import("./dock-marks").then(({ markCanvas, PLATE_KINDS }) => {
-        if (boardGen !== this.boardGen || this.stopped) return;
+      const alive = () => boardGen === this.boardGen && !this.stopped;
+      void dockMarks.until(alive).then((m) => {
+        if (!m || !alive()) return;
+        const { markCanvas, PLATE_KINDS } = m;
         this.liteMarkTex?.dispose();
         const atlas = (this.liteMarkTex = new THREE.CanvasTexture(markCanvas(PAINT)));
         atlas.colorSpace = THREE.SRGBColorSpace;

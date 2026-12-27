@@ -34,7 +34,13 @@ export function SoundsTab({ dense }: { dense?: boolean | undefined }) {
   const resting = useTalk((s) => s.resting);
   const cooling = useTalk((s) => s.cooling);
   const [stickers, setStickers] = useState<string[]>([]);
-  useEffect(() => { void loadEmotes().then((emotes) => setStickers(Object.keys(emotes))); }, []);
+  useEffect(() => {
+    let live = true;
+    void loadEmotes(() => live).then((m) => m && live && setStickers(Object.keys(m.EMOTES)));
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <div data-testid="sounds-tab" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
       <p className="flex items-baseline justify-between text-caption text-zinc-700">

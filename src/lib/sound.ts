@@ -2,6 +2,7 @@
 // named as in server/cue.mjs. Nothing plays before the first pointer or key gesture (browsers refuse autoplay), and a
 // missing or blocked file is silent, never a thrown error or a console error.
 import { useSyncExternalStore } from "react";
+import { steady } from "./lazy";
 import { getSeaSounds, getSeaVolume, subscribeSeaSounds } from "./sea-setting";
 import { categoryGain, subscribeSoundMix, type SoundCategory } from "./sound-settings";
 import type { ExtraSoundName } from "./sound-extra";
@@ -172,6 +173,7 @@ function pump() {
   setTimeout(pump, GAP_MS);
 }
 
+const extra = steady(() => import("./sound-extra"));
 let extraFiles: Partial<Record<ExtraSoundName, string>> | null = null;
 const pendingExtra = new Set<SoundName>();
 // `token` marks a foreground request: it starts only while it still owns the channel, and its end or refusal is reported.
@@ -183,18 +185,13 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
   if (!file) {
     if (extraFiles) return void finish(token);
     pendingExtra.add(name);
-    void import("./sound-extra").then(
-      ({ EXTRA_FILES }) => {
-        extraFiles = EXTRA_FILES;
-        // A cancelled or replaced foreground request starts nothing, and leaves the wait for a newer request of the same clip.
-        if ((token === undefined || owner?.token === token) && pendingExtra.delete(name)) start(name, volume, category, token);
-        else finish(token);
-      },
-      () => {
-        pendingExtra.delete(name);
-        finish(token);
-      },
-    );
+    void extra.now().then((m) => {
+      if (m) extraFiles = m.EXTRA_FILES;
+      else pendingExtra.delete(name);
+      // A cancelled or replaced foreground request starts nothing, and leaves the wait for a newer request of the same clip.
+      if ((token === undefined || owner?.token === token) && pendingExtra.delete(name)) start(name, volume, category, token);
+      else finish(token);
+    });
     return;
   }
   try {
@@ -462,12 +459,14 @@ subscribeSoundMix(() => { dropSilenced(); syncVolumes(); syncMusic(); syncAmbien
 // after the first gesture, while the Sea sounds switch is on, unless muted or Music is off. ambience.ts pauses it on a
 // hidden tab; it and its file load on its first start.
 export const AMB_VOLUME = 0.12;
-let amb: Promise<typeof import("./ambience")> | undefined;
+const amb = steady(() => import("./ambience"));
+let ambAsked = false;
 const ambienceLevel = () => (unlocked && !muted && bgOn && getSeaSounds() ? AMB_VOLUME * categoryGain("music") * getSeaVolume() : 0);
 subscribeSeaSounds(syncAmbience);
 function syncAmbience() {
-  if (!ambienceLevel() && !amb) return;
-  (amb ??= import("./ambience")).then((m) => m.sync(ambienceLevel()), () => { amb = undefined; });
+  if (!ambienceLevel() && !ambAsked) return;
+  ambAsked = true;
+  void amb.until(() => true).then((m) => m?.sync(ambienceLevel()));
 }
 
 // #667: a tap on a hex that places nothing plays that terrain's clip, at most once per TOUCH_GAP_MS. Only a sheep

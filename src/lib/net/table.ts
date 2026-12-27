@@ -249,15 +249,15 @@ export function toIntent(action: Action): Record<string, unknown> | null {
     case "endTurn":
       return { type: "pass" };
     case "moveRobber":
-      return { type: "rob", hexId: action.hexId, stealFrom: action.stealFrom };
+      return { ...action, type: "rob" };
     case "playKnight":
-      return { type: "play", card: "knight", hexId: action.hexId, stealFrom: action.stealFrom };
+      return { ...action, type: "play", card: "knight" };
     case "playRoad":
       return { type: "play", card: "road", ids: action.edgeIds };
     case "playPlenty":
-      return { type: "play", card: "plenty", resources: action.resources };
+      return { ...action, type: "play", card: "plenty" };
     case "playMonopoly":
-      return { type: "play", card: "monopoly", resource: action.resource };
+      return { ...action, type: "play", card: "monopoly" };
     case "discard":
       return { type: "discard", cards: action.resources };
     case "bankTrade":

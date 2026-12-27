@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { useGame } from "@/lib/game/store";
-import { chunk } from "@/lib/lazy";
+import { chunk, steady } from "@/lib/lazy";
 import type { Reaction } from "@/lib/net/table";
 import { play } from "@/lib/sound";
 export { useMutedSeats } from "@/lib/use-muted-seats";
@@ -26,14 +26,7 @@ export const QUICK_REACTIONS = [
   { emoji: "🐑", label: "sheep" },
 ] as const;
 
-let emotes: Promise<Record<string, string>> | null = null;
-export const loadEmotes = () =>
-  (emotes ??= import("@/components/game/emotes")
-    .then((module) => module.EMOTES)
-    .catch((err) => {
-      emotes = null;
-      throw err;
-    }));
+export const { until: loadEmotes } = steady(() => import("@/components/game/emotes"));
 
 const COOLDOWN = 1000;
 // The host takes one soundboard tap per seat every 3 s (server/host.mjs SOUND_MS); the chips rest for the same time.
@@ -172,14 +165,19 @@ export function EmojiRow({ keys, dense }: { keys?: boolean | undefined; dense?: 
 }
 
 type StickerModule = typeof import("@/components/game/Sticker");
-let sticker: Promise<StickerModule> | null = null;
+const sticker = steady(() => import("@/components/game/Sticker"));
 
 // `once`: the tray's copy, which stops after one loop (#1363).
 export function Emote({ emote, className, once }: { emote: string; className?: string; once?: boolean }) {
   const emoji = QUICK_REACTIONS.find((item) => item.emoji === emote);
   const [loaded, setLoaded] = useState<StickerModule>();
   useEffect(() => {
-    if (!emoji) void (sticker ??= import("@/components/game/Sticker")).then(setLoaded);
+    if (emoji) return;
+    let live = true;
+    void sticker.until(() => live).then((m) => m && live && setLoaded(m));
+    return () => {
+      live = false;
+    };
   }, [emoji]);
   if (emoji)
     return (

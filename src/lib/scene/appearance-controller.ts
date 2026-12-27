@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { boot } from "@/lib/lazy";
+import { boot, steady } from "@/lib/lazy";
 import { hashStr } from "@/lib/utils";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { LandAppearance, LandHex, LandLook, VisibilityContext } from "@/lib/scene/land-appearance";
@@ -68,21 +68,30 @@ const HARBOR_JELLY = (() => {
     return true;
   }
 })();
+const shoreModule = steady(() => import("@/lib/scene/harbor-jelly"));
 let shoreFailed = false;
 
 // A look has swapped in. The first one on a board brings the shore, which follows the canonical board, independently from
 // look requests; a shore that fails to load or build leaves the plain beach (said once a page).
+// A failed load is asked for once more a few seconds on (#3090), then by the next board. The loading screen does not wait for that.
 function shown(host: AppearanceHost, key: string, seed: string, first: boolean, alive: () => boolean) {
   host.whenDrawn(() => (boot.scenes = true));
   if (HARBOR_JELLY && !host.lite && first) {
-    void import("@/lib/scene/harbor-jelly").then(({ buildShore }) => {
-      // A newer board (the generation) or a dispose drops this shore, even when the newer board has the same hexes.
-      if (!alive() || host.lastLand !== key) return;
-      host.swapShore(buildShore(host.coast as never, host.docks, hashStr(`${seed}|shore`)));
-    }).catch((error: unknown) => {
+    const settled = () => host.whenDrawn(() => (boot.shore = true));
+    const plain = (error?: unknown) => {
       if (!shoreFailed) console.warn("The jelly shore did not load; the plain beach stays.", error);
       shoreFailed = true;
-    }).finally(() => host.whenDrawn(() => (boot.shore = true)));
+    };
+    void shoreModule.now().then((m) => {
+      if (m) return m;
+      plain();
+      settled();
+      return shoreModule.until(alive, 1);
+    }).then((m) => {
+      // A newer board (the generation) or a dispose drops this shore, even when the newer board has the same hexes.
+      if (!m || !alive() || host.lastLand !== key) return;
+      host.swapShore(m.buildShore(host.coast as never, host.docks, hashStr(`${seed}|shore`)));
+    }).catch(plain).finally(settled);
   } else host.whenDrawn(() => (boot.shore = true));
   (window as unknown as { __terrain: unknown }).__terrain = host.terrainStats();
   host.wake();
