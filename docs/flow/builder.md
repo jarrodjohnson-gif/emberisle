@@ -31,7 +31,7 @@ In the week to 2026-12-26, 59 of 315 reviewed PRs were sent back by their first 
 - **Find what else your CSS rule matches.** Search for every use of the class, and check the screens just outside your media query (#2696, #2897, #2937).
 - **Check the job's time before you add to it.** In `ci.yml`, add the slowest recent time of the job and of your proof, not the usual ones. Stay under 27 minutes in a browser job, whose limit is 30, and under 13 in `server`, whose limit is 15 (#2604, #2808, #2954).
 - **Count the tables a proof opens.** Its host refuses more than 8 in a burst, so the proof fails on fast machines. Set `OPEN_CAP: "100"` for that host (#2773).
-- **Leave existing check lines as they are**, messages included, unless [AGENTS.md](../../AGENTS.md) rule 13 lets you replace one. Any edit turns `loosen` red (#2658).
+- **Leave existing check lines as they are**, messages included, unless [AGENTS.md](../../AGENTS.md) rule 13 lets you replace one. Any edit turns `loosen` red (#2658). A replaced line then merges only on Jarrod's yes, or on a reviewer's and Fable's OK that it is at least as strict ([merging.md](merging.md#two-oks-instead-of-his-yes)). You write neither marker.
 - **Commit only the files you meant to change.** Some proofs rewrite pictures in `docs/proofs/` (#2564).
 - **Reread your comments and PR body against the final code.** A claim that is no longer true gets sent back too (#2880, #2990).
 

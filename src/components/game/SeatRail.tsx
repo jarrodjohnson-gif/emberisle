@@ -11,6 +11,7 @@ import { type LucideIcon, Route, Swords } from "lucide-react";
 import { PlayerMenu, SeatBubbles } from "@/components/game/chunks";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import { seatAway } from "@/components/game/seat-away";
+import { useMomentUp } from "@/components/game/Dice";
 import { TrayFailed } from "@/components/game/TrayFailed";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import { shortNames } from "@/components/game/short-names";
@@ -70,7 +71,7 @@ function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: 
   const away = seatAway(useGame((s) => s.seats), p);
   const strip = short !== undefined;
   const hidden = p.id === actor && p.hidden.vp > 0 ? p.hidden.vp : 0;
-  const goods = cards(p);
+  const goods = cards(useMomentUp((s) => s.before)?.state?.players.find((q) => q.id === p.id) ?? p);
   const fortunes = p.fortunes ?? hiddenCount(p);
   const path = useMemo(() => roadLength(state, p.id), [state, p.id]);
   // #1509: the strip draws the whole name when it fits its line, and the short form when it would be cut, measured, not
