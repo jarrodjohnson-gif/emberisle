@@ -1961,8 +1961,9 @@ export class IsleRenderer {
     // nothing: the empty object compiles no program of its own.
     if (this.renders === 0) this.renderer.compile(new THREE.Object3D(), this.cam() as THREE.Camera, this.scene);
     const crystal = this.waterPath === "crystal" ? this.crystal : null;
-    // #3313: the solid scene is drawn once a frame, and the shadows of what holds still are kept.
-    this.share.arm(this.renderer, crystal ? this.composer.readBuffer : null, crystal ? [crystal.sea, crystal.wash] : []);
+    // #3313: the solid scene is drawn once a frame, and the shadows of what holds still are kept. Not once while the
+    // probe times frames: what it decides may end the sharing (a multisampled target), so it times the dearer frame.
+    this.share.arm(this.renderer, crystal && !this.probe ? this.composer.readBuffer : null, crystal ? [crystal.sea, crystal.wash] : []);
     try {
       if (crystal) this.drawUnder(crystal);
       // The under pass already drew this frame's shadow map.

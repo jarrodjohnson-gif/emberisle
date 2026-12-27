@@ -52,7 +52,6 @@ export class FrameShare {
   private into: THREE.WebGLRenderTarget | null = null;
   private mainCam: THREE.Camera | null = null;
   private strict: THREE.Material[] = [];
-  private renderer: THREE.WebGLRenderer | null = null;
 
   constructor(private scene: THREE.Scene, private sun: THREE.DirectionalLight, private pass: Pass) {
     // One mesh with no area, first among the scene's children and first in the see-through list. The shadow pass reaches
@@ -106,7 +105,6 @@ export class FrameShare {
       this.clean = false;
       return;
     }
-    this.renderer = renderer;
     const map = this.sun.shadow.map as THREE.WebGLRenderTarget | null;
     if (map && (!this.still || this.still.width !== map.width || this.still.height !== map.height)) {
       this.still?.depthTexture?.dispose();

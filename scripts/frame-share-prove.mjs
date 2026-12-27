@@ -101,6 +101,13 @@ try {
       const f = shot(true), plain = shot(false);
       out.moving.push({ bytes: differ(plain.px, f.px), stepped: differ(old.px, plain.px), tris: f.tris, old: plain.tris, shared: f.shared, shadow: f.shadow });
     }
+    // While the probe times frames (held here before its first counted one), a frame is drawn the old way: what the
+    // probe decides may end the sharing, so it must not time the cheaper frame.
+    i.probe = { stage: "crystal", frames: -1e9, ms: 0 };
+    const probed = shot(true);
+    out.probe = { bytes: differ(shot(false).px, probed.px), shared: probed.shared, tris: probed.tris, held: i.probe?.frames < 0 };
+    i.probe = null;
+    out.afterProbe = shot(true).shared;
     // The composer's target multisampled (#3289 does this on fast phones): a copy into it is not allowed, so the
     // frame is drawn the old way.
     const targets = [i.composer.renderTarget1, i.composer.renderTarget2];
@@ -154,6 +161,9 @@ try {
     if (k > 0) assert.ok(f.tris <= TRIS, `moving frame ${k}: at most ${TRIS} triangles (${f.tris}, old way ${f.old})`);
   }
   assert.ok(r.moving.some((f) => f.stepped > 1000), "the clock moved the picture between the moving frames");
+  assert.ok(r.probe.held && !r.probe.shared && r.probe.tris > TRIS, `while the probe runs the solid scene is drawn twice, as the frames after it may be (${r.probe.tris} triangles)`);
+  assert.equal(r.probe.bytes, 0, "a probe frame is the old picture");
+  assert.equal(r.afterProbe, true, "after the probe the scene is shared again");
   assert.deepEqual([r.smooth.shared, r.smooth.bytes], [false, 0], "a multisampled target is drawn the old way, same picture");
   assert.equal(r.sharedAgain, true, "without samples the scene is shared again");
   assert.equal(r.water, "simple", "the simple sea is on");
