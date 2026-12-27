@@ -111,7 +111,7 @@ const meets = (x: number, y: number, h: number, r: Rect) => x + h > r.left && x 
 const KEY = new THREE.Vector3(-0.6, 0.75, 0.3).normalize();
 const POSE = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.5, -0.6, 0));
 type Tone = [string, string];
-type Part = { geo: THREE.BufferGeometry; color: Tone; ends?: Tone; at?: [number, number, number]; rot?: [number, number, number]; scale?: [number, number, number] };
+type Part = { geo: THREE.BufferGeometry; color: Tone; ends?: Tone; at?: [number, number, number]; rot?: [number, number, number]; scale?: [number, number, number]; flat?: true };
 function bake(parts: Part[]) {
   const pos: number[] = [];
   const col: number[] = [];
@@ -120,7 +120,7 @@ function bake(parts: Part[]) {
   for (const p of parts) {
     const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...(p.at ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(p.rot ?? [0, 0, 0]))), new THREE.Vector3(...(p.scale ?? [1, 1, 1])));
-    g.applyMatrix4(m.premultiply(POSE));
+    g.applyMatrix4(p.flat ? m : m.premultiply(POSE)); // a flat part faces the screen
     // A cylinder's caps (groups 1 and 2) take the part's `ends` tones: the log's cut face, the sheaf's ears.
     const capFrom = p.ends && g.groups.length > 1 ? g.groups[1]!.start : Infinity;
     const src = g.getAttribute("position");
@@ -161,41 +161,52 @@ export const TONES = {
   ore: ["#d4d8dd", "#4a4f55"], // PROP.peakHigh, PROP.iron
 } satisfies Record<string, Tone>;
 const { log: LOG, logEnd: LOG_END, brick: BRICK, fleece: FLEECE, stalk: STALK, ear: EAR, band: BAND, ore: ORE } = TONES;
-function goodsGeometry(res: Resource): THREE.BufferGeometry {
+function goodsParts(res: Resource): Part[] {
   const half = Math.PI / 2;
   switch (res) {
     // Two logs side by side, pale cut ends.
     case "timber":
-      return bake([
+      return [
         { geo: new THREE.CylinderGeometry(0.22, 0.22, 1, 9), color: LOG, ends: LOG_END, at: [0, 0, 0.23], rot: [0, 0, half] },
         { geo: new THREE.CylinderGeometry(0.22, 0.22, 1, 9), color: LOG, ends: LOG_END, at: [0, 0, -0.23], rot: [0, 0, half] },
-      ]);
+      ];
     // One brick.
     case "clay":
-      return bake([{ geo: new THREE.BoxGeometry(1, 0.46, 0.52), color: BRICK }]);
+      return [{ geo: new THREE.BoxGeometry(1, 0.46, 0.52), color: BRICK }];
     // A tuft: four soft lumps.
     case "wool":
-      return bake([
+      return [
         { geo: new THREE.IcosahedronGeometry(0.32, 1), color: FLEECE, at: [-0.2, -0.05, 0] },
         { geo: new THREE.IcosahedronGeometry(0.32, 1), color: FLEECE, at: [0.2, -0.05, 0.05] },
         { geo: new THREE.IcosahedronGeometry(0.3, 1), color: FLEECE, at: [0, 0.2, -0.05] },
         { geo: new THREE.IcosahedronGeometry(0.26, 1), color: FLEECE, at: [0.02, -0.02, 0.26] },
-      ]);
+      ];
     // A sheaf lying on its side like the logs: a stalk bundle, a twine band at a third, the ears flared and pale at one end.
     case "grain":
-      return bake([
+      return [
         { geo: new THREE.CylinderGeometry(0.2, 0.2, 0.62, 9), color: STALK, ends: STALK, at: [-0.17, 0, 0], rot: [0, 0, half] },
         { geo: new THREE.CylinderGeometry(0.31, 0.2, 0.4, 9), color: EAR, ends: EAR, at: [0.33, 0, 0], rot: [0, 0, -half] },
         { geo: new THREE.CylinderGeometry(0.215, 0.215, 0.08, 9), color: BAND, at: [-0.05, 0, 0], rot: [0, 0, half] },
-      ]);
+      ];
     // A faceted lump: pale peak facets over dark iron.
     case "ore":
-      return bake([
+      return [
         { geo: new THREE.OctahedronGeometry(0.5), color: ORE, scale: [1, 0.85, 0.9], rot: [0.3, 0.75, 0.15] },
         { geo: new THREE.OctahedronGeometry(0.28), color: ORE, at: [0.34, -0.14, 0.12], rot: [0.4, 0.2, 0.3] },
-      ]);
+      ];
   }
 }
+
+// #3235: each good rides a white coin rimmed in its tray colour, about twice its width, so it stands off the land it leaves
+// (brown logs on forest, grey ore on rock). The coin is part of the good's own geometry: no more meshes, no more draws.
+const COIN = 0.96; // its radius, in goods
+const coin = (rim: string): Part[] => [
+  { geo: new THREE.CircleGeometry(COIN, 32), color: [rim, rim], at: [0, 0, -1.1], flat: true },
+  { geo: new THREE.CircleGeometry(0.8, 32), color: ["#fcfdfc", "#fcfdfc"], at: [0, 0, -1], flat: true },
+];
+// A good's depth on the overlay, in its own thin slice, so where two coins cross the later one lies whole over the earlier.
+const DEPTH = 1.5;
+const LAYER = 4;
 
 type Batch = { key: string; seat: string; groups: Group[]; origins: (Origin | null)[]; captured: number; sawUp: boolean };
 type Live = { good: Good; mesh: THREE.Mesh };
@@ -243,8 +254,9 @@ export class PayoutFlights {
   last: { key: string; groups: Group[]; goods: Good[]; end: string } | null = null;
 
   constructor() {
+    const css = getComputedStyle(document.documentElement);
     for (const r of RESOURCES) {
-      this.geos.set(r, goodsGeometry(r));
+      this.geos.set(r, bake([...goodsParts(r), ...coin(css.getPropertyValue(`--${r}`).trim())]));
       this.mats.set(r, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
     }
     document.addEventListener("visibilitychange", this.onHidden);
@@ -337,10 +349,10 @@ export class PayoutFlights {
         continue;
       }
       // Under a centre line the good hides for the frame; its clock runs on.
-      mesh.visible = !!at && !centre.some((r) => meets(at.x, at.y, at.size / 2, r));
+      mesh.visible = !!at && !centre.some((r) => meets(at.x, at.y, at.size * COIN, r));
       if (at) {
-        mesh.position.set(at.x, -at.y, 0);
-        mesh.scale.setScalar(at.size);
+        mesh.position.set(at.x, -at.y, mesh.position.z);
+        mesh.scale.set(at.size, at.size, DEPTH);
       }
     }
     return this.live.length > 0;
@@ -357,6 +369,7 @@ export class PayoutFlights {
       mesh.geometry = this.geos.get(good.res)!;
       mesh.material = this.mats.get(good.res)!;
       mesh.userData = { id: good.id, res: good.res };
+      mesh.position.z = (i - MAX_GOODS / 2) * LAYER;
       mesh.visible = false;
       return { good, mesh };
     });
