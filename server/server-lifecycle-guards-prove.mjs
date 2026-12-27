@@ -220,16 +220,21 @@ await check("POST /avatars rejects bot seat secrets via seatOf", async () => {
 });
 
 // Case 5: Async flush write failure cleans up temp file and keeps room dirty.
+// The host tries a failed save again after SAVE_MS, and each try has a .tmp for a moment. So the tries are half a second apart here, and
+// the look comes right after a try has cleaned up: the host logs "save failed:" after its cleanup.
+const waitFor = async (done, what) => {
+  for (const end = Date.now() + 8000; !done(); await sleep(5)) if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+};
 await check("Flush write failure cleans up temp file and keeps dirty", async () => {
   const d = makeDirs();
-  const host = startHost(d, { SAVE_MS: "20" });
+  const host = startHost(d, { SAVE_MS: "500" });
   const port = await host.port;
   try {
     const c = await connect(port, { type: "hello", name: "Host" });
     await c.until(() => c.welcome, "welcome");
     const code = c.welcome.code;
     const roomFile = path.join(d.rooms, `${code}.json`);
-    await sleep(60);
+    await waitFor(() => existsSync(roomFile), "the first save");
     assert.ok(existsSync(roomFile), "room file exists");
 
     // Replace room file with directory so writeFile succeeds on .tmp but rename throws EISDIR.
@@ -238,21 +243,15 @@ await check("Flush write failure cleans up temp file and keeps dirty", async () 
 
     // Trigger state change (ready toggle) that queues flush.
     c.send({ type: "ready", value: true });
-    await sleep(100);
+    await waitFor(() => host.err.includes("save failed:"), "the save to fail");
 
-    // Check that no .tmp file leaked in rooms directory. The host tries the save again every SAVE_MS, and each try has a .tmp for a
-    // moment, so one look can land on it. A leaked file is there at every look: rename keeps failing and the next try reuses its name.
-    let tmps;
-    for (let look = 0; look < 40; look++) {
-      tmps = readdirSync(d.rooms).filter((n) => n.endsWith(".tmp"));
-      if (!tmps.length) break;
-      await sleep(5);
-    }
+    // Check that no .tmp file leaked in rooms directory.
+    const tmps = readdirSync(d.rooms).filter((n) => n.endsWith(".tmp"));
     assert.deepEqual(tmps, [], "no temp file leaked after write failure");
 
     // Remove the blocking directory so subsequent retry flush can succeed.
     rmSync(roomFile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    await sleep(80);
+    await waitFor(() => existsSync(roomFile), "the retry save");
     assert.ok(existsSync(roomFile), "room file written by retry flush because dirty was restored");
     const saved = JSON.parse(readFileSync(roomFile, "utf8"));
     assert.equal(saved.seats[0].ready, true, "saved state includes the updated ready value");
