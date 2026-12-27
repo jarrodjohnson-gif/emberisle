@@ -219,6 +219,8 @@
     "size-delta-prove": "node scripts/size-delta-prove.mjs",
     "island-normal-shader-prove": "node scripts/island-normal-shader-prove.mjs",
     "chunk-fail-prove": "node --import ./server/register.mjs scripts/chunk-fail-prove.mjs",
+    "update-open-page-prove": "node --import ./server/register.mjs scripts/update-open-page-prove.mjs",
+    "keep-build-prove": "node --import ./server/register.mjs server/keep-build-prove.mjs",
     "restore-prove": "node scripts/restore-prove.mjs",
     "night": "node scripts/night.mjs",
     "night-prove": "node scripts/night-prove.mjs",
