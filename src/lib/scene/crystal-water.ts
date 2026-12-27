@@ -64,7 +64,9 @@ const gust = (x: number, z: number, t: number) =>
 const CHOP_IN = [0.5, 2.5] as const;
 // Breaker foam: noise features 0.45 and 0.14 units across (2.2 and 7 cycles per unit), carried shoreward 0.5 units per second of
 // its age; a solid lip for the first 0.35 s after the crest, then lace whose threshold rises 0.17 a second until it is gone at 2.2 s.
-const FOAM = { scales: [2.2, 7], drift: 0.5, lip: 0.35, life: 2.2 } as const;
+// `edge` tears the outline (#3014): a noise (cycles per unit) holds the foam back by up to `late` s behind the crest (it then lives
+// as long as before), fades it in over `soft` s, and moves the break's outer limit by up to `reach` of the way to fully breaking.
+const FOAM = { scales: [2.2, 7], drift: 0.5, lip: 0.35, life: 2.2, edge: { scales: [3.5, 9], late: 0.4, soft: 0.15, reach: 0.8 } } as const;
 // Touch the sea (crystal-water.md "Touch the sea"): at most `max` live splashes, the oldest replaced. Each is a crater that
 // dips `depth` and rebounds (period, decay), then `rings` ripple rings leaving `r0` out at `speed`, `gap` s apart, of height
 // `amp` x 1, 0.7, 0.4 and half-width `width`, dying by e every `ringDecay` s; a foam patch `foam` across for `foamLife` s.
@@ -81,6 +83,9 @@ const w = (t: number) => TAU / t;
 const { swellA, swellB, chop1, chop2 } = WAVES;
 const KA = k(swellA.length);
 const C0 = swellA.length / swellA.period;
+// No wave breaks where the water is deeper than this (0.34): both swells in step, at their highest, are still under breakAt[0] of
+// the depth. The foam is nothing there, most of the sea, so the shader leaves its sums out (#3387). 0.01 spare for rounding.
+const BREAK_DEPTH = ((2 * (swellA.amp + swellB.amp) * SHOAL.deep ** 0.25) / SHOAL.breakAt[0]) ** 0.8 + 0.01;
 const celerity = (d: number) => C0 * Math.sqrt(Math.tanh(KA * d) / Math.tanh(KA * SHOAL.deep));
 // Seconds a crest takes from offset o to the coast (negative under the beach), tabulated every 0.02 units by the midpoint rule.
 const TRAVEL_STEP = 0.02;
@@ -422,6 +427,8 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
     // with the water and dissolves.
     // Carried shoreward by its own age (bounded, so the corners' turning inward cannot smear it), and slid sideways with
     // the clock so each wave's lace is new.
+    // The crest and the break's outer limit follow the coast's hex corners, so `torn` roughens both (#3014). It is read where
+    // the water is drawn, not at rest: a breaking crest squeezes the rest points together and would flatten the noise.
     fragmentShader: /* glsl */ `
       #include <packing>
       uniform float uTime;
@@ -479,22 +486,26 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         c = mix(c, uSky, 0.02 + 0.55 * F);
 
         float glint = pow(max(dot(reflect(-V, N), uSunDir), 0.0), 900.0);
-        float fleck = smoothstep(0.975, 1.0, vnoise(vRest * 25.0 + uTime * vec2(0.3, -0.2)))
-          * smoothstep(0.02, 0.05, vWorld.y) * smoothstep(0.85, 0.97, dot(reflect(-V, N), uSunDir));
+        float fleck = 0.0, sunward = dot(reflect(-V, N), uSunDir);
+        if (sunward > 0.85 && vWorld.y > 0.02) fleck = smoothstep(0.975, 1.0, vnoise(vRest * 25.0 + uTime * vec2(0.3, -0.2)))
+          * smoothstep(0.02, 0.05, vWorld.y) * smoothstep(0.85, 0.97, sunward);
         c += vec3(1.8, 1.7, 1.5) * (glint * 0.6 + fleck * 0.5) * uMotion;
 
 
-        float o = vCoast;
-        vec4 sw = swells(vRest, o, vTravel, vDepth);
-        float age = sinceCrest(sw);
-
-
-        vec2 q = vRest - vInward * ${f(FOAM.drift)} * age + vec2(0.07, 0.05) * uTime;
-        float n = 0.7 * vnoise(q * ${f(FOAM.scales[0])}) + 0.3 * vnoise(q * ${f(FOAM.scales[1])});
-        float u = age / ${f(FOAM.life)}, thr = 0.05 + 0.17 * age;
-        float lip = 1.0 - smoothstep(${f(FOAM.lip * 0.7)}, ${f(FOAM.lip)}, age);
-        float alive = sw.w * smoothstep(0.2, 0.32, o) * (1.0 - smoothstep(0.85, 1.0, u));
-        float foam = alive * max(lip, smoothstep(thr - 0.06, thr + 0.06, n));
+        float o = vCoast, foam = 0.0;
+        if (vDepth < ${f(BREAK_DEPTH)}) {
+          vec4 sw = swells(vRest, o, vTravel, vDepth);
+          float age = sinceCrest(sw);
+          vec2 q = vRest - vInward * ${f(FOAM.drift)} * age + vec2(0.07, 0.05) * uTime;
+          float n = 0.7 * vnoise(q * ${f(FOAM.scales[0])}) + 0.3 * vnoise(q * ${f(FOAM.scales[1])});
+          float torn = smoothstep(0.2, 0.8, 0.65 * vnoise(vWorld.xz * ${f(FOAM.edge.scales[0])} + vec2(0.11, -0.07) * uTime) + 0.35 * vnoise(vWorld.xz * ${f(FOAM.edge.scales[1])} - vec2(0.09, 0.13) * uTime));
+          float reach = ${f(FOAM.edge.reach)} * torn;
+          age -= ${f(FOAM.edge.late)} * torn;
+          float u = age / ${f(FOAM.life)}, thr = 0.05 + 0.17 * age;
+          float lip = 1.0 - smoothstep(${f(FOAM.lip * 0.7)}, ${f(FOAM.lip)}, age);
+          float alive = smoothstep(reach, reach + ${f(1 - FOAM.edge.reach)}, sw.w) * smoothstep(0.0, ${f(FOAM.edge.soft)}, age) * smoothstep(0.2, 0.32, o) * (1.0 - smoothstep(0.85, 1.0, u));
+          foam = alive * max(lip, smoothstep(thr - 0.06, thr + 0.06, n));
+        }
         #ifdef FOAM_ONLY
           gl_FragColor = vec4(uMotion * foam, clamp(o / 2.5, 0.0, 1.0), 0.0, 1.0);
           return;

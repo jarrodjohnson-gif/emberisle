@@ -22,6 +22,21 @@ assert.equal(cleanText("\u200b\u200b"), null);
 assert.equal(cleanText(""), null);
 assert.equal(cleanText("   "), null);
 assert.equal(cleanText(42), null);
+// #3199: the flags of England, Scotland and Wales are a black flag, invisible tag letters and an end tag. Whole flags stay.
+{
+  const tags = (s) => Array.from(s, (c) => String.fromCodePoint(0xe0000 + c.codePointAt(0))).join("");
+  const flag = (s) => `\u{1F3F4}${tags(s)}\u{E007F}`;
+  for (const id of ["gbeng", "gbsct", "gbwls"]) assert.equal(cleanText(`go ${flag(id)}!`), `go ${flag(id)}!`, `the ${id} flag is kept whole`);
+  assert.equal(cleanText("\u{1F3F4}"), "\u{1F3F4}", "a plain black flag stays");
+  // Tag characters that are not part of a whole flag are still stripped: they could hide text.
+  assert.equal(cleanText(`hi${tags("secret")}\u{E007F}`), "hi", "tags with no flag");
+  assert.equal(cleanText(`\u{1F3F4}${tags("gbeng")} x`), "\u{1F3F4} x", "a flag with no end tag");
+  assert.equal(cleanText(flag("a long hidden line")), "\u{1F3F4}", "a flag with a message in it");
+  assert.equal(cleanText(`${tags("x")}${flag("gbsct")}${tags("y")}\u200b`), flag("gbsct"), "tags around a flag");
+  // A flag that ends at 200 stays; one the cut goes through goes whole, never as a plain black flag.
+  assert.equal(cleanText("x".repeat(193) + flag("gbeng") + "y"), "x".repeat(193) + flag("gbeng"));
+  for (const n of [194, 198, 199]) assert.equal(cleanText("x".repeat(n) + flag("gbeng")), "x".repeat(n), `a flag cut after ${200 - n}`);
+}
 
 const kept = remember([], { n: 0 });
 for (let i = 1; i < 60; i++) remember(kept, { n: i });

@@ -1,7 +1,8 @@
 // #924: every *-prove.mjs in scripts/ or server/ is named by a package.json script and run by ci.yml (AGENTS.md rule 6).
 // ci.yml reaches a proof through `npm run <script>`, `npm test` (which runs server/package.json's test) or `node <file>`.
 // Only step `run:` text counts (inline or a `run: |` block), with comments stripped. A step with `if: false` or
-// `continue-on-error: true`, or a command line ending in `|| true`, does not count.
+// `continue-on-error`, a step of a job with either, or a command line ending in `|| true`, does not count. Neither does a
+// command that is only named, as in `echo npm run x-prove`: it must start its line or follow `&&`, `||` or `;`.
 // Also proves the check itself on inline fixtures and on the real files with an invented proof added.
 // #1377: also fails any scripts/*-prove.mjs that imports playwright instead of ./proof-browser.mjs.
 // Run: npm run registered-prove
@@ -11,6 +12,25 @@ import { readdirSync, readFileSync } from "node:fs";
 
 const PROOF = /[\w./-]*-prove\.mjs/g;
 const uncomment = (l) => (/^\s*#/.test(l) ? "" : l.replace(/\s+#.*$/, ""));
+
+// The commands in a line that npm or node really starts. Quoted text is no command. Variables and ci.yml's wrappers may stand before one.
+const WRAPPER = /^(?:[A-Z_]+=\S* )*(?:(?:run_named \S+|timeout(?: -k \d+)?) \d+ )?(?=(?:npm|node)\s)/;
+const commands = (line) => line.replace(/"[^"]*"|'[^']*'/g, '""').split(/&&|\|\||;/).map((c) => c.trim()).filter((c) => WRAPPER.test(c));
+
+// Why a step or a job with these two values does not count, or "".
+const mutedBy = (cond, onError, where) => {
+  const bare = (cond ?? "").replace(/^\$\{\{\s*|\s*\}\}$/g, "").trim();
+  if (/^(false|(.*&&\s*)?false(\s*&&.*)?)$/.test(bare)) return `its ${where} has \`if: false\``;
+  return /^(?:false)?$/.test((onError ?? "").trim()) ? "" : `its ${where} has \`continue-on-error: ${onError.trim()}\``;
+};
+
+// The value of a key of the job that line `i` is in, or undefined. Jobs start at two spaces and their keys at four.
+function jobKey(lines, i, k) {
+  const isJob = (l) => /^ {2}[^\s#]/.test(l);
+  const from = lines.slice(0, i).findLastIndex(isJob);
+  const to = lines.findIndex((l, n) => n > i && (isJob(l) || /^[^\s#]/.test(l)));
+  return lines.slice(Math.max(from, 0), to < 0 ? undefined : to).map(uncomment).map((l) => l.match(new RegExp(`^ {4}${k}:\\s*(.*)$`))?.[1]).find((v) => v !== undefined);
+}
 
 // Splits ci.yml into list items (steps), each with its run lines and why it does not count, if it does not.
 function steps(ci) {
@@ -40,9 +60,7 @@ function steps(ci) {
         run.push(uncomment(b));
       }
     });
-    const cond = (key("if") ?? "").replace(/^\$\{\{\s*|\s*\}\}$/g, "").trim();
-    const muted =
-      /^(false|(.*&&\s*)?false(\s*&&.*)?)$/.test(cond) ? "its step has `if: false`" : /^true$/.test(key("continue-on-error") ?? "") ? "its step has `continue-on-error: true`" : "";
+    const muted = mutedBy(key("if"), key("continue-on-error"), "step") || mutedBy(jobKey(lines, i, "if"), jobKey(lines, i, "continue-on-error"), "job");
     out.push({ run, muted });
   }
   return out;
@@ -51,7 +69,7 @@ function steps(ci) {
 // Returns { notInPackage, notInCi }; notInCi entries are { proof, why }.
 export function unregistered({ proofs, rootScripts, serverScripts, ci }) {
   const named = new Set();
-  const fromScript = (cmd, dir) => (cmd.match(PROOF) ?? []).map((f) => dir + f.replace(/^\.\//, ""));
+  const fromScript = (cmd, dir) => commands(cmd).flatMap((c) => c.match(PROOF) ?? []).map((f) => dir + f.replace(/^\.\//, ""));
   for (const cmd of Object.values(rootScripts)) for (const f of fromScript(cmd, "")) named.add(f);
   for (const cmd of Object.values(serverScripts)) for (const f of fromScript(cmd, "server/")) named.add(f);
 
@@ -63,13 +81,14 @@ export function unregistered({ proofs, rootScripts, serverScripts, ci }) {
       if (cmd === undefined || seen.has(dir + name)) return;
       seen.add(dir + name);
       for (const f of fromScript(cmd, dir)) got.add(f);
-      for (const m of cmd.matchAll(/npm (?:--prefix (\S+) )?(?:run (\S+)|(test))/g)) {
+      for (const m of commands(cmd).join("\n").matchAll(/npm (?:--prefix (\S+) )?(?:run (\S+)|(test))/g)) {
         const [s, d] = m[1] === "server" ? [serverScripts, "server/"] : [scripts, dir];
         follow(s, m[2] ?? m[3], d);
       }
     };
-    for (const m of line.matchAll(/npm (?:run (\S+)|(test))/g)) follow(rootScripts, m[1] ?? m[2], "");
-    for (const m of line.matchAll(/\bnode\s+(?:--import\s+\S+\s+)?(\S+-prove\.mjs)/g)) got.add(m[1].replace(/^\.\//, ""));
+    const run = commands(line).join("\n");
+    for (const m of run.matchAll(/npm (?:run (\S+)|(test))/g)) follow(rootScripts, m[1] ?? m[2], "");
+    for (const m of run.matchAll(/\bnode\s+(?:--import\s+\S+\s+)?(\S+-prove\.mjs)/g)) got.add(m[1].replace(/^\.\//, ""));
     return got;
   };
   const ran = new Set();
@@ -139,6 +158,20 @@ const cases = [
   ["`if: ${{ x && false }}` fails", ciOk.replace("if: needs.changes.outputs.docs_only != 'true'", "if: ${{ needs.changes.outputs.docs_only != 'true' && false }}"), [["scripts/a-prove.mjs", "if: false"]]],
   ["`continue-on-error: true` fails", ciOk.replace("      - run: npm run b-prove", "      - continue-on-error: true\n        run: npm run b-prove"), [["scripts/b-prove.mjs", "continue-on-error"]]],
   ["`|| true` in a run: | block fails, through npm test", ciOk.replace("          npm test", "          npm test || true"), [["server/c-prove.mjs", "|| true"]]],
+  ["a job's `continue-on-error: true` fails", ciOk.replace("    steps:", "    continue-on-error: true\n    steps:"), [["scripts/a-prove.mjs", "its job has `continue-on-error"], ["scripts/b-prove.mjs", "its job has"], ["server/c-prove.mjs", "its job has"]]],
+  ["a job's `continue-on-error` after its steps fails", `${ciOk}    continue-on-error: \${{ true }}\n`, [["scripts/a-prove.mjs", "its job has"], ["scripts/b-prove.mjs", "its job has"], ["server/c-prove.mjs", "its job has"]]],
+  ["a job's `if: false` fails", ciOk.replace("    steps:", "    if: false\n    steps:"), [["scripts/a-prove.mjs", "its job has `if: false`"], ["scripts/b-prove.mjs", "its job has"], ["server/c-prove.mjs", "its job has"]]],
+  ["another job's `continue-on-error: true` passes", `${ciOk}  other:\n    continue-on-error: true\n    steps:\n      - run: echo hi\n`, []],
+  ["a job's `continue-on-error: false` passes", ciOk.replace("    steps:", "    continue-on-error: false # kept\n    steps:"), []],
+  ["a step's `continue-on-error: ${{ true }}` fails", ciOk.replace("      - run: npm run b-prove", "      - continue-on-error: ${{ true }}\n        run: npm run b-prove"), [["scripts/b-prove.mjs", "continue-on-error"]]],
+  ["an echoed command fails", ciOk.replace("run: npm run b-prove # kept", "run: echo npm run b-prove"), [["scripts/b-prove.mjs", "no step"]]],
+  ["an echoed command in quotes fails", ciOk.replace("run: npm run b-prove # kept", "run: echo \"later && npm run b-prove && more\""), [["scripts/b-prove.mjs", "no step"]]],
+  ["an echoed npm test fails", ciOk.replace("          npm test", "          echo npm test"), [["server/c-prove.mjs", "no step"]]],
+  ["an echoed node command fails", ciOk.replace("run: npm run b-prove # kept", "run: echo node scripts/b-prove.mjs"), [["scripts/b-prove.mjs", "no step"]]],
+  ["the wrappers ci.yml uses pass", ciOk.replace("run: npm run a-prove", "run: timeout -k 10 90 npm run a-prove").replace("run: npm run b-prove # kept", "run: |\n          run_named b-prove 60 npm run b-prove || status=$?"), []],
+  ["a command after a variable passes", ciOk.replace("run: npm run b-prove # kept", "run: CACHE=~/x npm run b-prove"), []],
+  ["a variable before an echoed command fails", ciOk.replace("run: npm run b-prove # kept", "run: CACHE=~/x echo npm run b-prove"), [["scripts/b-prove.mjs", "no step"]]],
+  ["a command after another one passes", ciOk.replace("run: npm run b-prove # kept", "run: cd . && node scripts/b-prove.mjs"), []],
   ["a dropped server test chain fails", ciOk.replace("          npm test\n", "          echo none\n"), [["server/c-prove.mjs", "no step"]]],
 ];
 for (const [label, ci, want] of cases) {
@@ -147,6 +180,11 @@ for (const [label, ci, want] of cases) {
   want.forEach(([, why], k) => assert.ok(got[k].why.includes(why), `${label}: reason "${got[k].why}" names ${why}`));
   console.log(`ok   self-test: ${label}`);
 }
+
+const echoed = { ...fixture, rootScripts: { ...fixture.rootScripts, "a-prove": "echo node scripts/a-prove.mjs", test: "echo npm --prefix server test" }, ci: ciOk };
+assert.deepEqual(unregistered(echoed).notInPackage, ["scripts/a-prove.mjs"], "a script that only echoes its proof does not name it");
+assert.deepEqual(unregistered(echoed).notInCi.map((g) => g.proof), ["scripts/a-prove.mjs", "server/c-prove.mjs"], "a script that only echoes its command reaches no proof");
+console.log("ok   self-test: a package.json script that only echoes a command fails");
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const list = (dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((f) => f.endsWith("-prove.mjs")).map((f) => `${dir}/${f}`);

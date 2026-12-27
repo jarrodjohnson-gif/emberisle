@@ -10,10 +10,22 @@ export const BACKUPS = 3;
 
 const numbered = (dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && /^\d+$/.test(e.name)).map((e) => Number(e.name)).sort((a, b) => a - b);
 
+// The numbered backup folders of `rooms`, for the host's startup sweep of leftover temp files (#3061). None when the ring
+// cannot be read: backupRooms() reports that.
+export function backupFolders(rooms) {
+  const bak = `${rooms}.bak`;
+  try {
+    return numbered(bak).map((n) => path.join(bak, String(n)));
+  } catch {
+    return [];
+  }
+}
+
 // True when `backup` holds exactly the room files `names`, byte for byte. One that cannot be read does not count as a copy.
+// Only `.json` files count: a temp file beside them (#3061) does not make the copy a different one.
 function holds(backup, rooms, names) {
   try {
-    const kept = new Set(readdirSync(backup));
+    const kept = new Set(readdirSync(backup).filter((n) => n.endsWith(".json")));
     return kept.size === names.length && names.every((n) => kept.has(n) && readFileSync(path.join(backup, n)).equals(readFileSync(path.join(rooms, n))));
   } catch {
     return false;

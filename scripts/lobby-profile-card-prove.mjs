@@ -335,9 +335,15 @@ async function run({ width, height, touch, insets }) {
   }, P.Ember.id);
   await waitFor(() => tide.wire.outgoing.length === 12, `${at}: twelve reads are held with the dialog read`);
   assert.equal(tide.wire.outgoing.length, 12, `${at}: twelve reads are held with the dialog read`);
-  const burst = tide.wire.outgoing.splice(0);
+  // The card waits on its newest read, and the dev build sends two. One that reached us late is held among the twelve, and in
+  // front of them the host would allow it (#1876). So the card's reads go last, whenever they came. The twelve go three times
+  // over: each send crosses the page, and on a slow machine the host's two reads a second could let the last one through.
+  const held = tide.wire.outgoing.splice(0);
+  const filler = (item) => JSON.parse(item.message).id >= 9000;
+  const burst = held.filter(filler);
+  dialog.push(...held.filter((item) => !filler(item)));
   tide.wire.queueOut = false;
-  for (const item of [...burst, ...dialog]) item.send(item.message);
+  for (const item of [...burst, ...burst, ...burst, ...dialog]) item.send(item.message);
   await t.locator('[data-testid="other-profile-error"]').waitFor();
   assert.equal(tide.wire.got.at(-1).type, "profileError", `${at}: the host refused the last read`);
   assert.deepEqual(await lines(t), ["Ember", "Profiles unavailable on this host."], `${at}: a refusal says so and shows no number`);
@@ -396,7 +402,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
   await vite.listen();
   appUrl = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
-  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ paintBoard: !!SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   for (const viewport of VIEWPORTS) await run(viewport);
   console.log("lobby-profile-card-prove: ok");
 } finally {

@@ -14,6 +14,9 @@
 //                lifts the governance refusals in a code PR. It never lifts an unsafe path, the review, the checks or the head pin.
 // One marker needs no label: <!-- owner-replaced: {...} --> in the same kind of comment (#1914, at ownerReplaced below)
 // lets a red `loosen` count only when it covers every check line the base's loosen-prove reported for this head.
+// Two desk markers together do the same without the owner (#3306, owner decision 2026-12-27, at deskReplaced below):
+// <!-- review-replaced: {...} --> in the newest clean review by a model other than the builder's, and after it
+// <!-- fable-replaced: {...} --> in a trusted comment that starts `Fable decision (replaced test lines`.
 // Every rule fails closed: an excluded path wins over the allow list, and any API error or missing field means no merge.
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
@@ -43,8 +46,21 @@ const FOOTER = /Reviewer:\s*([^·\r\n]+?)\s*·\s*Builder:\s*([^·\r\n]+?)\s*·\s
 const CODE_EXCLUDE_PREFIX = [".github/", ".claude/"];
 const CODE_ALLOW_EXACT = [".github/workflows/ci.yml"];
 const CODE_EXCLUDE_SCRIPT = /^scripts\/(?:(?:auto-merge|desk-gate|desk-board|pr-signal)[^/]*|loosen-prove\.mjs|registered-prove\.mjs|size-prove\.mjs)$/;
-// Registration files: a code PR may only add lines to these. A removed or changed line needs `owner-merge`.
+// Registration files: a code PR may only add lines to these, and each added line must register a proof (registersOnly).
+// Anything else needs `owner-merge`.
 const ADD_ONLY = ["package.json", ".github/workflows/ci.yml"];
+// The shapes a registration takes, as every proof is registered today.
+const PROOF = "[a-z0-9:-]*-prove[a-z0-9:-]*";
+const SCRIPT_LINE = new RegExp(`^ {4}"(${PROOF})": "node(?: --import \\./server/register\\.mjs)? (?:scripts|server)/[a-z0-9-]+-prove\\.mjs(?: [\\w.,=:-]+)*",$`);
+const STEP_IF = /^ {6}- if: needs\.changes\.outputs\.(?:docs_only != 'true'|browser != 'false')(?: && matrix\.(?:part|suite) == '[a-z0-9-]+')?$/;
+const STEP_RUN = new RegExp(`^ {8}run: (?:timeout -k 10 [1-9]\\d{1,3} )?npm run ${PROOF}(?: -- --size \\d+x\\d+)?$`);
+const STEP_ONE_LINE = new RegExp(`^ {6}- run: npm run ${PROOF}$`);
+const LANE_LINE = new RegExp(`^ {12}run_named (${PROOF}) \\d+ npm run \\1 \\|\\| status=\\$\\?$`);
+const COMMENT_LINE = /^ *#/;
+const LANE_COMMENT = /^ {12}#/;
+// Printable ASCII only, and no expression.
+const PLAIN = /^(?!.*\$\{\{)[ -~]*$/;
+const OPEN_ENDED = /(?:\\|&&|\|)\s*$/;
 // The check runs that must be green at the head. `loosen` is advisory in CI, but a PR that loosens a proof never merges on its own.
 const REQUIRED_RUNS = ["checks", "loosen"];
 
@@ -63,8 +79,66 @@ export function codeRefusal(path) {
   return null;
 }
 
+// package.json's script names on the base branch, read now, for registersOnly(). `read` returns the contents API's answer.
+// It is read only when the PR changes package.json. An error stops the check, so there is no merge.
+export async function withMainScripts(files, read) {
+  if (!files.some((f) => [f.filename, f.previous_filename].includes("package.json"))) return files;
+  const mainScripts = Object.keys(JSON.parse(Buffer.from((await read()).content, "base64").toString("utf8")).scripts);
+  return files.map((f) => ({ ...f, mainScripts }));
+}
+
+// True when every line the patch adds registers a proof: in package.json a script under a new name, in ci.yml a whole
+// step, a run_named line below another one (past any comments), or a comment. A step must also end where the next one starts.
+function registersOnly(f, isCi) {
+  const lines = String(f.patch ?? "").split("\n").filter((l) => !/^[-\\]/.test(l));
+  const names = new Set(f.mainScripts);
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].startsWith("+")) continue;
+    let end = i;
+    while (lines[end]?.startsWith("+")) end++;
+    let added = lines.slice(i, end).map((l) => l.slice(1));
+    if (!isCi) {
+      for (const line of added) {
+        const name = line.match(SCRIPT_LINE)?.[1];
+        // npm runs a `pre` or `post` name with the script it is named after, so neither may match an existing one.
+        if (!f.mainScripts || !name || names.has(name) || names.has(name.replace(/^(?:pre|post)/, ""))) return false;
+        names.add(name);
+      }
+      i = end;
+      continue;
+    }
+    const before = lines[i - 1]?.startsWith(" ") ? lines[i - 1].slice(1) : null;
+    if (before === null || OPEN_ENDED.test(before)) return false;
+    const after = [];
+    for (let k = end; k < lines.length && !lines[k].startsWith("@@"); k++) after.push(lines[k].slice(1));
+    // git may show a new step as its `run:` line and the next step's equal `- if:` line. Read it as the step it is.
+    if (STEP_RUN.test(added[0]) && added.at(-1) === before) {
+      after.unshift(before);
+      added = [before, ...added.slice(0, -1)];
+    }
+    if (!added.every((l) => PLAIN.test(l))) return false;
+    // Each hunk's `@@` line is in here too, so a search upward never runs past it.
+    const shown = lines.slice(0, i).map((l) => l.slice(1));
+    let step = false;
+    for (let k = 0; k < added.length; k++) {
+      if (COMMENT_LINE.test(added[k])) continue;
+      if (LANE_LINE.test(added[k])) {
+        const above = [...shown, ...added.slice(0, k)].findLast((l) => !LANE_COMMENT.test(l));
+        if (!LANE_LINE.test(above ?? "")) return false;
+        continue;
+      }
+      if (STEP_IF.test(added[k]) && STEP_RUN.test(added[k + 1] ?? "")) k++;
+      else if (!STEP_ONE_LINE.test(added[k])) return false;
+      step = true;
+    }
+    if (step && !/^(?: {6}- | {0,4}\S)/.test(after.find((l) => !COMMENT_LINE.test(l)) ?? "")) return false;
+    i = end;
+  }
+  return true;
+}
+
 // Every reason a changed file can't auto-merge in a code PR, as { path, why }, or an empty list. Both paths of a rename
-// count. ci.yml and package.json pass only when the patch adds lines and removes none.
+// count. ci.yml and package.json pass only when the patch removes no line and each line it adds registers a proof.
 export function fileRefusals(f) {
   const out = [];
   const paths = [f?.filename, f?.previous_filename].filter((p) => p !== undefined);
@@ -74,6 +148,7 @@ export function fileRefusals(f) {
   }
   const addsOnly = f?.status === "modified" && f.deletions === 0 && typeof f.patch === "string" && !/^-/m.test(f.patch);
   if (paths.some((p) => ADD_ONLY.includes(p)) && !addsOnly) out.push({ path: f.filename, why: "removed or changed lines in a registration file" });
+  else if (paths.some((p) => ADD_ONLY.includes(p)) && !registersOnly(f, paths.includes(ADD_ONLY[1]))) out.push({ path: f.filename, why: "an added line that does not register a proof" });
   return out;
 }
 
@@ -92,7 +167,7 @@ export function ownerAsked(comments) {
 }
 
 // "Claude Opus 5.5", "opus-5.5" and "Opus  5.5" are one model.
-const model = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^claude/, "");
+export const model = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^claude/, "");
 
 // The footer of the newest review comment from a trusted account, or null. Only the newest review counts: if its
 // footer is missing or malformed, an older clean review never stands in for it.
@@ -110,7 +185,7 @@ export function reviewFooter(comments) {
 }
 
 // The reasons from codeRefusal() that the owner's `owner-merge` may lift. Never "no path" or "unsafe path".
-const LIFTABLE = /^(?:governance (?:file|file name|folder)|merge machinery|removed or changed lines in a registration file)$/;
+const LIFTABLE = /^(?:governance (?:file|file name|folder)|an added line that does not register a proof|merge machinery|removed or changed lines in a registration file)$/;
 const OWNER_MERGE = /<!-- owner-merge: ([0-9a-f]{40}) -->/gi;
 const OWNER_OK = /<!-- owner-ok: ([0-9a-f]{40}) -->/gi;
 // Only the clerk's comment carrying his answer holds a marker. A review or a note that quotes one is not his yes.
@@ -148,6 +223,55 @@ export function ownerReplaced(comments, sha) {
     });
   }
   return [];
+}
+
+// #3306, owner decision 2026-12-27 (docs/DECISIONS.md): two desk OKs stand in for the owner's yes to replaced check lines.
+// Both use the owner-replaced shape, {"head","file","lines"}, one proof file per marker, each on its own line:
+//   <!-- review-replaced: {...} --> in the newest review. That review must be clean at this head, with a complete
+//     footer whose reviewer differs from its builder: the reviewer planted faults and found each new line as strict.
+//   <!-- fable-replaced: {...} --> in the newest trusted comment that starts `Fable decision (replaced test lines`. Its
+//     first line must be exactly `Fable decision (replaced test lines): yes`, so a newer no, or a no that quotes the
+//     markers, never counts. It must come after that review, so Fable read it. It is Fable's decision, never the owner's.
+// A marker inside a code fence is a quote, not a record: fenced lines are dropped before either comment is read.
+// Returns the two marker lists, [review, fable], or null when either OK is missing. Each list must cover every line.
+const REVIEW_REPLACED = /^<!-- review-replaced: (.*) -->\r?$/gm;
+const FABLE_REPLACED = /^<!-- fable-replaced: (.*) -->\r?$/gm;
+const FABLE_DECISION = "Fable decision (replaced test lines";
+const FABLE_YES = "Fable decision (replaced test lines): yes";
+// The comment without its fenced code blocks. A fence that never closes drops everything after it.
+function unfenced(body) {
+  let fence = false;
+  return body.split("\n").filter((l) => {
+    const edge = /^\s*(?:```|~~~)/.test(l);
+    if (edge) fence = !fence;
+    return !fence && !edge;
+  }).join("\n");
+}
+function deskMarkers(body, pattern, sha) {
+  return [...unfenced(body).matchAll(pattern)].flatMap(([, json]) => {
+    let m;
+    try { m = JSON.parse(json); } catch { return []; }
+    const ok = typeof m?.head === "string" && m.head.toLowerCase() === sha && typeof m.file === "string"
+      && Array.isArray(m.lines) && m.lines.every((l) => typeof l === "string");
+    return ok ? [{ file: m.file, lines: m.lines }] : [];
+  });
+}
+export function deskReplaced(comments, sha) {
+  const list = comments ?? [];
+  const trusted = (c) => TRUSTED.includes(c.author_association);
+  // The newest review of any shape. An older clean review never stands in for a newer one without a footer.
+  const at = list.findLastIndex((c) => trusted(c) && REVIEW.test(String(c.body ?? "")));
+  const footer = reviewFooter(list);
+  const body = String(list[at]?.body ?? "");
+  if (at < 0 || !footer || !body.includes("<!-- review-desk -->") || !FOOTER.test(body)) return null;
+  if (footer.head !== sha || !footer.clean || !footer.reviewer || !footer.builder || footer.reviewer === footer.builder) return null;
+  const review = deskMarkers(body, REVIEW_REPLACED, sha);
+  // Only the newest decision is read, with or without a marker, and only when it is a later comment than the review.
+  const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? "").startsWith(FABLE_DECISION));
+  if (said <= at) return null;
+  if (String(list[said].body).split("\n")[0].replace(/\r$/, "") !== FABLE_YES) return null;
+  const fable = deskMarkers(String(list[said].body), FABLE_REPLACED, sha);
+  return review.length && fable.length ? [review, fable] : null;
 }
 
 // What the base's copy of loosen-prove reported in one `loosen` job log, as [{ file, line }], or null. It is null unless
@@ -211,7 +335,8 @@ export function pathRefusal(path) {
 // pr: the PR from the API. headAfter: its head SHA read again after everything else, so a push mid-check is caught.
 // files: every page of the PR files API. checkRuns: the head SHA's check runs named `checks`. comments: its issue comments.
 // code: false when the repo variable AUTO_MERGE_CODE is "off"; the workflow passes "on" otherwise.
-// loosenLog: { id, text }, the log of the head's red `loosen` job, read only when an owner-replaced marker is for this head.
+// loosenLog: { id, text }, the log of the head's red `loosen` job, read only when an owner-replaced marker, or a
+// review-replaced and fable-replaced pair, is for this head.
 export function decide({ pr, headAfter, files, checkRuns, comments, defaultBranch, code = false, loosenLog = null }) {
   const no = (reason) => ({ merge: false, reason });
   const sha = pr?.head?.sha;
@@ -260,6 +385,7 @@ export function decide({ pr, headAfter, files, checkRuns, comments, defaultBranc
   if (lines >= MAX_CHANGED_LINES) return no(`${lines} changed lines, the limit is under ${MAX_CHANGED_LINES}`);
 
   let replaced = 0;
+  let byDesk = false;
   for (const name of REQUIRED_RUNS) {
     // A skipped run checked nothing, so it neither passes nor fails the PR: CI skips `checks` on some events (a draft's
     // first run), and that run stays beside the real one at the same head. Every other run must be green.
@@ -274,8 +400,14 @@ export function decide({ pr, headAfter, files, checkRuns, comments, defaultBranc
       const reported = red && loosenLog && Number.isInteger(r.id) && loosenLog.id === r.id ? loosenedLines(loosenLog.text) : null;
       const markers = reported ? ownerReplaced(comments, sha) : [];
       const uncovered = markers.length ? uncoveredLines(reported, markers) : null;
-      if (!uncovered || uncovered.length)
-        return no(`\`${name}\` is not green on the head SHA${uncovered ? `, and no owner-replaced marker covers ${uncovered[0].file}: ${uncovered[0].line}` : ""}`);
+      if (!uncovered || uncovered.length) {
+        // No yes from the owner for every line: the reviewer's markers and Fable's must each cover every reported line.
+        const desks = reported ? deskReplaced(comments, sha) : null;
+        const missed = desks ? desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length) : uncovered;
+        if (!desks || missed?.length)
+          return no(`\`${name}\` is not green on the head SHA${missed?.length ? `, and no owner-replaced marker, or no review-replaced and fable-replaced pair, covers ${missed[0].file}: ${missed[0].line}` : ""}`);
+        byDesk = true;
+      }
       replaced = reported.length;
     }
   }
@@ -288,7 +420,7 @@ export function decide({ pr, headAfter, files, checkRuns, comments, defaultBranc
   const marked = [...String(latest?.body ?? "").matchAll(MARKER)].some((m) => m[1] === sha);
   if (!marked) return no(`the newest review has no clean marker for ${sha}`);
 
-  const loose = replaced ? `, \`loosen\` red only for ${replaced} owner-replaced line(s)` : "";
+  const loose = replaced ? `, \`loosen\` red only for ${replaced} ${byDesk ? "replaced line(s) a reviewer and Fable approved" : "owner-replaced line(s)"}` : "";
   if (asCode) return { merge: true, reason: `${files.length} files, checks green${loose}, different-model review clean at ${sha}`, sha };
   return { merge: true, reason: `${files.length} docs files, ${lines} lines, checks green${loose}, desk clean at ${sha}`, sha };
 }
@@ -324,15 +456,16 @@ async function main() {
   if (!/^[1-9][0-9]*$/.test(number ?? "")) return console.log("no PR to check: no merge");
 
   const pr = await get(`/pulls/${number}`);
-  const files = await all(`/pulls/${number}/files`);
+  const files = await withMainScripts(await all(`/pulls/${number}/files`), () => get(`/contents/package.json?ref=${encodeURIComponent(pr.base.ref)}`));
   const sha = SHA.test(pr.head?.sha ?? "") ? pr.head.sha : null;
   const checkRuns = [];
   for (const name of sha ? REQUIRED_RUNS : []) checkRuns.push(...(await get(`/commits/${sha}/check-runs?check_name=${name}&filter=latest&per_page=100`)).check_runs);
   const comments = await all(`/issues/${number}/comments`);
-  // The red `loosen` job's own log, only when an owner-replaced marker names this head. A check run's id is its job's id.
+  // The red `loosen` job's own log, only when an owner-replaced marker, or the two desk markers, name this head. A check
+  // run's id is its job's id.
   const red = checkRuns.filter((r) => r.name === "loosen" && r.app?.id === ACTIONS_APP_ID && r.conclusion === "failure");
   let loosenLog = null;
-  if (sha && red.length === 1 && Number.isInteger(red[0].id) && ownerReplaced(comments, sha).length) {
+  if (sha && red.length === 1 && Number.isInteger(red[0].id) && (ownerReplaced(comments, sha).length || deskReplaced(comments, sha))) {
     const res = await fetch(`${api}/actions/jobs/${red[0].id}/logs`, { headers });
     if (!res.ok) throw new Error(`GET the loosen job log ${red[0].id}: ${res.status}`);
     loosenLog = { id: red[0].id, text: await res.text() };

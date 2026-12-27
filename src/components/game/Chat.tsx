@@ -4,11 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Key
 import { MessageSquare, Volume2, VolumeX } from "lucide-react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { EmojiRow, Emote, setTab, SoundsTab, useMutedSeats, useTalk, type ChatTab, type ReactLine } from "@/components/game/talk";
+import { useMomentUp } from "@/components/game/Dice";
 import { useGame, type GameLogLine } from "@/lib/game/store";
 import type { ChatLine } from "@/lib/net/table";
 import { LazyBoundary } from "@/lib/lazy";
 import { OPEN_SOUND_EVENT } from "@/lib/sound-settings";
-import { cn } from "@/lib/utils";
+import { cn, composing } from "@/lib/utils";
 import { useViewport } from "@/lib/viewport";
 
 export { SeatBubbles } from "@/components/game/talk";
@@ -22,14 +23,23 @@ const focusNext = { current: false };
 // focus back once it is drawn again. A backdrop tap or the phone's too-short guard closes it without moving the focus.
 const focusOpen = { current: false };
 
+// The text after "@name" goes on with the same word, so it was another name. ASCII only: Japanese and Chinese put no space
+// after a name.
+const goesOn = (after: string) => /^\w/.test(after);
+
 // Text renders only as React children. The mention is found with split() on the literal "@name", never a regex.
+// #3199: it lights only for the whole name, and the longest name at the table that fits wins: "@Ember 2" is not Ember.
 function Mention({ text, name }: { text: string; name: string }) {
+  const seats = useGame((s) => s.seats);
   const parts = text.split(`@${name}`);
+  // The host's answer to a look at a table lists seats without names, whatever the type says.
+  const longer = seats.filter((s) => s.name !== name && s.name?.startsWith(name)).map((s) => s.name.slice(name.length));
+  const mine = (after: string) => !goesOn(after) && !longer.some((rest) => after.startsWith(rest) && !goesOn(after.slice(rest.length)));
   return (
     <>
       {parts.map((part, i) => (
         <span key={i}>
-          {i > 0 ? <mark className="rounded bg-accent/25 px-0.5 text-inherit">{`@${name}`}</mark> : null}
+          {i === 0 ? null : mine(part) ? <mark className="rounded bg-accent/25 px-0.5 text-inherit">{`@${name}`}</mark> : `@${name}`}
           {part}
         </span>
       ))}
@@ -174,7 +184,9 @@ function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
 // `bare`: no emoji row (the card over a sideways column, GapChat, which has room only for the lines and the input).
 export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape, actions, headerTestId, className }: { rows: number; minRows?: number; game?: boolean; dense?: boolean; narrow?: boolean; bare?: boolean; onEscape?: () => void; actions?: ReactNode; headerTestId?: string; className?: string }) {
   const chat = useGame((s) => s.chat);
-  const gameLog = useGame((s) => s.gameLog);
+  const logNow = useGame((s) => s.gameLog);
+  // #3234: a roll whose dice are still in the air is not told here yet.
+  const gameLog = useMomentUp((s) => s.before)?.gameLog ?? logNow;
   const code = useGame((s) => s.code);
   const draft = useGame((s) => s.chatDraft);
   const setDraft = useGame((s) => s.setChatDraft);
@@ -296,7 +308,7 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
                   onKeyDown={(e) => {
                     // Typing reaches nothing else (keys 1-6, Enter). Escape goes on to the panel's own handler above.
                     if (e.key !== "Escape") e.stopPropagation();
-                    if (e.key === "Enter") send();
+                    if (e.key === "Enter" && !composing(e)) send();
                   }}
                   className="h-11 min-w-0 flex-1 rounded-control bg-glass px-2 text-sm text-zinc-900 placeholder:text-zinc-700"
                 />

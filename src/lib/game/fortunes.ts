@@ -23,6 +23,6 @@ export const WAYFARER_EFFECT = {
   off: "Muster: add 1 to your army. No target needed.",
 };
 export function wayfarerRules(mode: import("./types").WayfarerMode) {
-  const discard = "On a seven, anyone with more than seven goods discards half.";
-  return `${discard} ${mode === "off" ? "No movement, blocked land or taking cards. Wayfarer fortunes add 1 to the army." : "Move and block a hex; the wayfarer takes a card from an adjacent seat. Blocked land pays nothing."}`;
+  const discard = "Anyone with over 7 goods discards half.";
+  return `${discard} ${mode === "off" ? "The wayfarer is off here, so nothing is blocked or taken." : "The roller moves the wayfarer: that hex pays nothing, and they take 1 good from a player on it."}`;
 }

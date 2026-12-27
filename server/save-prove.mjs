@@ -1,6 +1,7 @@
 // G5: room saves are coalesced and asynchronous, against the real host. A burst of 50 changes is a few writes, the room
 // file is valid JSON at every instant (also after kill -9 mid-burst), the last change is on disk within SAVE_MS, a
-// SIGTERM or SIGINT flushes at once, and a table that closed is not written back.
+// SIGTERM or SIGINT flushes at once, and a table that closed is not written back. A lone chat or move is written at once,
+// not SAVE_MS later, so a kill -9 soon after it loses nothing (#3050).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync, watch } from "node:fs";
@@ -37,7 +38,7 @@ function start(dir, env = {}) {
   });
 }
 
-async function seat(port, name) {
+async function seat(port, name, hello = {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`);
   const c = { ws, ready: false, welcome: null, seats: null, waiters: [] };
   ws.on("error", () => {});
@@ -45,10 +46,11 @@ async function seat(port, name) {
     const m = JSON.parse(String(raw));
     if (m.type === "welcome") c.welcome = m;
     if (m.type === "seats") c.seats = m;
+    if (m.type === "state") c.state = m;
     for (const w of c.waiters.splice(0)) w();
   });
   await new Promise((r) => ws.on("open", r));
-  ws.send(JSON.stringify({ type: "hello", name }));
+  ws.send(JSON.stringify({ type: "hello", name, ...hello }));
   while (!c.welcome) await new Promise((r) => (c.waiters.push(r), setTimeout(r, 50)));
   c.toggle = () => ws.send(JSON.stringify({ type: "ready", value: (c.ready = !c.ready) }));
   return c;
@@ -136,8 +138,12 @@ function observe(dir, code) {
   b.on("error", () => {});
   await new Promise((r) => b.on("open", r));
   b.send(JSON.stringify({ type: "hello", code, secret: a.welcome.secret }));
+  // The wait below only ends on a welcome: a refusal, or no answer in 10 s, fails here and says so.
+  const noAnswer = setTimeout(() => assert.fail("the restarted host gave the seat no answer in 10 s"), 10_000);
+  b.on("message", (raw) => { const m = JSON.parse(String(raw)); if (m.type === "error") assert.fail(`the restarted host refused the seat: ${m.message}`); });
   const got = await new Promise((r) => b.on("message", (raw) => JSON.parse(String(raw)).type === "welcome" && r(true)));
   assert.ok(got, "the restarted host loaded the room");
+  clearTimeout(noAnswer);
   b.close();
   second.host.kill("SIGKILL");
   await second.host.exited;
@@ -176,5 +182,47 @@ for (const [signal, want] of [["SIGTERM", 143], ["SIGINT", 130]]) {
   await host.exited;
   assert.equal(existsSync(path.join(dir, `${code}.json`)), false, "nor by the exit flush");
   console.log("a table closed before its flush stays deleted, also across the exit flush");
+}
+
+// 5. #3050: a lone chat and a lone move are written at once, not SAVE_MS later, also right after a restart. The debounce is
+// far longer than a write, so a chat or move held back for it is not on disk when the host is killed.
+{
+  const LONG = 2500;
+  const dir = mkdtempSync(path.join(tmpdir(), "emberisle-save-"));
+  dirs.push(dir);
+  const boot = () => start(dir, { SAVE_MS: String(LONG), PROFILES_DIR: `${dir}/profiles` });
+  const say = (c, text) => c.ws.send(JSON.stringify({ type: "chat", text }));
+  const chatted = (text) => readRoom(dir, code).chat.some((m) => m.text === text);
+  let { host, port } = await boot();
+  const a = await seat(port, "Ember");
+  const code = a.welcome.code;
+  for (let i = 0; i < 2; i++) a.ws.send(JSON.stringify({ type: "addBot" }));
+  await until(() => a.seats.seats.length === 3, 2000, "two bots");
+  a.toggle();
+  a.ws.send(JSON.stringify({ type: "start" }));
+  await until(() => a.state?.game.current === a.state?.you, 15000, "my roll for the first turn");
+  await wait(LONG * 2 + 300); // any write still owed has gone out, and the table has been quiet for SAVE_MS since
+  say(a, "alone");
+  const chatMs = await until(() => chatted("alone"), LONG / 2, "a lone chat on disk");
+  // A second change right behind it waits for the debounce, so a flood is still a few writes.
+  say(a, "behind");
+  await wait(300);
+  assert.equal(chatted("behind"), false, "a change right behind a write waits its turn");
+  await until(() => chatted("behind"), LONG + 1000, "the next write");
+  await wait(LONG + 300);
+  const before = a.state.game.seq;
+  a.ws.send(JSON.stringify({ ...a.state.actionStamp, cid: "m1", type: "roll" }));
+  await until(() => a.state.game.seq > before, 2000, "the roll accepted");
+  const moveMs = await until(() => readRoom(dir, code).game.seq > before, LONG / 2, "a lone move on disk");
+  host.kill("SIGKILL");
+  await host.exited;
+  assert.ok(readRoom(dir, code).game.seq > before, "the move survived kill -9");
+  const { savedAt } = readRoom(dir, code);
+  ({ host, port } = await boot());
+  await seat(port, "Ember", { code, secret: a.welcome.secret });
+  const againMs = await until(() => readRoom(dir, code).savedAt > savedAt, LONG / 2, "the first change after a restart on disk");
+  host.kill("SIGKILL");
+  await host.exited;
+  console.log(`lone changes: chat on disk after ${chatMs} ms, move ${moveMs} ms, first change after a restart ${againMs} ms (SAVE_MS ${LONG}); chat and move survived kill -9`);
 }
 console.log("save-prove ok");
