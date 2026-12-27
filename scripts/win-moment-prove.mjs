@@ -14,6 +14,7 @@ import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { applyAction, totalVP } from "../src/lib/game/rules.ts";
 import { chromium } from "./proof-browser.mjs";
+import { pauseHealthClock } from "./health-clock.mjs";
 
 const STEP_MS = 30_000;
 const MAX_MS = 2200;
@@ -116,7 +117,7 @@ const win = (page, v) =>
 // For a page opened with `clock`: its own time stops, the win lands, and time then runs 50 ms at a step until the results
 // show. A slow machine draws the same moment, only slower.
 async function winByClock(page, v) {
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await pauseHealthClock(page);
   await win(page, v);
   for (let ms = 0; ms < 4000 && !(await page.getByTestId("win-screen").count()); ms += 50) await page.clock.runFor(50);
 }
