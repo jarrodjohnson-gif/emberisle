@@ -12,6 +12,8 @@
 .extras-do { display: flex; flex: 1 1 auto; gap: 8px; }
 .extras-do > button { flex: 1 1 0; min-width: fit-content; height: 44px; padding-inline: 12px; white-space: nowrap; font-size: 14px; }
 .extras-short { display: none; }
+/* A picker shows how many you hold only where it takes the hand's place. Beside the hand, a 3 reads as "take 3". */
+.extras-held { display: none; }
 /* The sideways phone's column is short, and its action row must stay above End turn. There the line takes the place of the newest
    event and of your numbers, in one row of short words, its buttons stand beside the title, and picking a good puts the action
    row away until it is done. */
@@ -38,10 +40,12 @@
   .hud-tray > .extras-row .extras-long, .hud-tray > .extras-row > :nth-child(1 of [data-testid="extras-team"]) > .extras-goal { display: none; }
   .hud-tray > .extras-row .extras-short { display: inline; }
   .hud-tray:has(> .extras-pick) > [data-testid="hand-dock"] { display: none; }
+  .hud-tray > .extras-pick .extras-held { display: inline; }
 }
 /* The shortest sideways phone gives a few pixels from each row, so Build, Trade and Fortune stay above End turn at 200% text. */
 @media (max-height: 340px) {
   .hud-col:has(> .extras-pick) > [data-testid="hand-dock"] { display: none; }
+  .hud-col > .extras-pick .extras-held { display: inline; }
   .hud-col:has(> .extras-row > .extras-do) > .tray-top { min-height: 34px; }
   .hud-col > .extras-row { line-height: 16px; }
   .hud-col > .extras-row > .extras-do { top: 2px; }

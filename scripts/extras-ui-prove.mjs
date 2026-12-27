@@ -136,6 +136,8 @@ try {
   const top = await p.getByTestId("win-row").evaluateAll((els) => els.slice(0, 2).map((e) => e.dataset.player));
   assert.deepEqual(top.sort(), (await p.evaluate(() => window.__pair)).sort(), "the winning pair is listed first");
   assert((await at(p, '[data-testid="win-headline"]')).whole, "both winners' names are whole");
+  const dots = await p.getByTestId("win-headline").evaluate((el) => [...el.parentElement.children].filter((x) => x !== el).map((x) => getComputedStyle(x).backgroundColor));
+  assert.equal(new Set(dots).size, 2, `a dot for each winner: ${dots}`);
   await shot(p, "win-pair");
   await p.getByTestId("win-again").click();
   await p.waitForFunction(() => window.__emberisle.getState().state?.phase !== "over");
@@ -181,6 +183,7 @@ try {
     // The island is fitted above the taller tray, as it is above the plain one.
     const [declared, live] = await q.evaluate(() => [window.__isle.insets().bottom, window.__isle.liveInsets().bottom]);
     if (h > w || w > 1000) assert(live <= declared + 1 && live >= declared - 30, `${size}: the tray takes ${live} px, the island leaves ${declared}`);
+    assert.equal(await q.getByTestId("pass-goods").innerText(), h <= 620 ? "Give" : "Pass goods", `${size}: never just "Pass"`);
     await shot(q, `row-${size}`);
     const hand = () => get(q, (s) => s.state.players.map((x) => [x.id, x.resources.clay]));
     const clay = async (id) => Object.fromEntries(await hand())[id];
@@ -190,6 +193,9 @@ try {
       const b = await at(q, `[data-testid="extras-good-${r}"]`);
       assert(b.w >= 44 && b.h >= 44 && b.clear, `${size}: ${r} ${JSON.stringify(b)}`);
     }
+    // A good shows how many you hold only where the picker hides the hand.
+    const held = await q.locator('[data-testid="extras-good-clay"] .extras-held').isVisible();
+    assert.equal(held, !(await q.getByTestId("hand-dock").isVisible()), `${size}: the count shows only without the hand`);
     await q.getByTestId("extras-good-clay").click();
     assert.equal(await clay("p0"), mine + 1, `${size}: the bottle's good is in the hand`);
     assert.equal(await q.getByTestId("open-bottle").count(), 0);

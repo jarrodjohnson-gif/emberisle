@@ -211,7 +211,7 @@ function Panel({ wait }: { wait: Wait }) {
         {/* #748: 480 px tall or less, the list needs room for four 44 px rows under the host's two-line actions (667x375 with insets). */}
         <div className="short:flex short:items-baseline short:gap-3">
           <div className="flex items-center gap-2.5">
-            <SeatDot color={winner.color} className="size-4 flex-none short:size-3" />
+            {team.map((id) => <SeatDot key={id} color={state.players.find((p) => p.id === id)!.color} className="size-4 flex-none short:size-3" />)}
             <p id="win-headline" data-testid="win-headline" className={team[1] ? "win-head win-pair min-w-0 break-words" : "win-head min-w-0 truncate"}>
               {team[1] ? winLine(state).replaceAll(" (bot)", "") : winLine(state)}
             </p>

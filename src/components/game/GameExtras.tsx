@@ -136,7 +136,7 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
                 }}
               >
                 <Icon className="size-[16px]" aria-hidden />
-                <span className="text-[13px] tabular-nums">{me.resources[r]}</span>
+                <span className="extras-held text-[13px] tabular-nums">{me.resources[r]}</span>
               </Button>
             );
           })}
@@ -166,7 +166,7 @@ export function ExtrasRow({ me }: { me: PlayerState }) {
       {canOpen || canPass ? (
         <div className="extras-do">
           {canOpen ? <Button size="sm" variant="secondary" data-testid="open-bottle" aria-label="Open bottle" onClick={() => setOpen("bottle")}><Label long="Open bottle" short="Bottle" />{bottles > 1 ? ` · ${bottles}` : ""}</Button> : null}
-          {canPass ? <Button size="sm" variant="secondary" data-testid="pass-goods" aria-label="Pass goods" onClick={() => setOpen("pass")}><Label long="Pass goods" short="Pass" /></Button> : null}
+          {canPass ? <Button size="sm" variant="secondary" data-testid="pass-goods" onClick={() => setOpen("pass")}><Label long="Pass goods" short="Give" /></Button> : null}
         </div>
       ) : null}
     </div>
