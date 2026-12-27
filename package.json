@@ -224,6 +224,7 @@
     "restore-prove": "node scripts/restore-prove.mjs",
     "night": "node scripts/night.mjs",
     "night-prove": "node scripts/night-prove.mjs",
+    "emberisle-up-prove": "node scripts/emberisle-up-prove.mjs",
     "chrome-prove": "node scripts/chrome-prove.mjs",
     "issue-1274-proposal-prove": "node docs/design/issue-1274/capture.mjs",
     "contrast-prove": "node scripts/contrast-prove.mjs",
