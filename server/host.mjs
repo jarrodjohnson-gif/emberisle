@@ -129,6 +129,21 @@ const PING_MS = envMs("PING_MS", 30 * 1000);
 // a throttled background tab, a watcher that never reads) would keep every frame for its table queued here, so a socket
 // whose unsent backlog passes this many bytes is cut too (#2339): a seat is held like any other drop, a watcher leaves.
 const SEND_BACKLOG_MAX = envMs("SEND_BACKLOG_MAX", 4 * 1024 * 1024);
+// Compressed updates (#3089). Only `state` messages are packed (send, pushState). A seat's `welcome`, every profile message and
+// all the rest go out plain, so a secret never shares a compressor with text other people choose.
+// A state is nearly the last one again, so each socket keeps its compressor between states (context takeover) with the full
+// 32 KB window, which reaches back over the whole last state. That costs about 200 KB per packed socket, so at most
+// DEFLATE_MAX sockets get it; the next one is served plain. Two jobs run at once, so packing never takes every thread the room saves need.
+// `maxPayload` below still counts a client's message after unpacking.
+const DEFLATE_MAX = envNum("DEFLATE_MAX", 400);
+const DEFLATE = {
+  concurrencyLimit: 2,
+  clientNoContextTakeover: true,
+  zlibDeflateOptions: { level: 6, memLevel: 5, chunkSize: 4 * 1024 },
+  zlibInflateOptions: { chunkSize: 1024 },
+};
+// What browsers offer. Any other offer is dropped, so that client is served plain, as before, and never refused.
+const DEFLATE_OFFER = /^permessage-deflate(\s*;\s*client_max_window_bits)?$/i;
 // Every room is saved to ROOMS/<code>.json after each change and reloaded on boot, so a host PC
 // that sleeps or a Node crash does not end the game. Rooms saved more than a day ago are dropped.
 const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./rooms/", import.meta.url)));
@@ -216,15 +231,32 @@ function code() {
 }
 
 // Every frame to a client goes out here. terminate() fires "close" later, so leave() runs as for any other drop.
-function ship(ws, raw) {
-  ws.send(raw);
+function ship(ws, raw, pack = false) {
+  const packed = pack && ws.packs;
+  ws.send(raw, { compress: packed });
   metrics.counters.messagesOut++;
-  if (ws.bufferedAmount > SEND_BACKLOG_MAX) ws.terminate();
+  if (packed) countUnread(ws, raw.length);
+  if (ws.bufferedAmount > SEND_BACKLOG_MAX || ws.shipped - ws.read > SEND_BACKLOG_MAX) ws.terminate();
+}
+
+// Packed states are so small that the system's own buffers hide a client that stopped reading from `bufferedAmount` for a
+// long time. So the plain size of what was packed is counted too: a ping carries the count, and its pong says it was read.
+function countUnread(ws, bytes) {
+  ws.shipped += bytes;
+  if (ws.shipped - ws.asked < SEND_BACKLOG_MAX / 4) return;
+  ws.asked = ws.shipped;
+  ws.ping(String(ws.asked));
+}
+
+function heardPong(ws, data) {
+  ws.alive = true;
+  const n = Number(String(data));
+  if (n > ws.read && n <= ws.asked) ws.read = n;
 }
 
 function send(ws, msg) {
   if (ws && msg.type === "error") ws.refused = true;
-  if (ws && ws.readyState === ws.OPEN) ship(ws, JSON.stringify(msg));
+  if (ws && ws.readyState === ws.OPEN) ship(ws, JSON.stringify(msg), msg.type === "state");
 }
 
 function broadcast(room, msg) {
@@ -1120,14 +1152,14 @@ function pushState(room) {
   for (const ws of room.watchers) {
     if (ws.readyState !== ws.OPEN) continue;
     if (!ws.caps?.includes("feed")) {
-      ship(ws, raw);
+      ship(ws, raw, true);
       continue;
     }
     const m = ws.feedMark;
     const key = m ? `${m.game}:${m.seq}:${m.n}` : "";
     if (!byMark.has(key)) byMark.set(key, JSON.stringify(withFeed(room, ws, ws.caps, { ...watched })));
     else ws.feedMark = markAfter(feedOf(room), watched.game.seq);
-    ship(ws, byMark.get(key));
+    ship(ws, byMark.get(key), true);
   }
 }
 
@@ -1481,7 +1513,12 @@ async function serveStatic(req, res) {
   res.end(req.method === "HEAD" ? undefined : body);
 }
 
-const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 16 * 1024, perMessageDeflate: DEFLATE });
+let packing = 0;
+// Runs before ws reads the upgrade: past the cap, or for an offer ws might refuse, the client's offer is taken away.
+server.prependListener("upgrade", (req) => {
+  if (packing >= DEFLATE_MAX || !DEFLATE_OFFER.test(req.headers["sec-websocket-extensions"] ?? "")) delete req.headers["sec-websocket-extensions"];
+});
 const profiles = openProfiles(PROFILES, { colors: PLAYER_COLORS, fault });
 const onProfile = profileHandler(profiles, send);
 const journal = openJournal(RESULTS, { fault });
@@ -2222,7 +2259,10 @@ wss.on("connection", (ws, req) => {
   ws.on("error", () => {});
   ws.alive = true;
   ws.bucket = { tokens: 5, at: Date.now() };
-  ws.on("pong", () => (ws.alive = true));
+  ws.packs = ws.extensions !== "";
+  ws.shipped = ws.asked = ws.read = 0;
+  if (ws.packs) packing++;
+  ws.on("pong", (data) => heardPong(ws, data));
   ws.on("message", (raw) => {
     metrics.counters.messagesIn++;
     ws.heardAt = performance.now();
@@ -2235,6 +2275,7 @@ wss.on("connection", (ws, req) => {
     }
   });
   ws.on("close", () => {
+    if (ws.packs) packing--;
     try {
       leave(ws);
     } catch (err) {
