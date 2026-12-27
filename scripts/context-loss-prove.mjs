@@ -100,7 +100,8 @@ const helpers = () => {
       for (const v of visitors) v.visible = false;
       // Nor does the title's eye circle on.
       i.controls.update = () => i.camera.lookAt(i.controls.target);
-      clock.getElapsed = () => 5;
+      // Later than any case runs: a time a roll could fall next to would catch its hex mid-squash.
+      clock.getElapsed = () => 500;
       clock.getDelta = () => 0;
       const c = document.createElement("canvas");
       try {
