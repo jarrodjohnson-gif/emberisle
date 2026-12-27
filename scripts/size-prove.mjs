@@ -37,7 +37,9 @@ const CEILINGS = [
   // credential at Host or Join signs the device out; measured 2,312 B.
   // #2050: raised from 2,325 B to 2,400 B under Jarrod's size delegation (2026-11-30), PR #2063: a dial or rejoin hello
   // with no answer is cut after 10 s; measured 2,374 B (main 2,319 B).
-  { name: "table", gzipBytes: 2400 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
+  // 2026-12-27: raised from 2,400 B to 2,600 B, Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10). Main
+  // measured 2,398 to 2,402 B: the hash in its `index-<hash>.js` import moves the gzip size, so any PR could go red at random.
+  { name: "table", gzipBytes: 2600 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
   { name: "haptics", gzipBytes: 1200 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
