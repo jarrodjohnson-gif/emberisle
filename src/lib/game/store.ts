@@ -1703,7 +1703,11 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   }
   const { rename } = table;
   table.rename = (name) => {
-    if (!down) return rename(name);
+    if (!down) {
+      // Newer than a name still kept for the seat list that follows the welcome.
+      owedName = null;
+      return rename(name);
+    }
     // The seat shows the name at once, so a second change starts from it; the host's next seat list has the last word.
     owedName = name;
     set({ seats: get().seats.map((s) => (s.id === get().seatId ? { ...s, name } : s)) });

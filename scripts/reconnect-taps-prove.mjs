@@ -222,6 +222,24 @@ try {
       assert.equal(await page.getByTestId("rename-seat").textContent(), name, "the last choice holds");
       return page;
     }],
+    ["a newer name between the welcome and the seat list", async () => {
+      const page = await lobby();
+      await drop(page);
+      await rename(page, "Coral");
+      net.held = [];
+      net.down = false;
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      for (const end = Date.now() + 10_000; !net.held.some((f) => f.msg.type === "seats"); await page.waitForTimeout(20)) assert.ok(Date.now() < end, "the host answers the rejoin");
+      assert.equal(net.held[0].msg.type, "welcome");
+      net.held.shift()();
+      await until(page, "the welcome", () => !/^Reconnecting/.test(window.__emberisle.getState().error ?? ""));
+      await rename(page, "Marlin");
+      net.release();
+      await page.waitForTimeout(500);
+      assert.deepEqual(net.sent.filter((m) => m.type === "rename"), [{ type: "rename", name: "Marlin" }], "the older name does not follow the newer one");
+      assert.equal(await page.getByTestId("rename-seat").textContent(), "Marlin", "the newer name holds");
+      return page;
+    }],
     ["leaving for another table with a name on its way", async () => {
       const page = await lobby();
       const code = await page.evaluate(() => window.__emberisle.getState().code);
