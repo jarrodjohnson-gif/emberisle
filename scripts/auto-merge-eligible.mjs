@@ -157,14 +157,26 @@ export function ownerReplaced(comments, sha) {
 // Both use the owner-replaced shape, {"head","file","lines"}, one proof file per marker, each on its own line:
 //   <!-- review-replaced: {...} --> in the newest review. That review must be clean at this head, with a complete
 //     footer whose reviewer differs from its builder: the reviewer planted faults and found each new line as strict.
-//   <!-- fable-replaced: {...} --> in the newest trusted comment that starts `Fable decision (replaced test lines` and
-//     carries one. It must come after that review, so Fable read it. It is Fable's decision, never the owner's.
+//   <!-- fable-replaced: {...} --> in the newest trusted comment that starts `Fable decision (replaced test lines`. Its
+//     first line must be exactly `Fable decision (replaced test lines): yes`, so a newer no, or a no that quotes the
+//     markers, never counts. It must come after that review, so Fable read it. It is Fable's decision, never the owner's.
+// A marker inside a code fence is a quote, not a record: fenced lines are dropped before either comment is read.
 // Returns the two marker lists, [review, fable], or null when either OK is missing. Each list must cover every line.
 const REVIEW_REPLACED = /^<!-- review-replaced: (.*) -->\r?$/gm;
 const FABLE_REPLACED = /^<!-- fable-replaced: (.*) -->\r?$/gm;
 const FABLE_DECISION = "Fable decision (replaced test lines";
+const FABLE_YES = "Fable decision (replaced test lines): yes";
+// The comment without its fenced code blocks. A fence that never closes drops everything after it.
+function unfenced(body) {
+  let fence = false;
+  return body.split("\n").filter((l) => {
+    const edge = /^\s*(?:```|~~~)/.test(l);
+    if (edge) fence = !fence;
+    return !fence && !edge;
+  }).join("\n");
+}
 function deskMarkers(body, pattern, sha) {
-  return [...body.matchAll(pattern)].flatMap(([, json]) => {
+  return [...unfenced(body).matchAll(pattern)].flatMap(([, json]) => {
     let m;
     try { m = JSON.parse(json); } catch { return []; }
     const ok = typeof m?.head === "string" && m.head.toLowerCase() === sha && typeof m.file === "string"
@@ -182,9 +194,10 @@ export function deskReplaced(comments, sha) {
   if (at < 0 || !footer || !body.includes("<!-- review-desk -->") || !FOOTER.test(body)) return null;
   if (footer.head !== sha || !footer.clean || !footer.reviewer || !footer.builder || footer.reviewer === footer.builder) return null;
   const review = deskMarkers(body, REVIEW_REPLACED, sha);
-  // Only the newest decision that carries a marker is read, and only when it is a later comment than the review.
-  const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? "").startsWith(FABLE_DECISION) && String(c.body).match(FABLE_REPLACED));
+  // Only the newest decision is read, with or without a marker, and only when it is a later comment than the review.
+  const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? "").startsWith(FABLE_DECISION));
   if (said <= at) return null;
+  if (String(list[said].body).split("\n")[0].replace(/\r$/, "") !== FABLE_YES) return null;
   const fable = deskMarkers(String(list[said].body), FABLE_REPLACED, sha);
   return review.length && fable.length ? [review, fable] : null;
 }
@@ -318,7 +331,7 @@ export function decide({ pr, headAfter, files, checkRuns, comments, defaultBranc
       if (!uncovered || uncovered.length) {
         // No yes from the owner for every line: the reviewer's markers and Fable's must each cover every reported line.
         const desks = reported ? deskReplaced(comments, sha) : null;
-        const missed = desks?.map((m) => uncoveredLines(reported, m)).find((u) => u.length) ?? uncovered;
+        const missed = desks ? desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length) : uncovered;
         if (!desks || missed?.length)
           return no(`\`${name}\` is not green on the head SHA${missed?.length ? `, and no owner-replaced marker, or no review-replaced and fable-replaced pair, covers ${missed[0].file}: ${missed[0].line}` : ""}`);
         byDesk = true;

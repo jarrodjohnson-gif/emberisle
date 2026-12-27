@@ -186,7 +186,8 @@ const withAnswer = (body, author = "OWNER") => [{ author_association: "OWNER", b
 // #3306, owner decision 2026-12-27: a reviewer's markers in its clean review, then Fable's in its own decision comment.
 const deskMarker = (kind, file, lines, head = SHA) => `<!-- ${kind}-replaced: ${JSON.stringify({ head, file, lines })} -->`;
 const deskReview = (markers = [deskMarker("review", P, [L1, L2])], ...foot) => footer(...foot).replace("\nReviewer:", `\n${markers.join("\n")}\nReviewer:`);
-const fableSays = (...markers) => `Fable decision (replaced test lines, 2026-12-27T08:00:00Z): each new line is at least as strict.\n${markers.join("\n")}`;
+const fableSays = (...markers) => `Fable decision (replaced test lines): yes\nEach new line is at least as strict.\n${markers.join("\n")}`;
+const fenced = (text) => `\`\`\`\n${text}\n\`\`\``;
 const fableYes = fableSays(deskMarker("fable", P, [L1, L2]));
 const said = (body, author = "OWNER") => ({ author_association: author, body });
 // The same replaced-test PR with no owner answer: the two desk OKs name both lines for this head.
@@ -324,6 +325,8 @@ CASES.push(
   ["desk: two proofs, one marker each from both", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1]), deskMarker("review", Q, [L3])])), said(fableSays(deskMarker("fable", P, [L1]), deskMarker("fable", Q, [L3])))], loosenLog: loosenLog([[P, L1], [Q, L3]]) }), true],
   ["desk: CRLF comments and a CRLF log", deskPr({ comments: [said(deskReview().replaceAll("\n", "\r\n")), said(fableYes.replaceAll("\n", "\r\n"))], loosenLog: loosenLog([[P, L1], [P, L2]], { eol: "\r\n" }) }), true],
   ["desk: an owner answer for an older head beside both desk OKs", deskPr({ comments: [said(replacedAnswer(replacedMarker(P, [L1, L2], OTHER))), said(deskReview()), said(fableYes)] }), true],
+  ["desk: an owner answer that names one line beside both desk OKs", deskPr({ comments: [said(replacedAnswer(replacedMarker(P, [L1]))), said(deskReview()), said(fableYes)] }), true],
+  ["desk: a quoted marker in a fence beside the real ones", deskPr({ comments: [said(deskReview([fenced(deskMarker("review", Q, [L3])), deskMarker("review", P, [L1, L2])])), said(`${fableYes}\n${fenced(deskMarker("fable", Q, [L3]))}`)] }), true],
   ["desk: an older Fable decision for another head, then one for this head", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER))), said(fableYes)] }), true],
   // These refuse: an OK is missing, weaker, stale, misplaced or from the wrong account.
   ["desk: the reviewer's markers with no Fable decision", deskPr({ comments: [said(deskReview())] }), false],
@@ -335,6 +338,13 @@ CASES.push(
   ["desk: a line reported twice, named once by Fable", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1, L1])])), said(fableSays(deskMarker("fable", P, [L1])))], loosenLog: loosenLog([[P, L1], [P, L1]]) }), false],
   ["desk: the reviewer's markers are for another head", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1, L2], OTHER)])), said(fableYes)] }), false],
   ["desk: Fable's markers are for another head", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER)))] }), false],
+  ["desk: a Fable no that quotes the markers in a code fence", deskPr({ comments: [said(deskReview()), said(`Fable decision (replaced test lines): NO\nThe proposed record was:\n${fenced(deskMarker("fable", P, [L1, L2]))}`)] }), false],
+  ["desk: a Fable no that carries the markers", deskPr({ comments: [said(deskReview()), said(fableYes.replace("): yes\n", "): no\n"))] }), false],
+  ["desk: a Fable yes, then a newer no with no marker", deskPr({ comments: [said(deskReview()), said(fableYes), said("Fable decision (replaced test lines): NO\nThe second line is weaker at 568x320.")] }), false],
+  ["desk: a Fable yes with more words on its first line", deskPr({ comments: [said(deskReview()), said(fableYes.replace("): yes\n", "): yes, but not the second line\n"))] }), false],
+  ["desk: a Fable yes whose markers are all in a code fence", deskPr({ comments: [said(deskReview()), said(fableSays(fenced(deskMarker("fable", P, [L1, L2]))))] }), false],
+  ["desk: a Fable yes whose markers follow a fence that never closes", deskPr({ comments: [said(deskReview()), said(fableSays("~~~", deskMarker("fable", P, [L1, L2])))] }), false],
+  ["desk: a clean review that quotes the markers in a code fence", deskPr({ comments: [said(deskReview([fenced(deskMarker("review", P, [L1, L2]))])), said(fableYes)] }), false],
   ["desk: a newer Fable decision names another head", deskPr({ comments: [said(deskReview()), said(fableYes), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER)))] }), false],
   ["desk: Fable names another proof", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", Q, [L1, L2])))] }), false],
   ["desk: the Fable decision from an outsider", deskPr({ comments: [said(deskReview()), said(fableYes, "NONE")] }), false],
@@ -481,13 +491,18 @@ const MUTANTS = [
   // #3306, owner decision 2026-12-27, the two desk OKs.
   ["desk: the review's markers alone are enough", "return review.length && fable.length ? [review, fable] : null;", "return review.length ? [review, review] : null;"],
   ["desk: Fable's markers alone are enough", "return review.length && fable.length ? [review, fable] : null;", "return fable.length ? [fable, fable] : null;"],
-  ["desk: only the first list has to cover", "desks?.map((m) => uncoveredLines(reported, m)).find((u) => u.length)", "desks?.slice(0, 1).map((m) => uncoveredLines(reported, m)).find((u) => u.length)"],
-  ["desk: only the second list has to cover", "desks?.map((m) => uncoveredLines(reported, m)).find((u) => u.length)", "desks?.slice(1).map((m) => uncoveredLines(reported, m)).find((u) => u.length)"],
+  ["desk: only the first list has to cover", "desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length)", "desks.slice(0, 1).map((m) => uncoveredLines(reported, m)).find((u) => u.length)"],
+  ["desk: only the second list has to cover", "desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length)", "desks.slice(1).map((m) => uncoveredLines(reported, m)).find((u) => u.length)"],
+  ["desk: a partial owner answer outweighs both desk OKs", "desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length) : uncovered;", "desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length) ?? uncovered : uncovered;"],
+  ["desk: any Fable decision counts as a yes", '!== FABLE_YES) return null;', '=== "") return null;'],
+  ["desk: a first line that only starts with yes", '.split("\\n")[0].replace(/\\r$/, "") !== FABLE_YES)', '.startsWith(FABLE_YES) === false)'],
+  ["desk: an older yes outlives a newer decision with no marker", "const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION));", "const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION) && String(c.body).match(FABLE_REPLACED));"],
+  ["desk: markers in a code fence count", "return [...unfenced(body).matchAll(pattern)]", "return [...body.matchAll(pattern)]"],
+  ["desk: a fence that never closes ends at once", "if (edge) fence = !fence;\n    return !fence && !edge;", "return !edge;"],
   ["desk: an uncovered line allowed", "if (!desks || missed?.length)", "if (!desks)"],
   ["desk: desk marker head not compared", 'm.head.toLowerCase() === sha && typeof m.file === "string"\n      && Array', 'typeof m.file === "string"\n      && Array'],
   ["desk: a Fable decision from anyone", "trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION)", "String(c.body ?? \"\").startsWith(FABLE_DECISION)"],
-  ["desk: Fable's markers in any trusted comment", "trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION) && ", "trusted(c) && "],
-  ["desk: an older Fable decision stands in for the newest", "const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION)", "const said = list.findIndex((c, i) => i > at && trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION)"],
+  ["desk: an older Fable decision stands in for the newest", "const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION));", "const said = list.findIndex((c, i) => i > at && trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION));"],
   ["desk: the decision may come before the review", "if (said <= at) return null;", "if (said < 0) return null;"],
   ["desk: one comment may be both", "if (said <= at) return null;", "if (said < at) return null;"],
   ["desk: Fable's marker anywhere in a line", "const FABLE_REPLACED = /^<!-- fable-replaced: (.*) -->\\r?$/gm;", "const FABLE_REPLACED = /<!-- fable-replaced: (.*) -->/g;"],

@@ -72,13 +72,13 @@ Jarrod's 2026-12-27 card answer ([`../DECISIONS.md`](../DECISIONS.md)): a replac
    <!-- review-replaced: {"head":"<head SHA>","file":"scripts/table-menu-prove.mjs","lines":["<old line>"]} -->
    ```
 
-2. **Fable's.** A Claude Fable 5.2 check in a chat of its own, never the builder's or the reviewer's chat, reads the old/new table, the diff and the reviewer's tests. If it agrees, it posts one comment after that review. The comment starts `Fable decision (replaced test lines`, says why in a line or two, and carries one marker per proof file:
+2. **Fable's.** A Claude Fable 5.2 check in a chat of its own, never the builder's or the reviewer's chat, reads the old/new table, the diff and the reviewer's tests. If it agrees, it posts one comment after that review. Its first line is exactly `Fable decision (replaced test lines): yes`. Below that it says why in a line or two, and carries one marker per proof file, each on a line of its own:
 
    ```
    <!-- fable-replaced: {"head":"<head SHA>","file":"scripts/table-menu-prove.mjs","lines":["<old line>"]} -->
    ```
 
-   It is Fable's decision, never Jarrod's. It never goes in an `Owner answer` comment and never uses an `owner-` marker or label.
+   When Fable does not agree, its first line is `Fable decision (replaced test lines): no`, with the reason and no marker. It is Fable's decision, never Jarrod's. It never goes in an `Owner answer` comment and never uses an `owner-` marker or label.
 
 What stays blocked:
 
@@ -86,4 +86,4 @@ What stays blocked:
 - **A doubt.** When the reviewer or Fable is unsure, there is no marker. A no stands: nobody asks again about the same lines to get a different answer. The builder keeps the old line and adds the new check beside it, or asks Jarrod with a `Question:`.
 - **Anything but a replaced line.** A removed check, a lower check count, a new `.skip`, a deleted proof and a PR that changes `.github/` refuse exactly as above. Nobody asked Jarrod about those.
 
-Who may post: the reviewer's record and Fable's come from two separate chats, and neither chat is the PR's builder. Only the reviewer writes `review-replaced`, and only that Fable check writes the `Fable decision` comment. A builder writes neither. The workflow reads them only from a trusted account, as it does his answer. It counts the reviewer's markers only in the newest review, which must be clean at the head with a footer that names two different models. It counts Fable's only in the newest `Fable decision` comment that carries one, and only when that comment is later than the review. So a new review, even a clean one, needs a new Fable decision. Posting Fable's comment re-checks the PR.
+Who may post: the reviewer's record and Fable's come from two separate chats, and neither chat is the PR's builder. Only the reviewer writes `review-replaced`, and only that Fable check writes the `Fable decision` comment. A builder writes neither. The workflow reads them only from a trusted account, as it does his answer. It counts the reviewer's markers only in the newest review, which must be clean at the head with a footer that names two different models. It reads only the newest `Fable decision` comment, counts it only when its first line is the exact yes, and only when that comment is later than the review. A marker quoted inside a code fence never counts, in either comment. So a new review, even a clean one, needs a new Fable decision. Posting Fable's comment re-checks the PR.
