@@ -86,6 +86,8 @@ const awardModule = chunk(() => import("@/lib/scene/award-markers"), /\/award-ma
 // #1923: the payout goods' flights, loaded once a table is in play (docs/design/payout-flight.md).
 const flightModule = chunk(() => import("@/lib/scene/payout-flight"), /\/payout-flight-[\w-]+\.js$/);
 const loadLand = (look: LandLook) => Promise.all([landModules[look].load(), controller.load()]);
+// #3180: puts the hexes a fog reveal uncovers on the board that is up; loaded once a fog board shows.
+const revealModule = chunk(() => import("@/lib/scene/jelly-reveal"), /\/jelly-reveal-[\w-]+\.js$/);
 const JELLY_RETRY_MS = 4000;
 // The jelly pieces (#638, pieces-jelly-prompt.md); ?pieces=slab keeps the slab pieces (for the classic look, #641).
 const JELLY_PIECES = (() => {
@@ -285,6 +287,8 @@ export class IsleRenderer {
   private jellyT = 0;
   private lastLand: string | null = null;
   private seedOf = dealSeeder();
+  // The generation whose board a fog reveal is joining now, or -1 (#3180).
+  private filling = -1;
   private oceanSeed: string | null = null;
   private lastSeq = -1;
   private lastState: GameState | null = null;
@@ -855,7 +859,7 @@ export class IsleRenderer {
     // #1926: a new island, a new game (its sequence starts again) and the game's end each drop the rat's run.
     if (landChanged || state.seq < this.lastSeq || state.phase === "over") this.rat.reset();
     if (landChanged) {
-      this.buildLand(state);
+      if (!this.liftVeil(state)) this.buildLand(state);
       this.lastLand = land;
       // #722: a new island is a new deal; the last deal's cue never carries over, even onto ids the new board shares.
       this.cues.clear();
@@ -2069,31 +2073,85 @@ export class IsleRenderer {
     this.landState.error = null;
     const state = this.lastState;
     if (!state) return this.reportLand();
-    const key = landKey(state);
     this.landState.loading = this.landState.displayed !== this.landState.requested;
     this.reportLand();
-    if (!this.landState.loading) return;
-    const hexes = state.hexes.map((h) => Object.freeze({ id: h.id, terrain: h.terrain, q: h.q, r: h.r, ...worldOfHex(h), y: TILE_Y, ...(h.veiled && { veiled: true as const }) }));
-    this.growScenes(this.landGen, key, this.seedOf(state, key), Object.freeze(hexes), this.landState.requested);
+    if (!this.landState.loading) return this.fillVeil();
+    this.growScenes(this.landGen, this.seedOf(state, landKey(state)), landHexes(state), this.landState.requested);
   }
 
-  private growScenes(gen: number, key: string, seed: string, hexes: readonly LandHex[], look: LandLook, tries = 0) {
+  // #3180: a state that only lifts veils off the board that is up keeps that board. The fog goes, the token and a stand-in slab
+  // come, and the scenes of the uncovered hexes join the board. False: this is another board, or no Jelly board is up yet.
+  private liftVeil(state: GameState): boolean {
+    const up = state.hexes.filter((h) => !h.veiled && this.fogIds.includes(h.id));
+    const was = { ...state, hexes: state.hexes.map((h) => (up.includes(h) ? { ...h, veiled: true as const } : h)) };
+    if (!up.length || !this.jelly || this.landState.loading || landKey(was) !== this.lastLand || this.seedOf(state, "") !== this.oceanSeed) return false;
+    for (const h of up) this.addToken(h);
+    const { fog, fogPuffs: puffs } = this;
+    this.fog = this.fogPuffs = null;
+    this.fogIds = [];
+    this.buildFog(state.hexes.filter((h) => h.veiled));
+    // The fog that stays keeps its materials, so no shader compiles again.
+    for (const [old, now] of [[fog, this.fog], [puffs, this.fogPuffs]] as (THREE.InstancedMesh | null)[][]) {
+      if (!old) continue;
+      this.land.remove(old);
+      old.dispose();
+      (now ? (now.material as THREE.Material) : (old.material as THREE.Material)).dispose();
+      if (now) now.material = old.material;
+    }
+    this.fillVeil();
+    return true;
+  }
+
+  // Builds the uncovered hexes the board does not have yet, one run at a time: a reveal that comes during a run is the next run.
+  private fillVeil() {
+    const s = this.lastState, board = this.jelly;
+    if (!s || !board) return;
+    const missing = s.hexes.filter((h) => !h.veiled && Number.isNaN(board.groundAt(h.id, 0, 0)));
+    if (this.slabs) {
+      this.land.remove(this.slabs);
+      this.slabs.dispose();
+      (this.slabs.material as THREE.Material).dispose();
+      this.slabs = null;
+    }
+    if (!missing.length) return;
+    this.layStandIns(missing);
+    const gen = this.landGen;
+    if (this.filling === gen) return;
+    this.filling = gen;
+    const alive = () => gen === this.landGen && !this.stopped;
+    void revealModule.load().then((m) => m.reveal(this as unknown as AppearanceHost, board, this.seedOf(s, ""), landHexes(s), alive)).then(
+      () => {
+        if (!alive()) return;
+        this.filling = -1;
+        this.fillVeil();
+      },
+      () => {
+        // The chunk did not load or the build failed: build the whole board, as for a new one.
+        if (!alive() || !this.lastState) return;
+        this.lastLand = null;
+        this.fogIds = [];
+        this.setBoard(this.lastState, this.lastHi, this.lastInteractive, this.payerSeat);
+      },
+    );
+  }
+
+  private growScenes(gen: number, seed: string, hexes: readonly LandHex[], look: LandLook, tries = 0) {
     const alive = () => gen === this.landGen && !this.stopped;
     if (!alive()) return;
     // Wait for the first playable stand-in frame before importing either builder.
     if (this.renders === 0) {
-      requestAnimationFrame(() => alive() && this.growScenes(gen, key, seed, hexes, look, tries));
+      requestAnimationFrame(() => alive() && this.growScenes(gen, seed, hexes, look, tries));
       return;
     }
     performance.mark("props-start");
     // The build and swap live in their own chunk (appearance-controller.ts); a failed import or build retries here.
-    void loadLand(look).then(([m, c]) => (alive() ? c.growWith(m.create, this as unknown as AppearanceHost, { key, seed, hexes, look, alive }) : undefined)).catch(() => {
+    void loadLand(look).then(([m, c]) => (alive() ? c.growWith(m.create, this as unknown as AppearanceHost, { seed, hexes, look, alive }) : undefined)).then(() => alive() && this.fog && revealModule.prefetch()).catch(() => {
       if (!alive()) return;
       this.landState.error = `${look === "classic" ? "Classic" : "Jelly"} could not load`;
       this.landState.loading = tries < 5;
       this.reportLand();
       if (tries < 5) this.appearanceRetry = setTimeout(() => {
-        if (alive()) this.growScenes(gen, key, seed, hexes, look, tries + 1);
+        if (alive()) this.growScenes(gen, seed, hexes, look, tries + 1);
       }, JELLY_RETRY_MS);
       else boot.scenes = boot.shore = true;
     });
@@ -2168,6 +2226,33 @@ export class IsleRenderer {
     this.dullFog(null);
   }
 
+  // A hex's number disc. A veiled hex has none.
+  private addToken(h: HexCell) {
+    if (h.pip == null || h.veiled) return;
+    const { x, z } = worldOfHex(h);
+    const tok = numberToken(h.pip);
+    tok.userData["token"] = h.pip;
+    tok.userData["hex"] = h.id;
+    tok.userData["restY"] = topOf(h.terrain) + 0.04;
+    tok.userData["lift"] = 0;
+    tok.position.set(x, topOf(h.terrain) + 0.04, z);
+    this.land.add(tok);
+    this.tokens.push(tok);
+  }
+
+  // A plain slab in its terrain's paint for each of these hexes, until its scene shows. A veiled hex has no terrain to show: fog
+  // stands there.
+  private layStandIns(hexes: HexCell[]) {
+    const slabs = (this.slabs = new THREE.InstancedMesh(SLAB_GEO, new THREE.MeshStandardMaterial({ roughness: 0.85 }), hexes.length));
+    slabs.castShadow = slabs.receiveShadow = true;
+    hexes.forEach((h, i) => {
+      const { x, z } = worldOfHex(h);
+      slabs.setMatrixAt(i, h.veiled ? _slab.makeScale(0, 0, 0) : _slab.makeTranslation(x, TILE_Y, z));
+      slabs.setColorAt(i, _slabColor.set(PAINT[h.terrain][0]));
+    });
+    this.land.add(slabs);
+  }
+
   private buildLand(state: GameState) {
     const boardGen = ++this.boardGen;
     this.setIsle(state);
@@ -2205,31 +2290,17 @@ export class IsleRenderer {
     if (sea !== this.oceanSeed) this.oceanLife.reset((this.oceanSeed = sea));
 
     // Each hex: an unseen block to pick it by, a stand-in slab in its terrain's paint, and its token.
-    const slabs = (this.slabs = new THREE.InstancedMesh(SLAB_GEO, new THREE.MeshStandardMaterial({ roughness: 0.85 }), state.hexes.length));
-    slabs.castShadow = slabs.receiveShadow = true;
-    state.hexes.forEach((h, i) => {
+    for (const h of state.hexes) {
       const { x, z } = worldOfHex(h);
       const pick = new THREE.Mesh(SLAB_GEO, PICK_MAT);
       pick.position.set(x, TILE_Y, z);
       pick.userData = { kind: "hex", id: h.id, land: true };
       this.land.add(pick);
       this.pickables.push(pick);
-      // A veiled hex has no terrain to show: fog stands there, and no number disc.
-      slabs.setMatrixAt(i, h.veiled ? _slab.makeScale(0, 0, 0) : _slab.makeTranslation(x, TILE_Y, z));
-      slabs.setColorAt(i, _slabColor.set(PAINT[h.terrain][0]));
       this.caps.set(h.id, { emissiveIntensity: 0 });
-      if (h.pip != null && !h.veiled) {
-        const tok = numberToken(h.pip);
-        tok.userData["token"] = h.pip;
-        tok.userData["hex"] = h.id;
-        tok.userData["restY"] = topOf(h.terrain) + 0.04;
-        tok.userData["lift"] = 0;
-        tok.position.set(x, topOf(h.terrain) + 0.04, z);
-        this.land.add(tok);
-        this.tokens.push(tok);
-      }
-    });
-    this.land.add(slabs);
+      this.addToken(h);
+    }
+    this.layStandIns(state.hexes);
     this.buildFog(state.hexes.filter((h) => h.veiled));
 
     // The scenes: loaded and built a kind per task after the first draw (#543 restore budget), so no one task holds the page;
@@ -2693,9 +2764,13 @@ function edgeTop(tops: Map<string, number>, a: Vertex, b: Vertex) {
   return Math.max(...(shared.length ? shared : a.hexes).map((id) => tops.get(id) ?? 0));
 }
 
+// The hexes as a land look is given them.
+const landHexes = (state: GameState): readonly LandHex[] =>
+  Object.freeze(state.hexes.map((h) => Object.freeze({ id: h.id, terrain: h.terrain, q: h.q, r: h.r, ...worldOfHex(h), y: TILE_Y, ...(h.veiled && { veiled: true as const }) })));
+
 // Everything buildLand draws: each hex's terrain and token, and the corners that hold a dock.
 function landKey(state: GameState) {
-  const hexes = state.hexes.map((h) => `${h.id}:${h.veiled ? "fog" : h.terrain}:${h.pip ?? ""}`).join(",");
+  const hexes = state.hexes.map((h) => `${h.id}:${h.veiled ? "fog" : `${h.terrain}:${h.pip ?? ""}`}`).join(",");
   const docks = state.vertices.filter((v) => v.harbor).map((v) => v.id).join(",");
   return `${hexes}|${docks}`;
 }
