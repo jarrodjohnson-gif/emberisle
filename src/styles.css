@@ -885,8 +885,13 @@ input, select, textarea { border-color: var(--control-line); }
   .hud-tray:not(.hud-col) .tray-top > .tray-event { flex: 1 1 9rem; }
 }
 /* #2061: upright, from 360 px, Upgrade's status leaves the newest event less than 9 rem. It shrinks inside the tray and
-   ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */
+   ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041.
+   #3163: with less than 144 px (the 9 rem floor; its text is px) it says nothing ("B…"), so its words are hidden, with their
+   own ellipsis, and the row stays as it is. The online clock's row places the line itself (#3016, below). */
 @media (min-width: 360px) and (max-width: 767px) {
+  .hud-tray:not(.hud-col) .tray-top:not(:has(> .tray-clock [data-testid])) > .tray-event:not(:empty, [hidden]) { flex: 1 1 0; container: tray-event / inline-size; }
+  .hud-tray:not(.hud-col) .tray-event-words { display: block; overflow: hidden; text-overflow: ellipsis; }
+  @container tray-event (max-width: 143.9px) { .tray-event-words { visibility: hidden; } }
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so

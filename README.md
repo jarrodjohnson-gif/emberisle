@@ -158,6 +158,7 @@ npm run night-prove      # npm run night from a clean start: builds, prints the 
 npm run contrast-prove   # headless Chromium: title buttons and small labels meet 4.5:1 contrast
 npm run title-prove      # headless Chromium at 6 sizes incl. 667x375 and 1280x500: one primary (Play with bots), no uppercase, nothing clipped on the title card
 npm run first-minute-prove # headless Chromium at 390x844, 844x390, 1280x720: the front page (wordmark, Play), the Play page, Back, two taps to a bot game
+npm run event-line-prove # upright phone: the tray's newest-event line has 144 px or is whole, or is not drawn at all, and hiding it moves nothing
 npm run reflow-prove     # headless Chromium at 640x360 (200 % zoom) and 320x568: title fits, HUD leaves the header and some island uncovered
 npm run polish-tokens-prove # headless Chromium at 3 sizes: the docs/design/polish.md tokens on :root, Button reads them, 0 console errors
 npm run table-menu-prove # headless Chromium at 3 sizes: one 44 px menu button tops the table; How to play, sounds, the code and Leave work from it; Escape closes and refocuses

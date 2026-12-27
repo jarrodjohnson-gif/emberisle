@@ -521,14 +521,15 @@ export function Hud() {
                 data-own={rollChip?.own ? "true" : undefined}
                 className="tray-event min-w-0 shrink truncate text-[13px] leading-5"
               >
+                {/* #3163: the words are their own box, so a narrow upright phone can hide them and keep the line's room (styles.css). */}
                 {rollChip ? (
-                  <span className={rollChip.own ? "text-gain" : undefined}>
+                  <span className="tray-event-words"><span className={rollChip.own ? "text-gain" : undefined}>
                     <span data-testid="log-roll-name" className={rollChip.own ? "font-bold" : undefined}>{rollChip.name}</span>
                     <span> rolled </span>
                     <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
                     !
-                  </span>
-                ) : gameLog.at(-1)?.text}
+                  </span></span>
+                ) : gameLog.length ? <span className="tray-event-words">{gameLog.at(-1)!.text}</span> : null}
               </p>
               {clock("top")}
               {/* Slice C: an open offer is the top line and, for a seat that can answer or cancel, the action row (styles.css). */}
