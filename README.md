@@ -160,6 +160,7 @@ npm run title-prove      # headless Chromium at 6 sizes incl. 667x375 and 1280x5
 npm run first-minute-prove # headless Chromium at 390x844, 844x390, 1280x720: the front page (wordmark, Play), the Play page, Back, two taps to a bot game
 npm run column-before-roll-prove # sideways phone: goods and Roll keep their first-roll places, greyed and not pressable, through the roll-off and setup
 npm run reflow-prove     # headless Chromium at 640x360 (200 % zoom) and 320x568: title fits, HUD leaves the header and some island uncovered
+npm run turn-said-once-prove # your first roll with tips on: the tray's news line does not repeat that it is your turn
 npm run polish-tokens-prove # headless Chromium at 3 sizes: the docs/design/polish.md tokens on :root, Button reads them, 0 console errors
 npm run table-menu-prove # headless Chromium at 3 sizes: one 44 px menu button tops the table; How to play, sounds, the code and Leave work from it; Escape closes and refocuses
 npm run event-line-prove # upright phone before the first roll: the tray's newest-event line is whole or not seen, and it moves nothing

@@ -398,8 +398,12 @@ export function Hud() {
   // #459: the banner floats above the stack, so it coming and going never reflows the stack; the first-game tip with it.
   const bannerShown = !!banner && !(tradeOutcome && banner.endsWith("'s trade"));
   // #3161: a banner that says the newest event's own sentence (who places first) takes the tray line's place; the line keeps its room.
-  const newest = events.at(-1)?.text;
-  const told = bannerShown && !rollChip && !!newest && banner.includes(newest);
+  // #3226: on your roll the stamp and "Roll the dice" say it is your turn, so the line drops "Jarrod's turn.": "Bot passed for Pine;
+  // Jarrod's turn." is "Bot passed for Pine.", and with no other news it is quiet. The Game log and screen readers keep the sentence.
+  const last = events.at(-1)?.text;
+  const myTurn = yours && seen.phase === "roll" ? `${me.name}'s turn.` : null;
+  const newest = myTurn && last?.endsWith(`; ${myTurn}`) ? `${last.slice(0, -myTurn.length - 2)}.` : last;
+  const told = !rollChip && !!newest && (newest === myTurn || (bannerShown && banner.includes(newest)));
   // The newest event: quiet text on the right of the tray's top line (in the column, under the title).
   const eventLine = (
     <p
