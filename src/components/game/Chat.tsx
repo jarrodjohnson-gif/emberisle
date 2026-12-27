@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Key
 import { MessageSquare, Volume2, VolumeX } from "lucide-react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { EmojiRow, Emote, setTab, SoundsTab, useMutedSeats, useTalk, type ChatTab, type ReactLine } from "@/components/game/talk";
+import { useMomentUp } from "@/components/game/Dice";
 import { useGame, type GameLogLine } from "@/lib/game/store";
 import type { ChatLine } from "@/lib/net/table";
 import { LazyBoundary } from "@/lib/lazy";
@@ -174,7 +175,9 @@ function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
 // `bare`: no emoji row (the card over a sideways column, GapChat, which has room only for the lines and the input).
 export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape, actions, headerTestId, className }: { rows: number; minRows?: number; game?: boolean; dense?: boolean; narrow?: boolean; bare?: boolean; onEscape?: () => void; actions?: ReactNode; headerTestId?: string; className?: string }) {
   const chat = useGame((s) => s.chat);
-  const gameLog = useGame((s) => s.gameLog);
+  const logNow = useGame((s) => s.gameLog);
+  // #3234: a roll whose dice are still in the air is not told here yet.
+  const gameLog = useMomentUp((s) => s.before)?.gameLog ?? logNow;
   const code = useGame((s) => s.code);
   const draft = useGame((s) => s.chatDraft);
   const setDraft = useGame((s) => s.setChatDraft);
