@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
@@ -15,7 +15,7 @@ import { TradeButton } from "@/components/game/TradeButton";
 import { buildStatus, type Price } from "@/components/game/BuildCost";
 import { useEscapeDisarm } from "@/components/game/escape-disarm";
 import { useMenuCancel } from "@/components/game/menu-cancel";
-import { COST, RESOURCES, type BuildMode } from "@/lib/game/types";
+import { COST, RESOURCE_LABEL, RESOURCES, type BuildMode, type Resource } from "@/lib/game/types";
 import { playable, totalVP } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
 import { useGame } from "@/lib/game/store";
@@ -105,6 +105,11 @@ function hudRollChip(lines: { text: string }[], mine: string) {
   return { name: roll[1]!, sum, own: mine !== "" && roll[1] === mine, hot: sum === 6 || sum === 8 };
 }
 
+
+// #3236: what a hand gained and lost between two counts, in the hand's own order and words: ["+2 wood", "-1 stone"].
+function goodsChange(was: Record<Resource, number>, now: Record<Resource, number>) {
+  return RESOURCES.filter((r) => now[r] !== was[r]).map((r) => `${now[r] > was[r] ? "+" : ""}${now[r] - was[r]} ${RESOURCE_LABEL[r].toLowerCase()}`);
+}
 
 // A build the hand can pay for with a legal spot waiting: a small warm dot on the button's corner (docs/design/polish.md: no glows).
 // #606: the corner check badge on a Ready chip (the chip's own fill and outline are in styles.css).
@@ -271,6 +276,13 @@ export function Hud() {
     return () => clearTimeout(t);
   }, [readyKey]);
 
+  // #3236: this seat's hand as its last turn left it (a turn only ends from the main phase). It lives in the page, so after a
+  // reload in between nothing is claimed.
+  const leftHand = useRef<{ id: string; turn: number; goods: Record<Resource, number> } | null>(null);
+  useEffect(() => {
+    if (state?.phase === "main" && state.current === localId && me?.resources && mode !== "hotseat" && !spectator) leftHand.current = { id: localId, turn: state.turn, goods: me.resources };
+  }, [state, me, localId, mode, spectator]);
+
   if (!state || !me) return null;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
@@ -378,7 +390,11 @@ export function Hud() {
   const last = gameLog.at(-1)?.text;
   const myTurn = yours && state.phase === "roll" ? `${me.name}'s turn.` : null;
   const newest = myTurn && last?.endsWith(`; ${myTurn}`) ? `${last.slice(0, -myTurn.length - 2)}.` : last;
-  const told = !rollChip && !!newest && (newest === myTurn || (bannerShown && banner.includes(newest)));
+  // #3236: as your turn starts, the line sums up what your hand gained and lost since your last turn, until the next event. A turn
+  // the page saw no end of (the clock played it all) leaves an older hand, which is not used.
+  const left = leftHand.current;
+  const waited = myTurn && last?.endsWith(myTurn) && left?.id === me.id && state.turn - left.turn <= 1 ? goodsChange(left.goods, me.resources) : [];
+  const told = !waited.length && !rollChip && !!newest && (newest === myTurn || (bannerShown && banner.includes(newest)));
   // The newest event: quiet text on the right of the tray's top line (in the column, under the title).
   const eventLine = (
     <p
@@ -386,6 +402,7 @@ export function Hud() {
       data-testid="log-line"
       data-roll={rollChip ? rollChip.sum : undefined}
       data-own={rollChip?.own ? "true" : undefined}
+      data-waited={waited.length ? "" : undefined}
       className={cn("tray-event min-w-0 shrink truncate text-[13px] leading-5", told && "invisible")}
     >
       {rollChip ? (
@@ -395,6 +412,15 @@ export function Hud() {
           <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
           !
         </span>
+      ) : waited.length ? (
+        <>
+          <span>While you waited: </span>
+          <span className="tray-waited-goods">
+            {waited.map((g, i) => (
+              <Fragment key={g}>{i ? ", " : null}<span className="whitespace-nowrap">{g}</span></Fragment>
+            ))}
+          </span>
+        </>
       ) : newest}
     </p>
   );

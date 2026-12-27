@@ -1128,6 +1128,9 @@ jobs:
       # #3226: under a minute.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run turn-said-once-prove
+      # #3236: under two minutes.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run while-you-waited-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'

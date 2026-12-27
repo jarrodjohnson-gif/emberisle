@@ -902,6 +902,12 @@ input, select, textarea { border-color: var(--control-line); }
   .tray-event-room { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 20px; overflow: hidden; }
   .tray-event-room::before { content: ""; width: 0; height: 20px; }
 }
+/* #3236: "While you waited: +2 wood, +1 brick". In a row with no room for all of it the lead wraps out of the line's one row above,
+   so the goods are what is seen. The sideways column has its two lines as for any event. */
+.tray-event[data-waited] { font-size: 12px; }
+.tray-waited-goods { color: var(--ink); font-weight: 600; }
+.hud-tray:not(.hud-col) .tray-event[data-waited]:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: flex-end; column-gap: 0.25em; height: 1lh; }
+.hud-tray:not(.hud-col) .tray-event[data-waited] > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
    the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays. */
 @media (min-width: 768px) {
