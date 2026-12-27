@@ -21,8 +21,8 @@ export function SetupReference({ mode, children }: { mode: WayfarerMode; childre
       <Block lead="Trade" text="Swap with players, or give the bank 4 of one good for 1 (4:1). A dock you build on gives 3:1 or 2:1." />
       <Block lead="A 7" text={wayfarerRules(mode)} />
       <Block lead="Fortunes" text="Secret cards: one-time powers and hidden points. Play one a turn, never the turn you buy it." />
-      <Block lead="Bonuses" text="2 points each for the longest path (5 or more) and largest army (3 or more Wayfarers played)." />
-      <Block lead="Setting up" text="Highest roll first, place an outpost and a path, then again in reverse; your second outpost collects 1 good per hex." />
+      <Block lead="Bonuses" text="2 points each for longest path (5 or more) and largest army (3 or more Wayfarers played)." />
+      <Block lead="Setting up" text="Highest roll first (rematch: last winner), place an outpost and path, then again in reverse; your second outpost collects 1 good per hex." />
     </>
   );
 }
