@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { createElement, Fragment, useLayoutEffect, useState, type ReactNode } from "react";
 
 // #402: true while the element has content scrolled out of view below its bottom edge.
 // Returns a callback ref for the scroller (it may mount late) and the flag.
@@ -53,4 +53,14 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
     };
   }, [el]);
   return [setEl, more];
+}
+
+// #3160: the player card's rows. On a phone's sheet (`pad`, its padding) they scroll in a box of their own that ends at the
+// sheet's bottom border, and while there is more below they fade into the sheet at its foot (Fable, PR #3168).
+export function SheetBody({ pad, children }: { pad?: string | undefined; children: ReactNode }) {
+  const [ref, more] = useMoreBelow();
+  if (!pad) return children;
+  return createElement(Fragment, null,
+    createElement("div", { ref, "data-testid": "menu-scroll", className: `@container flex flex-col gap-1 overflow-y-auto overscroll-contain ${pad}` }, children),
+    more && createElement("div", { "data-testid": "menu-more", className: "pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-surface to-transparent" }));
 }
