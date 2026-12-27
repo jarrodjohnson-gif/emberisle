@@ -303,12 +303,19 @@ jobs:
           cd "$RUNNER_TEMP/base"
           npm ci
           npm run build
-      - if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request'
+      - if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request' && !startsWith(github.head_ref, 'claude/group-')
         run: node scripts/size-prove.mjs --base "$RUNNER_TEMP/base"
+      # #3048: a group holds several PRs, so each is held to the growth one PR may have.
+      - if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/group-')
+        run: |
+          git fetch -q --unshallow --filter=blob:none origin
+          node scripts/ci-group-size.mjs --base "$RUNNER_TEMP/base"
       - if: needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request'
         run: npm run size-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run size-delta-prove
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run ci-group-size-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run island-normal-shader-prove
       - if: needs.changes.outputs.docs_only != 'true'
