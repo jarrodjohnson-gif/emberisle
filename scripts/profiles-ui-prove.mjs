@@ -118,12 +118,13 @@ try {
     if (m.type === "profileHello") ws.send(JSON.stringify({ type: "profileHello", id: m.id, caps: [], available: false }));
   }));
   await new Promise((resolve) => legacyServer.listen(0, "127.0.0.1", resolve));
-  const tunnel = (port) => ({ target: `ws://127.0.0.1:${port}`, ws: true, changeOrigin: false, headers: { "cf-connecting-ip": "198.51.100.25", "x-forwarded-proto": "https" } });
+  const tunnel = (port, ip = "198.51.100.25") => ({ target: `ws://127.0.0.1:${port}`, ws: true, changeOrigin: false, headers: { "cf-connecting-ip": ip, "x-forwarded-proto": "https" } });
   vite = await createServer({
     root: root.pathname, logLevel: "silent",
     server: { host: "127.0.0.1", port: 0, hmr: false, https: { key: readFileSync(path.join(dir, "key.pem")), cert: readFileSync(path.join(dir, "cert.pem")) },
       // Anchored: a bare "/a" key is a prefix match and would send /audio/* to host A.
-      proxy: { "^/a(?:[/?]|$)": tunnel(a.port), "^/b(?:[/?]|$)": tunnel(b.port), "^/c(?:[/?]|$)": tunnel(c.port), "^/legacy(?:[/?]|$)": { target: `ws://127.0.0.1:${legacyServer.address().port}`, ws: true } } },
+      // /a2 is host A for a player at another address: the host takes 20 profile requests a minute from one address, and this proof sends more.
+      proxy: { "^/a(?:[/?]|$)": tunnel(a.port), "^/a2(?:[/?]|$)": tunnel(a.port, "198.51.100.26"), "^/b(?:[/?]|$)": tunnel(b.port), "^/c(?:[/?]|$)": tunnel(c.port), "^/legacy(?:[/?]|$)": { target: `ws://127.0.0.1:${legacyServer.address().port}`, ws: true } } },
   });
   await vite.listen();
   const origin = `https://127.0.0.1:${vite.httpServer.address().port}`;
@@ -885,7 +886,7 @@ try {
 
   // #1352, completion test 5: an Edit profile save shows the new name and colour on the chip, at the four sizes.
   const editor = await open(desk);
-  await goto(editor, A);
+  await goto(editor, `${wss}/a2`);
   await signIn(editor);
   const dotOf = (page) => chipOf(page).evaluate((el) => getComputedStyle(el.querySelector("span")).backgroundColor);
   let n = 0, prev = "";
