@@ -84,7 +84,7 @@ try {
   await vite.listen();
   const vitePort = vite.httpServer.address().port;
   browser = await chromium.launch({
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   for (const size of RUN_SIZES) {
     console.log(`size ${size.tag}`);

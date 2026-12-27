@@ -98,6 +98,17 @@ try {
     "non-finite skew does not fire instant timer audio burst",
   );
 
+  // The checks here and in 1b are about silence, so first the sound they listen for: a window left to run out ticks, then knocks.
+  await page.evaluate(() => {
+    window.__plays = [];
+    const now = Date.now();
+    window.__emberisle.setState({ clockSkew: 0, turnTimer: { at: now, player: "p0", deadline: now + 1500, host: now } });
+  });
+  await page.waitForFunction(() => window.__plays.some((p) => p.file === "timer_final"), null, { timeout: 10_000 })
+    .catch(() => assert.fail("a turn window that runs out plays timer_final"));
+  assert.ok(await page.evaluate(() => window.__plays.some((p) => p.file === "timer_tick")), "a turn window that runs out plays timer_tick first");
+  await page.evaluate(() => window.__emberisle.setState({ turnTimer: null }));
+
   // 1b. Game transition to phase="over" within 400ms window does not play timer_final.
   // #2439: the old version armed a 300 ms deadline, slept 50 ms from the node side, then flipped the phase. On a slow runner the
   // deadline could pass first, so timer_final played legitimately. Now the deadline is 2 s away and the page itself flips the phase
@@ -131,6 +142,7 @@ try {
   // Wait until well past the deadline so a knock that should have been stood down would have played by now.
   await page.waitForFunction((d) => Date.now() > d + 300, flip.deadline);
   const overPlays = await page.evaluate(() => window.__plays.map((p) => p.file));
+  assert.ok(overPlays.includes("timer_tick"), `1b: the window that was cut short had started ticking (${overPlays.join()})`);
   assert.equal(
     overPlays.filter((f) => f === "timer_final").length,
     0,
@@ -180,6 +192,11 @@ try {
       pendingSteal: { hexId: "h1", kind: "moveRobber", targets: ["p1"] },
     });
   }, base);
+  const hiddenBar = await page.evaluate(() => {
+    const bar = document.querySelector('[role="group"][aria-label="The wayfarer takes a card"]');
+    return bar && { h: bar.getBoundingClientRect().height, buttons: bar.querySelectorAll("button").length };
+  });
+  assert.ok(hiddenBar && hiddenBar.h === 0 && hiddenBar.buttons > 0, `the zero-height steal bar is mounted, hidden: ${JSON.stringify(hiddenBar)}`);
   await page.waitForTimeout(400);
   assert.equal(
     await page.evaluate(() => document.documentElement.style.getPropertyValue("--active-prompt-height")),

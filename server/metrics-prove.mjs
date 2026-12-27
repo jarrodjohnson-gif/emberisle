@@ -118,6 +118,10 @@ try {
     await until(() => seats.every((p) => p.state.seq > seq && p.state.seq === a.state.seq), `move ${sent + 1}`);
   }
   assert.deepEqual(seats.flatMap((p) => p.errors), [], "no scripted move was refused");
+  // Read at once too, while the last move may still be waiting for the disk: that must not change any other gauge.
+  const now = await read();
+  assert.deepEqual(now.gauges, { rooms: 1, seated: 3, watchers: 1, sockets: 4, unsaved: now.gauges.unsaved });
+  assert([0, 1].includes(now.gauges.unsaved), `unsaved ${now.gauges.unsaved} with one table`);
   const played = await readUntil((m) => m.gauges.unsaved === 0, "the last move on disk", 5000);
   assert.equal(played.counters.actionsAccepted, N);
   assert.equal(played.counters.actionsRefused, 0);

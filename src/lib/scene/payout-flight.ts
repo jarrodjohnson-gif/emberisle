@@ -237,7 +237,6 @@ export class PayoutFlights {
   private batch: Batch | null = null;
   private live: Live[] = [];
   private admitted = 0;
-  private drawn = false;
   private w = 1;
   private h = 1;
   // What the last batch did, for the proof: groups captured, goods admitted, and why it ended.
@@ -315,12 +314,7 @@ export class PayoutFlights {
     }
     const t = now - this.admitted;
     if (t >= DONE_MS) {
-      if (this.last) this.last.end = "landed";
-      this.batch = null;
-      this.live = [];
-      this.admitted = 0;
-      for (const m of this.meshes) m.visible = false;
-      this.drawn = true;
+      this.cancel("landed");
       return false;
     }
     const centre = centreRects(view.rect);
@@ -349,7 +343,6 @@ export class PayoutFlights {
         mesh.scale.setScalar(at.size);
       }
     }
-    this.drawn = true;
     return this.live.length > 0;
   }
 
@@ -377,8 +370,6 @@ export class PayoutFlights {
   // After the island's own pass: depth cleared, so the world never hides a good, drawn in canvas CSS pixels.
   render(r: THREE.WebGLRenderer) {
     const { w, h } = this;
-    if (!this.live.length && !this.drawn) return;
-    this.drawn = false;
     if (!this.live.length) return;
     const c = this.camera;
     if (c.right !== w || c.bottom !== -h) {

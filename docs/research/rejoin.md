@@ -87,6 +87,10 @@ WebSocket pings themselves. For a newly silent socket this normally detects the 
 intervals (up to about 60 s), subject to host scheduling. It is one unanswered ping checked at the next
 interval, not two unanswered pings. A clean close is detected sooner.
 
+A rejoin with the seat's secret does not wait for that (#3054). If the seat's old socket still reads as open, the host
+pings it at once and holds the rejoin. A pong means a live second tab, so the rejoin is refused with `Seat is taken.`
+With no pong in 3 s the old socket is cut, the seat takes the usual held-seat path, and the rejoin goes ahead.
+
 Therefore the default grace can start well after the physical network loss. The nominal time to bot
 takeover for an undetected half-open socket can be roughly 60 s detection plus 90 s grace. A suspended
 host, delayed timers or network intermediaries can extend that. Source review cannot establish actual
@@ -106,7 +110,18 @@ no reply deadline before its hello. A host that announces no hold is assumed to 
 The rejoin hello is sent once per new socket. Messages queued while the connection was down are discarded
 on rejoin, preventing an old roll or placement from replaying into the returned state. `wake()` cancels a
 pending backoff and dials immediately when the browser reports `online` or becomes visible. With a seat, it also
-replaces a socket that has been connecting for 3 s or more; it never replaces an open socket.
+replaces a socket that has been connecting for 3 s or more; it replaces an open socket only when the host does not answer.
+
+An open socket can be dead, as when a phone moves from wifi to mobile data and nothing closes the old connection.
+The client finds that out with its health check (#3054). After `wake()` it sends one at once, and with no answer in
+3 s it drops the socket and redials. On an idle page a check goes out every 30 s; a missed one shows `Reconnecting`, and
+the client waits 2 s more and asks once again before it redials. Any frame from the host counts as an answer. The host
+answers two checks at once, then one per 30 s, so the client never sends more than that. If a second `wake()` comes
+soon after the first, its check can wait up to 30 s for that budget. A watcher has no seat to redial, so a
+missed check only changes its label.
+
+If the page hits an error while it applies a `state` or `welcome`, the client logs it, takes no move against it and drops the
+socket once, so the rejoin brings a fresh copy (#3056). If that copy fails too it stays connected and does not ask again.
 
 After a mid-game drop, the store keeps the board state and displays `Reconnecting… (try N)`. On welcome
 it keeps `screen: "play"`, preserving mounted game UI. Other players see an away marker and reconnecting
@@ -156,15 +171,16 @@ These are coverage statements from reading the scripts; no commands were run for
 | Proof | What its checks cover |
 |---|---|
 | `server/rejoin-prove.mjs` | Unique secrets, away/no move during grace, same seat/player on return, cancelled grace, duplicate/wrong secret rejection, return after bot takeover, all sockets closed, hold expiry, silent ping termination, lobby hold/Ready/start refusal, lobby host handoff |
-| `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff |
+| `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff, one rejoin after a `state` or `welcome` that could not be applied |
 | `server/persist-prove.mjs` | Saved host killed and restarted, same seat/game sequence and retained chat, stale/incompatible files rejected, watchers absent, restored lobby cannot start while away |
 | `server/watch-prove.mjs` | All seated players away: bot progression waits despite live watchers; returning players become human again |
+| `server/dead-link-prove.mjs` | Real client and host through a relay that goes silent without closing: back in the seat after `wake()`, without it, and after a reload, with no bot takeover; slow answers and repeated `wake()` cause no redial; a second live tab is refused |
 | `scripts/tabs-prove.mjs` | Separate browser contexts; three-second offline period plus explicit socket drop; same player on return, game UI stays mounted; another tab reloads from storage into its seat; table synchronized afterward |
 | `scripts/client-prove.mjs` | Stale automatic rejoin fails quietly and pre-join peek does not interfere with a pending held-seat rejoin |
 
 `tabs-prove` explicitly drops its socket because Chromium can keep an existing socket open under
 `context.setOffline(true)`. This exercises retry behavior and the offline period, not detection of a
-locked phone's half-open socket. The fake socket proof does not reproduce radio handoff, browser process
+locked phone's half-open socket; `dead-link-prove` covers that with a relay. The fake socket proof does not reproduce radio handoff, browser process
 eviction, background timer throttling or a Cloudflare restart. Those remain a real-device gate.
 
 ## Handoff and test gate

@@ -429,6 +429,8 @@ for (const type of TYPES) {
   if (mover) {
     const idle = classic.seats.find((c) => c !== mover);
     const all = [...classic.seats, classic.watcher];
+    // settle() returns once the seat on turn is up to date; another client may still be owed that state, and would look moved.
+    await until(() => all.every((c) => g(c).seq === g(mover).seq), () => `classic clients level before ${type} ${JSON.stringify(all.map((c) => [c.name, g(c).seq]))}`);
     const marks = all.map((c) => [c, c.inbox.length, snap(c)]);
     for (let i = 0; i < PER_BATCH; i++) {
       const msg = fuzz(idle, type);
@@ -478,6 +480,12 @@ for (const type of TYPES) {
   }
   await healthy(type);
 }
+
+// Every batch ran whole. A table whose game ended makes settle() return nothing, and its batches are then skipped
+// without a word: the totals would shrink while every check above still passed.
+const wantOff = TYPES.length * 2 * PER_BATCH;
+const wantOn = TYPES.length * 3 * PER_BATCH;
+if (offTurn !== wantOff || onTurnSent !== wantOn) fail(`a batch was cut short: ${offTurn} of ${wantOff} sent off turn, ${onTurnSent} of ${wantOn} on turn`, [classic, expanded, fog].map((t) => `${t.label} ${g(t.seats[0]).phase}`));
 
 // Check 4: once the last writes land, every room file parses.
 for (const t of [classic, expanded, fog]) await settle(t);

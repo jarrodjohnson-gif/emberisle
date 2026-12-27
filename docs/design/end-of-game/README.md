@@ -1,12 +1,14 @@
 # The end of a game, and the game log
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/end-of-game).
+
 Spec by Claude Fable 5.2, 2026-11-12. Base: `main` at `c0f7100`.
 It follows the tray ([one-tray](../one-tray/README.md)) and the north star in [polish.md](../polish.md).
 Two slices. Slice 1 is built in this branch. Slice 2 is planned here and waits on one owner answer.
 
 ## What is wrong today
 
-Pictures are from one real practice game, played to its end by the real rules and bots ([play.mjs](play.mjs), [capture.mjs](capture.mjs), saved in [game.json](game.json)).
+Pictures are from one real practice game, played to its end by the real rules and bots ([play.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/end-of-game/play.mjs), [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/end-of-game/capture.mjs), saved in [game.json](game.json)).
 
 | | 390x844 | 844x390 | 1280x720 |
 |---|---|---|---|
@@ -138,7 +140,7 @@ The end of the game uses the same surface as the rest of the table: one sheet at
 ### What it must not break
 
 - Island awards and the dice story (#1452, #1453) keep their places: the award inside an opened row, the dice strip under the list.
-- The staged celebration (#541) is a later slice. It plays before this sheet and does not change it.
+- The staged celebration (#541) plays before this sheet and does not change it: `WinMoment.tsx`, 2 s, three beats, any tap skips it. It is the one place where motion law 11 (nothing over 320 ms) is relaxed (owner go-ahead, 2026-12-27).
 - `sheets` has about 340 B of room. Removing the table and the hero line should pay for the new layout. If it does not fit, the builder stops and reports the bytes.
 
 ### Why it waits

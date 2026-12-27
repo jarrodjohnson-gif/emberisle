@@ -57,7 +57,8 @@ One rule: a box marks one thing you can press. Nothing else gets a border.
 | Text | `#1f3331` | All text on the tray |
 | Quiet text | `#52625f` | Names under numbers, hints. 12 px minimum. |
 | Tray | `#fbfdfc` | The tray and every sheet |
-| Soft fill | `#e9f0ee` | Secondary buttons, resting trade tokens |
+| Soft fill | `#e9f0ee` | Secondary buttons, trade tokens you cannot tap |
+| White with a 1 px `#78837a` line | `#ffffff` | Trade tokens you can tap (#3229; they had the soft fill before) |
 | Give | `#b3261e` on `#fdecea` | What leaves your hand |
 | Get | `#1e7a46` on `#e4f4ea` | What you receive |
 | Divider | `#e3eae7` | 1 px lines between hand columns and list rows |
@@ -107,7 +108,7 @@ What leaves the main screen, and where it goes:
 | An offer I can answer | Top line: "Tide: give 1 wood, get 1 brick", Give in red and Get in green. Row: No, Yes. Yes is primary. |
 | An offer I cannot pay | Top line: "Tide is looking for wood". Row: Dismiss. |
 | My offer is out | Top line: "You offer 2 wheat for 1 stone" and who has said no. Row: Cancel. |
-| Another seat's turn | No action row, or Fortune · N alone when I hold one. |
+| Another seat's turn | Upright phones: Build, Trade and End turn stay in place, greyed out, with Fortune · N live when I hold one, so the tray never changes height (#3016, owner's card 2026-12-25). Online, the clock and "more time" sit over that row. Elsewhere: no action row, or Fortune · N alone when I hold one. |
 | Watching | No hand, no action row. The top line says who is playing, with the Watching badge. |
 | Game over | The win line. No action row. |
 

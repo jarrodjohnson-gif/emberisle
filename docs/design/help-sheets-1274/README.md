@@ -1,5 +1,7 @@
 # Help sheets: one chrome for How to play and Costs (#1305)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/help-sheets-1274).
+
 The #1274 audit found the two help sheets drawn two ways: a 24 px display title on one and 20 px on the other, 20 px padding, a white half-border, a 45 % white scrim, and a Costs card that scrolls as a whole so Close scrolls away.
 This folder is the shared sheet spec and the pictures. Rule text, cost rows, the focus trap, Escape and focus return do not change. No `src/` file changed here.
 
@@ -25,7 +27,7 @@ Author: Fable (Claude Fable 5.1), 2026-11-07, on `main` at `a482f380`.
 |---|---|
 | Backdrop | mist `--ground` at 70 %, no blur. One token for both. This is an open `Question:` on #1305 (A is this; B keeps today's white at 45 %); the pictures draw A. |
 | Position | bottom-anchored on phones (`items-end`), centred from 640 px. The gutter around the sheet is the approved one (decision 11 of #1274): 16 px on phones, 24 px on desktop, or the safe-area inset where that is more. Today the sheets sit in `p-safe`, 12 px. Normal reading order; nothing is reversed. |
-| Sheet | white `--surface`, 20 px corners (`--radius-sheet`), `--shadow-sheet`, no border, 448 px wide at most, 80 dvh tall at most |
+| Sheet | white `--surface`, 20 px corners (`--radius-sheet`), `--shadow-sheet`, no border, 448 px wide at most, 80 dvh tall at most. How to play alone may be 90 dvh tall (#3343, Fable, 2026-12-27): its eight blocks then fit an upright 390x844 phone without scrolling. On an upright phone it stays 48 px short of the full gutter height, clear of the seat strip |
 | Title | 20 px / 26 px, weight 600, the UI face (`text-title`), one per sheet |
 | Close | 44 x 44 ghost icon at the top right of the title row, focused on open, `ui_back`, always on screen |
 | Padding | 16 px; 4 px between the title row and the body |
@@ -36,7 +38,7 @@ Fortunes keeps its own sheet under #1302; the profile and trade sheets are not i
 
 ## Pictures
 
-Real game, Chromium 153 through Playwright, device scale 1. Each sheet is opened from the Table menu on a hotseat table, so the opener is the real one. "After" is the same page with [after.css](after.css) on top.
+Real game, Chromium 153 through Playwright, device scale 1. Each sheet is opened from the Table menu on a hotseat table, so the opener is the real one. "After" is the same page with [after.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/help-sheets-1274/after.css) on top.
 
 | Size | How to play | Costs |
 |---|---|---|

@@ -1,7 +1,7 @@
 // Hex Jelly (#599, docs/design/hex-jelly-prompt.md): one tile of the Material Studies look, built to the prompt. A moulded hex
 // block (rounded corners and top edge) whose top is a dense heightfield with a big landform, coloured by slope and height and
 // darkened by baked horizon AO; candy strata on the cut sides with pebble speckles; props as chunky instanced blobs. The
-// studio (scripts/hex-jelly.html) shows one tile; the board port follows once the look is approved.
+// board (jelly-board.ts) builds with it, and the studio (scripts/hex-jelly.html) shows one tile.
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Terrain } from "@/lib/game/types";
@@ -257,8 +257,7 @@ export function layoutOf(kind: Terrain, seed: number): Layout {
     }
   }
   if (kind === "waste") {
-    // Two red-rock buttes at the back (a tall narrow one, a wide low one beside it), dunes across the front, the oasis on one
-    // front flank. The wayfarer stands on the pad: the waste has no number.
+    // The wayfarer stands on the pad: the waste has no number.
     const s = r() < 0.5 ? -1 : 1;
     // Basalt spires at the back, the giant skull on one flank, the ribcage on the other, the tar pit at the front.
     // The carcass of a colossal beast sprawls round the back: its skull across the back edge like a monument behind the
@@ -615,7 +614,6 @@ function strataMat(lip: string, kind: Terrain) {
 
 // --- the block
 
-
 // The block with its top, rim and strata: a hex lattice of `rings` rings warped onto the rounded outline, a rim that rolls
 // over ROUND_E, the side straight down to the base. `occlude` darkens the ground under a prop (canopy cover, contact).
 function block(L: Layout, rings: number, occlude: (x: number, z: number) => number, tint?: (x: number, z: number, y: number, c: THREE.Color) => void, crackAt?: (x: number, z: number, y: number) => number) {
@@ -691,13 +689,7 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  // Fix the winding if the rim faces in (the top's own winding decides; check one rim triangle's normal against outward).
   const nor = geo.attributes["normal"] as THREE.BufferAttribute;
-  if (nor.getY(0) < 0) {
-    for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2]!, index[k + 1]!];
-    geo.setIndex(index);
-    geo.computeVertexNormals();
-  }
 
   // Colour: slope and height, horizon AO, the pad, the props' shade.
   const total = pos.length / 3;
@@ -779,17 +771,6 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
   sideGeo.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
   sideGeo.setAttribute("normal", new THREE.Float32BufferAttribute(sn, 3));
   sideGeo.setIndex(si);
-  // Wind the side outward.
-  {
-    const a = new THREE.Vector3().fromArray(sp, 0);
-    const b = new THREE.Vector3().fromArray(sp, 6);
-    const d = new THREE.Vector3().fromArray(sp, 3);
-    const fn = b.clone().sub(a).cross(d.clone().sub(a));
-    if (fn.x * sn[0]! + fn.z * sn[2]! < 0) {
-      for (let k = 0; k < si.length; k += 3) [si[k + 1], si[k + 2]] = [si[k + 2]!, si[k + 1]!];
-      sideGeo.setIndex(si);
-    }
-  }
   const side = new THREE.Mesh(sideGeo, strataMat(P.lip, L.kind));
   side.castShadow = true;
   side.receiveShadow = true;
@@ -1012,6 +993,10 @@ type Built = { g: THREE.Group; stands: { x: number; z: number; r: number }[]; li
 export type Env = { night: number; robber: boolean; roll: number; board?: boolean; age?: number };
 const ease = (u: number) => u * u * (3 - 2 * u);
 
+// #3001: the default view's line to a number (x, z: toward the eye), for trees: each is `half` wide, and its foot stands `foot`
+// above the tile's base and rises `rise` per unit of ground. upLeft also has that token's place, from the tile's centre.
+const SIGHT = { x: 0.42, z: 0.91, upLeft: { x: 0.97, z: 1.68, half: 0.27, foot: 0.2, rise: 0.56 }, own: { half: 0.2, foot: 0.43, rise: 0 } };
+
 // TIMBER, "The Salmon Run" (docs/design/hex-jelly-prompt.md): the wooded hill and its canopy, the spring, the stream and its
 // falls, the pool with leaping salmon, the doe and fawn drinking, the campsite and its bonfire, the axe stump and log stack,
 // the fairy ring, ferns and mossy boulders, and the owl's eyes in a pine.
@@ -1063,6 +1048,16 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   const trunks: Inst[] = [];
   const pines: { x: number; z: number; y: number; s: number }[] = [];
   const BARK = new THREE.Color("#6e4128");
+  // #3001: a tree that would stand in front of a number or its dots is drawn smaller. Nothing moves, and the random draws are
+  // the same. Two lines of sight matter: to the token up and left of an unturned forest (its hill is in front of it), and to
+  // the forest's own token under any turn the board deals it (jelly-board.ts turnsOf).
+  const turns = [0, 1, 2, 3, 4, 5].map((s) => (s * Math.PI) / 3).filter((a) => Math.sin(L.hillAt + a) < -0.25);
+  const under = (dx: number, dz: number, wide: number, s: { half: number; foot: number; rise: number }) => {
+    const along = dx * SIGHT.x + dz * SIGHT.z;
+    return along < 0 || Math.abs(dx * SIGHT.z - dz * SIGHT.x) > s.half + wide ? Infinity : s.foot + along * s.rise;
+  };
+  const headroom = (x: number, z: number, wide: number) =>
+    Math.min(under(x + SIGHT.upLeft.x, z + SIGHT.upLeft.z, wide, SIGHT.upLeft), ...turns.map((a) => under(Math.cos(a) * x + Math.sin(a) * z, Math.cos(a) * z - Math.sin(a) * x, wide, SIGHT.own)));
   for (let tries = 0; tries < 4000 && stands.length < 72; tries++) {
     const a = r() * Math.PI * 2;
     const d = 0.38 + Math.sqrt(r()) * 0.52;
@@ -1074,6 +1069,7 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     if (!ok(x, z, size)) continue;
     stands.push({ x, z, r: size });
     const y0 = BLOCK_H + h;
+    const [from, trunk] = [blobs.length, trunks.length];
     if (pine) {
       const th = size * 0.9;
       trunks.push({ m: mat(x, y0 + th / 2, z, size * 0.22, th, size * 0.22), c: BARK });
@@ -1088,6 +1084,15 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
         const a2 = r() * Math.PI * 2;
         blobs.push({ x: x + Math.cos(a2) * size * 0.75, y: y0 + th + size * (0.6 + r() * 0.8), z: z + Math.sin(a2) * size * 0.75, s: size * (0.6 + r() * 0.3), kind: "leaf" });
       }
+    }
+    // The whole tree, shrunk about its foot.
+    const crown = blobs.slice(from);
+    const top = Math.max(...crown.map((b) => b.y + b.s * (b.kind === "pine" ? 0.55 : 0.92)));
+    const k = Math.min(1, Math.max(0.15, (headroom(x, z, size) - y0) / (top - y0)));
+    if (k < 1) {
+      for (const b of crown) Object.assign(b, { x: x + (b.x - x) * k, y: y0 + (b.y - y0) * k, z: z + (b.z - z) * k, s: b.s * k });
+      trunks[trunk]!.m.premultiply(new THREE.Matrix4().makeTranslation(x, y0, z).scale(new THREE.Vector3(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-x, -y0, -z)));
+      if (pine) Object.assign(pines[pines.length - 1]!, { y: y0 + size * 0.9 * k, s: size * k });
     }
   }
   for (let tries = 0, k = 0; tries < 400 && k < 8; tries++) {
@@ -2539,7 +2544,6 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
   }
   if (stooks.length) g.add(instanced(stookGeo(), stooks, critterMat()));
   if (bales.length) g.add(instanced(baleGeo(), bales, critterMat()));
-  // Any fixed vertexColors instanced mesh needs white instance colour; set above.
 
   // The farmer, scything into the standing wheat.
   {
@@ -2941,7 +2945,7 @@ function hyena(m: THREE.Material) {
   return { g, legs, head, jaw, base };
 }
 
-// CLAY, "Terracotta Hills" (docs/design/hex-jelly-prompt.md): the terraced, banded mesa with its cypresses and the martins'
+// CLAY, "Terracotta Hills" (docs/design/hex-jelly-prompt.md): the terraced, banded mesa with the martins'
 // nest holes; the stepped pit with its turquoise pool and the derrick hauling a bucket; the kiln with its glowing mouth, smoke
 // and the cat asleep on top; brick stacks, the drying rack, scrub and poppies.
 function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () => number, env: Env): Built {
@@ -2975,7 +2979,6 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   pool.position.set(pit.x, BLOCK_H + PIT_WATER, pit.z);
   pool.renderOrder = 1;
   g.add(pool);
-  // The whole quarry and trench keep other things out.
 
   life.push((t) => ((pool.material as THREE.MeshStandardMaterial).userData["time"].value = t));
 
@@ -3689,8 +3692,6 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
       break;
     }
   }
-
-
 
   // Nest holes in the mesa's cliffs that face the eye, and the martins flitting in and out.
   {
@@ -4715,8 +4716,7 @@ function oreTint(L: Layout) {
 
 // WASTE, "The Wayfarer's Rest" (docs/design/hex-jelly-prompt.md), a Skull Island wasteland: jagged basalt spires, the giant
 // half-buried beast skull, a vast ribcage arching out of the ash, a bubbling tar pit, dead twisted trees, scattered bones,
-// low drifting mist, a dust devil, a tumbleweed, vultures circling, a lizard; and the wayfarer, a sneaky hooded little man in
-// a patterned poncho with a rat on his shoulder, peeking about on the pad.
+// low drifting mist, a tumbleweed and vultures circling. The wayfarer on the pad is the game's own piece (bruno.ts).
 function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => number, env: Env): Built {
   const g = new THREE.Group();
   const life: Life[] = [];
@@ -5152,99 +5152,6 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     });
   }
 
-  // The wayfarer: a short, hunched, sneaky little man in a hooded poncho (deep green, a gold diamond pattern), a scruffy beard
-  // under the hood, big wary eyes, sandals, and a rat on his shoulder. He tiptoes on the spot and peeks left and right; at night
-  // his lantern glows. Not on the game board, where the wayfarer is the game's own piece.
-  if (!env.board) {
-    const w = new THREE.Group();
-    const poncho = new THREE.LatheGeometry([[0, 0.03], [0.028, 0.03], [0.026, 0.045], [0.02, 0.065], [0.012, 0.075], [0, 0.078]].map(([x, y]) => new THREE.Vector2(x!, y!)), 18);
-    const body: THREE.BufferGeometry[] = [
-      // Legs and sandals under the poncho.
-      part(cyl(0.004, 0.004, 6), "#4a3a30", [0.002, 0.016, 0.007], [0, 0, 0], [1, 0.03, 1]),
-      part(cyl(0.004, 0.004, 6), "#4a3a30", [0.002, 0.016, -0.007], [0, 0, 0], [1, 0.03, 1]),
-      part(new THREE.BoxGeometry(1, 1, 1), "#7a5434", [0.005, 0.002, 0.007], [0, 0, 0], [0.012, 0.003, 0.006]),
-      part(new THREE.BoxGeometry(1, 1, 1), "#7a5434", [0.005, 0.002, -0.007], [0, 0, 0], [0.012, 0.003, 0.006]),
-      part(poncho, "#2f6a4a", [0, 0, 0]),
-    ];
-    // The gold diamond band round the poncho.
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      body.push(part(new THREE.OctahedronGeometry(1, 0), "#e2b84a", [Math.cos(a) * 0.0262, 0.042, Math.sin(a) * 0.0262], [0, -a, 0], [0.0012, 0.0045, 0.0035]));
-    }
-    body.push(part(new THREE.TorusGeometry(0.026, 0.0012, 4, 24), "#e2b84a", [0, 0.036, 0], [Math.PI / 2, 0, 0]));
-    w.add(mesh(merge(body), cm));
-    const head = new THREE.Group();
-    head.position.set(0.006, 0.08, 0);
-    head.add(
-      mesh(
-        merge([
-          // The hood, pulled forward.
-          // The hood, drawn up behind and over a big face so it reads from above.
-          part(sphere(16), "#2a5e42", [-0.006, 0.01, 0], [0, 0, 0.35], [0.018, 0.021, 0.019]),
-          part(sphere(12), "#2a5e42", [0.004, 0.02, 0], [0, 0, 0], [0.013, 0.006, 0.014]),
-          // Face peeking out: skin, a scruffy beard and curls, big wary eyes, a big nose.
-          part(sphere(14), "#d8a07a", [0.01, 0.004, 0], [0, 0, 0], [0.011, 0.012, 0.012]),
-          part(sphere(12), "#3a2a22", [0.013, -0.006, 0], [0, 0, 0], [0.009, 0.007, 0.011]),
-          part(sphere(8), "#2a1e18", [0.004, 0.016, 0.009], [0, 0, 0], [0.005, 0.004, 0.004]),
-          part(sphere(8), "#2a1e18", [0.004, 0.016, -0.009], [0, 0, 0], [0.005, 0.004, 0.004]),
-          part(sphere(10), "#ffffff", [0.019, 0.008, 0.0055], [0, 0, 0], [0.0036, 0.0044, 0.0036]),
-          part(sphere(10), "#ffffff", [0.019, 0.008, -0.0055], [0, 0, 0], [0.0036, 0.0044, 0.0036]),
-          part(sphere(8), "#1a1414", [0.0222, 0.008, 0.005], [0, 0, 0], [0.0018, 0.0022, 0.0018]),
-          part(sphere(8), "#1a1414", [0.0222, 0.008, -0.005], [0, 0, 0], [0.0018, 0.0022, 0.0018]),
-          part(sphere(8), "#c88a64", [0.022, 0.002, 0], [0, 0, 0], [0.0038, 0.0042, 0.0034]),
-        ]),
-        cm,
-      ),
-    );
-    w.add(head);
-    // The rat on his shoulder, nose twitching.
-    const rat = new THREE.Group();
-    rat.position.set(-0.004, 0.072, 0.016);
-    rat.add(
-      mesh(
-        merge([
-          part(sphere(10), "#7a6e66", [0, 0.004, 0], [0, 0, 0], [0.009, 0.005, 0.005]),
-          part(sphere(8), "#7a6e66", [0.009, 0.006, 0], [0, 0, 0], [0.004, 0.0035, 0.0035]),
-          part(sphere(6), "#e8a8a8", [0.007, 0.01, 0.003], [0, 0, 0], [0.002, 0.002, 0.0012]),
-          part(sphere(6), "#e8a8a8", [0.007, 0.01, -0.003], [0, 0, 0], [0.002, 0.002, 0.0012]),
-          part(sphere(6), "#1a1414", [0.012, 0.007, 0.002], [0, 0, 0], [0.0008, 0.0008, 0.0008]),
-          part(cyl(0.0008, 0.0006, 4), "#c8a0a0", [-0.014, 0.003, 0], [0, 0, 1.3], [1, 0.018, 1]),
-        ]),
-        cm,
-      ),
-    );
-    w.add(rat);
-    // A small lantern hanging from his hand.
-    const lantern = new THREE.Group();
-    lantern.position.set(0.02, 0.04, -0.016);
-    lantern.add(mesh(merge([part(new THREE.BoxGeometry(1, 1, 1), "#2a2420", [0, 0.008, 0], [0, 0, 0], [0.007, 0.002, 0.007])]), cm));
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 10, 8), basic("#ffcf6a"));
-    lantern.add(flame);
-    w.add(lantern);
-    w.scale.setScalar(SIZE.person * 1.9);
-    const base = Math.atan2(EYE.z, EYE.x);
-    w.position.set(0, BLOCK_H, 0);
-    w.userData["ref"] = "wayfarer";
-    g.add(w);
-    const glow = halo("#ffbf6a", 0.14);
-    g.add(glow);
-    const lp = new THREE.Vector3();
-    life.push((t) => {
-      // Tiptoe: a little bob and lean; peek left, pause, peek right; the hood turns ahead of the body.
-      const peek = Math.sin(t * 0.9) > 0.3 ? 1 : Math.sin(t * 0.9) < -0.3 ? -1 : 0;
-      w.rotation.set(0, -base + 0.5 * peek * 0.5, 0.06 + 0.03 * Math.sin(t * 4));
-      head.rotation.y = 0.7 * peek;
-      head.rotation.z = -0.15;
-      w.position.y = BLOCK_H + 0.002 * Math.abs(Math.sin(t * 4));
-      rat.rotation.y = 0.5 * Math.sin(t * 2.3);
-      rat.position.y = 0.072 + 0.0015 * Math.max(0, Math.sin(t * 9)) ** 4;
-      lantern.rotation.z = 0.25 * Math.sin(t * 1.8);
-      flame.scale.setScalar(1 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3));
-      flame.getWorldPosition(lp);
-      glow.position.copy(lp).sub(g.parent ? g.parent.position : new THREE.Vector3());
-      glow.material.opacity = 0.2 + env.night * 0.7;
-    });
-  }
   return { g, stands, life };
 }
 

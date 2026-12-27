@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,12 +15,13 @@ import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable,
 import { COST, PLAYER_COLORS, RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 import { JOIN_CODE, PROTO } from "../src/lib/net/proto.ts";
 import { allow, cleanText, loadEmotes, remember, SOUNDBOARD } from "./chat.mjs";
-import { cue } from "./cue.mjs";
+import { HELD_EXIT, heldBy, heldLine, lockFolders, portFree } from "./data-lock.mjs";
 import { PROFILE_TYPES, profileGate, profileHandler, seatCredential, seatProfile, tableCard, watchRefusal } from "./profile-protocol.mjs";
 import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, redactText, UUID } from "./profiles.mjs";
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
 import { FOG, fogOn, revealedFor, revealedLoad, syncReveals, wayfarerMoved } from "./fog.mjs";
 import { ipKey } from "./ip-key.mjs";
+import { openStatic } from "./static.mjs";
 import { openMetrics } from "./metrics.mjs";
 import { getOpenTables, maybeReleaseOpenSlot, registerOpenTable, unregisterOpenTable } from "./open-table.mjs";
 import { drawTableCode } from "./table-code.mjs";
@@ -41,14 +41,6 @@ const SERVER_SHA = (() => {
     return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: new URL("..", import.meta.url), stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" }).trim();
   } catch { return "dev"; }
 })();
-
-function hear(name) {
-  try {
-    cue(name);
-  } catch {
-    /* a missing sound must not take down the table */
-  }
-}
 
 const PORT = Number(process.env.PORT ?? 8787);
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -125,10 +117,27 @@ const OFFER_MS = envMs("OFFER_MS", 20000);
 // Every socket is pinged this often; one that has not answered the last ping is cut, so a phone that
 // locked or changed Wi-Fi frees its seat for the rejoin instead of holding it half-open (#202, #113).
 const PING_MS = envMs("PING_MS", 30 * 1000);
+// How long a seat's open socket has to answer when a rejoin with its secret arrives (#3054). Under the client's 10 s rejoin deadline.
+const REJOIN_PONG_MS = 3000;
 // The ping only cuts a socket whose kernel stops answering. A client that answers pings but never reads (a frozen phone,
 // a throttled background tab, a watcher that never reads) would keep every frame for its table queued here, so a socket
 // whose unsent backlog passes this many bytes is cut too (#2339): a seat is held like any other drop, a watcher leaves.
 const SEND_BACKLOG_MAX = envMs("SEND_BACKLOG_MAX", 4 * 1024 * 1024);
+// Compressed updates (#3089). Only `state` messages are packed (send, pushState). A seat's `welcome`, every profile message and
+// all the rest go out plain, so a secret never shares a compressor with text other people choose.
+// A state is nearly the last one again, so each socket keeps its compressor between states (context takeover) with the full
+// 32 KB window, which reaches back over the whole last state. That costs about 200 KB per packed socket, so at most
+// DEFLATE_MAX sockets get it; the next one is served plain. Two jobs run at once, so packing never takes every thread the room saves need.
+// `maxPayload` below still counts a client's message after unpacking.
+const DEFLATE_MAX = envNum("DEFLATE_MAX", 400);
+const DEFLATE = {
+  concurrencyLimit: 2,
+  clientNoContextTakeover: true,
+  zlibDeflateOptions: { level: 6, memLevel: 5, chunkSize: 4 * 1024 },
+  zlibInflateOptions: { chunkSize: 1024 },
+};
+// What browsers offer. Any other offer is dropped, so that client is served plain, as before, and never refused.
+const DEFLATE_OFFER = /^permessage-deflate(\s*;\s*client_max_window_bits)?$/i;
 // Every room is saved to ROOMS/<code>.json after each change and reloaded on boot, so a host PC
 // that sleeps or a Node crash does not end the game. Rooms saved more than a day ago are dropped.
 const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./rooms/", import.meta.url)));
@@ -162,6 +171,20 @@ const PROFILES_DEV = process.env.PROFILES_DEV === "1";
 // Pending outcomes of finished games (#889): one durable file per game id, in a folder of their own, apart from the rooms and
 // outside the profile store's directory, so no room cleanup ever removes one. Result recording (#890) consumes them.
 const RESULTS = path.resolve(process.env.RESULTS_DIR ?? fileURLToPath(new URL("./results/", import.meta.url)));
+// One host per data folder (#3112), settled before anything below opens, sweeps, copies or writes a file in one. The first
+// look only reads, so a host that cannot run leaves every folder as it was.
+function stopHeld(owner) {
+  if (!owner) return;
+  console.error(heldLine(owner));
+  process.exit(HELD_EXIT);
+}
+function stopBusy() {
+  console.error(`Port ${PORT} is busy: another host or program is using it. Close it, or give this host its own PORT, ROOMS_DIR, RESULTS_DIR and PROFILES_DIR.`);
+  process.exit(1);
+}
+stopHeld(await heldBy([ROOMS, RESULTS]));
+if (!(await portFree(PORT))) stopBusy();
+stopHeld(await lockFolders([ROOMS, RESULTS]));
 // Proof-only fault points (#889). RESULT_FAULT="room-before:fail:2,journal-after:exit" fails that commit point N times
 // (default once), or kills the host there with no exit flush, as a crash or power cut would. The points are start-, room-
 // and journal-, each -before or -after its durable write, receipt-, before or after the profile store's result
@@ -250,24 +273,8 @@ function resume(room) {
 }
 // The built client (npm run build). DIST lets a proof point the host at a small temp folder.
 const DIST = path.resolve(process.env.DIST ?? fileURLToPath(new URL("../dist/", import.meta.url)));
-const TYPES = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript",
-  ".css": "text/css",
-  ".json": "application/json",
-  ".webmanifest": "application/manifest+json",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".woff2": "font/woff2",
-  ".wasm": "application/wasm",
-  ".swf": "application/x-shockwave-flash",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".mp3": "audio/mpeg",
-};
+// One address carries the page, the socket and the avatars, so a single tunnel reaches all three.
+const serveStatic = openStatic(DIST);
 // EMOTES_DIR swaps the sticker folder for a proof (scripts/fixtures/stickers). It must be an existing folder, is read only by
 // loadEmotes (same name rules, nothing else is served from it), and holds at most the tray's 24 stickers.
 const EMOTES_DIR = process.env.EMOTES_DIR
@@ -288,15 +295,32 @@ function code() {
 }
 
 // Every frame to a client goes out here. terminate() fires "close" later, so leave() runs as for any other drop.
-function ship(ws, raw) {
-  ws.send(raw);
+function ship(ws, raw, pack = false) {
+  const packed = pack && ws.packs;
+  ws.send(raw, { compress: packed });
   metrics.counters.messagesOut++;
-  if (ws.bufferedAmount > SEND_BACKLOG_MAX) ws.terminate();
+  if (packed) countUnread(ws, raw.length);
+  if (ws.bufferedAmount > SEND_BACKLOG_MAX || ws.shipped - ws.read > SEND_BACKLOG_MAX) ws.terminate();
+}
+
+// Packed states are so small that the system's own buffers hide a client that stopped reading from `bufferedAmount` for a
+// long time. So the plain size of what was packed is counted too: a ping carries the count, and its pong says it was read.
+function countUnread(ws, bytes) {
+  ws.shipped += bytes;
+  if (ws.shipped - ws.asked < SEND_BACKLOG_MAX / 4) return;
+  ws.asked = ws.shipped;
+  ws.ping(String(ws.asked));
+}
+
+function heardPong(ws, data) {
+  ws.alive = true;
+  const n = Number(String(data));
+  if (n > ws.read && n <= ws.asked) ws.read = n;
 }
 
 function send(ws, msg) {
   if (ws && msg.type === "error") ws.refused = true;
-  if (ws && ws.readyState === ws.OPEN) ship(ws, JSON.stringify(msg));
+  if (ws && ws.readyState === ws.OPEN) ship(ws, JSON.stringify(msg), msg.type === "state");
 }
 
 function broadcast(room, msg) {
@@ -1250,14 +1274,14 @@ function pushState(room) {
   for (const ws of room.watchers) {
     if (ws.readyState !== ws.OPEN) continue;
     if (!ws.caps?.includes("feed")) {
-      ship(ws, raw);
+      ship(ws, raw, true);
       continue;
     }
     const m = ws.feedMark;
     const key = m ? `${m.game}:${m.seq}:${m.n}` : "";
     if (!byMark.has(key)) byMark.set(key, JSON.stringify(withFeed(room, ws, ws.caps, { ...watched })));
     else ws.feedMark = markAfter(feedOf(room), watched.game.seq);
-    ship(ws, byMark.get(key));
+    ship(ws, byMark.get(key), true);
   }
 }
 
@@ -1365,7 +1389,12 @@ async function recordPending() {
 // the game has not advanced; a rematch rotates it too, since turn/seq start over on the new island.
 function actionStamp(room, ws) {
   ws.actionConnection ??= randomBytes(16).toString("hex");
-  return { turn: room.game.turn, baseSeq: room.game.seq, connection: ws.actionConnection };
+  const { turn, seq, phase, current } = room.game;
+  // #3108: the first table of this discard phase that this connection was given. `turn` counts rounds, so the player on
+  // turn is part of the key.
+  if (phase !== "discard") ws.discardFrom = null;
+  else if (ws.discardFrom?.turn !== turn || ws.discardFrom.current !== current) ws.discardFrom = { turn, current, seq };
+  return { turn, baseSeq: seq, connection: ws.actionConnection };
 }
 
 function freshAction(ws, room, msg) {
@@ -1374,12 +1403,16 @@ function freshAction(ws, room, msg) {
   // Discards and offer replies from other seats can race with progress in the same turn.
   // Their rules still validate the outstanding discard/offer; connection and cid prevent replays.
   const parallel = ws.seat.pid !== room.game.current && ["discard", "tradeAnswer", "tradeCounter", "tradeCounterCancel", "turnExtensionAsk", "turnExtensionAnswer"].includes(msg.type);
+  // #3108: the player on turn may discard from an older table of this discard phase: only other players' discards can
+  // have changed it since. A table from before the roll is still refused.
+  const ownDiscard = msg.type === "discard" && ws.seat.pid === room.game.current && room.game.phase === "discard" &&
+    room.game.discardNeeded[ws.seat.pid] > 0 && msg.baseSeq >= ws.discardFrom.seq;
   if (
     ws.seat.ws !== ws ||
     typeof msg.cid !== "string" || msg.cid.length === 0 || msg.cid.length > 64 ||
     !Number.isSafeInteger(msg.turn) || msg.turn !== stamp.turn ||
     !Number.isSafeInteger(msg.baseSeq) || msg.baseSeq < 0 || msg.baseSeq > stamp.baseSeq ||
-    (!parallel && msg.baseSeq !== stamp.baseSeq) ||
+    (!parallel && !ownDiscard && msg.baseSeq !== stamp.baseSeq) ||
     msg.connection !== stamp.connection || seen.includes(msg.cid)
   ) {
     send(ws, { type: "error", message: "The table has updated. Please try again." });
@@ -1552,7 +1585,7 @@ function route(req, res) {
     return;
   }
   if (req.method === "GET" || req.method === "HEAD") {
-    serveStatic(req, res);
+    void serveStatic(req, res);
     return;
   }
   res.writeHead(404);
@@ -1573,47 +1606,12 @@ const server = http.createServer((req, res) => {
 // that trust it. 0 keeps them all; Node's own 16 KB limit on the header block still bounds a request.
 server.maxHeadersCount = 0;
 
-// One address carries the page, the socket and the avatars, so a single tunnel reaches all three.
-async function serveStatic(req, res) {
-  const raw = req.url.split("?")[0];
-  let file;
-  try {
-    const rel = decodeURIComponent(raw);
-    if (rel.includes("\0")) throw new Error("nul");
-    file = path.resolve(DIST, "." + (rel === "/" ? "/index.html" : rel));
-  } catch {
-    file = null;
-  }
-  if (!file || !file.startsWith(DIST + path.sep)) {
-    res.writeHead(404);
-    res.end();
-    return;
-  }
-  let body;
-  try {
-    body = await readFile(file);
-  } catch {
-    if (raw === "/") {
-      res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
-      res.end("Run npm run build first.");
-    } else {
-      res.writeHead(404);
-      res.end();
-    }
-    return;
-  }
-  // Automatic discovery is native-host-only; static copies of the build carry no marker.
-  if (file === path.join(DIST, "index.html")) body = Buffer.from(body.toString().replace("</head>", '<meta name="emberisle-host" content="1"></head>'));
-  const hashed = raw.startsWith("/assets/");
-  res.writeHead(200, {
-    "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream",
-    "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
-    "x-content-type-options": "nosniff",
-  });
-  res.end(req.method === "HEAD" ? undefined : body);
-}
-
-const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 16 * 1024, perMessageDeflate: DEFLATE });
+let packing = 0;
+// Runs before ws reads the upgrade: past the cap, or for an offer ws might refuse, the client's offer is taken away.
+server.prependListener("upgrade", (req) => {
+  if (packing >= DEFLATE_MAX || !DEFLATE_OFFER.test(req.headers["sec-websocket-extensions"] ?? "")) delete req.headers["sec-websocket-extensions"];
+});
 const profiles = openProfiles(PROFILES, { colors: PLAYER_COLORS, fault });
 const onProfile = profileHandler(profiles, send);
 const journal = openJournal(RESULTS, { fault });
@@ -1817,7 +1815,6 @@ async function startGame(ws, room) {
   if (!(await durableStart(ws, room, order, game, () => room.host === ws.seat.id && room.seats.length === order.length && order.every((s, i) => room.seats[i] === s && s.ready && isLive(s))))) return;
   closeTtt(room.seats, "start", null, send);
   for (const seat of room.seats) if (seat.ws) seat.ws.actionConnection = randomBytes(16).toString("hex");
-  hear("ui_confirm");
   say(room, "Roll for first place.");
   const seen = room.game.log;
   runBots(room);
@@ -1959,7 +1956,6 @@ async function replay(ws, room, live, isLive, variant) {
   // A finished open room is listed again for its rematch, beside any newer open table (#986, #944).
   if (room.visibility === "open") registerOpenTable(room);
   for (const seat of room.seats) if (seat.ws) seat.ws.actionConnection = randomBytes(16).toString("hex");
-  hear("ui_confirm");
   for (const b of bots) say(room, `${b.name} sat down.`);
   say(room, winner ? `${winner.name} won last time and places first. The rest roll for their order.` : "Roll for first place.");
   const seen = room.game.log;
@@ -2003,16 +1999,6 @@ function toAction(game, msg) {
   }
 }
 
-const SOUND = {
-  roll: "dice_land",
-  buy: "card_buy",
-  play: "card_play",
-  rob: "ui_confirm",
-  discard: "chip_gain",
-  tradeBank: "trade_yes",
-  pass: "ui_click",
-};
-
 function closeOffer(room) {
   if (room.offerTimer) clearTimeout(room.offerTimer);
   for (const t of room.offer?.botTimers ?? []) clearTimeout(t);
@@ -2029,7 +2015,6 @@ function botsOn(room, offer) {
   runBots(room);
   for (const line of newLog(seen, room.game.log)) say(room, line);
   if (room.game.phase === "over" && phase !== "over") {
-    hear("win");
     maybeReleaseOpenSlot(room);
   }
   pushState(room);
@@ -2135,7 +2120,6 @@ function respond(room, actor, yes) {
     // closes once every other seat, person or bot, has declined.
     if (offer.declined.has(actor)) return;
     offer.declined.add(actor);
-    hear("trade_no");
     const player = room.game.players.find((p) => p.id === actor);
     const name = player.name;
     broadcast(room, { type: "tradeDeclined", tradeId: offer.tradeId, by: actor, name });
@@ -2175,7 +2159,6 @@ function respond(room, actor, yes) {
   // The asker's trade went through: that is their action, so their window restarts (pushState re-arms it).
   const asker = room.seats.find((s) => s.pid === offer.from);
   if (asker) disarmTurn(asker);
-  hear("trade_yes");
   broadcast(room, { type: "tradeClosed", tradeId: offer.tradeId, taker: actor });
   if (!botsOn(room, offer)) pushState(room);
 }
@@ -2239,7 +2222,6 @@ function settleCounter(room, offer, counter, yes) {
   for (const line of lines) say(room, line);
   const seat = room.seats.find((s) => s.pid === offer.from);
   if (seat) disarmTurn(seat);
-  hear("trade_yes");
   broadcast(room, { type: "tradeClosed", tradeId: offer.tradeId, taker: counter.by });
   if (!botsOn(room, offer)) pushState(room);
 }
@@ -2304,7 +2286,6 @@ function play(ws, room, msg, automated = false) {
   if (!action) return send(ws, { type: "error", message: "not ready" });
   const next = applyAction(before, ws.seat.pid, action);
   if (next.error) {
-    hear("ui_error");
     return send(ws, { type: "error", message: next.error });
   }
   room.game = automated
@@ -2315,7 +2296,6 @@ function play(ws, room, msg, automated = false) {
   wayfarerMoved(room, before);
   if (advanceRoomNeeds(room, before, room.game, action.type === "bankTrade")) publish(room);
   disarmTurn(ws.seat);
-  hear(msg.type === "place" ? `${msg.kind}_place` : SOUND[msg.type]);
   // A roll-off die is not a production roll: its lines reach every seat through the log below.
   if (msg.type === "roll" && before.phase === "roll") {
     const [a, b] = room.game.dice;
@@ -2342,7 +2322,6 @@ function play(ws, room, msg, automated = false) {
   for (const line of newLog(before.log, room.game.log)) say(room, line);
   if (withdrawn) say(room, withdrawn);
   if (room.game.phase === "over" && before.phase !== "over") {
-    hear("win");
     maybeReleaseOpenSlot(room);
   }
   pushState(room);
@@ -2357,7 +2336,10 @@ wss.on("connection", (ws, req) => {
   ws.on("error", () => {});
   ws.alive = true;
   ws.bucket = { tokens: 5, at: Date.now() };
-  ws.on("pong", () => (ws.alive = true));
+  ws.packs = ws.extensions !== "";
+  ws.shipped = ws.asked = ws.read = 0;
+  if (ws.packs) packing++;
+  ws.on("pong", (data) => heardPong(ws, data));
   ws.on("message", (raw) => {
     metrics.counters.messagesIn++;
     ws.heardAt = performance.now();
@@ -2370,6 +2352,7 @@ wss.on("connection", (ws, req) => {
     }
   });
   ws.on("close", () => {
+    if (ws.packs) packing--;
     try {
       leave(ws);
     } catch (err) {
@@ -2549,6 +2532,35 @@ function peek(ws, msg) {
   send(ws, { type: "seats", code, seats, ...(room && !room.game && expandedRoom(room) ? { palette: EXPANDED_COLORS } : {}) });
 }
 
+// A rejoin found the seat's old socket still open. It may be a live second tab, or a link that died without closing, as when a
+// phone moves from wifi to mobile data (#3054). Ping it: a pong means the seat is taken, silence cuts it, which frees the seat
+// like any other drop, and then the rejoin goes ahead.
+function checkOldSocket(ws, msg, old) {
+  if (ws.checking) return;
+  ws.checking = true;
+  const done = (next) => {
+    clearTimeout(timer);
+    old.off("pong", alive);
+    old.off("close", gone);
+    ws.checking = false;
+    if (ws.readyState !== ws.OPEN) return;
+    try {
+      next();
+    } catch (err) {
+      console.error("rejoin failed:", err);
+      send(ws, { type: "error", message: "not ready" });
+    }
+  };
+  const alive = () => done(() => send(ws, { type: "error", message: "Seat is taken." }));
+  // Added after the connection's own "close" listener, so leave() has already held the seat. The socket may have sat down
+  // elsewhere while it waited.
+  const gone = () => done(() => ws.room || ws.watch || rejoin(ws, msg));
+  const timer = setTimeout(() => old.terminate(), REJOIN_PONG_MS);
+  old.on("pong", alive);
+  old.on("close", gone);
+  old.ping();
+}
+
 // hello {code, secret} puts a dropped player back in their own seat, even after the bot took over.
 function rejoin(ws, msg) {
   const room = rooms.get(String(msg.code || "").toUpperCase());
@@ -2557,7 +2569,7 @@ function rejoin(ws, msg) {
   if (refusesClient(ws, room, msg)) return;
   const seat = room.seats.find((s) => !s.bot && s.secret === msg.secret);
   if (!seat) return send(ws, { type: "error", message: "Seat is gone." });
-  if (seat.ws && seat.ws.readyState === seat.ws.OPEN) return send(ws, { type: "error", message: "Seat is taken." });
+  if (seat.ws && seat.ws.readyState === seat.ws.OPEN) return checkOldSocket(ws, msg, seat.ws);
   clearTimeout(seat.graceTimer);
   clearTimeout(seat.holdTimer);
   seat.graceTimer = seat.holdTimer = null;
@@ -2779,4 +2791,10 @@ await load();
 await redactBackups(ROOMS, profiles.tombstoned);
 // Pending outcomes are replayed once before the host listens (#890); anything left retries in the background.
 await recordPending();
+// The port was free at the start; another program can still have taken it since. First in line, because the socket server
+// throws the same error.
+server.prependOnceListener("error", (e) => {
+  if (e.code === "EADDRINUSE") stopBusy();
+  throw e;
+});
 server.listen(PORT, () => console.log(`host listening ${server.address().port}`));

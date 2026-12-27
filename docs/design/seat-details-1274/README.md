@@ -1,5 +1,7 @@
 # Seat details and the player menu (#1301)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/seat-details-1274).
+
 The seat line (desktop rail, phone strip) and the player menu that opens from it, specified together.
 The #1274 audit proposed moving the goods and fortune counts and the hidden-points line off the seats, and turning the desktop accordion and the phone's top menu into a popover and a bottom sheet. This folder says what stays, what moves, what is rejected, and shows it in the real game. No `src/` file changed here.
 
@@ -50,7 +52,7 @@ Desktop: the menu opens under its card and pushes the cards below it down. Phone
 
 ## Pictures
 
-The real app with a set-up table (crafted with `window.__emberisle.setState`, not played), Chromium 153 through Playwright, device scale 1. Four seats: Jarrod (your own seat, on turn, one hidden point, a wayfarer in hand), Bartholomew Longfellow (a long name, largest army), Mira (Dune), Finn (no pieces, no goods, 0 points). "Watcher" is the same table seen as a spectator with Bartholomew's menu open. "After" is the same page with [after.css](after.css) on top: the hint moved into the ledger, the desktop popover, the phone bottom sheet. The counts on the line are unchanged in both.
+The real app with a set-up table (crafted with `window.__emberisle.setState`, not played), Chromium 153 through Playwright, device scale 1. Four seats: Jarrod (your own seat, on turn, one hidden point, a wayfarer in hand), Bartholomew Longfellow (a long name, largest army), Mira (Dune), Finn (no pieces, no goods, 0 points). "Watcher" is the same table seen as a spectator with Bartholomew's menu open. "After" is the same page with [after.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/seat-details-1274/after.css) on top: the hint moved into the ledger, the desktop popover, the phone bottom sheet. The counts on the line are unchanged in both.
 
 | Size | Seats | Own seat | Opponent (Dune) | Empty seat | Watcher |
 |---|---|---|---|---|---|

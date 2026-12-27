@@ -12,6 +12,8 @@
 
 ## How it was measured
 
+The `--budget` option has since been removed; [this version of the script](https://github.com/jarrodjohnson-gif/emberisle/blob/33da17ed6363440c3a3f10df4a228e9679b08a0f/scripts/shots.mjs) still has it.
+
 `node scripts/shots.mjs --budget --size 390x844 --coarse` (touch device, pointer: coarse, device pixel ratio 3) and
 `node scripts/shots.mjs --budget --size 1920x1080` (desktop baseline), both in the `play` screen after "Play versus the isle".
 Headless Chromium on **SwiftShader** (software GL on a shared CPU). For each pixel ratio 1, 2, 3 the script drives

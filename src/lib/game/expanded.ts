@@ -4,7 +4,7 @@
 import { mulberry32 } from "./random";
 import { AXIAL_DIRS, axialKey, edgeId, hexCorners, hexToWorld, vertexId } from "./hex";
 import { adjacentPips, createGame, makePlayer, shuffle, type GameOptions } from "./board";
-import { totalVP, turnRules, victoryTarget } from "./rules";
+import { draft, totalVP, turnRules, victoryTarget } from "./rules";
 import { chooseTradeAsk, shouldAcceptTrade } from "./ai";
 import type { Action, DevKind, Edge, ExpandedVariant, GameState, HarborKind, HexCell, PlayerState, Terrain, Vertex } from "./types";
 import { PLAYER_NAMES } from "./types";
@@ -272,7 +272,7 @@ export function pairedStep(prev: GameState, actor: string, action: Action, base:
   if (prev.phase === "over") return { state: prev, error: "The game is over." };
   if (prev.current !== actor) return { state: prev, error: "Not your turn." };
   if (prev.phase !== "main") return { state: prev, error: "Finish your turn first." };
-  const state = structuredClone(prev);
+  const state = draft(prev);
   state.seq += 1;
   // Offers close before either actor changes.
   state.trade = null;
