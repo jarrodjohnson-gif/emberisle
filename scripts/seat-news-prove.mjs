@@ -17,7 +17,7 @@ import { createGame } from "../src/lib/game/board.ts";
 
 const shots = process.env.SEAT_NEWS_SHOTS;
 // The host's grace here. The words say the real 90 s, which the first check ties to the host's default.
-const GRACE_MS = 9000;
+const GRACE_MS = shots ? 30000 : 13000;
 const dir = mkdtempSync(path.join(tmpdir(), "emberisle-seat-news-"));
 const code = "NEWS";
 const game = createGame({ humans: [{ name: "Jarrod" }, { name: "Robin" }, { name: "Wilhelmina" }, { name: "Dune" }], bots: 0, seed: 14, wayfarerMode: "off" });
@@ -122,8 +122,7 @@ try {
   const LEFT = "Robin left. A bot plays their seat in 90 s.";
   const leftAt = await until(a, "banner", LEFT);
   check("the others see it within 2 s", !!leftAt && leftAt.at - gone < 2000, leftAt && { ms: leftAt.at - gone });
-  await shot(a, "left-390x844");
-  await shot(dune, "left-1280x720");
+  await dune.getByTestId("seat-news").waitFor({ timeout: 2000 }).catch(() => {});
   const rail = await dune.evaluate(() => {
     const card = document.querySelector('[data-testid="rail-p1"]').getBoundingClientRect();
     const count = document.querySelector('[data-testid="rail-p1"] [data-testid="away-count"]');
@@ -131,6 +130,7 @@ try {
     return { banner: document.querySelector('[data-testid="seat-news"]')?.textContent, count: count?.textContent, inside: !!r && r.width > 5 && r.left >= card.left && r.right <= card.right && r.bottom <= card.bottom };
   });
   check("the desktop rail shows both too", rail.banner === LEFT && /^\d\d s$/.test(rail.count) && rail.inside, rail);
+  await Promise.all([shot(a, "left-390x844"), shot(dune, "left-1280x720")]);
   await a.waitForTimeout(3200);
   const counts = (await seen(a, "count")).map((n) => parseInt(n.v));
   check("the seconds count down on the chip, one at a time", counts[0] === 90 && counts.length >= 3 && counts.every((n, i) => n === 90 - i), counts);
@@ -160,7 +160,7 @@ try {
       const box = chip.getBoundingClientRect();
       const [vp, count] = ["seat-vp", "away-count"].map((t) => chip.querySelector(`[data-testid="${t}"]`));
       const wide = box.width >= 100;
-      const parts = (wide ? [vp, count] : [count]).map((el) => el.getBoundingClientRect());
+      const parts = (wide ? [vp, count] : [count]).map((el) => el?.getBoundingClientRect() ?? new DOMRect());
       const line = document.querySelector('[data-testid="seat-news"]')?.getBoundingClientRect();
       return {
         size,
@@ -174,7 +174,7 @@ try {
   check("the count fits the chip at every phone size, and the points from 100 px", fits.every((f) => f.ok), fits.filter((f) => !f.ok).map((f) => f.size));
   check("the line stays on screen, under the seats", fits.every((f) => f.line), fits.filter((f) => !f.line).map((f) => f.size));
   await dune.reload();
-  await dune.waitForFunction(() => window.__emberisle?.getState().state && window.__emberisle.getState().localId === "p3" && document.querySelector('[data-testid="seat-p1"] [data-testid="seat-away"]'));
+  await dune.waitForFunction(() => window.__emberisle?.getState().state && window.__emberisle.getState().localId === "p3" && document.querySelector('[data-testid="rail-p1"] [data-testid="seat-away"]'));
   await dune.waitForTimeout(700);
   const late = await dune.evaluate(() => ["seat-news", "away-count"].filter((t) => document.querySelector(`[data-testid="${t}"]`)));
   check("a page that loads meanwhile is told nothing", late.length === 0, late);
