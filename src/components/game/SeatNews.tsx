@@ -16,7 +16,7 @@ export const BOT_AFTER_MS = 90_000;
 // Up long enough to read two short sentences.
 const NEWS_MS = 4000;
 
-type News = { id: number; pid: string; kind: "left" | "back" | "bot"; name: string };
+type News = { id: number; pid: string; kind: "left" | "back" | "bot"; name: string; color: string | undefined };
 
 const left = (pid: string) => Math.max(0, Math.ceil(((useSeatNews.getState().botAt[pid] ?? 0) - Date.now()) / 1000));
 const words = ({ kind, name, pid }: News) =>
@@ -45,7 +45,7 @@ function useNews() {
       }
       const botAt = { ...useSeatNews.getState().botAt };
       const fresh: News[] = [];
-      const tell = (pid: string, kind: News["kind"], name: string) => fresh.push({ id: ++ids, pid, kind, name });
+      const tell = (pid: string, kind: News["kind"], name: string) => fresh.push({ id: ++ids, pid, kind, name, color: s.state?.players.find((p) => p.id === pid)?.color });
       if (s.seats !== was.seats)
         for (const seat of s.seats) {
           const pid = seat.player;
@@ -79,7 +79,6 @@ function useNews() {
 export function SeatNews() {
   const [news, setNews] = useNews();
   const free = useMomentUp((s) => !s.up && !s.turn);
-  const players = useGame((s) => s.state?.players);
   const line = free ? news[0] : undefined;
   const id = line?.id;
   const stage = useStage<HTMLParagraphElement>(id);
@@ -92,8 +91,7 @@ export function SeatNews() {
       useMomentUp.setState({ news: false });
     };
   }, [id, setNews]);
-  const player = players?.find((p) => p.id === line?.pid);
-  if (!line || !player) return null;
+  if (!line?.color) return null;
   return (
     <div
       aria-hidden="true"
@@ -101,7 +99,7 @@ export function SeatNews() {
       style={{ top: "var(--hole-top, 0px)", right: "var(--hole-right, 0px)", bottom: "var(--hole-bottom, 0px)", left: "var(--hole-left, 0px)" }}
     >
       <p key={line.id} ref={stage} data-testid="seat-news" className="bot-stamp seat-news flex items-center gap-2">
-        <SeatDot color={player.color} className="bot-stamp-dot" />
+        <SeatDot color={line.color} className="bot-stamp-dot" />
         <Words news={line} />
       </p>
     </div>

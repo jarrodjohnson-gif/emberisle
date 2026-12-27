@@ -2,7 +2,7 @@
 // - within 2 s the others see "Robin left. A bot plays their seat in 90 s." and the seconds count down on that seat's chip;
 // - a return in time says "Robin is back" and no bot plays; at the hand-over "A bot now plays for Robin" shows, and the count goes;
 // - a screen reader is given each line once, in its own region, and the host's own words are not read from the log as well;
-//   with the chat open its log is the one that reads;
+//   with the chat open its log is the one that reads, and lines that come together with a seat's own are still read;
 // - the line waits for the roll moment and leaves after 4 s; one seat's newer line replaces its older one;
 // - a watcher, who is sent no seed, is told nothing at a rematch, and after the win the log's own words are read again;
 // - a page that loads while a seat is empty is told nothing about it, and counts nothing;
@@ -208,6 +208,17 @@ try {
   await a.waitForTimeout(300);
   const reread = (await seen(a)).filter((n) => /^announce-/.test(n.k) && /Wilhelmina/.test(n.v));
   check("with the chat open its log reads the line, and closing it reads nothing again", own.length === 0 && reread.length === 0, reread);
+
+  // Online, a move's log lines go in together: only the seat's own line is left out of what is read.
+  await watch(a);
+  await a.evaluate(() => {
+    const { gameLog } = window.__emberisle.getState();
+    const at = Date.now();
+    window.__emberisle.setState({ gameLog: [...gameLog, { at, text: "Dune is back." }, { at, text: "Jarrod built a path." }] });
+  });
+  await a.waitForTimeout(300);
+  const together = (await seen(a, "announce-log")).map((n) => n.v);
+  check("a seat's line that comes with others leaves the others to be read", JSON.stringify(together) === JSON.stringify(["Jarrod built a path."]), together);
 
   // A watcher is sent no seed, so its state here has none. A rematch reuses the player ids: a bot in a person's old id is no hand-over.
   // Wilhelmina's hand-over comes first: the host's state would undo the ones set here.
