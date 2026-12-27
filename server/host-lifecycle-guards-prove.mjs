@@ -391,17 +391,6 @@ try {
       const ahead = (turnDeadline - serverNow) / 1000;
       assert.ok(ahead >= 115 && ahead <= 125, `first turnDeadline must be 115-125 s ahead of serverNow, got ${ahead} s`);
     });
-  } finally {
-    for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
-    await h6.stop();
-    rmSync(d6.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-
-  assert.equal(failures.length, 0, `${failures.length} check(s) failed:\n- ${failures.join("\n- ")}`);
-  console.log(`host-lifecycle-guards-prove: ${passed} checks passed`);
-} finally {
-  rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
     await check("bad HOLD_MS and GRACE_MS fall back too: a 10 min hold, and no bot on a seat that just dropped", async () => {
       const { a, b, c } = await openReadyLobby(port);
       track(a); track(b); track(c);
@@ -427,3 +416,14 @@ try {
       assert.deepEqual([cove.kind, cove.name], ["human", "Cove"], `GRACE_MS="" must fall back to the 90 s grace: the dropped seat is still Cove's own, got ${JSON.stringify([cove.kind, cove.name])}`);
       assert.ok(!heard.some((m) => m.type === "log" && /played by the bot/.test(JSON.stringify(m))), "no bot takeover line follows the drop");
     });
+  } finally {
+    for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
+    await h6.stop();
+    rmSync(d6.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  assert.equal(failures.length, 0, `${failures.length} check(s) failed:\n- ${failures.join("\n- ")}`);
+  console.log(`host-lifecycle-guards-prove: ${passed} checks passed`);
+} finally {
+  rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
