@@ -8,6 +8,8 @@
 // - a line that drops in mid-download, stays down, and comes back: the music goes on from the piece it was at;
 // - muting stops the download and unmuting goes on with it;
 // - the next visit plays both from the browser's cache;
+// - a file the host refuses (404), one whose size is a whole number of pieces (416 past its end), and one that comes whole in
+//   mid-download (200): each ends, and the sea after it plays;
 // - on a fast line the tap itself starts the music from its own address, as it always did, at its full level, and the sea comes in one download.
 // Draws are stubbed. Headless Chromium: how iOS treats a tap is not tested here. Needs dist/. Run: npm run quiet-music-prove
 import assert from "node:assert/strict";
@@ -169,6 +171,8 @@ try {
     const { startsAt, set } = await levels(page);
     assert.ok(startsAt <= 0.005, `late music starts at nothing ${what} (it started at ${startsAt})`);
     const v = set.map((x) => x[1]);
+    // Safari lets a play() at level 0 through outside a gesture, does not unlock the element, and pauses it when the file comes.
+    assert.ok(v[0] > 0, `late music is asked to play at a level above 0 ${what}`);
     const up = v.map((x, i) => x - (v[i - 1] ?? 0));
     assert.ok(Math.min(...up) >= 0 && Math.max(...up) <= 0.0051, `it rises in small steps ${what} (${v.map((x) => x.toFixed(3)).join(" ")})`);
     const full = set.find((x) => x[1] === 0.12)[0];
@@ -328,6 +332,39 @@ try {
   assert.ok(again < 10_000, `the next visit downloads neither file again (${again} bytes of ${bytes(MUSIC) + bytes(SEA)})`);
   ok(`the next visit plays both from the browser's cache (${again} bytes)`);
   await c.close();
+
+  // What the host may answer. The page takes this line for a slow one, and the music's requests are answered here.
+  const song = readFileSync(path.join(root, "dist/audio", MUSIC));
+  const refusals = {
+    "a 404": { size: 0, answer: () => ({ status: 404 }) },
+    "a file of exactly eight pieces": { size: 8 * 24576, answer: (at, end) => at < 8 * 24576 ? { status: 206, body: song.subarray(at, end) } : { status: 416 } },
+    "the whole file in place of the fourth piece": { size: song.length, answer: (at, end) => at < 3 * 24576 ? { status: 206, body: song.subarray(at, end) } : { status: 200, body: song } },
+  };
+  for (const [what, { size, answer }] of Object.entries(refusals)) {
+    const r = await context();
+    await r.addInitScript(() => {
+      const real = performance.getEntriesByType.bind(performance);
+      performance.getEntriesByType = (type) => type === "resource" ? [{ transferSize: 100_000, duration: 2000 }] : real(type);
+    });
+    const { page: p, asked: a } = await open(r, "about:blank");
+    await p.route(`**/${MUSIC}`, (route) => {
+      const [, at, end] = /^bytes=(\d+)-(\d+)$/.exec(route.request().headers().range).map(Number);
+      return route.fulfill({ contentType: "audio/mpeg", ...answer(at, end + 1) });
+    });
+    await p.goto(`http://127.0.0.1:${port}`);
+    await p.getByTestId("title-card").waitFor({ timeout: 60_000 });
+    await p.touchscreen.tap(8, 8);
+    await seaPlays(p, 20_000, `after ${what}`);
+    const n = a.filter((x) => x.file === MUSIC).length;
+    if (size) {
+      await plays(p, 10_000, `after ${what}`);
+      assert.equal(await p.evaluate(async () => (await (await fetch(window.__audios.find((x) => x.loop).src)).blob()).size), size, `${what}: the music has its own size`);
+    }
+    await sleep(3000); // longer than the rest before a piece is asked for again
+    assert.equal(a.filter((x) => x.file === MUSIC).length, n, `${what}: the music is not asked for again`);
+    await r.close();
+  }
+  ok("a 404, a file of exactly eight pieces and a whole file in mid-download each end, and the sea plays");
 
   // A fast line: the host itself.
   const f = await context();
