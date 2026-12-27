@@ -459,6 +459,11 @@ try {
     await next.goto(URL_);
     await offer(next).tap({ timeout: STEP_MS });
     await inPlay(next);
+    // The older tab may still have bots moving, so its next move comes before the newer tab's first.
+    const taken = (await stored(next)).save;
+    await old.evaluate(() => window.__emberisle.setState((s) => ({ state: { ...s.state, seq: s.state.seq + 5 } })));
+    check("two tabs: Continue takes the save over at once", !!taken && (await stored(next)).save === taken);
+
     const roll = (page) => page.evaluate(() => (window.__emberisle.getState().dispatch({ type: "roll" }), window.__emberisle.getState().state.dice));
     // Headless tabs are never hidden, so the two events that write a save are sent by hand.
     const wake = (page) => page.evaluate(() => (document.dispatchEvent(new Event("visibilitychange")), window.dispatchEvent(new Event("pagehide"))));
@@ -476,6 +481,12 @@ try {
     await inPlay(old);
     check("two tabs: a reload of the older tab has the newer tab's dice", same((await read(old)).state?.dice, dice));
 
+    // That reload took the save over, until a reload of the other tab takes it back.
+    const reloaded = await saved();
+    await wake(next);
+    check("two tabs: the reloaded tab keeps the save", !!reloaded && (await saved()) === reloaded);
+    await next.reload();
+    await inPlay(next);
     await next.evaluate(() => window.__emberisle.getState().goTitle());
     check("two tabs: leaving the game removes the save", !(await saved()));
     await wake(old);

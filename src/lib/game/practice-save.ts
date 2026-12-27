@@ -12,6 +12,8 @@ export interface PracticeSave {
   log: GameLogLine[];
   // The bot turn that already had its one ask, and the last proposal of each bot that every seat declined (store.ts).
   asked: string;
+  // The page that wrote it, so a resume's first write differs from the save it read and takes it over from the older tab.
+  page: string;
   declined: [string, NonNullable<ReturnType<typeof botDeclined.get>>][];
 }
 
@@ -36,6 +38,7 @@ function remove() {
 // The game this tab has taken the save for, and what it last wrote (null once a write failed). Another tab may have gone on
 // with the same game, left it or started a new one since: then the save is not what this tab wrote, and this tab, the older
 // one, plays on unsaved. Only a new deal or a resume takes the save over.
+const page = Math.random().toString(36);
 let marked: number | undefined;
 let last: string | null = null;
 const ours = () => localStorage.getItem(PRACTICE_KEY) === last;
@@ -44,7 +47,7 @@ function write() {
   const game = useGame.getState();
   const state = practising(game);
   if (!state || state.phase === "over") return;
-  const body = JSON.stringify({ state, log: game.gameLog, asked: botAsked, declined: [...botDeclined] } satisfies PracticeSave);
+  const body = JSON.stringify({ state, log: game.gameLog, asked: botAsked, page, declined: [...botDeclined] } satisfies PracticeSave);
   try {
     const taken = marked === state.seed;
     if (taken && !ours()) return;
