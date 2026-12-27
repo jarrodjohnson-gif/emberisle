@@ -5,6 +5,9 @@
 // docs/design/first-minute: `true` also opens the title on its Play page, where every choice is, so a proof presses a choice
 // at once. launch({ front: true }) sets "front" instead: the loading screen is skipped and the title opens on its front page
 // (first-minute-prove).
+// #3099: a practice game is saved, and a page opened again in the same tab goes back to it. Every page load here starts without a
+// saved one, as it did before, so a proof that starts practice games view after view still opens on the title each time.
+// launch({ saved: true }) keeps the save (practice-save-prove).
 import { existsSync } from "node:fs";
 import { chromium as real } from "playwright";
 
@@ -18,7 +21,16 @@ const skipLoad = () => {
   window.__emberisleSkipIntro = "front";
 };
 
-async function launch({ front, ...options } = {}) {
+const dropSave = () => {
+  try {
+    sessionStorage.removeItem("emberisle-practice");
+    localStorage.removeItem("emberisle-practice-save");
+  } catch {
+    // a page without storage has no save
+  }
+};
+
+async function launch({ front, saved, ...options } = {}) {
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
     ...options,
@@ -29,11 +41,13 @@ async function launch({ front, ...options } = {}) {
   browser.newContext = async (o) => {
     const ctx = await newContext(o);
     await ctx.addInitScript(skipIntro);
+    if (!saved) await ctx.addInitScript(dropSave);
     return ctx;
   };
   browser.newPage = async (o) => {
     const page = await newPage(o);
     await page.context().addInitScript(skipIntro);
+    if (!saved) await page.context().addInitScript(dropSave);
     return page;
   };
   return browser;

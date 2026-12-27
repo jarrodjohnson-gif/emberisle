@@ -1089,6 +1089,9 @@ jobs:
         run: npm run award-markers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run payout-flight-prove
+      # #3099: a practice game survives a reload, Back and a closed tab.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run practice-save-prove
       # #2998: the Play games tab's pinned buttons at large text.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run lobby-large-text-pinned-prove
