@@ -25,7 +25,10 @@ const VIEWS = [
   { width: 626, height: 890, touch: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { width: 678, height: 466, touch: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { width: 466, height: 678, touch: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
   { width: 320, height: 568, touch: true },
+  // #2216: the SE has no side insets. Keep the narrower usable width below as a separate case.
+  { width: 568, height: 320, touch: true },
   { width: 568, height: 320, touch: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
 ];
 if (SHOTS) mkdirSync(OUT, { recursive: true });
@@ -115,7 +118,7 @@ async function state(page, tag, name, shot) {
 let code = 0;
 try {
   for (const v of VIEWS) {
-    const tag = `${v.width}x${v.height}`;
+    const tag = `${v.width}x${v.height}${v.width === 568 && !v.insets ? "-no-insets" : ""}`;
     const ctx = await browser.newContext({
       viewport: { width: v.width, height: v.height },
       deviceScaleFactor: SHOTS ? 2 : 1,

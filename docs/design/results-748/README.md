@@ -1,5 +1,7 @@
 # Compact results mock (#748)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-748).
+
 **Design stage only. No game code changes.** Jarrod approves or changes this, then #748 is built from it.
 Author: Claude Opus 5.5, 2026-11-07. Base: `main` at `aa1c155`.
 
@@ -37,7 +39,7 @@ The game is a finished four-player game with long names. Bartholomew won with 11
 
 ### What the numbers say
 
-From the final run of [capture.mjs](capture.mjs). Full numbers are in [measurements.json](measurements.json).
+From the final run of [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-748/capture.mjs). Full numbers are in [measurements.json](measurements.json).
 
 | Size | Today: totals you can see | Today: swipes sideways | Proposal: totals you can see | Proposal: swipes sideways | Proposal: list scrolls down |
 |---|---|---|---|---|---|
@@ -142,9 +144,9 @@ Every other check in that proof stays: no sideways scroll, totals inside the lis
 
 ## How it was made
 
-- [capture.mjs](capture.mjs) starts the game, and loads the finished game straight into the store, as `scripts/public-score-prove.mjs` does.
+- [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-748/capture.mjs) starts the game, and loads the finished game straight into the store, as `scripts/public-score-prove.mjs` does.
 - "Today" pictures are the real game, untouched.
-- **"Proposal" pictures are a mock.** The capture hides the real table and adds the list from [list.css](list.css) and a little DOM. The list is built from the real game state, and reuses the real seat dots and the real Look around button style.
+- **"Proposal" pictures are a mock.** The capture hides the real table and adds the list from [list.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/results-748/list.css) and a little DOM. The list is built from the real game state, and reuses the real seat dots and the real Look around button style.
 - The capture fails if the real win screen, table, four rows, totals or Look around button are missing. It also fails if a mock total differs from the real table or `totalVP`, a row or button is under 44 px, the list scrolls sideways, a total is out of reach, or a result button leaves the screen.
 - Pictures are at device scale 2, with touch on every size but desktop. Chromium 153.0.8010.12.
 - Run it from the repo root, one browser at a time: `node --import ./server/register.mjs docs/design/results-748/capture.mjs`. Add `--save` to replace the pictures here.

@@ -24,7 +24,9 @@ const GAIN_MS = 3000;
 // True for GAIN_MS after this seat's hand grows: the same count change that lights a card's +N (Hand.tsx useResourceFlashes).
 // A change of seat or a new welcome is a new baseline, not a gain.
 function useGainUp() {
-  const hand = useGame((s) => {
+  const before = useMomentUp((s) => s.before);
+  const hand = useGame((now) => {
+    const s = before ?? now;
     const me = s.state?.players.find((p) => p.id === (s.mode === "hotseat" ? s.state?.current : s.localId));
     return me?.resources ? `${me.id}|${s.synced}|${RESOURCES.reduce((n, r) => n + me.resources[r], 0)}` : "";
   });

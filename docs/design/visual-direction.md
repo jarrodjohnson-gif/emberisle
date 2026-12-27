@@ -4,7 +4,7 @@
 
 13 October 2026. Reference implementation: `design/basalt-table`.
 
-The attached nine screenshots were not present in this session. The audit uses the actual repository and reproducible before frames in `docs/design/basalt/`; it does not infer unseen screenshots. `scripts/design-shots.mjs` reproduces the title, a crafted main-phase table, an incoming offer, and the menu at 1280×720, 390×844 and 844×390. Main frames deliberately use the same hand, buildings and dice.
+The attached nine screenshots were not present in this session. The audit uses the actual repository and reproducible before frames in `docs/design/basalt/`; it does not infer unseen screenshots. [`scripts/design-shots.mjs`](https://github.com/jarrodjohnson-gif/emberisle/blob/33da17ed6363440c3a3f10df4a228e9679b08a0f/scripts/design-shots.mjs), since removed, took the title, a crafted main-phase table, an incoming offer, and the menu at 1280×720, 390×844 and 844×390. Main frames deliberately use the same hand, buildings and dice.
 
 Rendered main-phase frames with goods and an incoming offer (same seeded island):
 

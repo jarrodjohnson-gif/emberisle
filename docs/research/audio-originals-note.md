@@ -8,6 +8,9 @@ Types and targets, from the owner decision of 2026-10-24: reactions and soundboa
 table effects -18 (short-clip K-weighted loudness of the active part, on the LUFS scale). True peak at or below -1 dBTP. See
 `scripts/audio-level-lib.mjs` for the exact method and `npm run audio-level-prove`.
 
+Since #3148 the script also cuts the silence before and after each clip, without encoding it again. A "Leveled" hash below is from
+before that cut, so a clip that was cut no longer matches it.
+
 Hashes are SHA-256. The leveled hashes are for the ffmpeg 6.x libmp3lame/pcm encoders used here; another ffmpeg may encode an
 mp3 to different bytes with the same levels.
 
