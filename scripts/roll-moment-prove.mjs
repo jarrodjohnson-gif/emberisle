@@ -67,6 +67,12 @@ function recorders() {
     last = now;
   }, 10);
   window.__stall = (a, b) => gaps.reduce((n, [x, y]) => n + Math.max(0, Math.min(y, b) - Math.max(x, a) - 10), 0);
+  // The moment's sum, or null with no moment. #3234: and null while the person's own dice are in the air, when the roll is not
+  // told yet (dice-tumble-prove checks that part), so each case below starts as the dice land.
+  window.__momentSum = (m) => {
+    const sum = m?.querySelector('[data-testid="roll-sum"]');
+    return !m || (sum && getComputedStyle(sum).visibility === "hidden") ? null : (sum?.textContent ?? "");
+  };
   let current = null;
   let subscribed = false;
   let said = "";
@@ -116,7 +122,12 @@ function recorders() {
         animation: getComputedStyle(m).animationName,
         rowHidden: row ? getComputedStyle(row).visibility === "hidden" : null,
         shown: window.__sumShown(sum),
+        box: { left: r.left, right: r.right, top: r.top, bottom: r.bottom },
+        landed: getComputedStyle(sumEl).visibility !== "hidden",
       });
+    } else if (m && !window.__moments.at(-1).landed && getComputedStyle(m.querySelector('[data-testid="roll-sum"]')).visibility !== "hidden") {
+      // #3234: the person's own dice tumble first (dice-tumble-prove), so where the roll is shown is read as they land.
+      Object.assign(window.__moments.at(-1), { landed: true, shown: window.__sumShown(window.__moments.at(-1).sum) });
     } else if (!m && current) {
       current = null;
       window.__moments.at(-1).gone = performance.now();
@@ -390,7 +401,9 @@ async function practice(viewport, touch) {
       if (!document.querySelector('[data-testid="roll-moment"]')) return;
       watch.disconnect();
       // The next task: after the moment's own listeners are in, long before its 900 ms hold can end.
-      setTimeout(() => {
+      // #3234: once the dice have landed; a press while they tumble lands them (dice-tumble-prove).
+      const pressWhenLanded = () => {
+        if (getComputedStyle(document.querySelector('[data-testid="roll-sum"]')).visibility === "hidden") return setTimeout(pressWhenLanded, 10);
         window.__pressed = 0; // the Roll click's own pointerdown came first
         window.__pressedAt = performance.now();
         if (touch) {
@@ -400,7 +413,8 @@ async function practice(viewport, touch) {
         } else {
           document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true, composed: true }));
         }
-      });
+      };
+      setTimeout(pressWhenLanded);
     });
     watch.observe(document.body, { subtree: true, childList: true });
   }, touch);
@@ -573,7 +587,7 @@ async function discardSeven(viewport, { reduced = false, touch = false } = {}) {
       const m = document.querySelector('[data-testid="roll-moment"]');
       const line = document.querySelector('[data-testid="log-line"]');
       const s = {
-        moment: m ? m.querySelector('[data-testid="roll-sum"]')?.textContent ?? "" : null,
+        moment: window.__momentSum(m),
         line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(),
         lineRoll: line?.dataset.roll ?? null,
         banner: document.querySelector('[data-testid="banner"]')?.textContent ?? null,
@@ -711,7 +725,7 @@ async function myDiscardSeven(viewport, { touch = false, botRoll = false } = {})
       const m = document.querySelector('[data-testid="roll-moment"]');
       const line = document.querySelector('[data-testid="log-line"]');
       const s = {
-        moment: m ? m.querySelector('[data-testid="roll-sum"]')?.textContent ?? "" : null,
+        moment: window.__momentSum(m),
         line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(),
         lineRoll: line?.dataset.roll ?? null,
         lineVisible: line?.checkVisibility({ visibilityProperty: true }) ?? false,
@@ -849,7 +863,7 @@ async function discardInMoment(viewport, { touch = false } = {}) {
       const line = document.querySelector('[data-testid="log-line"]');
       return {
         frame: window.__frame,
-        moment: m ? m.querySelector('[data-testid="roll-sum"]')?.textContent ?? "" : null,
+        moment: window.__momentSum(m),
         line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(),
         lineRoll: line?.dataset.roll ?? null,
         lineVisible: line?.checkVisibility({ visibilityProperty: true }) ?? false,
@@ -872,7 +886,7 @@ async function discardInMoment(viewport, { touch = false } = {}) {
     // As soon as the 7's moment is in the page, the next task dispatches the bot's discard: one each of the four kinds it
     // holds two of. Then the table as drawn in each of the next two frames.
     const watch = new MutationObserver(() => {
-      if (document.querySelector('[data-testid="roll-moment"]')?.querySelector('[data-testid="roll-sum"]')?.textContent !== "7") return;
+      if (window.__momentSum(document.querySelector('[data-testid="roll-moment"]')) !== "7") return;
       watch.disconnect();
       setTimeout(() => {
         const s = g.getState();
@@ -888,7 +902,7 @@ async function discardInMoment(viewport, { touch = false } = {}) {
         });
       });
     });
-    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
     return { id: bot.id, name: bot.name, goods: total(bot), me: st.players.find((p) => p.id === g.getState().localId).name };
   });
   await frames(page);
@@ -1002,7 +1016,7 @@ async function wayfarerOff(viewport, { touch = false } = {}) {
       const m = document.querySelector('[data-testid="roll-moment"]');
       const line = document.querySelector('[data-testid="log-line"]');
       const s = {
-        moment: m ? m.querySelector('[data-testid="roll-sum"]')?.textContent ?? "" : null,
+        moment: window.__momentSum(m),
         line: (line?.textContent ?? "").replace(/\s+/g, " ").trim(),
         lineRoll: line?.dataset.roll ?? null,
         lineVisible: line?.checkVisibility({ visibilityProperty: true }) ?? false,
