@@ -81,6 +81,8 @@ export function kinds(src) {
     } else if (c === "/" && valueNext && ((REGEX_LITERAL.lastIndex = i), REGEX_LITERAL.test(src))) {
       take(REGEX_LITERAL.lastIndex, REGEX);
       valueNext = false;
+    } else if (src.startsWith("++", i) || src.startsWith("--", i)) {
+      i += 2; // the value is before or after it, so what may come next stays as it was
     } else {
       const last = src.slice(Math.max(0, i - 12), i);
       if (c === "{") braces.push(false);
@@ -316,6 +318,7 @@ const cases = [
   ...[["an escaped slash and a quote", "/\\/'/"], ["an escaped parenthesis", "/\\)/"], ["a class with // in it", "/[//]\\)/"], ["a backtick", "/`/"]]
     .map(([what, re]) => [`a wider limit after a regular expression with ${what} fails`, `check(\n  ${re}.test(s) && n,\n  1);\n`, `check(\n  ${re}.test(s) && n,\n  50);\n`, `removed or edited check line: check(${re}.test(s)&&n,1)`]),
   ["a division is no regular expression", "check(\n  a / b, ')', c / d,\n  1);\n", "check(\n  a / b, ')', c / d,\n  50);\n", "removed or edited check line: check(a/b,')',c/d,1)"],
+  ...["++", "--"].map((op) => [`a check commented out after a division by ${op} fails`, "assert.ok(x);\n", `i${op} / 1; "/"; /*\nassert.ok(x);\n*/\n`, "removed or edited check line: assert.ok(x);"]),
   ["a check moved into a template literal fails", "assert.ok(x);\n", "const old = `\nassert.ok(x);\n`;\n", "removed or edited check line: assert.ok(x);"],
   ["a check moved into a trailing comment fails", "check(\n  a,\n  1);\n", "go(); // check(a,1)\n", "removed or edited check line: check(a,1)"],
   ["the word throw in a message does not read on into later lines", 'assert.ok(x, "on throw");\ngo("(a)");\n', 'assert.ok(x, "on throw");\ngo("(b)");\n', null],
