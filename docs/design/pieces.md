@@ -284,10 +284,13 @@ Since 2026-10-16 the pieces are drawn in the jelly look (`src/lib/scene/pieces-j
 [pieces-jelly-prompt.md](pieces-jelly-prompt.md); the owner picked the outpost from three options). They keep this
 doc's rules: the dark ring and cream band under every piece, the seat colour on top, and a silhouette per kind.
 
-- **Path:** a rounded causeway in the seat colour on cream kerbs over a dark rim, 0.35 wide.
-- **Outpost:** today's house shape, all in the seat colour, under a steep roof a shade deeper, with a door, a lit window
+- **Path:** a rounded causeway in the seat colour on cream kerbs over a dark rim, 0.24 wide (0.35 before #3352).
+- **Outpost:** on a ring 0.46 across (0.56 before #3352), today's house shape, all in the seat colour, under a steep roof a shade deeper, with a door, a lit window
   and a chimney.
-- **Stronghold:** a round watchtower keep, tapering, with pillowy crenels, a side turret and a banner.
+- **Stronghold:** a tall round watchtower, 0.7 high: a wide foot, a narrow shaft and a wide crown of pillowy crenels.
+
+From the phone's default view a stronghold is at least 1.4 times an outpost's height, and a path at most 0.6 of its width
+(`piece-outlines-prove`, #3352).
 
 They are one merged, vertex-coloured mesh each, sharing one glossy material, built 1.15x the slabs. The widest ring (the
 keep's) is 0.552 across, under the 0.56 above (pieces-prove 5). `?pieces=slab` keeps the slab pieces, for the classic look

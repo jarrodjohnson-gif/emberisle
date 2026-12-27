@@ -84,7 +84,6 @@ function sailMap(kind: HarborKind) {
   return tex;
 }
 
-
 // Darken and cool every vertex under the waterline (weed, mussels, wet wood or stone), and the wet band just above it.
 function wetBand(g: THREE.BufferGeometry, top = 0.012) {
   const p = g.attributes["position"] as THREE.BufferAttribute;
@@ -184,7 +183,7 @@ function hullGeo(K: Kit, L: number, B: number, D: number, free: number, wood: st
     shape.lineTo(-station(u).b * 0.95, -(u - 0.5) * L);
   }
   const deck = K.part(new THREE.ShapeGeometry(shape), "#d8b07a", [0, free - 0.006, 0], [-Math.PI / 2, 0, 0]);
-  return { hull: flat, deck, sheer, station };
+  return { hull: flat, deck, sheer };
 }
 
 // One ship, local frame: bow +z, y 0 at the water. Returns its group with the sail cloth named "sail" under a "swing" group
@@ -218,7 +217,7 @@ function ship(K: Kit, cm: THREE.Material, kind: HarborKind, mats: THREE.Material
     // Shrouds to both gunwales, a little aft of the mast.
     for (const sx of [-1, 1]) parts.push(beam(K, [0, deckY + m.h * 0.92, m.z], [sx * B * 0.48, h.sheer(0.5 + m.z / L), m.z - 0.03], 0.0018, "#2a2420"));
   }
-  // The flag at the main masthead in the good's colour, and on a ketch a pennant on the mizzen.
+  // The flag at the main masthead in the good's colour.
   parts.push(K.part(new THREE.BoxGeometry(1, 1, 1), good, [0, deckY + mastH + 0.0, mastZ - 0.03], [0, 0, 0], [0.002, 0.03, 0.05]));
   // The forestay to the bowsprit's end, and the jib on it.
   const head: V3 = [0, deckY + mastH * 0.78, mastZ];
@@ -234,7 +233,6 @@ function ship(K: Kit, cm: THREE.Material, kind: HarborKind, mats: THREE.Material
   }
   // The backstay to the stern.
   parts.push(beam(K, [0, deckY + mastH * 0.98, mastZ], [0, h.sheer(0) + 0.004, -L * 0.48], 0.0016, "#2a2420"));
-  // A ketch's mizzen sail: plain cream, gaff-rigged.
   // A ketch's mizzen is furled on its boom: a cream roll lashed along it.
   if (big) {
     const mz = masts[1]!.z;
@@ -246,7 +244,6 @@ function ship(K: Kit, cm: THREE.Material, kind: HarborKind, mats: THREE.Material
     parts.push(beam(K, [0.02, h.sheer(1) - 0.004, L * 0.42], moor.bow, 0.0016, "#d8c08a"));
     parts.push(beam(K, [0.02, h.sheer(0) - 0.004, -L * 0.44], moor.stern, 0.0016, "#d8c08a"));
   }
-  // Rubber tyres along the pier side.
   const g = new THREE.Group();
   const body = K.merge(parts);
   geos.push(body);
@@ -384,10 +381,7 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
     return Math.min(0.62, Math.max(0.24, d));
   });
   // The waterline's outward normal, from its neighbours.
-  const water = ring.map((c, i) => {
-    const p = { x: c.x + c.mx * width[i]!, z: c.z + c.mz * width[i]! };
-    return p;
-  });
+  const water = ring.map((c, i) => ({ x: c.x + c.mx * width[i]!, z: c.z + c.mz * width[i]! }));
   const normals = water.map((_p, i) => {
     const a = water[(i + m - 1) % m]!;
     const b = water[(i + 1) % m]!;
@@ -970,8 +964,37 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
         cm,
       );
       geos.push(cat.geometry);
-      const c = world(0, DECK + 0.07, gv);
-      cat.position.copy(c);
+      // On top of the goods as built, wherever they are highest and flat enough to sit on (#3205).
+      const white = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+      const goods = goodsParts.map((geometry) => new THREE.Mesh(geometry, white));
+      const ray = new THREE.Raycaster();
+      const down = new THREE.Vector3(0, -1, 0);
+      const topAt = (x: number, v: number) => {
+        ray.set(world(x, 1, v), down);
+        return ray.intersectObjects(goods, false)[0]?.point.y ?? DECK;
+      };
+      // Under its body, and round it: nothing beside it stands higher (a sheaf's stalks by a sack), and it keeps off a rim.
+      const RING = Array.from({ length: 12 }, (_, k) => {
+        const [a, d] = k < 4 ? [(k * Math.PI) / 2, 0.013] : [(k * Math.PI) / 4, 0.045];
+        return [Math.cos(a) * d, Math.sin(a) * d] as const;
+      });
+      let seat = new THREE.Vector3(0, DECK, gv);
+      let best = -Infinity;
+      for (let v = goodsBounds.min.z; v <= goodsBounds.max.z; v += 0.015)
+        for (const x of [0, -0.03, 0.03, -0.044, 0.044]) {
+          const top = topAt(x, v);
+          if (top < best) continue;
+          const round = RING.map(([dx, dv]) => topAt(x + dx, v + dv));
+          const drop = top - Math.min(...round.slice(0, 4));
+          const rim = round.slice(4).reduce((sum, y) => sum + top - y, 0) / 8;
+          const score = top - 2 * drop - 0.05 * rim;
+          if (Math.max(...round) > top + 0.004 || score <= best) continue;
+          best = score;
+          seat = new THREE.Vector3(x, top - 0.002, v);
+        }
+      white.dispose();
+      cat.position.copy(world(seat.x, seat.y, seat.z));
+      cat.name = "cat";
       cat.rotation.y = yaw;
       group.add(cat);
       life.push((t) => (cat.rotation.y = yaw + 0.5 * Math.sin(t * 0.4 + di) * (Math.sin(t * 0.13) > 0 ? 1 : 0.2)));

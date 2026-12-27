@@ -163,7 +163,7 @@ try {
       check(same(own.nameInk, GAIN) && same(own.sumInk, DANGER), `${tag}: own line is green and the 6 is red`, { nameInk: own.nameInk, sumInk: own.sumInk });
       const ownWorst = Math.min(ratio(own.nameInk, own.paper), ratio(own.sumInk, own.paper));
       check(ownWorst >= MIN, `${tag}: own inks are >= ${MIN}:1 (worst ${ownWorst.toFixed(2)}:1)`, own);
-      await page.waitForFunction(() => !document.querySelector('[data-testid="roll-sum"]'), { timeout: 3000 }).catch(() => {});
+      await page.waitForFunction(() => !document.querySelector('[data-testid="roll-sum"]'), null, { timeout: 3000 }).catch(() => {});
       const shot = `${kind === "ai" ? "practice" : "hotseat"}-${view.tag}`;
       const vis = await page.evaluate(() => {
         const el = document.querySelector('[data-testid="log-line"]');

@@ -17,8 +17,13 @@
 //     is logged. A binding that is not a UUID, and one UUID on two seats, are still logged and dropped.
 // 10. A finished game's redacted backup, copied back, still matches its recorded receipt. One whose outcome already differed
 //     from the receipt when the backup was redacted is still reported (#2997).
+// 11. A temp file left in a backup by a host killed while redacting it is gone after the next boot, with or without a deleted
+//     profile (#3061). One of a live process stays, one that cannot be removed is logged, and neither the leftovers nor the
+//     sweep makes a new backup.
+// 12. With the rooms unchanged, one file in the newest backup cannot be read. The next boot makes a new whole backup, serves
+//     the saved table and does not crash (#3042).
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -151,11 +156,16 @@ try {
     writeFileSync(path.join(d.rooms, "TORN.json"), `{"code":"TORN","boot":${n}`);
     seed(d.rooms, "GONE", { savedAt: 1 });
     writeFileSync(path.join(d.rooms, "KEPT.json.unsupported"), "not a room file");
+    // Planted once, so every run covers it. The other boots may find one the kill -9 below left.
+    if (n === 3) writeFileSync(path.join(d.rooms, "BKAA.json.tmp"), "cut off");
     const before = files(d.rooms);
     delete before["KEPT.json.unsupported"];
+    // A kill -9 while the host writes the table leaves this temp file. It is not a room, so the backup must not hold it (#3137).
+    delete before["BKAA.json.tmp"];
     const older = whole(d);
     const h = await boot(d);
     assert.equal(existsSync(path.join(d.rooms, "GONE.json")), false, "load() deleted the expired room, so the copy came first");
+    assert.equal(existsSync(path.join(d.rooms, "BKAA.json.tmp")), false, `boot ${n}: a cut-off save is gone from the rooms`);
     assert.deepEqual(files(path.join(d.bak, String(n))), before, `boot ${n}: the newest backup is the rooms as they were, byte for byte`);
     const want = [1, 2, 3, 4].filter((k) => k <= n && k > n - 3).map(String);
     assert.deepEqual(ring(d), want, `boot ${n}: backups ${want}`);
@@ -344,6 +354,71 @@ try {
     await kill9();
   }
   console.log("finished restore: the redacted backup matches its receipt; a different outcome is still reported");
+
+  // 11. Leftover temp files, named as writeDurable() names them.
+  const t = folders("tempfile");
+  const goneId = randomUUID();
+  const doomed = { seats: [{ profileId: goneId, name: "Doomed Dana" }] };
+  seed(t.rooms, "BKLL", { shape: 3 });
+  for (const n of ["1", "2"]) mkdirSync(path.join(t.bak, n), { recursive: true });
+  seed(path.join(t.bak, "1"), "BKLL", { shape: 3, ...doomed });
+  copyFileSync(path.join(t.rooms, "BKLL.json"), path.join(t.bak, "2", "BKLL.json"));
+  const old = readFileSync(path.join(t.bak, "1", "BKLL.json"));
+  const same = files(path.join(t.bak, "2"))["BKLL.json"];
+  const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const leave = (n, pid) => {
+    const file = path.join(t.bak, n, `.BKLL.json.${pid}.abcdefabcdef.tmp`);
+    writeFileSync(file, old);
+    return file;
+  };
+  // No profile is deleted yet.
+  let orphans = [leave("1", dead), leave("2", dead)];
+  h = await boot(t);
+  for (const file of orphans) assert.equal(existsSync(file), false, `no deleted profile: ${path.relative(t.bak, file)} is gone`);
+  assert.deepEqual(ring(t), ["1", "2"], "a leftover in the newest backup makes no new backup");
+  assert.deepEqual(readFileSync(path.join(t.bak, "1", "BKLL.json")), old, "the sweep leaves the backup itself alone");
+  await kill9();
+  const unchanged = readFileSync(path.join(t.rooms, "BKLL.json"));
+  // The profile is deleted. This proof's own process stands in for a live writer.
+  mkdirSync(t.profiles, { recursive: true });
+  writeFileSync(path.join(t.profiles, "profiles.json"), JSON.stringify({ schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: { [goneId]: Date.now() }, devices: {}, unknownLogins: {} }));
+  orphans = [leave("1", dead), leave("2", dead)];
+  const live = leave("2", process.pid);
+  const stuck = path.join(t.bak, "1", `.BKLL.json.${dead}.000000000000.tmp`);
+  mkdirSync(stuck); // a folder, so removing it as a file fails, for root too
+  h = await boot(t);
+  for (const file of orphans) assert.equal(existsSync(file), false, `deleted profile: ${path.relative(t.bak, file)} is gone`);
+  const text = readFileSync(path.join(t.bak, "1", "BKLL.json"), "utf8");
+  assert(!text.includes(goneId) && !text.includes("Doomed Dana"), "the backup itself is clean");
+  assert.deepEqual(readFileSync(live), old, "a live process's temp file stays as it is");
+  assert.equal(lines(h, `cannot remove orphan ${path.basename(stuck)}`).length, 1, `one line logged: ${h.log}`);
+  await served(h, "BKLL");
+  await kill9();
+  // The rejoin above changes the table, and the host may have saved it before the kill: put the unchanged room back.
+  writeFileSync(path.join(t.rooms, "BKLL.json"), unchanged);
+  rmSync(stuck, { recursive: true });
+  // The boot after the sweep, with the live process's file still there.
+  h = await boot(t);
+  assert.deepEqual(ring(t), ["1", "2"], "unchanged rooms make no new backup after the sweep");
+  assert.equal(files(path.join(t.bak, "2"))["BKLL.json"], same, "the newest backup keeps its bytes");
+  await kill9();
+  console.log("leftover temp files: gone from both backups, a live process's kept, a stuck one logged, no new backup made");
+
+  // 12. A folder where the backup's copy of the room goes. Reading it fails for root too, unlike a file mode.
+  const x = folders("unreadable");
+  seed(x.rooms, "BKMM", { shape: 3 });
+  h = await boot(x);
+  await kill9();
+  const saved = files(x.rooms);
+  const copy = path.join(x.bak, "1", "BKMM.json");
+  rmSync(copy);
+  mkdirSync(copy);
+  h = await boot(x);
+  assert.deepEqual(ring(x), ["1", "2"], `an unreadable newest backup: a new one is made: ${h.log}`);
+  assert.deepEqual(files(path.join(x.bak, "2")), saved, "the new backup is the rooms as they are, byte for byte");
+  await served(h, "BKMM");
+  await kill9();
+  console.log("unreadable backup: a new whole backup was made and the table served");
 
   console.log("room-backup prove ok");
   process.exit(0);

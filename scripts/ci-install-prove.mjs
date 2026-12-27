@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import vm from "node:vm";
@@ -152,7 +153,7 @@ const executeDeskPath = (source, docs, failProof = false) => {
       if (!vm.runInNewContext(expression)) continue;
       if (step === checkout) {
         mkdirSync(path.join(root, 'scripts'), { recursive: true });
-        for (const file of ['package.json', 'scripts/desk-gate.mjs', 'scripts/desk-gate-prove.mjs']) {
+        for (const file of ['package.json', 'scripts/auto-merge-eligible.mjs', 'scripts/desk-gate.mjs', 'scripts/desk-gate-prove.mjs']) {
           copyFileSync(new URL(`../${file}`, import.meta.url), path.join(root, file));
         }
         if (failProof) writeFileSync(path.join(root, 'scripts/desk-gate-prove.mjs'), "throw new Error('injected desk assertion failure');\n");
@@ -202,3 +203,29 @@ for (const [name, change, failure] of [
 }
 assert.throws(() => executeDeskPath(workflow, 'true', true), /injected desk assertion failure/, 'real proof failure propagates');
 console.log('ok desk proof: real child assertion failure remains fatal');
+
+// #3062: a checkout whose download stalls gives up and is tried again. Without the setting it sat until the job's limit.
+// Real git against a server that takes the connection and never answers, with ci.yml's floor and a 2-second window.
+{
+  const setting = (name) => workflow.match(new RegExp(`^  ${name}: "(\\d+)"$`, "m"))?.[1];
+  const [limit, time] = [setting("GIT_HTTP_LOW_SPEED_LIMIT"), setting("GIT_HTTP_LOW_SPEED_TIME")];
+  assert.equal(limit, "1000", "ci.yml sets git's lowest download speed for every job");
+  assert.equal(time, "120", "ci.yml sets how long git waits below that speed");
+  const sockets = [];
+  const server = createServer((socket) => sockets.push(socket.on("error", () => {})));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const fetchStalled = (extra) => new Promise((resolve) => {
+    const env = { ...process.env, no_proxy: "127.0.0.1", ...extra };
+    execFile("git", ["ls-remote", `http://127.0.0.1:${server.address().port}/x.git`], { env, timeout: 10_000 }, (error, _out, stderr) => resolve({ killed: Boolean(error?.killed), stderr }));
+  });
+  const [guarded, bare] = await Promise.all([
+    fetchStalled({ GIT_HTTP_LOW_SPEED_LIMIT: limit, GIT_HTTP_LOW_SPEED_TIME: "2" }),
+    fetchStalled({ GIT_HTTP_LOW_SPEED_LIMIT: undefined, GIT_HTTP_LOW_SPEED_TIME: undefined }),
+  ]);
+  for (const socket of sockets) socket.destroy();
+  server.close();
+  assert.equal(guarded.killed, false, "git leaves a stalled download by itself");
+  assert.match(guarded.stderr, /too slow/i, "git says the download was too slow");
+  assert.equal(bare.killed, true, "without the setting git waits for as long as it is let");
+  console.log("ok stalled checkout: git gives up with ci.yml's setting and waits without it");
+}

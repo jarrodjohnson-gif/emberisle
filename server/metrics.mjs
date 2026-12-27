@@ -28,7 +28,7 @@ export function samples(keep = KEEP) {
 }
 
 export function openMetrics() {
-  const counters = { messagesIn: 0, messagesOut: 0, actionsAccepted: 0, actionsRefused: 0, turnOut: 0, takeOver: 0, rejoins: 0, letGo: 0 };
+  const counters = { messagesIn: 0, messagesOut: 0, actionsAccepted: 0, actionsRefused: 0, turnOut: 0, takeOver: 0, rejoins: 0, letGo: 0, saveFailures: 0 };
   const broadcast = samples();
   const save = samples();
   const lag = samples(LAG_KEEP);

@@ -5,8 +5,9 @@
 // stays within 1 px, and the status line never overlaps the turn banner or the hand. At 667x375 with a 44 px notch each side
 // (and a 21 px home bar), a long roll line stays inside the safe area. Zero console errors.
 // At 568x320 with 150% text, and at 667x375 and 852x393 with 200% text (#2827), no insets, the match-point line beside the
-// column is on screen with every word inside its card; 667x375 is checked with the column on either side. 568x320 at 200% is
-// not checked: rows there still fail and wait for #2828.
+// column is on screen with every word inside its card; 667x375 is checked with the column on either side.
+// #2828: the same at 150% and 200% text at five sideways sizes, where the line's text stops growing at 21 px on a 30 px line. At
+// 568x320 and 200%, a long roll-off line takes the column's empty middle, on screen and over none of the column's rows.
 // Run: npm run banner-stable-prove
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
@@ -15,7 +16,7 @@ const PORT = Number(process.env.VITE_PORT) || 8101;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];
 const failures = [];
@@ -92,6 +93,13 @@ try {
     { width: 667, height: 375, text: 200, side: "left" },
     { width: 667, height: 375, text: 200, side: "right" },
     { width: 852, height: 393, text: 200, side: "left" },
+    { width: 568, height: 320, text: 200, side: "left" },
+    { width: 667, height: 375, text: 150, side: "left" },
+    { width: 678, height: 466, text: 150, side: "left" },
+    { width: 678, height: 466, text: 200, side: "left" },
+    { width: 852, height: 393, text: 150, side: "left" },
+    { width: 956, height: 440, text: 150, side: "left" },
+    { width: 956, height: 440, text: 200, side: "left" },
   ]) {
     const tag = `${width}x${height} at ${text}% text, column on the ${side}`;
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: true, isMobile: true });
@@ -126,6 +134,28 @@ try {
     check(side === "left" ? card.left >= column.right : card.right <= column.left, `${tag}: control: the status line sits beside the column`, m);
     check(card.left >= 0 && card.top >= 0 && card.right <= width && card.bottom <= height, `${tag}: the status line is on screen`, card);
     check(words.left >= card.left && words.right <= card.right && words.top >= card.top && words.bottom <= card.bottom, `${tag}: every word is inside its card`, { card, words });
+    const type = await page.getByTestId("banner").evaluate((el) => `${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight}`);
+    check(type === "21px/30px", `${tag}: #2828: the status line's text stops at 21 px on a 30 px line`, type);
+    if (width === 568 && text === 200) {
+      const long = await page.evaluate(async () => {
+        const g = window.__emberisle;
+        const st = structuredClone(g.getState().state);
+        st.phase = "setupSettle";
+        st.dice = null;
+        st.seq += 1;
+        g.setState({ state: st, banner: "Seat 4 rolls a 3. · Ember places first, then Seat 4, Seat 2, and Seat 3." });
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+        const box = (r) => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
+        const el = document.querySelector('[data-testid="banner"]');
+        const card = box(el.getBoundingClientRect());
+        const rows = [...document.querySelectorAll("[data-hud-stack] > *:not(.hud-gap)")].map((n) => box(n.getBoundingClientRect())).filter((r) => r.bottom > r.top);
+        return { card, column: box(document.querySelector("[data-hud-stack]").getBoundingClientRect()), cut: el.scrollHeight - el.clientHeight,
+          // The banner may use the 8 px between the gap and the next row (styles.css, #2395).
+          under: rows.filter((r) => r.left < card.right && card.left < r.right && r.top < card.bottom && card.top < r.bottom) };
+      });
+      check(long.card.left >= long.column.left && long.card.right <= long.column.right, `${tag}: #2828: a long roll-off line sits in the column's middle`, long);
+      check(long.card.bottom <= height && long.under.length === 0 && long.cut <= 0, `${tag}: #2828: that line is whole, on screen and over none of the column's rows`, long);
+    }
     await page.close();
   }
   check(errors.length === 0, "zero console errors", errors);
