@@ -43,8 +43,15 @@ const picture = (name) => {
 };
 
 async function wd(method, url, body, ms = 60_000) {
-  const res = await fetch(DRIVER + url, { method, body: body && JSON.stringify(body), headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(ms) });
-  const { value } = await res.json();
+  const from = Date.now();
+  let res, value;
+  try {
+    res = await fetch(DRIVER + url, { method, body: body && JSON.stringify(body), headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(ms) });
+    ({ value } = await res.json());
+  } finally {
+    const took = Date.now() - from;
+    if (took > 2000 || !res) log(`${method} ${url.split("/").slice(3).join("/") || url} took ${took} ms${res ? "" : `, no answer, safaridriver exit ${driver?.exitCode ?? driver?.signalCode ?? "none: still running"}`}`);
+  }
   if (!res.ok) throw new Error(`${method} ${url}: ${value?.error}: ${value?.message}`);
   return value;
 }
@@ -55,7 +62,7 @@ async function connect() {
   const capabilities = { alwaysMatch: { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid } };
   for (let attempt = 1; ; attempt++) {
     try {
-      driver = spawn("safaridriver", ["-p", "4444"], { stdio: "inherit" });
+      driver = spawn("safaridriver", ["--diagnose", "-p", "4444"], { stdio: "inherit" });
       // On a slow runner it can take well over 15 s to listen.
       for (const end = Date.now() + 90_000; !(await fetch(`${DRIVER}/status`).then((r) => r.ok, () => false)); await sleep(500))
         assert.ok(driver.exitCode === null && Date.now() < end, "safaridriver did not start");
@@ -105,30 +112,25 @@ const tapAt = (x, y) =>
     Element.prototype.setPointerCapture = capture;
   }, x, y);
 
-const presses = { driver: 0, script: [] };
+// Every command and how long it took, so a dropped connection shows what was slow before it.
 const find = (name) => {
   const named = (el) => (el.getAttribute("aria-label") ?? el.textContent).trim() === name;
   const shown = (el) => el.getBoundingClientRect().width > 0 && !el.disabled;
   return document.querySelector(`[data-testid="${name}"]`) ?? [...document.querySelectorAll("button")].find((b) => shown(b) && named(b)) ?? null;
 };
-// The control must be on the screen and uncovered. Then a touch; if Safari gives it no click, a click from script, counted apart.
+// The control must be on the screen and uncovered. Then a click from script: it checks the layout, not the finger.
+let presses = 0;
 async function press(name) {
-  const el = await until(`the control "${name}"`, find, name);
-  assert.ok(el[ELEMENT], `"${name}" is no element`);
-  await until(`"${name}" on screen and uncovered`, (el) => {
+  await until(`"${name}" on screen and uncovered`, `(name) => {
+    const el = (${find})(name);
+    if (!el) return false;
     const r = el.getBoundingClientRect();
-    const x = r.x + r.width / 2, y = r.y + r.height / 2;
-    const hit = document.elementFromPoint(x, y);
-    return r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && el.contains(hit) ? { x, y } : null;
-  }, el);
-  await run(() => (window.__sim.clicked = null));
-  await wd("POST", `${session}/element/${el[ELEMENT]}/click`, {}).catch((e) => log(`WebDriver click on ${name}: ${e.message}`));
-  await sleep(400);
-  if (await run(() => !!window.__sim.clicked)) presses.driver++;
-  else {
-    presses.script.push(name);
-    await run((el) => el.click(), el);
-  }
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (!(r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && el.contains(hit))) return false;
+    el.click();
+    return true;
+  }`, name);
+  presses++;
   log(`pressed ${name}`);
 }
 
@@ -149,7 +151,7 @@ const waiting = () =>
 
 async function place() {
   const { seq, phase } = await game();
-  for (let tries = 0; !(await run(find, "place-chip")); tries++) {
+  for (let tries = 0; !(await run((name) => !!document.querySelector(`[data-testid="${name}"]`), "place-chip")); tries++) {
     assert.ok(tries < 5, `${phase}: five taps on a legal mark brought up no Place`);
     await settled();
     const at = await run(() => {
@@ -239,10 +241,10 @@ try {
   session = await connect();
   await wd("POST", `${session}/url`, { url: `http://127.0.0.1:${PORT}/?sim` }, 120_000);
   await run(listen);
-  await until("the loading screen's Start", find, "Start");
+  await until("the loading screen's Start", `(name) => !!(${find})(name)`, "Start");
   picture("loading");
   await press("Start");
-  await until("the title", find, "title-card");
+  await until("the title", () => !!document.querySelector('[data-testid="title-card"]'));
   await sleep(1500);
   picture("title");
   console.log(await run(screenFacts));
@@ -287,8 +289,8 @@ try {
     await press("End turn");
     await moved(seq);
   }
-  log(`PASS: ${presses.driver} buttons pressed by WebDriver, ${presses.script.length} by script ${JSON.stringify(presses.script)}`);
-  // Last, because it can take the driver down with it: does a driver finger work now? Only reported.
+  log(`PASS: ${presses} buttons pressed and 4 pieces placed`);
+  // Last, because it can take the driver down with it: does WebDriver's own finger work? Only reported.
   for (const pointerType of ["touch", "mouse"]) {
     const finger = [{ type: "pointerMove", duration: 0, x: 30, y: 200 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }];
     const got = await wd("POST", `${session}/actions`, { actions: [{ type: "pointer", id: pointerType, parameters: { pointerType }, actions: finger }] }, 30_000).then(() => "accepted", (e) => `${e.message} ${e.cause?.code ?? ""}`);

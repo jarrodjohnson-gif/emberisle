@@ -45,6 +45,7 @@ jobs:
       # Try-out only, removed before the PR: the pictures on a side branch, where the builder can read them.
       - if: always()
         run: |
+          cp ~/Library/Logs/com.apple.WebDriver/*.txt test-results/ios-sim/ 2>/dev/null || true
           cd test-results/ios-sim || exit 0
           for f in *.png; do sips -Z 1400 "$f" >/dev/null; done
           git init -q && git checkout -q -b claude/ios-sim-shots
