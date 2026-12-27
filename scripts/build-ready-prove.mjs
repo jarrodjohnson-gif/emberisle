@@ -5,9 +5,10 @@
 //   missing goods or no spot exactly as rules.ts says for that hand (#606: data-build-state ready | missing | nospot; a spot
 //   is judged before the hand, so no spot wins over missing goods): COST and the hand give the shortfall, legalRoads /
 //   legalSettle / legalCities say whether a spot exists, and the piece supply or the deck says "None left."; only a Ready
-//   row is pressable and wears the ink Place or "Buy · N left" pill at its right end; the others refuse a tap;
-// - a row missing goods says "You need …" in danger red, visible with the pointer parked at 0,0 (no hover); the
-//   aria-description names the full shortfall;
+//   row is pressable and wears the soft Place or "Buy · N left" pill at its right end (#3294); the others refuse a tap;
+// - #3294: a row missing goods marks each missing good with a hollow chip, with the pointer parked at 0,0 (no hover); its
+//   "You need …" line is neither danger red nor drawn, and the aria-description names the full shortfall; a blocked row
+//   shows every cost chip beside its reason;
 // - on a phone (390x844, 360x640, 844x390) each row (and on desktop too) is at least 44 px square, and the bottom stack's content height is
 //   at most main's (MAIN_STACK, measured on e61d665 with the same hand) plus 2 px, so the island's hole is no smaller;
 // - a build that just became ready pulses the Build button once (class build-ready); one with no spot or none left never

@@ -5,7 +5,7 @@
 // - every button and hand column in the stack is at least 44 px in both directions, no visible text in the stack is under
 //   12 px, and the stack lies inside the viewport;
 // - the Build list: each row in every state a crafted hand reaches (ready with a Place or "Buy · N left" pill, missing
-//   goods with the red "You need …" line, no free spot, none left), each reason worded from rules.ts. A ready row arms its
+//   goods with a hollow chip for each missing good and no red line (#3294), no free spot, none left), each reason worded from rules.ts. A ready row arms its
 //   build (or buys the fortune) and closes the list; a blocked row plays the refusal, arms nothing, sends no move and stays
 //   open; Escape and Close each return the focus to Build;
 // - armed: the action row is Cancel alone, 48 px high, and it disarms;
