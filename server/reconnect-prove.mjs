@@ -416,5 +416,94 @@ function client(giveUpMs) {
   console.log("errors while applying: logged once per type without the body, no move, one rejoin and never a loop; malformed frames ignored");
 }
 
+// #3057: chat typed while the connection is down goes out once, after the welcome that gives the seat back. Nothing else does.
+{
+  const chats = (s) => s.sent.filter((m) => m.type === "chat").map((m) => m.text);
+  const back = (code = "ABCD") => last().reply({ type: "welcome", code, you: "p1", host: false, secret: "s5" });
+  const seated = async () => {
+    sockets.length = 0;
+    const c = client();
+    c.t.join("abcd", { name: "Tide" });
+    last().open();
+    back();
+    c.t.say("one");
+    if (chats(last()).join() !== "one") fail("a line on a live seat goes out at once", last().sent);
+    last().lose();
+    await tick(10);
+    return c;
+  };
+
+  // The same line survives a refused try, and waits for the welcome even on an open socket.
+  const { t } = await seated();
+  t.say("two");
+  t.sound("bong");
+  t.react("ben-10");
+  t.need(["clay"]);
+  t.ready(true);
+  t.start();
+  t.ttt("tttInvite", { to: "p2" });
+  t.act({ type: "roll" });
+  t.wake();
+  last().open();
+  last().reply({ type: "error", message: "Seat is taken." });
+  await tick(10);
+  t.wake();
+  if (sockets.length !== 3) fail("a third socket after the refused try", sockets.length);
+  last().open();
+  t.say("three");
+  if (last().sent.length !== 1 || last().sent[0].type !== "hello") fail("only the rejoin hello goes out before the welcome", last().sent);
+  back();
+  t.say("four");
+  if (last().sent.slice(1).map((m) => `${m.type}:${m.text}`).join() !== "chat:two,chat:three,chat:four") fail("held chat after the welcome, in order, and nothing else", last().sent);
+  if (chats(sockets[1]).length) fail("no chat on the refused socket", sockets[1].sent);
+
+  // Another drop repeats none of them, and only the newest 5 of a long wait are kept.
+  last().lose();
+  await tick(10);
+  for (let i = 1; i <= 7; i++) t.say(`l${i}`);
+  t.wake();
+  last().open();
+  back();
+  if (chats(last()).join() !== "l3,l4,l5,l6,l7") fail("the newest 5 lines, once each", chats(last()));
+
+  // Something else tapped while the rejoin hello waits for its answer takes no line's place.
+  last().lose();
+  await tick(10);
+  for (let i = 1; i <= 5; i++) t.say(`m${i}`);
+  t.wake();
+  last().open();
+  t.ready(true);
+  back();
+  if (last().sent.slice(1).map((m) => m.text ?? m.type).join() !== "m1,m2,m3,m4,m5,ready") fail("five lines and the Ready tap", last().sent);
+  t.close();
+
+  // The seat is gone: the line goes nowhere, on that socket or later.
+  const gone = await seated();
+  gone.t.say("lost");
+  gone.t.wake();
+  last().open();
+  last().reply({ type: "error", message: "Seat is gone." });
+  await tick(10);
+  gone.t.say("later");
+  if (sockets.flatMap(chats).join() !== "one") fail("a gone seat's chat must not be sent", sockets.flatMap(chats));
+
+  // Leaving for another table while reconnecting: neither the next table's socket nor the old client's sends it.
+  for (const connecting of [false, true]) {
+    const old = await seated();
+    old.t.say("for the old table");
+    if (connecting) old.t.wake();
+    old.t.close(false);
+    const next = client();
+    next.t.join("wxyz", { name: "Tide" });
+    last().open();
+    back("WXYZ");
+    await tick(1100);
+    if (sockets.length !== (connecting ? 3 : 2)) fail("a closed client must not dial again", sockets.length);
+    if (sockets.flatMap(chats).join() !== "one") fail("chat must never reach another table", sockets.flatMap(chats));
+    next.t.close();
+  }
+  console.log("chat typed while reconnecting: sent once after the welcome, newest 5, in order; other messages, a gone seat and another table get none");
+}
+
 console.log("reconnect prove ok");
 process.exit(0);
