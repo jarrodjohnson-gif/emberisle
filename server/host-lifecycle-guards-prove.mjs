@@ -390,6 +390,23 @@ try {
       assert.equal(typeof turnDeadline, "number", `first state turnDeadline must be a number, got ${turnDeadline}`);
       const ahead = (turnDeadline - serverNow) / 1000;
       assert.ok(ahead >= 115 && ahead <= 125, `first turnDeadline must be 115-125 s ahead of serverNow, got ${ahead} s`);
+    });
+  } finally {
+    for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
+    await h6.stop();
+    rmSync(d6.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  assert.equal(failures.length, 0, `${failures.length} check(s) failed:\n- ${failures.join("\n- ")}`);
+  console.log(`host-lifecycle-guards-prove: ${passed} checks passed`);
+} finally {
+  rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+    await check("bad HOLD_MS and GRACE_MS fall back too: a 10 min hold, and no bot on a seat that just dropped", async () => {
+      const { a, b, c } = await openReadyLobby(port);
+      track(a); track(b); track(c);
+      a.send({ type: "start" });
+      await a.until(() => a.state?.game.phase === "rollOff", "second game started");
       // HOLD_MS=-5: every welcome carries the hold the host uses, so the 10 min default shows there.
       for (const p of [a, b, c]) assert.equal(p.welcome.holdMs, 10 * 60 * 1000, `HOLD_MS=-5 must fall back to the 10 min hold, got ${p.welcome.holdMs}`);
       // GRACE_MS="": a NaN or 0 grace would hand a dropped seat to the bot within a millisecond. Cove drops; the host
@@ -410,14 +427,3 @@ try {
       assert.deepEqual([cove.kind, cove.name], ["human", "Cove"], `GRACE_MS="" must fall back to the 90 s grace: the dropped seat is still Cove's own, got ${JSON.stringify([cove.kind, cove.name])}`);
       assert.ok(!heard.some((m) => m.type === "log" && /played by the bot/.test(JSON.stringify(m))), "no bot takeover line follows the drop");
     });
-  } finally {
-    for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
-    await h6.stop();
-    rmSync(d6.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-
-  assert.equal(failures.length, 0, `${failures.length} check(s) failed:\n- ${failures.join("\n- ")}`);
-  console.log(`host-lifecycle-guards-prove: ${passed} checks passed`);
-} finally {
-  rmSync(d.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
