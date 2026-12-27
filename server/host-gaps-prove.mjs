@@ -253,8 +253,11 @@ check("6 only the table's host picks the target, 7 or 10", () => async (h) => {
   for (const value of [0, 1, 8, 11, "7", null]) assert.equal(await a.refused({ type: "setVictoryTarget", value }), "Choose 7 or 10 points.", `a target of ${JSON.stringify(value)}`);
   await a.settle();
   assert.equal(a.inbox.findLast((m) => m.type === "seats").victoryTarget, 10, "the target did not move");
-  a.send({ type: "setVictoryTarget", value: 7 });
-  await a.next("seats", (m) => m.victoryTarget === 7);
+  for (const value of [7, 10]) {
+    a.send({ type: "setVictoryTarget", value });
+    await a.settle();
+    assert.equal(a.inbox.findLast((m) => m.type === "seats").victoryTarget, value, `the host picks ${value}`);
+  }
 });
 
 check("7 a counter-offer asks for whole counts of goods", () => {
