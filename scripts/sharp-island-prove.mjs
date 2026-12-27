@@ -10,6 +10,11 @@
 //   keep the crystal sea at 2 with 4 samples; 20 ms ones keep it at 2 with none; a slow simple sea stays simple at 1.5;
 // - on a computer the samples follow the pixel count (4 up to 2.6 million pixels, 2 up to 6 million, none above), and a
 //   2x screen never goes above a ratio of 2 however quick it is.
+// - the scene always draws into one composer target: the other is never allocated, with samples or without;
+// - the crystal stage does not count frames while the island's scenes are still stand-in slabs;
+// - while it draws sharper, 120 moving frames with more than half over 24 ms apart end it for good (ratio 2, no
+//   multisampling, no new probe); frames on time, half of them late, or idle frames do not;
+// - a lost graphics context ends it too, and a reload of the tab stays plain (`emberisle-crisp` in session storage).
 // The GPU here is software, so the proof sets `__isle.software = false`, holds each probe stage and writes its frame count
 // and time itself.
 // Zero console errors. Port from VITE_PORT, default 8173.
@@ -61,6 +66,9 @@ const read = (page) =>
       ratio: isle.renderer.getPixelRatio(),
       samples: [c.renderTarget1.samples, c.renderTarget2.samples],
       multisampled: Boolean(gpu.__webglMultisampledFramebuffer),
+      // Which of the composer's two targets the GPU holds.
+      held: [c.renderTarget1, c.renderTarget2].map((t) => Boolean(isle.renderer.properties.get(t).__webglFramebuffer)),
+      plain: isle.plain,
       width: isle.renderer.domElement.width,
       path: isle.waterPath,
       crispMs: isle.crispMs,
@@ -71,8 +79,8 @@ const read = (page) =>
   });
 
 // A real GPU: the same page, told its GPU is not software, with the sea asked for again.
-const realGpu = (page, choice) =>
-  page.evaluate((choice) => {
+const realGpu = (page, choice, keepPlain = false) =>
+  page.evaluate(([choice, keepPlain]) => {
     const isle = window.__isle;
     // Every probe stage starts on hold (a frame count far below zero), so a real, slow frame never ends it before `finish` does.
     if (!Object.getOwnPropertyDescriptor(isle, "probe")?.set) {
@@ -86,11 +94,33 @@ const realGpu = (page, choice) =>
       });
     }
     isle.software = false;
+    if (!keepPlain) isle.plain = false;
+    Object.assign(isle.pace, { n: 0, late: 0, streak: false, lost: false });
     isle.probed = null;
     isle.crispMs = null;
     isle.waterSet = false;
     isle.setWaterChoice(choice);
-  }, choice);
+  }, [choice, keepPlain]);
+
+// Frames the loop would draw, `gaps` ms after one another: moving ones (asked for with no gap) or idle ones.
+const pace = (page, gaps, moving) =>
+  page.evaluate(
+    ([gaps, moving]) => {
+      const isle = window.__isle;
+      Object.assign(isle.pace, { n: 0, late: 0, streak: false });
+      // The loop's own clock is put back after, or it would wait out the made-up time before it draws again.
+      const real = isle.lastFrame;
+      let t = performance.now();
+      for (const g of gaps) {
+        isle.lastFrame = t;
+        t += g;
+        isle.watchPace(t, moving);
+      }
+      isle.lastFrame = real;
+    },
+    [gaps, moving],
+  );
+const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 
 // Ends the running probe stage with frames of `ms` each: a hundred thousand counted frames, so the real frame it adds changes nothing.
 const finish = async (page, stage, ms) => {
@@ -148,6 +178,57 @@ try {
     await finish(page, "crystal", 7.2);
     const s = await read(page);
     check("7.2 ms frames: stays at ratio 2, with 4 samples", s.ratio === 2 && four(s) && s.width === 780 && s.probe === null && s.path === "crystal", s);
+    check("only one composer target is ever allocated", s.held[0] !== s.held[1], s.held);
+
+    // --- It steps back down when moving frames run late, and only then.
+    await pace(page, many(121, () => 10), true);
+    const onTime = await read(page);
+    check("121 moving frames 10 ms apart: still 4 samples", four(onTime) && onTime.plain === false, onTime);
+    await pace(page, many(121, (i) => (i % 2 ? 30 : 10)), true);
+    const half = await read(page);
+    check("half of the moving frames late: still 4 samples", four(half) && half.plain === false, half);
+    await pace(page, many(400, () => 83), false);
+    const idle = await read(page);
+    check("400 idle frames 83 ms apart: still 4 samples", four(idle) && idle.plain === false, idle);
+    await pace(page, many(121, (i) => (i % 3 ? 30 : 10)), true);
+    const late = await read(page);
+    check("two in three moving frames late: no multisampling from then on", late.ratio === 2 && none(late) && late.plain === true && late.path === "crystal" && late.source === "saved", late);
+    await page.evaluate(() => window.__emberisle.getState().setWaterChoice("simple"));
+    await page.evaluate(() => window.__emberisle.getState().setWaterChoice("crystal"));
+    const stays = await read(page);
+    check("Crystal chosen again after that: still plain, no new probe", stays.ratio === 2 && none(stays) && stays.probe === null && stays.plain === true, stays);
+
+    await realGpu(page, "crystal");
+    await finish(page, "crystal", 5);
+    const three = await read(page);
+    check("5 ms frames: ratio 3", three.ratio === 3 && none(three) && three.width === 1170, three);
+    await pace(page, many(121, () => 30), true);
+    const back = await read(page);
+    check("late moving frames at ratio 3: back to ratio 2, no multisampling", back.ratio === 2 && none(back) && back.width === 780 && back.plain === true, back);
+
+    // --- The stand-in slabs are not timed.
+    await realGpu(page, "crystal");
+    await page.evaluate(() => {
+      const isle = window.__isle;
+      isle.__shown = isle.landState.displayed;
+      isle.landState.displayed = null;
+      Object.assign(isle.probe, { frames: 100003, ms: 500000 });
+    });
+    await page.evaluate(async () => {
+      const isle = window.__isle;
+      const r0 = isle.renders;
+      await new Promise((res) => {
+        const poll = () => (isle.renders >= r0 + 3 ? res() : (isle.wake(), setTimeout(poll, 50)));
+        poll();
+      });
+    });
+    const standIn = await read(page);
+    check("the crystal stage waits while the scenes are stand-ins", standIn.probe === "crystal" && standIn.crispMs === null && none(standIn), standIn);
+    await page.evaluate(() => (window.__isle.landState.displayed = window.__isle.__shown));
+    await page.waitForFunction(() => (window.__isle.wake(), !window.__isle.probe), null, { timeout: STEP_MS, polling: 100 });
+    const shown = await read(page);
+    check("and counts once they are in", shown.crispMs === 5 && shown.ratio === 3, shown);
+
     await realGpu(page, "crystal");
     await finish(page, "crystal", 16);
     const edge = await read(page);
@@ -156,6 +237,49 @@ try {
     await finish(page, "crystal", 16.2);
     const slow = await read(page);
     check("16.2 ms frames: ratio 2 and no multisampling, as on main", slow.ratio === 2 && none(slow) && slow.width === 780 && slow.path === "crystal" && slow.source === "saved", slow);
+    await page.context().close();
+  }
+
+  // --- A lost graphics context ends the sharper drawing, for this tab's reloads too.
+  {
+    const page = await open(390, 844, 3, true, "crystal");
+    await realGpu(page, "crystal");
+    await finish(page, "crystal", 10);
+    const sharp = await read(page);
+    check("before the loss: 4 samples", four(sharp), sharp);
+    await page.evaluate(async () => {
+      const isle = window.__isle;
+      // Kept for the way back: a lost context hands out no extensions.
+      const ext = (window.__lose = isle.renderer.getContext().getExtension("WEBGL_lose_context"));
+      ext.loseContext();
+      // The loop goes on while the context is gone, and sees it.
+      await new Promise((res) => {
+        const poll = () => (isle.pace.lost ? res() : (isle.wake(), setTimeout(poll, 50)));
+        poll();
+      });
+    });
+    const gone = await page.evaluate(() => ({ plain: window.__isle.plain, saved: sessionStorage.getItem("emberisle-crisp") }));
+    check("a lost context: plain at once, remembered for the tab", gone.plain === true && gone.saved === "off", gone);
+    // The next frame drawn once the context is back sets the plain ratio and samples. (On main the loop does not draw again
+    // after a lost context, so the proof calls that frame's check itself.)
+    const after = await page.evaluate(async () => {
+      const isle = window.__isle;
+      window.__lose.restoreContext();
+      await new Promise((res) => {
+        const poll = () => (isle.renderer.getContext().isContextLost() ? setTimeout(poll, 50) : res());
+        poll();
+      });
+      isle.watchPace(performance.now(), false);
+      return { ratio: isle.renderer.getPixelRatio(), samples: [isle.composer.renderTarget1.samples, isle.composer.renderTarget2.samples], lost: isle.pace.lost };
+    });
+    check("the context back: ratio 2, no samples", after.ratio === 2 && after.samples[0] === 0 && after.samples[1] === 0 && after.lost === false, after);
+    await page.reload();
+    await page.waitForFunction(() => window.__isle?.renders > 0, null, { timeout: STEP_MS });
+    await page.evaluate(() => window.__emberisle.getState().startHotseat(3));
+    await page.waitForFunction(() => window.__isle.lastState && window.__emberisle.getState().water, null, { timeout: STEP_MS });
+    await realGpu(page, "crystal", true);
+    const reloaded = await read(page);
+    check("the tab reloaded: plain from the start, no probe", reloaded.plain === true && reloaded.probe === null && reloaded.ratio === 2 && none(reloaded), reloaded);
     await page.context().close();
   }
 
