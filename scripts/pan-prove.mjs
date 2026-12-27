@@ -274,9 +274,11 @@ try {
       await page.evaluate(() => document.querySelector('[data-testid="fortunes-button"]').click());
       await frames(page, 10);
       const trayOpen = await cam(page);
+      check(await page.getByTestId("fortune-tray").isVisible(), `${tag}: the Fortunes tray is open while the camera is read`, {});
       await page.evaluate(() => document.querySelector('[data-testid="fortunes-button"]').click());
       await frames(page, 10);
       const trayShut = await cam(page);
+      check((await page.getByTestId("fortune-tray").count()) === 0, `${tag}: the Fortunes tray is closed again`, {});
       const sc1 = await page.evaluate(() => window.__isle.pxPerUnit(0, 0.35, 0));
       check(same(c0, trayOpen) && same(c0, trayShut) && Math.abs(sc0 - sc1) < 1e-6, `${tag}: opening and closing the Fortunes tray leaves the camera and scale alone`, { sc0, sc1 });
       const h0 = await hud(page);
@@ -348,6 +350,8 @@ try {
     await frames(page, 10);
     const offerOpen = await page.evaluate(() => window.__emberisle.setState({ offer: { tradeId: "audit", from: "p1", fromName: "Mira", give: { wool: 2 }, want: { ore: 1 }, until: Date.now() + 60000 }, declined: [] }));
     await frames(page, 10);
+    const shown = await page.evaluate(() => ({ list: !!document.activeElement?.closest('[data-testid="place-list"]'), offer: !!document.querySelector(".trade-dock")?.getClientRects().length }));
+    check(shown.list && shown.offer, `${w}x${h}: the PlaceList has the focus and the offer is on screen while the camera is read`, shown);
     check(same(c0, await cam(page)) && Math.abs(s0 - (await scale())) < 1e-6, `${w}x${h}: PlaceList focus and an offer leave the camera and scale alone`, { s0 });
     await page.evaluate(() => { document.activeElement?.blur(); window.__emberisle.setState({ offer: null }); });
     await frames(page, 10);

@@ -83,6 +83,13 @@ try {
     assert.deepEqual(inList, [], `${v.tag}: Build list text under ${FLOOR} px: ${inList.join(", ")}`);
     const badges = await page.locator("[data-testid='build-list'] [data-short], .hud-tray [data-short]").count();
     assert.equal(badges, 0, `${v.tag}: no shortfall number badge on a build chip`);
+    // A row that can't be bought says why in words, and nothing else hangs off it or off the tray's Build button.
+    const rows = await page.locator("[data-testid='build-list'] [data-build]:not([data-build='ready'])").evaluateAll((els) => els.map((el) => ({
+      name: el.getAttribute("aria-label"), short: el.dataset.build === "short", why: el.querySelector("[data-testid^='build-why-']")?.textContent ?? null, text: el.textContent,
+    })));
+    assert.ok(rows.some((r) => r.short), `${v.tag}: the hand is short of a row, so a badge could show (${JSON.stringify(rows)})`);
+    for (const r of rows) assert.equal(r.text, `${r.name}${r.why}`, `${v.tag}: the ${r.name} row shows its name and its reason only`);
+    assert.equal(await page.getByTestId("build-open").textContent(), "Build", `${v.tag}: the Build button carries no number`);
     await page.screenshot({ path: `test-results/dock-text-floor-${v.tag}.png` });
     console.log(`${v.tag}: dock tray and Build list have no text under ${FLOOR} px, no shortfall badge`);
     await ctx.close();

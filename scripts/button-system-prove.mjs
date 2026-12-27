@@ -279,6 +279,9 @@ try {
     await screen(table, "results", 12);
     await table.context().close();
     out.sizes.push(rec);
+    // Every screen really had the buttons and the focus stops its loops walked: none of them ran over an empty list.
+    for (const name of ["trade", "fortunes", "menu", "results"]) assert.ok(rec.screens[name].focus.length > 3, `${tag}: Tab reaches the ${name} screen's buttons (${rec.screens[name].focus.length})`);
+    for (const [name, s] of Object.entries(rec.screens)) assert.ok(s.buttons.some((b) => b.primitive), `${tag}: the ${name} screen shows a Button, so its size, wrap and type were read`);
     console.log(`${tag}: ${Object.entries(rec.screens).map(([n, s]) => `${n} ${s.buttons.length} buttons, ${s.focus.length} focused`).join("; ")}`);
   }
 } finally {
