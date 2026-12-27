@@ -1,8 +1,8 @@
-// #3163: on an upright phone the tray's newest-event line is readable or not there, never a stub like "B…". A practice game at
-// 390x844, 440x956, 320x568, 360x740 and 466x678, at your first placement, another seat's, and in the roll-off:
-// - words that show have 144 px or are whole; with less room nothing at all is drawn there, not even the ellipsis;
-// - hiding them moves nothing: the instruction and the tray are where they are with the words forced to show;
-// - on your roll, with room again, the line shows, and at 320x568 it keeps its own row under the instruction.
+// #3163: on an upright phone, before the first roll, the tray's newest-event line is whole or not seen, never a stub like "B…". A
+// practice game at 390x844, 440x956, 320x568, 360x740 and 466x678, at your first placement, another seat's, and in the roll-off:
+// - the line is seen whole, or nothing at all is drawn there, not even an ellipsis (320x568: a row of its own, 144 px or more);
+// - it moves nothing: the instruction and the tray are where they are for one short word, which is seen wherever it fits;
+// - on your roll the line shows as it did.
 // Run: npm run event-line-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -22,16 +22,24 @@ const check = (what, ok, saw) => {
 };
 const FLOOR = 144;
 const NEWS = "Bot built an outpost for Pine.";
+const LONG = "The isle is dealt. Roll for first place.";
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const news = async (page, text) => {
+  await page.evaluate((text) => window.__emberisle.setState({ gameLog: [{ text, at: Date.now() }] }), text);
+  await frames(page);
+};
 
+// `seen` is what of the line's box its own room lets through; `whole` is all of it, with no ellipsis.
 const read = (page) => page.evaluate(() => {
   const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((n) => Math.round(n * 2) / 2); };
   const line = document.querySelector('[data-testid="log-line"]');
-  const words = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()?.parentElement ?? line;
+  const room = box(line.parentElement);
+  const at = box(line);
+  const seen = line.checkVisibility({ visibilityProperty: true }) && at[2] > at[0] && at[1] < room[3] && at[3] > room[1];
   return {
-    words: line.textContent, shows: getComputedStyle(words).visibility === "visible" && line.getClientRects().length > 0,
-    room: line.clientWidth, needs: Math.max(line.scrollWidth, words.scrollWidth), line: box(line),
-    tray: box(document.querySelector("[data-hud-stack]")), instruction: box(document.querySelector('[data-testid="turn-banner"]')),
+    words: line.textContent, seen, whole: seen && line.scrollWidth <= line.clientWidth && at[0] >= room[0] - 0.5 && at[2] <= room[2] + 0.5 && at[1] >= room[1] - 0.5 && at[3] <= room[3] + 0.5,
+    width: line.clientWidth, needs: line.scrollWidth, room,
+    places: JSON.stringify([box(document.querySelector("[data-hud-stack]")), box(document.querySelector('[data-testid="turn-banner"]'))]),
   };
 });
 
@@ -66,26 +74,33 @@ async function run(width, height) {
     await page.waitForFunction((phase) => document.querySelector("[data-hud-stack]")?.dataset.phase === phase, phase);
     await page.waitForFunction(() => !document.querySelector("[data-rising]"));
     await frames(page);
-    const now = await read(page);
     await page.screenshot({ path: path.join(SHOTS, `${width}x${height}-${step.replace(/[^a-z]+/g, "-")}.png`) });
-    check(`${tag}: the line still holds the news`, now.words === NEWS, now);
-    check(`${tag}: the words are readable or absent`, !now.shows || now.room >= FLOOR || now.needs <= now.room, now);
-    if (step === "your roll" || width === 320) check(`${tag}: there is room, so they show`, now.shows, now);
-    if (!now.shows) {
-      // Nothing is drawn where the line is: the same pixels as with the whole line hidden.
-      const [left, top, right, bottom] = now.line;
+    if (step === "your roll") {
+      const now = await read(page);
+      check(`${tag}: the line shows`, now.words === NEWS && now.seen && now.width >= FLOOR, now);
+      continue;
+    }
+    await news(page, "Go.");
+    const short = await read(page);
+    for (const text of [NEWS, LONG]) {
+      await news(page, text);
+      const now = await read(page);
+      check(`${tag}, "${text}": the line still holds the news`, now.words === text, now);
+      if (width === 320) check(`${tag}, "${text}": the line has its own row, 144 px or more`, now.seen && now.width >= FLOOR, now);
+      else check(`${tag}, "${text}": the line is whole or not seen`, now.whole || !now.seen, now);
+      check(`${tag}, "${text}": nothing moves for it`, now.places === short.places, { now, short });
+      if (now.seen) continue;
+      // Nothing is drawn beside the instruction: the same pixels as with the line gone.
+      const [left, top, right, bottom] = now.room;
       const clip = { x: Math.floor(left), y: Math.floor(top), width: Math.max(1, Math.min(width, Math.ceil(right)) - Math.floor(left)), height: Math.ceil(bottom) - Math.floor(top) };
       const ink = await page.screenshot({ clip });
       const style = await page.addStyleTag({ content: '[data-testid="log-line"] { visibility: hidden !important; }' });
       await frames(page);
-      const none = await page.screenshot({ clip });
-      check(`${tag}: no ellipsis is left behind`, ink.equals(none), clip);
-      await style.evaluate((el) => { el.textContent = '[data-testid="log-line"], [data-testid="log-line"] * { visibility: visible !important; }'; });
-      await frames(page);
-      const forced = await read(page);
-      check(`${tag}: hiding them moves nothing`, forced.shows && JSON.stringify([forced.tray, forced.instruction]) === JSON.stringify([now.tray, now.instruction]), { now, forced });
+      check(`${tag}, "${text}": nothing is drawn there`, ink.equals(await page.screenshot({ clip })), clip);
       await style.evaluate((el) => el.remove());
     }
+    // It is the words' length that hides them, not the step: a line that fits is seen.
+    if (width >= 440) check(`${tag}: a line that fits is seen whole`, short.whole, short);
   }
   await context.close();
 }
