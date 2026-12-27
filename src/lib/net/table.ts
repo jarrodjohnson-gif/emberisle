@@ -273,7 +273,7 @@ export { hostUrl } from "./host-url";
 // The last redial lands LAST_CALL_MS, 1 s, before the host lets the seat go, so the hold always outlasts the retries (G7, #528).
 
 // Both action IDs and health challenges use 128 random bits, including on plain-HTTP LAN joins.
-const randomNonce = () => crypto.getRandomValues(new Uint8Array(16)).reduce((hex, b) => hex + b.toString(16).padStart(2, "0"), "");
+const randomNonce = () => crypto.getRandomValues(new Uint8Array(16)).reduce((hex, b) => hex + (b + 256).toString(16).slice(1), "");
 
 // `giveUpMs` is only for proofs that cannot wait 10 minutes: it stands in for both holds until a welcome says otherwise.
 export function connectTable(url: string, on: Partial<TableEvents>, Socket?: SocketCtor, giveUpMs?: number): TableClient {
