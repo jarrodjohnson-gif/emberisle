@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HAPTIC_MS } from "@/lib/haptic-durations";
-import { haptics, unlocked, isMuted, play, type SoundName } from "@/lib/sound";
+import { haptics, unlocked, play, type SoundName } from "@/lib/sound";
 import { newLog, useGame } from "@/lib/game/store";
 import type { GameState } from "@/lib/game/types";
 
@@ -38,8 +38,9 @@ if (typeof window != "undefined") {
   });
 }
 
+// #3349: the Haptics switch alone decides. Muting the sound leaves the buzzes on.
 function vibrate(pattern: number | readonly number[]) {
-  if (unlocked && !isMuted() && on && available()) {
+  if (unlocked && on && available()) {
     try { navigator.vibrate(pattern as number | number[]); } catch { /* an embedding may forbid vibration */ }
   }
 }
