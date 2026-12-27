@@ -540,6 +540,8 @@ try {
     }
     check(await t.page.getByTestId("win-screen").isVisible(), `${t.label} shows the win screen: "${(await t.page.getByTestId("win-headline").textContent()).trim()}"`);
     check((await t.page.getByTestId("win-row").count()) === 6, `${t.label}'s win screen lists six seats`);
+    const headline = (await t.page.getByTestId("win-headline").textContent()).trim();
+    check(headline === `${nameOf(gw, gw.winner)} wins`, `${t.label}'s headline names the winner, ${nameOf(gw, gw.winner)}: "${headline}"`);
   }
   for (const k of DRAWN) await shot(tabs[k], "win");
   console.log(`win: ${((Date.now() - t0) / 1000).toFixed(0)} s in`);
