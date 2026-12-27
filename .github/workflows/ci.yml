@@ -1517,6 +1517,8 @@ jobs:
         run: npm run visual-direction-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run jelly-ocean-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+        run: npm run frame-share-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run waves-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
