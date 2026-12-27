@@ -43,7 +43,10 @@ function setup({ lock, audio, muted }) {
   window.__joins = new Map();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__gesture = false;
-  for (const type of ["pointerup", "click", "keydown"]) window.addEventListener(type, () => { window.__gesture = true; setTimeout(() => { window.__gesture = false; }, 0); }, { capture: true });
+  // Each time the music is let go: its level just before, and how long after the first press.
+  window.__holds = [];
+  let pressed;
+  for (const type of ["pointerup", "click", "keydown"]) window.addEventListener(type, () => { pressed ??= performance.now(); window.__gesture = true; setTimeout(() => { window.__gesture = false; }, 0); }, { capture: true });
   const RealAudio = window.Audio;
   window.Audio = function (src) {
     const a = new RealAudio(src);
@@ -67,7 +70,7 @@ function setup({ lock, audio, muted }) {
     Object.defineProperty(proto, "muted", {
       configurable: true,
       get: muting.get,
-      set(v) { muting.set.call(this, v); if (!v && this.loop && !allowed.has(this) && !window.__gesture) this.pause(); },
+      set(v) { if (!v && this.loop && this.muted) window.__holds.push({ level: window.__level(this.src), after: performance.now() - pressed }); muting.set.call(this, v); if (!v && this.loop && !allowed.has(this) && !window.__gesture) this.pause(); },
     });
   }
   const real = Object.getOwnPropertyDescriptor(proto, "volume");
@@ -89,6 +92,10 @@ function setup({ lock, audio, muted }) {
     delete window.webkitAudioContext;
     return;
   }
+  // The "slow" context runs 2.5 s after it was asked to, and not before the proof has heard the music without it.
+  let go;
+  const heardWithout = new Promise((r) => { go = r; });
+  window.__letRun = () => go();
   const Real = window.AudioContext;
   window.AudioContext = class extends Real {
     constructor(...args) {
@@ -99,7 +106,7 @@ function setup({ lock, audio, muted }) {
     get state() { return this.__runs ? super.state : "suspended"; }
     resume() {
       if (audio === "refused" || !window.__gesture) return Promise.reject(new DOMException("refused", "NotAllowedError"));
-      return super.resume().then(() => sleep(audio === "slow" ? 2500 : 150)).then(() => { this.__runs = true; this.dispatchEvent(new Event("statechange")); });
+      return super.resume().then(() => (audio === "slow" ? Promise.all([sleep(2500), heardWithout]) : sleep(150))).then(() => { this.__runs = true; this.dispatchEvent(new Event("statechange")); });
     }
     suspend() { this.__runs = false; return super.suspend(); }
     createMediaElementSource(el) {
@@ -234,9 +241,14 @@ try {
     assert.equal(await page.evaluate(() => window.__raw), 0, "no music outside Web Audio");
   });
 
-  await run("a context that runs only after 2.5 s: the music plays as it is, then at its level", { lock: "late", audio: "slow" }, {}, async ({ heard }) => {
-    await heard(TRACK, 0, "held at first");
+  await run("a context that runs only after 2.5 s: the music plays as it is, then at its level", { lock: "late", audio: "slow" }, {}, async ({ heard, page }) => {
     await heard(TRACK, 1, "not held for ever");
+    // The page noted the hold as it ended, so a slow machine cannot look too late.
+    const holds = await page.evaluate(() => window.__holds);
+    assert.equal(holds.length, 1, "held once");
+    assert.equal(holds[0].level, 0, "held at first: the music was playing, and silent");
+    assert.ok(holds[0].after >= 1400, `held for 1.5 s after the press, not ${holds[0].after} ms`);
+    await page.evaluate(() => window.__letRun());
     await heard(TRACK, 0.12, "once the context runs");
   });
 
