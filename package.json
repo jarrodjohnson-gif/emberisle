@@ -310,6 +310,7 @@
     "hand-text-prove": "node scripts/hand-text-prove.mjs",
     "steady-tray-prove": "node --import ./server/register.mjs scripts/steady-tray-prove.mjs",
     "tray-prove": "node --import ./server/register.mjs scripts/tray-prove.mjs",
+    "setup-sentence-prove": "node scripts/setup-sentence-prove.mjs",
     "tray-event-prove": "node --import ./server/register.mjs scripts/tray-event-prove.mjs",
     "tray-offers-prove": "node --import ./server/register.mjs scripts/tray-offers-prove.mjs",
     "tray-answers-text-prove": "node --import ./server/register.mjs scripts/tray-answers-text-prove.mjs",
