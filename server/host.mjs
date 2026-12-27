@@ -1623,13 +1623,6 @@ function closeTable(ws, msg) {
     if (!seat || seat.id !== room.host) return send(ws, { type: "error", message: "Only the host can close the table." });
     // A game is being written to disk: it is in place or refused in a moment (#889).
     if (room.busy) return send(ws, { type: "error", message: "The table has updated. Please try again." });
-    for (const { ws: at } of room.seats) {
-      if (!at) continue;
-      // Unseated first, so the socket closing holds no seat at a table that is gone.
-      at.room = at.seat = null;
-      send(at, { type: "error", message: "The table closed." });
-      at.close();
-    }
     dropRoom(room);
   }
   send(ws, { type: "tableClosed" });
