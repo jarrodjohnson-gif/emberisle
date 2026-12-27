@@ -648,6 +648,7 @@ try {
     for (const size of [{ width: 390, height: 844, dpr: 2 }, { width: 844, height: 390, dpr: 2 }]) {
       const label = `${size.width}x${size.height}`;
       const page = await openTable(size);
+      await paintBoard(page, true);
       await wait(page, 500);
       await roll(page, 6);
       await until(page, () => window.__isle.flights.active, null);

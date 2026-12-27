@@ -27,7 +27,8 @@ const CEILINGS = [
   // measured 2,527 B.
   // #3199, 2026-12-27: raised from 2,600 B to 2,800 B, Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // Main measured 2,557 B; with PR #3173 (screen readers) 2,581 B, with PR #3242 2,577 B, with both 2,601 B.
-  { name: "LobbyView", gzipBytes: 2800 },
+  // #3334, 2026-12-27: raised to 3,050 B for the Invite button Jarrod picked (#3466), +277 B measured there.
+  { name: "LobbyView", gzipBytes: 3050 },
   // #1262: Sandwich Stacker shelf and player, measured 1867 B gzip. The owner must OK this new ceiling before merge.
   { name: "LobbyWaitBox", gzipBytes: 2100 }, // #1366, 2026-11-07: back to 2,100 B after the trim in PR #1373
   // #1263: tic-tac-toe tile and board, loaded with the shelf; measured 1390 B gzip. Decided 2026-11-07, q-size-standing.
@@ -242,6 +243,12 @@ const ALLOWANCE = {
   ProfileSheet: 300,
   // index is 400 B. #1892 (q1892-size-limit, A) had 420 B for that change only; it merged 2026-11-28, so this is back to 400 B.
   index: 400,
+  // 300 B, 2026-12-27, for #3245 only (+287 B): the goat, crows and pier cat placed where the design has them. Back to 200 B after it.
+  // Claude's call under Jarrod's size delegation (2026-11-30).
+  "harbor-jelly": 300,
+  // #3334, 2026-12-27, for #3466 only: the Invite button, its share sheet and its "Link copied", +277 B measured there. Claude's call
+  // under the same delegation.
+  LobbyView: 330,
   // hex-jelly is 600 B per owner decision card q1255-size (2026-11-12).
   "hex-jelly": 600,
   // #1595, 2026-11-13: the tray polish may grow losses by up to 300 B, for this change only (owner, q1597-losses-size, A).
