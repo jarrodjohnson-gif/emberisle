@@ -130,6 +130,7 @@
     "payout-flight-sizes3-prove": "node --import ./server/register.mjs scripts/payout-flight-prove.mjs sizes --sizes=626x890",
     "payout-flight-sizes4-prove": "node --import ./server/register.mjs scripts/payout-flight-prove.mjs sizes --sizes=678x466,466x678,320x568,568x320",
     "payout-flight-cancel-prove": "node --import ./server/register.mjs scripts/payout-flight-prove.mjs cancel",
+    "payout-coin-prove": "node --import ./server/register.mjs scripts/payout-flight-prove.mjs coin",
     "payout-flight-life-prove": "node --import ./server/register.mjs scripts/payout-flight-prove.mjs life",
     "award-witness-prove": "node --import ./server/register.mjs server/award-witness-prove.mjs",
     "classic-builder-prove": "node scripts/classic-builder-prove.mjs",
