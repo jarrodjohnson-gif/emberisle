@@ -112,7 +112,7 @@ export function WinMoment({ onDone }: { onDone: () => void }) {
   const points = `${state.winReason?.points ?? totalVP(state, winner.id)} points`;
   const dots = (size: string) => team.map((p) => <SeatDot key={p.id} color={p.color} className={size} />);
   return (
-    <button ref={root} type="button" data-testid="win-moment" data-beat={beat} className="win-moment" aria-label={`${line} with ${points}. Show scores`} onClick={onDone}>
+    <button ref={root} type="button" data-testid="win-moment" data-beat={beat} className="win-moment" aria-label={`${line}, ${points}. Tap for scores`} onClick={onDone}>
       {beat > 1
         ? state.vertices.map((v) => {
             const owner = team.find((p) => p.id === v.building?.playerId);
@@ -136,12 +136,13 @@ export function WinMoment({ onDone }: { onDone: () => void }) {
             </span>
           ) : null
         ) : (
+          // #3116: the button's name is these words in this order. The spaces are not drawn: without them the words run together as text.
           <span data-testid="win-banner" className="win-moment-card">
-            <span ref={name} className="win-moment-name">{line}</span>
+            <span ref={name} className="win-moment-name">{line}</span>{" "}
             <span className="win-moment-line">
               {dots("size-3")}
               {points}
-            </span>
+            </span>{" "}
             <span className="win-moment-hint">Tap for scores</span>
           </span>
         )}

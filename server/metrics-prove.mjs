@@ -90,7 +90,7 @@ try {
   });
 
   const boot = await read();
-  assert.deepEqual(boot.gauges, { rooms: 0, seated: 0, watchers: 0, sockets: 0 });
+  assert.deepEqual(boot.gauges, { rooms: 0, seated: 0, watchers: 0, sockets: 0, unsaved: 0 });
   assert(Object.values(boot.counters).every((n) => n === 0), "every counter starts at 0");
 
   // Three seats and a watcher.
@@ -118,13 +118,18 @@ try {
     await until(() => seats.every((p) => p.state.seq > seq && p.state.seq === a.state.seq), `move ${sent + 1}`);
   }
   assert.deepEqual(seats.flatMap((p) => p.errors), [], "no scripted move was refused");
-  const played = await read();
+  // Read at once too, while the last move may still be waiting for the disk: that must not change any other gauge.
+  const now = await read();
+  assert.deepEqual(now.gauges, { rooms: 1, seated: 3, watchers: 1, sockets: 4, unsaved: now.gauges.unsaved });
+  assert([0, 1].includes(now.gauges.unsaved), `unsaved ${now.gauges.unsaved} with one table`);
+  const played = await readUntil((m) => m.gauges.unsaved === 0, "the last move on disk", 5000);
   assert.equal(played.counters.actionsAccepted, N);
   assert.equal(played.counters.actionsRefused, 0);
+  assert.equal(played.counters.saveFailures, 0, "no save failed");
   assert.equal(played.actionToBroadcastMs.samples, N, "one time per accepted move");
   assert(played.actionToBroadcastMs.p95 > 0 && played.actionToBroadcastMs.p95 < P95_MS, `p95 ${played.actionToBroadcastMs.p95} ms`);
   assert(played.saveMs.samples > 0 && played.saveMs.p50 > 0 && played.saveMs.p95 >= played.saveMs.p50, "saves are timed");
-  assert.deepEqual(played.gauges, { rooms: 1, seated: 3, watchers: 1, sockets: 4 });
+  assert.deepEqual(played.gauges, { rooms: 1, seated: 3, watchers: 1, sockets: 4, unsaved: 0 });
   assert(played.counters.messagesIn > N && played.counters.messagesOut > N * 4, "frames are counted both ways");
   assert.deepEqual([played.counters.turnOut, played.counters.takeOver, played.counters.rejoins, played.counters.letGo], [0, 0, 0, 0]);
   await readUntil((m) => m.eventLoopLagMs.samples > 0 && m.eventLoopLagMs.p95 >= 0, "event-loop lag", 5000);
@@ -142,7 +147,7 @@ try {
   const { text, ...body } = refused;
   assert(numbers(body), text);
   assert.deepEqual(Object.keys(body), ["uptimeSec", "gauges", "counters", "actionToBroadcastMs", "saveMs", "eventLoopLagMs"]);
-  assert.deepEqual(Object.keys(body.counters), ["messagesIn", "messagesOut", "actionsAccepted", "actionsRefused", "turnOut", "takeOver", "rejoins", "letGo"]);
+  assert.deepEqual(Object.keys(body.counters), ["messagesIn", "messagesOut", "actionsAccepted", "actionsRefused", "turnOut", "takeOver", "rejoins", "letGo", "saveFailures"]);
   for (const secret of [a.code, CHAT, ...seats.flatMap((p) => [p.name, p.secret])]) assert(secret && !text.includes(secret), `the body holds ${secret}`);
 
   // Everyone but the host PC gets the same bare 404 as any missing file.

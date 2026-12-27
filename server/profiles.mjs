@@ -352,15 +352,88 @@ function alive(pid) {
   }
 }
 
+// A change must hold the host's one thread for the change, not for the whole store (#3179). So a change edits a draft: each
+// map (profiles, results...) is a shallow copy made when the change first asks for it, and an entry in it is cloned when the
+// change first reads it. Entries nobody read are the committed ones, shared and never written to. Dropping the draft
+// undoes everything. To scan many entries without cloning them, read through look(), and never write to what it gives.
+const LOOK = Symbol("look");
+const look = (map) => map?.[LOOK] ?? map ?? {};
+function draftOf(doc) {
+  const next = { ...doc };
+  const maps = new Map();
+  const d = new Proxy(next, {
+    get(_, name) {
+      if (!plain(next[name])) return next[name];
+      if (!maps.has(name)) {
+        const live = next[name];
+        const copy = (next[name] = { ...live });
+        maps.set(name, new Proxy(copy, {
+          get(_, k) {
+            if (k === LOOK) return copy;
+            const v = copy[k];
+            if (v === null || typeof v !== "object" || own(live, k) !== v) return v;
+            return (copy[k] = structuredClone(v));
+          },
+        }));
+      }
+      return maps.get(name);
+    },
+    // A map the change makes itself (`??= {}`) is all its own.
+    set(_, name, v) {
+      next[name] = v;
+      maps.set(name, v);
+      return true;
+    },
+  });
+  return { d, next };
+}
+
+// JSON.stringify(doc), in pieces, so the thread is free while each one is written. An entry's text is kept with the entry
+// object itself: a change always replaces the object, so its text can't go stale, and it is freed with it.
+const PIECE = 64 * 1024;
+function* storeText(doc, texts) {
+  const textOf = (v) => {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    let t = texts.get(v);
+    if (t === undefined) texts.set(v, (t = JSON.stringify(v)));
+    return t;
+  };
+  let out = "{";
+  let comma = "";
+  for (const [name, map] of Object.entries(doc)) {
+    if (map === undefined) continue;
+    out += `${comma}${JSON.stringify(name)}:`;
+    comma = ",";
+    if (!plain(map)) {
+      out += JSON.stringify(map);
+      continue;
+    }
+    let sep = "{";
+    for (const k of Object.keys(map)) {
+      const t = textOf(map[k]);
+      if (t === undefined) continue; // As JSON.stringify leaves out an undefined value.
+      out += `${sep}${JSON.stringify(k)}:${t}`;
+      sep = ",";
+      if (out.length >= PIECE) {
+        yield out;
+        out = "";
+      }
+    }
+    out += sep === "{" ? "{}" : "}";
+  }
+  yield `${out}}`;
+}
+
 // Temp file, sync, rename, then sync the directory: a commit is acknowledged only once it would survive power loss.
 // A rename may have taken effect even when it rejects. Never reuse the old in-memory snapshot after that boundary.
 class UncertainProfileWrite extends Error {}
 
-async function writeDurable(dir, name, text) {
+// `pieces` is the file's text, in order; the thread is free between one piece and the next.
+async function writeDurable(dir, name, pieces) {
   const tmp = path.join(dir, `.${name}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
   const fh = await fs.open(tmp, "wx", 0o600);
   try {
-    await fh.writeFile(text);
+    await fh.writeFile(pieces);
     await fh.sync();
   } finally {
     await fh.close();
@@ -399,19 +472,26 @@ function fail(g, at, lifetime) {
   if (lifetime) g.lifetime += 1;
 }
 
-function prune(doc, now) {
-  for (const [d, dev] of Object.entries(doc.devices)) if (dev.expiresAt <= now) delete doc.devices[d];
-  for (const p of Object.values(doc.profiles)) p.guard.times = p.guard.times.filter((t) => now - t < DAY_MS);
-  for (const [login, g] of Object.entries(doc.unknownLogins)) {
-    g.times = g.times.filter((t) => now - t < DAY_MS);
-    if (!g.times.length && !Object.keys(g.pending).length) delete doc.unknownLogins[login];
+function prune(d, now) {
+  const old = (t) => now - t >= DAY_MS;
+  const trim = (g) => (g.times = g.times.filter((t) => !old(t)));
+  for (const [k, dev] of Object.entries(look(d.devices))) if (dev.expiresAt <= now) delete d.devices[k];
+  for (const [id, p] of Object.entries(look(d.profiles))) {
+    if (p.guard.times.some(old)) trim(d.profiles[id].guard);
+    if (p.recoveryGuard?.times.some(old)) trim(d.profiles[id].recoveryGuard);
   }
   // Code budgets keep their life count: an unknown login's entry goes only once it holds nothing at all.
-  for (const p of Object.values(doc.profiles)) if (p.recoveryGuard) p.recoveryGuard.times = p.recoveryGuard.times.filter((t) => now - t < DAY_MS);
-  for (const [login, g] of Object.entries(doc.unknownRecovery ?? {})) {
-    g.times = g.times.filter((t) => now - t < DAY_MS);
-    if (!g.times.length && !Object.keys(g.pending).length && !g.lifetime) delete doc.unknownRecovery[login];
+  for (const [map, life] of [[d.unknownLogins, false], [d.unknownRecovery, true]]) {
+    for (const [login, g] of Object.entries(look(map))) {
+      if (g.times.every(old) && !Object.keys(g.pending).length && !(life && g.lifetime)) delete map[login];
+      else if (g.times.some(old)) trim(map[login]);
+    }
   }
+}
+
+// Signs a profile out everywhere.
+function dropDevices(d, profileId) {
+  for (const [k, v] of Object.entries(look(d.devices))) if (v.profileId === profileId) delete d.devices[k];
 }
 
 // Opens the store at `dir`. Always returns a store; `store.ready` is false (and every call refuses) when the directory is held
@@ -444,17 +524,19 @@ export function openProfiles(dir, { colors, clock = Date.now, fault = () => {} }
     if (reason === "locked") console.error(`profiles: lock refused at ${path.join(dir, LOCK)}; stop every host using this store, then remove this lock path and retry`);
   }
 
-  // Writes are serialized across every caller. Each mutation runs on a copy; the live store changes only after the copy is
-  // durably on disk. Failures before replacement leave the old snapshot usable; uncertain replacements fence every caller
-  // until a clean reload, so no queued write can roll the file back from stale memory.
+  // Writes are serialized across every caller. Each mutation runs on a draft; the live store changes only after the draft is
+  // durably on disk, so it stands still while the file is written in pieces. Failures before replacement leave the old
+  // snapshot usable; uncertain replacements fence every caller until a clean reload, so no queued write can roll the file
+  // back from stale memory.
   let chain = Promise.resolve();
+  const texts = new WeakMap();
   function mutate(fn) {
     const run = chain.then(async () => {
       if (!doc) throw new ProfileError("unavailable");
-      const next = structuredClone(doc);
-      const out = fn(next, clock());
+      const { d, next } = draftOf(doc);
+      const out = fn(d, clock());
       try {
-        await writeDurable(dir, FILE, JSON.stringify(next));
+        await writeDurable(dir, FILE, storeText(next, texts));
       } catch (e) {
         if (e instanceof UncertainProfileWrite) {
           doc = null;
@@ -527,7 +609,7 @@ export function openProfiles(dir, { colors, clock = Date.now, fault = () => {} }
   function issue(d, profileId, now) {
     const token = randomBytes(32).toString("base64url");
     d.devices[digest(token)] = { profileId, createdAt: now, expiresAt: now + DEVICE_MS };
-    const mine = Object.entries(d.devices).filter(([, v]) => v.profileId === profileId).sort((a, b) => a[1].createdAt - b[1].createdAt);
+    const mine = Object.entries(look(d.devices)).filter(([, v]) => v.profileId === profileId).sort((a, b) => a[1].createdAt - b[1].createdAt);
     for (const [k] of mine.slice(0, Math.max(0, mine.length - DEVICE_MAX))) delete d.devices[k];
     return { token, expiresAt: now + DEVICE_MS };
   }
@@ -781,7 +863,7 @@ export function openProfiles(dir, { colors, clock = Date.now, fault = () => {} }
       p.pinMustChange = false;
       p.tempPinExpiresAt = null;
       p.updatedAt = now;
-      for (const k of Object.keys(d.devices)) if (d.devices[k].profileId === id) delete d.devices[k];
+      dropDevices(d, id);
       return { profile: ownerView(p), ...issue(d, id, now), recoverySetAt: setAt(p), ...(minted ? { recoveryCode: code } : {}) };
     }));
   }
@@ -899,7 +981,7 @@ export function openProfiles(dir, { colors, clock = Date.now, fault = () => {} }
       p.pinMustChange = false;
       p.tempPinExpiresAt = null;
       p.updatedAt = now;
-      for (const k of Object.keys(d.devices)) if (d.devices[k].profileId === p.id) delete d.devices[k];
+      dropDevices(d, p.id);
       return { profile: ownerView(p), ...issue(d, p.id, now), recoverySetAt: p.recovery.at };
     }));
   }
@@ -931,7 +1013,7 @@ export function openProfiles(dir, { colors, clock = Date.now, fault = () => {} }
       delete p.recoveryGuard;
       if (d.unknownRecovery) delete d.unknownRecovery[p.login];
       // Revoke all devices.
-      for (const k of Object.keys(d.devices)) if (d.devices[k].profileId === profileId) delete d.devices[k];
+      dropDevices(d, profileId);
       // Set temp PIN and require change before ordinary access.
       p.pin = pin;
       p.pinMustChange = true;
@@ -970,13 +1052,14 @@ export function openProfiles(dir, { colors, clock = Date.now, fault = () => {} }
       const p = own(d.profiles, profileId);
       if (!p) throw new ProfileError("notFound");
       d.tombstones[profileId] = now;
-      for (const k of Object.keys(d.devices)) if (d.devices[k].profileId === profileId) delete d.devices[k];
+      dropDevices(d, profileId);
       delete d.logins[p.login];
       d.reservedLogins[p.login] = profileId;
       delete d.profiles[profileId];
       if (d.records) delete d.records[profileId];
       let rows = 0;
-      for (const r of Object.values(d.results ?? {})) if (redactRows(r.players, (id) => id === profileId)) rows++;
+      const mine = (x) => x.profileId === profileId;
+      for (const [g, r] of Object.entries(look(d.results))) if (r.players.some(mine) && redactRows(d.results[g].players, (id) => id === profileId)) rows++;
       fault("delete-before");
       return { resultRows: rows };
     });
@@ -1031,7 +1114,7 @@ export function openProfiles(dir, { colors, clock = Date.now, fault = () => {} }
       for (const id of live) {
         const r = has(d.records, id) ? d.records[id] : (d.records[id] = { games: 0, wins: 0, losses: 0, streak: 0, lastPlayed: null, history: [] });
         r.history.push(o.gameId);
-        tally(r, d.results, id);
+        tally(r, look(d.results), id);
       }
       fault("receipt-before");
       return "committed";

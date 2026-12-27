@@ -53,11 +53,16 @@ export function MyNumbers({ state, playerId }: { state: GameState; playerId: str
   }, [lit]);
   // #2985: data-more while a chip is hidden past the right edge (the column draws an arrow there, styles.css). Every render
   // watches the chips anew: large text widens them without resizing the strip.
+  // #3131: while its chips are wider than it, the strip is a Tab stop, so the arrow keys can scroll it. It stays one while it has the
+  // focus, so a change of size does not throw the focus away.
   const strip = useRef<HTMLUListElement>(null);
   const mark = () => {
     const el = strip.current;
     const last = el?.lastElementChild;
-    if (el && last) el.toggleAttribute("data-more", last.getBoundingClientRect().right > el.getBoundingClientRect().right + 1);
+    if (!el || !last) return;
+    if (el.scrollWidth > el.clientWidth + 1 || el === document.activeElement) el.tabIndex = 0;
+    else el.removeAttribute("tabindex");
+    el.toggleAttribute("data-more", last.getBoundingClientRect().right > el.getBoundingClientRect().right + 1);
   };
   useLayoutEffect(() => {
     const el = strip.current;
@@ -68,7 +73,7 @@ export function MyNumbers({ state, playerId }: { state: GameState; playerId: str
   });
   if (!list.length) return null;
   return (
-    <ul ref={strip} onScroll={mark} data-testid="my-numbers" aria-label="Your numbers" className="my-numbers flex h-5 min-w-0 max-w-[62%] shrink-0 items-center gap-1 overflow-x-auto">
+    <ul ref={strip} onScroll={mark} onBlur={mark} data-testid="my-numbers" aria-label="Your numbers" className="my-numbers flex h-5 min-w-0 max-w-[62%] shrink-0 items-center gap-1 overflow-x-auto">
       {list.map(({ n, goods }) => (
         <li
           key={lit?.n === n ? `${n}-${lit.roll}` : n}

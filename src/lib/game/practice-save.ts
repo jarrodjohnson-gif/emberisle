@@ -1,6 +1,9 @@
-// #3099: the one saved practice game. It loads as a practice game starts, or when a page opens with a save, and keeps the
-// newest game in localStorage: written at every change of the game and as the page is hidden, removed as the game ends or is
-// left. An open trade offer is not kept. A save this build cannot read is removed, and never reaches the table.
+// #3099: the one saved game of this device: a practice game, or a pass and play one (#3202). It loads as such a game starts, or
+// when a page opens with a save, and keeps the newest game in localStorage: written at every change of the game and as the page
+// is hidden, removed as the game ends or is left. An open trade offer is not kept. A save this build cannot read is removed,
+// and never reaches the table. Pass and play shows the hand of the seat that moves, and that seat is part of the state, so a
+// restored game shows the hand that was on screen and no other.
+import { losses } from "@/components/game/chunks";
 import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, rulesFor, setBotAsked, useGame, type GameLogLine } from "./store";
 import { RESOURCES, type GameState } from "./types";
 
@@ -25,7 +28,7 @@ function sum(text: string) {
 }
 
 type Game = ReturnType<typeof useGame.getState>;
-const practising = (s: Game) => (s.mode === "ai" && s.screen === "play" ? s.state : null);
+const practising = (s: Game) => (s.mode !== "online" && s.screen === "play" ? s.state : null);
 
 function remove() {
   try {
@@ -64,6 +67,9 @@ function write() {
   }
 }
 
+// Every seat a person's: pass and play.
+const shared = (s: GameState) => s.players.every((p) => p.kind === "human");
+
 // What a game needs to be drawn and played on. The sum already refuses damage; this refuses a game of another shape.
 function playable({ state: s, log, asked, declined }: PracticeSave) {
   const ids = s.players.map((p) => p.id);
@@ -72,7 +78,8 @@ function playable({ state: s, log, asked, declined }: PracticeSave) {
     ["rollOff", "setupSettle", "setupRoad", "roll", "discard", "robber", "main"].includes(s.phase) &&
     [s.rng, s.seq, s.turn].every(count) &&
     ids.includes(s.current) &&
-    s.players.every((p) => p.kind === (p.id === "p0" ? "human" : "bot") && RESOURCES.every((r) => count(p.resources[r])) && count(p.hidden.knight)) &&
+    (s.phase !== "discard" || ids.some((id) => s.discardNeeded[id]! > 0)) &&
+    s.players.every((p) => p.kind === (p.id === "p0" || shared(s) ? "human" : "bot") && RESOURCES.every((r) => count(p.resources[r])) && count(p.hidden.knight)) &&
     RESOURCES.every((r) => count(s.bank[r])) &&
     s.hexes.some((h) => h.id === s.robberHex) &&
     s.vertices.length > 0 &&
@@ -105,10 +112,12 @@ export async function resume(live: () => boolean, auto?: boolean) {
   const read = () => readPractice(auto ? sessionStorage.getItem(PRACTICE_TAB) : null);
   let save = read();
   const { net } = useGame.getState();
-  // Five or six seats, and a game with extras, need their rules before any move (store.ts deal). Another tab may play on meanwhile.
-  const rules = save && rulesFor(save.state.variant, save.state.extras);
-  if (rules) {
-    await rules.load();
+  // Five or six seats, and a game with extras, need their rules before any move (store.ts deal). In pass and play the discard bar covers the
+  // roller's hand while another seat discards (styles.css), so the bar comes first, or that hand would show until it is here.
+  // Another tab may play on meanwhile.
+  if (save) {
+    await (rulesFor(save.state.variant, save.state.extras)?.load());
+    await (shared(save.state) && losses.load());
     save = read();
   }
   if (!save) {
@@ -116,6 +125,7 @@ export async function resume(live: () => boolean, auto?: boolean) {
     return false;
   }
   const { state, log, asked, declined } = save;
+  const mode = shared(state) ? "hotseat" : "ai";
   // Hosting or joining meanwhile opened a connection of its own.
   if (!live() || useGame.getState().net !== net) return true;
   // The page is at its title or still opening, so nothing of another game is left to clear: only a table still dialing.
@@ -127,7 +137,7 @@ export async function resume(live: () => boolean, auto?: boolean) {
   for (const [bot, terms] of declined) botDeclined.set(bot, terms);
   useGame.setState({
     screen: "play",
-    mode: "ai",
+    mode,
     host: true,
     localId: "p0",
     state,
@@ -144,7 +154,7 @@ export async function resume(live: () => boolean, auto?: boolean) {
     // Play again deals the same table.
     seatCount: state.players.length,
     extrasChoice: state.extras?.on ?? [],
-    wayfarerChoices: { ...wayfarerChoices, ai: state.wayfarerMode ?? "on" },
+    wayfarerChoices: { ...wayfarerChoices, [mode]: state.wayfarerMode ?? "on" },
   });
   return true;
 }
