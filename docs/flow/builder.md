@@ -8,13 +8,14 @@ One chat takes one issue, or one batch of up to three PRs it is told to finish. 
 1. **Build and open the PR**, ready for review, with `Agent: <your agent name>` and `Model: <your model>` in the body. Then set your chat's title to `(auto) <your agent name> #<PR number> building` with `set_session_title`. Before the PR exists, use the issue's number in its place. The dispatcher reads only titles, so the title is how it knows your slot is busy.
 2. **Wait for CI with `subscribe_pr_activity`.** Never sleep or poll. Fix a red CI.
 3. **If the PR changes what a player sees or hears, get the look check first** ([Small look fixes need no card](#small-look-fixes-need-no-card)).
-4. **When `checks` is green on the head, start one reviewer subagent** with the Agent tool.
+4. **When `checks-short` or `checks` is green on the head, start one reviewer subagent** with the Agent tool.
+   - Most code PRs get the short run, which ends in `checks-short` ([Short run, then a group](merging.md#short-run-then-a-group)). Read its warnings: they name each browser proof it had no time for. Run by hand every one that your PR changes.
    - If the PR will need Jarrod ([When you need Jarrod](#when-you-need-jarrod)), add the `needs-owner` label first. A clean review can merge the PR within seconds, and the label is what holds it.
    - Its model is never yours, and never a model that built any part of the PR. Sonnet 5.6 reviews Opus work, and Opus 5.6 reviews Sonnet work. Haiku 5.5 may review a docs-only PR.
    - Give it [REVIEWING.md](../REVIEWING.md), the PR number and the full head SHA.
    - It posts its review on the PR itself. You never write, edit or delete a review comment.
 5. **Fix its findings**, push, wait for green, and start a fresh reviewer on the new head. Do this three times at most.
-6. **Stop when the PR is done.** Done means the newest review is clean at the head, and `checks` is green there. Set the issue to `status:in-review`, unsubscribe from the PR, and post one last line.
+6. **Stop when the PR is done.** Done means the newest review is clean at the head, and `checks-short` or `checks` is green there. After a short run, the merge thread takes the PR into a group. Set the issue to `status:in-review`, unsubscribe from the PR, and post one last line.
 7. **Set your last title.** Keep `(auto) <your agent name> #<PR number>` and change the last word:
    - `done` when the PR is done;
    - `blocked` when you added `needs-owner`. With no PR, the title carries the issue's number;
@@ -102,7 +103,7 @@ Everything else still counts for one head: green `checks`, `owner-ok` and `owner
 
 ## Fork PRs
 
-CI does not run on a PR from a fork until Jarrod approves the run. If a fork PR has no `checks` run at its head:
+CI does not run on a PR from a fork until Jarrod approves the run. If a fork PR has neither a `checks` nor a `checks-short` run at its head:
 
 1. Add `needs-owner` to the PR.
 2. Post `Blocked: CI run needs approval`, with a link to the PR's checks page.

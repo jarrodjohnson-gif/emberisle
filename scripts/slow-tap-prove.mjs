@@ -4,7 +4,7 @@
 //   1. A double tap on Roll, End turn, a build, a discard, a wayfarer hex and a setup outpost reaches the host once, with no
 //      error line and no error sound.
 //   2. Another player's discard that lands first neither frees a second tap of yours nor loses your discard, and a push of
-//      the same table does not free a second tap.
+//      the same table does not free a second tap. On your own turn, too, the discard is taken (#3108).
 //   3. While a move is on its way: a trade ask waits with its sheet open; a withdrawal waits; chat, stickers, needs and a
 //      trade answer go out.
 //   4. The wait ends: as the answering state lands, after a drop with the move unsent, after a drop with only its answer lost, after both kinds of refusal,
@@ -64,6 +64,7 @@ table("CAAA", "main");
 table("CBBB", "roll");
 table("FAAA", "main");
 table("FBBB", "discard", seven("p0"));
+table("DCCC", "discard", seven("p0"));
 table("HAAA", "main");
 table("HBBB", "roll");
 
@@ -86,8 +87,9 @@ try {
   });
 
   // The slow connection. `sent` is every frame the page put on it, `reached` every move handed to the host, in order.
-  // `up` or `down` held back keeps that direction's frames, in order, until `open()`.
-  const net = { sent: [], reached: [], held: { up: null, down: null }, socks: new Set() };
+  // `up` or `down` held back keeps that direction's frames, in order, until `open()`. `late` makes the next move one from
+  // the table before the one it was made on.
+  const net = { sent: [], reached: [], held: { up: null, down: null }, late: false, socks: new Set() };
   net.hold = (way) => (net.held[way] = []);
   net.open = (way) => { const queue = net.held[way]; net.held[way] = null; queue?.forEach((go) => go()); };
   // Cut like a lost network: whatever is on its way, or held, is gone.
@@ -95,7 +97,7 @@ try {
     for (const pair of net.socks) { pair.dead = true; pair.page.terminate(); pair.host.terminate(); }
     net.held = { up: null, down: null };
   };
-  net.reset = () => { net.cut(); net.sent = []; net.reached = []; };
+  net.reset = () => { net.cut(); net.sent = []; net.reached = []; net.late = false; };
   relay = new WebSocketServer({ host: "127.0.0.1", port: 0 });
   await once(relay, "listening");
   relay.on("connection", (page) => {
@@ -110,7 +112,8 @@ try {
     page.on("message", (raw) => {
       const msg = JSON.parse(String(raw));
       net.sent.push(msg);
-      pass("up", () => { if (MOVES.has(msg.type)) net.reached.push(msg.type); pair.host.send(String(raw)); });
+      if (net.late && MOVES.has(msg.type)) { net.late = false; msg.baseSeq -= 1; }
+      pass("up", () => { if (MOVES.has(msg.type)) net.reached.push(msg.type); pair.host.send(JSON.stringify(msg)); });
     });
     pair.host.on("message", (raw) => pass("down", () => page.readyState === 1 && page.send(String(raw))));
     const end = () => { net.socks.delete(pair); pair.dead = true; page.close(); pair.host.close(); };
@@ -239,6 +242,19 @@ try {
       assert.equal(await grain(page), 4, "four goods are gone, not eight");
       p2.close();
     }],
+    ["another player's discard lands first, on your turn", "DCCC", async (page) => {
+      const p2 = await other("DCCC", "p2");
+      await pickFour(page);
+      net.hold("up");
+      await discard(page).click();
+      p2.act({ type: "discard", cards: { grain: 4 } });
+      await until(page, "the other discard", () => !window.__emberisle.getState().state.discardNeeded.p2);
+      net.open("up");
+      await phase(page, "robber");
+      await once1(page, "discard");
+      assert.equal(await grain(page), 4, "four goods are gone, not eight");
+      p2.close();
+    }],
     // A player who sits back down makes the host send the same table again; that is not the answer to a move.
     ["the same table sent again first", "PBBB", async (page) => {
       net.hold("up");
@@ -333,10 +349,12 @@ try {
       await current(page, "p1");
       assert.deepEqual(net.reached, ["buy", "pass"], "the next tap goes out at once");
     }],
-    // The one whose turn it is discards against the table as it stood (server/host.mjs freshAction), so this one is refused.
+    // The discard phase began with the table the page has, so a discard from the table before it is refused (server/host.mjs
+    // freshAction).
     ["refused because the table changed", "FBBB", async (page) => {
       const p2 = await other("FBBB", "p2");
       await pickFour(page);
+      net.late = true;
       net.hold("up");
       await discard(page).click();
       p2.act({ type: "discard", cards: { grain: 4 } });

@@ -542,6 +542,7 @@ try {
       const withRatClips = await clips(false);
       const calmClips = await clips(true);
       check(`${tag}: sound: a theft starts the same clips with the rat as without it`, withRatClips.ran > 0 && calmClips.ran === 0 && JSON.stringify(withRatClips.clips) === JSON.stringify(calmClips.clips), { withRat: withRatClips, without: calmClips });
+      check(`${tag}: sound: a theft is heard at all, with the rat and without it`, withRatClips.clips.length > 0 && calmClips.clips.length > 0, { withRat: withRatClips.clips, without: calmClips.clips });
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await g(() => window.__sound.setMuted(true));
       const muted = await clips(false);
