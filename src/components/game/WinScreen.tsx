@@ -113,6 +113,12 @@ function Panel({ wait }: { wait: Wait }) {
   const waiting = mode === "online" && !isHost && !spectator && hostName;
   const seatOf = (id: string) => (mode === "online" ? seats.find((x) => x.player === id) : undefined);
   const [hidden, setHidden] = useState(false);
+  // #3186: the choice shows only on the full results, so Play again on the chip brings them back when it needs one.
+  const [chipAsked, setChipAsked] = useState(false);
+  if (choose && chipAsked) {
+    setChipAsked(false);
+    setHidden(false);
+  }
   const winner = state.players.find((p) => p.id === state.winner)!;
   const dialog = useRef<HTMLDivElement>(null);
   const chip = useRef<HTMLDivElement>(null);
@@ -173,7 +179,7 @@ function Panel({ wait }: { wait: Wait }) {
           Show scores
         </Button>
         {canAgain ? (
-          <Button size="sm" className="whitespace-nowrap" data-testid="win-again-chip" onClick={() => playAgain()}>
+          <Button size="sm" className="whitespace-nowrap" data-testid="win-again-chip" onClick={() => (setChipAsked(true), playAgain())}>
             Play again
           </Button>
         ) : null}
@@ -244,7 +250,7 @@ function Panel({ wait }: { wait: Wait }) {
           </p>
         ) : null}
         {mode === "online" ? <LazyBoundary failed={null}><WantCount n={seats.filter(yes).length} seats={seats} /></LazyBoundary> : null}
-        <div className="win-actions mt-2 flex flex-wrap items-center gap-2 short:mt-1 [&_[role=radio]]:w-[44px] [&_[role=radio]]:min-w-[44px]">
+        <div className="win-actions mt-2 flex flex-wrap items-center gap-2 short:mt-1">
           {mode === "online" ? <VictoryTargetSelect label="Next game" value={target} onChange={isHost && !spectator ? setTarget : undefined} /> : null}
           {mode === "online" && !spectator ? (
             <Button

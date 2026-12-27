@@ -185,6 +185,8 @@ try {
     const h = start(d);
     const port = await h.port;
     assert(h.out.indexOf("results: 0 pending") < h.out.indexOf("listening"), "startup reconciles before it listens");
+    // A missing line gives -1, which is before "listening" too: the line must be there, and "listening" after it.
+    assert(h.out.includes("results: 0 pending") && h.out.includes("listening"), `the startup line "results: 0 pending" is printed, and the host listens`);
     const a = await rejoin(port, "HUMN", "p0", diskAt(d, "HUMN", gameId));
     const b = await rejoin(port, "HUMN", "p1", diskAt(d, "HUMN", gameId));
     await a.until(() => a.state, "p0 state");
@@ -416,6 +418,7 @@ try {
     port = await h.port;
     assert.match(h.err, new RegExp(`holds game ${gameId} at main, but that game already finished; fenced`));
     assert(h.out.indexOf("1 room(s) fenced") < h.out.indexOf("listening"));
+    assert(h.out.includes("1 room(s) fenced") && h.out.includes("listening"), `the startup line "1 room(s) fenced" is printed, and the host listens`);
     const b = await rejoin(port, "STAL", "p0");
     await b.until(() => b.errors.length, "the fenced room refuses");
     assert.equal(b.errors[0], "No table with that code");
@@ -454,6 +457,7 @@ try {
     const h = start(d);
     await h.port;
     assert(h.out.indexOf(`repaired the pending outcome of game ${gameId}`) < h.out.indexOf("listening"));
+    assert(h.out.includes(`repaired the pending outcome of game ${gameId}`) && h.out.includes("listening"), `the repair line is printed, and the host listens`);
     assert(!existsSync(path.join(d.rooms, "OLDR.json")), "the expired room was dropped");
     const o = readJson(pendingFile(d, gameId));
     checkOutcome(o, gameId);
@@ -474,6 +478,7 @@ try {
     const h = start(d);
     await h.port;
     assert(h.out.indexOf(`repaired the pending outcome of game ${gameId}`) < h.out.indexOf("listening"), "it is repaired before the host listens");
+    assert(h.out.includes(`repaired the pending outcome of game ${gameId}`) && h.out.includes("listening"), `the repair line is printed, and the host listens`);
     const o = readJson(pendingFile(d, gameId));
     checkOutcome(o, gameId);
     assert.equal(o.players[1].points, totalVP(room.game, "p1"));
@@ -499,6 +504,7 @@ try {
     const h = start(d);
     const port = await h.port;
     assert(h.out.indexOf(`repaired the pending outcome of game ${good}`) < h.out.indexOf("listening"), "the good table is repaired before the host listens");
+    assert(h.out.includes(`repaired the pending outcome of game ${good}`) && h.out.includes("listening"), `the good table's repair line is printed, and the host listens`);
     checkOutcome(readJson(pendingFile(d, good)), good);
     assert(!existsSync(pendingFile(d, badWinner)) && !existsSync(pendingFile(d, badStart)) && !existsSync(pendingFile(d, badHuge)), "no outcome is invented for a malformed game");
     assert.match(h.err, /not tracked/, "the malformed games are reported");

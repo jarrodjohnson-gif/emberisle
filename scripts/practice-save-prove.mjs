@@ -7,7 +7,7 @@
 //   2. The bots go on by themselves, a bot that had its one ask this turn does not ask again, and an open offer is gone.
 //   3. Back and then Forward keeps the game. A later visit offers it on the title, and a join link still opens the title.
 //   4. A damaged, foreign, older or unplayable save, a failed drawing, and blocked or full storage each give a working title.
-//   5. A finished, a left and a new game leave no old save behind, and a hotseat game is never saved.
+//   5. A finished, a left and a new game leave no old save behind, and a hotseat game is saved in its turn.
 //   6. A saved seat at an online table in play goes back to that table, not to the practice game.
 //   7. The title with Continue game fits: 44 px buttons inside the card, words whole, and one primary button.
 // The real host serves the built game. SHOTS=<dir> saves the title with its offer at each size.
@@ -443,8 +443,8 @@ try {
     await later.evaluate(() => window.__emberisle.getState().goTitle());
     await later.getByRole("button", { name: "Pass and play", exact: true }).tap();
     await inPlay(later);
-    // The save module is in memory here, so a hotseat game that reached it would be written at once.
-    check("a hotseat game is not saved", !(await stored(later)).save);
+    // The save module is in memory here, so the hotseat game is written at once.
+    check("a hotseat game is saved in its turn", !!(await stored(later)).save?.includes(`"seed":${(await read(later)).state.seed},`));
     await later.context().close();
   };
 

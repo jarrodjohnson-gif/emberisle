@@ -48,6 +48,16 @@ Tapping the lobby code copies the full join link to the clipboard (#1430).
 
 Before `start`, seat ids are `s0`, `s1`, and so on. After `start`, `state.you` is the id to use.
 
+### Compressed updates
+
+The host compresses `state` messages for a browser that offers `permessage-deflate` (#3089). Everything else goes out plain, `welcome` and the profile messages above all: a secret must never share a compressor with text other people choose. A new message type stays plain unless `ship` in `server/host.mjs` is told to pack it.
+
+- Each socket keeps its compressor between states, because a state is nearly the last one again. That costs about 200 KB per player, so at most `DEFLATE_MAX` sockets (400) get it. The next one is served plain.
+- A client message still may not pass 16 KB, counted after unpacking.
+- The plain size of packed states a client has not read yet is counted with pings, so `SEND_BACKLOG_MAX` cuts a client that stops reading as soon as it did before.
+
+Proof: `server/deflate-prove.mjs`.
+
 ## Reconnect
 
 Notes: [docs/research/rejoin.md](../research/rejoin.md). `welcome` carries a per-seat `secret` (32 hex characters).
