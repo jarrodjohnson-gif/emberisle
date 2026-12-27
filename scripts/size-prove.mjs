@@ -108,7 +108,8 @@ const CEILINGS = [
   // #833: title open-table list; measured ~1.1 kB after extract from index.
   { name: "OpenTables", gzipBytes: 1300 },
   // #833: the existing closed title settings body loads separately; new chunk only.
-  { name: "WayfarerOptions", gzipBytes: 500 },
+  // #3154, 2026-12-27: 500 B to 580 B, the "Wayfarer moves" heading (measured 523 B; main was 489 B). Claude Opus 5.6, under Jarrod's size delegation (2026-11-28).
+  { name: "WayfarerOptions", gzipBytes: 580 },
   // #832: the online-only timer ballot loads separately (2026-10-20; measured 1.20 kB).
   // #2259: wrapping ask link and its last-30-s button classes, ~1.41 kB (2026-12-16, Claude under the size delegation).
   { name: "TurnExtensionVote", gzipBytes: 1500 },
