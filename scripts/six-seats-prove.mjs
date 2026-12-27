@@ -548,6 +548,9 @@ try {
         });
         const modal = name === "the Build list" || name === "the trade window";
         if (modal) check(m.modal && Number(m.modal.z) >= 30, `${at}: the sheet is not a modal over the rail ${JSON.stringify(m.modal)}`);
+        // The state asked for is really on screen, so the boxes below were read with it there.
+        const seen = { "an incoming offer": ".trade-dock", "a discard pick": '[data-testid="discard-pick"]', "a turn banner": '[data-testid="banner"]' }[name];
+        if (seen) check(await page.locator(seen).first().isVisible(), `${at}: ${seen} is not on screen`);
         for (const c of m.cards) {
           check(!hit(c.box, m.tray), `${at}: ${c.id} ${JSON.stringify(c.box)} meets the tray ${JSON.stringify(m.tray)}`);
           if (m.banner && !modal) check(!hit(c.box, m.banner), `${at}: ${c.id} ${JSON.stringify(c.box)} meets the banner ${JSON.stringify(m.banner)}`);

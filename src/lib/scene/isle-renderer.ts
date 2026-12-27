@@ -45,6 +45,7 @@ import { dealSeeder } from "./land-seed";
 import { LAND_MS } from "@/lib/scene/landing";
 import { LandingDust } from "@/lib/scene/landing-dust";
 import { LandingRipple } from "@/lib/scene/landing-ripple";
+import { PendingGhost, type GhostSpot } from "@/lib/scene/pending-ghost";
 import { BotCues, footprint, type CueTarget } from "@/lib/scene/bot-cues";
 import { boot, chunk } from "@/lib/lazy";
 import { LIGHT, PAINT, RIM } from "@/lib/scene/palette";
@@ -320,6 +321,8 @@ export class IsleRenderer {
   private landings: { obj: THREE.Object3D; kind: PieceKind; start: number; restY: number; dusted?: boolean }[] = [];
   private dust = new LandingDust();
   private ripple = new LandingRipple();
+  // #3291: the piece or tile a tap has picked, before Place. Its own group: never in pieces, marks or pickables.
+  private ghost = new PendingGhost();
   // #722: the decorative cue under a bot's line. Its own group: never in marks or pickables.
   private cues = new BotCues();
   private legalIds = new Set<string>();
@@ -566,7 +569,7 @@ export class IsleRenderer {
     this.lantern = this.bruno.lantern;
     this.living.add(this.wayfarer);
     this.rat = new RatRun(this.bruno.rat, this.bruno.ratBody, BRUNO_SCALE);
-    this.scene.add(this.land, this.living, this.pieces, this.marks, this.payRings, this.dust.group, this.ripple.group, this.cues.group, this.rat.group);
+    this.scene.add(this.land, this.living, this.pieces, this.marks, this.payRings, this.dust.group, this.ripple.group, this.ghost.group, this.cues.group, this.rat.group);
 
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", this.onDown);
@@ -770,12 +773,28 @@ export class IsleRenderer {
     this.pending = p;
     this.controls.enableRotate = !p;
     this.orbit.enableRotate = !p;
+    const spot = p && this.legalIds.has(p.id) ? this.ghostSpot(p.id) : null;
+    this.ghost.show(spot, performance.now(), this.calm());
     for (const o of this.marks.children) {
       const m = o as THREE.Mesh;
       const mat = m.material as THREE.MeshStandardMaterial | undefined;
       if (m.userData?.["id"] && mat && "emissiveIntensity" in mat) mat.emissiveIntensity = m.userData["id"] === p?.id ? 1.4 : (m.userData["baseGlow"] as number);
+      // #3291: the white glow would shine through the see-through outpost and wash it out, so the ring under one goes plain.
+      if (spot?.kind === "outpost" && m.userData?.["id"] === spot.id && mat) mat.emissiveIntensity = 0;
       if (m.userData?.["kind"] === "edge" && mat && "emissive" in mat) this.pickEdgeMark(m, mat, m.userData["id"] === p?.id);
     }
+  }
+
+  // #3291: what Place will put at a legal id, where buildPieces will put it, in the acting seat's colour. A corner that
+  // already holds a home gets none.
+  private ghostSpot(id: string): GhostSpot | null {
+    const s = this.lastState;
+    const at = this.cueAt(id);
+    if (!s || !at) return null;
+    const spot = { id, x: at.x, y: at.y, z: at.z, color: s.players.find((q) => q.id === s.current)?.color ?? "#ccc" };
+    if (at.kind === "hex") return { ...spot, kind: "tile" };
+    if (at.kind === "edge") return { ...spot, kind: "path", turn: at.rot!, len: at.span! * 0.9 };
+    return s.vertices.find((v) => v.id === id)?.building ? null : { ...spot, kind: "outpost" };
   }
 
   private pickEdgeMark(bar: THREE.Object3D, mat: THREE.MeshStandardMaterial, picked: boolean) {
@@ -1220,6 +1239,7 @@ export class IsleRenderer {
     this.safeProbe?.remove();
     this.dust?.dispose?.();
     this.ripple?.clear?.();
+    this.ghost?.dispose();
     this.oceanLife?.dispose?.();
     this.bruno?.dispose?.();
     this.under?.dispose?.();
@@ -1821,6 +1841,7 @@ export class IsleRenderer {
     if (calm !== this.wasCalm) this.wake();
     this.stepLandings(now, calm);
     this.ripple.step(calm ? Infinity : now); // reduced motion: no ring, and one in flight ends
+    this.ghost.step(now, calm);
     this.stepAwards();
     if (this.held && (calm || now >= this.held.until)) this.pay(this.held.state);
     // #1923: reduced motion draws no flights, and turning it on ends any in the air. Waiting goods need no frames of their
@@ -2942,7 +2963,7 @@ export class IsleRenderer {
     disposeGroup(this.marks);
     this.pickables = this.pickables.filter((o) => o.userData["kind"] === "hex" && o.userData["land"]);
     this.legalIds = interactive ? new Set([...hi.vertices, ...hi.edges, ...hi.hexes]) : new Set();
-    if (!interactive) return;
+    if (!interactive) return this.ghost.clear();
     const vset = new Set(hi.vertices);
     const eset = new Set(hi.edges);
     const hset = new Set(hi.hexes);

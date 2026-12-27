@@ -199,7 +199,7 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
   const tab = useTalk((s) => (spectator ? "chat" : s.tab));
   const { muted } = useMutedSeats(code);
   const me = useMyName();
-  const log = useRef<HTMLUListElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   // Reflow at either dimension can scroll the log before its resize observer repins it.
   const pinnedSize = useRef({ width: 0, height: 0 });
@@ -274,7 +274,8 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
         </div>
       ) : (
         <div id="chat-tabpanel" role={spectator ? undefined : "tabpanel"} aria-labelledby={spectator ? undefined : "chat-tab-chat"} className="flex min-h-0 flex-1 flex-col gap-2">
-          <ul
+          {/* #3116: the scroller is the live log and the list sits inside it. A ul with role="log" is no list, so its lines were no list items. */}
+          <div
             ref={log}
             data-testid="chat-log"
             role="log"
@@ -285,11 +286,13 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
               if (el.clientWidth !== pinnedSize.current.width || el.clientHeight !== pinnedSize.current.height) return;
               stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
             }}
-            className="flex min-h-0 flex-col gap-1 overflow-y-auto"
+            className="min-h-0 overflow-y-auto"
             style={{ height: rows * LINE_PX, minHeight: minRows * LINE_PX, flex: "1 1 auto" }}
           >
-            {rowsShown.map((row) => ("react" in row ? <ReactRow key={`r${row.react.id}`} line={row.react} count={row.count} /> : row.node))}
-          </ul>
+            <ul className="flex flex-col gap-1">
+              {rowsShown.map((row) => ("react" in row ? <ReactRow key={`r${row.react.id}`} line={row.react} count={row.count} /> : row.node))}
+            </ul>
+          </div>
           {spectator ? (
             // Read-only (docs/design/spectator.md): the log stays; the emoji and input are this one line.
             <p data-testid="chat-readonly" className="shrink-0 text-xs text-zinc-700">
@@ -450,7 +453,6 @@ function MuteMenu({ above = false }: { above?: boolean }) {
                 key={seat.id}
                 type="button"
                 data-testid={`chat-mute-seat-${seat.id}`}
-                aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
                 className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
