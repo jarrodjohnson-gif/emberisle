@@ -1,5 +1,7 @@
 # Who wants to play again (#1411)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/play-again-1411).
+
 **Design stage only. No game code changes.** Jarrod approves or changes this, then #1411 is built from it.
 Author: Claude Opus 5.5, 2026-11-07. Base: `main` at `a534478`, with the compact results list (#748) merged.
 
@@ -56,7 +58,7 @@ With Cordelia away instead of a bot: [A, 390 × 844](away-a-390x844.png).
 
 ### What the numbers say
 
-From the final run of [capture.mjs](capture.mjs). Full numbers are in [measurements.json](measurements.json). "Scrolls N px" means the list scrolls down by N px with every row closed.
+From the final run of [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/play-again-1411/capture.mjs). Full numbers are in [measurements.json](measurements.json). "Scrolls N px" means the list scrolls down by N px with every row closed.
 
 | Size | Other player, today | Other player, A | Other player, B | Host, today | Host, A | Host, B |
 |---|---|---|---|---|---|---|
@@ -181,9 +183,9 @@ The build adds a new proof (both host and guest, real host): the button sends `w
 
 ## How it was made
 
-- [capture.mjs](capture.mjs) starts the game, loads the finished game into the store and sets the seat list a real host would send, as the #748 mock and `scripts/client-prove.mjs` do.
+- [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/play-again-1411/capture.mjs) starts the game, loads the finished game into the store and sets the seat list a real host would send, as the #748 mock and `scripts/client-prove.mjs` do.
 - "Today" pictures are the real game, untouched.
-- **"Option" pictures are a mock.** The capture adds the tags, the count and the button from [mock.css](mock.css) and a little DOM, on top of the real list, table and buttons. The button really toggles, and the tags and count are worked out from the real seat list in the store.
+- **"Option" pictures are a mock.** The capture adds the tags, the count and the button from [mock.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/play-again-1411/mock.css) and a little DOM, on top of the real list, table and buttons. The button really toggles, and the tags and count are worked out from the real seat list in the store.
 - The capture fails if the real win screen, four rows, totals, Look around, Back to menu, the host's Play again or the waiting line are missing or wrong. It also fails if a tag is cut or runs into the total, a row or button is under 44 px, a button leaves the screen, the list scrolls sideways (or, on the desktop, gets wider than today), the page itself scrolls, the waiting line changes, the count is wrong after the tap, or option A makes the host's list scroll on a screen 480 px tall or less.
 - Pictures are at device scale 2, with touch on every size but desktop. Chromium 153.0.8010.12.
 - Run it from the repo root, one browser at a time: `node --import ./server/register.mjs docs/design/play-again-1411/capture.mjs`. Add `--save` to replace the pictures here.

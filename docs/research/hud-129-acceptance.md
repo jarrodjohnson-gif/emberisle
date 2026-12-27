@@ -1,5 +1,7 @@
 # #129 completion test, measured on main
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/research/hud-129-acceptance).
+
 - gate worked: research
 - date: 2026-11-27
 - agent: claude-opus-a (Claude Opus 5.5)
@@ -9,7 +11,7 @@
 
 ## What I measured
 
-The four shots the completion test names, at 1280×720, made the same way `scripts/shots.mjs` makes them (practice versus three bots, the 7 and the win screen loaded as crafted states). In each shot a script ([`measure-shots.mjs`](hud-129-acceptance/measure-shots.mjs)) projected every hex centre and every corner through the live camera (`__isle.cam()`) and asked `document.elementFromPoint` what is on top there. A point counts as covered when the top element is not the board canvas. I also measured `[data-hud-stack]` (the bottom tray with the hand and the actions), looked for a visible Trade button, and opened the trade sheet once. The same run at 1920×1080 is in the table for comparison.
+The four shots the completion test names, at 1280×720, made the same way `scripts/shots.mjs` makes them (practice versus three bots, the 7 and the win screen loaded as crafted states). In each shot a script ([`measure-shots.mjs`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/research/hud-129-acceptance/measure-shots.mjs)) projected every hex centre and every corner through the live camera (`__isle.cam()`) and asked `document.elementFromPoint` what is on top there. A point counts as covered when the top element is not the board canvas. I also measured `[data-hud-stack]` (the bottom tray with the hand and the actions), looked for a visible Trade button, and opened the trade sheet once. The same run at 1920×1080 is in the table for comparison.
 
 Main at `4530a5a`, SwiftShader Chromium, the default diorama view.
 

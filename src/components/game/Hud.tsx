@@ -5,7 +5,7 @@ import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, 
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
-import { Dice, RollMoment } from "@/components/game/Dice";
+import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
 import { HandDock, HandEarly, handUp } from "@/components/game/Hand";
 import type { GoodsChange } from "@/components/game/WaitedGoods";
@@ -277,19 +277,25 @@ export function Hud() {
     return () => clearTimeout(t);
   }, [readyKey]);
 
+  // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
+  const before = useMomentUp((s) => s.before);
+  const events = before?.gameLog ?? gameLog;
   // #3236: this seat's hand as its last turn left it (a turn only ends from the main phase). It lives in the page, so after a
   // reload in between nothing is claimed. A finished game's hand is dropped, and a new game's roll-off and setup drop it again:
-  // the Hud stays through Play again.
+  // the Hud stays through Play again. While the dice are in the air the line still says it, so the new turn's hand waits (#3234).
   const leftHand = useRef<{ id: string; turn: number; goods: Record<Resource, number> } | null>(null);
   useEffect(() => {
+    if (before) return;
     if (state && /^(over|rollOff|setupSettle|setupRoad)$/.test(state.phase)) leftHand.current = null;
     else if (state?.phase === "main" && state.current === localId && me?.resources && mode !== "hotseat" && !spectator) leftHand.current = { id: localId, turn: state.turn, goods: me.resources };
-  }, [state, me, localId, mode, spectator]);
+  }, [state, me, localId, mode, spectator, before]);
 
   if (!state || !me) return null;
+  const seen = before?.state ?? state;
+  const seenMe = seen.players.find((p) => p.id === me.id) ?? me;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
-  const rollChip = hudRollChip(gameLog, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
+  const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
   // Hotseat has no bots: the first seat still owing a discard takes the bar, whoever rolled the 7.
   const discarder =
     state.phase !== "discard"
@@ -386,17 +392,37 @@ export function Hud() {
     >{turnText}</p>
   );
 
+  // #3163: upright, the roll-off's and setup's long instructions leave the line a few letters ("B…"). It gets a box of its own there
+  // and is out of sight when it does not fit whole (styles.css).
+  const lineAlone = upright && /^(rollOff|setupSettle|setupRoad)$/.test(state.phase);
+
+  const numbers = (
+    <LazyBoundary failed={null}>
+      <MyNumbers state={seen} playerId={me.id} />
+    </LazyBoundary>
+  );
+  const endRow = (
+    <div className={cn("flex *:self-center", column ? "end-footer sticky z-10 justify-between gap-1 rounded-control bg-surface p-1" : "tray-end ml-auto gap-2")}>
+      {/* The 260 px column has room for End turn and the dice only with the faces shrunk (styles.css; they are not targets). */}
+      {column ? <div className="[&>div]:gap-1">{dice}</div> : null}
+      <Button size="sm" variant="primary" className={cn(phone && "h-11", column && "flex-1")} onClick={() => dispatch({ type: "endTurn" })}>
+        End turn
+      </Button>
+    </div>
+  );
+
+  // #459: the banner floats above the stack, so it coming and going never reflows the stack; the first-game tip with it.
   const bannerShown = !!banner && !(tradeOutcome && banner.endsWith("'s trade"));
   // #3161: a banner that says the newest event's own sentence (who places first) takes the tray line's place; the line keeps its room.
   // #3226: on your roll the stamp and "Roll the dice" say it is your turn, so the line drops "Jarrod's turn.": "Bot passed for Pine;
   // Jarrod's turn." is "Bot passed for Pine.", and with no other news it is quiet. The Game log and screen readers keep the sentence.
-  const last = gameLog.at(-1)?.text;
-  const myTurn = yours && state.phase === "roll" ? `${me.name}'s turn.` : null;
+  const last = events.at(-1)?.text;
+  const myTurn = yours && seen.phase === "roll" ? `${me.name}'s turn.` : null;
   const newest = myTurn && last?.endsWith(`; ${myTurn}`) ? `${last.slice(0, -myTurn.length - 2)}.` : last;
   // #3236: as your turn starts, the line sums up what your hand gained and lost since your last turn, until the next event. A turn
   // the page saw no end of (the clock played it all) leaves an older hand, which is not used.
   const left = leftHand.current;
-  const waited = myTurn && last?.endsWith(myTurn) && left?.id === me.id && state.turn - left.turn <= 1 ? goodsChange(left.goods, me.resources) : [];
+  const waited = myTurn && last?.endsWith(myTurn) && left?.id === me.id && seen.turn - left.turn <= 1 ? goodsChange(left.goods, seenMe.resources) : [];
   const told = !waited.length && !rollChip && !!newest && (newest === myTurn || (bannerShown && banner.includes(newest)));
   // The newest event: quiet text on the right of the tray's top line (in the column, under the title).
   const eventLine = (
@@ -422,26 +448,6 @@ export function Hud() {
       ) : newest}
     </p>
   );
-  // #3163: upright, the roll-off's and setup's long instructions leave the line a few letters ("B…"). It gets a box of its own there
-  // and is out of sight when it does not fit whole (styles.css).
-  const lineAlone = upright && /^(rollOff|setupSettle|setupRoad)$/.test(state.phase);
-
-  const numbers = (
-    <LazyBoundary failed={null}>
-      <MyNumbers state={state} playerId={me.id} />
-    </LazyBoundary>
-  );
-  const endRow = (
-    <div className={cn("flex *:self-center", column ? "end-footer sticky z-10 justify-between gap-1 rounded-control bg-surface p-1" : "tray-end ml-auto gap-2")}>
-      {/* The 260 px column has room for End turn and the dice only with the faces shrunk (styles.css; they are not targets). */}
-      {column ? <div className="[&>div]:gap-1">{dice}</div> : null}
-      <Button size="sm" variant="primary" className={cn(phone && "h-11", column && "flex-1")} onClick={() => dispatch({ type: "endTurn" })}>
-        End turn
-      </Button>
-    </div>
-  );
-
-  // #459: the banner floats above the stack, so it coming and going never reflows the stack; the first-game tip with it.
   const floaters = (
     <>
       {bannerShown ? (
@@ -595,7 +601,7 @@ export function Hud() {
               </p>
             ) : null}
 
-            {spectator ? null : <HandDock me={me} phase={state.phase} early={early} />}
+            {spectator ? null : <HandDock me={seenMe} phase={state.phase} early={early} />}
 
             {discarder ? (
               <LazyBoundary

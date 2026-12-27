@@ -3,6 +3,7 @@
 // playing for real, until your first roll:
 // - with the stamp up, the line says neither "Jarrod's turn." nor anything cut from it, and keeps the rest of its news;
 // - with no other news the line is quiet, and the tray stands where it stands with news;
+// - with your dice in the air (#3234) it still does not say it;
 // - on another seat's roll the line still says whose turn it is.
 // Run: npm run turn-said-once-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
@@ -80,6 +81,17 @@ async function run(width, height, touch) {
   const alone = await read(page);
   check(`${tag}: with no other news the line is quiet`, alone.stamp && alone.says === "", alone);
   check(`${tag}: a quiet line leaves the tray where it is`, alone.tray.join() === passed.tray.join(), { alone, passed });
+
+  // Your own roll: the line keeps what it said before the roll until the dice land (#3234), so your turn is not said then either.
+  await say(`Bot passed for Pine; ${TURN}`);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const mine = await page.evaluateHandle(() => window.__emberisle.getState().state);
+  await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
+  await frames(page);
+  const air = await read(page);
+  check(`${tag}: with your dice in the air the line still does not say it is your turn`, air.phase !== "roll" && air.says === "Bot passed for Pine.", air);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate((state) => window.__emberisle.setState({ state }), mine);
 
   // Another seat's roll, with nobody playing it.
   await page.evaluate(() => {

@@ -22,7 +22,7 @@ const { wayfarerRules } = await vite.ssrLoadModule("/src/lib/game/fortunes.ts");
 const rules = await vite.ssrLoadModule("/src/lib/game/rules.ts");
 const { createGame } = await vite.ssrLoadModule("/src/lib/game/board.ts");
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];
 let code = 0;
