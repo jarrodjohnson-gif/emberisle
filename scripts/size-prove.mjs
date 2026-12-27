@@ -87,7 +87,9 @@ const CEILINGS = [
   { name: "trade-sound", gzipBytes: 600 },
   // #1107: sticker URLs load when a sticker is shown or the Sounds & stickers tab opens.
   { name: "emotes", gzipBytes: 600 },
-  { name: "sheets", gzipBytes: 8000 },
+  // #541, 2026-12-27: raised from 8,000 B to 8,200 B under Jarrod's size delegation (2026-11-30, 2026-12-10): the win screen
+  // starts the win moment; measured 8,084 B (main 7,983 B).
+  { name: "sheets", gzipBytes: 8200 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
   { name: "moments", gzipBytes: 5700 },
@@ -154,6 +156,9 @@ const CEILINGS = [
   // #1452 and #1453, 2026-11-09: the results screen's island awards and dice strip, one chunk the win screen fetches as the
   // table starts; measured 2,048 B gzip. New chunk only; the desk set this ceiling on #1452 (q-size-standing, option A).
   { name: "ResultsStory", gzipBytes: 2200 },
+  // #541, 2026-12-27: the 2 s win moment before the results, fetched as the table starts; measured 1,546 B gzip. New chunk
+  // only, measured plus about 10%, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "WinMoment", gzipBytes: 1700 },
   // #662, 2026-11-08: the sea-and-wind ambience loop, loaded on its first start after the first gesture; measured 461 B gzip.
   // New chunk only; the desk sets this ceiling.
   { name: "ambience", gzipBytes: 550 },
@@ -193,7 +198,9 @@ const CEILINGS = [
   { name: "dock-marks", gzipBytes: 1200 },
   // #743 (#642), 2026-11-27: the board's path banner and army flag, loaded the first time a game has a holder; measured
   // 1,964 B gzip. New chunk only; proposed, the desk sets this ceiling.
-  { name: "award-markers", gzipBytes: 2100 },
+  // #541, 2026-12-27: raised from 2,100 B to 2,250 B under the same delegation: the winner's markers flip on in the win
+  // moment; measured 2,137 B (main 2,020 B).
+  { name: "award-markers", gzipBytes: 2250 },
   // #1923 (#642), 2026-12-05: the payout goods' flights (planner, five goods, overlay pass and the hand-card anchors), loaded
   // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
   // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).

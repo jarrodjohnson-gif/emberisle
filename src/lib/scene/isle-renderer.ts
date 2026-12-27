@@ -303,6 +303,8 @@ export class IsleRenderer {
   // #743: the award markers once their chunk is in, and the hole the play view is fitted to.
   private awards: AwardMarkers | null = null;
   private awardHole: Insets | null = null;
+  // #541: the winner's markers (their keys' first letters) and when they flip on.
+  private awardFlip: { keys: string; at: number } | null = null;
   // An armed Upgrade: only the player's own outposts are legal, so a touch tap on one raises it at once, with no Place chip.
   private oneTap = false;
   // A build is armed (#667): a tap on a hex is aimed at a placement, so it makes no touch sound.
@@ -2523,11 +2525,20 @@ export class IsleRenderer {
     }
   }
 
+  // #541: `delay` ms from now, the winner's markers flip onto their pieces; until then they are off (a past time shows them whole). For the win moment only.
+  flipAwards(delay: number) {
+    const s = this.lastState;
+    if (!s?.winner) return;
+    this.awardFlip = { keys: (s.longestRoad === s.winner ? "e" : "") + (s.largestArmy === s.winner ? "v" : ""), at: performance.now() + delay };
+    this.stepAwards();
+    this.wake();
+  }
+
   private stepAwards() {
     const c = this.renderer.domElement;
     const view = { cam: this.cam(), w: c.clientWidth || 1, h: c.clientHeight || 1, hole: this.play() ? this.awardHole : null };
     const busy = new Set(this.landings.map((l) => l.obj.userData["key"] as string));
-    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view)) this.wake();
+    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view, this.awardFlip)) this.wake();
   }
 
   private buildMarks(state: GameState, hi: Highlights, interactive: boolean) {
