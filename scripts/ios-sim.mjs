@@ -49,21 +49,24 @@ async function wd(method, url, body, ms = 60_000) {
   return value;
 }
 
-// A fresh safaridriver for each try: after a session timeout the old one can stop answering.
+// A fresh safaridriver for each try: after a session timeout the old one can stop answering or exit.
 let driver;
 async function connect() {
+  const capabilities = { alwaysMatch: { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid } };
   for (let attempt = 1; ; attempt++) {
-    driver = spawn("safaridriver", ["-p", "4444"], { stdio: "inherit" });
-    await sleep(3000);
     try {
-      const s = await wd("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid } } }, 120_000);
+      driver = spawn("safaridriver", ["-p", "4444"], { stdio: "inherit" });
+      // On a slow runner it can take well over 15 s to listen.
+      for (const end = Date.now() + 90_000; !(await fetch(`${DRIVER}/status`).then((r) => r.ok, () => false)); await sleep(500))
+        assert.ok(driver.exitCode === null && Date.now() < end, "safaridriver did not start");
+      const s = await wd("POST", "/session", { capabilities }, 120_000);
       assert.equal(String(s.capabilities.platformName).toLowerCase(), "ios", "the session is not on iOS");
-      log(`session: Safari ${s.capabilities.browserVersion} on ${s.capabilities.platformName} ${s.capabilities["safari:platformVersion"] ?? ""}`);
+      log(`session on try ${attempt}: Safari ${s.capabilities.browserVersion}, iOS ${s.capabilities["safari:platformVersion"] ?? "?"}`);
       return `/session/${s.sessionId}`;
     } catch (e) {
       log(`session try ${attempt} failed: ${e.message}`);
       driver.kill("SIGKILL");
-      if (attempt === 4) throw e;
+      if (attempt === 6) throw e;
       await sleep(10_000);
     }
   }
@@ -220,12 +223,19 @@ try {
   log(`phone: ${phone.name}, ${phone.runtime}`);
   if (phone.state !== "Booted") simctl("boot", udid);
   simctl("bootstatus", udid, "-b");
-  execFileSync("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", udid]);
+  // Without these a new simulator's Safari can stay invisible to safaridriver. A restart reads them.
+  const set = (domain, key) => simctl("spawn", udid, "defaults", "write", domain, key, "-bool", "true");
+  for (const key of ["RemoteInspectorEnabled", "RemoteAutomationEnabled", "WIRRemoteAutomationEnabled"]) set("com.apple.webinspectord", key);
+  for (const key of ["WebKitDeveloperExtrasEnabledPreferenceKey", "WebInspectorEnabled", "RemoteAutomationEnabled", "WebKitRemoteAutomationEnabled"]) set("com.apple.mobilesafari", key);
   // Safari's first-run tip would otherwise cover the bottom of the page.
-  simctl("spawn", udid, "defaults", "write", "-g", "com.apple.TipKit.HideAllTips", "-bool", "true");
-  // Safari is slow to appear on a fresh simulator, and safaridriver gives up if it is not there yet.
-  simctl("openurl", udid, `http://127.0.0.1:${PORT}/`);
-  await sleep(45_000);
+  set("-g", "com.apple.TipKit.HideAllTips");
+  simctl("shutdown", udid);
+  simctl("boot", udid);
+  simctl("bootstatus", udid, "-b");
+  execFileSync("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", udid]);
+  // Safari running first gives safaridriver something to find.
+  simctl("launch", udid, "com.apple.mobilesafari");
+  await sleep(30_000);
   log("phone is up");
 
   session = await connect();
