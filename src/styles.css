@@ -608,6 +608,14 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock), :has([data-big])) > div:has(> [data-testid="turn-countdown"], > [data-testid^="turn-extension-"]) { flex-shrink: 0; min-height: 44px; margin-block: -8px -4px; }
 }
 @media (max-height: 340px) { .hud-tray.hud-col:is([data-phase="main"], [data-phase="roll"], [data-phase="discard"], [data-phase="robber"]):has(> [data-testid="hand-dock"]):not(:has(.trade-dock), :has([data-big])) > div:has(> [data-testid="turn-countdown"], > [data-testid^="turn-extension-"]) { margin-block: -4px; } }
+/* #3258: at 320 px tall, large text gives the clock and "Ask for more time" 140 px, which pushed your roll-off's Roll under the column's
+   edge. The newest-event line steps aside, as it does above, and the ask's two lines close up. */
+@media (max-height: 340px) {
+  .hud-tray.hud-col[data-phase="rollOff"]:has(> div > button[data-testid="turn-extension-ask"][data-big]:not([data-quiet])) > .tray-top > .tray-event { display: none; }
+  .hud-tray.hud-col[data-phase="rollOff"]:has(> div > button[data-testid="turn-extension-ask"][data-big]:not([data-quiet])) > .tray-top { min-height: 20px; }
+  .hud-tray.hud-col[data-phase="rollOff"]:has(> div > button[data-testid="turn-extension-ask"][data-big]:not([data-quiet])) > .tray-top > .turn-instruction { min-height: 20px; }
+  .hud-tray.hud-col[data-phase="rollOff"]:has(> div > button[data-testid="turn-extension-ask"][data-big]:not([data-quiet])) > div > button[data-testid="turn-extension-ask"] { min-height: 44px; line-height: 1.15; }
+}
 /* #557: over the phone's open chat sheet the offer and the take-from ride as one card each, since the sheet covers the tray */
 .trade-above-chat, .take-over { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); z-index: 40; padding: 10px; border-radius: 16px; background: #fbfdfc; box-shadow: 0 4px 20px rgba(14, 60, 66, 0.18); pointer-events: auto; }
 .trade-above-chat { bottom: calc(var(--chat-sheet-height) + var(--keyboard-inset, 0px) + 8px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
