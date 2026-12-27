@@ -185,6 +185,10 @@ assert.doesNotMatch(body, /review-desk/i);
 assert.ok(body.split('\n').every((l) => !l.trim().startsWith('/')), 'no line starts a slash command');
 assert.ok(body.length < 65536);
 assert.ok(observeComment('x'.repeat(100000), SHA).length < 65536, 'long text is cut to fit one comment');
+// 100,000 x's are one long run, which the redaction turns into one word, so the line above passes with no cut at all.
+// Ordinary words are not redacted: only the cut keeps these under the limit, and most of the 60,000 kept characters stay.
+const wordy = observeComment('seven words of plain review text here. '.repeat(3000), SHA);
+assert.ok(wordy.length < 65536 && wordy.length > 59000, `long text of ordinary words is cut to fit one comment, and kept up to the cut (${wordy.length})`);
 
 // A summary that carries a token, for example after a PR's text talked Claude into reading the environment: it is
 // blanked before it is posted, with the same redaction as a failure's error text.

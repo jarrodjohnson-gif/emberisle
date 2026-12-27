@@ -103,6 +103,8 @@ the file it plays is in `public/audio/`.
   advances it too (`src/lib/sound.ts:457`).
 - **Mute and per-seat mute apply everywhere** (decided earlier). The master mute (`setMuted`, `sound.ts:58`) silences
   everything, queued and delayed clips included. Per-seat mute silences whatever that seat sends.
+- **Mute stops sound, not buzzes** (Fable, 2026-12-27, #3349). On a phone that can vibrate, only the Haptics switch, just below
+  Sound in the Table menu, turns the buzzes off.
 - Sources are **CC0 or owner-approved** (Decision 6). The README's "CC0 only" line becomes "CC0 or owner-approved". Each file
   records where it came from, whether that is a pack, our synth, or "Jarrod".
 
@@ -216,9 +218,17 @@ These answer section 4 and override any recommendation above that disagrees.
 
 `public/audio/old_tower_inn_loop.mp3`: "Medieval: The Old Tower Inn" (loop version) by RandomMind, CC0, from <https://opengameart.org/content/medieval-the-old-tower-inn>. Converted to 128 kbps MP3. Jarrod chose it on 2026-10-18. This supersedes decision 2 above ("no in-game loop").
 
-- It loops at volume 0.12 from the title through the lobby and play (practice, hotseat, online and watchers). On the title it starts after the first press or key anywhere on that screen, then keeps playing into the lobby without restarting. The file is fetched on that first start, not before, and is not in any JS chunk. The title's sound button mutes every sound, this loop included. There is no separate Music row in the Table menu any more; see the next line.
+- It loops at volume 0.12 from the title through the lobby and play (practice, hotseat, online and watchers). On the title it starts after the first press or key anywhere on that screen, then keeps playing into the lobby without restarting. The file is fetched on that first start, not before, and is not in any JS chunk. On a slow line (#3176) it comes after the board is drawn, in small pieces with a rest after each, and starts once it is all there; the sea sound follows it the same way. Both then fade in, the music over its first 6 s or so, because they may arrive in the middle of a turn. Until then the sound controls look as they always do, and nothing says that music is playing. Music that starts at the press has its full level at once. The title's sound button mutes every sound, this loop included. There is no separate Music row in the Table menu any more; see the next line.
 - Mute (the Sound panel's All sound mute and the title's sound button) stops it; unmuting resumes it. The panel's Music and ambience mute writes `music.muted` in `emberisle-sound-mix` (#669). The old `emberisle-music` key ("0" = off) is still read: a device that saved it shows Music and ambience muted, and the track and the stings stay silent; pressing mute there turns it back on (it clears that key and unmutes the kind). Nothing writes the key to "0" any more.
 - It ducks to 30% of its volume (0.036) while `game_start`, `match_point`, `game_lose` or `end_music` is playing, and returns to 0.12 when the last of them ends or is cut off.
 - It stops at the win screen (where `end_music` plays) and when a new game leaves that screen. Returning to the title does not stop it or rewind it. A rematch brings it back.
+
+### Leaving the app and coming back (#3114)
+
+- A hidden page (another tab or app in front, the screen off) pauses the track and the long clips: start, match point, outcome and end music. A visible one lets them go on from the same place.
+- A long clip asked for while the page is hidden is dropped, never played late. So is one that was cut while hidden: by the first roll, a mute, leaving the table or a newer long clip.
+- An outcome clip held this way keeps its place. A soundboard tap does not replace it, and the end music still follows it.
+- Short sounds, the your-turn chime above all, and soundboard clips play while hidden, as before: they can call a player back.
+- If something else pauses the music (a phone call, a headset button), it goes on when the page is next shown, or at the next press if the page never left the screen. If the browser refuses to play on the return, the next press starts it. Mute is the way to keep it off.
 
 Background bed level, Jarrod 2026-11-03 (#1284): `BG_VOLUME` 0.25 → 0.12; `BG_DUCK` remains 0.3. Sting gains stay unchanged. Final listening acceptance remains with Jarrod.

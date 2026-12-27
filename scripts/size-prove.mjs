@@ -25,7 +25,10 @@ const CEILINGS = [
   { name: "SeatNeeds", gzipBytes: 1900 },
   // #1611: raised from 2,500 B to 2,600 B by the owner (q1656-online-six A, 2026-11-14): six lobby rows with seat numbers;
   // measured 2,527 B.
-  { name: "LobbyView", gzipBytes: 2600 },
+  // #3199, 2026-12-27: raised from 2,600 B to 2,800 B, Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  // Main measured 2,557 B; with PR #3173 (screen readers) 2,581 B, with PR #3242 2,577 B, with both 2,601 B.
+  // #3334, 2026-12-27: raised to 3,050 B for the Invite button Jarrod picked (#3466), +277 B measured there.
+  { name: "LobbyView", gzipBytes: 3050 },
   // #1262: Sandwich Stacker shelf and player, measured 1867 B gzip. The owner must OK this new ceiling before merge.
   { name: "LobbyWaitBox", gzipBytes: 2100 }, // #1366, 2026-11-07: back to 2,100 B after the trim in PR #1373
   // #1263: tic-tac-toe tile and board, loaded with the shelf; measured 1390 B gzip. Decided 2026-11-07, q-size-standing.
@@ -41,7 +44,9 @@ const CEILINGS = [
   // measured 2,398 to 2,402 B: the hash in its `index-<hash>.js` import moves the gzip size, so any PR could go red at random.
   { name: "table", gzipBytes: 2600 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
-  { name: "haptics", gzipBytes: 1200 },
+  // #3349, 2026-12-27: raised from 1,200 B to 1,600 B for the 7, robbery, trade, award and loss buzzes; measured 1,444 B. Only
+  // phones that can vibrate load it. Size is Claude's call (Jarrod, 2026-11-30, 2026-12-10).
+  { name: "haptics", gzipBytes: 1600 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
   // #1609: raised from 127,000 B to 128,000 B by the owner (q1655-five-six-start A, 2026-11-14): five and six seat games
   // start from the Play page; index measured 127,203 B.
@@ -64,7 +69,9 @@ const CEILINGS = [
   { name: "index", gzipBytes: 130700 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
-  { name: "IslandCanvas", gzipBytes: 140000 },
+  // #3394, 2026-12-27: raised from 140,000 B to 142,000 B: main at 98fd23ac merged with the open test groups (#3244, #3319, #3359,
+  // #3376, #3379) measured 139,882 B (main 137,091 B). Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "IslandCanvas", gzipBytes: 142000 },
   // #1857, 2026-11-28: the soft shadows (SSAOPass, SimplexNoise, SSAOShader) load after the first frame; measured 5,078 B gzip.
   // New chunk only; ceiling is measured plus about 10%. Owner chose A (shadows may arrive a moment later) on #1857.
   { name: "ssao-attach", gzipBytes: 5600 },
@@ -79,7 +86,9 @@ const CEILINGS = [
   { name: "jelly-board", gzipBytes: 9000 },
   { name: "hex-jelly", gzipBytes: 50000 },
   { name: "harbor-jelly", gzipBytes: 11500 },
-  { name: "online", gzipBytes: 9000 },
+  // 9,400 B, 2026-12-27: online play's own file is at 8,907 B on main, and the reviewed online fixes waiting in #3244 and #3319
+  // bring it to about 9,000 B. Room for those and the next few. Claude's call under Jarrod's size delegation (2026-11-30).
+  { name: "online", gzipBytes: 9400 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
   // #2867: 2,900 to 3,300 B for placing a large-text bubble beside Open chat; measured 3.20 kB.
   { name: "Reactions", gzipBytes: 3300 },
@@ -89,10 +98,14 @@ const CEILINGS = [
   { name: "trade-sound", gzipBytes: 600 },
   // #1107: sticker URLs load when a sticker is shown or the Sounds & stickers tab opens.
   { name: "emotes", gzipBytes: 600 },
-  { name: "sheets", gzipBytes: 8000 },
+  // #541, 2026-12-27: raised from 8,000 B to 8,200 B under Jarrod's size delegation (2026-11-30, 2026-12-10): the win screen
+  // starts the win moment; measured 8,084 B (main 7,983 B).
+  { name: "sheets", gzipBytes: 8200 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
-  { name: "moments", gzipBytes: 5700 },
+  // moments 5,850 B: the notice for a player who left (#3346, PR #3410), measured 5,785 B (main 4,909 B). 2026-12-27, set in the
+  // dispatch thread under Jarrod's size delegation.
+  { name: "moments", gzipBytes: 5850 },
   // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
   // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
   // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
@@ -130,7 +143,9 @@ const CEILINGS = [
   // cut by Sign out on a 320 px tall screen; measured about 6,620 B (main 6,504 B).
   // #2930, 2026-12-24: raised from 6,700 B to 6,800 B under the same delegation: Wins and Your games keep their first entry
   // above Back at large text; measured 6,699 B (main about 6,620 B), and hash names alone move it by several bytes.
-  { name: "ProfileSheet", gzipBytes: 6800 },
+  // #3394, 2026-12-27: raised from 6,800 B to 7,000 B under the same delegation: main merged with the open test groups and #3355 and
+  // #3208 measured 6,787 B, and hash names alone could take it over.
+  { name: "ProfileSheet", gzipBytes: 7000 },
   // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
   // (2026-11-30, "you have full control over game size").
   { name: "focus-trap", gzipBytes: 600 },
@@ -157,6 +172,9 @@ const CEILINGS = [
   // #1452 and #1453, 2026-11-09: the results screen's island awards and dice strip, one chunk the win screen fetches as the
   // table starts; measured 2,048 B gzip. New chunk only; the desk set this ceiling on #1452 (q-size-standing, option A).
   { name: "ResultsStory", gzipBytes: 2200 },
+  // #541, 2026-12-27: the 2 s win moment before the results, fetched as the table starts; measured 1,546 B gzip. New chunk
+  // only, measured plus about 10%, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "WinMoment", gzipBytes: 1700 },
   // #662, 2026-11-08: the sea-and-wind ambience loop, loaded on its first start after the first gesture; measured 461 B gzip.
   // New chunk only; the desk sets this ceiling.
   { name: "ambience", gzipBytes: 550 },
@@ -175,6 +193,9 @@ const CEILINGS = [
   { name: "GameLog", gzipBytes: 1750 },
   // #2018: the log grouped into turns, split out of GameLog so the log card over a tall sideways column shares it.
   { name: "log-turns", gzipBytes: 700 },
+  // #3236, 2026-12-27: the tray's "While you waited" words, fetched on idle by the table; measured 770 B gzip. New chunk only,
+  // measured plus about 10%, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "WaitedGoods", gzipBytes: 900 },
   // #1609: the five and six seat island and paired turns (src/lib/game/expanded.ts), loaded only for those games; measured
   // 2,952 B gzip. New chunk; the desk set this ceiling (PR #1655, 2026-11-14, with q1655-five-six-start A).
   { name: "expanded", gzipBytes: 3300 },
@@ -196,7 +217,9 @@ const CEILINGS = [
   { name: "dock-marks", gzipBytes: 1200 },
   // #743 (#642), 2026-11-27: the board's path banner and army flag, loaded the first time a game has a holder; measured
   // 1,964 B gzip. New chunk only; proposed, the desk sets this ceiling.
-  { name: "award-markers", gzipBytes: 2100 },
+  // #541, 2026-12-27: raised from 2,100 B to 2,250 B under the same delegation: the winner's markers flip on in the win
+  // moment; measured 2,137 B (main 2,020 B).
+  { name: "award-markers", gzipBytes: 2250 },
   // #1923 (#642), 2026-12-05: the payout goods' flights (planner, five goods, overlay pass and the hand-card anchors), loaded
   // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
   // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
@@ -205,6 +228,10 @@ const CEILINGS = [
   // measured 1,445 B gzip after merging main. New chunk only; the dispatcher set this ceiling (about 10% over) under
   // Jarrod's size delegation ("you have full control over game size", 2026-11-30), PR #1872 answer 7630455788.
   { name: "practice-counter", gzipBytes: 1600 },
+  // #3099, 2026-12-26: the saved practice game (src/lib/game/practice-save.ts), loaded as a practice game starts or a page opens
+  // with a save; measured 1,197 B gzip. New chunk only; Claude's call under Jarrod's size delegation (2026-11-30).
+  // 1,450 B: it keeps pass and play games too (#3202), measured 1,352 B. Claude's call under the same delegation.
+  { name: "practice-save", gzipBytes: 1450 },
   // #1762, 2026-12-12: the counter sheet (CounterSheet.tsx), loaded with the first counter offer; measured 1,730 B; dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "CounterSheet", gzipBytes: 1900 },
   // #2993, 2026-12-25: the Table menu's open panel, fetched as the table starts, to leave room in index (130,684 B to
@@ -212,6 +239,9 @@ const CEILINGS = [
   { name: "TableMenuPanel", gzipBytes: 4100 },
   // #2993: the lucide Eye icon the panel shares with the profile forms, split out by the bundler; measured 220 B. New chunk only.
   { name: "eye", gzipBytes: 260 },
+  // #3180, 2026-12-27: puts the hexes a fog reveal uncovers on the board that is up, loaded with a fog table; measured 2,331 B.
+  // New chunk only; proposed (about 10% over), Claude in the project dispatch thread sets this ceiling.
+  { name: "jelly-reveal", gzipBytes: 2600 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
@@ -220,6 +250,12 @@ const ALLOWANCE = {
   ProfileSheet: 300,
   // index is 400 B. #1892 (q1892-size-limit, A) had 420 B for that change only; it merged 2026-11-28, so this is back to 400 B.
   index: 400,
+  // 300 B, 2026-12-27, for #3245 only (+287 B): the goat, crows and pier cat placed where the design has them. Back to 200 B after it.
+  // Claude's call under Jarrod's size delegation (2026-11-30).
+  "harbor-jelly": 300,
+  // #3334, 2026-12-27, for #3466 only: the Invite button, its share sheet and its "Link copied", +277 B measured there. Claude's call
+  // under the same delegation.
+  LobbyView: 330,
   // hex-jelly is 600 B per owner decision card q1255-size (2026-11-12).
   "hex-jelly": 600,
   // #1595, 2026-11-13: the tray polish may grow losses by up to 300 B, for this change only (owner, q1597-losses-size, A).
@@ -235,7 +271,10 @@ const ALLOWANCE = {
   BotMoment: 750, // #725 leaf 2 (PR #2179), for this change only: the client bot event feed, +717 B over main. Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #1926, for this change only: Bruno's rat runs to a robbery's victim and back with a plain card (rat-robbery.ts and its
   // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
-  IslandCanvas: 1300,
+  // #3313 (PR 3328), 2026-12-27, for this change only, then back to 1,300 B: one draw of the solid scene a frame and kept
+  // shadows (frame-share.ts and its wiring), +2,205 B over main 6d789e53; IslandCanvas is 138.19 of 140.00 kB. Coordinator's
+  // call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  IslandCanvas: 2300,
   // #1762, for this change only: the tray's counter states for all three seats (+730 B); dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #2182, for this change only: the counter name's 3-letter floor (+796 B in all with #1762); dispatch size call 2026-12-12
   // under Jarrod's size delegation.
@@ -243,6 +282,8 @@ const ALLOWANCE = {
   // #2173 (PR #2762), 2026-12-22, for this change only: a seat bubble moves out of a scrolling strip (+395 B), kept here so
   // index stays inside its 400 B. Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   Reactions: 450,
+  // #3349, 2026-12-27, for this change only: five new buzzes (+316 B). Claude's call under the same delegation.
+  haptics: 400,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;

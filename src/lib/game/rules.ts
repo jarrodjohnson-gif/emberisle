@@ -1,7 +1,26 @@
 import { COST, LARGEST_ARMY_MIN, LONGEST_PATH_MIN, POINTS, RESOURCES, RESOURCE_LABEL, type Action, type DevKind, type GameState, type PlayerState, type Resource, type VictoryTarget, type WinTrigger } from "./types";
 
-function clone<T>(s: T): T {
-  return structuredClone(s);
+// An action works on a draft (#3125). The board and the log are shared with the state before it, never written in place:
+// `mark` and `log` put a new list there instead. Every other field is copied, so a field added later is safe without a line here.
+const SHARED = ["hexes", "vertices", "edges", "log", "variant"];
+
+function copy<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(copy) as T;
+  if (!v || typeof v !== "object") return v;
+  const o = { ...v };
+  for (const k in o) o[k] = copy(o[k]);
+  return o;
+}
+
+export function draft(prev: GameState): GameState {
+  const next = { ...prev };
+  for (const k in next) if (!SHARED.includes(k)) next[k as "seq"] = copy(next[k as "seq"]);
+  return next;
+}
+
+// The one way to change a corner or an edge of a draft.
+function mark<K extends "vertices" | "edges">(state: GameState, list: K, id: string, change: Partial<GameState[K][number]>) {
+  state[list] = (state[list] as { id: string }[]).map((x) => (x.id === id ? { ...x, ...change } : x)) as GameState[K];
 }
 
 function rollDie(): number {
@@ -464,7 +483,7 @@ function applyRobber(state: GameState, pid: string, hexId: string, stealFrom: st
   if (hexId === state.robberHex) return "The wayfarer must move.";
   const h = hex(state, hexId);
   if (!h) return "Unknown land.";
-  for (const x of state.hexes) x.blocked = x.id === hexId;
+  state.hexes = state.hexes.map((x) => (x.blocked === (x.id === hexId) ? x : { ...x, blocked: x.id === hexId }));
   state.robberHex = hexId;
   const targets = stealTargets(state, hexId, pid);
   if (stealFrom) {
@@ -574,7 +593,7 @@ type Step = (prev: GameState, actor: string, action: Action) => { state: GameSta
 export const turnRules: { paired?: (prev: GameState, actor: string, action: Action, base: Step) => ReturnType<Step> } = {};
 
 function applyActionInternal(prev: GameState, actor: string, action: Action): { state: GameState; error?: string } {
-  const state = clone(prev);
+  const state = draft(prev);
   state.seq += 1;
   const me = player(state, actor);
   if (!me) return { state: prev, error: "Unknown player." };
@@ -591,8 +610,7 @@ function applyActionInternal(prev: GameState, actor: string, action: Action): { 
       if (!legalSettle(state, actor, true).includes(action.vertexId)) {
         return { state: prev, error: settleError(state, actor, action.vertexId, true) ?? "Illegal outpost." };
       }
-      const v = vertex(state, action.vertexId)!;
-      v.building = { playerId: actor, kind: "outpost" };
+      mark(state, "vertices", action.vertexId, { building: { playerId: actor, kind: "outpost" } });
       me.outpostsLeft -= 1;
       state.lastSetupVertex = action.vertexId;
       updateLongest(state);
@@ -606,8 +624,7 @@ function applyActionInternal(prev: GameState, actor: string, action: Action): { 
       if (!legalRoads(state, actor, true).includes(action.edgeId)) {
         return { state: prev, error: edge(state, action.edgeId)?.path ? EDGE_TAKEN : "Illegal path." };
       }
-      const e = edge(state, action.edgeId)!;
-      e.path = actor;
+      mark(state, "edges", action.edgeId, { path: actor });
       me.pathsLeft -= 1;
       log(state, `${me.name} lays a path.`);
       setupAdvance(state);
@@ -679,7 +696,7 @@ function applyActionInternal(prev: GameState, actor: string, action: Action): { 
         return { state: prev, error: edge(state, action.edgeId)?.path ? EDGE_TAKEN : "Path must connect to you." };
       }
       pay(state, me, COST.path);
-      edge(state, action.edgeId)!.path = actor;
+      mark(state, "edges", action.edgeId, { path: actor });
       me.pathsLeft -= 1;
       updateLongest(state);
       log(state, `${me.name} builds a path.`);
@@ -694,7 +711,7 @@ function applyActionInternal(prev: GameState, actor: string, action: Action): { 
         return { state: prev, error: settleError(state, actor, action.vertexId, false) ?? "Illegal outpost." };
       }
       pay(state, me, COST.outpost);
-      vertex(state, action.vertexId)!.building = { playerId: actor, kind: "outpost" };
+      mark(state, "vertices", action.vertexId, { building: { playerId: actor, kind: "outpost" } });
       me.outpostsLeft -= 1;
       updateLongest(state);
       log(state, `${me.name} founds an outpost.`);
@@ -709,7 +726,7 @@ function applyActionInternal(prev: GameState, actor: string, action: Action): { 
         return { state: prev, error: "Upgrade one of your own outposts." };
       }
       pay(state, me, COST.stronghold);
-      vertex(state, action.vertexId)!.building = { playerId: actor, kind: "stronghold" };
+      mark(state, "vertices", action.vertexId, { building: { playerId: actor, kind: "stronghold" } });
       me.strongholdsLeft -= 1;
       me.outpostsLeft += 1;
       log(state, `${me.name} raises a stronghold.`);
@@ -772,7 +789,7 @@ function applyActionInternal(prev: GameState, actor: string, action: Action): { 
         if (!legalRoads(state, actor, false).includes(eid)) {
           return { state: prev, error: "Illegal path." };
         }
-        edge(state, eid)!.path = actor;
+        mark(state, "edges", eid, { path: actor });
         me.pathsLeft -= 1;
       }
       updateLongest(state);

@@ -57,7 +57,8 @@ One rule: a box marks one thing you can press. Nothing else gets a border.
 | Text | `#1f3331` | All text on the tray |
 | Quiet text | `#52625f` | Names under numbers, hints. 12 px minimum. |
 | Tray | `#fbfdfc` | The tray and every sheet |
-| Soft fill | `#e9f0ee` | Secondary buttons, resting trade tokens |
+| Soft fill | `#e9f0ee` | Secondary buttons, trade tokens you cannot tap |
+| White with a 1 px `#78837a` line | `#ffffff` | Trade tokens you can tap (#3229; they had the soft fill before) |
 | Give | `#b3261e` on `#fdecea` | What leaves your hand |
 | Get | `#1e7a46` on `#e4f4ea` | What you receive |
 | Divider | `#e3eae7` | 1 px lines between hand columns and list rows |

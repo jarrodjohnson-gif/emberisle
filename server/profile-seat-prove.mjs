@@ -43,10 +43,10 @@ function check(why, ok, extra) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function startHost() {
+async function startHost(env = {}) {
   const proc = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL(".", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, PROFILES_DIR, PROFILES_DEV: "", GRACE_MS: String(GRACE), HOLD_MS: String(HOLD), LOBBY_HOLD_MS: "30000", TURN_MS: "600000", SAVE_MS: "50", ACT_CAP: "1000", ACT_RATE: "1000", RENAME_MS: "0" },
+    env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, PROFILES_DIR, PROFILES_DEV: "", GRACE_MS: String(GRACE), HOLD_MS: String(HOLD), LOBBY_HOLD_MS: "30000", TURN_MS: "600000", SAVE_MS: "50", ACT_CAP: "1000", ACT_RATE: "1000", RENAME_MS: "0", ...env },
   });
   const h = { proc, log: "" };
   hosts.add(h);
@@ -683,5 +683,30 @@ await Promise.all(rosterCases.map(async ({ label, valid, fixture }) => {
     valid ? JSON.stringify(restored.roster) === JSON.stringify(fixture.roster) : restored.roster === null, restored.roster);
 }));
 await h.stop();
+
+// --- The card burst again, with the action bucket a real host has (host.mjs ACT_CAP, 20) ---------------------------------------
+// Above it holds 1,000, so 32 card reads could spend 32 actions unseen. No refill here, so one action spent stays spent.
+{
+  const fixture = structuredClone(saved);
+  fixture.code = rosterCodes[rosterCases.length];
+  fixture.roster.gameId = randomUUID(); // The saved game has since finished, and a finished game's room is fenced.
+  fixture.seats.forEach((s) => { s.secret = randomBytes(16).toString("hex"); });
+  writeFileSync(path.join(ROOMS_DIR, `${fixture.code}.json`), JSON.stringify(fixture));
+  h = await startHost({ ACT_CAP: "20", ACT_RATE: "0" });
+  const c = await client(h);
+  c.send({ type: "hello", code: fixture.code, secret: fixture.seats[0].secret });
+  const back = await c.reply();
+  check("the seat is back on a host with 20 actions", back.you === fixture.seats[0].id, back);
+  const reads = await Promise.all(Array.from({ length: 32 }, () => c.req({ type: "tableProfileCard", profileId: B.id })));
+  check("the 32 card reads are answered, some with the card", reads.filter(publicCard).length >= 10);
+  const refusal = async () => {
+    c.send({ type: "setVictoryTarget", value: 7 });
+    return (await c.next((m) => m.type === "error", 3000, "an answer to setVictoryTarget")).message;
+  };
+  const actions = [];
+  for (let i = 0; i < 21; i++) actions.push(await refusal());
+  check("32 card reads leave all 20 actions, and the 21st is refused", actions.slice(0, 20).every((m) => m !== "Slow down.") && actions[20] === "Slow down.", actions);
+  await h.stop();
+}
 console.log(`profile-seat-prove: ${passed} checks passed`);
 process.exit(0);
