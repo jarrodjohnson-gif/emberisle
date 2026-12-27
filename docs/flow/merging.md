@@ -26,10 +26,10 @@ The three kinds:
 A PR that also changes anything else on the governance list above, such as `.mcp.json`, `.claude/`, another workflow or a merge script, still needs `owner-merge`. So does one that changes a line in `ci.yml` or `package.json` that is not test setup.
 
 - Reviewed means the newest review is clean at the head, by a model other than the builder's.
-- Green means `checks` and `loosen` both succeeded on that head. A red `loosen` still needs Jarrod's marker ([below](#a-red-loosen-the-owner-approved)).
+- Green means `checks` and `loosen` both succeeded on that head. A red `loosen` still needs the markers [below](#a-red-loosen-the-owner-approved): Jarrod's, or the reviewer's and Fable's together.
 - The merge is pinned to that head. It needs no `owner-merge` label and no `Owner answer` comment.
 - While `AUTO_MERGE` is not `on`, there is no direct merge. While `AUTO_MERGE_CODE` is `off`, there is none for a code PR.
-- Everything else stays. A replaced test line, new gameplay or a big look change still needs Jarrod's own yes, and so does a PR held by `needs-owner`.
+- Everything else stays. New gameplay or a big look change still needs Jarrod's own yes, and so does a PR held by `needs-owner`. A replaced test line needs his yes or the [two OKs](#two-oks-instead-of-his-yes).
 
 ## The repo switches
 
@@ -41,7 +41,7 @@ Red on `main` after a merge is `prio:p0`. The dispatcher starts a builder for it
 
 ## A red `loosen` the owner approved
 
-A PR that replaces check lines under the 2026-10-25 rule in [`../DECISIONS.md`](../DECISIONS.md) keeps `loosen` red, and so does a change in `scripts/size-prove.mjs` that edits a check line. Such a PR merges only when Jarrod's `Owner answer` comment names every line `loosen` reported, for the PR's exact head. Each proof file gets one marker on a line of its own:
+A PR that replaces check lines under the 2026-10-25 rule in [`../DECISIONS.md`](../DECISIONS.md) keeps `loosen` red, and so does a change in `scripts/size-prove.mjs` that edits a check line. Such a PR merges only when every line `loosen` reported is named for the PR's exact head: by Jarrod's `Owner answer` comment, or by a reviewer and Fable together ([Two OKs instead of his yes](#two-oks-instead-of-his-yes)). In his answer, each proof file gets one marker on a line of its own:
 
 ```
 <!-- owner-replaced: {"head":"<head SHA>","file":"scripts/table-menu-prove.mjs","lines":["<old line>"]} -->
@@ -56,8 +56,34 @@ The workflow reads the red `loosen` job's own log for the head. `loosen` counts 
 - every reason it gave is `removed or edited check line` in a proof file. A lower check count, a new `.skip`, an added `process.exit(0)` or a deleted proof still refuses;
 - the log holds one run line and one summary, so a second report can't hide the real one;
 - the PR changes no file under `.github/`, old paths of renamed files included. A `pull_request` run uses the PR's own `ci.yml`, which could print a fake report into that log;
-- the markers cover every reported line in its own file.
+- the markers cover every reported line in its own file. On the two-OK route, the reviewer's markers cover every line and Fable's cover every line.
 
-So a PR that replaces check lines and also registers a proof in `ci.yml` has to be split. Land the `ci.yml` change in its own PR first. In the same PR, the marker never counts, even with `owner-merge`, and only Jarrod can merge it on GitHub.
+So a PR that replaces check lines and also registers a proof in `ci.yml` has to be split. Land the `ci.yml` change in its own PR first. In the same PR, no marker counts, even with `owner-merge`, and only Jarrod can merge it on GitHub.
 
 It lifts nothing else. The review, `checks`, the head pin and the governance rule still apply, so on this route a change to `scripts/size-prove.mjs` also needs `owner-merge`. With a green `loosen`, it can take the [direct merge](#direct-merge-by-claude) instead. Any push makes the marker stale, because it names one head.
+
+### Two OKs instead of his yes
+
+Jarrod's 2026-12-27 card answer ([`../DECISIONS.md`](../DECISIONS.md)): a replaced check line no longer needs his own yes. Two OKs stand in for it. Both are for the PR's exact head, and both name every line `loosen` reported, in the marker shape above.
+
+1. **The reviewer's.** The reviewer runs on a model other than the builder's. For each replaced line it plants a fault that the old line caught, and sees the new line fail too. It does that for every case the old line covered: each size, seat and state. Its review lists the faults and pastes the output. Only when every new line is at least as strict does its clean review carry the markers, one per proof file, each on a line of its own above the footer:
+
+   ```
+   <!-- review-replaced: {"head":"<head SHA>","file":"scripts/table-menu-prove.mjs","lines":["<old line>"]} -->
+   ```
+
+2. **Fable's.** A Claude Fable 5.2 check in a chat of its own, never the builder's or the reviewer's chat, reads the old/new table, the diff and the reviewer's tests. If it agrees, it posts one comment after that review. The comment starts `Fable decision (replaced test lines`, says why in a line or two, and carries one marker per proof file:
+
+   ```
+   <!-- fable-replaced: {"head":"<head SHA>","file":"scripts/table-menu-prove.mjs","lines":["<old line>"]} -->
+   ```
+
+   It is Fable's decision, never Jarrod's. It never goes in an `Owner answer` comment and never uses an `owner-` marker or label.
+
+What stays blocked:
+
+- **A weaker line.** A new line that misses any fault the old one caught, in any case, gets no marker: a wider tolerance, a dropped size, a looser condition, a shorter list.
+- **A doubt.** When the reviewer or Fable is unsure, there is no marker. A no stands: nobody asks again about the same lines to get a different answer. The builder keeps the old line and adds the new check beside it, or asks Jarrod with a `Question:`.
+- **Anything but a replaced line.** A removed check, a lower check count, a new `.skip`, a deleted proof and a PR that changes `.github/` refuse exactly as above. Nobody asked Jarrod about those.
+
+Who may post: only the reviewer writes `review-replaced`, and only that Fable check writes the `Fable decision` comment. A builder writes neither. The workflow reads them only from a trusted account, as it does his answer. It counts the reviewer's markers only in the newest review, which must be clean at the head with a footer that names two different models. It counts Fable's only in the newest `Fable decision` comment that carries one, and only when that comment is later than the review. So a new review, even a clean one, needs a new Fable decision. Posting Fable's comment re-checks the PR.

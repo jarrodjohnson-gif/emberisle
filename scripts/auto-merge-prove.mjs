@@ -183,6 +183,14 @@ const replacedPr = (over = {}) => codePr({ files: [file("src/main.tsx"), file(P)
   comments: [{ author_association: "OWNER", body: footer() }, { author_association: "OWNER", body: replacedAnswer(replacedMarker(P, [L1, L2])) }],
   loosenLog: loosenLog([[P, L1], [P, L2]]), ...over });
 const withAnswer = (body, author = "OWNER") => [{ author_association: "OWNER", body: footer() }, { author_association: author, body }];
+// #3306, owner decision 2026-12-27: a reviewer's markers in its clean review, then Fable's in its own decision comment.
+const deskMarker = (kind, file, lines, head = SHA) => `<!-- ${kind}-replaced: ${JSON.stringify({ head, file, lines })} -->`;
+const deskReview = (markers = [deskMarker("review", P, [L1, L2])], ...foot) => footer(...foot).replace("\nReviewer:", `\n${markers.join("\n")}\nReviewer:`);
+const fableSays = (...markers) => `Fable decision (replaced test lines, 2026-12-27T08:00:00Z): each new line is at least as strict.\n${markers.join("\n")}`;
+const fableYes = fableSays(deskMarker("fable", P, [L1, L2]));
+const said = (body, author = "OWNER") => ({ author_association: author, body });
+// The same replaced-test PR with no owner answer: the two desk OKs name both lines for this head.
+const deskPr = (over = {}) => replacedPr({ comments: [said(deskReview()), said(fableYes)], ...over });
 CASES.push(
   ["code: a reviewed code PR", codePr(), true],
   ["code: the same PR with the switch off", codePr({ code: false }), false],
@@ -311,6 +319,51 @@ CASES.push(
   ["replaced: a second summary after the real one", replacedPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { after: [`1 proof(s) loosened, or owner-only file(s) changed, against ${"c".repeat(12)}. Restore the checks.`] }) }), false],
   ["replaced: a second run line after the real block", replacedPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { after: [BASE_RUN] }) }), false],
   ["replaced: never lifts a governance file", replacedPr({ files: [file("src/main.tsx"), file(P), file("scripts/size-prove.mjs")] }), false],
+  // #3306, owner decision 2026-12-27: two desk OKs instead of the owner's. These pass.
+  ["desk: a reviewer and Fable both name every reported line", deskPr(), true],
+  ["desk: two proofs, one marker each from both", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1]), deskMarker("review", Q, [L3])])), said(fableSays(deskMarker("fable", P, [L1]), deskMarker("fable", Q, [L3])))], loosenLog: loosenLog([[P, L1], [Q, L3]]) }), true],
+  ["desk: CRLF comments and a CRLF log", deskPr({ comments: [said(deskReview().replaceAll("\n", "\r\n")), said(fableYes.replaceAll("\n", "\r\n"))], loosenLog: loosenLog([[P, L1], [P, L2]], { eol: "\r\n" }) }), true],
+  ["desk: an owner answer for an older head beside both desk OKs", deskPr({ comments: [said(replacedAnswer(replacedMarker(P, [L1, L2], OTHER))), said(deskReview()), said(fableYes)] }), true],
+  ["desk: an older Fable decision for another head, then one for this head", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER))), said(fableYes)] }), true],
+  // These refuse: an OK is missing, weaker, stale, misplaced or from the wrong account.
+  ["desk: the reviewer's markers with no Fable decision", deskPr({ comments: [said(deskReview())] }), false],
+  ["desk: a Fable decision with no markers in the review", deskPr({ comments: [said(footer()), said(fableYes)] }), false],
+  ["desk: neither marker, only a clean review (an unrecorded replacement)", deskPr({ comments: [said(footer())] }), false],
+  ["desk: the reviewer leaves one line out", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1])])), said(fableYes)] }), false],
+  ["desk: Fable leaves one line out", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", P, [L1])))] }), false],
+  ["desk: each names a different half", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1])])), said(fableSays(deskMarker("fable", P, [L2])))] }), false],
+  ["desk: a line reported twice, named once by Fable", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1, L1])])), said(fableSays(deskMarker("fable", P, [L1])))], loosenLog: loosenLog([[P, L1], [P, L1]]) }), false],
+  ["desk: the reviewer's markers are for another head", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1, L2], OTHER)])), said(fableYes)] }), false],
+  ["desk: Fable's markers are for another head", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER)))] }), false],
+  ["desk: a newer Fable decision names another head", deskPr({ comments: [said(deskReview()), said(fableYes), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER)))] }), false],
+  ["desk: Fable names another proof", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", Q, [L1, L2])))] }), false],
+  ["desk: the Fable decision from an outsider", deskPr({ comments: [said(deskReview()), said(fableYes, "NONE")] }), false],
+  ["desk: the Fable decision from a past contributor", deskPr({ comments: [said(deskReview()), said(fableYes, "CONTRIBUTOR")] }), false],
+  ["desk: the review from an outsider", deskPr({ comments: [said(footer()), said(deskReview(), "NONE"), said(fableYes)] }), false],
+  ["desk: the Fable decision came before the review", deskPr({ comments: [said(fableYes), said(deskReview())] }), false],
+  ["desk: a newer review with findings after both OKs", deskPr({ comments: [said(deskReview()), said(fableYes), said(footer("Opus 5.5", "Sonnet 5.5", SHA, false))] }), false],
+  ["desk: a newer clean review without the markers", deskPr({ comments: [said(deskReview()), said(fableYes), said(footer())] }), false],
+  ["desk: a newer bare clean marker after the review", deskPr({ comments: [said(deskReview()), said(`<!-- review-desk: clean ${SHA} -->`), said(fableYes)] }), false],
+  ["desk: the reviewer is the builder's model", deskPr({ comments: [said(deskReview(undefined, "Claude Sonnet 5.5", "sonnet-5.5")), said(fableYes)] }), false],
+  ["desk: the review is not clean", deskPr({ comments: [said(deskReview(undefined, "Opus 5.5", "Sonnet 5.5", SHA, false)), said(fableYes)] }), false],
+  ["desk: the review is for another head", deskPr({ comments: [said(deskReview(undefined, "Opus 5.5", "Sonnet 5.5", OTHER)), said(fableYes)] }), false],
+  ["desk: Fable's markers inside the review comment", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1, L2]), deskMarker("fable", P, [L1, L2])]))] }), false],
+  ["desk: one comment that is both the decision and the review", deskPr({ comments: [said(`${fableYes}\n${deskReview()}`)] }), false],
+  ["desk: the reviewer's markers inside the Fable decision", deskPr({ comments: [said(footer()), said(fableSays(deskMarker("review", P, [L1, L2]), deskMarker("fable", P, [L1, L2])))] }), false],
+  ["desk: Fable's markers in a comment that only mentions a decision", deskPr({ comments: [said(deskReview()), said(`Waiting for a Fable decision (replaced test lines).\n${deskMarker("fable", P, [L1, L2])}`)] }), false],
+  ["desk: Fable's markers in an owner answer", deskPr({ comments: [said(deskReview()), said(replacedAnswer(deskMarker("fable", P, [L1, L2])))] }), false],
+  ["desk: Fable's marker inside a line of text", deskPr({ comments: [said(deskReview()), said(fableSays(`See ${deskMarker("fable", P, [L1, L2])}`))] }), false],
+  ["desk: the reviewer's marker inside a line of text", deskPr({ comments: [said(deskReview([`See ${deskMarker("review", P, [L1, L2])}`])), said(fableYes)] }), false],
+  ["desk: Fable's marker is not JSON", deskPr({ comments: [said(deskReview()), said(fableYes.replace('{"head"', "{head"))] }), false],
+  ["desk: a lower check count as well", deskPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { before: [`FAIL ${P}: check count fell from 9 to 8`] }) }), false],
+  ["desk: a deleted proof as well", deskPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { before: [`FAIL ${Q}: deleted, and docs/retired-proofs.json on the base does not list it`] }) }), false],
+  ["desk: no log read", deskPr({ loosenLog: undefined }), false],
+  ["desk: the PR's own loosen-prove copy ran", deskPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { after: [PR_RUN] }) }), false],
+  ["desk: the PR adds lines to ci.yml", deskPr({ files: [file("src/main.tsx"), file(P), reg(".github/workflows/ci.yml")] }), false],
+  ["desk: never lifts a red checks", deskPr({ checkRuns: [checkRun("checks", { id: LOOSEN_ID, conclusion: "failure" }), checkRun("loosen")] }), false],
+  ["desk: never lifts a governance file", deskPr({ files: [file("src/main.tsx"), file(P), file("scripts/size-prove.mjs")] }), false],
+  ["desk: never lifts needs-owner", deskPr({ pr: { labels: [{ name: "needs-owner" }] } }), false],
+  ["desk: loosen still running", deskPr({ checkRuns: [checkRun("checks"), redLoosen({ status: "in_progress", conclusion: null })] }), false],
 );
 
 function run(mod) {
@@ -322,6 +375,16 @@ for (const { label, want, got } of run(real)) {
   console.log(`ok   ${label}: ${got.merge ? "merge" : "no merge"}, ${got.reason}`);
 }
 assert.equal(real.MAX_CHANGED_LINES, 400);
+// deskReplaced() checks the review by itself too, so it holds even where decide() reads no footer (a docs-only PR).
+assert.equal(real.deskReplaced([said(deskReview()), said(fableYes)], SHA)?.length, 2, "both desk OKs are read");
+for (const [label, foot] of [
+  ["the builder's own model", ["Claude Sonnet 5.5", "sonnet-5.5"]],
+  ["findings", ["Opus 5.5", "Sonnet 5.5", SHA, false]],
+  ["another head", ["Opus 5.5", "Sonnet 5.5", OTHER]],
+  ["no builder named", ["Opus 5.5", " "]],
+]) assert.equal(real.deskReplaced([said(deskReview(undefined, ...foot)), said(fableYes)], SHA), null, `deskReplaced refuses a review with ${label}`);
+assert.equal(real.deskReplaced([said(`Review clean.\n<!-- review-desk: clean ${SHA} -->\n${deskMarker("review", P, [L1, L2])}`), said(fableYes)], SHA), null, "deskReplaced refuses a review with no footer");
+console.log("ok   deskReplaced refuses a same-model, unclean, stale or footerless review by itself");
 for (const p of EXCLUDED) assert.ok(real.pathRefusal(p), `${JSON.stringify(p)} is refused`);
 for (const p of ["docs/x.md", "docs/design/chat-c/README.md", "docs/design/a.html", "docs/research/b.json"]) assert.equal(real.pathRefusal(p), null, p);
 
@@ -415,6 +478,23 @@ const MUTANTS = [
   ["replaced: any loosen state counts", 'r.status === "completed" && r.conclusion === "failure"', "true"],
   ["replaced: one of several runs counts", "runs.length === 1 && ", ""],
   ["replaced: run head not compared", "runs.length === 1 && r.head_sha === sha && ", "runs.length === 1 && "],
+  // #3306, owner decision 2026-12-27, the two desk OKs.
+  ["desk: the review's markers alone are enough", "return review.length && fable.length ? [review, fable] : null;", "return review.length ? [review, review] : null;"],
+  ["desk: Fable's markers alone are enough", "return review.length && fable.length ? [review, fable] : null;", "return fable.length ? [fable, fable] : null;"],
+  ["desk: only the first list has to cover", "desks?.map((m) => uncoveredLines(reported, m)).find((u) => u.length)", "desks?.slice(0, 1).map((m) => uncoveredLines(reported, m)).find((u) => u.length)"],
+  ["desk: only the second list has to cover", "desks?.map((m) => uncoveredLines(reported, m)).find((u) => u.length)", "desks?.slice(1).map((m) => uncoveredLines(reported, m)).find((u) => u.length)"],
+  ["desk: an uncovered line allowed", "if (!desks || missed?.length)", "if (!desks)"],
+  ["desk: desk marker head not compared", 'm.head.toLowerCase() === sha && typeof m.file === "string"\n      && Array', 'typeof m.file === "string"\n      && Array'],
+  ["desk: a Fable decision from anyone", "trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION)", "String(c.body ?? \"\").startsWith(FABLE_DECISION)"],
+  ["desk: Fable's markers in any trusted comment", "trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION) && ", "trusted(c) && "],
+  ["desk: an older Fable decision stands in for the newest", "const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION)", "const said = list.findIndex((c, i) => i > at && trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION)"],
+  ["desk: the decision may come before the review", "if (said <= at) return null;", "if (said < 0) return null;"],
+  ["desk: one comment may be both", "if (said <= at) return null;", "if (said < at) return null;"],
+  ["desk: Fable's marker anywhere in a line", "const FABLE_REPLACED = /^<!-- fable-replaced: (.*) -->\\r?$/gm;", "const FABLE_REPLACED = /<!-- fable-replaced: (.*) -->/g;"],
+  ["desk: the review's marker anywhere in a line", "const REVIEW_REPLACED = /^<!-- review-replaced: (.*) -->\\r?$/gm;", "const REVIEW_REPLACED = /<!-- review-replaced: (.*) -->/g;"],
+  ["desk: an older review's markers stand in", "const at = list.findLastIndex((c) => trusted(c) && REVIEW.test(String(c.body ?? \"\")));", "const at = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").match(REVIEW_REPLACED));"],
+  ["desk: a review from anyone", "const at = list.findLastIndex((c) => trusted(c) && REVIEW.test(", "const at = list.findLastIndex((c) => REVIEW.test("],
+  ["desk: lifts a PR that changes .github/", 'const red = !ownCi && name === "loosen"', 'const red = name === "loosen"'],
   ["6: owner-ok read from the owner-merge marker", "export const ownerOkHead = (comments) => ownerHead(comments, OWNER_OK);", "export const ownerOkHead = (comments) => ownerHead(comments, OWNER_MERGE);"],
 ];
 const dir = mkdtempSync(join(tmpdir(), "auto-merge-mutants-"));
@@ -445,6 +525,7 @@ assert.equal(/\$\{\{[^}]*(comment\.body|pull_request\.title|pull_request\.body|h
 assert.match(workflow, /gh pr merge "\$NUM" --repo "\$REPO" --squash --match-head-commit "\$SHA"/);
 assert.match(workflow, /if: steps\.decide\.outputs\.merge == 'true'/);
 assert.match(workflow, /contains\(github\.event\.comment\.body, '<!-- owner-replaced:'\)/, "the owner's owner-replaced comment re-checks the PR (#1914)");
+assert.match(workflow, /contains\(github\.event\.comment\.body, '<!-- fable-replaced:'\)/, "Fable's decision comment, the later of the two desk OKs, re-checks the PR");
 assert.match(workflow, /if out=\$\(gh pr merge "\$NUM" --repo "\$REPO" --squash --match-head-commit "\$SHA" 2>&1\); then\n.*labels\[\]=auto-merged'\n[\s\S]*?\n\s+exit 0\n\s+fi\n[\s\S]*?grep -qE 'refusing to allow a GitHub App to create or update workflow\|without \.workflows\. permission'[\s\S]*?labels\[\]=merge-by-chat'/, "a merge refused for the workflow-permission reason is handed to the dispatcher, never retried another way");
 assert.equal((workflow.match(/secrets\./g) || []).length, 1, "the only secret is the optional merge token");
 assert.equal((workflow.match(/gh pr merge/g) || []).length, 1, "one merge command, pinned to the checked SHA");
