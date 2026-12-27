@@ -264,7 +264,7 @@ try {
   }
   console.log("ok same-baseline non-current discards both accepted exactly once");
   await currentDiscard.next("state", (s) => s.game.seq === discardSeq + 2);
-  await refused(currentDiscard, discard0, "current-player discard still requires exact sequence", "SGEE");
+  await refused(currentDiscard, { ...discard0, baseSeq: discardSeq - 1 }, "current-player discard from before this discard phase", "SGEE");
   await refused(d1, { ...discard1, ...d1.state.actionStamp }, "duplicate parallel discard with updated baseline", "SGEE");
   for (const [label, patch] of [
     ["parallel discard wrong turn", { turn: discard1.turn - 1 }],
