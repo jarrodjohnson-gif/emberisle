@@ -152,12 +152,14 @@ function join(b: Parts, s: Parts, more: Map<Kind, Hx[]>, open: readonly LandHex[
   }
   s.bakes = [];
 
-  // The moving: room for the new hexes' instances and the new terrains' shapes, then both.
+  // The moving: room for the new hexes' instances and the new terrains' shapes, then both. Each batch leaves `s` as the board
+  // takes it: a batch dispose may run once only, and after a throw in here both boards are disposed.
   const room = new Map<Batch, number>();
   for (const [k, hx] of more) for (const L of k.leaves) if (L.batch) room.set(L.batch, (room.get(L.batch) ?? 0) + L.n * hx.length);
   for (const [key, from] of s.batches) {
     const to = b.batches.get(key);
     if (!to) {
+      s.batches.delete(key);
       b.batches.set(key, from);
       board.group.add(from.mesh);
       continue;
@@ -171,7 +173,6 @@ function join(b: Parts, s: Parts, more: Map<Kind, Hx[]>, open: readonly LandHex[
   for (const [batch, n] of room) batch.mesh.setInstanceCount(batch.mesh.maxInstanceCount + n);
   for (const [key, from] of s.batches) {
     const to = b.batches.get(key)!;
-    if (to === from) continue;
     for (const k of s.kinds)
       for (const L of k.leaves) {
         if (L.batch !== from) continue;
@@ -184,10 +185,10 @@ function join(b: Parts, s: Parts, more: Map<Kind, Hx[]>, open: readonly LandHex[
         L.ids = L.ids.map(() => to.mesh.addInstance(gid!));
         L.batch = to;
       }
+    s.batches.delete(key);
     from.mesh.dispose();
     (from.mesh.material as THREE.Material).dispose();
   }
-  s.batches = new Map();
 
   // The new hexes, in the order a full build lists them.
   for (const [k, hx] of more) {

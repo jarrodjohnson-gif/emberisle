@@ -9,7 +9,8 @@
 // 4. After every reveal the picture at two held moments is that of a full build of the same state. This covers a reveal that
 //    lands while the one before it is still being built, and several reveals at once after a dropped line. Every hex has exactly
 //    the triangles and the moving parts a full build gives it, and no pixel differs.
-// 5. A new deal drops the board that grew: every shape, material and instance texture it held after any of the reveals.
+// 5. A reveal that throws, before its build or in the middle of joining the board, ends in a full build with every part right.
+// 6. A new deal drops the board that grew: every shape, material and instance texture it held after any of the reveals.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -286,10 +287,18 @@ try {
 
   // The same reveals and a full build of the whole island, in p0's page alone.
   const whole = { ...states.at(-1), hexes: game.hexes };
-  const run = { reveals: [] };
-  await a.evaluate((s) => window.__timed(s, true), opening);
-  for (const s of states) run.reveals.push(await a.evaluate((s) => window.__timed(s, false), s));
-  run.full = await a.evaluate((s) => window.__timed(s, true), whole);
+  // The best time of each over several rounds: a pause of the machine hits some rounds, a stall of the game's own hits all of
+  // them. Three rounds, and up to five more while a busy machine still hides the answer.
+  const rounds = [];
+  let run;
+  do {
+    await a.evaluate((s) => window.__timed(s, true), opening);
+    const round = [];
+    for (const s of [...states, whole]) round.push(await a.evaluate(([s, anew]) => window.__timed(s, anew), [s, s === whole]));
+    rounds.push(round);
+    const best = round.map((_, i) => { const of = (k) => rounds.map((r) => r[i][k]); return { bytes: Math.max(...of("bytes")), longest: Math.min(...of("longest")), ms: Math.min(...of("ms")) }; });
+    run = { reveals: best.slice(0, -1), full: best.at(-1) };
+  } while (rounds.length < 3 || (rounds.length < 8 && run.reveals.filter((x) => x.longest).length > (states.length - 1) >> 1));
   const MB = (n) => (n / 1e6).toFixed(1) + " MB", of = (k) => run.reveals.map((x) => x[k]), mid = (k) => of(k).sort((x, y) => x - y)[states.length >> 1];
   check("every reveal sends at most a fifth of a full build's bytes", Math.max(...of("bytes")) * 5 <= run.full.bytes, `${of("bytes").map(MB).join(", ")} against ${MB(run.full.bytes)}`);
   check("the middle reveal's longest task is at most a fifth of a full build's", mid("longest") * 5 <= run.full.longest, `${of("longest").join(", ")} ms (0: none over 50 ms) against ${run.full.longest} ms`);
@@ -305,6 +314,28 @@ try {
     return { had: !!puffs, kept: isle.jellyBoard === board, left: isle.fogPuffs, gone };
   }, whole);
   check("the last reveal frees the fog puffs' shape", last.had && last.kept && last.left === null && last.gone, JSON.stringify(last));
+
+  // A reveal that throws once: the whole island is built instead, and frames go on.
+  // Each hex's triangles, in place and moving; where a moving part stands is of the moment.
+  const made = (parts) => JSON.stringify(JSON.parse(parts).map(([id, x]) => [id, x.tris, x.sum, x.moving]));
+  const right = made(await a.evaluate(async (s) => { await window.__timed(s, true); return window.__parts(); }, whole));
+  for (const where of ["before its build", "while it joins the board"]) {
+    await a.evaluate((s) => window.__timed(s, true), opening);
+    const r = await a.evaluate(async ([s, where]) => {
+      const i = window.__isle, was = i.jellyBoard, join = where !== "before its build";
+      // The renderer's own second call comes through; the table's do not.
+      const { setBoard } = Object.getPrototypeOf(i);
+      Object.defineProperty(i, "setBoard", { configurable: true, get: () => (state, ...rest) => { if (state === i.lastState) setBoard.call(i, state, ...rest); }, set() {} });
+      const on = join ? Object.getPrototypeOf([...was.batches.values()][0].mesh) : i, name = join ? "setInstanceCount" : "addToken", real = on[name];
+      let threw = 0;
+      on[name] = () => { on[name] = real; threw++; throw new Error("thrown by the proof"); };
+      const done = await Promise.race([window.__timed(s, false).then(() => "", (e) => e.message), new Promise((r) => setTimeout(() => r("never finished"), 30000))]);
+      on[name] = real;
+      Object.defineProperty(i, "setBoard", { configurable: true, writable: true, value: () => {} });
+      return { threw, done, anew: i.jellyBoard !== was, parts: done ? "[]" : window.__parts() };
+    }, [whole, where]);
+    check(`a reveal that throws ${where} ends in a full build`, r.threw === 1 && !r.done && r.anew && made(r.parts) === right, JSON.stringify({ ...r, parts: made(r.parts) === right }));
+  }
 
   // A new deal: other numbers, so nothing of the grown board may stay.
   await a.evaluate((s) => window.__timed(s, true), opening);
