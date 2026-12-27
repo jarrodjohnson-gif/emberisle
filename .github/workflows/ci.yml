@@ -170,7 +170,7 @@ jobs:
         # The labels as they are now: a re-run carries the event of the first run. If they can't be read, the run is short.
         run: |
           set -euo pipefail
-          LABELS=$([ -z "$NUM" ] || gh api "repos/$GITHUB_REPOSITORY/issues/$NUM/labels?per_page=100" --jq '.[].name' || true)
+          LABELS=$([ -z "$NUM" ] || gh api "repos/$GITHUB_REPOSITORY/issues/$NUM/labels?per_page=100" --jq '.[].name' || echo "::warning::Could not read this PR's labels, so full-run does not count in this run." >&2)
           export LABELS
           node scripts/ci-quick.mjs mode | tee -a "$GITHUB_OUTPUT"
 

@@ -43,7 +43,8 @@ for (const labels of ["", "needs-owner\nfull-run-later", "not full-run"]) assert
       chmodSync(path.join(bin, "gh"), 0o755);
       const out = path.join(bin, "out");
       writeFileSync(out, "");
-      const { status } = spawnSync("bash", ["-c", body], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: "o/r", NUM: "1", EVENT_NAME: "pull_request", HEAD_REF: "claude/x", DOCS_ONLY: "false", BROWSER: "true", LEGS: "all" } });
+      const { status, stderr } = spawnSync("bash", ["-c", body], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: "o/r", NUM: "1", EVENT_NAME: "pull_request", HEAD_REF: "claude/x", DOCS_ONLY: "false", BROWSER: "true", LEGS: "all" }, encoding: "utf8" });
+      assert.equal(stderr.includes("::warning::"), gh === "exit 1", "a failed read, and only that, prints a warning");
       return [status, readFileSync(out, "utf8")];
     };
     assert.deepEqual(go("echo full-run"), [0, "mode=full\n"], "the label gives a full run");
