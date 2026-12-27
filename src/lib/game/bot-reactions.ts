@@ -47,7 +47,8 @@ function newLines(before: GameState, after: GameState) {
 // first of these wins: the end of the game, a theft or a discard, the wayfarer on its tile, a completed trade, the
 // longest path, a spot it could have built on.
 export function botReaction(before: GameState | null | undefined, after: GameState | null | undefined): BotReaction | null {
-  if (!before || !after || before === after || before.seed !== after.seed || before.players.length !== after.players.length) return null;
+  // An online seat's view carries the seed only once the game is over, so a seed that appears is the same game.
+  if (!before || !after || before === after || (before.seed && after.seed && before.seed !== after.seed) || before.players.length !== after.players.length) return null;
   if (before.phase === "over" || before.phase === "rollOff" || before.phase.startsWith("setup")) return null;
   const bots = after.players.filter(bot);
   if (!bots.length) return null;

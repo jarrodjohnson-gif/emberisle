@@ -28,7 +28,7 @@ const sheetUp = () => {
 // island, the docks' buttons, the tray, the log, the other seats and the Table menu (a sideways phone, the seats over the column, a small
 // window), it sits on its own seat for its 1.5 s, and still never on the island or the tray.
 type Spot = { left: number; top: number; on?: HTMLElement; width?: number; height?: number };
-function place(seat: string, w: number, h: number): Spot | null {
+function place(seat: string, w: number, h: number, fits: (width: number, height: number) => boolean): Spot | null {
   const card = [...document.querySelectorAll<HTMLElement>(`[data-testid="seat-${seat}"], [data-testid="rail-${seat}"]`)].find((el) => el.getClientRects().length);
   if (!card) return null;
   const at = card.getBoundingClientRect();
@@ -39,24 +39,29 @@ function place(seat: string, w: number, h: number): Spot | null {
   if (view && (mid < view.left || mid > view.right)) return null;
   const state = useGame.getState().state;
   const land = isleOf()?.cueBoxes(state?.hexes.map((hex) => hex.id) ?? []) ?? [];
-  const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => el !== card && el.getClientRects().length).map((el) => el.getBoundingClientRect());
-  const fixed = [...boxes("[data-hud-stack], .hud-utilities > *, [data-testid='gap-log'], [data-dock-inspection], [data-testid='bot-moment'], [data-testid='turn-moment'], [data-testid='roll-moment'], [data-testid='banner'], [data-testid='turn-banner']")];
+  const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => !el.contains(card) && !card.contains(el) && el.getClientRects().length).map((el) => el.getBoundingClientRect());
+  // The bot, turn and roll lines (`…-moment`) and both banners are among them.
+  const fixed = boxes("[data-hud-stack], .hud-utilities > *, [aria-label='Table menu'], [data-testid='gap-log'], [data-dock-inspection], [data-testid$='-moment'], [data-testid$='banner']");
   const seats = boxes(".seat-card, .seat-bubble > *");
   const inside = (left: number) => Math.max(EDGE, Math.min(left, innerWidth - EDGE - w));
-  const free = (left: number, top: number, others: DOMRect[]) => {
+  const free = (left: number, top: number, gap: number) => {
     const box = { left, top, right: left + w, bottom: top + h };
-    return box.left >= EDGE && box.right <= innerWidth - EDGE && box.bottom <= innerHeight - EDGE && !land.some((hex) => meet(box, hex)) && !others.some((o) => meet(box, o, 4));
+    return box.left >= EDGE && box.right <= innerWidth - EDGE && box.bottom <= innerHeight - EDGE && !land.some((hex) => meet(box, hex)) && !fixed.some((o) => meet(box, o, 4)) && !seats.some((o) => meet(box, o, gap));
   };
+  // Centred under its seat, then further along under the strip, 8 px at a time to either side, while 16 px of it is still
+  // under its own seat.
+  const slid: number[] = [];
+  for (let d = 0; d <= (w + at.width) / 2 - GAP; d += EDGE) slid.push(mid - w / 2 - d, mid - w / 2 + d);
   const tries: [number, number][] = rail
     ? [[at.right + EDGE, at.top + (at.height - h) / 2]]
-    : [GAP, EDGE].flatMap((gap) => [mid - w / 2, at.left, at.right - w].map((left): [number, number] => [inside(left), at.bottom + gap]));
-  for (const [left, top] of tries) if (free(left, top, [...fixed, ...seats])) return { left, top };
-  // On its own seat, at least the seat's size, so it stands in for the seat, whose own words step aside for the 1.5 s
-  // (styles.css, [data-reacting]).
-  w = Math.max(w, at.width);
-  h = Math.max(h, at.height);
-  const left = inside(mid - w / 2);
-  return free(left, at.top, fixed) ? { left, top: at.top, on: card, width: w, height: h } : null;
+    : [GAP, EDGE].flatMap((gap) => slid.map((left): [number, number] => [inside(left), at.bottom + gap]));
+  for (const [left, top] of tries) if (free(left, top, 4)) return { left, top };
+  // On its own seat, exactly the seat's size, so it stands in for the seat, whose own words step aside for the 1.5 s
+  // (styles.css, [data-reacting]). There the line has no dot and may take two rows, as a seat's name and points do. A
+  // line whose words do not fit the seat (four seats across a 320 px phone) does not show at all.
+  w = at.width;
+  h = at.height;
+  return fits(w, h) && free(at.left, at.top, 0) ? { left: at.left, top: at.top, on: card, width: w, height: h } : null;
 }
 
 export function BotReaction() {
@@ -89,11 +94,8 @@ export function BotReaction() {
       setLine({ ...next, key: ++n });
       timer = setTimeout(clear, REACT_MS);
     });
-    const hide = () => { if (document.visibilityState === "hidden") clear(); };
-    document.addEventListener("visibilitychange", hide);
     return () => {
       stop();
-      document.removeEventListener("visibilitychange", hide);
       clearTimeout(timer);
     };
   }, []);
@@ -104,12 +106,19 @@ export function BotReaction() {
     const fit = () => {
       const el = bubble.current;
       if (!el) return;
-      // Its own size, not the seat's it may have been stretched to.
-      const { minWidth, minHeight } = el.style;
-      el.style.minWidth = el.style.minHeight = "";
-      const next = place(line.seat, el.offsetWidth, el.offsetHeight);
-      el.style.minWidth = minWidth;
-      el.style.minHeight = minHeight;
+      // Measured as it would be drawn: on its own under a seat, or at the seat's size standing in for it (styles.css,
+      // [data-on-seat]). The shape it ends in is set here, not by React, so a second measure starts from a known one.
+      const shape = (w?: number, h?: number) => {
+        el.toggleAttribute("data-on-seat", !!w);
+        el.style.width = w ? `${w}px` : "";
+        el.style.height = h ? `${h}px` : "";
+      };
+      shape();
+      const next = place(line.seat, el.offsetWidth, el.offsetHeight, (w, h) => {
+        shape(w, h);
+        return el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight;
+      });
+      shape(next?.width, next?.height);
       setSpot((was) => (was && next && was.left === next.left && was.top === next.top && was.on === next.on ? was : next));
     };
     fit();
@@ -146,8 +155,7 @@ export function BotReaction() {
       data-seat={line.seat}
       data-kind={line.kind}
       className="bot-react"
-      data-on-seat={spot?.on ? "" : undefined}
-      style={spot ? { left: spot.left, top: spot.top, minWidth: spot.width, minHeight: spot.height } : { left: 0, top: 0, visibility: "hidden" }}
+      style={spot ? { left: spot.left, top: spot.top } : { left: 0, top: 0, visibility: "hidden" }}
     >
       <SeatDot color={color} className="size-2.5" />
       {line.text}

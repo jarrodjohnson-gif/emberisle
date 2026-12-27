@@ -490,6 +490,53 @@ const batched = async () => {
   await context.close();
 };
 
+// The smallest phone: four seats across 320 px, each narrower than a line, and a dock under the strip. A bubble that
+// shows, under its seat or standing in for it, covers nothing; a line with no clear room does not show at all.
+const small = async () => {
+  const tag = "320x568";
+  const { context, page } = await open(on.url, 320, 568);
+  await rig(page, () => null);
+  await page.locator("[data-dock-inspection]").first().waitFor({ state: "attached" });
+  let seen = 0;
+  for (const i of [0, 1, 2]) {
+    for (const kind of ["blocked", "path"]) {
+      let bot;
+      if (kind === "blocked") {
+        const got = await rig(page, blockedRig, i);
+        bot = got.bot;
+        await page.evaluate((hex) => window.__emberisle.getState().pickHex(hex), got.hex);
+      } else {
+        const got = await rig(page, (t, i) => {
+          const bot = t.bots[i];
+          const edges = t.chain(5);
+          for (const e of edges.slice(0, 4)) e.path = bot.id;
+          t.st.current = bot.id;
+          return { bot: bot.id, edge: edges[4].id };
+        }, i);
+        bot = got.bot;
+        await act(page, { type: "buildPath", edgeId: got.edge }, bot);
+      }
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const up = await page.evaluate(() => { const el = document.querySelector('[data-testid="bot-react"]'); return !!el && getComputedStyle(el).visibility !== "hidden"; });
+      const m = up ? await measure(page, bot) : null;
+      if (m) seen++;
+      check(`${tag} bot ${i + 1}, ${kind}: a bubble that shows is clear of the Table menu, the other seats, the docks' buttons, the island and the tray`, () => {
+        if (!m) return;
+        assert.ok(m.menu.right > m.menu.left, "the Table menu was measured");
+        assert.ok(!meet(m.bubble, m.menu), `on the Table menu ${JSON.stringify([m.bubble, m.menu])}`);
+        for (const other of m.seats) assert.ok(!meet(m.bubble, other), `on another seat ${JSON.stringify([m.bubble, other])}`);
+        for (const dock of m.docks) assert.ok(!meet(m.bubble, dock), `on a dock button ${JSON.stringify([m.bubble, dock])}`);
+        for (const hexBox of m.land) assert.ok(!meet(m.bubble, hexBox), `on the island ${JSON.stringify([m.bubble, hexBox])}`);
+        assert.ok(!meet(m.bubble, m.tray), `on the tray ${JSON.stringify([m.bubble, m.tray])}`);
+        assert.ok(m.bubble.left >= 8 && m.bubble.right <= m.wide[0] - 8, JSON.stringify(m.bubble));
+      });
+      await gone(page);
+    }
+  }
+  console.log(`320x568: ${seen} of 6 lines had clear room and showed`);
+  await context.close();
+};
+
 // Reduced motion: the bubble appears and goes with no animation, and still lasts its 1.5 s.
 const still = async () => {
   const { context, page } = await open(on.url, 390, 844, { reducedMotion: "reduce" });
@@ -555,6 +602,7 @@ const turn = async (url, given) => {
 try {
   for (const [width, height] of [[390, 844], [844, 390]]) await size(width, height);
   await batched();
+  await small();
   await still();
   const withBubble = await turn(on.url);
   const asMain = await turn(off.url, withBubble.position);
