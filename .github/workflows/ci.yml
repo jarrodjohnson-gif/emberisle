@@ -616,6 +616,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run pr-signal-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
+        run: npm run desk-gate-carry-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run label-commands-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run claude-observe-prove
