@@ -143,11 +143,8 @@ try {
       check(ok, `${v.tag}: ${r.id} is one row in the other rows' columns, its name and value on one line`, JSON.stringify(r));
     }
     const [waterRow, viewRow, boardRow] = look;
-    check(
-      viewRow.top >= waterRow.bottom && boardRow.top >= viewRow.bottom && look.every((r) => r.ownEdge && r.height === waterRow.height && r.width === waterRow.width),
-      `${v.tag}: the Water, View and Board rows are the same size, never overlap, and each takes a press at its own top edge`,
-      JSON.stringify(look),
-    );
+    check(viewRow.top >= waterRow.bottom && boardRow.top >= viewRow.bottom && look.every((r) => r.ownEdge), `${v.tag}: the Water, View and Board rows never overlap, and each takes a press at its own top edge`, JSON.stringify(look));
+    check(look.every((r) => r.height === waterRow.height && r.width === waterRow.width), `${v.tag}: the Water, View and Board rows are the same size`, JSON.stringify(look));
     await ctx.close();
   }
   for (const v of VIEWS) {

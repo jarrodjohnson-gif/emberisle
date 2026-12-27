@@ -92,6 +92,7 @@ try {
     check(m.pastSides.length === 0, `${tag}: every row inside the panel's sides: ${m.pastSides.join(" | ")}`);
     if (scale === 1) {
       check(m.w === 256, `${tag}: panel is 256 px wide at 100% (${m.w})`);
+      check(m.beside, `${tag}: at 100% each Water/View/Board label sits beside its choices`);
     }
     check(m.beside, `${tag}: each Sound/Water/View/Board name sits beside its value`);
     await page.screenshot({ path: `test-results/table-menu-text-${width}x${height}-${scale * 100}.png` });
