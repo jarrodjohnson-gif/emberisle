@@ -1,5 +1,7 @@
 # Lobby controls: one look, and tap the code to copy (#1303, for #1274)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-controls-1274).
+
 **Design stage only. No game code changes.** Jarrod answers the open question below, then a builder takes it after #1220 lands.
 Author: Claude Opus 5.5, 2026-11-07. Base: `main` at `2525ea2`.
 
@@ -41,7 +43,7 @@ On an upright phone and on desktop the chat keeps its size; the header row just 
 |---|---|
 | ![Today](before-390x844.png) | ![Proposed](a-table-390x844.png) |
 
-Every proposed picture also carries the accepted #1220 type and spacing ([`lobby-hig/after.css`](../lobby-hig/after.css)), which is being built in PR #1388. "Today" pictures are `main` as it is.
+Every proposed picture also carries the accepted #1220 type and spacing ([`lobby-hig/after.css`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-hig/after.css)), which is being built in PR #1388. "Today" pictures are `main` as it is.
 
 ## What each control does
 
@@ -79,7 +81,7 @@ All with a real host, a guest (Josh), a bot and one chat line.
 
 ## Measurements
 
-From the final run of [capture.mjs](capture.mjs). The full numbers are in [measurements.json](measurements.json), browser errors included (0). Chromium 153.0.8010.12. The capture records these results; it does not fail on them, so read the numbers, not the exit code.
+From the final run of [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-controls-1274/capture.mjs). The full numbers are in [measurements.json](measurements.json), browser errors included (0). Chromium 153.0.8010.12. The capture records these results; it does not fail on them, so read the numbers, not the exit code.
 
 | Check | Result |
 |---|---|
@@ -133,7 +135,7 @@ The accepted lobby sizes are 13, 15, 17, 22 and 28 px (decision 7). One size her
 
 ## How it was made
 
-- [capture.mjs](capture.mjs) starts a real host and opens the lobby at each size, then adds a guest, a bot and a chat line.
-- [controls.tsx](controls.tsx) draws the proposed header and Table row with the game's own data and copy helper. Table and Play games press today's hidden buttons, so the lobby below is the real one. [controls.css](controls.css) holds the look, in the game's tokens.
+- [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-controls-1274/capture.mjs) starts a real host and opens the lobby at each size, then adds a guest, a bot and a chat line.
+- [controls.tsx](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-controls-1274/controls.tsx) draws the proposed header and Table row with the game's own data and copy helper. Table and Play games press today's hidden buttons, so the lobby below is the real one. [controls.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-controls-1274/controls.css) holds the look, in the game's tokens.
 - No `src/` file changed. The built CSS is byte-identical with and without this folder.
 - Run it from the repo root: `node docs/design/lobby-controls-1274/capture.mjs`. It writes to a temp folder; add `--save` to write here. Codes differ between runs.
