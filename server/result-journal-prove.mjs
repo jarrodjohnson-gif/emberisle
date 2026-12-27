@@ -401,7 +401,6 @@ try {
     await h.stop();
   });
 
-  // 6. A stale snapshot of a finished game never resumes.
   // 8. While the file FULL exists, a save of a room takes 300 ms and then fails, and a durable write fails at once.
   const FULL_DISK = `data:text/javascript,${encodeURIComponent(`
     import fs from "node:fs";
@@ -487,6 +486,7 @@ try {
     await h.stop();
   });
 
+  // 6. A stale snapshot of a finished game never resumes.
   await scenario("stale snapshot fenced", async () => {
     const d = folders();
     const { gameId, text } = seedRoom(d, "STAL");
