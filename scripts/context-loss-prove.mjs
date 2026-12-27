@@ -74,8 +74,9 @@ const helpers = () => {
     },
     settled: (ms = 60_000) => rafs(() => {
       const i = window.__isle;
-      // The full board's shore arrives in its own chunk after the land.
-      return i.landReady && (i.lite || i.shore) && !i.glide && !i.landings.length && !i.flashes.length && !i.payingPieces.length && !i.flights?.busy && !i.walk && !i.dust.active && !i.appearance?.busy() && !i.relayout && !i.refitDue;
+      // The full board's shore arrives in its own chunk after the land, and so do the light board's painted dock planks.
+      const planks = () => i.land.children.some((o) => o.material?.map && o.material.map === i.liteMarkTex);
+      return i.landReady && (i.lite ? !i.docks.length || planks() : i.shore) && !i.glide && !i.landings.length && !i.flashes.length && !i.payingPieces.length && !i.flights?.busy && !i.walk && !i.dust.active && !i.appearance?.busy() && !i.relayout && !i.refitDue;
     }, ms, "the board never settled"),
     lose: () => {
       const { canvas } = (window.__gl = window.__loss.gl());
@@ -105,6 +106,9 @@ const helpers = () => {
       clock.getDelta = () => 0;
       const c = document.createElement("canvas");
       try {
+        // Bruno leans into his pose a little more on each frame, so how far he is depends on how many a machine has drawn:
+        // let him get there.
+        for (let k = 0; k < 100; k++) i.bruno.update(500, false);
         // Twice: a frame's pose can follow the one before it.
         for (let k = 0; k < 2; k++) {
           i.camera.position.copy(held.eye);
@@ -424,12 +428,23 @@ add("during a dice roll and during a camera move", async (name) => {
   const midway = await t.page.evaluate(async () => {
     const i = window.__isle;
     i.applyPose({ ...i.pose(), zoom: 2, tx: 1, azimuth: 0.6 });
+    const away = i.pose();
     i.goHome();
-    await window.__loss.frames(1);
-    return Boolean(i.glide);
+    const { to, start } = i.glide;
+    // Half way by the glide's own clock, however slow the frames, and lost there before the next one.
+    const now = performance.now;
+    performance.now = () => start + 140;
+    i.lastFrame = 0;
+    i.tick();
+    performance.now = now;
+    const at = i.pose().zoom;
+    const moving = Boolean(i.glide) && at < away.zoom && at > to.zoom;
+    await window.__loss.lose();
+    await new Promise((r) => setTimeout(r, 400));
+    await window.__loss.back();
+    return moving;
   });
   assert.ok(midway, `${name}: the camera was not moving`);
-  await cycle(t.page);
   await returned(t.page, `${name}, camera`);
   await keep(t.page, "after", "camera");
   await same(t.page, `${name}, camera`);
