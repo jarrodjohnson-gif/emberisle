@@ -199,6 +199,7 @@ edge are enough). No gradients on controls.
 | `--duration-quick` | 150 ms | hover, toggles, a die face settling |
 | `--duration-base` | 220 ms | chips and toasts entering, a path growing, the hand appearing |
 | `--duration-settle` | 280 ms | an outpost landing, a sheet opening (a stronghold adds its 1.05 bounce: 320 ms, bible §8) |
+| landing ring | 300 ms | one white ring spreads and fades at a placed piece's base, from touchdown (#3237); none under reduced motion |
 | `--duration-pulse` | 1.2 s, sine, loop | the legal-spot pulse (#437), the only looping motion |
 | `--duration-moment` | 900 ms | how long the roll holds centre screen |
 | `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | everything that enters or moves |

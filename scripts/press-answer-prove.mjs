@@ -4,6 +4,7 @@
 //     1 px lower and darker. With reduced motion they darken and do not move;
 // (2) with a mouse over it, a button is darker than at rest, never lighter;
 // (3) a press asks for one sound, on the way down: the click, or the error for a Build row the hand cannot pay;
+//     The title's sound button plays its own sound, so its press asks for none; and a held Space clicks once;
 // (4) a drag across the tray selects none of its words;
 // (5) their words keep 4.5:1 at rest, under the mouse and held down.
 // The colours are read from the drawn pixels, so any way of drawing the state counts. Run: npm run press-answer-prove
@@ -146,13 +147,16 @@ try {
   await Promise.all(VIEWS.map(async (view) => {
     const page = await open(browser, view);
     await page.waitForFunction(() => window.__emberisle);
+    // The first press of the visit unlocks sound; it is not one of the presses measured here.
+    await page.keyboard.press("Shift");
+    const mute = page.locator('[data-testid="sound-toggle"]:visible').first();
+    await mute.waitFor({ timeout: 20000 });
+    await settled(page);
+    await answers(page, view, "the title's sound button", mute, { sound: "" });
     let seq = 1000;
     await table(page, "main", ++seq);
     const tray = page.locator(".hud-tray");
     await tray.getByTestId("build-open").waitFor({ timeout: 20000 });
-    // The first press of the visit unlocks sound; it is not one of the presses measured here.
-    await page.keyboard.press("Shift");
-
     await answers(page, view, "Build", tray.getByTestId("build-open"));
     await answers(page, view, "Trade", tray.getByRole("button", { name: "Trade", exact: true }));
     await answers(page, view, "Fortune", tray.getByTestId("fortunes-button"));
@@ -162,6 +166,17 @@ try {
     const seat = page.locator(".seat-card > button:visible");
     await answers(page, view, "my seat chip", seat.nth(0));
     await answers(page, view, "a rival's seat chip", seat.nth(1));
+
+    // A held key repeats its keydown. The focus leaves before the key is let go, so nothing opens.
+    // Clips start 150 ms apart (sound.ts, GAP_MS), so half a second before and after lets every clip asked for be heard.
+    await tray.getByTestId("build-open").focus();
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { window.__heard.length = 0; });
+    for (let i = 0; i < 3; i++) await page.keyboard.down("Space");
+    await page.waitForTimeout(500);
+    const repeated = await page.evaluate(() => { document.activeElement.blur(); return [...window.__heard]; });
+    await page.keyboard.up("Space");
+    check(repeated.join() === CLICK, `${view.name}, Build: a held Space asked for "${repeated.join()}", not one click`);
 
     // (4) From the first good's number to End turn, and across the seats.
     if (view.mouse) {

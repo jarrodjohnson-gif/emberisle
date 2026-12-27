@@ -95,9 +95,10 @@ useGame.subscribe((s, p) => {
     useTalk.setState({ reactLog: [], arrived: new Map(), cooling: false, resting: false });
     return;
   }
-  // The store's chat handler appends one line to the old array; a welcome replaces the array with the history.
+  // The store's chat handler appends one line to the old array; a welcome replaces the array with the history, and empties the
+  // reactions in the same step. #3199: that tells one line of history from a table's first line, when the old array was empty.
   const last = s.chat.at(-1);
-  if (s.chat !== p.chat && last && last !== p.chat.at(-1) && s.chat.at(-2) === p.chat.at(-1)) {
+  if (s.chat !== p.chat && s.reactions === p.reactions && last && last !== p.chat.at(-1) && s.chat.at(-2) === p.chat.at(-1)) {
     // Only ids still in the chat (the store keeps the last 50), so the map never outgrows it.
     const ids = new Set(s.chat.map((line) => line.id));
     const arrived = new Map([...useTalk.getState().arrived].filter(([id]) => ids.has(id)));
