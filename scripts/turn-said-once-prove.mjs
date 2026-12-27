@@ -25,6 +25,7 @@ const check = (what, ok, saw) => {
 };
 const TURN = "Jarrod's turn.";
 const STILL_MS = 60_000;
+const STAMP_BY_MS = 90_000;
 // The page's clock is held (below), so two frames are 34 ms of it.
 const frames = (page) => page.clock.runFor(34);
 
@@ -60,22 +61,28 @@ async function run(width, height, touch) {
   const play = () => page.evaluate(() => {
     const g = window.__emberisle.getState();
     const s = g.state;
-    if (s.current === g.localId) {
+    const tip = !!document.querySelector('[data-testid="first-game-coach"]');
+    const mine = s.current === g.localId;
+    if (mine) {
       if (s.phase === "rollOff") g.dispatch({ type: "roll" });
-      else if (s.phase === "setupSettle" && document.querySelector('[data-testid="first-game-coach"]')) g.dispatch({ type: "setupSettle", vertexId: g.highlights().vertices[0] });
+      else if (s.phase === "setupSettle" && tip) g.dispatch({ type: "setupSettle", vertexId: g.highlights().vertices[0] });
       else if (s.phase === "setupRoad") g.dispatch({ type: "setupRoad", edgeId: g.highlights().edges[0] });
     }
-    return { up: s.phase === "roll" && s.current === g.localId && !!document.querySelector('[data-testid="turn-moment"]'), at: `${s.phase} ${s.current} turn ${s.turn} move ${s.seq}` };
+    return { loading: mine && s.phase === "setupSettle" && !tip, up: s.phase === "roll" && mine && !!document.querySelector('[data-testid="turn-moment"]'), at: `${s.phase} ${s.current} turn ${s.turn} move ${s.seq}` };
   });
-  // It gives up only when the game has stood still for STILL_MS.
-  let moved = Date.now(), last = "";
+  // The stamp has STAMP_BY_MS of the page's own time to come, which a slow machine does not use up. The wait for the chunk is real
+  // time, so it is not counted there: it ends when the game has stood still for STILL_MS.
+  let moved = Date.now(), last = "", played = 0;
   for (;;) {
-    const { up, at } = await play();
+    const { up, at, loading } = await play();
     if (up) break;
     if (at !== last) [moved, last] = [Date.now(), at];
     if (Date.now() - moved > STILL_MS) throw new Error(`${tag}: the game stands still before your first "Your turn" stamp (${at})`);
+    if (played >= STAMP_BY_MS) throw new Error(`${tag}: no first "Your turn" stamp in ${STAMP_BY_MS / 1000} s of the page's time (${at})`);
+    if (!loading) played += 100;
     await page.clock.fastForward(100);
   }
+  await page.clock.fastForward(5000); // it stays up: it leaves after 8 s
   // The seat that places first rolls first and its log ends with a placement, not a turn, so the turn comes round here by the log
   // line a bot's pass writes. The stamp is the page's own, from the real first roll.
   const say = async (text) => {
