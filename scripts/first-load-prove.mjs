@@ -196,13 +196,14 @@ try {
     await t.ctx.close();
   }
 
-  // --- 5. The host answers, but not with the script (an update, a restart): one reload, then the words, and no loop.
-  {
-    const t = await open(PHONE, { main: (route) => route.fulfill({ status: 503, body: "" }) });
+  // --- 5. The host answers, but not with the script (an update): one reload, then the words, and no loop. A tunnel whose host
+  // is down answers 502 for the page as well, so a reload would swap these words for the tunnel's own page: no reload.
+  for (const [status, loads] of [[404, 2], [502, 1]]) {
+    const t = await open(PHONE, { main: (route) => route.fulfill({ status, body: "" }) });
     await go(t);
-    check("refused: the page says so", await says(t.page, OFFLINE));
+    check(`refused with ${status}: the page says so`, await says(t.page, OFFLINE));
     await sleep(3000);
-    check("refused: it reloaded itself once only", t.loads === 2, { loads: t.loads, asked: t.asked });
+    check(`refused with ${status}: ${loads === 2 ? "it reloaded itself once only" : "no reload"}`, t.loads === loads, { loads: t.loads, asked: t.asked });
     await t.ctx.close();
   }
 

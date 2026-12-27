@@ -70,7 +70,8 @@
         };
         function lost() { say("Couldn't load the game. Check your connection.", true); }
         // The browser remembers a main script that failed for as long as the page lives, so only a new page can run it. Ask
-        // for the file first: with no connection, a reload would swap this page for the browser's own error page.
+        // for the file first: with no connection, a reload would swap this page for the browser's own error page, and with the
+        // host down behind its tunnel, for the tunnel's.
         function again(src) {
           if (leaving) return setTimeout(function () { again(src); }, 1000);
           try {
@@ -80,6 +81,7 @@
             ask.onerror = function () { if (leaving) again(src); else lost(); };
             ask.onload = function () {
               if (leaving) return again(src);
+              if (ask.status >= 500) return lost();
               try { sessionStorage.setItem(KEY, "1"); } catch (e) { return lost(); }
               location.reload();
             };
