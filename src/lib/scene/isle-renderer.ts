@@ -56,6 +56,7 @@ import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { AwardMarkers } from "@/lib/scene/award-markers";
 import { boxOf, findSpot, meets, type DiceSpot } from "@/lib/scene/dice-spot";
 import type { PayoutFlights } from "@/lib/scene/payout-flight";
+import { FrameShare } from "@/lib/scene/frame-share";
 import { OceanLife } from "@/lib/scene/ocean-life";
 import { makeBruno, SCALE as BRUNO_SCALE, type Bruno } from "@/lib/scene/bruno";
 import { RatRun, type RatScene } from "@/lib/scene/rat-robbery";
@@ -391,6 +392,7 @@ export class IsleRenderer {
   // The scene without the crystal sea, colour and depth, drawn each crystal frame for the sea to refract and absorb.
   // Allocated on the first crystal frame.
   private under: THREE.WebGLRenderTarget | null = null;
+  private share!: FrameShare;
   private opaqueSea!: THREE.Mesh;
   // The crystal sea, its edge strip, the floor and its props, and the CPU wave field: built on the first switch to crystal,
   // so a page on the simple sea does no more at boot than before the crystal sea existed.
@@ -587,6 +589,7 @@ export class IsleRenderer {
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
+    this.share = new FrameShare(this.scene, sun, this.renderPass);
     const out = new OutputPass();
     // #3289: the last pass draws to the screen, so nothing reads the other buffer: without the swap the scene always draws
     // into the same target, and the second one (and its samples) is never allocated.
@@ -1206,6 +1209,7 @@ export class IsleRenderer {
     this.oceanLife?.dispose?.();
     this.bruno?.dispose?.();
     this.under?.dispose?.();
+    this.share?.dispose();
     this.renderer?.dispose?.();
   }
 
@@ -2132,10 +2136,13 @@ export class IsleRenderer {
     // nothing: the empty object compiles no program of its own.
     if (this.renders === 0) this.renderer.compile(new THREE.Object3D(), this.cam() as THREE.Camera, this.scene);
     const crystal = this.waterPath === "crystal" ? this.crystal : null;
-    if (crystal) this.drawUnder(crystal);
-    // The under pass already drew this frame's shadow map.
-    this.renderer.shadowMap.autoUpdate = !crystal;
+    // #3313: the solid scene is drawn once a frame, and the shadows of what holds still are kept. Not once while the
+    // probe times frames: what it decides may end the sharing (a multisampled target), so it times the dearer frame.
+    this.share.arm(this.renderer, crystal && !this.probe ? this.composer.readBuffer : null, crystal ? [crystal.sea, crystal.wash] : []);
     try {
+      if (crystal) this.drawUnder(crystal);
+      // The under pass already drew this frame's shadow map.
+      this.renderer.shadowMap.autoUpdate = !crystal;
       this.fps?.begin(t0);
       this.composer.render();
       this.flights?.render(this.renderer);
@@ -2143,6 +2150,7 @@ export class IsleRenderer {
       this.fps?.end(this.jelly?.stats() ?? null, this.lite);
     } finally {
       this.renderer.shadowMap.autoUpdate = true;
+      this.share.release();
       if (lift) {
         this.camera.position.copy(_held);
         this.camera.lookAt(this.controls.target);
@@ -2237,6 +2245,7 @@ export class IsleRenderer {
       if (m.isInstancedMesh) m.dispose();
     });
     free(this.under);
+    this.share?.drop();
     free(this.composer?.renderTarget1);
     free(this.composer?.renderTarget2);
     for (const pass of this.composer?.passes ?? []) {
