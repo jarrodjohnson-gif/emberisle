@@ -20,6 +20,7 @@
     "host": "npm --prefix server run host",
     "test": "npm --prefix server test",
     "named-tunnel-test": "node scripts/named-tunnel.test.mjs",
+    "draw-once-prove": "node --import ./server/register.mjs scripts/draw-once-prove.mjs",
     "tunnel-reconnect-prove": "node scripts/tunnel-reconnect-prove.mjs",
     "scene-motion-guards-prove": "node --import ./server/register.mjs scripts/scene-motion-guards-prove.mjs",
     "nearest-coast-prove": "node --import ./server/register.mjs scripts/nearest-coast-prove.mjs",

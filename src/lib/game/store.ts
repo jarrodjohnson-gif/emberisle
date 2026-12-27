@@ -171,6 +171,8 @@ export interface GameLogLine {
   text: string;
 }
 export const GAME_LOG_MAX = 200;
+// How long an online log line waits for the state of its move.
+const LOG_WAIT_MS = 50;
 const WATER_KEY = "emberisle-water";
 const VIEW_KEY = "emberisle-view";
 const BOARD_KEY = "emberisle-board-look";
@@ -1505,7 +1507,20 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   // The best clock estimate: the largest sample since this socket's welcome or the start of the window shown, whichever is later.
   // A redial starts it over (a rejoin may reach a different host clock); a new window does too, so a clock step heals there.
   let bestSkew = -Infinity;
+  // #3385: the host sends a move as a message for each log line and then its state, and a bots' round has twenty of them. The
+  // lines wait for that state and go in with it, so the page draws once for the move and not once for every line. A line with
+  // no state behind it goes in by itself after LOG_WAIT_MS. Each keeps the time it came, which places it among the chat lines.
+  let lines: GameLogLine[] = [];
+  let linesTimer: ReturnType<typeof setTimeout> | undefined;
+  const addLines = () => {
+    clearTimeout(linesTimer);
+    const waiting = lines;
+    lines = [];
+    // A table left meanwhile took its log with it.
+    if (waiting.length && get().net === table) set({ lobbyLog: waiting.at(-1)!.text, gameLog: [...get().gameLog, ...waiting].slice(-GAME_LOG_MAX) });
+  };
   const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result, outcome, feed }) => {
+    addLines();
     set({ gameResult: game.phase === "over" ? gameResult(result) : null });
     // A watcher's `you` is null: "" matches no player, so nothing is ever its turn and the your-turn chime never fires.
     const me = you ?? "";
@@ -1659,7 +1674,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
         () => n === deals && set({ error: "Could not load. Try again.", toast: "Could not load. Try again." }),
       ).finally(() => (held = null));
     },
-    log: (text) => set({ lobbyLog: text, gameLog: appendLog(get().gameLog, [text]) }),
+    log: (text) => {
+      if (lines.push(...stamp([text])) === 1) linesTimer = setTimeout(addLines, LOG_WAIT_MS);
+    },
     ttt: (ttt) => set({ ttt }),
     tradeOffer: ({ tradeId, from, give, want, seconds, counter }) => {
       clearOfferTimers();
