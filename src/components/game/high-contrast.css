@@ -1,0 +1,35 @@
+/* #3149: Windows contrast themes ("forced colors") replace the page's colours with the system's. That is right for text, but it
+   turned every seat's dot black and took the edge off buttons drawn as a plain fill. Everything here sits inside one media query,
+   so nothing changes while the setting is off. System colour names (CanvasText, Highlight) follow the player's own theme.
+   `!important` because a control's own rule, often a longer selector in a sheet that loads later, sets `border: 0`. */
+@media (forced-colors: active) {
+  /* A mark that only means "this player" keeps the seat's colour. Its ring lies on the dark ring it has anyway (SeatDot.tsx), so
+     no more of the colour is covered, nothing moves, and a scrolling list never cuts it off. */
+  .seat-mark, .trade-need-dot { forced-color-adjust: none; border-color: CanvasText; outline: 1.5px solid CanvasText; outline-offset: -1.5px; }
+  .trade-need-dot { outline-width: 1px; outline-offset: -1px; }
+  /* The turn line and the countdown show another seat's colour as a left edge, which is forced too: a dot before the text instead. */
+  :is(.turn-instruction, [data-testid="turn-countdown"])[style*="--seat"]::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; vertical-align: 1px;
+    forced-color-adjust: none; background: var(--seat); box-shadow: 0 0 0 1px CanvasText !important;
+  }
+
+  /* The goods keep their fill, with the ink that was measured against it. */
+  .bg-timber, .bg-clay, .bg-wool, .bg-grain, .bg-ore { forced-color-adjust: none; }
+
+  /* Every control has an edge. A chosen one is thicker as well as another colour; a switched-off one is grey and dashed. */
+  button, select, textarea, input:not([type="range"]) { border: 1px solid ButtonBorder !important; }
+  button:is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"]) { border: 3px solid Highlight !important; }
+  button:is(:disabled, [aria-disabled="true"]) { border: 1px dashed GrayText !important; color: GrayText !important; }
+  :is(button, a, select, textarea, input, summary):focus-visible { outline: 3px solid CanvasText !important; }
+  /* A build row runs edge to edge, so its words need room inside the new edge. */
+  .build-row { padding-inline: 8px !important; }
+
+  /* The rest of what is drawn as a bare fill: the dice's pips, the sliding switches and the sound sliders' tracks. */
+  [data-pip] { background: CanvasText !important; }
+  .ss-switch span, .lobby-switch { outline: 1px solid ButtonText; outline-offset: -1px; }
+  .ss-switch span::after, .lobby-switch::after { background: ButtonText !important; }
+  [aria-checked="true"] > :is(.lobby-switch, span) { background: Highlight !important; }
+  [aria-checked="true"] > :is(.lobby-switch, span)::after { background: HighlightText !important; }
+  .ss-range::-webkit-slider-runnable-track { background: ButtonText !important; }
+  .ss-range::-moz-range-track { background: ButtonText !important; }
+}

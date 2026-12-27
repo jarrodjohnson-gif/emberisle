@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useGame } from "@/lib/game/store";
 import { play } from "@/lib/sound";
@@ -108,7 +108,8 @@ export function TurnCountdown({ header }: { header?: HTMLElement | null }) {
         data-testid="turn-countdown"
         data-player={player!.id}
         data-seconds={secs}
-        style={{ borderLeftColor: urgent ? undefined : player!.color }}
+        // #3149: with the system's forced colours on, --seat draws the seat's colour as a dot (high-contrast.css).
+        style={urgent ? undefined : { borderLeftColor: player!.color, "--seat": player!.color } as CSSProperties}
         className={cn(
           "shrink-0 animate-[turn-fade_200ms_ease-out] rounded-[16px] border bg-glass px-3 py-2 text-sm font-medium tabular-nums text-zinc-900 backdrop-blur-md",
           urgent ? "border-accent bg-linear-to-r from-accent/20 to-accent/20" : "border-white/50 border-l-4",
