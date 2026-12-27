@@ -678,7 +678,7 @@ export function Hud() {
                 onClose={() => setFortunesOpen(false)}
                 className={
                   column
-                    ? "max-h-full"
+                    ? "fortune-column max-h-full"
                     : portrait
                       ? "max-h-[calc(100dvh-7.25rem-env(safe-area-inset-top)-max(0.75rem,env(safe-area-inset-bottom)))]"
                       : "max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-max(0.75rem,env(safe-area-inset-bottom)))]"
