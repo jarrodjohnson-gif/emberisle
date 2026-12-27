@@ -43,7 +43,7 @@ const CASES = [
   ['loosen red', { checks: [green, { ...loosen, conclusion: 'failure' }] }, 'signal:yellow'],
   ['no loosen run', { checks: [green] }, 'signal:yellow'],
   ['reviewed and green, but it removes a line from ci.yml', { files: [{ filename: '.github/workflows/ci.yml', status: 'modified', additions: 0, deletions: 1, patch: '@@ -1,2 +1,1 @@\n a\n-b' }] }, 'signal:red'],
-  ['reviewed and green, and it only adds a line to ci.yml', { files: [{ filename: '.github/workflows/ci.yml', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1,1 +1,2 @@\n a\n+b' }] }, 'signal:green'],
+  ['reviewed and green, and it only adds a line to ci.yml', { files: [{ filename: '.github/workflows/ci.yml', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1,2 +1,3 @@\n       - run: npm run a-prove\n+      - run: npm run b-prove\n       - run: npm run c-prove' }] }, 'signal:green'],
   ['the head moved during the sweep', { moved: true }, 'signal:yellow'],
   ['a reviewed code PR with the code switch off: auto-merge will not take it', { code: false }, 'signal:yellow'],
   ['the kill switch is thrown: a PR auto-merge would take waits for the owner', { enabled: false }, 'signal:red'],

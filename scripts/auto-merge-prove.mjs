@@ -13,8 +13,14 @@ const OTHER = "b".repeat(40);
 const ACTIONS = { id: 15368, slug: "github-actions" };
 
 const file = (filename, status = "modified", lines = 10) => ({ filename, status, additions: lines, deletions: 0 });
-// A registration file whose patch only adds a line, as the PR files API returns it.
-const reg = (filename) => ({ ...file(filename, "modified", 1), patch: "@@ -140,2 +140,3 @@\n   \"a\": \"x\",\n+  \"b\": \"y\",\n   \"c\": \"z\"" });
+// A registration file whose patch only registers a proof, as the PR files API returns it.
+const STEP = (name, leg = "matrix.part == 'main'") => [`      - if: needs.changes.outputs.docs_only != 'true' && ${leg}`, `        run: npm run ${name}-prove`];
+const SCRIPT = (name) => `    "${name}-prove": "node scripts/${name}-prove.mjs",`;
+// One hunk: `added` lines between a line before and a line after.
+const hunk = (before, added, after) => ["@@ -140,4 +140,5 @@", ...before.map((l) => ` ${l}`), ...added.map((l) => `+${l}`), ...after.map((l) => ` ${l}`)].join("\n");
+const reg = (filename) => ({ ...file(filename, "modified", 1), patch: filename.endsWith("ci.yml")
+  ? hunk(STEP("a"), STEP("b"), STEP("c"))
+  : hunk([SCRIPT("a")], [SCRIPT("b")], [SCRIPT("c")]) });
 const checkRun = (name, over = {}) => ({ name, app: ACTIONS, head_sha: SHA, status: "completed", conclusion: "success", ...over });
 // The clerk's comment carrying his answer, with one marker or several.
 const answer = (kind, ...shas) => `Owner answer (Desk page, 2026-11-22T10:00:00Z): A: merge it\n${shas.map((h) => `<!-- ${kind}: ${h} -->`).join("\n")}`;
