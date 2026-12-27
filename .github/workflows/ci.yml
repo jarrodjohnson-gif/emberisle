@@ -1541,6 +1541,9 @@ jobs:
         run: npm run title-card-fit-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run open-table-prove
+      # #3309: 35 s locally.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run lobby-games-gaps-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run title-chunks-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
