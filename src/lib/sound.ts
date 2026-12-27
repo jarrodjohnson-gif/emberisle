@@ -128,9 +128,10 @@ if (typeof window !== "undefined") {
   // "silent" and "none" are for a button whose own action plays a sound. A refused press stays quiet here, and the trade
   // tokens play their own click (TradeResource.tsx).
   const press = (e: PointerEvent | KeyboardEvent) => {
-    if ("key" in e ? e.repeat || (e.key !== "Enter" && e.key !== " ") : e.button) return;
-    const b = (e.target as Element).closest?.<HTMLElement>("button, summary, [role='button']");
-    if (!b || b.matches(":disabled, [aria-disabled='true'], [data-press='silent'], [data-press='none'], .trade-add, .trade-remove")) return;
+    // No `closest`: the press landed on the document or window itself, or a proof sent a bare event.
+    const b = (e?.target as Element | null)?.closest?.<HTMLElement>("button, summary, [role='button']");
+    if (!b || ("key" in e ? e.repeat || (e.key !== "Enter" && e.key !== " ") : e.button)) return;
+    if (b.matches(":disabled, [aria-disabled='true'], [data-press='silent'], [data-press='none'], .trade-add, .trade-remove")) return;
     play(b.dataset.press ? "ui_back" : "ui_click");
   };
   // After `unlock`, so the first press of the visit is heard too.
