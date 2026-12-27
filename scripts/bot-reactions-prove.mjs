@@ -72,13 +72,16 @@ const prepare = () => {
 };
 
 const open = async (url, width, height, extra = {}) => {
-  const { bare, ...options } = extra;
+  const { bare, clock, ...options } = extra;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_MS);
   page.on("console", (m) => m.type() === "error" && errors.push(`${width}x${height}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${width}x${height}: ${e}`));
   await page.addInitScript(prepare);
+  // The page's clock from its first line: a timer started before a later pause would otherwise stay a real one, and fire
+  // by the wall clock in the middle of a timed turn.
+  if (clock) await page.clock.install();
   await page.goto(url);
   await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
@@ -169,6 +172,7 @@ const measure = (page, seat) =>
       land: window.__isle.cueBoxes(st.hexes.map((h) => h.id)),
       tray: box(document.querySelector("[data-hud-stack]")),
       menu: box(document.querySelector('[aria-label="Table menu"]')),
+      docks: [...document.querySelectorAll("[data-dock-inspection]")].map(box),
       hidden: el.getAttribute("aria-hidden"),
       dot: el.firstElementChild.style.background,
       color: st.players.find((p) => p.id === seat).color,
@@ -195,6 +199,10 @@ const size = async (width, height) => {
   const { context, page } = await open(on.url, width, height);
   const shot = (name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${tag}-${name}.png` }) : null);
 
+  // The docks' buttons load with the first main phase; have them in before a bubble is timed against them.
+  await rig(page, () => null);
+  await page.locator("[data-dock-inspection]").first().waitFor({ state: "attached" });
+
   // 1. The wayfarer lands on each bot's tile in turn.
   for (const i of [0, 1, 2]) {
     const { hex, bot, name } = await rig(page, blockedRig, i);
@@ -202,6 +210,9 @@ const size = async (width, height) => {
     await page.evaluate((hex) => window.__emberisle.getState().pickHex(hex), hex);
     await shown(page);
     const m = await measure(page, bot);
+    // The docks' buttons come back with the main phase, in the same paint as the bubble.
+    await page.locator("[data-dock-inspection]").first().waitFor({ state: "attached" });
+    const settled = await page.locator('[data-testid="bot-react"]').count() ? await measure(page, bot) : null;
     const after = await page.evaluate(() => ({ state: window.__emberisle.getState().state, lives: [...document.querySelectorAll('[role="status"], [aria-live], [role="log"]')].map((el) => el.textContent).join("|"), saved: JSON.stringify(Object.entries(localStorage)) }));
     if (i === 0) await shot("blocked");
     const who = `${tag} ${name}`;
@@ -227,6 +238,13 @@ const size = async (width, height) => {
       assert.ok(!meet(m.bubble, m.tray), `on the tray ${JSON.stringify([m.bubble, m.tray])}`);
       assert.ok(!meet(m.bubble, m.menu), `on the Table menu ${JSON.stringify([m.bubble, m.menu])}`);
       for (const other of m.seats) assert.ok(!meet(m.bubble, other), `on another seat ${JSON.stringify([m.bubble, other])}`);
+    });
+    check(`${who}: the bubble is clear of every dock's button, and still of the island and the tray`, () => {
+      assert.ok(settled, "the bubble was still up when the dock buttons were in");
+      assert.ok(settled.docks.length >= 9, `the ${settled.docks.length} dock buttons were measured`);
+      for (const dock of settled.docks) assert.ok(!meet(settled.bubble, dock), `on a dock button ${JSON.stringify([settled.bubble, dock])}`);
+      for (const hexBox of settled.land) assert.ok(!meet(settled.bubble, hexBox), `on the island ${JSON.stringify([settled.bubble, hexBox])}`);
+      assert.ok(!meet(settled.bubble, settled.tray), `on the tray ${JSON.stringify([settled.bubble, settled.tray])}`);
     });
     check(`${who}: it runs the 1.5 s animation`, () => assert.deepEqual(m.animation, ["bot-react", "1.5s"]));
     check(`${who}: the log, the announcer and the saved game do not carry the line`, () => {
@@ -364,6 +382,114 @@ const size = async (width, height) => {
   await context.close();
 };
 
+// An online table: the host applies a person's move and every bot move after it, then sends ONE state, so the page sees
+// several actions as one step. `steps` are applied with the game's own rules, with nothing in between reaching the page.
+const push = (page, steps) =>
+  page.evaluate(async (steps) => {
+    const { applyAction } = await import("/src/lib/game/rules.ts");
+    const game = window.__emberisle;
+    let st = game.getState().state;
+    const from = st.log.length;
+    for (const [actor, action] of steps) {
+      const result = applyAction(st, actor, action);
+      if (result.error) return { ok: false, error: `${action.type}: ${result.error}` };
+      st = result.state;
+    }
+    game.setState({ state: st, banner: null });
+    return { ok: true, lines: st.log.slice(from) };
+  }, steps);
+
+const batched = async () => {
+  const tag = "one state for several moves (online)";
+  const { context, page } = await open(on.url, 390, 844);
+  const one = async (name, expected, setup, steps) => {
+    const got = await rig(page, setup);
+    const n = (await reacts(page)).length;
+    const result = await push(page, steps(got));
+    if (expected) await page.waitForFunction((n) => window.__reacts.length > n, n, { timeout: 5000 }).catch(() => {});
+    else await none(page, n);
+    const said = (await reacts(page)).slice(n).map((r) => [r.kind, r.seat, r.text]);
+    check(`${tag}: ${name}`, () => {
+      assert.ok(result.ok, `a move was refused: ${result.error}`);
+      assert.ok(result.lines.length >= steps(got).length - 1, `the step carries several log lines: ${JSON.stringify(result.lines)}`);
+      assert.deepEqual(said, expected ? [[expected[0], got[expected[1]], expected[2]]] : [], JSON.stringify(result.lines));
+    });
+    if (expected) await gone(page);
+  };
+  // A bot moves the wayfarer onto a tile it shares with a second bot, then ends its turn. Only the second bot is blocked.
+  await one('"Blocked!" comes from the bot that was blocked, never the bot that moved the wayfarer', ["blocked", "other", "Blocked!"], (t) => {
+    const hex = t.hexOf(3);
+    const [mover, other] = t.bots;
+    t.build(mover, t.corner(hex));
+    t.build(other, t.corner(hex));
+    other.resources = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
+    t.st.current = mover.id;
+    t.st.phase = "robber";
+    return { hex: hex.id, mover: mover.id, other: other.id };
+  }, ({ hex, mover }) => [[mover, { type: "moveRobber", hexId: hex, stealFrom: null }], [mover, { type: "endTurn" }]]);
+  // The wayfarer goes to an empty tile, and a bot that is not on turn ends the step one card down from a trade it took:
+  // it was not robbed, so no "Ouch."; the bot that asked says "Thank you.".
+  await one('a bot one card down from a trade, not a theft, says no "Ouch."', ["thanks", "asker", "Thank you."], (t) => {
+    const [asker, taker] = t.bots;
+    const hex = t.st.hexes.find((h) => h.id !== t.st.robberHex && !t.st.vertices.some((v) => v.building && v.hexes.includes(h.id)));
+    t.st.current = asker.id;
+    t.st.phase = "robber";
+    return { hex: hex.id, asker: asker.id, taker: taker.id };
+  }, ({ hex, asker, taker }) => [
+    [asker, { type: "moveRobber", hexId: hex, stealFrom: null }],
+    [asker, { type: "offerTrade", to: taker, give: { timber: 1 }, want: { ore: 2 } }],
+    [taker, { type: "respondTrade", accept: true }],
+  ]);
+  // A bot's own bank trades and builds change its cards with the wayfarer moved in the same step: still no "Ouch.".
+  await one("a bot's own bank trade in a step where the wayfarer moved shows nothing", null, (t) => {
+    const [mover] = t.bots;
+    const hex = t.st.hexes.find((h) => h.id !== t.st.robberHex);
+    mover.resources = { timber: 4, clay: 1, wool: 0, grain: 0, ore: 0 };
+    t.st.current = mover.id;
+    t.st.phase = "robber";
+    return { hex: hex.id, mover: mover.id };
+  }, ({ hex, mover }) => [[mover, { type: "moveRobber", hexId: hex, stealFrom: null }], [mover, { type: "bankTrade", give: "timber", want: "ore" }], [mover, { type: "endTurn" }]]);
+  // A trade followed by eight more log lines in the same step is still thanked.
+  await one('"Thank you." is kept when nine log lines arrive at once', ["thanks", "bot", "Thank you."], (t) => {
+    t.me.resources = { timber: 40, clay: 2, wool: 2, grain: 2, ore: 2 };
+    return { me: t.me.id, bot: t.bots[2].id };
+  }, ({ me, bot }) => [
+    [me, { type: "offerTrade", to: bot, give: { timber: 1 }, want: { ore: 1 } }],
+    [bot, { type: "respondTrade", accept: true }],
+    ...Array.from({ length: 8 }, () => [me, { type: "bankTrade", give: "timber", want: "clay" }]),
+  ]);
+  // A theft from a bot early in the step, with more moves after it, is still that bot's "Ouch.".
+  await one('"Ouch." comes from the bot the log says was robbed', ["ouch", "victim", "Ouch."], (t) => {
+    const hex = t.hexOf(5);
+    const victim = t.bots[1];
+    t.build(victim, t.corner(hex));
+    t.me.resources = { timber: 10, clay: 2, wool: 2, grain: 2, ore: 2 };
+    t.st.phase = "robber";
+    return { hex: hex.id, me: t.me.id, victim: victim.id };
+  }, ({ hex, me, victim }) => [[me, { type: "moveRobber", hexId: hex, stealFrom: victim }], [me, { type: "bankTrade", give: "timber", want: "clay" }], [me, { type: "bankTrade", give: "timber", want: "clay" }]]);
+  {
+    // A seat back after a long gap gets a state whose log shares no line with the one it had: nothing to react to.
+    const { hex } = await rig(page, (t) => {
+      const hex = t.hexOf(3);
+      t.build(t.bots[0], t.corner(hex));
+      t.st.log = ["An old line."];
+      return { hex: hex.id };
+    });
+    const n = (await reacts(page)).length;
+    await page.evaluate((hex) => {
+      const game = window.__emberisle;
+      const st = structuredClone(game.getState().state);
+      st.robberHex = hex;
+      st.seq += 40;
+      st.log = Array.from({ length: 200 }, (_, i) => `Line ${i} of a later hour.`);
+      game.setState({ state: st, banner: null });
+    }, hex);
+    const quiet = await none(page, n);
+    check(`${tag}: a state with none of the old log's lines shows nothing`, () => assert.ok(quiet));
+  }
+  await context.close();
+};
+
 // Reduced motion: the bubble appears and goes with no animation, and still lasts its 1.5 s.
 const still = async () => {
   const { context, page } = await open(on.url, 390, 844, { reducedMotion: "reduce" });
@@ -383,9 +509,19 @@ const still = async () => {
 
 // A bot's turn on the page's own clock, stepped 10 ms at a time: from the wayfarer in its hand to the next seat's turn.
 // The other two bots have built on every tile it can pick and you on none, so its move lands on a bot's tile.
-const turn = async (url, position) => {
-  const { context, page } = await open(url, 390, 844, { bare: !!position });
-  if (!position) {
+const turn = async (url, given) => {
+  const { context, page } = await open(url, 390, 844, { bare: !!given, clock: true });
+  // Every timer the page started while it loaded runs out first, on the paused clock, so the timed turn starts with the
+  // one timer its own position sets.
+  await pauseHealthClock(page);
+  const settle = () => page.evaluate(async () => { for (let i = 0; i < 20; i++) await new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0); }); });
+  for (let i = 0; i < 4; i++) {
+    await page.clock.runFor(500);
+    await settle();
+  }
+  await page.evaluate(() => { window.__reacts.length = 0;  });
+  if (given) await page.evaluate((given) => window.__emberisle.setState({ state: given, banner: null }), given);
+  else {
     await rig(page, (t) => {
       const [mover, a, b] = t.bots;
       t.st.hexes.forEach((hex, i) => {
@@ -396,34 +532,29 @@ const turn = async (url, position) => {
       t.st.phase = "robber";
       t.st.dice = [3, 4];
     });
-    position = await page.evaluate(() => window.__emberisle.getState().state);
   }
-  await pauseHealthClock(page);
-  const mover = await page.evaluate((position) => {
-    window.__reacts.length = 0;
-    window.__emberisle.setState({ state: { ...position, seq: position.seq + 1 }, banner: null });
-    return position.current;
-  }, position);
+  const position = given ?? (await page.evaluate(() => window.__emberisle.getState().state));
+  const mover = position.current;
   let ms = 0;
   // After each step the page is given real time to commit what the step started (React commits on a message channel,
   // which the page's clock does not hold), so the next move's 700 ms starts in the step its state landed in.
-  const settled = (mover) =>
-    page.evaluate(async (mover) => {
-      for (let i = 0; i < 20; i++) await new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0); });
-      return window.__emberisle.getState().state.current === mover;
-    }, mover);
+  const settled = async (mover) => {
+    await settle();
+    return page.evaluate((mover) => window.__emberisle.getState().state.current === mover, mover);
+  };
   while (ms < 60_000 && (await settled(mover))) {
     await page.clock.runFor(10);
     ms += 10;
   }
   const said = (await reacts(page)).map((r) => r.text);
-  const moves = await page.evaluate((from) => window.__emberisle.getState().state.seq - from, position.seq + 1);
+  const moves = await page.evaluate((from) => window.__emberisle.getState().state.seq - from, position.seq);
   await context.close();
   return { ms, said, moves, position };
 };
 
 try {
   for (const [width, height] of [[390, 844], [844, 390]]) await size(width, height);
+  await batched();
   await still();
   const withBubble = await turn(on.url);
   const asMain = await turn(off.url, withBubble.position);

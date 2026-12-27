@@ -25,7 +25,7 @@ const sheetUp = () => {
 // Where the bubble goes for this seat, or null when the seat is out of view. The strip's cell has it centred 16 px
 // underneath (where a seat's chat bubble hangs), or 8 px when that is all the room there is, slid along under the cell to
 // clear whatever is in the way. The rail's card has it 8 px to the right, over the sea. Where none of those is clear of the
-// island, the tray, the log, the other seats and the Table menu (a sideways phone, the seats over the column, a small
+// island, the docks' buttons, the tray, the log, the other seats and the Table menu (a sideways phone, the seats over the column, a small
 // window), it sits on its own seat for its 1.5 s, and still never on the island or the tray.
 type Spot = { left: number; top: number; on?: HTMLElement; width?: number; height?: number };
 function place(seat: string, w: number, h: number): Spot | null {
@@ -40,7 +40,7 @@ function place(seat: string, w: number, h: number): Spot | null {
   const state = useGame.getState().state;
   const land = isleOf()?.cueBoxes(state?.hexes.map((hex) => hex.id) ?? []) ?? [];
   const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => el !== card && el.getClientRects().length).map((el) => el.getBoundingClientRect());
-  const fixed = [...boxes("[data-hud-stack], .hud-utilities > *, [data-testid='gap-log'], [data-testid='bot-moment'], [data-testid='turn-moment'], [data-testid='roll-moment'], [data-testid='banner'], [data-testid='turn-banner']")];
+  const fixed = [...boxes("[data-hud-stack], .hud-utilities > *, [data-testid='gap-log'], [data-dock-inspection], [data-testid='bot-moment'], [data-testid='turn-moment'], [data-testid='roll-moment'], [data-testid='banner'], [data-testid='turn-banner']")];
   const seats = boxes(".seat-card, .seat-bubble > *");
   const inside = (left: number) => Math.max(EDGE, Math.min(left, innerWidth - EDGE - w));
   const free = (left: number, top: number, others: DOMRect[]) => {
