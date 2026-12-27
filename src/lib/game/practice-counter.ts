@@ -19,14 +19,7 @@ const addTimer = (timer: ReturnType<typeof setTimeout>) => offerTimers.push(time
 const log = (line: string) => set({ gameLog: appendLog(get().gameLog, [line]) });
 const chime = () => play("trade_offer");
 export function action(...[kind, tradeId, a, b]: CounterCommand) {
-  const { mode, net, spectator, localId, offer, state } = get();
-  if (spectator) return;
-  if (mode === "online") {
-    if (kind === "make") net?.tradeCounter(tradeId, a, b);
-    else if (kind === "answer") net?.tradeCounterAnswer(tradeId, a, b);
-    else net?.tradeCounterCancel(tradeId, a);
-    return;
-  }
+  const { mode, localId, offer, state } = get();
   let error: string | null | undefined;
   if (kind === "make") error = makeCounter(tradeId, localId, a, b);
   else {
