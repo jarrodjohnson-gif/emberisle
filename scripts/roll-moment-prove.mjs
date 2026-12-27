@@ -893,9 +893,12 @@ async function discardInMoment(viewport, { touch = false } = {}) {
     // As soon as the 7's moment is in the page, the next task dispatches the bot's discard: one each of the four kinds it
     // holds two of. Then the table as drawn in each of the next two frames.
     const watch = new MutationObserver(() => {
-      if (window.__momentSum(document.querySelector('[data-testid="roll-moment"]')) !== "7") return;
+      if (document.querySelector('[data-testid="roll-moment"]')?.querySelector('[data-testid="roll-sum"]')?.textContent !== "7") return;
       watch.disconnect();
-      setTimeout(() => {
+      // #3234: a key lands the tumbling dice at once, so the discard still beats the bot's own; it goes as they land.
+      setTimeout(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })));
+      const discard = () => {
+        if (window.__momentSum(document.querySelector('[data-testid="roll-moment"]')) === null) return setTimeout(discard, 1);
         const s = g.getState();
         const me = s.state.players.find((p) => p.id === bot.id);
         const at = performance.now();
@@ -907,9 +910,10 @@ async function discardInMoment(viewport, { touch = false } = {}) {
           frames.push({ at: performance.now(), ...read() });
           requestAnimationFrame(() => frames.push({ at: performance.now(), ...read() }));
         });
-      });
+      };
+      setTimeout(discard, 1);
     });
-    watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
     return { id: bot.id, name: bot.name, goods: total(bot), me: st.players.find((p) => p.id === g.getState().localId).name };
   });
   await frames(page);
