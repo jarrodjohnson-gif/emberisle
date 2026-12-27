@@ -890,6 +890,7 @@ async function lazyRecovery() {
 
 try {
   browser = await chromium.launch({
+    paintBoard: false,
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   for (const view of DUO ? DUO_VIEWS : VIEWS) {

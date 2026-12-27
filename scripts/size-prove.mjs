@@ -37,7 +37,9 @@ const CEILINGS = [
   // credential at Host or Join signs the device out; measured 2,312 B.
   // #2050: raised from 2,325 B to 2,400 B under Jarrod's size delegation (2026-11-30), PR #2063: a dial or rejoin hello
   // with no answer is cut after 10 s; measured 2,374 B (main 2,319 B).
-  { name: "table", gzipBytes: 2400 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
+  // 2026-12-27: raised from 2,400 B to 2,600 B, Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10). Main
+  // measured 2,398 to 2,402 B: the hash in its `index-<hash>.js` import moves the gzip size, so any PR could go red at random.
+  { name: "table", gzipBytes: 2600 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
   { name: "haptics", gzipBytes: 1200 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
@@ -87,7 +89,9 @@ const CEILINGS = [
   { name: "trade-sound", gzipBytes: 600 },
   // #1107: sticker URLs load when a sticker is shown or the Sounds & stickers tab opens.
   { name: "emotes", gzipBytes: 600 },
-  { name: "sheets", gzipBytes: 8000 },
+  // #541, 2026-12-27: raised from 8,000 B to 8,200 B under Jarrod's size delegation (2026-11-30, 2026-12-10): the win screen
+  // starts the win moment; measured 8,084 B (main 7,983 B).
+  { name: "sheets", gzipBytes: 8200 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
   { name: "moments", gzipBytes: 5700 },
@@ -106,7 +110,8 @@ const CEILINGS = [
   // #833: title open-table list; measured ~1.1 kB after extract from index.
   { name: "OpenTables", gzipBytes: 1300 },
   // #833: the existing closed title settings body loads separately; new chunk only.
-  { name: "WayfarerOptions", gzipBytes: 500 },
+  // #3154, 2026-12-27: 500 B to 580 B, the "Wayfarer moves" heading (measured 523 B; main was 489 B). Claude Opus 5.6, under Jarrod's size delegation (2026-11-28).
+  { name: "WayfarerOptions", gzipBytes: 580 },
   // #832: the online-only timer ballot loads separately (2026-10-20; measured 1.20 kB).
   // #2259: wrapping ask link and its last-30-s button classes, ~1.41 kB (2026-12-16, Claude under the size delegation).
   { name: "TurnExtensionVote", gzipBytes: 1500 },
@@ -154,6 +159,9 @@ const CEILINGS = [
   // #1452 and #1453, 2026-11-09: the results screen's island awards and dice strip, one chunk the win screen fetches as the
   // table starts; measured 2,048 B gzip. New chunk only; the desk set this ceiling on #1452 (q-size-standing, option A).
   { name: "ResultsStory", gzipBytes: 2200 },
+  // #541, 2026-12-27: the 2 s win moment before the results, fetched as the table starts; measured 1,546 B gzip. New chunk
+  // only, measured plus about 10%, under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "WinMoment", gzipBytes: 1700 },
   // #662, 2026-11-08: the sea-and-wind ambience loop, loaded on its first start after the first gesture; measured 461 B gzip.
   // New chunk only; the desk sets this ceiling.
   { name: "ambience", gzipBytes: 550 },
@@ -193,7 +201,9 @@ const CEILINGS = [
   { name: "dock-marks", gzipBytes: 1200 },
   // #743 (#642), 2026-11-27: the board's path banner and army flag, loaded the first time a game has a holder; measured
   // 1,964 B gzip. New chunk only; proposed, the desk sets this ceiling.
-  { name: "award-markers", gzipBytes: 2100 },
+  // #541, 2026-12-27: raised from 2,100 B to 2,250 B under the same delegation: the winner's markers flip on in the win
+  // moment; measured 2,137 B (main 2,020 B).
+  { name: "award-markers", gzipBytes: 2250 },
   // #1923 (#642), 2026-12-05: the payout goods' flights (planner, five goods, overlay pass and the hand-card anchors), loaded
   // with the first table in play; measured 3,689 B gzip, 3,895 B after the look check (prop colours, sheaf). New chunk only;
   // Opus set this ceiling (the first measure plus about 10%) under the owner's 2026-11-28 size delegation (DECISIONS).
@@ -202,6 +212,10 @@ const CEILINGS = [
   // measured 1,445 B gzip after merging main. New chunk only; the dispatcher set this ceiling (about 10% over) under
   // Jarrod's size delegation ("you have full control over game size", 2026-11-30), PR #1872 answer 7630455788.
   { name: "practice-counter", gzipBytes: 1600 },
+  // #3099, 2026-12-26: the saved practice game (src/lib/game/practice-save.ts), loaded as a practice game starts or a page opens
+  // with a save; measured 1,197 B gzip. New chunk only; Claude's call under Jarrod's size delegation (2026-11-30).
+  // 1,450 B: it keeps pass and play games too (#3202), measured 1,352 B. Claude's call under the same delegation.
+  { name: "practice-save", gzipBytes: 1450 },
   // #1762, 2026-12-12: the counter sheet (CounterSheet.tsx), loaded with the first counter offer; measured 1,730 B; dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "CounterSheet", gzipBytes: 1900 },
   // #2993, 2026-12-25: the Table menu's open panel, fetched as the table starts, to leave room in index (130,684 B to

@@ -13,8 +13,14 @@ const OTHER = "b".repeat(40);
 const ACTIONS = { id: 15368, slug: "github-actions" };
 
 const file = (filename, status = "modified", lines = 10) => ({ filename, status, additions: lines, deletions: 0 });
-// A registration file whose patch only adds a line, as the PR files API returns it.
-const reg = (filename) => ({ ...file(filename, "modified", 1), patch: "@@ -140,2 +140,3 @@\n   \"a\": \"x\",\n+  \"b\": \"y\",\n   \"c\": \"z\"" });
+// A registration file whose patch only registers a proof, as the PR files API returns it.
+const STEP = (name, leg = "matrix.part == 'main'") => [`      - if: needs.changes.outputs.docs_only != 'true' && ${leg}`, `        run: npm run ${name}-prove`];
+const SCRIPT = (name) => `    "${name}-prove": "node scripts/${name}-prove.mjs",`;
+// One hunk: `added` lines between a line before and a line after.
+const hunk = (before, added, after) => ["@@ -140,4 +140,5 @@", ...before.map((l) => ` ${l}`), ...added.map((l) => `+${l}`), ...after.map((l) => ` ${l}`)].join("\n");
+const reg = (filename) => ({ ...file(filename, "modified", 1), patch: filename.endsWith("ci.yml")
+  ? hunk(STEP("a"), STEP("b"), STEP("c"))
+  : hunk([SCRIPT("a")], [SCRIPT("b")], [SCRIPT("c")]), mainScripts: ["a-prove", "c-prove", "preseat-prove"] });
 const checkRun = (name, over = {}) => ({ name, app: ACTIONS, head_sha: SHA, status: "completed", conclusion: "success", ...over });
 // The clerk's comment carrying his answer, with one marker or several.
 const answer = (kind, ...shas) => `Owner answer (Desk page, 2026-11-22T10:00:00Z): A: merge it\n${shas.map((h) => `<!-- ${kind}: ${h} -->`).join("\n")}`;
@@ -117,6 +123,12 @@ const CASES = [
   ["loosen green on another SHA", pr({ checkRuns: [checkRun("checks"), checkRun("loosen", { head_sha: OTHER })] }), false],
   ["loosen green from another app", pr({ checkRuns: [checkRun("checks"), checkRun("loosen", { app: { id: 1, slug: "fake" } })] }), false],
   ["loosen green, but no checks run", pr({ checkRuns: [checkRun("loosen")] }), false],
+  // The same faults in `checks`, with everything else green, so nothing but the `checks` run can stop the merge.
+  ["checks red beside a green loosen", pr({ checkRuns: [checkRun("checks", { conclusion: "failure" }), checkRun("loosen")] }), false],
+  ["checks still running beside a green loosen", pr({ checkRuns: [checkRun("checks", { status: "in_progress", conclusion: null }), checkRun("loosen")] }), false],
+  ["checks green on another SHA beside a green loosen", pr({ checkRuns: [checkRun("checks", { head_sha: OTHER }), checkRun("loosen")] }), false],
+  ["checks green from another app beside a green loosen", pr({ checkRuns: [checkRun("checks", { app: { id: 1, slug: "fake" } }), checkRun("loosen")] }), false],
+  ["one checks run green, one red, beside a green loosen", pr({ checkRuns: [checkRun("checks"), checkRun("checks", { conclusion: "failure" }), checkRun("loosen")] }), false],
 ];
 
 // Phase 2 (AUTO_MERGE_CODE on): a reviewed code PR. Each case changes one thing.
@@ -139,6 +151,73 @@ const REG_CHANGES = [
   ["ci.yml with a deletion count and no removed line in the patch", { ...reg(".github/workflows/ci.yml"), deletions: 1 }],
   ["package.json renamed away", { ...reg("tools/package.json"), status: "renamed", previous_filename: "package.json" }],
 ];
+const CI = ".github/workflows/ci.yml";
+const ciAdds = (added, before = STEP("a"), after = STEP("c")) => ({ ...reg(CI), patch: hunk(before, added, after) });
+const pkgAdds = (added, over = {}) => ({ ...reg("package.json"), patch: hunk([SCRIPT("a")], added, [SCRIPT("c")]), ...over });
+const LANE = (name, tail = "|| status=$?") => `            run_named ${name}-prove 60 npm run ${name}-prove ${tail}`;
+// Added lines that register a proof, in every shape used on main.
+const REGISTERS = [
+  ["a step for one browser leg", ciAdds([STEP("b")[0].replace(/docs_only.*/, "browser != 'false' && matrix.suite == 'flows-b'"), STEP("b")[1]])],
+  ["a step with no matrix", ciAdds(["      - if: needs.changes.outputs.docs_only != 'true'", STEP("b")[1]])],
+  ["a step for one size", ciAdds([STEP("b")[0], `${STEP("b")[1]} -- --size 390x844`])],
+  ["a step with a time limit", ciAdds([STEP("b")[0], "        run: timeout -k 10 90 npm run b-prove"])],
+  ["a one-line step", ciAdds(["      - run: npm run b-prove"])],
+  ["two steps and a comment", ciAdds(["      # #1: why.", ...STEP("b"), ...STEP("d")])],
+  ["a step before a comment", ciAdds(STEP("b"), STEP("a"), ["      # next", ...STEP("c")])],
+  ["the last step of a job", ciAdds(STEP("b"), STEP("a"), ["  checks:", "    needs: [build]"])],
+  ["a step that git shows from its run line on", ciAdds([STEP("b")[1], STEP("c")[0]], [STEP("a")[1], STEP("c")[0]], [STEP("c")[1]])],
+  ["a side-lane proof", ciAdds([LANE("b")], [LANE("a")], [LANE("c")])],
+  ["a side-lane proof under a comment", ciAdds(["            # why", LANE("b")], [LANE("a")], [LANE("c")])],
+  ["a side-lane proof under a comment main has", ciAdds([LANE("b")], [LANE("a"), "            # why"], [LANE("c")])],
+  ["a comment in a side lane", ciAdds(["            # why"], [LANE("a")], [LANE("c")])],
+  ["a script with an import and arguments", pkgAdds(['    "b-prove-small": "node --import ./server/register.mjs server/b-prove.mjs --sizes=390x844,844x390",'])],
+  ["two new scripts", pkgAdds([SCRIPT("b"), SCRIPT("d")])],
+];
+// Added lines that do not. Each needs `owner-merge`. The first two are the fixtures this proof used before.
+const NOT_REGISTERS = [
+  ["ci.yml with a line of no known shape", { ...reg(CI), patch: "@@ -140,2 +140,3 @@\n   \"a\": \"x\",\n+  \"b\": \"y\",\n   \"c\": \"z\"" }],
+  ["package.json with a line of no known shape", { ...reg("package.json"), patch: "@@ -140,2 +140,3 @@\n   \"a\": \"x\",\n+  \"b\": \"y\",\n   \"c\": \"z\"" }],
+  ...["        continue-on-error: true", "        timeout-minutes: 1", "        env:", "    if: false", "      - uses: actions/checkout@v4", ""].map((l) => [`ci.yml with ${JSON.stringify(l)} added`, ciAdds([l])]),
+  ["ci.yml with a setting added after a new step", ciAdds([...STEP("b"), "        continue-on-error: true"])],
+  ["ci.yml with a step's `if:` alone", ciAdds([STEP("b")[0]])],
+  ["ci.yml with a step's `run:` alone", ciAdds([STEP("b")[1]], [STEP("a")[0]], STEP("c"))],
+  ["ci.yml with an unknown condition", ciAdds(["      - if: false", STEP("b")[1]])],
+  ["ci.yml with a step that runs more than the proof", ciAdds([STEP("b")[0], `${STEP("b")[1]} || true`])],
+  ["ci.yml with a step that passes another option", ciAdds([STEP("b")[0], `${STEP("b")[1]} -- --none`])],
+  ["ci.yml with a one-line step that runs more than the proof", ciAdds(["      - run: npm run b-prove; true"])],
+  ["ci.yml with a step that runs no proof", ciAdds(["      - run: npm run build"])],
+  ["ci.yml with a step inside another step", ciAdds(STEP("b"), STEP("a"), ["        env:", "          A: 1"])],
+  ["ci.yml with a step inside another step, before a comment", ciAdds(STEP("b"), STEP("a"), ["      # note", "        env:"])],
+  ["ci.yml with a step and nothing shown after it", ciAdds(STEP("b"), STEP("a"), [])],
+  ["ci.yml with a run line and an `if:` line that differ from the step's", ciAdds([STEP("b")[1], STEP("d", "matrix.part == 'rules'")[0]], [STEP("c")[0]], [STEP("c")[1]])],
+  ...[10, 14].map((n) => [`ci.yml with a side-lane line at ${n} spaces`, ciAdds([LANE("b").replace(/^ +/, " ".repeat(n))], [LANE("a")], [LANE("c")])]),
+  ["ci.yml with a side-lane line below a step's run line", ciAdds([LANE("b")])],
+  ["ci.yml with a side-lane line below a step it adds", ciAdds([...STEP("b"), LANE("b")])],
+  ["ci.yml with a side-lane line and its comment below another command", ciAdds(["            # why", LANE("b")], ["            npm run a-prove"], ["            npm run c-prove"])],
+  ["ci.yml with a side-lane line below a comment main has, below another command", ciAdds([LANE("b")], ["            npm run a-prove", "            # why"], ["            npm run c-prove"])],
+  ["ci.yml with a side-lane line below only comments", ciAdds([LANE("b")], ["            # why", "            # more"], [LANE("c")])],
+  ["ci.yml with a side-lane line whose lane is in another hunk", { ...reg(CI), patch: [hunk([LANE("a")], ["            # why"], [LANE("c")]), hunk(["            # why"], [LANE("b")], ["            npm run c-prove"])].join("\n") }],
+  ["ci.yml with a side-lane line below a comment at another indent", ciAdds(["        # why", LANE("b")], [LANE("a")], [LANE("c")])],
+  ["ci.yml with an expression in a comment", ciAdds(["      # ${{ github.sha }}"])],
+  ...["\r", "\v", "\f", "\u0085", "\u2028", "\u2029", "\ufeff", "\u00a0"].map((c) => [`ci.yml with ${escape(c)} in a comment`, ciAdds([`      # a${c}        timeout-minutes: 1`])]),
+  ...["timeout 90", "timeout -k 10 0", "timeout -k 10 90 true ||", "timeout -k 10 90 env X=1", "nice"].map((run) => [`ci.yml with a step that runs its proof under \`${run}\``, ciAdds([STEP("b")[0], `        run: ${run} npm run b-prove`])]),
+  ["ci.yml with a side-lane line under two names", ciAdds([LANE("b").replace("npm run b", "npm run d")], [LANE("a")], [LANE("c")])],
+  ["ci.yml with a side-lane line that drops its status", ciAdds([LANE("b", "|| true")], [LANE("a")], [LANE("c")])],
+  ...["\\", "&&", "||", "|"].map((end) => [`ci.yml with a line added after one that ends in ${end}`, ciAdds(["            # why"], [`            npm run a-prove ${end}`], [LANE("c")])]),
+  ["ci.yml with a line and nothing shown before it", ciAdds(["# why"], [])],
+  ["ci.yml with a registration and then another line, in two hunks", { ...reg(CI), patch: `${reg(CI).patch}\n${ciAdds(["        env:"]).patch}` }],
+  ["package.json with a name main already has", pkgAdds([SCRIPT("c")])],
+  ["package.json with a name main already has that starts with `pre`", pkgAdds([SCRIPT("preseat")])],
+  ["package.json with one name twice", pkgAdds([SCRIPT("b"), SCRIPT("b")])],
+  ["package.json with a `pre` name for a script main has", pkgAdds([SCRIPT("prea")])],
+  ["package.json with a `post` name for a script main has", pkgAdds([SCRIPT("posta")])],
+  ["package.json with a script that is not a proof", pkgAdds(['    "b": "node scripts/b-prove.mjs",'])],
+  ["package.json with a script that runs no proof file", pkgAdds(['    "b-prove": "true",'])],
+  ["package.json with a script that runs more than the proof", pkgAdds(['    "b-prove": "node scripts/b-prove.mjs || true",'])],
+  ["package.json with a good script and another line", pkgAdds([SCRIPT("b"), '    "x": "y",'])],
+  ["package.json with main's names not read", pkgAdds([SCRIPT("b")], { mainScripts: undefined })],
+];
+const REMOVES_WITH_CONTEXT = { ...reg(CI), patch: reg(CI).patch.replace("\n+", "\n-        run: npm run old-prove\n+") };
 const CODE_EXCLUDED = ["AGENTS.md", "docs/DESK.md", "docs/DECISIONS.md", "docs/OWNER.md", "docs/DECISIONS-archive.md", "docs/flow/builder.md", "docs/FLOW/merging.md", "src/CLAUDE.md", ".github/workflows/auto-merge.yml", ".github/workflows/CI.yml/x", ".github/workflows/CI.yml", ".github/workflows/Ci.yml", ".github/workflows/ci.yml2", ".github/flaky.json", "GEMINI.md", ".mcp.json", "docs/HELPERS.md",
   ".claude/settings.json", "scripts/auto-merge-eligible.mjs", "scripts/desk-gate.mjs", "scripts/desk-board-prove.mjs", "scripts/pr-signal.mjs", "src/../AGENTS.md",
   // #1860 item 4: the proof guards and the size ceilings.
@@ -183,6 +262,15 @@ const replacedPr = (over = {}) => codePr({ files: [file("src/main.tsx"), file(P)
   comments: [{ author_association: "OWNER", body: footer() }, { author_association: "OWNER", body: replacedAnswer(replacedMarker(P, [L1, L2])) }],
   loosenLog: loosenLog([[P, L1], [P, L2]]), ...over });
 const withAnswer = (body, author = "OWNER") => [{ author_association: "OWNER", body: footer() }, { author_association: author, body }];
+// #3306, owner decision 2026-12-27: a reviewer's markers in its clean review, then Fable's in its own decision comment.
+const deskMarker = (kind, file, lines, head = SHA) => `<!-- ${kind}-replaced: ${JSON.stringify({ head, file, lines })} -->`;
+const deskReview = (markers = [deskMarker("review", P, [L1, L2])], ...foot) => footer(...foot).replace("\nReviewer:", `\n${markers.join("\n")}\nReviewer:`);
+const fableSays = (...markers) => `Fable decision (replaced test lines): yes\nEach new line is at least as strict.\n${markers.join("\n")}`;
+const fenced = (text) => `\`\`\`\n${text}\n\`\`\``;
+const fableYes = fableSays(deskMarker("fable", P, [L1, L2]));
+const said = (body, author = "OWNER") => ({ author_association: author, body });
+// The same replaced-test PR with no owner answer: the two desk OKs name both lines for this head.
+const deskPr = (over = {}) => replacedPr({ comments: [said(deskReview()), said(fableYes)], ...over });
 CASES.push(
   ["code: a reviewed code PR", codePr(), true],
   ["code: the same PR with the switch off", codePr({ code: false }), false],
@@ -213,6 +301,10 @@ CASES.push(
   ...REG_CHANGES.map(([label, f]) => [`code: ${label}`, codePr({ files: [file("src/main.tsx"), f] }), false]),
   ...REG_CHANGES.filter(([label]) => !label.includes("renamed")).map(([label, f]) => [`code: owner-merge lifts ${label}`, ownerPr({ files: [file("src/main.tsx"), f] }), true]),
   ["code: ci.yml and package.json with added lines only", codePr({ files: [file("src/main.tsx"), reg(".github/workflows/ci.yml"), reg("package.json")] }), true],
+  ...REGISTERS.map(([label, f]) => [`code: registers a proof: ${label}`, codePr({ files: [file("src/main.tsx"), f] }), true]),
+  ...NOT_REGISTERS.map(([label, f]) => [`code: ${label}`, codePr({ files: [file("src/main.tsx"), f] }), false]),
+  ...NOT_REGISTERS.map(([label, f]) => [`code: owner-merge lifts ${label}`, ownerPr({ files: [file("src/main.tsx"), f] }), true]),
+  ["code: ci.yml that registers a proof and removes a line, under a zero deletion count", codePr({ files: [file("src/main.tsx"), REMOVES_WITH_CONTEXT] }), false],
   ["code: a package.json in another folder may change lines", codePr({ files: [file("src/main.tsx"), { ...reg("server/package.json"), deletions: 1, patch: "@@ -1,1 +1,1 @@\n-a\n+b" }] }), true],
   ["code: a governance file renamed away", codePr({ files: [{ ...file("src/notes.ts", "renamed"), previous_filename: "AGENTS.md" }] }), false],
   ["code: marker only, no footer", codePr({ comments: [{ author_association: "OWNER", body: `<!-- review-desk: clean ${SHA} -->` }] }), false],
@@ -311,6 +403,60 @@ CASES.push(
   ["replaced: a second summary after the real one", replacedPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { after: [`1 proof(s) loosened, or owner-only file(s) changed, against ${"c".repeat(12)}. Restore the checks.`] }) }), false],
   ["replaced: a second run line after the real block", replacedPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { after: [BASE_RUN] }) }), false],
   ["replaced: never lifts a governance file", replacedPr({ files: [file("src/main.tsx"), file(P), file("scripts/size-prove.mjs")] }), false],
+  // #3306, owner decision 2026-12-27: two desk OKs instead of the owner's. These pass.
+  ["desk: a reviewer and Fable both name every reported line", deskPr(), true],
+  ["desk: two proofs, one marker each from both", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1]), deskMarker("review", Q, [L3])])), said(fableSays(deskMarker("fable", P, [L1]), deskMarker("fable", Q, [L3])))], loosenLog: loosenLog([[P, L1], [Q, L3]]) }), true],
+  ["desk: CRLF comments and a CRLF log", deskPr({ comments: [said(deskReview().replaceAll("\n", "\r\n")), said(fableYes.replaceAll("\n", "\r\n"))], loosenLog: loosenLog([[P, L1], [P, L2]], { eol: "\r\n" }) }), true],
+  ["desk: an owner answer for an older head beside both desk OKs", deskPr({ comments: [said(replacedAnswer(replacedMarker(P, [L1, L2], OTHER))), said(deskReview()), said(fableYes)] }), true],
+  ["desk: an owner answer that names one line beside both desk OKs", deskPr({ comments: [said(replacedAnswer(replacedMarker(P, [L1]))), said(deskReview()), said(fableYes)] }), true],
+  ["desk: a quoted marker in a fence beside the real ones", deskPr({ comments: [said(deskReview([fenced(deskMarker("review", Q, [L3])), deskMarker("review", P, [L1, L2])])), said(`${fableYes}\n${fenced(deskMarker("fable", Q, [L3]))}`)] }), true],
+  ["desk: an older Fable decision for another head, then one for this head", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER))), said(fableYes)] }), true],
+  // These refuse: an OK is missing, weaker, stale, misplaced or from the wrong account.
+  ["desk: the reviewer's markers with no Fable decision", deskPr({ comments: [said(deskReview())] }), false],
+  ["desk: a Fable decision with no markers in the review", deskPr({ comments: [said(footer()), said(fableYes)] }), false],
+  ["desk: neither marker, only a clean review (an unrecorded replacement)", deskPr({ comments: [said(footer())] }), false],
+  ["desk: the reviewer leaves one line out", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1])])), said(fableYes)] }), false],
+  ["desk: Fable leaves one line out", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", P, [L1])))] }), false],
+  ["desk: each names a different half", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1])])), said(fableSays(deskMarker("fable", P, [L2])))] }), false],
+  ["desk: a line reported twice, named once by Fable", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1, L1])])), said(fableSays(deskMarker("fable", P, [L1])))], loosenLog: loosenLog([[P, L1], [P, L1]]) }), false],
+  ["desk: the reviewer's markers are for another head", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1, L2], OTHER)])), said(fableYes)] }), false],
+  ["desk: Fable's markers are for another head", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER)))] }), false],
+  ["desk: a Fable no that quotes the markers in a code fence", deskPr({ comments: [said(deskReview()), said(`Fable decision (replaced test lines): NO\nThe proposed record was:\n${fenced(deskMarker("fable", P, [L1, L2]))}`)] }), false],
+  ["desk: a Fable no that carries the markers", deskPr({ comments: [said(deskReview()), said(fableYes.replace("): yes\n", "): no\n"))] }), false],
+  ["desk: a Fable yes, then a newer no with no marker", deskPr({ comments: [said(deskReview()), said(fableYes), said("Fable decision (replaced test lines): NO\nThe second line is weaker at 568x320.")] }), false],
+  ["desk: a Fable yes with more words on its first line", deskPr({ comments: [said(deskReview()), said(fableYes.replace("): yes\n", "): yes, but not the second line\n"))] }), false],
+  ["desk: a Fable yes whose markers are all in a code fence", deskPr({ comments: [said(deskReview()), said(fableSays(fenced(deskMarker("fable", P, [L1, L2]))))] }), false],
+  ["desk: a Fable yes whose markers follow a fence that never closes", deskPr({ comments: [said(deskReview()), said(fableSays("~~~", deskMarker("fable", P, [L1, L2])))] }), false],
+  ["desk: a clean review that quotes the markers in a code fence", deskPr({ comments: [said(deskReview([fenced(deskMarker("review", P, [L1, L2]))])), said(fableYes)] }), false],
+  ["desk: a newer Fable decision names another head", deskPr({ comments: [said(deskReview()), said(fableYes), said(fableSays(deskMarker("fable", P, [L1, L2], OTHER)))] }), false],
+  ["desk: Fable names another proof", deskPr({ comments: [said(deskReview()), said(fableSays(deskMarker("fable", Q, [L1, L2])))] }), false],
+  ["desk: the Fable decision from an outsider", deskPr({ comments: [said(deskReview()), said(fableYes, "NONE")] }), false],
+  ["desk: the Fable decision from a past contributor", deskPr({ comments: [said(deskReview()), said(fableYes, "CONTRIBUTOR")] }), false],
+  ["desk: the review from an outsider", deskPr({ comments: [said(footer()), said(deskReview(), "NONE"), said(fableYes)] }), false],
+  ["desk: the Fable decision came before the review", deskPr({ comments: [said(fableYes), said(deskReview())] }), false],
+  ["desk: a newer review with findings after both OKs", deskPr({ comments: [said(deskReview()), said(fableYes), said(footer("Opus 5.5", "Sonnet 5.5", SHA, false))] }), false],
+  ["desk: a newer clean review without the markers", deskPr({ comments: [said(deskReview()), said(fableYes), said(footer())] }), false],
+  ["desk: a newer bare clean marker after the review", deskPr({ comments: [said(deskReview()), said(`<!-- review-desk: clean ${SHA} -->`), said(fableYes)] }), false],
+  ["desk: the reviewer is the builder's model", deskPr({ comments: [said(deskReview(undefined, "Claude Sonnet 5.5", "sonnet-5.5")), said(fableYes)] }), false],
+  ["desk: the review is not clean", deskPr({ comments: [said(deskReview(undefined, "Opus 5.5", "Sonnet 5.5", SHA, false)), said(fableYes)] }), false],
+  ["desk: the review is for another head", deskPr({ comments: [said(deskReview(undefined, "Opus 5.5", "Sonnet 5.5", OTHER)), said(fableYes)] }), false],
+  ["desk: Fable's markers inside the review comment", deskPr({ comments: [said(deskReview([deskMarker("review", P, [L1, L2]), deskMarker("fable", P, [L1, L2])]))] }), false],
+  ["desk: one comment that is both the decision and the review", deskPr({ comments: [said(`${fableYes}\n${deskReview()}`)] }), false],
+  ["desk: the reviewer's markers inside the Fable decision", deskPr({ comments: [said(footer()), said(fableSays(deskMarker("review", P, [L1, L2]), deskMarker("fable", P, [L1, L2])))] }), false],
+  ["desk: Fable's markers in a comment that only mentions a decision", deskPr({ comments: [said(deskReview()), said(`Waiting for a Fable decision (replaced test lines).\n${deskMarker("fable", P, [L1, L2])}`)] }), false],
+  ["desk: Fable's markers in an owner answer", deskPr({ comments: [said(deskReview()), said(replacedAnswer(deskMarker("fable", P, [L1, L2])))] }), false],
+  ["desk: Fable's marker inside a line of text", deskPr({ comments: [said(deskReview()), said(fableSays(`See ${deskMarker("fable", P, [L1, L2])}`))] }), false],
+  ["desk: the reviewer's marker inside a line of text", deskPr({ comments: [said(deskReview([`See ${deskMarker("review", P, [L1, L2])}`])), said(fableYes)] }), false],
+  ["desk: Fable's marker is not JSON", deskPr({ comments: [said(deskReview()), said(fableYes.replace('{"head"', "{head"))] }), false],
+  ["desk: a lower check count as well", deskPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { before: [`FAIL ${P}: check count fell from 9 to 8`] }) }), false],
+  ["desk: a deleted proof as well", deskPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { before: [`FAIL ${Q}: deleted, and docs/retired-proofs.json on the base does not list it`] }) }), false],
+  ["desk: no log read", deskPr({ loosenLog: undefined }), false],
+  ["desk: the PR's own loosen-prove copy ran", deskPr({ loosenLog: loosenLog([[P, L1], [P, L2]], { after: [PR_RUN] }) }), false],
+  ["desk: the PR adds lines to ci.yml", deskPr({ files: [file("src/main.tsx"), file(P), reg(".github/workflows/ci.yml")] }), false],
+  ["desk: never lifts a red checks", deskPr({ checkRuns: [checkRun("checks", { id: LOOSEN_ID, conclusion: "failure" }), checkRun("loosen")] }), false],
+  ["desk: never lifts a governance file", deskPr({ files: [file("src/main.tsx"), file(P), file("scripts/size-prove.mjs")] }), false],
+  ["desk: never lifts needs-owner", deskPr({ pr: { labels: [{ name: "needs-owner" }] } }), false],
+  ["desk: loosen still running", deskPr({ checkRuns: [checkRun("checks"), redLoosen({ status: "in_progress", conclusion: null })] }), false],
 );
 
 function run(mod) {
@@ -322,6 +468,16 @@ for (const { label, want, got } of run(real)) {
   console.log(`ok   ${label}: ${got.merge ? "merge" : "no merge"}, ${got.reason}`);
 }
 assert.equal(real.MAX_CHANGED_LINES, 400);
+// deskReplaced() checks the review by itself too, so it holds even where decide() reads no footer (a docs-only PR).
+assert.equal(real.deskReplaced([said(deskReview()), said(fableYes)], SHA)?.length, 2, "both desk OKs are read");
+for (const [label, foot] of [
+  ["the builder's own model", ["Claude Sonnet 5.5", "sonnet-5.5"]],
+  ["findings", ["Opus 5.5", "Sonnet 5.5", SHA, false]],
+  ["another head", ["Opus 5.5", "Sonnet 5.5", OTHER]],
+  ["no builder named", ["Opus 5.5", " "]],
+]) assert.equal(real.deskReplaced([said(deskReview(undefined, ...foot)), said(fableYes)], SHA), null, `deskReplaced refuses a review with ${label}`);
+assert.equal(real.deskReplaced([said(`Review clean.\n<!-- review-desk: clean ${SHA} -->\n${deskMarker("review", P, [L1, L2])}`), said(fableYes)], SHA), null, "deskReplaced refuses a review with no footer");
+console.log("ok   deskReplaced refuses a same-model, unclean, stale or footerless review by itself");
 for (const p of EXCLUDED) assert.ok(real.pathRefusal(p), `${JSON.stringify(p)} is refused`);
 for (const p of ["docs/x.md", "docs/design/chat-c/README.md", "docs/design/a.html", "docs/research/b.json"]) assert.equal(real.pathRefusal(p), null, p);
 
@@ -349,6 +505,13 @@ const MUTANTS = [
   ["head re-read ignored", "if (headAfter !== sha)", "if (false)"],
   ["checks run SHA not compared", "r.head_sha !== sha || ", ""],
   ["checks app not checked", " && r.app?.id === ACTIONS_APP_ID", ""],
+  // One required run at a time, so each name has a case of its own.
+  ...["checks", "loosen"].flatMap((only) => [
+    [`${only}: any app counts`, "r.app?.id === ACTIONS_APP_ID", `(name === "${only}" || r.app?.id === ACTIONS_APP_ID)`],
+    [`${only}: SHA not compared`, "runs.some((r) => r.head_sha !== sha || ", `runs.some((r) => (name !== "${only}" && r.head_sha !== sha) || `],
+    [`${only}: a run still going counts as green`, "if (runs.some((r) => ", `if (runs.filter((r) => name !== "${only}" || r.status === "completed").some((r) => `],
+    [`${only}: a red run counts as green`, 'r.conclusion !== "success")) {', `(r.conclusion !== "success" && !(name === "${only}" && r.conclusion === "failure")))) {`],
+  ]),
   ["truncated files list allowed", "if (files.length !== pr.changed_files)", "if (false)"],
   ["code switch ignored", "const asCode = code === true && !docsOnly;", "const asCode = !docsOnly;"],
   ["code excludes ignored", "if (why && !(ownerMerge && LIFTABLE.test(why))) return no(", "if (false) return no("],
@@ -386,6 +549,31 @@ const MUTANTS = [
   ["4: a renamed registration file passes", 'f?.status === "modified" && ', ""],
   ["4: registration files not checked", "if (paths.some((p) => ADD_ONLY.includes(p)) && !addsOnly)", "if (false)"],
   ["4: owner-merge cannot lift a registration change", "|merge machinery|removed or changed lines in a registration file)$/;", "|merge machinery)$/;"],
+  // Added lines must register a proof.
+  ["adds: not checked", "&& !registersOnly(f, paths.includes(ADD_ONLY[1])))", "&& false)"],
+  ["adds: owner-merge cannot lift it", "|an added line that does not register a proof|", "|"],
+  ["adds: main's names not compared", "names.has(name) || ", ""],
+  ["adds: main's names not needed", "!f.mainScripts || ", ""],
+  ["adds: a name added twice", "        names.add(name);\n", ""],
+  ["adds: pre and post names not compared", ' || names.has(name.replace(/^(?:pre|post)/, ""))', ""],
+  ["adds: any script line", "if (!f.mainScripts || !name || ", "if (!name) continue;\n        if (!f.mainScripts || "],
+  ["adds: the line before not needed", "before === null || ", ""],
+  ["adds: an open-ended line before", " || OPEN_ENDED.test(before)) return false;", ") return false;"],
+  ["adds: a shifted step not compared", "STEP_RUN.test(added[0]) && added.at(-1) === before", "STEP_RUN.test(added[0])"],
+  ["adds: a shifted step not read", "STEP_RUN.test(added[0]) && added.at(-1) === before", "false"],
+  ["adds: an `if:` with no run line", 'STEP_IF.test(added[k]) && STEP_RUN.test(added[k + 1] ?? "")', "STEP_IF.test(added[k])"],
+  ["adds: any condition", "STEP_IF.test(added[k]) && ", ""],
+  ["adds: any other ci.yml line", "else if (!STEP_ONE_LINE.test(added[k])) return false;", ""],
+  ["adds: the line after a step not read", "if (step && !", "if (false && !"],
+  ["adds: anything before a step's npm run", "(?:timeout -k 10 [1-9]\\\\d{1,3} )?npm", ".*npm"],
+  ["adds: a side-lane line at any indent", "^ {12}run_named", "^ +run_named"],
+  ["adds: a side-lane line below anything", 'if (!LANE_LINE.test(above ?? "")) return false;', ""],
+  ["adds: a side-lane line below any comment", "findLast((l) => !LANE_COMMENT.test(l))", "findLast((l) => !COMMENT_LINE.test(l))"],
+  ["adds: a side-lane line below its own comment", 'if (!LANE_LINE.test(above ?? "")) return false;', 'if (!LANE_LINE.test(above ?? "") && !LANE_COMMENT.test(k ? added[k - 1] : before)) return false;'],
+  ["adds: expressions allowed", "(?!.*\\$\\{\\{)", ""],
+  ["adds: any character allowed", "[ -~]*$/;", "[^]*$/;"],
+  ["adds: a comment ends a step", ".find((l) => !COMMENT_LINE.test(l))", "[0]"],
+  ["adds: only the first hunk read", "    i = end;\n  }\n  return true;", "    return true;\n  }\n  return true;"],
   ["5: a marker counts in any trusted comment", 'String(c.body ?? "").startsWith(OWNER_ANSWER) ? ', "true ? "],
   ["5: the first of two markers counts", "return found[found.length - 1][1].toLowerCase();", "return found[0][1].toLowerCase();"],
   ["5: upper-case hex not read", "const OWNER_MERGE = /<!-- owner-merge: ([0-9a-f]{40}) -->/gi;", "const OWNER_MERGE = /<!-- owner-merge: ([0-9a-f]{40}) -->/g;"],
@@ -415,8 +603,40 @@ const MUTANTS = [
   ["replaced: any loosen state counts", 'r.status === "completed" && r.conclusion === "failure"', "true"],
   ["replaced: one of several runs counts", "runs.length === 1 && ", ""],
   ["replaced: run head not compared", "runs.length === 1 && r.head_sha === sha && ", "runs.length === 1 && "],
+  // #3306, owner decision 2026-12-27, the two desk OKs.
+  ["desk: the review's markers alone are enough", "return review.length && fable.length ? [review, fable] : null;", "return review.length ? [review, review] : null;"],
+  ["desk: Fable's markers alone are enough", "return review.length && fable.length ? [review, fable] : null;", "return fable.length ? [fable, fable] : null;"],
+  ["desk: only the first list has to cover", "desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length)", "desks.slice(0, 1).map((m) => uncoveredLines(reported, m)).find((u) => u.length)"],
+  ["desk: only the second list has to cover", "desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length)", "desks.slice(1).map((m) => uncoveredLines(reported, m)).find((u) => u.length)"],
+  ["desk: a partial owner answer outweighs both desk OKs", "desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length) : uncovered;", "desks.map((m) => uncoveredLines(reported, m)).find((u) => u.length) ?? uncovered : uncovered;"],
+  ["desk: any Fable decision counts as a yes", '!== FABLE_YES) return null;', '=== "") return null;'],
+  ["desk: a first line that only starts with yes", '.split("\\n")[0].replace(/\\r$/, "") !== FABLE_YES)', '.startsWith(FABLE_YES) === false)'],
+  ["desk: an older yes outlives a newer decision with no marker", "const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION));", "const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION) && String(c.body).match(FABLE_REPLACED));"],
+  ["desk: markers in a code fence count", "return [...unfenced(body).matchAll(pattern)]", "return [...body.matchAll(pattern)]"],
+  ["desk: a fence that never closes ends at once", "if (edge) fence = !fence;\n    return !fence && !edge;", "return !edge;"],
+  ["desk: an uncovered line allowed", "if (!desks || missed?.length)", "if (!desks)"],
+  ["desk: desk marker head not compared", 'm.head.toLowerCase() === sha && typeof m.file === "string"\n      && Array', 'typeof m.file === "string"\n      && Array'],
+  ["desk: a Fable decision from anyone", "trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION)", "String(c.body ?? \"\").startsWith(FABLE_DECISION)"],
+  ["desk: an older Fable decision stands in for the newest", "const said = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION));", "const said = list.findIndex((c, i) => i > at && trusted(c) && String(c.body ?? \"\").startsWith(FABLE_DECISION));"],
+  ["desk: the decision may come before the review", "if (said <= at) return null;", "if (said < 0) return null;"],
+  ["desk: one comment may be both", "if (said <= at) return null;", "if (said < at) return null;"],
+  ["desk: Fable's marker anywhere in a line", "const FABLE_REPLACED = /^<!-- fable-replaced: (.*) -->\\r?$/gm;", "const FABLE_REPLACED = /<!-- fable-replaced: (.*) -->/g;"],
+  ["desk: the review's marker anywhere in a line", "const REVIEW_REPLACED = /^<!-- review-replaced: (.*) -->\\r?$/gm;", "const REVIEW_REPLACED = /<!-- review-replaced: (.*) -->/g;"],
+  ["desk: an older review's markers stand in", "const at = list.findLastIndex((c) => trusted(c) && REVIEW.test(String(c.body ?? \"\")));", "const at = list.findLastIndex((c) => trusted(c) && String(c.body ?? \"\").match(REVIEW_REPLACED));"],
+  ["desk: a review from anyone", "const at = list.findLastIndex((c) => trusted(c) && REVIEW.test(", "const at = list.findLastIndex((c) => REVIEW.test("],
+  ["desk: lifts a PR that changes .github/", 'const red = !ownCi && name === "loosen"', 'const red = name === "loosen"'],
   ["6: owner-ok read from the owner-merge marker", "export const ownerOkHead = (comments) => ownerHead(comments, OWNER_OK);", "export const ownerOkHead = (comments) => ownerHead(comments, OWNER_MERGE);"],
 ];
+// withMainScripts reads main's package.json only for a PR that changes it, and an error or a bad answer stops the check.
+const answerOf = (value) => async () => ({ content: Buffer.from(value).toString("base64").replace(/(.{60})/g, "$1\n") });
+const unread = async () => { throw new Error("502"); };
+assert.deepEqual((await real.withMainScripts([reg("package.json")], answerOf('{"scripts":{"b-prove":"node scripts/b-prove.mjs"}}')))[0].mainScripts, ["b-prove"]);
+assert.deepEqual(await real.withMainScripts([reg(CI)], unread), [reg(CI)], "main is not read when package.json is unchanged");
+await assert.rejects(real.withMainScripts([reg("package.json")], unread), /502/, "a failed read stops the check");
+await assert.rejects(real.withMainScripts([reg("package.json")], answerOf("{}")), "a package.json with no scripts stops the check");
+assert.ok(source.includes("await withMainScripts(await all(`/pulls/${number}/files`), () => get(`/contents/package.json?ref=${encodeURIComponent(pr.base.ref)}`))"), "main's names come from the PR's base branch");
+console.log("ok   main's script names: read from the base branch only when needed, and an error stops the check");
+
 const dir = mkdtempSync(join(tmpdir(), "auto-merge-mutants-"));
 try {
   for (const [name, from, to] of MUTANTS) {
@@ -445,6 +665,7 @@ assert.equal(/\$\{\{[^}]*(comment\.body|pull_request\.title|pull_request\.body|h
 assert.match(workflow, /gh pr merge "\$NUM" --repo "\$REPO" --squash --match-head-commit "\$SHA"/);
 assert.match(workflow, /if: steps\.decide\.outputs\.merge == 'true'/);
 assert.match(workflow, /contains\(github\.event\.comment\.body, '<!-- owner-replaced:'\)/, "the owner's owner-replaced comment re-checks the PR (#1914)");
+assert.match(workflow, /contains\(github\.event\.comment\.body, '<!-- fable-replaced:'\)/, "Fable's decision comment, the later of the two desk OKs, re-checks the PR");
 assert.match(workflow, /if out=\$\(gh pr merge "\$NUM" --repo "\$REPO" --squash --match-head-commit "\$SHA" 2>&1\); then\n.*labels\[\]=auto-merged'\n[\s\S]*?\n\s+exit 0\n\s+fi\n[\s\S]*?grep -qE 'refusing to allow a GitHub App to create or update workflow\|without \.workflows\. permission'[\s\S]*?labels\[\]=merge-by-chat'/, "a merge refused for the workflow-permission reason is handed to the dispatcher, never retried another way");
 assert.equal((workflow.match(/secrets\./g) || []).length, 1, "the only secret is the optional merge token");
 assert.equal((workflow.match(/gh pr merge/g) || []).length, 1, "one merge command, pinned to the checked SHA");
@@ -533,30 +754,52 @@ const mergeRuns = (text, event) => {
   return !!new Function("event_name", "event", "contains", `return (${condition.replace(/\s+/g, " ")});`)(event.name, event, (text, part) => String(text ?? "").toLowerCase().includes(part.toLowerCase()));
 };
 const prEvent = (action, label) => ({ name: "pull_request_target", action, label: label && { name: label } });
-const said = (body) => ({ name: "issue_comment", action: "created", issue: { pull_request: {} }, comment: { body } });
+const prSaid = (body) => ({ name: "issue_comment", action: "created", issue: { pull_request: {} }, comment: { body } });
 const ciDone = (conclusion) => ({ name: "workflow_run", workflow_run: { event: "pull_request", path: ".github/workflows/ci.yml", conclusion } });
 const EVENTS = [
   ["marked ready", prEvent("ready_for_review"), true], ["owner-ok added", prEvent("labeled", "owner-ok"), true], ["owner-merge added", prEvent("labeled", "owner-merge"), true],
   ["needs-owner removed", prEvent("unlabeled", "needs-owner"), true], ["a run by hand", { name: "workflow_dispatch" }, true],
   ["CI green, a re-run of its failed jobs included", ciDone("success"), true], ["CI red", ciDone("failure"), true], ["CI cancelled", ciDone("cancelled"), true],
-  ["a clean review", said("<!-- review-desk: clean " + SHA + " -->"), true], ["an owner-replaced marker", said("<!-- owner-replaced: {} -->"), true],
-  ["a comment edited into a clean review", { ...said("<!-- review-desk: clean " + SHA + " -->"), action: "edited", changes: { body: { from: "Reading." } } }, true],
-  ["a comment edited into an owner-replaced marker", { ...said("<!-- owner-replaced: {} -->"), action: "edited", changes: { body: { from: "x" } } }, true],
+  ["a clean review", prSaid("<!-- review-desk: clean " + SHA + " -->"), true], ["an owner-replaced marker", prSaid("<!-- owner-replaced: {} -->"), true],
+  ["a fable-replaced marker", prSaid("Fable decision (replaced test lines): yes\n<!-- fable-replaced: {} -->"), true],
+  ["a comment edited into a clean review", { ...prSaid("<!-- review-desk: clean " + SHA + " -->"), action: "edited", changes: { body: { from: "Reading." } } }, true],
+  ["a comment edited into an owner-replaced marker", { ...prSaid("<!-- owner-replaced: {} -->"), action: "edited", changes: { body: { from: "x" } } }, true],
   ["retargeted to main", { ...prEvent("edited"), changes: { base: { ref: { from: "claude/parent" } } } }, true],
   ["a new title or body", { ...prEvent("edited"), changes: { title: { from: "x" } } }, false],
   ["a push, whose head has no checks yet", prEvent("synchronize"), false], ["another label added", prEvent("labeled", "signal:green"), false],
-  ["needs-owner added", prEvent("labeled", "needs-owner"), false], ["owner-ok removed", prEvent("unlabeled", "owner-ok"), false], ["another comment", said("Looks good."), false],
+  ["needs-owner added", prEvent("labeled", "needs-owner"), false], ["owner-ok removed", prEvent("unlabeled", "owner-ok"), false], ["another comment", prSaid("Looks good."), false],
 ];
 for (const [name, event, runs] of EVENTS) assert.equal(mergeRuns(workflow, event), runs, `${name}: the merge job ${runs ? "runs" : "takes no runner"}`);
 assert.match(workflow, /^ {4}types: \[synchronize, ready_for_review, labeled, unlabeled, edited\]$/m, "every one of these PR events starts the workflow");
 assert.match(workflow, /^ {2}issue_comment:\n {4}types: \[created, edited\]$/m, "so does a comment, new or edited");
 assert.match(ci, /^ {2}loosen:\n/m, "loosen is a job of CI, so CI ending covers it");
-for (const [name, from] of [["a retarget", "(github.event.action == 'edited' && github.event.changes.base) ||"], ["owner-merge", " || github.event.label.name == 'owner-merge'"], ["needs-owner coming off", " ||\n          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner')"], ["ready for review", "github.event.action == 'ready_for_review' ||"]]) {
+for (const [name, from] of [["a fable-replaced marker", " ||\n            contains(github.event.comment.body, '<!-- fable-replaced:')"], ["a retarget", "(github.event.action == 'edited' && github.event.changes.base) ||"], ["owner-merge", " || github.event.label.name == 'owner-merge'"], ["needs-owner coming off", " ||\n          (github.event.action == 'unlabeled' && github.event.label.name == 'needs-owner')"], ["ready for review", "github.event.action == 'ready_for_review' ||"]]) {
   assert.ok(workflow.includes(from), `${name}: the event mutant applies`);
   const broken = workflow.replace(from, "");
   assert.ok(EVENTS.some(([, event, runs]) => mergeRuns(broken, event) !== runs), `${name}: dropping it is caught`);
 }
 console.log(`ok   the merge job runs for the ${EVENTS.filter((e) => e[2]).length} events that can change its answer and for none of the other ${EVENTS.filter((e) => !e[2]).length}`);
+// The desk gate starts for a PR event, or a comment that holds a review now or held one before its edit. Read here, not in desk-gate-prove,
+// which ci-install-prove runs with nothing but its own two files.
+const gateWorkflow = readFileSync(new URL("../.github/workflows/desk-gate.yml", import.meta.url), "utf8");
+const gateRuns = (text, event) => {
+  const condition = text.match(/^ {4}if: >-\n((?: {6}.*\n)+)/m)[1]
+    .replace(/github\.event_name/g, "event_name").replace(/github\.event\.([\w.]+)/g, (_, path) => `event?.${path.replaceAll(".", "?.")}`);
+  assert.doesNotMatch(condition, /github\./, "every part of the gate condition is known");
+  return !!new Function("event_name", "event", "contains", `return (${condition.replace(/\s+/g, " ")});`)(event.name, event, (text, part) => String(text ?? "").toLowerCase().includes(part.toLowerCase()));
+};
+const REVIEW = "<!-- review-desk -->\n<!-- review-desk: clean " + SHA + " -->", edited = (body, from) => ({ ...prSaid(body), action: "edited", changes: { body: { from } } });
+const GATE_EVENTS = [
+  ["a push", prEvent("synchronize"), true], ["a review, posted or deleted", prSaid(REVIEW), true], ["a review edited into something else", edited("Withdrawn.", REVIEW), true],
+  ["a comment edited into a review", edited(REVIEW, "Reading."), true], ["another comment", prSaid("Looks good."), false], ["another comment, edited", edited("Looks good.", "Looks god."), false],
+  ["a review on an issue", { ...prSaid(REVIEW), issue: {} }, false],
+];
+for (const [name, event, runs] of GATE_EVENTS) assert.equal(gateRuns(gateWorkflow, event), runs, `${name}: the gate ${runs ? "runs" : "takes no runner"}`);
+for (const [name, from] of [["a new review", "contains(github.event.comment.body, 'review-desk') || "], ["a withdrawn review", " || contains(github.event.changes.body.from, 'review-desk')"], ["a push", "github.event_name != 'issue_comment' || "]]) {
+  assert.ok(gateWorkflow.includes(from), `${name}: the gate mutant applies`);
+  assert.ok(GATE_EVENTS.some(([, event, runs]) => gateRuns(gateWorkflow.replace(from, ""), event) !== runs), `${name}: dropping it is caught`);
+}
+console.log(`ok   desk-gate starts for the ${GATE_EVENTS.filter((e) => e[2]).length} events it can act on and for none of the other ${GATE_EVENTS.filter((e) => !e[2]).length}`);
 
 // #1914: loosenedLines() reads the `loosen` job's log, so the words it matches must still be what loosen-prove and the job print.
 const loosenSrc = readFileSync(new URL("./loosen-prove.mjs", import.meta.url), "utf8");
