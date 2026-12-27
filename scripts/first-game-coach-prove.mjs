@@ -13,7 +13,7 @@ const port = Number(process.env.VITE_PORT) || 8443;
 const key = "emberisle-first-game-coach";
 const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
 await vite.listen();
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 // The coach cards on screen at this player's first outpost, the first place a new game shows one (it says nothing in the roll-off).
 const coachAtSetup = async (page) => {

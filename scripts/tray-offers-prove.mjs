@@ -88,7 +88,7 @@ if (SHOTS) mkdirSync(SHOT_DIR, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
 const PORT = vite.httpServer.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 const failures = [];
 const check = (ok, msg) => {
@@ -278,6 +278,8 @@ try {
       await page.getByTestId("trade-outcome").waitFor();
       s = await readStack(page);
       check(s.outcome?.text === `${from.name} takes it.` || s.outcome?.text === "Ember takes it.", `${at}: the outcome reads "${s.outcome?.text}"`);
+      // The one who said Yes is the taker, and that is Ember (p0) here. The line above also lets the asker's name through.
+      check(s.outcome?.text === "Ember takes it.", `${at}: the outcome names the taker, Ember, not the asker ${from.name}: "${s.outcome?.text}"`);
       check(s.banner !== null && s.outcome && s.outcome.bottom <= (s.handBox?.top ?? 0) + 1, `${at}: the outcome sits in the top line, beside the status "${s.banner}" ${JSON.stringify(s.outcome)}`);
       // Another seat's turn has no action row, so the tray is shorter than the declared hole here, as it is at rest.
       await rules(s, `${at}, outcome`, false);

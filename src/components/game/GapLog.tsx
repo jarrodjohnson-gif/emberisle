@@ -5,6 +5,7 @@
 // room is tall enough (GapRoom). Its own chunk (chunks.ts), so the first load stays as it was.
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useMomentUp } from "@/components/game/Dice";
 import { GameLog, online } from "@/components/game/chunks";
 import { turnsOf } from "@/components/game/log-turns";
 import { SeatDot } from "@/components/game/SeatDot";
@@ -17,7 +18,9 @@ const TURNS = 3;
 const GapChat = online.pick((m) => m.GapChat);
 
 export function GapLog() {
-  const log = useGame((s) => s.gameLog);
+  const now = useGame((s) => s.gameLog);
+  // #3234: a roll whose dice are still in the air is not told here yet.
+  const log = useMomentUp((s) => s.before)?.gameLog ?? now;
   const [open, setOpen] = useState<HTMLElement | null>(null);
   const players = useGame((s) => s.state?.players);
   const turns = turnsOf(log).slice(0, TURNS).reverse();

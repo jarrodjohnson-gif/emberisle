@@ -54,6 +54,7 @@ import type { LandAppearance, LandHex, LandLook, LandStatus } from "@/lib/scene/
 import type { AppearanceHost } from "@/lib/scene/appearance-controller";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { AwardMarkers } from "@/lib/scene/award-markers";
+import { boxOf, findSpot, meets, type DiceSpot } from "@/lib/scene/dice-spot";
 import type { PayoutFlights } from "@/lib/scene/payout-flight";
 import { OceanLife } from "@/lib/scene/ocean-life";
 import { makeBruno, SCALE as BRUNO_SCALE, type Bruno } from "@/lib/scene/bruno";
@@ -127,6 +128,11 @@ type Highlights = { vertices: string[]; edges: string[]; hexes: string[] };
 const FLASH_IN_S = 0.22;
 const FLASH_S = 0.6;
 const FLASH_PEAK = 0.35;
+// #3234: the white ring a paying hex shows as the dice land. The person's own roll waits this long for its dice to land
+// (Dice.tsx lets go sooner); past it the hexes pay without them.
+const PAY_RING_S = 0.32;
+const PAY_RING = new THREE.RingGeometry(0.72, 0.79, 48).rotateX(-Math.PI / 2);
+const LAND_BY_MS = 600;
 // The pulse token (polish.md "Motion"): legal corners and paths breathe once per 1.2 s.
 const LEGAL_PULSE_S = 1.2;
 // The legal-corner ring (#830): wide enough to see from the default view, outlined dark so it holds on every terrain.
@@ -174,6 +180,8 @@ const GATE_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel",
 const GLIDE_MS = 280;
 // Frames after a resize that measure the hole again: the HUD settles into its new layout a frame or two after the event.
 const RELAYOUT_FRAMES = 4;
+// #3111: how long a lost graphics context may stay away, page in view, before the canvas gives it up.
+const CONTEXT_WAIT_MS = 4000;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 32;
 const _eye = new THREE.Vector3();
@@ -311,6 +319,8 @@ export class IsleRenderer {
   // #743: the award markers once their chunk is in, and the hole the play view is fitted to.
   private awards: AwardMarkers | null = null;
   private awardHole: Insets | null = null;
+  // #541: the winner's markers (their keys' first letters) and when they flip on.
+  private awardFlip: { keys: string; at: number } | null = null;
   // An armed Upgrade: only the player's own outposts are legal, so a touch tap on one raises it at once, with no Place chip.
   private oneTap = false;
   // A build is armed (#667): a tap on a hex is aimed at a placement, so it makes no touch sound.
@@ -329,6 +339,12 @@ export class IsleRenderer {
   // change cancels them and the next state is a silent baseline).
   private flights: PayoutFlights | null = null;
   private momentUp = false;
+  // #3234: the dice are in the air, and the roll whose paying hexes wait for them.
+  private tumbling = false;
+  private held: { state: GameState; until: number } | null = null;
+  private payRings = new THREE.Group();
+  private payRingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false });
+  private diceAt: { key: string; spot: DiceSpot } | null = null;
   private flightKey = "";
   private flightFresh = false;
   private flashes: { mat: { emissiveIntensity: number }; id: string; age: number }[] = [];
@@ -455,6 +471,7 @@ export class IsleRenderer {
     }
     // A lost context takes its fences with it: drop ours, or ambient frames would wait on it for good.
     canvas.addEventListener("webglcontextlost", this.onContextLost);
+    canvas.addEventListener("webglcontextrestored", this.onContextRestored);
     // `?fps` on the page's address: a small overlay of the frame's cost (frame interval, the draw's CPU time, the GPU's lag
     // behind it by fence), draw calls and triangles, for reading numbers off a phone.
     if (new URLSearchParams(location.search).has("fps")) this.fps = makeFps(this.renderer);
@@ -540,7 +557,7 @@ export class IsleRenderer {
     this.lantern = this.bruno.lantern;
     this.living.add(this.wayfarer);
     this.rat = new RatRun(this.bruno.rat, this.bruno.ratBody, BRUNO_SCALE);
-    this.scene.add(this.land, this.living, this.pieces, this.marks, this.dust.group, this.cues.group, this.rat.group);
+    this.scene.add(this.land, this.living, this.pieces, this.marks, this.payRings, this.dust.group, this.cues.group, this.rat.group);
 
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", this.onDown);
@@ -767,11 +784,19 @@ export class IsleRenderer {
   // Glow the hexes that paid: each warms and fades back, once, while its scene does the roll payoff's jelly squash and
   // ripple (not under reduced motion).
   flashHexes(ids: string[]) {
+    this.payRingMat.opacity = 1;
     for (const id of ids) {
       const mat = this.caps.get(id);
       if (!mat) continue;
       this.flashes = this.flashes.filter((f) => f.mat !== mat);
       this.flashes.push({ mat, id, age: 0 });
+      const h = this.lastState?.hexes.find((x) => x.id === id);
+      if (!h) continue;
+      const at = worldOfHex(h);
+      const ring = new THREE.Mesh(PAY_RING, this.payRingMat);
+      ring.position.set(at.x, topOf(h.terrain) + 0.05, at.z);
+      ring.renderOrder = 5;
+      this.payRings.add(ring);
     }
     if (!this.calm()) this.appearance?.roll(ids);
   }
@@ -786,18 +811,59 @@ export class IsleRenderer {
       f.mat.emissiveIntensity = FLASH_PEAK * level;
       this.appearance?.glow(f.id, f.mat.emissiveIntensity);
     }
+    // The rings of one roll share an age. Reduced motion shows them whole, then not at all.
+    const age = Math.max(...this.flashes.map((f) => f.age)) / PAY_RING_S;
+    if (age >= 1) this.payRings.clear();
+    this.payRingMat.opacity = calm ? 1 : Math.max(0, 1 - age ** 3);
     this.flashes = this.flashes.filter((f) => f.age < FLASH_S);
+  }
+
+  // What a roll pays, on the board: now, or as the person's own dice land.
+  private pay(state: GameState) {
+    this.held = null;
+    this.flashHexes(payingHexes(state));
+    this.pulsePayers(state);
+  }
+
+  // #3234: where the roll's dice lie at this layout (dice-spot.ts), from the fitted view, not the player's pan and zoom: it
+  // stays put for every roll until the layout changes or a sheet or the chat takes its water. Null when there is no room.
+  diceStyle() {
+    const s = this.diceSpot();
+    return s ? { left: s.x, top: s.y, "--die": `${s.die}px`, "--sum": `${s.sum}px`, "--from": s.from, "--stack": s.stack ? 1 : undefined } : undefined;
+  }
+
+  private diceSpot(): DiceSpot | null {
+    const c = this.renderer.domElement, s = this.lastState, shell = c.parentElement;
+    if (!this.play() || !this.fit || !s || !shell) return null;
+    const base = c.getBoundingClientRect(), safe = this.safe(false);
+    const solid = solidRects(shell, c).map((r) => ({ left: r.left + base.left, right: r.right + base.left, top: r.top + base.top, bottom: r.bottom + base.top }));
+    const key = `${this.view}|${c.clientWidth}|${c.clientHeight}|${Object.values(this.insets())}`;
+    if (this.diceAt?.key === key && !solid.some((r) => meets(boxOf(this.diceAt!.spot), r))) return this.diceAt.spot;
+    const live = this.pose(), docks = this.docksDirty;
+    this.applyPose(this.fitPose(this.fit));
+    this.cam().updateMatrixWorld();
+    const at = s.vertices.flatMap((v) => [this.screenAt(v.x, 0, v.z), this.screenAt(v.x, CAP_LEVEL, v.z)]);
+    this.applyPose(live);
+    this.cam().updateMatrixWorld();
+    this.docksDirty = docks;
+    const xs = at.map((p) => p.x), ys = at.map((p) => p.y);
+    const land = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    const spot = findSpot({ left: base.left + safe.left + 4, right: base.right - safe.right - 4, top: base.top + safe.top + 4, bottom: base.bottom - safe.bottom - 4 }, land, solid);
+    this.diceAt = spot && { key, spot };
+    return spot;
   }
 
   // Canonical grants identify the actual paying corner, including coalesced builds before/after the roll.
   // Older saved grants have no vertex identity: keep those silent rather than guessing a neighbour.
-  private pulsePayers(state: GameState) {
+  // `age` below zero: they wait for the dice (#3234), and the island keeps drawing meanwhile.
+  private pulsePayers(state: GameState, age = 0) {
     const paid = new Set((state.lastProduction ?? []).map((g) => g.vertex));
     const ordered = state.players.flatMap((p) => state.vertices.filter((v) => paid.has(v.id) && v.building?.playerId === p.id));
-    this.payingPieces = ordered.map((v, i) => ({ key: `v:${v.id}`, owner: v.building!.playerId, age: 0, delay: i * 0.09, sounded: false }));
+    this.payingPieces = ordered.map((v, i) => ({ key: `v:${v.id}`, owner: v.building!.playerId, age, delay: i * 0.09, sounded: false }));
   }
 
   private clearPayers() {
+    this.held = null;
     for (const p of this.payingPieces) { p.age = Infinity; p.sounded = true; }
     this.stepPayers(0, true);
   }
@@ -912,10 +978,16 @@ export class IsleRenderer {
     this.syncAwards(state);
     // #722: the same ids, placed on the board as it is now; a target that is gone drops out. Only while a cue is up.
     this.cues.resync(this.cueAt);
-    if (landChanged) this.payingPieces = [];
+    if (landChanged) {
+      this.payingPieces = [];
+      this.held = null;
+    }
     if (rolled) {
-      this.flashHexes(payingHexes(state));
-      this.pulsePayers(state);
+      // Moves after the roll in the same push: its dice are old news, and nothing waits (Dice.tsx reads it the same way).
+      if ((payerSeat === true || payerSeat === state.current) && state.seq - prev.seq < 2 && !this.calm() && !document.hidden) {
+        this.held = { state, until: performance.now() + LAND_BY_MS };
+        this.pulsePayers(state, -Infinity);
+      } else this.pay(state);
     }
     this.syncFlights(state, !!rolled && !landChanged);
     // #826: blacken the blocked hex and its token; skip the Wastes.
@@ -1095,7 +1167,9 @@ export class IsleRenderer {
     this.cancelPlop();
     this.clearPayers();
     this.stopped = true;
+    clearTimeout(this.goneTimer);
     this.renderer?.domElement?.removeEventListener("webglcontextlost", this.onContextLost);
+    this.renderer?.domElement?.removeEventListener("webglcontextrestored", this.onContextRestored);
     this.dropFence();
     this.fps?.el?.remove();
     this.cancelAppearance();
@@ -1265,7 +1339,11 @@ export class IsleRenderer {
     const carry = upright === this.fitUpright;
     this.fitUpright = upright;
     if (!was) {
-      this.applyPose(this.fitPose(f));
+      const { carried } = this;
+      this.carried = null;
+      const home = this.fitPose(f);
+      if (carried?.view === this.view) for (const k of ["tx", "tz", ...EYE_KEYS] as const) home[k] = carried.eye[k];
+      this.applyPose(home);
       this.orbit.update();
       return;
     }
@@ -1725,6 +1803,7 @@ export class IsleRenderer {
     if (calm !== this.wasCalm) this.wake();
     this.stepLandings(now, calm);
     this.stepAwards();
+    if (this.held && (calm || now >= this.held.until)) this.pay(this.held.state);
     // #1923: reduced motion draws no flights, and turning it on ends any in the air. Waiting goods need no frames of their
     // own: the idle 12 fps notices the fallback, and the moment's release wakes the loop (setMomentUp).
     if (calm) this.cancelFlights();
@@ -1754,6 +1833,9 @@ export class IsleRenderer {
       this.clampPan();
       this.stepGlide(now);
     }
+    // #3111: nothing can be drawn on a lost context, and a frame that only seemed to draw would settle the loading steps, the
+    // water probe and the fence on it. The next frame after the return draws the newest state.
+    if (this.renderer.getContext().isContextLost()) return;
     // Moving frames, including busy ones, wait for the previous GPU work instead of flooding a software renderer's queue.
     // Explicit reduced-motion frames still draw immediately, including synchronous snapshots, except while the loading screen
     // is up (#1385): there a burst of them filled a software renderer's queue and the next GL call held the main thread
@@ -2105,12 +2187,76 @@ export class IsleRenderer {
     if (this.fence && gl instanceof WebGL2RenderingContext && !gl.isContextLost()) gl.deleteSync(this.fence);
     this.fence = null;
   }
+  // #3111: a phone took the graphics memory back. three rebuilds itself when the context returns and uploads everything again
+  // on the next draw; until then the loop draws nothing (tick).
   private onContextLost = () => {
     this.fence = null;
+    this.releaseGpu();
+    this.awaitContext();
   };
+  private onContextRestored = () => {
+    clearTimeout(this.goneTimer);
+    this.fence = null;
+    // The only setting of ours that three's rebuild drops.
+    this.renderer.setClearColor(PAPER, 1);
+    // The first frames compile every shader again: a water probe under way starts its stage over, or it would call the GPU slow.
+    if (this.probe) this.probe = { ...this.probe, frames: 0, ms: 0 };
+    this.wake();
+  };
+  // A context that stays away this long with the page in view is given up: the canvas makes a new renderer (IslandCanvas).
+  onGone: () => void = () => {};
+  private goneTimer: ReturnType<typeof setTimeout> | undefined;
+  private awaitContext() {
+    clearTimeout(this.goneTimer);
+    if (!document.hidden && this.renderer.getContext().isContextLost()) this.goneTimer = setTimeout(() => this.onGone(), CONTEXT_WAIT_MS);
+  }
+  // three's rebuild forgets what it had uploaded but leaves its old "dispose" listeners, and all they hold, on every geometry,
+  // material and texture: one more set per loss. A dispose takes them off, and the next draw uploads the object as if new.
+  private releaseGpu() {
+    const seen = new Set<unknown>();
+    const free = (x: unknown) => {
+      if (!x || typeof x !== "object" || seen.has(x)) return;
+      seen.add(x);
+      const o = x as { isMaterial?: boolean; isTexture?: boolean; isBufferGeometry?: boolean; isWebGLRenderTarget?: boolean; uniforms?: Record<string, { value: unknown }>; dispose(): void };
+      if (o.isMaterial) {
+        for (const v of Object.values(o as object)) if (v?.isTexture) free(v);
+        for (const u of Object.values(o.uniforms ?? {})) free(u.value);
+        // three's own lighting table, shared by every lit material, is only reachable here, and only until the dispose below.
+        free((this.renderer.properties.get(o) as { uniforms?: { dfgLUT?: { value: unknown } } }).uniforms?.dfgLUT?.value);
+      } else if (!o.isTexture && !o.isBufferGeometry && !o.isWebGLRenderTarget) return;
+      o.dispose();
+    };
+    for (const root of [this.scene, this.flights?.scene]) root?.traverse((o) => {
+      const m = o as THREE.InstancedMesh & THREE.DirectionalLight;
+      free(m.geometry);
+      [m.material].flat().forEach(free);
+      free(m.customDepthMaterial);
+      free(m.shadow?.map);
+      // A batched mesh keeps its matrices and colours in textures of its own.
+      for (const v of Object.values(o)) if (v?.isTexture) free(v);
+      if (m.isInstancedMesh) m.dispose();
+    });
+    free(this.under);
+    free(this.composer?.renderTarget1);
+    free(this.composer?.renderTarget2);
+    for (const pass of this.composer?.passes ?? []) {
+      Object.values(pass).forEach(free);
+      free((pass as { _fsQuad?: { _mesh: THREE.Mesh } })._fsQuad?._mesh.geometry);
+    }
+  }
+  // What a new renderer takes over from one whose context never came back: the player's eye and the water probe's answer.
+  carry() {
+    return { view: this.view, eye: this.pose(), probed: this.probed, free: this.camera.position.clone() };
+  }
+  private carried: ReturnType<IsleRenderer["carry"]> | null = null;
+  adopt(from: ReturnType<IsleRenderer["carry"]>) {
+    this.probed = from.probed;
+    this.camera.position.copy(from.free);
+    this.carried = from;
+  }
   private fenceFrame() {
     const gl = this.renderer.getContext();
-    if (!(gl instanceof WebGL2RenderingContext) || this.fence) return;
+    if (!(gl instanceof WebGL2RenderingContext) || this.fence || gl.isContextLost()) return;
     this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
   }
@@ -2319,6 +2465,7 @@ export class IsleRenderer {
     this.tokens = [];
     this.caps.clear();
     this.flashes = [];
+    this.payRings.clear();
     this.dust.clear();
     // #2144: a fog reveal rebuilds the land but keeps the deal's seed, so the sea life plays on.
     const sea = this.seedOf(state, landKey(state));
@@ -2580,10 +2727,17 @@ export class IsleRenderer {
 
   private onVisibility = () => {
     if (document.hidden) this.rat.cancel();
+    this.awaitContext();
   };
 
   // The roll moment's hold on the centre (Dice.tsx useMomentUp). Its release lets the waiting goods go at once.
-  setMomentUp(up: boolean) {
+  // #3234: and its dice in the air; as they land the hexes pay.
+  setMomentUp(up: boolean, tumbling = false) {
+    if (this.tumbling && !tumbling && this.held) {
+      this.pay(this.held.state);
+      this.wake();
+    }
+    this.tumbling = tumbling;
     this.momentUp = up;
     if (!up && this.flights?.waiting) this.wake();
   }
@@ -2643,11 +2797,20 @@ export class IsleRenderer {
     }
   }
 
+  // #541: `delay` ms from now, the winner's markers flip onto their pieces; until then they are off (a past time shows them whole). For the win moment only.
+  flipAwards(delay: number) {
+    const s = this.lastState;
+    if (!s?.winner) return;
+    this.awardFlip = { keys: (s.longestRoad === s.winner ? "e" : "") + (s.largestArmy === s.winner ? "v" : ""), at: performance.now() + delay };
+    this.stepAwards();
+    this.wake();
+  }
+
   private stepAwards() {
     const c = this.renderer.domElement;
     const view = { cam: this.cam(), w: c.clientWidth || 1, h: c.clientHeight || 1, hole: this.play() ? this.awardHole : null };
     const busy = new Set(this.landings.map((l) => l.obj.userData["key"] as string));
-    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view)) this.wake();
+    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view, this.awardFlip)) this.wake();
   }
 
   private buildMarks(state: GameState, hi: Highlights, interactive: boolean) {

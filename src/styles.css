@@ -81,6 +81,39 @@ body {
   to { transform: scale(1); }
 }
 
+/* #3234: the roll on the water (Dice.tsx RollMoment; its place, die side --die and sum size --sum come from dice-spot.ts, whose
+   groupSize mirrors this box). It sits by its middle with margins, not a transform: the entry and the flight own that. */
+.roll-moment { --die: 56px; --sum: 56px; --from: -1; position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: 12px; --high: max(var(--die), 36px); --wide: calc(var(--sum) * 1.6);
+  width: calc(var(--die) * 2 + 20px + var(--wide)); height: var(--high); margin: calc(var(--high) / -2) 0 0 calc(var(--die) * -1 - 10px - var(--wide) / 2); }
+.roll-moment[style*="--stack"] { --w: max(var(--die) * 2 + 8px, var(--wide)); flex-direction: column; gap: 8px; width: var(--w); height: calc(var(--die) + 8px + var(--high));
+  margin: calc((var(--die) + 8px + var(--high)) / -2) 0 0 calc(var(--w) / -2); }
+.roll-pair { display: flex; gap: 8px; }
+.roll-sum { box-sizing: border-box; width: var(--wide); height: var(--high); border-radius: 14px; background: var(--color-surface);
+  box-shadow: 0 4px 10px rgba(14, 60, 66, 0.22); font-size: var(--sum); line-height: var(--high); text-align: center; font-weight: 800; letter-spacing: -0.02em; }
+.die-big { width: var(--die); height: var(--die); border-radius: calc(var(--die) * 0.2); padding: calc(var(--die) * 0.125); }
+.die-pip { width: calc(var(--die) * 0.17); height: calc(var(--die) * 0.17); }
+.die-spot { perspective: 420px; filter: drop-shadow(0 4px 5px rgba(14, 60, 66, 0.3)); rotate: -6deg; }
+.die-spot + .die-spot { rotate: 8deg; }
+.die-cube { position: relative; display: block; width: var(--die); height: var(--die); }
+/* In the air: a cube set back by half a side, so its front face lies exactly where the landed die does. */
+.die-air { transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--die) / -2); animation: die-tumble 500ms var(--ease-out) both; }
+.die-spot + .die-spot .die-air { animation-name: die-tumble-2; }
+.die-air > * { animation: none; backface-visibility: hidden; }
+.die-side { position: absolute; inset: 0; transform-origin: 50% 50% calc(var(--die) / -2); background: #e9efee; }
+.die-side:nth-child(2) { transform: rotateY(90deg); }
+.die-side:nth-child(3) { transform: rotateX(90deg); }
+.die-side:nth-child(4) { transform: rotateX(-90deg); }
+.die-side:nth-child(5) { transform: rotateY(-90deg); }
+.die-side:nth-child(6) { transform: rotateY(180deg); }
+@keyframes die-tumble {
+  from { transform: translate(calc(var(--from) * var(--die) * 1.6), calc(var(--die) * -0.9)) rotateX(-420deg) rotateY(-250deg) rotateZ(-70deg); }
+  to { transform: translate(0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+@keyframes die-tumble-2 {
+  from { transform: translate(calc(var(--from) * var(--die) * 0.9), calc(var(--die) * -1.4)) rotateX(-330deg) rotateY(340deg) rotateZ(80deg); }
+  to { transform: translate(0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+
 /* #439: the hand rises in over --duration-base. Opacity and translateY only: the layout is already final when it mounts. */
 @keyframes hand-in {
   from { opacity: 0; transform: translateY(8px); }
@@ -348,10 +381,15 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
   :root[data-controls="right"] :is(.tray-sheet:not(.win-sheet), .trade-composer) { translate: min(0px, max(calc(-136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50% - 50vw + 12px + env(safe-area-inset-left)))) 0; }
 }
-.build-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
+/* #3294: a row is its name and price, then the Place pill or the reason it is blocked at the right end. Either one drops
+   under the price when large text leaves no room beside it. */
+.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
 .build-row[aria-disabled='true'] { cursor: not-allowed; }
 .build-row[aria-disabled='true'] b { color: var(--color-muted); }
-.build-pill { padding: 6px 12px; border-radius: 999px; background: #1f3d3b; color: #fff; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+/* A good the hand is short of is a hollow chip: the good's symbol colour (--sym, hand-motion.css) on its edge and icon. */
+.build-row [data-have='false'] { background: var(--color-surface); color: var(--sym); box-shadow: inset 0 0 0 1.5px currentColor; }
+.build-row .build-why { flex: 1 1 8em; color: var(--color-muted); font-size: 13px; line-height: 20px; text-align: right; text-wrap: balance; }
+.build-pill { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: #e9f0ee; box-shadow: inset 0 0 0 1.5px #1f3d3b; color: #1f3331; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
 .hud-actions > .action-utilities { flex: 1; }
 .hud-tray { gap: 10px; padding: 12px 14px 14px; border-radius: 22px; background: #fbfdfc; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .hud-tray .hud-actions { background: transparent; padding: 0; }
