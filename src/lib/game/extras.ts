@@ -1,10 +1,10 @@
 // The table extras: five switches, all off by default (docs/design/extras.md). This file holds every rule they add. It
 // registers `turnRules.extras`, as expanded.ts does for paired turns, so a normal game never loads it.
-import { chooseBotAction } from "@/lib/game/ai";
-import type { GameOptions } from "@/lib/game/board";
-import { createAnyGame as deal } from "@/lib/game/expanded";
-import { cards, teamOf, turnRules, victoryTarget } from "@/lib/game/rules";
-import { RESOURCE_LABEL, RESOURCES, type Action, type Extra, type GameState, type HexCell, type PlayerState, type Resource } from "@/lib/game/types";
+import { chooseBotAction } from "./ai";
+import type { GameOptions } from "./board";
+import { createAnyGame as deal } from "./expanded";
+import { cards, draft, teamOf, turnRules, victoryTarget } from "./rules";
+import { RESOURCE_LABEL, RESOURCES, type Action, type Extra, type GameState, type HexCell, type PlayerState, type Resource } from "./types";
 
 export const EXTRAS: readonly Extra[] = ["flag", "rivals", "bottle", "volcano", "teams"];
 // The volcano erupts on this many sevens, and its ash lies for this many rolls.
@@ -130,7 +130,7 @@ export function extrasStep(prev: GameState, actor: string, action: Action, base:
     if (prev.phase === "over") return refuse("The game is over.");
     const r = action.resource;
     if (!RESOURCES.includes(r)) return refuse("Choose a resource.");
-    const s = structuredClone(prev);
+    const s = draft(prev);
     const me = seat(s, actor);
     if (!me) return refuse("Unknown player.");
     s.seq += 1;

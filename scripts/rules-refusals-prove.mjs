@@ -5,12 +5,15 @@
 // 2. Each action's bad inputs: wrong types, bad amounts, unknown ids, missing fields.
 // 3. The limits: empty deck, no pieces left, short bank, one fortune a turn, a fortune bought this turn, and a win
 //    only as the winner's own turn comes.
+// 4. The two moves of the table extras, opening a bottle and passing goods, at a table with both on: phases, seats, bad
+//    inputs and limits. Every other table refuses both.
 // A refusal must hand back the very state it was given, equal in full to a copy taken before the call.
 // Run: npm run rules-refusals-prove
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inspect, isDeepStrictEqual } from "node:util";
 import { createAnyGame } from "../src/lib/game/expanded.ts";
+import { addExtras } from "../src/lib/game/extras.ts";
 import { applyAction, legalCities, legalRoads, legalSettle, settleError } from "../src/lib/game/rules.ts";
 import { RESOURCES } from "../src/lib/game/types.ts";
 
@@ -135,6 +138,8 @@ function moves(g, actor) {
     { type: "respondTrade", accept: true },
     { type: "respondTrade", accept: false },
     { type: "endTurn" },
+    { type: "openBottle", resource: "ore" },
+    { type: "passGoods", to: g.extras?.teams?.find((t) => t.includes(actor))?.find((id) => id !== actor) ?? ids(g).find((id) => id !== actor), resource: "ore" },
   ];
 }
 
@@ -158,6 +163,8 @@ const PHASES = Object.keys(ON_TURN);
 function legal(g, actor, type) {
   if (g.phase === "over") return false;
   if (type === "respondTrade") return g.trade?.to === actor;
+  if (type === "openBottle") return !!g.extras && g.phase !== "discard";
+  if (type === "passGoods") return !!g.extras && g.phase === "main" && actor === g.current;
   if (g.wayfarerMode === "off" && type === "moveRobber") return false;
   if (g.phase === "discard") return type === "discard" && g.discardNeeded[actor] > 0;
   if (actor !== g.current) return false;
@@ -518,6 +525,62 @@ for (const seats of [4, 5, 6]) {
   assert.equal(fed.log.at(-1), `${seatOf(g, me).name} plays Plenty — ${seatOf(g, me).name} gains 1 wheat, 1 stone.`);
   const paid = accepted(g, me, build.buildPath, where("path line"));
   assert.equal(paid.log.at(-1), `${seatOf(g, me).name} spends 1 wood, 1 brick — path.`);
+}
+
+// 4. The extras' moves.
+const both = addExtras(table(4), ["bottle", "teams"]);
+for (const id of ids(both)) both.extras.bottles[id] = 1;
+{
+  const me = both.current;
+  const [mate, ...others] = [...both.extras.teams].sort((a) => (a.includes(me) ? -1 : 1)).flat().filter((id) => id !== me);
+  const where = (what) => `extras, ${what}`;
+  const change = (fn) => {
+    const state = structuredClone(both);
+    fn(state);
+    return state;
+  };
+  for (const phase of PHASES) {
+    for (const actor of ids(both)) {
+      const g = change((s) => {
+        s.phase = phase;
+        s.lastSetupVertex = s.vertices.find((v) => v.building?.playerId === actor).id;
+      });
+      for (const action of moves(g, actor)) {
+        if (legal(g, actor, action.type)) accepted(g, actor, action, where(`${phase}, ${actor}`));
+        else refused(g, actor, action, where(`${phase}, ${actor}`));
+        tried++;
+      }
+      for (const nobody of ["", "p99", "constructor", undefined, null]) {
+        for (const action of moves(g, actor)) refused(g, nobody, action, where(`${phase}, unknown seat`));
+      }
+    }
+  }
+
+  const open = { type: "openBottle", resource: "ore" };
+  const pass = { type: "passGoods", to: mate, resource: "ore" };
+  for (const action of [open, pass]) {
+    for (const resource of NOT_GOODS) refused(both, me, { ...action, resource }, where("bad resource"), "Choose a resource.");
+    const { resource: _, ...short } = action;
+    refused(both, me, short, where("missing resource"), "Choose a resource.");
+  }
+  for (const to of [...NOT_IDS, "p99", me, ...others]) refused(both, me, { ...pass, to }, where("bad to"), "Pass goods only to your partner.");
+  refused(both, me, { type: "passGoods", resource: "ore" }, where("missing to"), "Pass goods only to your partner.");
+
+  for (const n of [0, undefined]) refused(change((s) => (s.extras.bottles[me] = n)), me, open, where("no bottle"), "No bottle to open.");
+  refused(change((s) => (s.bank.ore = 0)), me, open, where("no stone in the bank"), "The bank has no stone.");
+  refused(change((s) => (seatOf(s, me).resources.ore = 0)), me, pass, where("no stone to pass"), "You lack those goods.");
+
+  const held = (g, id) => seatOf(g, id).resources.ore;
+  const opened = accepted(both, others[0], open, where("open"));
+  assert.deepEqual([held(opened, others[0]), opened.bank.ore], [held(both, others[0]) + 1, both.bank.ore - 1], "a bottle holds one good from the bank");
+  refused(opened, others[0], open, where("open twice"), "No bottle to open.");
+  const passed = accepted(both, me, pass, where("pass"));
+  assert.deepEqual([held(passed, me), held(passed, mate)], [held(both, me) - 1, held(both, mate) + 1], "one good passes to the partner");
+
+  // With only one of the two on, the other's move is refused.
+  const bottleOnly = addExtras(table(4), ["bottle"]);
+  refused(bottleOnly, me, pass, where("no pairs"), "Pass goods only to your partner.");
+  refused(addExtras(table(4), ["teams"]), me, open, where("no bottles"), "No bottle to open.");
 }
 
 const seconds = (Date.now() - started) / 1000;
