@@ -501,6 +501,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run rules-fuzz-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run rules-refusals-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run feed-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run data-lock-prove
