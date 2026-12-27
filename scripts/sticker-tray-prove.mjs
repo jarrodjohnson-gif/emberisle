@@ -176,6 +176,21 @@ try {
     }
     await tray.getByRole("button", { name: "React ben-10", exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(SHOTS, `tray-extreme-${size}.png`) });
+    // Every sticker on main is square, so the bubble and the chat log line are read with the wide test picture.
+    await tray.getByRole("button", { name: "React ben-10", exact: true }).click();
+    const bubble = await (await page.waitForFunction((sel) => {
+      const img = document.querySelector(sel);
+      if (!img?.isConnected || !img.complete || !img.naturalWidth) return false;
+      img.scrollIntoView({ block: "center" }); // on a phone the tray sits below the seats, which have scrolled away
+      return window.__drawn(img);
+    }, '[data-testid="reaction"][data-emote="ben-10"] img', { polling: "raf" })).jsonValue();
+    check(bubble.natural === "256x64" && bubble.fit === "contain" && bubble.square && bubble.aspectKept && bubble.clippedBy.length === 0, `${size}: the seat bubble shows the 256x64 sticker ${describe(bubble)}, object-fit ${bubble.fit}`);
+    await page.getByRole("tab", { name: "Chat", exact: true }).click();
+    const logged = page.locator('[data-testid="react-line"][data-emote="ben-10"] img').last();
+    await logged.waitFor();
+    await logged.scrollIntoViewIfNeeded();
+    const line = await logged.evaluate(drawn);
+    check(line.natural === "256x64" && line.fit === "contain" && line.square && line.aspectKept && line.inViewport && line.clippedBy.length === 0, `${size}: the chat log line shows the 256x64 sticker ${describe(line)}, object-fit ${line.fit}`);
     await ctx.close();
   }
 
