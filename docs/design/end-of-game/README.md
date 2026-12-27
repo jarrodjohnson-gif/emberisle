@@ -140,7 +140,7 @@ The end of the game uses the same surface as the rest of the table: one sheet at
 ### What it must not break
 
 - Island awards and the dice story (#1452, #1453) keep their places: the award inside an opened row, the dice strip under the list.
-- The staged celebration (#541) is a later slice. It plays before this sheet and does not change it.
+- The staged celebration (#541) plays before this sheet and does not change it: `WinMoment.tsx`, 2 s, three beats, any tap skips it. It is the one place where motion law 11 (nothing over 320 ms) is relaxed (owner go-ahead, 2026-12-27).
 - `sheets` has about 340 B of room. Removing the table and the hero line should pay for the new layout. If it does not fit, the builder stops and reports the bytes.
 
 ### Why it waits
