@@ -882,9 +882,12 @@ try {
           const el = document.elementFromPoint(p.x, p.y);
           return row.contains(el) && !el.closest(`${controls.join(", ")}, [data-testid="seat-strip"]`);
         }).map((p) => p.id);
-        // The strip scrolls at these sizes, so its first card stands for the seats. An upright window has no Open chat.
+        // The strip scrolls to the seat on turn, whose place is dealt at random, so the first card fully in view stands for the seats.
+        // An upright window has no Open chat.
+        const strip = row.querySelector('[data-testid="seat-strip"]').getBoundingClientRect();
+        const inView = (el) => { const r = el.getBoundingClientRect(); return r.left >= strip.left - 1 && r.right <= strip.right + 1; };
         const pressed = Object.fromEntries(controls.map((s) => {
-          const el = row.querySelector(s);
+          const el = s.includes("seat-card") ? [...row.querySelectorAll(s)].find(inView) : row.querySelector(s);
           if (!el) return [s, s.includes("Open chat") && innerWidth < innerHeight ? true : "missing"];
           const r = el.getBoundingClientRect();
           return [s, el.contains(document.elementFromPoint(r.x + Math.min(r.width, innerWidth - r.x) / 2, r.y + r.height / 2))];
