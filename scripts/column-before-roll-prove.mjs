@@ -5,6 +5,8 @@
 // - the roll-off's own Roll is live in that place, and Cancel and Place take it over while a spot is picked;
 // - a banner or the first-game tip stands in the column in the goods' place, over nothing that shows (#2012), at 100% and 200% text
 //   wherever it fits in the column;
+// - online, with the turn's clock and "Ask for more time" up, the greyed parts take only room that is over: the column does not scroll
+//   for them and the roll-off's live Roll is as far in view as without them, at 100%, 150% and 200% text;
 // - an upright phone and a sideways tablet have none of this.
 // Run: npm run column-before-roll-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
@@ -172,6 +174,51 @@ async function messages(width, height) {
   await context.close();
 }
 
+// The clock and "Ask for more time" take a row or two. The same moment is read with the greyed parts and with them taken out.
+async function online(width, height) {
+  const { context, page } = await open(width, height, false);
+  const reach = () => page.evaluate(() => {
+    const stack = document.querySelector("[data-hud-stack]");
+    const seen = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
+    const roll = stack.querySelector("[data-after-fortune]");
+    return {
+      scrolls: stack.scrollHeight - stack.clientHeight, roll: roll ? Math.round(stack.getBoundingClientRect().bottom - roll.getBoundingClientRect().bottom) : null,
+      ask: !!document.querySelector('[data-testid^="turn-extension-"]'), clock: !!document.querySelector('[data-testid="turn-countdown"]'),
+      goods: seen(stack.querySelector(".hand-early")), greyRoll: seen(stack.querySelector(".roll-early")),
+    };
+  });
+  for (const percent of [100, 150, 200]) {
+    await page.evaluate((percent) => { document.documentElement.style.fontSize = `${percent}%`; window.dispatchEvent(new Event("resize")); }, percent);
+    for (const step of ["rollOff", "setupSettle"]) {
+      const tag = `${width}x${height} online ${percent}% ${step}`;
+      await show(page, step);
+      await page.evaluate(() => {
+        const g = window.__emberisle;
+        const st = g.getState().state;
+        const deadline = Date.now() + 25_000;
+        const ext = { target: st.current, key: "k", result: null, vote: null };
+        const base = { getTurnExtension: () => ext, subscribeTurnExtension: () => () => {} };
+        const net = new Proxy(base, { get: (o, k) => (k in o ? o[k] : k === "then" ? undefined : () => undefined) });
+        g.setState({ net, mode: "online", connectionHealth: { status: "Reachable", rtt: 40 }, clockSkew: 0, turnTimer: { player: st.current, deadline, at: deadline, host: Date.now() } });
+      });
+      await page.getByTestId("turn-countdown").waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-testid^="turn-extension-"]'));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const now = await reach();
+      await page.screenshot({ path: path.join(SHOTS, `${width}x${height}-online-${percent}-${step}.png`) });
+      const style = await page.addStyleTag({ content: ".early-slot { display: none !important; }" });
+      const bare = await reach();
+      await style.evaluate((el) => el.remove());
+      check(`${tag}: the clock and the ask are up`, now.clock && now.ask, now);
+      check(`${tag}: the column scrolls no more than without the greyed parts`, now.scrolls <= bare.scrolls, { now, bare });
+      check(`${tag}: ${step === "rollOff" ? "the live Roll is where it is without them" : "there is no live Roll"}`, now.roll === bare.roll && (step === "rollOff") === (now.roll !== null), { now, bare });
+      if (percent === 100 && height > 340) check(`${tag}: the greyed goods show`, now.goods, now);
+    }
+    await page.evaluate(() => window.__emberisle.setState({ mode: "ai", turnTimer: null, net: null }));
+  }
+  await context.close();
+}
+
 async function elsewhere(width, height) {
   const { context, page } = await open(width, height, false);
   for (const step of ["rollOff-theirs", "setupSettle"]) {
@@ -185,6 +232,7 @@ async function elsewhere(width, height) {
 try {
   await Promise.all([column(844, 390), column(568, 320), messages(844, 390)]);
   await Promise.all([column(956, 440), column(678, 466), messages(568, 320)]);
+  await Promise.all([online(568, 320), online(667, 375), online(844, 390)]);
   await Promise.all([elsewhere(390, 844), elsewhere(1180, 820)]);
 } catch (e) {
   check("the proof ran to its end", false, String(e));
