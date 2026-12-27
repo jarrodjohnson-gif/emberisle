@@ -1,5 +1,7 @@
 # Emberisle #903 — HUD audit and two directions
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/hud-pass/v2).
+
 Design and architecture specification only. No runtime implementation.
 
 Review `index.html` for the visual gallery. Open `comparison-board.png` for a single comparison board.

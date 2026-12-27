@@ -61,7 +61,7 @@ const PORT = Number(process.env.VITE_PORT) || 8199;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true, hmr: false }, logLevel: "error" });
 await vite.listen();
 const rooms = mkdtempSync(path.join(tmpdir(), "emberisle-760-rooms-"));
-const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms } });
+const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results` } });
 const hostPort = await new Promise((resolve, reject) => {
   host.on("error", reject);
   host.stdout.on("data", (d) => { const m = String(d).match(/listening (\d+)/); if (m) resolve(Number(m[1])); });

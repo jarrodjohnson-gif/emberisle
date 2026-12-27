@@ -5,7 +5,7 @@ import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, 
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
-import { Dice, RollMoment } from "@/components/game/Dice";
+import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
 import { HandDock, HandEarly, handUp } from "@/components/game/Hand";
 import { PlaceChip } from "@/components/game/PlaceChip";
@@ -271,10 +271,15 @@ export function Hud() {
     return () => clearTimeout(t);
   }, [readyKey]);
 
+  // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
+  const before = useMomentUp((s) => s.before);
+  const events = before?.gameLog ?? gameLog;
+
   if (!state || !me) return null;
+  const seen = before?.state ?? state;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
-  const rollChip = hudRollChip(gameLog, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
+  const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
   // Hotseat has no bots: the first seat still owing a discard takes the bar, whoever rolled the 7.
   const discarder =
     state.phase !== "discard"
@@ -373,7 +378,7 @@ export function Hud() {
 
   const numbers = (
     <LazyBoundary failed={null}>
-      <MyNumbers state={state} playerId={me.id} />
+      <MyNumbers state={seen} playerId={me.id} />
     </LazyBoundary>
   );
   const endRow = (
@@ -531,7 +536,7 @@ export function Hud() {
                     <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
                     !
                   </span>
-                ) : gameLog.at(-1)?.text}
+                ) : events.at(-1)?.text}
               </p>
               {clock("top")}
               {/* Slice C: an open offer is the top line and, for a seat that can answer or cancel, the action row (styles.css). */}
@@ -555,7 +560,7 @@ export function Hud() {
               </p>
             ) : null}
 
-            {spectator ? null : <HandDock me={me} phase={state.phase} early={early} />}
+            {spectator ? null : <HandDock me={seen.players.find((p) => p.id === me.id) ?? me} phase={state.phase} early={early} />}
 
             {discarder ? (
               <LazyBoundary

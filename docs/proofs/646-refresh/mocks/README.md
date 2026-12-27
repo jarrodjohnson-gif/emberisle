@@ -1,8 +1,10 @@
 # #646 Need layout proposal mocks
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/646-refresh/mocks).
+
 These are browser pictures for comparing the two owner-requested layout proposals. They are discussion material only; neither option has been accepted, and this folder makes no product or multiplayer correctness claim.
 
-The captured page is the real Emberisle Vite game at source `9a227ea`, rendered in Chromium 154.0.8037.57 at `/usr/bin/chromium` with WebGL enabled (SwiftShader). The deterministic hotseat fixture has four real game seats: Jarrod, Joshua (needs Stone), Dune (needs Wheat and Wool), and Ember. The island, HUD, seat controls, player menu, and Trade panel are rendered by the game. Only the proposal rows, dot badges, and menu/Trade chips are temporary DOM/CSS overlays from [capture-mocks.mjs](./capture-mocks.mjs). No production source or proof assertion changed.
+The captured page is the real Emberisle Vite game at source `9a227ea`, rendered in Chromium 154.0.8037.57 at `/usr/bin/chromium` with WebGL enabled (SwiftShader). The deterministic hotseat fixture has four real game seats: Jarrod, Joshua (needs Stone), Dune (needs Wheat and Wool), and Ember. The island, HUD, seat controls, player menu, and Trade panel are rendered by the game. Only the proposal rows, dot badges, and menu/Trade chips are temporary DOM/CSS overlays from [capture-mocks.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/646-refresh/mocks/capture-mocks.mjs). No production source or proof assertion changed.
 
 A reserves 48px below each existing 44px seat button, for a 92px seat card. Its proposal row uses 12px text, 8px vertical and 12px horizontal inset, a 4px gap, and 12px resource icons. Seats without a need keep the row blank. B keeps the 44px seat button and adds an 8px dot (`left: -3px; top: -3px`) to seats with a need. Its menu and Trade proposal chips use 12px text with 8px vertical and 12px horizontal padding. The recorded boxes show the B dots clear all visible VP and tally boxes at each viewport.
 

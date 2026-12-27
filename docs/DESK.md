@@ -17,6 +17,7 @@ Each role reads [AGENTS.md](../AGENTS.md) and its own file. Nothing else is requ
 | Role | File | Started by |
 |---|---|---|
 | Builder or PR-owner chat | [`flow/builder.md`](flow/builder.md) | The dispatcher, or Jarrod |
+| ChatGPT or Codex chat | [`flow/chatgpt.md`](flow/chatgpt.md) | Jarrod |
 | Reviewer subagent | [`REVIEWING.md`](REVIEWING.md) | The builder |
 | Dispatcher | [`flow/dispatcher.md`](flow/dispatcher.md) | Jarrod, or the old dispatcher when it rotates |
 | Clerk | [`flow/clerk.md`](flow/clerk.md) | The dispatcher |

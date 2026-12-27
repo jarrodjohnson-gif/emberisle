@@ -20,6 +20,9 @@ export default function IslandCanvas() {
   const [docks, setDocks] = useState<DockTarget[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [fallback, setFallback] = useState<string | null>(null);
+  // #3111: a canvas whose context never comes back is spent; the second one, with its own renderer, is the last try.
+  const [spare, setSpare] = useState(false);
+  const carried = useRef<ReturnType<IsleRenderer["carry"]> | null>(null);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -46,6 +49,8 @@ export default function IslandCanvas() {
       gaveUp();
       return;
     }
+    if (carried.current) renderer.adopt(carried.current);
+    carried.current = null;
     const epoch = ++boardEpoch;
     // The clear is a microtask, so a remount's effect can take the next epoch first. A stale clear must not wipe that load.
     const publishFail = (error: string | null) => {
@@ -78,6 +83,13 @@ export default function IslandCanvas() {
       setFallback("3D view unavailable");
       gaveUp();
       renderer.dispose();
+    };
+
+    renderer.onGone = () => {
+      if (spare) return fail(new Error("the graphics context was lost and did not come back"));
+      console.warn("The graphics context did not come back; making a new renderer.");
+      carried.current = renderer.carry();
+      setSpare(true);
     };
 
     const sync = () => {
@@ -135,7 +147,7 @@ export default function IslandCanvas() {
       }
     });
     renderer.setMomentUp(useMomentUp.getState().up);
-    const unsubMoment = useMomentUp.subscribe((m) => renderer.setMomentUp(m.up));
+    const unsubMoment = useMomentUp.subscribe((m) => renderer.setMomentUp(m.up, !!m.before));
     // #1926: a committed local theft sends Bruno's rat (practice and hotseat only; the store sends none online).
     const onRobbery = (r: PublicRobbery) => void renderer.robbery(r);
     robberyTap.on = onRobbery;
@@ -149,10 +161,10 @@ export default function IslandCanvas() {
       if (!failed) renderer.dispose();
       queueMicrotask(() => publishFail(null));
     };
-  }, []);
+  }, [spare]);
 
   return <>
-    <canvas ref={ref} className="absolute inset-0 h-full w-full" />
+    <canvas key={String(spare)} ref={ref} className="absolute inset-0 h-full w-full" />
     {fallback && (
       <div data-testid="canvas-fallback" className="absolute inset-0 flex items-center justify-center bg-bg p-6 text-center select-none pointer-events-none">
         <p className="text-sm text-muted">{fallback}</p>
