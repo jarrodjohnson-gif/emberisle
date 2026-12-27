@@ -1182,6 +1182,8 @@ jobs:
         run: npm run hand-offer-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run build-cost-preview-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+        run: npm run build-prices-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run served-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
