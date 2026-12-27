@@ -120,6 +120,11 @@ try {
     }, code);
     await page.goto(`http://127.0.0.1:${port}/?host=ws://127.0.0.1:${relay.address().port}`);
     await page.waitForFunction((code) => window.__emberisle && (!code || window.__emberisle.getState().state), code);
+    // Every refusal as it is said: the next redial's "Reconnecting… (try 2)" may replace the line at any moment.
+    await page.evaluate(() => {
+      window.__said = [];
+      window.__emberisle.subscribe((s, was) => { if (s.errorSeq !== was.errorSeq) window.__said.push(s.error); });
+    });
     return page;
   }
   const until = async (page, what, fn, arg) => {
@@ -171,9 +176,9 @@ try {
     await until(page, "the seat", (n) => window.__emberisle.getState().synced > n, n);
   };
   const says = async (page, what, press) => {
-    const seq = await page.evaluate(() => window.__emberisle.getState().errorSeq);
+    const said = await page.evaluate(() => window.__said.length);
     await press();
-    assert.deepEqual(await page.evaluate(() => { const s = window.__emberisle.getState(); return { error: s.error, seq: s.errorSeq }; }), { error: REFUSED, seq: seq + 1 }, `${what} is refused once, out loud`);
+    assert.deepEqual(await page.evaluate((n) => window.__said.slice(n), said), [REFUSED], `${what} is refused once, out loud`);
   };
 
   const cases = [
