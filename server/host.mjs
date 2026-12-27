@@ -139,7 +139,7 @@ const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./roo
 // the disk is slower than SAVE_MS, of the write before it too). These writes are not synced to the disk itself, so a power
 // cut can lose more. A new table's first write still waits SAVE_MS. The proofs shorten it through env.
 const SAVE_MS = envMs("SAVE_MS", 250);
-// #3059: a table whose write failed is tried again after 250 ms, then twice as long each time up to this, until one lands.
+// #3059: a table whose write failed is tried again after SAVE_MS, then twice as long each time up to this, until one lands.
 const SAVE_RETRY_MAX_MS = 10_000;
 // A table that still cannot be saved gets one log line in this long.
 const SAVE_LOG_MS = envMs("SAVE_LOG_MS", 60 * 1000);
@@ -483,9 +483,9 @@ function scheduleFlush(room) {
 // the table and the error code only. A table that fails, works and fails again inside SAVE_LOG_MS adds no line of its own.
 function saveFailed(room, err) {
   const now = performance.now();
-  const bad = (room.unsaved ??= { tries: 0, retryMs: 125, said: false });
+  const bad = (room.unsaved ??= { tries: 0, retryMs: 0, said: false });
   bad.tries++;
-  bad.retryMs = Math.min(bad.retryMs * 2, SAVE_RETRY_MAX_MS);
+  bad.retryMs = Math.min(bad.retryMs * 2 || Math.max(SAVE_MS, 1), SAVE_RETRY_MAX_MS);
   room.wroteAt = now; // the wait starts now, not when the failed write began
   if (now - (room.saveSaidAt ?? -Infinity) < SAVE_LOG_MS) return;
   room.saveSaidAt = now;
