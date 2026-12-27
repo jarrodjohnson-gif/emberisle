@@ -1411,6 +1411,9 @@ jobs:
         run: npm run rat-robbery-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run award-markers-prove
+      # #3469: the army flag stands out from its stronghold.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
+        run: npm run army-flag-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run payout-flight-prove
       # #3099: a practice game survives a reload, Back and a closed tab.
