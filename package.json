@@ -301,6 +301,7 @@
     "rotate-overlays-prove": "node scripts/rotate-overlays-prove.mjs",
     "rotate-overlays-sizes-prove": "node scripts/rotate-overlays-prove.mjs --sizes=extra",
     "make-icons": "node scripts/make-icons.mjs",
+    "make-join-preview": "node --import ./server/register.mjs scripts/make-join-preview.mjs",
     "board-look-prove": "node scripts/board-look-prove.mjs",
     "land-layout-prove": "node --import ./server/register.mjs scripts/land-layout-prove.mjs",
     "classic-geometry-prove": "node --experimental-transform-types --import ./server/register.mjs scripts/classic-geometry-prove.mjs",
