@@ -9,7 +9,7 @@ Author: Claude Opus 5.6, 2026-12-27, on `main` at `06b9955`. Design verdict: Fab
 
 It was checked twice by Fable, words and pictures.
 
-**Status: waiting for Jarrod's pick.** Fable calls the change big: it moves sheets and replaces two earlier looks. Nothing under "Where a sheet opens" or "Backdrop" is built before his answer is in [The pick](#the-pick). "Motion" does not wait.
+**Status: picked by Jarrod, 2026-12-27.** See [The pick](#the-pick).
 
 ## Today
 
@@ -26,7 +26,7 @@ Measured at 390x844 and 1440x900.
 
 ## Where a sheet opens
 
-The recommended option for each shape. "Tray" is the card with your goods and buttons. "Column" is the same card on sideways touch screens.
+The picked option for each shape. "Tray" is the card with your goods and buttons. "Column" is the same card on sideways touch screens.
 
 | Screen shape | Place | Width | The hand | The island |
 |---|---|---|---|---|
@@ -95,7 +95,7 @@ Content hidden below the fold with 12 goods in hand, in px. Lower is better. The
 - One backdrop for every sheet: dark teal, `rgba(20, 50, 54, 0.28)`, Build's today.
 - It covers the island in every shape, because a tap there closes the sheet.
 - The numbers on the island stay readable through it. Pale mist wipes them out.
-- This replaces the mist behind the help sheets, which Jarrod picked on 2026-11-07 ([his answer on #1305](https://github.com/jarrodjohnson-gif/emberisle/issues/1305#issuecomment-6712197943)). So it is part of his question.
+- This replaces the mist behind the help sheets, which Jarrod picked on 2026-11-07 ([his answer on #1305](https://github.com/jarrodjohnson-gif/emberisle/issues/1305#issuecomment-6712197943)). His 2026-12-27 pick covers it.
 
 ## The shared look
 
@@ -117,7 +117,7 @@ Content hidden below the fold with 12 goods in hand, in px. Lower is better. The
 
 ## Motion
 
-This settles #3331. It is the same in every shape and every option, so #3331 can start before the pick.
+This settles #3331. It is the same in every shape and every option, so #3331 did not wait for the pick.
 
 | Moment | Rule |
 |---|---|
@@ -164,16 +164,22 @@ Each picture is the real game with a set hand. Options are drawn over it with te
 
 ## The pick
 
-Waiting for Jarrod. Record his words, the date and the message here.
+Jarrod, 2026-12-27 18:26 UTC, on the card "Choose where Build, Trade, Costs and the other sheets open": **"Cover the tray, dark backdrop"**.
+That is the recommended option in every shape, and one dark teal backdrop.
+He passed over three others:
+
+- the same places, with the pale backdrop kept for Costs and How to play;
+- the tray always in view;
+- the places as they were.
 
 ## Build order
 
-One issue per screen shape, filed after the pick. Each waits for #3331, because all of them edit the same sheet mounts.
+One issue per screen shape. All of them edit the same sheet mounts, so they go one at a time.
 
-1. Shared look, backdrop and upright place.
-2. Sideways phones and the open Duo.
-3. Tablets sideways. It also waits for #3354, which may change the column.
-4. Desktop. Read #1429 and #1447 first.
+1. #3428: the shared look, the backdrop and the upright place. It waits for #3331.
+2. #3429: sideways phones and the open Duo. It waits for #3428.
+3. #3430: tablets sideways. It waits for #3429, and for the #3354 pick, which may change the column.
+4. #3431: desktop. It waits for #3429. Read #1429 and #1447 first.
 
 Checks and other cards each build touches:
 
