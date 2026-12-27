@@ -25,7 +25,6 @@ const KNOWN = [
   { rule: "label-content-name-mismatch", css: '[data-testid="build-list"] [data-build]', word: true, reason: "the name is the piece; the line under it is in the description" },
   { rule: "label-content-name-mismatch", css: ".take-row button", word: true, reason: "draws \"Tide 12\"; the name says \"Tide, 12 cards\"" },
   { rule: "label-content-name-mismatch", css: ".trade-add", reason: "draws counts only, which its description says" },
-  { rule: "scrollable-region-focusable", css: '[data-testid="my-numbers"]', reason: "#3131: focus on the strip would show, so it is its own issue" },
 ];
 const LIST = process.argv.includes("--list"); // print every fault, moderate ones too
 
@@ -79,6 +78,8 @@ async function run(v) {
     // A sheet that is still fading in has pale text; wait for every animation that ends by itself (not one tied to scrolling).
     await page.waitForFunction(() => document.getAnimations().every((a) => a.timeline !== document.timeline || a.playState !== "running" || a.effect.getComputedTiming().iterations === Infinity));
     const got = await page.evaluate(async (known) => {
+      // The page sets some marks as it draws a frame: a ResizeObserver makes the Your numbers strip a Tab stop. So let it draw first.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const r = await window.axe.run(document, { resultTypes: ["violations"], rules: { "label-content-name-mismatch": { enabled: true } } });
       const letThrough = (rule, el) => known.findIndex((k) => {
         if (k.rule !== rule || !el?.matches(k.css)) return false;
