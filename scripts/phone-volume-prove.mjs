@@ -227,13 +227,12 @@ try {
 
   const own = () => [...window.__joins.values()][0].ctx;
   await run("an interrupted context: the next press brings the sound back", { lock: "late" }, {}, async ({ heard, page }) => {
-    await page.mouse.click(5, 5); // sound.ts acts on the first pointer press itself; the one below must not be the first
     await heard(TRACK, 0.12, "before");
     await page.evaluate(`(${own})().suspend()`);
     await heard(TRACK, 0, "interrupted");
     await sleep(500);
     await heard(TRACK, 0, "still interrupted, with no press");
-    await page.mouse.click(5, 5);
+    await page.keyboard.press("Shift"); // it makes no sound of its own, as a tap on the sea does
     await heard(TRACK, 0.12, "after a press");
   });
 
