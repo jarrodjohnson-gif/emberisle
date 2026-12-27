@@ -1,10 +1,11 @@
 // G5: room saves are coalesced and asynchronous, against the real host. A burst of 50 changes is a few writes, the room
 // file is valid JSON at every instant (also after kill -9 mid-burst), the last change is on disk within SAVE_MS, a
 // SIGTERM or SIGINT flushes at once, and a table that closed is not written back. A lone chat or move is written at once,
-// not SAVE_MS later, so a kill -9 soon after it loses nothing (#3050).
+// not SAVE_MS later, so a kill -9 soon after it loses nothing (#3050). A table that cannot be saved is tried again ever more
+// slowly with a line in the log, not a flood, and one such table does not keep the others from being saved at a stop (#3059).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, existsSync, watch } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, existsSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
@@ -221,4 +222,105 @@ for (const [signal, want] of [["SIGTERM", 143], ["SIGINT", 130]]) {
   await host.exited;
   console.log(`lone changes: chat on disk after ${chatMs} ms, move ${moveMs} ms, first change after a restart ${againMs} ms (SAVE_MS ${LONG}); chat and move survived kill -9`);
 }
+
+// 6. #3059: the rooms folder cannot be written for 5 s (a plain file stands in its place, so this also holds as root). A change
+// every 50 ms makes a handful of tries, not one per SAVE_MS, and one log line. Once the folder is back, the newest state lands.
+// The preload counts the tries itself: every room write starts by making the folder.
+const COUNT_TRIES = `data:text/javascript,${encodeURIComponent(`
+  import fs from "node:fs";
+  import { syncBuiltinESMExports } from "node:module";
+  const { mkdir } = fs.promises;
+  fs.promises.mkdir = (dir, ...rest) => {
+    if (dir === process.env.ROOMS_DIR) process.stdout.write("try\\n");
+    return mkdir(dir, ...rest);
+  };
+  syncBuiltinESMExports();
+`)}`;
+
+function listen(host) {
+  const heard = { out: "", err: "" };
+  host.stdout.on("data", (d) => (heard.out += d));
+  host.stderr.on("data", (d) => (heard.err += d));
+  heard.tries = () => heard.out.split("\n").filter((l) => l === "try").length;
+  heard.lines = () => heard.err.split("\n").filter(Boolean);
+  return heard;
+}
+const health = async (port) => (await fetch(`http://127.0.0.1:${port}/metrics`)).json();
+
+async function outage(env, ms) {
+  const base = mkdtempSync(path.join(tmpdir(), "emberisle-save-"));
+  dirs.push(base);
+  const dir = path.join(base, "rooms");
+  const { host, port } = await start(dir, { RESULTS_DIR: `${base}/results`, PROFILES_DIR: `${base}/profiles`, NODE_OPTIONS: `--import=${COUNT_TRIES}`, ...env });
+  const heard = listen(host);
+  const a = await seat(port, "Ember");
+  const code = a.welcome.code;
+  await until(() => existsSync(path.join(dir, `${code}.json`)), 2000, "first save");
+  await wait(SAVE_MS * 2);
+  assert.equal((await health(port)).gauges.unsaved, 0, "everything is on disk before the outage");
+  const before = heard.tries();
+  renameSync(dir, `${dir}.away`);
+  writeFileSync(dir, "");
+  for (const end = Date.now() + ms; Date.now() < end; await wait(50)) a.toggle();
+  if (!a.ready) a.toggle(); // the state on disk before the outage is not ready
+  await wait(100);
+  const down = { tries: heard.tries() - before, lines: heard.lines(), metrics: await health(port) };
+  return { a, code, dir, host, port, heard, down };
+}
+
+async function recovers() {
+  const { a, code, dir, host, port, heard, down } = await outage({}, 5000);
+  assert.ok(down.tries >= 3 && down.tries <= 6, `5 s without a rooms folder made ${down.tries} tries`);
+  assert.equal(down.lines.length, 1, `one log line, not ${down.lines.length}:\n${heard.err}`);
+  assert.match(down.lines[0], new RegExp(`${code}.*\\(E[A-Z]+\\)`), "the line names the table and the error code");
+  assert.equal(down.metrics.counters.saveFailures, down.tries, "every failed try is counted");
+  assert.equal(down.metrics.gauges.unsaved, 1, "one table is not on disk");
+  rmSync(dir);
+  renameSync(`${dir}.away`, dir);
+  assert.equal(readyOnDisk(dir, code), false, "the file is still the one from before the outage");
+  const back = await until(() => readyOnDisk(dir, code) === true, 11_000, "the newest state on disk after the outage");
+  await until(() => heard.out.includes("save works again"), 1000, "the log says saving works again");
+  assert.ok(heard.out.includes(`save works again: table ${code}, after ${down.tries}`), heard.out);
+  assert.equal(heard.lines().length, 1, "nothing else in the error log");
+  const after = await health(port);
+  assert.deepEqual([after.counters.saveFailures, after.gauges.unsaved], [down.tries, 0]);
+  // The long waits are over too: the next change is written at once again.
+  await wait(SAVE_MS * 2);
+  a.toggle();
+  await until(() => readyOnDisk(dir, code) === false, SAVE_MS + 300, "the next change on disk");
+  host.kill("SIGKILL");
+  await host.exited;
+  return `outage: ${down.tries} tries and ${down.lines.length} log line in 5 s, newest state on disk ${back} ms after the folder came back`;
+}
+
+// An outage that lasts is said again every SAVE_LOG_MS (a minute; 1 s here), not on every try.
+async function reminds() {
+  const { code, host, heard, down } = await outage({ SAVE_LOG_MS: "1000" }, 5000);
+  assert.ok(down.lines.length >= 2 && down.lines.length < down.tries, `${down.tries} tries, ${down.lines.length} lines:\n${heard.err}`);
+  assert.match(down.lines[1], new RegExp(`${code} still not saved after \\d+ tries \\(E[A-Z]+\\)`));
+  host.kill("SIGKILL");
+  await host.exited;
+  return `a lasting outage is said again: ${down.lines.length} lines for ${down.tries} tries`;
+}
+
+// A stop still saves every other table when one cannot be written and its temp file cannot be removed (a folder has its name).
+async function stops() {
+  const dir = mkdtempSync(path.join(tmpdir(), "emberisle-save-"));
+  dirs.push(dir);
+  const { host, port } = await start(dir, { SAVE_MS: "60000" });
+  const heard = listen(host);
+  const tables = [await seat(port, "Ember"), await seat(port, "Tide"), await seat(port, "Pine")];
+  for (const t of tables) t.toggle();
+  await wait(100);
+  const [bad, ...good] = tables.map((t) => t.welcome.code);
+  mkdirSync(path.join(dir, `${bad}.json.tmp`, "in the way"), { recursive: true });
+  host.kill("SIGTERM");
+  assert.equal((await host.exited).code, 143);
+  for (const code of good) assert.equal(readyOnDisk(dir, code), true, "a table after the failing one is saved");
+  assert.equal(existsSync(path.join(dir, `${bad}.json`)), false);
+  assert.equal(heard.lines().length, 1, heard.err);
+  assert.ok(heard.err.includes(bad), "the log names the table that was not saved");
+  return "a stop with one table that cannot be written saved the other two";
+}
+for (const said of await Promise.all([recovers(), reminds(), stops()])) console.log(said);
 console.log("save-prove ok");
