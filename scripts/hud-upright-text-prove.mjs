@@ -104,6 +104,7 @@ const run = async ({ width, height, insets }) => {
       console.log(`${tag}: ${buttons.map((b) => `${b.name} ${b.at[0]}-${b.at[2]}`).join(", ")}`);
       const wants = (phase === "main" ? 3 : 1) + held;
       check(fits || width === 320, `${tag}: the words fit side by side`);
+      check(fits || (width === 320 && phase === "main" && held > 0), `${tag}: only the four buttons at 320 px may be too wide for a font`);
       if (!fits) console.log(`  the words are wider than the row in this font: not checked`);
       check(buttons.length === wants, `${tag}: found ${buttons.length} buttons, wants ${wants}`);
       for (const [i, b] of buttons.entries()) {

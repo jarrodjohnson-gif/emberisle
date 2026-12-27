@@ -43,7 +43,9 @@ const CEILINGS = [
   // measured 2,398 to 2,402 B: the hash in its `index-<hash>.js` import moves the gzip size, so any PR could go red at random.
   { name: "table", gzipBytes: 2600 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
-  { name: "haptics", gzipBytes: 1200 },
+  // #3349, 2026-12-27: raised from 1,200 B to 1,600 B for the 7, robbery, trade, award and loss buzzes; measured 1,444 B. Only
+  // phones that can vibrate load it. Size is Claude's call (Jarrod, 2026-11-30, 2026-12-10).
+  { name: "haptics", gzipBytes: 1600 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
   // #1609: raised from 127,000 B to 128,000 B by the owner (q1655-five-six-start A, 2026-11-14): five and six seat games
   // start from the Play page; index measured 127,203 B.
@@ -270,6 +272,8 @@ const ALLOWANCE = {
   // #2173 (PR #2762), 2026-12-22, for this change only: a seat bubble moves out of a scrolling strip (+395 B), kept here so
   // index stays inside its 400 B. Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   Reactions: 450,
+  // #3349, 2026-12-27, for this change only: five new buzzes (+316 B). Claude's call under the same delegation.
+  haptics: 400,
 };
 const ALLOWANCE_RATE = 0.0033;
 const ALLOWANCE_MIN = 200;
