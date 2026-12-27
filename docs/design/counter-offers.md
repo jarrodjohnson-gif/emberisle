@@ -1,5 +1,7 @@
 # Counter-offers
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/counter-offers).
+
 Design for part 2 of [#850](https://github.com/jarrodjohnson-gif/emberisle/issues/850). Docs only. No code changes with this file.
 Written 2026-11-14 by Claude Fable.
 

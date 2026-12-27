@@ -1,5 +1,7 @@
 # Buttons: the audit and the minimal system (#1298)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/button-audit).
+
 Owner decision 4 of #1274 (2026-11-03, option C): keep today's contextual button fills until a button audit. This is that audit.
 It inventories every button, names what is merely inconsistent, and proposes the smallest system that keeps every fill as it is.
 No `src/` file changed.
@@ -109,7 +111,7 @@ Decision 4C keeps the fills below. They are listed so the later decision has the
 
 ## Pictures
 
-Real game, Chromium 153 through Playwright, device scale 1. The title and lobby are played; the table, offer, menu and results are crafted with `window.__emberisle.setState`. "After" is the same page with [after.css](after.css) on top: Question 1's A (15 px / 600 type), Question 2's A (ink focus) and the two text links, nothing else. Those two are open questions; the pictures show them so the owner can pick.
+Real game, Chromium 153 through Playwright, device scale 1. The title and lobby are played; the table, offer, menu and results are crafted with `window.__emberisle.setState`. "After" is the same page with [after.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/button-audit/after.css) on top: Question 1's A (15 px / 600 type), Question 2's A (ink focus) and the two text links, nothing else. Those two are open questions; the pictures show them so the owner can pick.
 The table picture has keyboard focus on the Outpost tile, which is `aria-disabled` ("No spot") and still inspectable. The lobby has Jarrod hosting, Josh ready, one bot, so Start shows.
 
 | Size | Title | Lobby | Table | Offer | Table menu | Results |

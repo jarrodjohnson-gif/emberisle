@@ -1,5 +1,7 @@
 # HUD pass v2 — two proposals for review
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/hud-pass/v2).
+
 These are unapproved design directions for #903. They replace the rejected cream HUD exploration, with no runtime changes. The shared board source is the current `51cbe38` build; each frame embeds the full real board screenshot at native size and places transparent HTML above it. No camera, island scale, map fit, terrain, tokens, docks, or legal markers are retouched.
 
 ## What is being compared
