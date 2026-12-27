@@ -75,10 +75,10 @@ body {
   @media (hover: hover) { &:hover { --press: calc(0.06 * var(--deep-fill, 1)); } }
   &:active { --press: calc(0.12 * var(--deep-fill, 1)); translate: 0 1px; }
 }
-/* A Build row and a good have no fill of their own, and their words reach the edge, so the wash runs past it. */
-.build-row:is(:hover, :active) { box-shadow: -8px 0 rgb(0 0 0 / var(--press)), 8px 0 rgb(0 0 0 / var(--press)); }
-[data-testid="build-list"] > ul { margin-inline: -8px; padding-inline: 8px; }
+/* A good has no fill of its own and its words reach the edge, so the wash runs 2 px past it, and the dividers beside it step
+   aside: one drawn along the wash made its rounded side look cut. */
 .hud-tray .goods-card:is(:hover, :active) { box-shadow: 0 0 0 2px rgb(0 0 0 / var(--press)); }
+.hand-resource-card-slot:has(> .goods-card:is(:hover, :active))::before, .hand-resource-card-slot:has(> .goods-card:is(:hover, :active)) + *::before { opacity: 0; }
 /* The grey zeros of an empty hand keep 4.5:1 on the wash. */
 .goods-empty:is(:hover, :active) > :is(.goods-count, .goods-label) { color: #4c5a57; }
 /* A drag across the table's controls selects none of their words. The chat and the log stay selectable. */
@@ -406,7 +406,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 }
 /* #3294: a row is its name and price, then the Place pill or the reason it is blocked at the right end. Either one drops
    under the price when large text leaves no room beside it. */
-.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
+/* #3330: its pressed fill reaches 8 px past the words with round corners, so the line between two rows is the list's. */
+[data-testid="build-list"] > ul { margin-inline: -8px; padding-inline: 8px; }
+[data-testid="build-list"] li { border-top: 1px solid #e3eae7; }
+.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: calc(100% + 16px); min-height: 55px; margin-inline: -8px; padding: 6px 8px; border-radius: 8px; text-align: left; }
 .build-row[aria-disabled='true'] { cursor: not-allowed; }
 .build-row[aria-disabled='true'] b { color: var(--color-muted); }
 /* A good the hand is short of is a hollow chip: the good's symbol colour (--sym, hand-motion.css) on its edge and icon. */
