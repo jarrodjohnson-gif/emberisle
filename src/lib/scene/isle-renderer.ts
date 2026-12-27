@@ -2027,6 +2027,8 @@ export class IsleRenderer {
       if (o.isMaterial) {
         for (const v of Object.values(o as object)) if (v?.isTexture) free(v);
         for (const u of Object.values(o.uniforms ?? {})) free(u.value);
+        // three's own lighting table, shared by every lit material, is only reachable here, and only until the dispose below.
+        free((this.renderer.properties.get(o) as { uniforms?: { dfgLUT?: { value: unknown } } }).uniforms?.dfgLUT?.value);
       } else if (!o.isTexture && !o.isBufferGeometry && !o.isWebGLRenderTarget) return;
       o.dispose();
     };
@@ -2036,12 +2038,17 @@ export class IsleRenderer {
       [m.material].flat().forEach(free);
       free(m.customDepthMaterial);
       free(m.shadow?.map);
+      // A batched mesh keeps its matrices and colours in textures of its own.
+      for (const v of Object.values(o)) if (v?.isTexture) free(v);
       if (m.isInstancedMesh) m.dispose();
     });
     free(this.under);
     free(this.composer?.renderTarget1);
     free(this.composer?.renderTarget2);
-    for (const pass of this.composer?.passes ?? []) Object.values(pass).forEach(free);
+    for (const pass of this.composer?.passes ?? []) {
+      Object.values(pass).forEach(free);
+      free((pass as { _fsQuad?: { _mesh: THREE.Mesh } })._fsQuad?._mesh.geometry);
+    }
   }
   // What a new renderer takes over from one whose context never came back: the player's eye and the water probe's answer.
   carry() {

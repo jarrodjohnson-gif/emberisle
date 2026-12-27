@@ -147,36 +147,37 @@ const helpers = () => {
       }
       return { far: +(far / (p.length / 4)).toFixed(5), mean: +(sum / (p.length / 4)).toFixed(4), colours: colours.size };
     },
+    // Notes every object that anything asks to be told of its dispose, wherever three keeps it.
+    watchThree: () => {
+      let proto = window.__isle.scene;
+      while (!Object.hasOwn(proto, "addEventListener")) proto = Object.getPrototypeOf(proto);
+      const add = proto.addEventListener;
+      window.__heard = [];
+      const met = new WeakSet();
+      proto.addEventListener = function (type, fn) {
+        if (type === "dispose" && !met.has(this)) { met.add(this); window.__heard.push(new WeakRef(this)); }
+        return add.call(this, type, fn);
+      };
+    },
     counts: async () => {
       const i = window.__isle;
       const { info } = i.renderer;
-      // Draw the sea's visitors too: they swim in at their own time, and would be counted in one reading and not in another.
-      const shown = [];
-      i.oceanLife.group.traverse((o) => shown.push([o, o.visible, o.frustumCulled]));
-      i.oceanLife.fish.traverse((o) => shown.push([o, o.visible, o.frustumCulled]));
-      for (const [o] of shown) o.visible = !(o.frustumCulled = false);
+      // Draw everything, in view or not, and the sea's visitors too: what moves by itself would be counted in one reading and
+      // not in another.
+      const shown = [], sea = new Set();
+      for (const g of [i.oceanLife.group, i.oceanLife.fish]) g.traverse((o) => sea.add(o));
+      i.scene.traverse((o) => shown.push([o, o.visible, o.frustumCulled]));
+      for (const [o] of shown) o.frustumCulled = false;
       const from = i.renders;
       await rafs(() => {
-        for (const [o] of shown) o.visible = true;
+        for (const o of sea) o.visible = true;
         i.wake();
         return i.renders >= from + 4;
-      }, 60_000, "no frame with the sea's visitors");
+      }, 60_000, "no frame with everything drawn");
       for (const [o, visible, culled] of shown) [o.visible, o.frustumCulled] = [visible, culled];
-      // three's own listeners on everything the board draws.
-      const seen = new Set();
+      // three's own listeners, on every object that has had one since watchThree.
       let three = 0;
-      const count = (o) => {
-        if (!o || typeof o !== "object" || seen.has(o)) return;
-        seen.add(o);
-        three += o._listeners?.dispose?.length ?? 0;
-        if (o.isMaterial) {
-          Object.values(o).forEach((v) => v?.isTexture && count(v));
-          Object.values(o.uniforms ?? {}).forEach((u) => u.value?.isTexture && count(u.value));
-        }
-      };
-      i.scene.traverse((o) => { count(o); count(o.geometry); [o.material].flat().forEach(count); count(o.shadow?.map); });
-      for (const pass of i.composer.passes) Object.values(pass).forEach((v) => (v?.isMaterial || v?.isTexture || v?.isWebGLRenderTarget) && count(v));
-      [i.composer.renderTarget1, i.composer.renderTarget2, i.under].forEach(count);
+      for (const o of window.__heard) three += o.deref()?._listeners?.dispose?.length ?? 0;
       return { geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs.length, page: pageListeners(), three };
     },
     // Hidden, as the page sees it.
@@ -293,9 +294,10 @@ add("on the title and in the waiting room", async (name) => {
   await t.close();
 });
 
-add("five times, zoomed in and moved, with nothing left over", async (name) => {
-  const t = await open();
+for (const [jelly, water] of [["lite", "simple"], ["full", "crystal"]]) add(`five times, zoomed in and moved, with nothing left over, ${jelly} board`, async (name) => {
+  const t = await open({ jelly, water });
   await table(t.page);
+  await t.page.evaluate(() => window.__loss.watchThree());
   await t.page.evaluate(() => {
     const i = window.__isle;
     i.applyPose({ ...i.pose(), zoom: 1.7, tx: 0.8, tz: 0.5, azimuth: 0.4 });
@@ -305,6 +307,7 @@ add("five times, zoomed in and moved, with nothing left over", async (name) => {
   const eye = () => t.page.evaluate(() => window.__isle.pose());
   const was = await eye();
   await keep(t.page, "before", "zoomed");
+  const cdp = await t.page.context().newCDPSession(t.page);
   const counts = [];
   // The fourth and fifth come together: the memory goes again before the board has drawn.
   for (const n of [1, 2, 3, 5]) {
@@ -313,6 +316,8 @@ add("five times, zoomed in and moved, with nothing left over", async (name) => {
     await returned(t.page, `${name}, loss ${n}`);
     await keep(t.page, "after", "zoomed");
     await same(t.page, `${name}, loss ${n}`);
+    // three drops its old shadow material on each return, so what nothing holds any more is cleared away first.
+    await cdp.send("HeapProfiler.collectGarbage");
     counts.push(await t.page.evaluate(() => window.__loss.counts()));
   }
   // What a picture cannot show here: the colour behind the sea, and a water probe under way, which would take the first slow
@@ -321,7 +326,7 @@ add("five times, zoomed in and moved, with nothing left over", async (name) => {
     const i = window.__isle;
     const colour = () => i.renderer.getClearColor(i.scene.fog.color.clone()).getHex();
     const was = colour();
-    i.probe = { stage: "simple", frames: 9, ms: 80 };
+    i.probe = { stage: i.waterPath, frames: 9, ms: 80 };
     await window.__loss.lose();
     // A browser takes no return while it is still telling the page of the loss.
     await new Promise((r) => setTimeout(r, 50));
@@ -331,7 +336,7 @@ add("five times, zoomed in and moved, with nothing left over", async (name) => {
     return { was, now: colour(), probe: { stage, frames, ms } };
   });
   assert.equal(kept.now, kept.was, `${name}: the colour behind the sea`);
-  assert.deepEqual(kept.probe, { stage: "simple", frames: 0, ms: 0 }, `${name}: the water probe starts its stage over`);
+  assert.deepEqual(kept.probe, { stage: water, frames: 0, ms: 0 }, `${name}: the water probe starts its stage over`);
   console.log(`    counts ${JSON.stringify(counts)}`);
   for (const c of counts) assert.deepEqual(c, counts[0], `${name}: something is left over`);
   assert.deepEqual(await eye(), was, `${name}: the eye moved`);
