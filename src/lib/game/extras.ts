@@ -62,17 +62,22 @@ export function addExtras(s: GameState, on: Extra[], old?: GameState | null, was
 
 const near = (a: HexCell, b: HexCell) => Math.hypot(a.q - b.q, a.r - b.r, a.q + a.r - b.q - b.r) < 2;
 
+// Lands may be shared with the state before this one (#3125), so a changed land is a new object and the old one stays as it was.
+function turnLand(s: GameState, hit: (h: HexCell) => unknown, to?: "ash" | "rich") {
+  s.hexes = s.hexes.map((h) => {
+    if (!hit(h)) return h;
+    const { ash, rich, ...land } = h;
+    return to ? { ...land, [to]: true } : land;
+  });
+}
+
 function volcano(s: GameState, sum: number) {
   const x = s.extras!;
-  for (const h of s.hexes) if (h.rich && h.pip === sum) delete h.rich;
+  turnLand(s, (h) => h.rich && h.pip === sum);
   if (x.ash) {
     x.ash -= 1;
     if (!x.ash) {
-      for (const h of s.hexes) {
-        if (!h.ash) continue;
-        delete h.ash;
-        h.rich = true;
-      }
+      turnLand(s, (h) => h.ash, "rich");
       log(s, "The ash clears. The soil it leaves pays one more next time.");
     }
   }
@@ -82,11 +87,7 @@ function volcano(s: GameState, sum: number) {
   x.heat = 0;
   x.ash = ASH;
   const top = s.hexes.find((h) => h.volcano)!;
-  for (const h of s.hexes) {
-    if (h.terrain === "waste" || !near(h, top)) continue;
-    delete h.rich;
-    h.ash = true;
-  }
+  turnLand(s, (h) => h.terrain !== "waste" && near(h, top), "ash");
   log(s, `The volcano erupts! The lands around it pay nothing for ${ASH} rolls.`);
 }
 
@@ -118,8 +119,7 @@ function sitAcross(s: GameState) {
   const mate = rest.find((p) => p.id === partner(s, first!.id))!;
   const [second, last] = rest.filter((p) => p !== mate);
   s.players = [first!, second!, mate, last!];
-  const line = s.log.findLastIndex((l) => l.startsWith(`${first!.name} places first`));
-  if (line >= 0) s.log[line] = `${first!.name} places first, then ${second!.name}, ${mate.name}, and ${last!.name}.`;
+  s.log = s.log.map((l) => (l.startsWith(`${first!.name} places first`) ? `${first!.name} places first, then ${second!.name}, ${mate.name}, and ${last!.name}.` : l));
 }
 
 type Step = (prev: GameState, actor: string, action: Action) => { state: GameState; error?: string };

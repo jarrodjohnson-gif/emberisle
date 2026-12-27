@@ -12,7 +12,7 @@ import { hostPort as waitForHostPort } from "../scripts/proof-host-port.mjs";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { createExpandedGame } from "../src/lib/game/expanded.ts";
-import { addExtras, ASH, DRY, EXTRAS, extrasBotAction, HEAT, readExtras, TEAM_TARGET } from "../src/lib/game/extras.ts";
+import { addExtras, ASH, DRY, EXTRAS, extrasBotAction, extrasStep, HEAT, readExtras, TEAM_TARGET } from "../src/lib/game/extras.ts";
 import { applyAction, stealTargets, teamOf, totalVP } from "../src/lib/game/rules.ts";
 import { RESOURCES } from "../src/lib/game/types.ts";
 import { runEnded } from "./extras.mjs";
@@ -112,6 +112,35 @@ check(`volcano: every ${HEAT} sevens, ${ASH} rolls of ash, then one rich payout`
   console.log(`     ${eruptions} eruptions, ${bonus} rich payouts in 12 games`);
 });
 
+check("the state before a move is left as it was, its lands and log too, when the base step shares them", () => {
+  const freeze = (v) => (v && typeof v === "object" && (Object.values(v).forEach(freeze), Object.freeze(v)), v);
+  // As #3125's rules do it: the new state holds the same lands and log as the old one. A write in place throws here.
+  const share = (dice, more = {}) => (prev) => ({ state: { ...structuredClone(prev), hexes: prev.hexes, log: prev.log, dice, ...more } });
+  let g = { ...playOn(deal(["volcano"], 5), (s) => s.phase === "main"), phase: "roll" };
+  const roll = (a, b) => {
+    const was = freeze(g);
+    g = extrasStep(was, was.current, { type: "roll" }, share([a, b])).state;
+    return g.hexes.filter((h, i) => h !== was.hexes[i]).length;
+  };
+  g.extras = { ...g.extras, heat: 0 };
+  for (let i = 1; i < HEAT; i++) assert.equal(roll(3, 4), 0, "a rumble changes no land");
+  assert(roll(3, 4) > 2, "the eruption covers the lands around it");
+  const ash = g.hexes.filter((h) => h.ash);
+  for (let i = 1; i < ASH; i++) assert.equal(roll(1, 1), 0);
+  assert.equal(roll(1, 1), ash.length, "only the lands under ash change");
+  assert.deepEqual(g.hexes.filter((h) => h.rich).map((h) => h.id), ash.map((h) => h.id));
+  const { pip } = ash.find((h) => h.pip !== 2);
+  const same = g.hexes.filter((h) => h.rich && h.pip === pip).length;
+  assert.equal(roll(Math.max(1, pip - 6), Math.min(6, pip - 1)), same, "rich soil is used up where the number came up, and nowhere else");
+
+  const start = deal(["teams"], 7);
+  const first = start.players[0];
+  start.log = [...start.log, `${first.name} places first, then the rest.`];
+  freeze(start);
+  const sat = extrasStep(start, first.id, { type: "roll" }, share(null, { phase: "setupSettle" })).state;
+  assert.equal(sat.log.at(-1), `${first.name} places first, then ${sat.players.slice(1, 3).map((p) => p.name).join(", ")}, and ${sat.players[3].name}.`);
+  assert.equal(teamOf(sat, first.id).includes(sat.players[2].id), true);
+});
 check("volcano on the five-seat island, with paired turns", () => {
   const g = addExtras(createExpandedGame({ seed: 3, humans: [], bots: 5 }), ["volcano", "bottle", "teams"]);
   assert.equal(g.hexes.filter((h) => h.volcano).length, 1);
@@ -362,7 +391,8 @@ async function move(p, m) {
 }
 for (let i = 0; i < 3000 && a.state.game.phase !== "over"; i++) {
   const g = a.state.game;
-  const rich = people.find((p) => p.state.game.extras.bottles[p.state.you] && g.phase !== "discard" && g.bank.wool > 0);
+  // The first bottle waits for another seat's turn, so every game shows one opened there.
+  const rich = people.find((p) => p.state.game.extras.bottles[p.state.you] && (offTurn > 0 || p.state.you !== g.current) && g.phase !== "discard" && g.bank.wool > 0);
   if (rich) {
     if (rich.state.you !== g.current) offTurn++;
     await move(rich, { type: "openBottle", resource: "wool" });
