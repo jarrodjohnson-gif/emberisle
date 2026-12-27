@@ -9,6 +9,7 @@ import * as real from './pr-signal.mjs';
 const A = 'a'.repeat(40), B = 'b'.repeat(40);
 const green = { name: 'checks', app: { id: 15368 }, head_sha: A, status: 'completed', conclusion: 'success' };
 const loosen = { ...green, name: 'loosen' };
+const skipped = { ...green, conclusion: 'skipped' };
 // The clerk's comment carrying his answer: owner-ok counts only with its marker for the head.
 const okFor = (sha = A) => ({ id: 2, created_at: '2026-11-21T02:00:00Z', author_association: 'OWNER', body: `Owner answer (Desk page, 2026-11-21T02:00:00Z): A: ship it\n<!-- owner-ok: ${sha} -->` });
 const review = (sha = A, clean = true, extra = '') => ({ id: 1, created_at: '2026-11-21T01:00:00Z', author_association: 'OWNER',
@@ -52,6 +53,10 @@ const CASES = [
   ['a clean marker with no reviewer footer', { comments: [{ id: 1, created_at: '2026-11-21T01:00:00Z', author_association: 'OWNER', body: `<!-- review-desk -->\nClean.\n<!-- review-desk: clean ${A} -->` }] }, 'signal:yellow'],
   ['reviewer and builder are the same model', { comments: [{ ...review(), body: review().body.replace('Builder: Sonnet 5.5', 'Builder: Claude Opus 5.5') }] }, 'signal:yellow'],
   ['reviewed and green, but it touches AGENTS.md', { files: [{ filename: 'src/a.ts', status: 'modified', additions: 1, deletions: 0 }, { filename: 'AGENTS.md', status: 'modified', additions: 1, deletions: 0 }] }, 'signal:red'],
+  // #3188: a draft's first run leaves a skipped `checks` run beside the real one. It neither passes nor fails the PR.
+  ['it touches AGENTS.md, and a skipped run sits beside the green one', { checks: [skipped, green, loosen], files: [{ filename: 'AGENTS.md', status: 'modified', additions: 1, deletions: 0 }] }, 'signal:red'],
+  ['it touches AGENTS.md, and the only checks run was skipped', { checks: [skipped, loosen], files: [{ filename: 'AGENTS.md', status: 'modified', additions: 1, deletions: 0 }] }, 'signal:yellow'],
+  ['it touches AGENTS.md, and a skipped run sits beside a red one', { checks: [skipped, { ...green, conclusion: 'failure' }, loosen], files: [{ filename: 'AGENTS.md', status: 'modified', additions: 1, deletions: 0 }] }, 'signal:yellow'],
   ['it touches AGENTS.md and is not reviewed yet', { comments: [], files: [{ filename: 'AGENTS.md', status: 'modified', additions: 1, deletions: 0 }] }, 'signal:yellow'],
   ['a new workflow file named CI.yml', { files: [{ filename: '.github/workflows/CI.yml', status: 'added', additions: 9, deletions: 0 }] }, 'signal:red'],
   ['a stale green label is replaced', { comments: [], labels: ['signal:green', 'tier:2'] }, 'signal:yellow'],
@@ -177,6 +182,7 @@ const MUTANTS = [
   ['6: owner-ok not pinned to the head', "labels.filter(l => l !== 'owner-ok' || ownerOkHead(comments) === current.head?.sha)", 'labels'],
   ['3: loosen not read', 'checkRuns: [...checks, ...loosen]', 'checkRuns: checks'],
   ['4: registration lines not checked', 'files.some(f => fileRefusals(f).length)', 'files.some(f => fileRefusals({ ...f, filename: "src/x.ts" }).length)'],
+  ['#3188: a skipped run counts as not green', " && c.conclusion !== 'skipped'", ''],
   ['14: one error stops the sweep', 'results.push({ number: p.number, error: String(e?.message ?? e) });', 'throw e;'],
 ];
 const dir = mkdtempSync(new URL('./.pr-signal-mutants-', import.meta.url).pathname);
