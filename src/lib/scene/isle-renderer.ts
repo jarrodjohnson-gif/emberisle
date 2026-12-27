@@ -176,6 +176,8 @@ const GATE_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel",
 const GLIDE_MS = 280;
 // Frames after a resize that measure the hole again: the HUD settles into its new layout a frame or two after the event.
 const RELAYOUT_FRAMES = 4;
+// #3111: how long a lost graphics context may stay away, page in view, before the canvas gives it up.
+const CONTEXT_WAIT_MS = 4000;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 32;
 const _eye = new THREE.Vector3();
@@ -315,6 +317,8 @@ export class IsleRenderer {
   // The table extras' volcano, flag and bottles, once a game has extras.
   private extras: ExtrasScene | null = null;
   private awardHole: Insets | null = null;
+  // #541: the winner's markers (their keys' first letters) and when they flip on.
+  private awardFlip: { keys: string; at: number } | null = null;
   // An armed Upgrade: only the player's own outposts are legal, so a touch tap on one raises it at once, with no Place chip.
   private oneTap = false;
   // A build is armed (#667): a tap on a hex is aimed at a placement, so it makes no touch sound.
@@ -355,6 +359,24 @@ export class IsleRenderer {
   private probed: { path: WaterPath; ms: number } | null = null;
   private probe: { stage: WaterPath; frames: number; ms: number } | null = null;
   private crystalOk = false;
+  // #3289: the crystal sea's frame time as the probe measured it (at a pixel ratio of at most 2, with no multisampling), or
+  // null until it has. Only a GPU with time to spare draws sharper than before, so a slow one keeps its picture and its cost,
+  // and the picture only ever steps up, once.
+  private crispMs: number | null = null;
+  // Up to SMOOTH_MS the scene is multisampled (about a fifth more per frame, inside the sea's 22 ms budget). Up to FINE_MS a
+  // screen finer than 2 gets its full pixel ratio, up to 3: 2.25 times the pixels, still under 16 ms.
+  private static readonly SMOOTH_MS = 16;
+  private static readonly FINE_MS = 7;
+  // Sharper drawing is given up for good (this page, and this tab's reloads after a lost context) when moving frames run
+  // late or the browser drops the graphics context: a warm phone, or one short of graphics memory, goes back to the
+  // picture and cost it had before #3289.
+  private plain = crispOff();
+  private pace = { n: 0, late: 0, streak: false, lost: false, watched: false };
+  private onSharpLost = () => {
+    // Remembered for a reload of this tab too: a context lost for want of memory would be lost again.
+    crispOff(true);
+    this.plain = this.pace.lost = true;
+  };
   private motion = { value: 1 };
   // The sea's shared clock, motion and paper fade (inner and outer radius), for the crystal sea, its floor and the simple sea.
   private sea!: SeaUniforms;
@@ -441,6 +463,7 @@ export class IsleRenderer {
     }
     // A lost context takes its fences with it: drop ours, or ambient frames would wait on it for good.
     canvas.addEventListener("webglcontextlost", this.onContextLost);
+    canvas.addEventListener("webglcontextrestored", this.onContextRestored);
     // `?fps` on the page's address: a small overlay of the frame's cost (frame interval, the draw's CPU time, the GPU's lag
     // behind it by fence), draw calls and triangles, for reading numbers off a phone.
     if (new URLSearchParams(location.search).has("fps")) this.fps = makeFps(this.renderer);
@@ -556,7 +579,11 @@ export class IsleRenderer {
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
-    this.composer.addPass(new OutputPass());
+    const out = new OutputPass();
+    // #3289: the last pass draws to the screen, so nothing reads the other buffer: without the swap the scene always draws
+    // into the same target, and the second one (and its samples) is never allocated.
+    out.needsSwap = false;
+    this.composer.addPass(out);
     this.resize();
     this.renderer.setAnimationLoop(this.tick);
     // #1857: the soft shadows join the composer after the first frame (owner, 2026-11-28, A).
@@ -1097,7 +1124,9 @@ export class IsleRenderer {
     this.cancelPlop();
     this.clearPayers();
     this.stopped = true;
+    clearTimeout(this.goneTimer);
     this.renderer?.domElement?.removeEventListener("webglcontextlost", this.onContextLost);
+    this.renderer?.domElement?.removeEventListener("webglcontextrestored", this.onContextRestored);
     this.dropFence();
     this.fps?.el?.remove();
     this.cancelAppearance();
@@ -1203,6 +1232,7 @@ export class IsleRenderer {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
     this.composer?.setSize(w, h);
+    if (this.composer) this.smoothEdges();
     const ratio = this.renderer.getPixelRatio();
     this.under?.setSize(Math.round(w * ratio), Math.round(h * ratio));
     this.sizeSsao();
@@ -1266,7 +1296,11 @@ export class IsleRenderer {
     const carry = upright === this.fitUpright;
     this.fitUpright = upright;
     if (!was) {
-      this.applyPose(this.fitPose(f));
+      const { carried } = this;
+      this.carried = null;
+      const home = this.fitPose(f);
+      if (carried?.view === this.view) for (const k of ["tx", "tz", ...EYE_KEYS] as const) home[k] = carried.eye[k];
+      this.applyPose(home);
       this.orbit.update();
       return;
     }
@@ -1755,6 +1789,9 @@ export class IsleRenderer {
       this.clampPan();
       this.stepGlide(now);
     }
+    // #3111: nothing can be drawn on a lost context, and a frame that only seemed to draw would settle the loading steps, the
+    // water probe and the fence on it. The next frame after the return draws the newest state.
+    if (this.renderer.getContext().isContextLost()) return;
     // Moving frames, including busy ones, wait for the previous GPU work instead of flooding a software renderer's queue.
     // Explicit reduced-motion frames still draw immediately, including synchronous snapshots, except while the loading screen
     // is up (#1385): there a burst of them filled a software renderer's queue and the next GL call held the main thread
@@ -1763,6 +1800,7 @@ export class IsleRenderer {
       if (calm) this.busyUntil = Math.max(this.busyUntil, now + 100);
       return;
     }
+    this.watchPace(now, gap === 0 && !calm);
     // Keep a motion resume pending until a frame is accepted; a GPU wait must not consume the paused-time reset.
     this.wasCalm = calm;
     this.lastFrame = now;
@@ -1897,6 +1935,8 @@ export class IsleRenderer {
     this.choice = choice;
     // The probe runs once, when nothing has chosen for it: first on the simple sea, then (if that is quick) on the crystal one.
     this.probe = !choice && !this.probed && this.crystalOk ? { stage: "simple", frames: 0, ms: 0 } : null;
+    // #3289: a saved Crystal times the crystal sea once too, for the sharpness alone (the sea stays as chosen).
+    if (choice === "crystal" && this.crispMs === null && this.crystalOk && !this.software && !this.plain) this.probe = { stage: "crystal", frames: 0, ms: 0 };
     this.applyWater();
   }
 
@@ -1915,14 +1955,81 @@ export class IsleRenderer {
     if (this.crystal) this.crystal.group.visible = path === "crystal";
     // The crystal sea's edge strip draws its own thin lace.
     this.opaqueSea.visible = this.foam.visible = path === "simple";
-    const ratio = Math.min(window.devicePixelRatio, path === "simple" && this.coarse() ? 1.5 : 2);
+    const ratio = path === "crystal" && this.fine() ? Math.min(window.devicePixelRatio, 3) : Math.min(window.devicePixelRatio, path === "simple" && this.coarse() ? 1.5 : 2);
     // The first call at boot is usually the simple sea at the ratio the constructor set: no second resize then.
     if (ratio !== this.renderer.getPixelRatio()) {
       this.renderer.setPixelRatio(ratio);
       this.composer.setPixelRatio(ratio);
       this.resize();
-    } else this.wake();
+    } else {
+      this.smoothEdges();
+      this.wake();
+    }
     this.onWater({ path, source: this.choice ? "saved" : "probe", ms: this.probed?.ms ?? null });
+  }
+
+  // #3289: a screen with more than 2 pixels a point, on a real GPU quick enough to fill it.
+  private fine() {
+    return window.devicePixelRatio > 2 && this.quick() && this.crispMs! <= IsleRenderer.FINE_MS;
+  }
+
+  // #3289: a real GPU whose crystal sea left time to spare, and that has not run late or lost its context since.
+  private quick() {
+    return !this.software && !this.plain && this.crispMs !== null && this.crispMs <= IsleRenderer.SMOOTH_MS;
+  }
+
+  // #3289: called before each frame that is drawn; `moving` when the loop asked for it with no gap. While the picture is
+  // sharper than before, counts the moving frames that follow one another later than LATE_MS (under about 40 a second).
+  // When more than half of PACE_FRAMES are late, or the context was lost, the sharper drawing ends for good.
+  private watchPace(now: number, moving: boolean) {
+    const p = this.pace;
+    if (p.lost) {
+      // The context is back: draw as before #3289 from here on.
+      if (!this.renderer.getContext().isContextLost()) {
+        p.lost = false;
+        this.applyWater();
+      }
+      return;
+    }
+    if (this.plain || this.waterPath !== "crystal" || !this.quick()) return void (p.streak = false);
+    let drop = false;
+    if (!moving || boot.intro || !this.settledAt) p.streak = false;
+    else {
+      if (p.streak) {
+        p.n++;
+        if (now - this.lastFrame > LATE_MS) p.late++;
+        if (p.n >= PACE_FRAMES) {
+          drop ||= p.late * 2 > p.n;
+          p.n = p.late = 0;
+        }
+      }
+      p.streak = true;
+    }
+    if (!drop) return;
+    this.plain = true;
+    this.applyWater();
+  }
+
+  // #3289: the scene is drawn into the composer's own target, which the canvas's antialiasing never reaches, so its edges
+  // were stair-stepped. On the crystal sea, once the GPU has shown time to spare, the target is multisampled: 4 samples up
+  // to 2.6 million pixels, 2 up to 6 million, none above (graphics memory grows with samples times pixels). Not above a
+  // pixel ratio of 2, where the pixels are fine enough; not on the simple sea, a slow GPU or a software one, which keep
+  // their picture and their cost.
+  private smoothEdges() {
+    const ratio = this.renderer.getPixelRatio();
+    const mp = (this.sizeW * ratio * this.sizeH * ratio) / 1e6;
+    const samples = this.waterPath !== "crystal" || !this.quick() || ratio > 2 ? 0 : mp <= 2.6 ? 4 : mp <= 6 ? 2 : 0;
+    // The first sharper picture starts the watch for a lost context (one listener, gone with its first call).
+    if ((samples || ratio > 2) && !this.pace.watched) {
+      this.pace.watched = true;
+      this.renderer.domElement.addEventListener("webglcontextlost", this.onSharpLost, { once: true });
+    }
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples === samples) continue;
+      t.samples = samples;
+      // The next frame builds it again with the new sample count.
+      t.dispose();
+    }
   }
 
   // Dock targets follow camera and canvas changes; ambient frames leave their cached positions alone.
@@ -2009,7 +2116,10 @@ export class IsleRenderer {
     // #1385: not while the loading screen is up. Each probe frame waits for the GPU to finish (readPixels), which in
     // software GL holds the main thread for hundreds of ms, and would land in the fade or the push.
     const settled = this.settledAt > 0 && now - this.settledAt > 1000 && now - this.lastPointer > 1000 && !boot.intro;
-    if (!p || p.stage !== this.waterPath || !this.lastState || !settled || ++p.frames <= warm) return;
+    // #3289: the crystal stage also decides the sharpness, so it waits for the island's scenes: the stand-in slabs draw
+    // far quicker than the land a game is played on.
+    const standIn = p?.stage === "crystal" && this.landState.displayed !== this.landState.requested && !this.landState.error;
+    if (!p || p.stage !== this.waterPath || !this.lastState || !settled || standIn || ++p.frames <= warm) return;
     const gl = this.renderer.getContext();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     p.ms += performance.now() - t0;
@@ -2019,7 +2129,9 @@ export class IsleRenderer {
     if (p.stage === "simple" && ms <= budget) this.probe = { stage: "crystal", frames: 0, ms: 0 };
     else {
       this.probe = null;
-      this.probed = { path: p.stage === "crystal" && ms <= budget ? "crystal" : "simple", ms };
+      // A saved choice keeps its "saved" report: its probe was for the sharpness alone.
+      if (!this.choice) this.probed = { path: p.stage === "crystal" && ms <= budget ? "crystal" : "simple", ms };
+      if (p.stage === "crystal") this.crispMs = ms;
     }
     this.applyWater();
   }
@@ -2032,12 +2144,76 @@ export class IsleRenderer {
     if (this.fence && gl instanceof WebGL2RenderingContext && !gl.isContextLost()) gl.deleteSync(this.fence);
     this.fence = null;
   }
+  // #3111: a phone took the graphics memory back. three rebuilds itself when the context returns and uploads everything again
+  // on the next draw; until then the loop draws nothing (tick).
   private onContextLost = () => {
     this.fence = null;
+    this.releaseGpu();
+    this.awaitContext();
   };
+  private onContextRestored = () => {
+    clearTimeout(this.goneTimer);
+    this.fence = null;
+    // The only setting of ours that three's rebuild drops.
+    this.renderer.setClearColor(PAPER, 1);
+    // The first frames compile every shader again: a water probe under way starts its stage over, or it would call the GPU slow.
+    if (this.probe) this.probe = { ...this.probe, frames: 0, ms: 0 };
+    this.wake();
+  };
+  // A context that stays away this long with the page in view is given up: the canvas makes a new renderer (IslandCanvas).
+  onGone: () => void = () => {};
+  private goneTimer: ReturnType<typeof setTimeout> | undefined;
+  private awaitContext() {
+    clearTimeout(this.goneTimer);
+    if (!document.hidden && this.renderer.getContext().isContextLost()) this.goneTimer = setTimeout(() => this.onGone(), CONTEXT_WAIT_MS);
+  }
+  // three's rebuild forgets what it had uploaded but leaves its old "dispose" listeners, and all they hold, on every geometry,
+  // material and texture: one more set per loss. A dispose takes them off, and the next draw uploads the object as if new.
+  private releaseGpu() {
+    const seen = new Set<unknown>();
+    const free = (x: unknown) => {
+      if (!x || typeof x !== "object" || seen.has(x)) return;
+      seen.add(x);
+      const o = x as { isMaterial?: boolean; isTexture?: boolean; isBufferGeometry?: boolean; isWebGLRenderTarget?: boolean; uniforms?: Record<string, { value: unknown }>; dispose(): void };
+      if (o.isMaterial) {
+        for (const v of Object.values(o as object)) if (v?.isTexture) free(v);
+        for (const u of Object.values(o.uniforms ?? {})) free(u.value);
+        // three's own lighting table, shared by every lit material, is only reachable here, and only until the dispose below.
+        free((this.renderer.properties.get(o) as { uniforms?: { dfgLUT?: { value: unknown } } }).uniforms?.dfgLUT?.value);
+      } else if (!o.isTexture && !o.isBufferGeometry && !o.isWebGLRenderTarget) return;
+      o.dispose();
+    };
+    for (const root of [this.scene, this.flights?.scene]) root?.traverse((o) => {
+      const m = o as THREE.InstancedMesh & THREE.DirectionalLight;
+      free(m.geometry);
+      [m.material].flat().forEach(free);
+      free(m.customDepthMaterial);
+      free(m.shadow?.map);
+      // A batched mesh keeps its matrices and colours in textures of its own.
+      for (const v of Object.values(o)) if (v?.isTexture) free(v);
+      if (m.isInstancedMesh) m.dispose();
+    });
+    free(this.under);
+    free(this.composer?.renderTarget1);
+    free(this.composer?.renderTarget2);
+    for (const pass of this.composer?.passes ?? []) {
+      Object.values(pass).forEach(free);
+      free((pass as { _fsQuad?: { _mesh: THREE.Mesh } })._fsQuad?._mesh.geometry);
+    }
+  }
+  // What a new renderer takes over from one whose context never came back: the player's eye and the water probe's answer.
+  carry() {
+    return { view: this.view, eye: this.pose(), probed: this.probed, free: this.camera.position.clone() };
+  }
+  private carried: ReturnType<IsleRenderer["carry"]> | null = null;
+  adopt(from: ReturnType<IsleRenderer["carry"]>) {
+    this.probed = from.probed;
+    this.camera.position.copy(from.free);
+    this.carried = from;
+  }
   private fenceFrame() {
     const gl = this.renderer.getContext();
-    if (!(gl instanceof WebGL2RenderingContext) || this.fence) return;
+    if (!(gl instanceof WebGL2RenderingContext) || this.fence || gl.isContextLost()) return;
     this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
   }
@@ -2507,6 +2683,7 @@ export class IsleRenderer {
 
   private onVisibility = () => {
     if (document.hidden) this.rat.cancel();
+    this.awaitContext();
   };
 
   // The roll moment's hold on the centre (Dice.tsx useMomentUp). Its release lets the waiting goods go at once.
@@ -2586,11 +2763,20 @@ export class IsleRenderer {
     }
   }
 
+  // #541: `delay` ms from now, the winner's markers flip onto their pieces; until then they are off (a past time shows them whole). For the win moment only.
+  flipAwards(delay: number) {
+    const s = this.lastState;
+    if (!s?.winner) return;
+    this.awardFlip = { keys: (s.longestRoad === s.winner ? "e" : "") + (s.largestArmy === s.winner ? "v" : ""), at: performance.now() + delay };
+    this.stepAwards();
+    this.wake();
+  }
+
   private stepAwards() {
     const c = this.renderer.domElement;
     const view = { cam: this.cam(), w: c.clientWidth || 1, h: c.clientHeight || 1, hole: this.play() ? this.awardHole : null };
     const busy = new Set(this.landings.map((l) => l.obj.userData["key"] as string));
-    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view)) this.wake();
+    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view, this.awardFlip)) this.wake();
   }
 
   private buildMarks(state: GameState, hi: Highlights, interactive: boolean) {
@@ -3297,4 +3483,18 @@ function snapBezier(u: number) {
   }
   const t = (lo + hi) / 2;
   return 2.4 * (1 - t) ** 2 * t + 3 * (1 - t) * t * t + t ** 3;
+}
+
+// #3289: moving frames further apart than this are late, and this many of them are judged together.
+const LATE_MS = 24;
+const PACE_FRAMES = 120;
+// #3289: whether this tab lost its graphics context while drawing sharper (kept for its reloads), or records that it did.
+function crispOff(set = false): boolean {
+  try {
+    if (set) sessionStorage.setItem("emberisle-crisp", "off");
+    return sessionStorage.getItem("emberisle-crisp") === "off";
+  } catch {
+    // Storage blocked: nothing is remembered.
+    return false;
+  }
 }

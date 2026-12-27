@@ -243,7 +243,7 @@ remains this document, from #750/#754. This note adds source facts, not another 
 At main `f1d2c155616b37370ac37f9de00cf4df74493148`,
 [ClassicBoard already exists](../../src/lib/scene/classic-board.ts#L51).
 Its [quality constants](../../src/lib/scene/classic-board.ts#L16) use 18 rings for full and 12 for lite.
-Current [terrain.ts](../../src/lib/scene/terrain.ts#L12) uses 12 rings.
+The later [terrain.ts](https://github.com/jarrodjohnson-gif/emberisle/blob/33da17ed6363440c3a3f10df4a228e9679b08a0f/src/lib/scene/terrain.ts#L12), since removed, used 12 rings.
 The archived terrain's 18-ring constant is a different source.
 These constants do not measure frame cost or establish acceptance.
 The existing Water and View keys are in [src/lib/game/store.ts](../../src/lib/game/store.ts#L162).
