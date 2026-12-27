@@ -69,7 +69,7 @@ export function ExtrasNote() {
 // How to play: the rule of each extra on in this game, at this table or picked for the next one.
 export function ExtrasHelp() {
   const on = useGame((s) => (s.state ? s.state.extras?.on : s.screen === "lobby" ? s.tableExtras : s.extrasChoice));
-  return EXTRA_TEXT.filter(([x]) => on?.includes(x)).map(([x, name, rule]) => <p key={x} data-testid={`help-${x}`}><b>{name}.</b> {rule}</p>);
+  return EXTRA_TEXT.filter(([x]) => on?.includes(x)).map(([x, name, rule]) => <div key={x} data-testid={`help-${x}`}><h3 className="inline font-semibold">{name}</h3> <p className="inline">{rule}</p></div>);
 }
 
 // The rivals extra: your games against this player, the leader first, and the run that is still going.
