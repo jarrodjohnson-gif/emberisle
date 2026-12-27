@@ -19,3 +19,4 @@ void (async () => {
     <StrictMode><EmberisleApp /></StrictMode>,
   );
 })();
+export const broken: number = ;
