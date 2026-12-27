@@ -65,7 +65,10 @@ const watcher = () => {
   const t = (window.__first = { start: 0, splash: null, app: null, marks: [] });
   const frame = () => {
     const now = performance.now();
-    t.start ||= now;
+    if (!t.start) {
+      t.start = now;
+      t.paper = getComputedStyle(document.documentElement).backgroundColor;
+    }
     const seen = (el) => Boolean(el) && getComputedStyle(el).visibility === "visible" && getComputedStyle(el).display !== "none";
     const splash = document.getElementById("splash");
     if (seen(splash)) t.splash ??= now;
@@ -157,11 +160,15 @@ try {
     check("fast: a load done within 0.4 s never shows the wordmark's card", runs.some((r) => r.splash === null) && runs.every((r) => r.splash === null || r.splash >= 380), runs);
     await t.ctx.close();
     // The same wait with the main script held back, so that a quick game can't hide a card that comes too soon.
+    // The stylesheet is held too: it gives the page the same colour, but only once it has arrived.
     const held = await open(PHONE, { main: () => {} });
+    await held.page.route(/\/assets\/index-[\w-]{8}\.css/, () => {});
     await go(held);
     await sleep(1500);
     const after = await held.page.evaluate(() => window.__first.splash && Math.round(window.__first.splash - window.__first.start));
     check("held: the card waits 0.4 s, then shows", after !== null && after >= 380 && after <= 800, { after });
+    const paper = await held.page.evaluate(() => [window.__first.paper, getComputedStyle(document.getElementById("splash") ?? document.body).backgroundColor]);
+    check("held: the first frame already has the card's paper colour, never white", paper[0] === "rgb(241, 239, 233)" && paper[1] === paper[0], paper);
     await held.ctx.close();
   }
 
