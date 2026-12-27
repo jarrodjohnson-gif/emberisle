@@ -224,6 +224,7 @@
     "restore-prove": "node scripts/restore-prove.mjs",
     "practice-save-prove": "node --import ./server/register.mjs scripts/practice-save-prove.mjs",
     "pass-and-play-save-prove": "node --import ./server/register.mjs scripts/pass-and-play-save-prove.mjs",
+    "pass-cover-prove": "node --import ./server/register.mjs scripts/pass-cover-prove.mjs",
     "night": "node scripts/night.mjs",
     "night-prove": "node scripts/night-prove.mjs",
     "chrome-prove": "node scripts/chrome-prove.mjs",

@@ -8,6 +8,9 @@
 // #3099: a practice game is saved, and a page opened again in the same tab goes back to it. Every page load here starts without a
 // saved one, as it did before, so a proof that starts practice games view after view still opens on the title each time.
 // launch({ saved: true }) keeps the save (practice-save-prove).
+// #3262: in pass and play the next seat taps "Show my hand" on a cover before its hand shows. A page here taps it the moment it
+// comes, before it is ever drawn, so a proof about the table meets the table. launch({ cover: true }) leaves it to the proof
+// (pass-cover-prove).
 // #3063: on a Linux machine that draws system-ui in Inter, text is drawn in DejaVu Sans, as CI does. It is wider, so text that
 // fits in Inter was cut off in CI. PROOF_FONT=system keeps the machine's own font.
 import { execFileSync } from "node:child_process";
@@ -32,6 +35,10 @@ const dropSave = () => {
   } catch {
     // a page without storage has no save
   }
+};
+
+const tapCover = () => {
+  new MutationObserver(() => document.querySelector('[data-testid="pass-cover"] button')?.click()).observe(document, { childList: true, subtree: true });
 };
 
 const CI_FONTS = fileURLToPath(new URL("./fixtures/ci-fonts.conf", import.meta.url));
@@ -63,7 +70,7 @@ function withCiFont(env) {
   return ok ? ci : env;
 }
 
-async function launch({ front, saved, ...options } = {}) {
+async function launch({ front, saved, cover, ...options } = {}) {
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
     ...options,
@@ -76,12 +83,14 @@ async function launch({ front, saved, ...options } = {}) {
     const ctx = await newContext(o);
     await ctx.addInitScript(skipIntro);
     if (!saved) await ctx.addInitScript(dropSave);
+    if (!cover) await ctx.addInitScript(tapCover);
     return ctx;
   };
   browser.newPage = async (o) => {
     const page = await newPage(o);
     await page.context().addInitScript(skipIntro);
     if (!saved) await page.context().addInitScript(dropSave);
+    if (!cover) await page.context().addInitScript(tapCover);
     return page;
   };
   return browser;

@@ -1,7 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
+import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PassCover, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
@@ -18,7 +18,7 @@ import { useMenuCancel } from "@/components/game/menu-cancel";
 import { COST, RESOURCES, type BuildMode } from "@/lib/game/types";
 import { playable, totalVP } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
-import { useGame } from "@/lib/game/store";
+import { covered, useGame } from "@/lib/game/store";
 import { LazyBoundary, preloadOnIdle } from "@/lib/lazy";
 import { useViewport } from "@/lib/viewport";
 import { TALL_COLUMN } from "@/lib/tall-column";
@@ -270,6 +270,8 @@ export function Hud() {
     return () => clearTimeout(t);
   }, [readyKey]);
 
+  const hold = useGame(covered);
+
   if (!state || !me) return null;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
@@ -407,7 +409,7 @@ export function Hud() {
           a chip and not a button, so a watcher always sees why it has no controls (docs/design/spectator.md). */}
       <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[#table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
         <div ref={headRow} className={cn("pointer-events-auto flex items-center justify-end gap-1", headOver && cn("w-[260px] max-w-[42vw]", right && "ml-auto"))} data-head={headOver ? "column" : undefined}>
-          {strip ? <SeatStrip actor={actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
+          {strip ? <SeatStrip actor={hold ? "" : actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
           {phone ? null : <div ref={setTimerHeader} className="mx-2 min-w-0 flex-1 empty:hidden" />}
           {spectator && !(phone && portrait) ? (
             <span data-testid="watching-badge" className="flex h-11 items-center rounded-chip bg-glass px-3 text-caption text-fg backdrop-blur-md">
@@ -446,7 +448,7 @@ export function Hud() {
         </LazyBoundary>
       ) : null}
 
-      {strip ? null : <SeatRail actor={actor} />}
+      {strip ? null : <SeatRail actor={hold ? "" : actor} />}
 
       {/* #488: the dock comes from the online chunk the lobby already loaded, so it is in the HUD's first frame (tabs-prove).
           A watcher or a rejoin can still be loading it; if that fails the table stands without a dock, and it tries again
@@ -478,6 +480,7 @@ export function Hud() {
           <div
             ref={stackRef}
             data-hud-stack
+            data-covered={hold || undefined}
             data-phase={state.phase}
             className={cn(
               "hud-stack pointer-events-auto flex flex-col gap-1 overflow-y-auto overscroll-contain",
@@ -489,6 +492,14 @@ export function Hud() {
                 : portrait ? "max-h-[calc(100dvh-min(16rem,3rem+208px))]" : "max-h-[calc(100dvh-13rem)]",
             )}
           >
+            {hold ? (
+              <LazyBoundary
+                retryKey={String(lossesRetry)}
+                failed={<div className="pass-cover"><LossesFailed message="The next hand could not load." onRetry={() => setLossesRetry((r) => r + 1)} /></div>}
+              >
+                <PassCover key={subject} player={subjectPlayer} />
+              </LazyBoundary>
+            ) : null}
             {/* #1539: a picked spot is confirmed in the action row (Cancel and Place); PlaceChip keeps Enter and Esc. */}
             <PlaceChip />
             {/* #1539: the tray's top line. The status is on the left; the newest event (the roll, or the last log line) is quiet
@@ -643,7 +654,7 @@ export function Hud() {
               />
             </LazyBoundary>
           ) : null}
-          {moreBelow ? (
+          {moreBelow && !hold ? (
             <div
               data-testid="hud-more-below"
               aria-hidden

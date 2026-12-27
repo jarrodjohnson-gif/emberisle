@@ -10,7 +10,7 @@ import { seatAway } from "@/components/game/seat-away";
 import type { PlayerState } from "@/lib/game/types";
 import { fortuneBreakdown } from "@/lib/game/fortunes";
 import { cards, hiddenCount, publicVP, publicScoreBreakdown, roadLength } from "@/lib/game/rules";
-import { useGame } from "@/lib/game/store";
+import { covered, useGame } from "@/lib/game/store";
 import { cn } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 
@@ -41,7 +41,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   const root = useRef<HTMLDivElement>(null);
 
   const actor = mode === "hotseat" ? state.current : localId;
-  const own = !spectator && p.id === actor;
+  const own = !useGame(covered) && !spectator && p.id === actor;
   const online = mode === "online" && !spectator;
   const myMain = state.phase === "main" && state.current === actor;
   const close = () => openMenu(null);

@@ -3,4 +3,5 @@ export { TurnMoment } from "@/components/game/TurnMoment";
 export { MyNumbers } from "@/components/game/MyNumbers";
 export { FirstGameCoach } from "@/components/game/FirstGameCoach";
 export { SetupPipHints } from "@/components/game/SetupPipHints";
+export { PassCover } from "@/components/game/PassCover";
 export { GapRoom } from "@/components/game/GapLog";

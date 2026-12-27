@@ -84,6 +84,7 @@ export const moments = chunk(() => import("@/components/game/moments"));
 export const TurnMoment = moments.pick((m) => m.TurnMoment);
 export const MyNumbers = moments.pick((m) => m.MyNumbers);
 export const FirstGameCoach = moments.pick((m) => m.FirstGameCoach);
+export const PassCover = moments.pick((m) => m.PassCover);
 export const GapRoom = moments.pick((m) => m.GapRoom);
 export const SetupPipHints = moments.pick((m) => m.SetupPipHints);
 // #721: a bot's line in the centre, with its feed and queue; asked for when the table first renders it.
