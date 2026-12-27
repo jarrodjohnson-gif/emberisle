@@ -1,7 +1,7 @@
 // #3099: the one saved practice game. It loads as a practice game starts, or when a page opens with a save, and keeps the
 // newest game in localStorage: written at every change of the game and as the page is hidden, removed as the game ends or is
 // left. An open trade offer is not kept. A save this build cannot read is removed, and never reaches the table.
-import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, expanded, leavePractice, setBotAsked, useGame, type GameLogLine } from "./store";
+import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, expanded, setBotAsked, useGame, type GameLogLine } from "./store";
 import { RESOURCES, type GameState } from "./types";
 
 // Raise this when a saved game from an older build could no longer be played on.
@@ -155,10 +155,10 @@ useGame.subscribe((s, p) => {
   // Over or left. What another tab saved since stays.
   try {
     if (ours()) remove();
+    sessionStorage.removeItem(PRACTICE_TAB);
   } catch {
     // storage can be blocked
   }
-  leavePractice();
   marked = undefined;
 });
 // The log and a bot's declined ask can change without the game changing.
