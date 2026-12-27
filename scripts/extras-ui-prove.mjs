@@ -57,7 +57,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=${encodeURIComponent(`ws://127.0.0.1:${hostPort}`)}`;
-  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ saved: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const errors = [];
   async function open(w, h, { name = "Ember", token, text = 100, context } = {}) {
     context ??= await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1000, isMobile: w < 1000, reducedMotion: "reduce" });
@@ -122,6 +122,14 @@ try {
   assert.equal(dealt.tops, 1);
   assert.equal(dealt.teams.length, 2);
   assert.equal(dealt.champion, undefined);
+  // A reload brings a practice game with extras back, and the bots play on with those rules (#3099).
+  await p.waitForFunction(() => sessionStorage.getItem("emberisle-practice"));
+  await p.reload();
+  await p.waitForFunction(() => window.__emberisle?.getState().state?.extras);
+  assert.deepEqual([...(await get(p, (s) => s.state.extras.on))].sort(), ["bottle", "flag", "teams", "volcano"], "a reload keeps the extras");
+  const seq = await get(p, (s) => s.state.seq);
+  await p.evaluate(() => { const e = window.__emberisle.getState(); if (e.state.current === "p0") e.dispatch({ type: "roll" }); });
+  await p.waitForFunction((n) => window.__emberisle.getState().state.seq > n + 1, seq);
   // The end of that game, then Play again.
   await p.evaluate(() => {
     const e = window.__emberisle;

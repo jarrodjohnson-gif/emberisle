@@ -6,7 +6,7 @@ import { Hud } from "@/components/game/Hud";
 import { PlaceList } from "@/components/game/PlaceList";
 import { TableRecoveryBoundary } from "@/components/game/TableRecoveryBoundary";
 import { SeatDot } from "@/components/game/SeatDot";
-import { dropDeal, useGame } from "@/lib/game/store";
+import { checkPractice, dropDeal, hasPractice, leavePractice, resumePractice, useGame } from "@/lib/game/store";
 import { JOIN_CODE, LazyBoundary, preloadOnIdle, reloadOnStaleChunk } from "@/lib/lazy";
 import { play, setMusicWanted, setMuted, useMuted } from "@/lib/sound";
 import { useTurnTitle } from "@/lib/turn-title";
@@ -259,6 +259,14 @@ function Title({ arrive }: { arrive: boolean }) {
     } else setLinkedCode(fill);
   }, []);
 
+  // #3099: a practice game saved earlier. It shows at once; a save that turns out unplayable takes its button away again.
+  const [saved, setSaved] = useState(hasPractice);
+  useEffect(() => {
+    // This tab plays no practice game now, so a reload stays here.
+    leavePractice();
+    if (saved) void checkPractice().then(setSaved);
+  }, [saved]);
+
   // #488: How to play is a lazy chunk; idle time on the title fetches it, and so does a pointer or focus on its button.
   // #2993: the Table menu's panel too, so a table started from a title gone stale or offline still has its menu and Leave.
   useEffect(() => preloadOnIdle(() => (void tableMenuPanel.prefetch(), sheets.prefetch())), []);
@@ -379,9 +387,17 @@ function Title({ arrive }: { arrive: boolean }) {
             </div>
             <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1 title-split")}>
               <div className="title-choices flex flex-col gap-2">
-              <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
-                Play with bots
-              </Button>
+              {/* #3099: a saved practice game takes the primary; the row stays one line, as Pass and play's below. */}
+              <div className="flex flex-wrap gap-2">
+                {saved ? (
+                  <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="min-w-fit flex-[1_1_0] px-3" onClick={() => void resumePractice().then(setSaved)}>
+                    Continue game
+                  </Button>
+                ) : null}
+                <Button size="lg" variant={watchLink || saved ? "secondary" : "primary"} className="min-w-fit flex-[1_1_0] px-3" onClick={useGame.getState().startAi}>
+                  Play with bots
+                </Button>
+              </div>
               {/* #2493: Pass and play and Host a table share a row while both labels fit on one line (whatever the font); else they stack. */}
               <div className="flex flex-wrap gap-2">
                 <Button size="lg" variant="secondary" className="min-w-fit flex-[1_1_0] px-3" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
