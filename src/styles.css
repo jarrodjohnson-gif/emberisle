@@ -949,6 +949,15 @@ input, select, textarea { border-color: var(--control-line); }
 @media (min-width: 360px) and (max-width: 767px) {
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* #3163: upright in the roll-off and setup the line has its own box, the room beside the instruction, and is whole there or not
+   seen, never cut to "B…": words too long for the box wrap under the empty first item, out of its one 20 px row. Under 360 px the box
+   is a row of its own (#2041) and, like a tablet's, keeps the ellipsis. */
+.tray-event-room { flex: 1 1 0; min-width: 0; }
+@media (max-width: 359px) { .hud-tray .tray-top > .tray-event-room { flex: 1 1 9rem; } }
+@media (min-width: 360px) and (max-width: 767px) {
+  .tray-event-room { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 20px; overflow: hidden; }
+  .tray-event-room::before { content: ""; width: 0; height: 20px; }
+}
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
    the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays, up to #2996. */
 @media (min-width: 768px) {
