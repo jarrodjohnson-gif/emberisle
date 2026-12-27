@@ -116,7 +116,7 @@ export function RollMoment() {
     if (now?.dice && was && now.rolls === (was.rolls ?? 0) + 1 && now.seq - was.seq < 2 && !s.spectator && (s.mode === "hotseat" || now.current === s.localId) && !calm()) {
       // Online the host's log lines come ahead of its state, so the log is cut at the roll's own line.
       useMomentUp.setState({ before: { ...before, gameLog: s.gameLog.slice(0, s.gameLog.findLastIndex((l) => / rolled \d+!$/.test(l.text))) } });
-    }
+    } else if (now !== was) land(); // A newer state is never hidden behind the last roll.
   }), []);
   // Before paint, so the moment shows in the same frame as the dice, not one frame later.
   useLayoutEffect(() => {

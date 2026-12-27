@@ -16,9 +16,20 @@ const HOLD_MS = 2500;
 // It contains only public deltas, holds at most one cue per player, and expires each after 2.5 seconds.
 const useCues = create<{ changes: SeatChange[] }>(() => ({ changes: [] }));
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+// #3234: a roll's goods wait for the person's own dice to land, and their hold starts then.
+let forget = () => {};
+function onLanding(show: () => void) {
+  if (!useMomentUp.getState().before) return show();
+  forget = useMomentUp.subscribe(({ before }) => {
+    if (before) return;
+    forget();
+    show();
+  });
+}
 useGame.subscribe((next, previous) => {
   if (next.synced !== previous.synced || next.code !== previous.code || next.localId !== previous.localId ||
       next.screen !== 'play' || next.mode !== 'online' || (next.state?.rolls ?? 0) < (previous.state?.rolls ?? 0)) {
+    forget();
     timers.forEach(clearTimeout);
     timers.clear();
     if (useCues.getState().changes.length) useCues.setState({ changes: [] });
@@ -27,6 +38,11 @@ useGame.subscribe((next, previous) => {
   if (!next.state || !previous.state || next.state === previous.state) return;
   const additions = publicSeatChanges(previous.state, next.state).filter(change => change.player !== next.localId);
   if (!additions.length) return;
+  // The dice take the air on this same update (Dice.tsx), before or after this listener, so ask once it is over.
+  queueMicrotask(() => onLanding(() => hold(additions)));
+});
+
+function hold(additions: SeatChange[]) {
   useCues.setState(({ changes }) => ({ changes: [...changes.filter(c => !additions.some(a => a.player === c.player)), ...additions] }));
   for (const change of additions) {
     clearTimeout(timers.get(change.player));
@@ -35,7 +51,7 @@ useGame.subscribe((next, previous) => {
       useCues.setState(({ changes }) => ({ changes: changes.filter(row => row.player !== change.player) }));
     }, HOLD_MS));
   }
-});
+}
 
 const fmt = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
 
@@ -45,12 +61,10 @@ const fmt = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
 export function SeatPublicGains({ scope }: { scope: 'rail' | 'seat' }) {
   const changes = useCues(s => s.changes);
   const players = useGame(s => s.state?.players);
-  const air = useMomentUp((s) => s.before);
   const [mounted, setMounted] = useState(false);
   // A new rail/strip's anchors enter the DOM in this commit, after its initial render.
   useLayoutEffect(() => setMounted(true), []);
-  // #3234: a roll's goods wait for the person's own dice to land.
-  if (!mounted || air) return null;
+  if (!mounted) return null;
   return changes.map(change => {
     const anchor = document.querySelector<HTMLElement>(`.seat-card[data-testid="${scope}-${change.player}"]`);
     if (!anchor) return null;

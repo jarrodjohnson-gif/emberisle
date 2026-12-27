@@ -3,7 +3,7 @@
 // sideways-phone column keeps a dice row; elsewhere the moment holds 900 ms and goes with no flight, and the roll rests in
 // the tray's event line (log-line), the one other place its sum shows:
 // - the person's roll (a real click on Roll): the moment mounts in the same frame the roll is applied, so no frame shows the
-//   roll without it; it is whole on the screen and on the water, clear of the island (#3234), the sum's computed font-size ≥ 48 px, and the resting dice
+//   roll without it; it is in its place for the size (within ±10 % of the viewport), whole on the screen and on the water, clear of the island (#3234), the sum's computed font-size ≥ 48 px, and the resting dice
 //   row is hidden (the centre sum is up, and the chip may show it too, #954);
 // - after a hold of at least 900 ms it shrinks into the resting dice row: one flight of 220 ms, no delay, --ease-out, fill
 //   forwards, whose last keyframe puts the chip on the row (centre within 4 px, one side matching); afterwards the row shows
@@ -247,6 +247,13 @@ function restCheck(column, shown, tag, moved) {
   return column ? shown.filter((id) => id !== "dice-row") : shown;
 }
 
+// #3234: the middle of the roll at each size, on the largest water beside the island (dice-spot.ts), written down here so a
+// change of place has to be meant. A size that is not listed fails.
+const PLACE = {
+  "390x844": [195, 255], "320x568": [160, 313], "466x678": [211, 91], "626x890": [313, 107], "844x390": [762, 225],
+  "568x320": [420, 78], "678x466": [475, 116], "890x626": [581, 39], "1280x720": [1024, 313],
+};
+
 async function settleChecks(page, tag, { applied, dice }, { reduced = false } = {}) {
   const sum = dice[0] + dice[1];
   const t0 = applied.at;
@@ -286,6 +293,9 @@ async function settleChecks(page, tag, { applied, dice }, { reduced = false } = 
   // The check above nets out stalls, so a long synchronous render inside the moment would hide in it: also cap the raw time loosely.
   check(up <= 350, `${tag}: the raw time up is within a loose 350 ms cap (${up.toFixed(0)} ms), stall included`);
   check(m.dice.join() === dice.join() && m.sum === sum, `${tag}: the moment shows the rolled faces ${m.dice} and sum ${m.sum}`);
+  const [atX, atY] = PLACE[`${m.vw}x${m.vh}`] ?? [NaN, NaN];
+  check(Math.abs(m.centreX - atX) <= m.vw * 0.1, `${tag}: in its place across the screen (${m.centreX.toFixed(0)}, meant ${atX}, ±10 % of ${m.vw})`);
+  check(Math.abs(m.centreY - atY) <= m.vh * 0.1, `${tag}: in its place down the screen (${m.centreY.toFixed(0)}, meant ${atY}, ±10 % of ${m.vh})`);
   check(m.box.left >= 0 && m.box.top >= 0 && m.box.right <= m.vw && m.box.bottom <= m.vh, `${tag}: whole on the screen (${JSON.stringify(m.box)} of ${m.vw}x${m.vh})`);
   check(m.box.right <= m.land.left || m.box.left >= m.land.right || m.box.bottom <= m.land.top || m.box.top >= m.land.bottom, `${tag}: on the water, clear of the island (${JSON.stringify(m.land)})`);
   check(m.fontSize >= 48, `${tag}: the sum is ${m.fontSize}px (≥ 48)`);
