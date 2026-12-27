@@ -81,6 +81,39 @@ body {
   to { transform: scale(1); }
 }
 
+/* #3234: the roll on the water (Dice.tsx RollMoment; its place, die side --die and sum size --sum come from dice-spot.ts, whose
+   groupSize mirrors this box). It sits by its middle with margins, not a transform: the entry and the flight own that. */
+.roll-moment { --die: 56px; --sum: 56px; --from: -1; position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: 12px; --high: max(var(--die), 36px); --wide: calc(var(--sum) * 1.6);
+  width: calc(var(--die) * 2 + 20px + var(--wide)); height: var(--high); margin: calc(var(--high) / -2) 0 0 calc(var(--die) * -1 - 10px - var(--wide) / 2); }
+.roll-moment[style*="--stack"] { --w: max(var(--die) * 2 + 8px, var(--wide)); flex-direction: column; gap: 8px; width: var(--w); height: calc(var(--die) + 8px + var(--high));
+  margin: calc((var(--die) + 8px + var(--high)) / -2) 0 0 calc(var(--w) / -2); }
+.roll-pair { display: flex; gap: 8px; }
+.roll-sum { box-sizing: border-box; width: var(--wide); height: var(--high); border-radius: 14px; background: var(--color-surface);
+  box-shadow: 0 4px 10px rgba(14, 60, 66, 0.22); font-size: var(--sum); line-height: var(--high); text-align: center; font-weight: 800; letter-spacing: -0.02em; }
+.die-big { width: var(--die); height: var(--die); border-radius: calc(var(--die) * 0.2); padding: calc(var(--die) * 0.125); }
+.die-pip { width: calc(var(--die) * 0.17); height: calc(var(--die) * 0.17); }
+.die-spot { perspective: 420px; filter: drop-shadow(0 4px 5px rgba(14, 60, 66, 0.3)); rotate: -6deg; }
+.die-spot + .die-spot { rotate: 8deg; }
+.die-cube { position: relative; display: block; width: var(--die); height: var(--die); }
+/* In the air: a cube set back by half a side, so its front face lies exactly where the landed die does. */
+.die-air { transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--die) / -2); animation: die-tumble 500ms var(--ease-out) both; }
+.die-spot + .die-spot .die-air { animation-name: die-tumble-2; }
+.die-air > * { animation: none; backface-visibility: hidden; }
+.die-side { position: absolute; inset: 0; transform-origin: 50% 50% calc(var(--die) / -2); background: #e9efee; }
+.die-side:nth-child(2) { transform: rotateY(90deg); }
+.die-side:nth-child(3) { transform: rotateX(90deg); }
+.die-side:nth-child(4) { transform: rotateX(-90deg); }
+.die-side:nth-child(5) { transform: rotateY(-90deg); }
+.die-side:nth-child(6) { transform: rotateY(180deg); }
+@keyframes die-tumble {
+  from { transform: translate(calc(var(--from) * var(--die) * 1.6), calc(var(--die) * -0.9)) rotateX(-420deg) rotateY(-250deg) rotateZ(-70deg); }
+  to { transform: translate(0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+@keyframes die-tumble-2 {
+  from { transform: translate(calc(var(--from) * var(--die) * 0.9), calc(var(--die) * -1.4)) rotateX(-330deg) rotateY(340deg) rotateZ(80deg); }
+  to { transform: translate(0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+
 /* #439: the hand rises in over --duration-base. Opacity and translateY only: the layout is already final when it mounts. */
 @keyframes hand-in {
   from { opacity: 0; transform: translateY(8px); }
@@ -227,6 +260,14 @@ aside .seat-card { max-width: 256px; }
 /* #2988: below 48rem a computer window shows the strip (SeatRail.tsx); its `w-24` cells stay 96 px at large text, so the online
    header keeps its room for the countdown and its buttons. */
 @media not all and (min-width: 48rem) { .hud-header .seat-card.w-24 { width: 96px; } }
+/* #3162: over the sideways column (#2030, `data-head`) four seats in one row had 50 px each and cut "Jarrod" to "Jar". They take
+   two rows of two there, beside the menu button, which stays put; the room over the controls gives the second row its 48 px. */
+.hud-header [data-head="column"]:has(.seat-card:nth-child(4)) { align-items: flex-start; }
+.hud-header [data-head="column"] [data-testid="seat-strip"]:has(.seat-card:nth-child(4)), .hud-header [data-head="column"] div:not([data-scroll]):has(> .seat-card:nth-child(4)) { height: 92px; }
+.hud-header [data-head="column"] div:has(> .seat-card:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Hud.tsx's height less those 48 px, not a padding: what opens over the column (Fortune's tray, its backdrop) fills the box, padding too.
+   Found by the controls, not by the log's room over them: that room is a later download, and the seats are there before it. */
+body:has([data-head="column"] .seat-card:nth-child(4)) div:has(> .hud-col) { height: calc(100dvh - 104px - max(0.75rem, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))); }
 /* #1608 (docs/design/six-players.md, "Six seats at 440×956"): only five and six seat tables number their seats (.seat-no),
    so nothing here reaches a classic table. The number takes the name's type; every seat dot gets the 1 px #1c1915 outline. */
 .seat-no { flex-shrink: 0; font-size: 13px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
@@ -283,6 +324,11 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* Beside the countdown chip the button drops to its own line before it is narrower than the room kept for it. */
 .hud-header > div:has(> [data-testid="seat-strip"]) button[data-big] { overflow-wrap: anywhere; }
 .hud-header > div:has(> [data-testid="seat-strip"]) button[data-big]:not([data-quiet]) { flex-basis: min(7.5rem, 100%); }
+/* #3029: beside the strip a wide name ran the countdown chip past the window's edge, seconds and all. The chip keeps to its slot
+   (7.5rem of it above a 16 px root, as for the vote): the name ends in "…" where it must, and the seconds stay whole. */
+.hud-header > div:has(> [data-testid="seat-strip"]) > div:has([data-testid="turn-countdown"]) { min-width: clamp(0px, (1rem - 16px) * 999, 7.5rem); }
+.hud-header > div:has(> [data-testid="seat-strip"]) [data-testid="turn-countdown"] { display: flex; column-gap: 0.3em; max-width: 100%; white-space: nowrap; }
+.hud-header > div:has(> [data-testid="seat-strip"]) [data-clock-name] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* #2979: in the tray a long name at large text ran the countdown chip off the side, seconds and all, or squeezed the button
    beside it until its name spilled out. The chip wraps between words, and the button drops under it before it is narrower than one. */
 .hud-tray [data-testid="turn-countdown"] { flex-shrink: 1; min-width: 0; overflow-wrap: break-word; }
@@ -304,9 +350,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 }
 /* #3026: and at large text that line wraps instead of ending in "…", on its own row once the space beside the countdown is under 12rem. */
 .hud-header [data-large] { white-space: normal; flex-basis: min(12rem, 100%); }
-/* The row is as tall as that line, so its empty part lets the board under it be pressed. */
-.hud-header > div:has([data-large]) { pointer-events: none; }
-.hud-header > div:has([data-large]) > :not(:has([data-large])), .hud-header :is([data-large], [data-testid="turn-countdown"]) { pointer-events: auto; }
+/* The row is as tall as that line, so its empty part lets the board under it be pressed. #3032: and while the ask or the vote makes it tall. */
+.hud-header > div:has([data-big], [data-large]) { pointer-events: none; }
+.hud-header > div:has([data-big], [data-large]) > :not(:has([data-big], [data-large])), .hud-header :is([data-big], [data-large], [data-testid="turn-countdown"]) { pointer-events: auto; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
@@ -348,10 +394,15 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 @media (orientation: landscape) and (min-height: 441px) and ((pointer: coarse) or (max-width: 767px)) {
   :root[data-controls="right"] :is(.tray-sheet:not(.win-sheet), .trade-composer) { translate: min(0px, max(calc(-136px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2), calc(50% - 50vw + 12px + env(safe-area-inset-left)))) 0; }
 }
-.build-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
+/* #3294: a row is its name and price, then the Place pill or the reason it is blocked at the right end. Either one drops
+   under the price when large text leaves no room beside it. */
+.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
 .build-row[aria-disabled='true'] { cursor: not-allowed; }
 .build-row[aria-disabled='true'] b { color: var(--color-muted); }
-.build-pill { padding: 6px 12px; border-radius: 999px; background: #1f3d3b; color: #fff; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+/* A good the hand is short of is a hollow chip: the good's symbol colour (--sym, hand-motion.css) on its edge and icon. */
+.build-row [data-have='false'] { background: var(--color-surface); color: var(--sym); box-shadow: inset 0 0 0 1.5px currentColor; }
+.build-row .build-why { flex: 1 1 8em; color: var(--color-muted); font-size: 13px; line-height: 20px; text-align: right; text-wrap: balance; }
+.build-pill { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: #e9f0ee; box-shadow: inset 0 0 0 1.5px #1f3d3b; color: #1f3331; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
 .hud-actions > .action-utilities { flex: 1; }
 .hud-tray { gap: 10px; padding: 12px 14px 14px; border-radius: 22px; background: #fbfdfc; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .hud-tray .hud-actions { background: transparent; padding: 0; }
@@ -620,6 +671,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    to 340 px tall, so it does not cover the seats or run off the screen. */
 @media (orientation: landscape) and (max-height: 480px) { .bot-stamp { font-size: min(1.25rem, 30px); line-height: min(1.625rem, 39px); } }
 @media (orientation: landscape) and (max-height: 340px) { .bot-stamp { font-size: min(1.25rem, 20px); line-height: min(1.625rem, 26px); } }
+/* #3081: a wide hole up to 215 px tall is a short window with a mouse, its tray under the island. The line stays 20 px there too, and its
+   card widens with large text, from 310 px at normal size to 560 px at 150%. Any line then takes two rows, which fit between the seats and
+   the tray also with a Fortune card in hand (116 px at 200% text). */
+@container (min-width: 600px) and (max-height: 215px) { .bot-stamp { max-width: min(100cqw - 32px, max(310px, min(560px, 310px + 25 * (1.25rem - 20px)))); font-size: min(1.25rem, 20px); line-height: min(1.625rem, 26px); } }
 .bot-stamp-dot { width: 14px; height: 14px; border: 2px solid var(--ink); box-shadow: none; }
 @keyframes bot-line {
   0% { opacity: 0; transform: scale(0.96); animation-timing-function: var(--ease-out); }
@@ -886,6 +941,8 @@ input, select, textarea { border-color: var(--control-line); }
 .help-wash { --gutter: 16px; background: color-mix(in srgb, var(--ground) 70%, transparent); padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(var(--gutter), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left)); }
 @media (min-width: 1024px) { .help-wash { --gutter: 24px; } }
 .help-scroll { scrollbar-width: thin; scrollbar-color: var(--control-line) transparent; }
+/* #3343: while How to play has more below, its last line's height fades out, so no line is cut in half. */
+.help-scroll[data-more] { --fade: linear-gradient(to bottom, #000 calc(100% - 1lh - 4px), transparent); mask-image: var(--fade); -webkit-mask-image: var(--fade); }
 .help-scroll:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .hud-col .goods-tray { padding-left: 0; padding-right: 0; }
 .hud-tray .action-utilities[data-fortunes] > .tray-end { display: contents; }
@@ -912,6 +969,15 @@ input, select, textarea { border-color: var(--control-line); }
    ends in an ellipsis. It does not wrap: a second line makes the tray taller (tray-offers-prove). Under 360 px is #2041. */
 @media (min-width: 360px) and (max-width: 767px) {
   .hud-tray:not(.hud-col) .tray-top > .tray-event:not(:empty) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* #3163: upright in the roll-off and setup the line has its own box, the room beside the instruction, and is whole there or not
+   seen, never cut to "B…": words too long for the box wrap under the empty first item, out of its one 20 px row. Under 360 px the box
+   is a row of its own (#2041) and, like a tablet's, keeps the ellipsis. */
+.tray-event-room { flex: 1 1 0; min-width: 0; }
+@media (max-width: 359px) { .hud-tray .tray-top > .tray-event-room { flex: 1 1 9rem; } }
+@media (min-width: 360px) and (max-width: 767px) {
+  .tray-event-room { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 20px; overflow: hidden; }
+  .tray-event-room::before { content: ""; width: 0; height: 20px; }
 }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
    the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays, up to #2996. */

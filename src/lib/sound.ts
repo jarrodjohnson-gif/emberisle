@@ -6,6 +6,7 @@ import { getSeaSounds, getSeaVolume, subscribeSeaSounds } from "./sea-setting";
 import { categoryGain, subscribeSoundMix, type SoundCategory } from "./sound-settings";
 import type { ExtraSoundName } from "./sound-extra";
 import type { Bag } from "./net/table";
+import { boot } from "./lazy";
 
 const FILES = {
   dice_land: "drop_001.wav",
@@ -95,6 +96,15 @@ export let unlocked = false;
 let muted = savedMuted();
 const listeners = new Set<() => void>();
 
+function save(key: string, value: string | false) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // storage can be blocked; the toggle still holds for this page
+  }
+}
+
 function savedMuted() {
   try {
     return localStorage.getItem(MUTED_KEY) === "1";
@@ -109,12 +119,16 @@ export const haptics: Partial<typeof import("./haptics").api> = {};
 if (typeof window !== "undefined") {
   const unlock = () => {
     unlocked = true;
+    // Nothing plays before the first press, so nothing needs pausing before it. Adding the same listener twice adds one.
+    window.document?.addEventListener("visibilitychange", syncLong);
     syncMusic();
     syncAmbience();
   };
   window.addEventListener("pointerdown", unlock, { once: true, capture: true, passive: true });
   window.addEventListener("keydown", unlock, { once: true, capture: true, passive: true });
 }
+// Hidden: another tab or app is in front, or the screen is off (#3114). A test page may have no document.
+const hidden = () => !!window.document?.hidden;
 
 export function isMuted() {
   return muted;
@@ -126,12 +140,7 @@ export function setMuted(v: boolean) {
   syncVolumes();
   syncMusic();
   syncAmbience();
-  try {
-    if (v) localStorage.setItem(MUTED_KEY, "1");
-    else localStorage.removeItem(MUTED_KEY);
-  } catch {
-    // storage can be blocked; the toggle still holds for this page
-  }
+  save(MUTED_KEY, v && "1");
   for (const l of listeners) l();
 }
 
@@ -179,6 +188,8 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
   const gain = volume * categoryGain(category);
   // Music off (the saved switch) silences the stings too, not only the track.
   if (muted || !gain || (category === "music" && !bgOn)) return void finish(token);
+  // A long clip asked for on a hidden page is dropped, never started late on the return.
+  if (token !== undefined && owner?.role !== "board" && hidden()) return void finish(token);
   const file = FILES[name as keyof typeof FILES] ?? extraFiles?.[name as ExtraSoundName];
   if (!file) {
     if (extraFiles) return void finish(token);
@@ -199,12 +210,17 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
   }
   try {
     // The first roll cuts the game-start sting off.
-    if (name === "dice_land") clips.get("game_start")?.pause();
+    if (name === "dice_land") {
+      const sting = clips.get("game_start");
+      if (sting && owner?.clip === sting) owner = null;
+      sting?.pause();
+    }
     const key = category === soundCategory(name) ? name : `${name}:${category}`;
     let clip = clips.get(key);
     if (!clip || clip.error) {
       clip = new Audio(`${import.meta.env.BASE_URL}audio/${file}`);
       clips.set(key, clip);
+      clip.addEventListener("pause", interrupted);
       if (DUCKERS.has(name)) for (const e of ["play", "pause", "ended"]) clip.addEventListener(e, duckMusic);
     }
     gains.set(clip, [volume, category]);
@@ -215,7 +231,8 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
       clip.addEventListener("ended", () => finish(token), { once: true });
       clip.addEventListener("error", () => finish(token), { once: true });
     }
-    clip.play()?.catch(() => finish(token));
+    // An AbortError is a pause() while the file still loads (the page was hidden), not a refusal: syncLong() starts it again.
+    clip.play()?.catch((e) => { if (e?.name !== "AbortError") finish(token); });
   } catch {
     // a blocked or unsupported file stays quiet
     finish(token);
@@ -234,8 +251,9 @@ let owner: Owner | null = null;
 let tokens = 0;
 
 const audible = (category: SoundCategory) => unlocked && !muted && categoryGain(category) > 0 && (category !== "music" || bgOn);
-// A clip still loading its file counts as playing; a paused or finished one does not.
-const playing = () => !!owner && (!owner.clip || (!owner.clip.paused && !owner.clip.ended));
+// A clip still loading its file counts as playing; a paused or finished one does not, except an outcome held on a hidden page:
+// a soundboard tap does not replace it, and its end music still waits.
+const playing = () => !!owner && (!owner.clip || (!owner.clip.paused && !owner.clip.ended) || (owner.role === "outcome" && hidden()));
 
 // A clip that stops without having ended never started: the play() refusal, a file error. Its `fail` fallback (the default outcome clip, #1942) plays once instead, and whatever
 // waited behind the clip waits for that. A request cancelled or replaced meanwhile no longer owns the channel and does nothing.
@@ -351,18 +369,59 @@ export function yourTurn() {
   haptics.turn?.();
 }
 
+// The two long background files, the music and the sea (#3176). A download that runs flat out on a slow line leaves every move
+// and chat line waiting behind it, so there they come quietly, below. On any other line they come as they always did.
+// The line is judged by the big files this page has just downloaded: slow if none of them made 100 bytes a ms, the wait
+// for the first byte included (a fast line with a 200 ms round trip makes about 140). On a later visit they come from the
+// browser's cache and say nothing, so the page's own round trip to the host decides: over 200 ms.
+export function slowLine() {
+  const big = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((e) => e.transferSize > 5e4);
+  const [page] = performance.getEntriesByType("navigation") as PerformanceResourceTiming[];
+  return big.every((e) => e.transferSize / e.duration < 100) && (big.length > 0 || page?.responseStart! - page?.requestStart! > 200);
+}
+
+// On a slow line a file comes after the board is drawn, one file at a time, while music is on: a small piece, then a rest as
+// long as the piece took, so about half the line stays free. After a lost connection, or while the host restarts, the same
+// piece is asked for again. The browser's cache keeps the pieces, and only the first asks the host if the file has changed.
+let line = Promise.resolve() as Promise<unknown> as Promise<Blob>;
+export const fetchQuietly = (file: string) =>
+  (line = line.then(async () => {
+    let got = new Blob();
+    for (let more = true, rest = 0; more; ) {
+      await new Promise((r) => setTimeout(r, rest));
+      const from = Date.now();
+      const at = got.size;
+      rest = 2000;
+      if (audible("music") && boot.scenes) try {
+        const res = await fetch(`${import.meta.env.BASE_URL}audio/${file}`, { headers: { range: `bytes=${at}-${at + 24575}` }, cache: at ? "force-cache" : "default" });
+        const part = await res.blob();
+        // Asked again only while the host is away (a 5xx). A short piece, a whole file (200) or a refusal (a 404, or a 416 past
+        // the end) ends it, so what waits behind this file gets its turn.
+        more = part.size === 24576 || res.status > 499;
+        if (res.ok) {
+          got = new Blob([res.status === 206 ? got : "", part], part); // the piece names the type
+          rest = Date.now() - from;
+        }
+      } catch {
+        // asked again after the rest
+      }
+    }
+    return got;
+  }));
+
 // Background music (#814, #1279): "Medieval: The Old Tower Inn" (docs/design/sound.md). The file is fetched on the first
 // start, after the first gesture, never before, and is not part of any JS chunk. It plays while the screen wants it (the
 // title, the lobby and play, not the end screen), unless muted or switched off; it dips under the stings.
 const MUSIC_FILE = "old_tower_inn_loop.mp3";
-export const BG_VOLUME = 0.12;
+// Not a constant: music that comes late, on a slow line, starts near 0 and rises to this (syncMusic).
+export let BG_VOLUME = 0.12;
 const BG_DUCK = 0.3;
 const DUCKERS: ReadonlySet<SoundName> = new Set<SoundName>(["game_start", "match_point", "game_lose", "end_music"]);
 const MUSIC_KEY = "emberisle-music";
 let bg: HTMLAudioElement | null = null;
 let bgWanted = false;
 let bgOn = savedMusicOn();
-let bgRetry = false;
+let retrying = false;
 
 function savedMusicOn() {
   try {
@@ -383,12 +442,7 @@ export function useMusicOn() {
 export function setMusicOn(v: boolean) {
   bgOn = v;
   if (!v) stop("end_music");
-  try {
-    if (v) localStorage.removeItem(MUSIC_KEY);
-    else localStorage.setItem(MUSIC_KEY, "0");
-  } catch {
-    // storage can be blocked; the toggle still holds for this page
-  }
+  save(MUSIC_KEY, !v && "0");
   if (!v) dropSilenced();
   syncVolumes();
   syncMusic();
@@ -413,9 +467,40 @@ function duckMusic() {
   bg.volume = BG_VOLUME * (ducked ? BG_DUCK : 1) * categoryGain("music");
 }
 
+const musicDue = () => bgWanted && bgOn && unlocked && !muted && !!categoryGain("music") && !hidden();
+
+// The long clip a hidden page or an interruption stopped, and may go on. Soundboard clips play on while hidden.
+const heldClip = () => (owner && owner.role !== "board" && owner.clip?.paused && !owner.clip.ended ? owner.clip : undefined);
+
+// #3114: a hidden page pauses the music and the long clip; a visible one lets both go on from where they stopped.
+function syncLong() {
+  if (hidden()) {
+    if (owner?.role !== "board") owner?.clip?.pause();
+  } else heldClip()?.play()?.catch(onNextPress);
+  syncMusic();
+}
+
+// Something else paused the music on a visible page (a phone call, the headset): the next press brings it back. Our own
+// pauses never get here: by the time their event arrives the music is not due, or it plays again.
+function interrupted() {
+  if (!hidden() && ((musicDue() && bg?.paused) || heldClip())) onNextPress();
+}
+
+// The browser refused, or something interrupted: once more on the next press or key.
+function onNextPress() {
+  if (retrying) return;
+  retrying = true;
+  const again = () => {
+    retrying = false;
+    syncLong();
+  };
+  window.addEventListener("pointerup", again, { once: true, passive: true });
+  window.addEventListener("keydown", again, { once: true, passive: true });
+}
+
 function syncMusic() {
   if (typeof Audio === "undefined") return;
-  if (!(bgWanted && bgOn && unlocked && !muted && categoryGain("music"))) {
+  if (!musicDue()) {
     if (bg) {
       bg.pause();
       if (!bgWanted) bg.currentTime = 0;
@@ -424,21 +509,22 @@ function syncMusic() {
   }
   try {
     if (!bg) {
-      bg = new Audio(`${import.meta.env.BASE_URL}audio/${MUSIC_FILE}`);
+      // On a slow line the element has no file yet. It is still told to play in the tap, below, as iOS asks, and an element that
+      // was told so starts by itself once it has its file.
+      if (slowLine()) {
+        bg = new Audio();
+        // Not 0: Safari lets a silent play() through outside a gesture without unlocking the element, and then pauses it when the
+        // file comes. A play() it can hear is refused there, and tried again as the press ends (below).
+        BG_VOLUME = 0.005;
+        // It may come in the middle of a turn, so it fades in: a small step at each tick of its own clock, about 6 s in all.
+        bg.ontimeupdate = () => { BG_VOLUME = Math.min(0.12, BG_VOLUME + 0.005); duckMusic(); };
+        void fetchQuietly(MUSIC_FILE).then((file) => { bg!.src = URL.createObjectURL(file); });
+      } else bg = new Audio(`${import.meta.env.BASE_URL}audio/${MUSIC_FILE}`);
       bg.loop = true;
+      bg.addEventListener("pause", interrupted);
     }
     duckMusic();
-    bg.play()?.catch(() => {
-      // refused: try once more on the next press or key
-      if (bgRetry) return;
-      bgRetry = true;
-      const again = () => {
-        bgRetry = false;
-        syncMusic();
-      };
-      window.addEventListener("pointerup", again, { once: true, passive: true });
-      window.addEventListener("keydown", again, { once: true, passive: true });
-    });
+    bg.play()?.catch(onNextPress);
   } catch {
     // a blocked or unsupported file stays quiet
   }

@@ -138,8 +138,12 @@ function observe(dir, code) {
   b.on("error", () => {});
   await new Promise((r) => b.on("open", r));
   b.send(JSON.stringify({ type: "hello", code, secret: a.welcome.secret }));
+  // The wait below only ends on a welcome: a refusal, or no answer in 10 s, fails here and says so.
+  const noAnswer = setTimeout(() => assert.fail("the restarted host gave the seat no answer in 10 s"), 10_000);
+  b.on("message", (raw) => { const m = JSON.parse(String(raw)); if (m.type === "error") assert.fail(`the restarted host refused the seat: ${m.message}`); });
   const got = await new Promise((r) => b.on("message", (raw) => JSON.parse(String(raw)).type === "welcome" && r(true)));
   assert.ok(got, "the restarted host loaded the room");
+  clearTimeout(noAnswer);
   b.close();
   second.host.kill("SIGKILL");
   await second.host.exited;

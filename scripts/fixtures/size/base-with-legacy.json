@@ -47,6 +47,7 @@
   "WinList": 1253,
   "Sticker": 949,
   "ResultsStory": 2048,
+  "WinMoment": 1550,
   "PlayAgain": 412,
   "BuildList": 1439,
   "dock-marks": 950,
@@ -62,5 +63,6 @@
   "ssao-attach": 5078,
   "three.core": 69569,
   "TableMenuPanel": 3772,
-  "eye": 220
+  "eye": 220,
+  "jelly-reveal": 2331
 }
