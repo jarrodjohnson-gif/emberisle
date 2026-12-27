@@ -66,5 +66,6 @@
   "eye": 220,
   "extras": 1900,
   "options": 3300,
-  "extras-scene": 2190
+  "extras-scene": 2190,
+  "CopyFallback": 497
 }

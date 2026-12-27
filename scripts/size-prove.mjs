@@ -229,6 +229,8 @@ const CEILINGS = [
   { name: "extras", gzipBytes: 2000 },
   { name: "options", gzipBytes: 3600 },
   { name: "extras-scene", gzipBytes: 2400 },
+  // The copy fallback the lobby and the table menu share, moved out of the index chunk to keep it under its limit. New chunk only.
+  { name: "CopyFallback", gzipBytes: 600 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.

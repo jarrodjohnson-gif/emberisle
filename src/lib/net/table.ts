@@ -1,8 +1,11 @@
 // The browser (or a Node proof) talking to server/host.mjs. Design: docs/design/online-client.md.
 import type { Action, Extra, GameState, NumberTokens, Resource, VictoryTarget, WayfarerMode } from "@/lib/game/types";
 import type { FeedEnvelope } from "@/lib/game/feed";
-import { PROTO, TABLE_CAPS as CAPS, TABLE_EVENTS as ALLOWED_EVENTS } from "@/lib/net/proto";
+import { PROTO, TABLE_CAPS as CAPS } from "@/lib/net/proto";
 import type { ProfileAttachment } from "@/lib/net/profiles";
+
+// The plain events the client passes on as they come.
+const ALLOWED_EVENTS = ["seats", "rolled", "chat", "react", "tradeOffer", "tradeCounter", "tradeCounterClosed", "tradeDeclined", "tradeClosed", "ttt", "profileError", "tableProfileCard"];
 
 export interface Seat {
   id: string;
