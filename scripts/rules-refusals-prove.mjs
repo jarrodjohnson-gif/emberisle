@@ -8,6 +8,7 @@
 // A refusal must hand back the very state it was given, equal in full to a copy taken before the call.
 // Run: npm run rules-refusals-prove
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { inspect, isDeepStrictEqual } from "node:util";
 import { createAnyGame } from "../src/lib/game/expanded.ts";
 import { applyAction, legalCities, legalRoads, legalSettle, settleError } from "../src/lib/game/rules.ts";
@@ -136,6 +137,10 @@ function moves(g, actor) {
     { type: "endTurn" },
   ];
 }
+
+const union = /export type Action =([\s\S]*?);\n\n/.exec(readFileSync(new URL("../src/lib/game/types.ts", import.meta.url), "utf8"))[1];
+const inUnion = [...union.matchAll(/\| \{ type: "(\w+)"/g)].map((m) => m[1]);
+assert.deepEqual([...new Set(moves(table(4), "p0").map((a) => a.type))].sort(), inUnion.sort(), "every type in the Action union is tried");
 
 // What the seat on turn may do in each phase. Everyone else may only discard (when they owe) and answer an offer to them.
 const ON_TURN = {
