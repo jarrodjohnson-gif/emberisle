@@ -47,7 +47,9 @@ const TOO_OLD = "This browser is too old for Emberisle. Update it, or open this 
 const NO_JS = "Emberisle needs JavaScript. Turn it on in your browser's settings, then reload this page.";
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 720 };
-const SIZES = [PHONE, DESKTOP, { width: 320, height: 568 }, { width: 568, height: 320 }, { width: 844, height: 390 }];
+const JARRODS = [{ width: 440, height: 956 }, { width: 956, height: 440 }];
+const SIZES = [PHONE, DESKTOP, { width: 320, height: 568 }, { width: 568, height: 320 }, ...JARRODS];
+const TWO = SHOTS ? [PHONE, DESKTOP, ...JARRODS] : [PHONE, DESKTOP];
 
 const fails = [];
 const check = (name, ok, detail) => {
@@ -115,7 +117,7 @@ const fits = (page) =>
 
 try {
   // --- 1. A slow connection.
-  for (const size of [PHONE, DESKTOP]) {
+  for (const size of TWO) {
     const t = await open(size);
     const cdp = await t.ctx.newCDPSession(t.page);
     await cdp.send("Network.enable");
@@ -259,7 +261,7 @@ try {
   }
 
   // --- 8. A reload into a table in play: at once, centred, with its own words, as before.
-  for (const size of [PHONE, DESKTOP]) {
+  for (const size of TWO) {
     const t = await open(size, { main: () => {} });
     await t.ctx.addInitScript(() => {
       localStorage.setItem("emberisle-seat", JSON.stringify({ code: "K7QP", secret: "x" }));
