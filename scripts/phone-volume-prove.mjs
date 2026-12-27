@@ -7,6 +7,7 @@
 // - music plays at 0.12, dips to 0.036 under a sting, and follows All sound, Music and mute; game sounds, board touches and
 //   the soundboard follow their own sliders; a silenced sting does not dip the music;
 // - the track still loops, and a clip starts in the same task as its request;
+// - a context that starts a moment after a gesture, and only in one, as on an iPhone, still gets every level;
 // - after an interrupted context (stood in for by suspend()) the next press brings the sound back, and so does a hidden page's
 //   return; a page that was muted from the start makes no context until it is unmuted;
 // - with no Web Audio, or a context that never runs, clips and music play on as they are;
@@ -39,6 +40,9 @@ function setup({ lock, audio, muted }) {
   window.__audios = [];
   window.__ctxs = [];
   window.__joins = new Map();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.__gesture = false;
+  for (const type of ["pointerdown", "pointerup", "click", "keydown"]) window.addEventListener(type, () => { window.__gesture = true; setTimeout(() => { window.__gesture = false; }, 0); }, { capture: true });
   const RealAudio = window.Audio;
   window.Audio = function (src) {
     const a = new RealAudio(src);
@@ -71,8 +75,13 @@ function setup({ lock, audio, muted }) {
       super(...args);
       window.__ctxs.push(this);
     }
-    get state() { return audio === "refused" ? "suspended" : super.state; }
-    resume() { return audio === "refused" ? Promise.reject(new DOMException("refused", "NotAllowedError")) : super.resume(); }
+    // As on an iPhone: a context starts only inside a gesture, and a moment later than it was asked to.
+    get state() { return this.__runs ? super.state : "suspended"; }
+    resume() {
+      if (audio === "refused" || !window.__gesture) return Promise.reject(new DOMException("refused", "NotAllowedError"));
+      return super.resume().then(() => sleep(150)).then(() => { this.__runs = true; this.dispatchEvent(new Event("statechange")); });
+    }
+    suspend() { this.__runs = false; return super.suspend(); }
     createMediaElementSource(el) {
       const source = super.createMediaElementSource(el);
       const meter = () => { const m = new AnalyserNode(this, { fftSize: 4096 }); return m; };
@@ -150,7 +159,7 @@ async function run(what, how, opts, body) {
 }
 
 // The same levels are asked of a page whose `volume` works and of the two that ignore it.
-async function sliders({ heard, heardClip, S, M }) {
+async function sliders({ level, heard, heardClip, S, M }) {
   await heard(TRACK, 0.12, "music at 100%");
   await S("play", "game_start");
   await heard("game_start.mp3", 1, "the sting");
@@ -177,6 +186,7 @@ async function sliders({ heard, heardClip, S, M }) {
   await M("setCategoryMuted", "memes", true);
   await heard("match_point.mp3", 0, "a silenced sting");
   await heard(TRACK, 0.12, "a silenced sting does not dip the music");
+  assert.notEqual(await level("match_point.mp3"), null, "the silenced sting was still running then");
   await S("setMuted", true);
   await S("setMuted", false);
   await heard(TRACK, 0.12, "after mute and unmute");
@@ -215,6 +225,8 @@ try {
     await heard(TRACK, 0.12, "before");
     await page.evaluate(`(${own})().suspend()`);
     await heard(TRACK, 0, "interrupted");
+    await sleep(500);
+    await heard(TRACK, 0, "still interrupted, with no press");
     await page.mouse.click(5, 5);
     await heard(TRACK, 0.12, "after a press");
   });
@@ -229,22 +241,27 @@ try {
     await hide(true);
     await page.evaluate(`(${own})().suspend()`);
     assert.equal(await page.evaluate((f) => window.__audios.find((a) => a.src.endsWith(f)).paused, TRACK), true, "the music pauses");
+    await page.evaluate(() => { window.__gesture = true; }); // WebKit lets the context go on when the app is back
     await hide(false);
     await heard(TRACK, 0.12, "on the return");
   });
 
-  await run("saved mute: no context for it until it is unmuted", { lock: "late", muted: true }, {}, async ({ heard, page, S }) => {
+  await run("saved mute: no context for it until it is unmuted", { lock: "late", muted: true }, {}, async ({ heard, page }) => {
     await page.mouse.click(5, 5);
     await sleep(300);
     assert.equal(await page.evaluate(() => window.__ctxs.length), 0, "no context while muted");
-    await S("setMuted", false);
-    await heard(TRACK, 0.12, "unmuted");
+    // The press itself still finds the page muted; the button's click unmutes it.
+    await page.evaluate(() => window.addEventListener("click", () => window.S.setMuted(false), { once: true }));
+    await page.mouse.click(5, 5);
+    await heard(TRACK, 0.12, "unmuted by a click");
   });
 
-  await run("the chunk arrives after the first press: what plays gets its level", { lock: "late" }, { slowChunk: true }, async ({ heard, release }) => {
+  await run("the chunk arrives after the first press: what plays gets its level", { lock: "late" }, { slowChunk: true }, async ({ heard, page, release }) => {
     await heard(TRACK, 1, "before the chunk, as on main");
     release();
-    await heard(TRACK, 0.12, "after it");
+    await sleep(300);
+    await page.mouse.click(5, 5);
+    await heard(TRACK, 0.12, "at the next press");
   });
 
   for (const audio of ["none", "refused"]) await run(`Web Audio ${audio}: music and clips play on as they are`, { lock: "late", audio }, {}, async ({ heard, page, S }) => {

@@ -14,7 +14,9 @@ function wake() {
   try {
     if (!ctx) {
       ctx = new Ctx();
-      ctx.onstatechange = () => refresh();
+      ctx.onstatechange = () => {
+        if (ctx?.state === "running") refresh();
+      };
     }
     ctx.resume().catch(() => {});
   } catch {
@@ -39,7 +41,7 @@ export function setGain(el: HTMLAudioElement, level: number) {
   if (gain) gain.gain.value = level;
 }
 
-// `sync` sets every element's level again. It runs whenever the context's state changes, so what already plays joins then.
+// `sync` sets every element's level again. It runs whenever the context starts to run, so what already plays joins then.
 export function start(sync: () => void) {
   refresh = sync;
   const press = () => {
