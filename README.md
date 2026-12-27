@@ -182,6 +182,7 @@ npm run fortune-tray-prove   # hotseat at 3 sizes: fortune tray lists held fortu
 npm run goods-log-prove      # canonical public goods narration: real rule/store actions, all fortune kinds, privacy, persistent dock rows, newest HUD line
 npm run hand-cards-prove     # readable chalk faces, stable counts, bounded movement on game actions, quiet reconnect baselines and static reduced motion
 npm run hand-hidden-prove    # hand bar is not on table until seat holds a good; second outpost paying mounts hand rising over 220 ms, stays once held
+npm run goods-one-color-prove # tray goods are the colour of their Build list cost chips, edges at least 3:1, and the Build tick is inside the button
 npm run hole-prove           # declared hole covers HUD persistent footprint; live hole never exceeds declared hole across width sweep on phone
 npm run howto-prove          # title's How to play is a dialog over the whole screen at 3 sizes, Close button takes tap and closes; sounds play
 npm run translate-prove      # with every text swapped the way a page translator does it, points, hands, turn line and lobby still match the game; the rules and the invite stay translatable
