@@ -1,0 +1,22 @@
+/* #541: the win moment (WinMoment.tsx), 2 s before the results. White on the mist (owner's #1274 rule), nothing over the island but the rings. */
+body:has(.win-moment) :is([data-hud-stack], [data-testid="hud-more-below"]) { visibility: hidden; }
+.win-moment { position: absolute; inset: 0; z-index: 40; display: block; width: 100%; overflow: hidden; border: 0; padding: 0; background: transparent; color: #1f3331; font-family: var(--font-ui); text-align: center; cursor: pointer; touch-action: manipulation; }
+/* The whole screen is the one control, so it draws no focus ring. */
+.win-moment:focus { outline: none; }
+/* The room the tray leaves: the foot of the screen, or the sideways column (`data-side`). */
+.win-moment-dock { position: absolute; right: 0; bottom: 0; left: 0; display: grid; min-height: var(--hole-bottom, 0px); grid-template-columns: minmax(0, 1fr); place-items: center; padding: 8px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.win-moment[data-side="right"] .win-moment-dock { left: auto; width: var(--hole-right); padding-left: 8px; }
+.win-moment[data-side="left"] .win-moment-dock { right: auto; width: var(--hole-left); padding-right: 8px; }
+.win-moment-dock > * { grid-area: 1 / 1; box-sizing: border-box; max-width: 100%; border: 1px solid #cbd3d3; border-radius: 20px; background: #fff; box-shadow: var(--shadow-sheet); }
+.win-moment-tally { display: flex; width: 320px; align-items: center; gap: 4px; padding: 12px 8px; animation: win-rise 160ms var(--ease-snap) both; }
+.win-moment-good { display: inline-flex; min-width: 0; flex: 1 1 0; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 10px; font: 700 20px/24px var(--font-numeral); font-variant-numeric: tabular-nums; }
+.win-moment-good svg { width: 20px; height: 20px; }
+.win-moment-card { display: flex; width: 480px; flex-direction: column; align-items: center; gap: 8px; padding: 20px 24px; animation: win-rise 280ms var(--ease-snap) both; }
+.win-moment-name { max-width: 100%; font: 400 56px/1.15 Georgia, "Times New Roman", serif; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+.win-moment-line { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9375rem; line-height: 1.375rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.win-moment-hint { color: #52625f; font-size: 0.75rem; line-height: 1rem; }
+/* A winner's building, in the seat's colour between two dark hairlines, so a pale seat reads on pale land. */
+.win-moment-ring { position: absolute; top: 0; left: 0; box-sizing: border-box; border: 3px solid; border-radius: 50%; box-shadow: 0 0 0 1.5px #1c1916, inset 0 0 0 1.5px #1c1916; animation: win-ring 280ms var(--ease-snap) both; }
+@keyframes win-rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes win-ring { from { opacity: 0; scale: 1.6; } }
+@media (max-height: 480px) { .win-moment-card { gap: 4px; padding: 12px 16px; } }
