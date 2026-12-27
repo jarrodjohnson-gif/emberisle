@@ -33,7 +33,7 @@ name: CI
 # #2876: presentation-4 reached 29.6 minutes. dock-piles-visibility-small-prove (about 6 min) moved to presentation-8.
 # the browser-a job itself only reports whether every leg passed, or that the run was cancelled, because the ruleset requires that name.
 # `checks` requires every browser suite on pull requests and verifies browsers are skipped on main pushes.
-# The advisory `loosen` and `webkit` jobs are not required.
+# `checks` requires the `webkit` job in the same way (#3113). The advisory `loosen` job is not required.
 # Docs-only PRs (see changes job) skip the heavy steps but still report success so required checks stay green.
 # #1174: non-runtime PRs (changes job, `browser` output) also skip the browser-a and browser-b steps, the same way.
 on:
@@ -755,8 +755,7 @@ jobs:
           node-version: 22
       - run: npm run empty-commit-prove -- --base "$(git rev-parse HEAD^1)" --head "$(git rev-parse HEAD^2)"
 
-  # #3113: one short game in WebKit, the engine every browser on an iPhone uses. Advisory, like `loosen`: it is not in
-  # `checks.needs`, so a red run shows on the PR and holds nothing. It joins `checks` once it has been green three runs in a row.
+  # #3113: one short game in WebKit, the engine every browser on an iPhone uses. `checks` requires it, like the browser legs.
   # It is a job of its own, so no browser leg gets longer. It starts with browser-b and ends long before it.
   webkit:
     needs: [changes, build]
@@ -1566,7 +1565,7 @@ jobs:
   # whose checks must each pass. Main pushes require build/server success and skipped browser jobs.
   # Every other run keeps always() and the explicit tests below.
   checks:
-    needs: [changes, dependencies, build, server, browser-a, browser-b]
+    needs: [changes, dependencies, build, server, browser-a, browser-b, webkit]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     permissions:
       actions: write
@@ -1593,6 +1592,7 @@ jobs:
           if [ '${{ github.event_name }}' = 'pull_request' ]; then
             consider '${{ needs.browser-a.result }}'
             consider '${{ needs.browser-b.result }}'
+            consider '${{ needs.webkit.result }}'
           fi
           if [ "$failed" = 0 ] && [ "$cancelled" = 1 ]; then
             echo "A needed job was cancelled. Cancelling this check instead of failing it."
@@ -1604,7 +1604,7 @@ jobs:
           fi
       - if: always()
         run: |
-          echo 'dependencies=${{ needs.dependencies.result }} build=${{ needs.build.result }} server=${{ needs.server.result }} browser-a=${{ needs.browser-a.result }} browser-b=${{ needs.browser-b.result }}'
+          echo 'dependencies=${{ needs.dependencies.result }} build=${{ needs.build.result }} server=${{ needs.server.result }} browser-a=${{ needs.browser-a.result }} browser-b=${{ needs.browser-b.result }} webkit=${{ needs.webkit.result }}'
           failed=0
           consider() {
             case "$1" in
@@ -1617,6 +1617,7 @@ jobs:
           if [ '${{ github.event_name }}' = 'pull_request' ]; then
             consider '${{ needs.browser-a.result }}'
             consider '${{ needs.browser-b.result }}'
+            consider '${{ needs.webkit.result }}'
           fi
           if [ "$failed" = 1 ]; then
             echo "A needed job failed."
@@ -1628,7 +1629,9 @@ jobs:
           if [ '${{ github.event_name }}' = 'pull_request' ]; then
             test '${{ needs.browser-a.result }}' = success
             test '${{ needs.browser-b.result }}' = success
+            test '${{ needs.webkit.result }}' = success
           else
             test '${{ needs.browser-a.result }}' = skipped
             test '${{ needs.browser-b.result }}' = skipped
+            test '${{ needs.webkit.result }}' = skipped
           fi
