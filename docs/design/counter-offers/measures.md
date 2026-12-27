@@ -1,5 +1,7 @@
 # Counter-offer prototype: measures
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/counter-offers).
+
 Read from the DOM by `capture.mjs`, at device scale 2, in CSS px. Buttons are the visible buttons of the tray's action row, or of the counter sheet's footer for the two sheet states. The top line is the tray's `.trade-line` (the outcome line for `recv-refused`), or the sheet's sentence. Lines are the distinct line boxes of its text.
 
 ## 390x844

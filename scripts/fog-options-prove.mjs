@@ -65,7 +65,7 @@ try {
   // #2869: with Game options open, the first four dropdowns sit at least 8 px apart and each stays a 44 px control.
   const spaced = async (page, tag) => {
     const rows = [];
-    for (const name of ["Seats", "Practice wayfarer", "Online wayfarer", "Hotseat wayfarer"]) rows.push(await page.getByLabel(name, { exact: true }).boundingBox());
+    for (const name of ["Seats", "Practice wayfarer", "Online wayfarer", "Pass and play wayfarer"]) rows.push(await page.getByLabel(name, { exact: true }).boundingBox());
     const gaps = rows.slice(1).map((r, i) => r.y - (rows[i].y + rows[i].height));
     assert.ok(rows.every((r) => r.height >= 44) && gaps.every((g) => g >= 8), `${tag}: 8 px between 44 px dropdowns: ${JSON.stringify(gaps)}`);
   };

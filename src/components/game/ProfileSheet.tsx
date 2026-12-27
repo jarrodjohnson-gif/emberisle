@@ -23,7 +23,6 @@ import { LOGIN } from "@/lib/net/proto";
 import { hostUrl } from "@/lib/net/table";
 import { play } from "@/lib/sound";
 
-
 type Client = ReturnType<typeof createProfileClient>;
 type Form = Record<"displayName" | "login" | "pin" | "newPin" | "pinConfirm" | "catchphrase" | "color" | "backupColor" | "winSongId", string>;
 // What the sheet hands its forms chunk: its state and its fields. The forms send their own requests, so a wrong current PIN
@@ -186,6 +185,14 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
     if (mustChange) void open("pin");
   }, [signedIn, mustChange]);
 
+  // #3199: the host refused a records request because this sign-in has run out, so the client dropped the session and the sign-in
+  // form takes this view's place. Say why, and let the next sign-in open the summary.
+  useEffect(() => {
+    if (signedIn || (view != "wins" && view != "history")) return;
+    back();
+    setErrors({ form: new ProfileClientError("signedOut").message });
+  }, [signedIn]);
+
   // Every request confirms the host shown above it, then reports a refusal beside the field it is about.
   const send = async (run: () => Promise<unknown>) => {
     setBusy(true);
@@ -260,10 +267,8 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
   if (profile) {
     if (snap.code || view == "code") body = rc(snap.code ? "save" : "code");
     else if (view == "edit" || view == "pin") {
-      // Only reached once `open` has loaded the forms chunk, so this never suspends.
       body = <ProfileForms ui={{ kind: view, c, form, setForm, errors, setErrors, busy, setBusy, showPin, setShowPin, back }} />;
     } else if (view == "wins" || view == "history") {
-      // Only reached once `open` has loaded the records chunk, so this never suspends.
       body = <ProfileRecords c={c} kind={view} back={() => back()} />;
     } else {
       body = (

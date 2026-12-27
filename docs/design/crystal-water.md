@@ -83,6 +83,11 @@ breaking q left the crest's vertices swinging 0.4 units and streaking the foam; 
 per unit, features 0.45 and 0.14 units) whose threshold rises 0.05 + 0.17 per second until it is gone at 2.2 s. The noise is
 carried shoreward 0.5 units per second of the foam's age and slides sideways with the clock, so each wave's lace is new.
 
+The foam's outline is torn (#3014). The crest and the depth where a wave starts to break both follow the coast's hex corners, so a
+clean outline showed as straight-edged white sheets with spikes at the corners. A noise (3.5 and 9 per unit) holds each piece of
+foam back by up to 0.4 s behind the crest, fades it in over 0.15 s, and moves the break's outer limit. The noise is read where
+the water is drawn, because a breaking crest squeezes the rest points together. Wave timing, foam life and foam area stay.
+
 **Swash**: as each wave reaches the waterline the foam runs up the sand in 0.9 s and draws back over 2.1 s, as far as that
 wave is big: a lull laps, a set rushes. The thin waterline lace stays as before.
 
@@ -170,7 +175,8 @@ visitor checks), `table-menu-prove` (the Water row flips the path both ways and 
 `dpr-prove` (1.5 only for the simple sea on a phone). `waves-prove` (the CPU twin: arrival-interval CV 0.15-0.45 at the shore,
 sets every 40-60 s, under 5 % of the energy below 3.5 s, open-sea slope at most 0.12, crests slowing to 0.35-0.5x between 2.0
 and 0.4 out, bigger waves breaking further out and the smallest fifth not at all; then the foam alone on SwiftShader, 120 s at
-4 fps: median life 1.5-2.5 s, p95 at most 3.5 s, nothing under reduced motion). Proofs that do not read the water pin a path or let the probe pick.
+4 fps: median life 1.5-2.5 s, p95 at most 3.5 s, nothing under reduced motion; and at six fixed clocks round the whole
+island, no piece of the foam's outline straight for more than 0.7 units, where it was 1.1-1.5). Proofs that do not read the water pin a path or let the probe pick.
 
 ## Later in the epic
 

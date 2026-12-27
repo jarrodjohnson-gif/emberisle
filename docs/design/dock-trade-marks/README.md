@@ -1,5 +1,7 @@
 # Dock trade marks that blend into the island
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/dock-trade-marks).
+
 Issue [#1491](https://github.com/jarrodjohnson-gif/emberisle/issues/1491). A picture mock: no game code is merged.
 Author: Claude Opus 5.5 (builder 2), 2026-11-12. Base: `main` at `2486e10`.
 
@@ -9,7 +11,7 @@ Author: Claude Opus 5.5 (builder 2), 2026-11-12. Base: `main` at `2486e10`.
 - **Three options**, each drawn on the island itself, so each one scales with the camera like the piers and goods piles.
 - **No text in any of them.** The good is shown by its own symbol (the HUD's), the rate by white pips: two for 2:1, three for 3:1.
 - **How they were drawn.** They were prototyped in the real renderer and photographed from the real build.
-- **No game code merges.** The prototype is kept here as [`prototype.patch`](prototype.patch), so every picture can be reproduced.
+- **No game code merges.** The prototype is kept here as [`prototype.patch`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/dock-trade-marks/prototype.patch), so every picture can be reproduced.
 
 ## The options
 

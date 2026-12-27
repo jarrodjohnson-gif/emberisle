@@ -550,8 +550,11 @@ try {
       last = await count();
       if (last.dragged && atDrag === null) atDrag = last.n;
     }
+    // The press itself splashes at full strength; a ripple of the trail within the tap slop is 0.45. Read before the release.
+    const pressed = await page.evaluate(() => window.__isle.splash.uniforms.uSplash.value.filter((s) => s.w === 1).length);
     await page.mouse.up();
     assert.ok(atDrag !== null && last.n === atDrag, `${tag}: a press that drags past the slop adds no splash after the drag starts (${atDrag} at the drag, ${last.n} after)`);
+    assert.equal(pressed, 1, `${tag}: the press that became a drag made one full splash (${pressed})`);
     console.log(`${tag}: a press that turns into an orbit drag: ${atDrag} splash at the drag start, ${last.n} after 12 moves`);
     await context.close();
 

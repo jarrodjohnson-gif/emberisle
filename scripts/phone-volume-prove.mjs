@@ -11,6 +11,8 @@
 // - a context that starts a moment after a gesture, and only in one, as on an iPhone, still gets every level;
 // - after an interrupted context (stood in for by suspend()) the next press brings the sound back, and so does a hidden page's
 //   return; a page that was muted from the start makes no context until it is unmuted;
+// - on a slow line the music's element has no file at first (#3176): when the file comes, long after the press, it still plays,
+//   and it fades in through Web Audio, never above its level;
 // - with no Web Audio, or a context that never runs, clips and music play on as they are;
 // - where `volume` works, no element goes through Web Audio, the chunk is not fetched, and the levels are the elements' own.
 // This is a stand-in for an iPhone, not a test on one. Zero console errors. Run: npm run phone-volume-prove
@@ -36,8 +38,9 @@ async function until(check, what, ms = 8000) {
   throw new Error(`timed out: ${what}`);
 }
 
-function setup({ lock, audio, muted }) {
+function setup({ lock, audio, muted, slowLine }) {
   if (muted) localStorage.setItem("emberisle-muted", "1");
+  if (slowLine) performance.getEntriesByType = (type) => (type === "navigation" ? [{ requestStart: 0, responseStart: 300 }] : []);
   window.__audios = [];
   window.__ctxs = [];
   window.__joins = new Map();
@@ -238,6 +241,30 @@ try {
     if (press === "key") await page.keyboard.press("Shift");
     else await page.mouse.click(5, 5);
     await heard(TRACK, 0.12, "from the first press");
+    assert.equal(await page.evaluate(() => window.__raw), 0, "no music outside Web Audio");
+  });
+
+  await run("late music on a slow line: it plays when its file comes, and fades in to its level", { lock: "late", slowLine: true }, { press: false }, async ({ page }) => {
+    let send;
+    const gate = new Promise((r) => { send = r; });
+    await page.route(`**/${TRACK}`, async (route) => { await gate; await route.continue(); });
+    // The pieces are asked for only once the board is drawn.
+    await page.evaluate(async () => { (await import("/src/lib/lazy.ts")).boot.scenes = true; });
+    await page.mouse.click(5, 5);
+    await sleep(2000); // longer than a hold lasts, and long after the gesture ended
+    const music = () => page.evaluate(() => { const a = window.__audios.find((x) => x.loop); return { src: a.src, paused: a.paused, muted: a.muted, joined: window.__joins.has(a) }; });
+    assert.deepEqual(await music(), { src: "", paused: false, muted: false, joined: true }, "asked to play in the press, and joined, before it has a file");
+    await page.evaluate(() => {
+      const a = window.__audios.find((x) => x.loop);
+      window.__rise = [];
+      a.addEventListener("timeupdate", () => { const l = window.__level(a.src); if (l !== null) window.__rise.push(l); });
+    });
+    send();
+    await until(() => page.evaluate(() => Math.abs(window.__rise.at(-1) - 0.12) < 0.004), "the music reaches its level", 30_000);
+    const rise = await page.evaluate(() => window.__rise);
+    assert.ok(rise[0] < 0.03, `it starts near silent, not at ${rise[0]}`);
+    assert.ok(Math.max(...rise) < 0.13, `never above its level (${Math.max(...rise)})`);
+    assert.ok(rise.filter((l) => l > 0.02 && l < 0.1).length >= 5, `it rises in steps (${rise.map((l) => l.toFixed(3)).join(" ")})`);
     assert.equal(await page.evaluate(() => window.__raw), 0, "no music outside Web Audio");
   });
 

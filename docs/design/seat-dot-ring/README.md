@@ -1,5 +1,7 @@
 # Seat dots: the thin dark ring (#1297)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/seat-dot-ring).
+
 Owner decision 9 of #1274 (2026-11-03): keep the seat colours and names, and put a thin dark ring on every seat dot so Dune shows on white.
 This folder is the spec and the pictures. No `src/` file changed.
 
@@ -22,7 +24,7 @@ The ring is not a new identity mark. Names and `aria` text still name the seat. 
 
 ## Pictures
 
-Real game, Chromium 153 through Playwright, device scale 1 (the lobby at 2, the seat close-ups at 3). "After" is the same page with [after.css](after.css) added on top.
+Real game, Chromium 153 through Playwright, device scale 1 (the lobby at 2, the seat close-ups at 3). "After" is the same page with [after.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/seat-dot-ring/after.css) added on top.
 The title is the real title. The lobby is a real host (Jarrod) with a guest (Josh) and a bot, which takes Dune. The table and the results are crafted with `window.__emberisle.setState`, not played: Mira sits in Dune, Jarrod is on turn, so Mira's dot has no outline and the before pictures show the problem.
 
 | Size | Title | Lobby (the mist screen) | Table | Player menu | Results | Seats, 3x close-up |

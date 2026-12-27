@@ -1,5 +1,7 @@
 # The short permanent recovery code (#1414, from #1070)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/recovery-code-1070).
+
 **Design stage only. No game code changes.** Jarrod approves or changes this, then a builder issue follows.
 Author: Claude Opus 5.5, 2026-11-07. Base: `main` at `a3dde1fd`, with profiles slice 2 (#1401) and the rename cap (#1069) merged.
 
@@ -41,7 +43,7 @@ At 390 × 844 only: [a wrong code](recover-error-390x844.png), and the save scre
 
 ### What the numbers say
 
-From the final run of [capture.mjs](capture.mjs). Full numbers are in [measurements.json](measurements.json).
+From the final run of [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/recovery-code-1070/capture.mjs). Full numbers are in [measurements.json](measurements.json).
 
 - Every control in every picture is at least 44 px tall. The sheet never leaves the screen. Browser errors: 0.
 - The main button (Sign in, Reset PIN and sign in, Done, Make new code) is on screen in every picture.
@@ -323,11 +325,11 @@ The recovery and New code forms can join `ProfileForms` or a new chunk. If a cei
 
 ## How it was made
 
-- [capture.mjs](capture.mjs) starts a real rules host (`server/host.mjs`) on a fresh profile store, one per size. It uses the explicit loopback development switch (`PROFILES_DEV=1`).
+- [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/recovery-code-1070/capture.mjs) starts a real rules host (`server/host.mjs`) on a fresh profile store, one per size. It uses the explicit loopback development switch (`PROFILES_DEV=1`).
 - It opens the real title, opens "Your seat", taps Profile and waits for the real Sign in form from that host.
 - "Today" pictures are the real sheet, untouched.
 - For the signed-in pictures, it really creates the profile Rowan with the real Create profile form. "After Create today" is what the real sheet shows next.
-- **Proposal pictures are a mock.** The capture adds the link, the forms, the code box and the New code button from [mock.css](mock.css) and a little DOM.
+- **Proposal pictures are a mock.** The capture adds the link, the forms, the code box and the New code button from [mock.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/recovery-code-1070/mock.css) and a little DOM.
 - The mock reuses the real buttons' classes and copies the real field and action-row classes. The run fails if those drift from the real sheet.
 - The run fails if the real sheet, host line, Sign in form, Login and PIN fields, Sign in, Create profile, Continue as guest, Show PIN or Remember me are missing.
 - It also fails if the real signed-in summary (Signed in as, Edit profile, Change PIN, Done, Sign out) is missing after Create.

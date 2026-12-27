@@ -10,7 +10,7 @@
 //   signal:yellow  everything else: building, CI running or red, review pending, findings to fix, a bad review footer.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { decide, fileRefusals, ownerAsked, ownerOkHead } from './auto-merge-eligible.mjs';
+import { decide, fileRefusals, ownerAsked, ownerOkHead, withMainScripts } from './auto-merge-eligible.mjs';
 
 // Moved here from scripts/desk-board.mjs (#1862) when the desk-board workflow was retired. pr-signal is the one caller.
 export const SHA = /^[0-9a-f]{40}$/;
@@ -56,7 +56,8 @@ export function classify({ pr, files, checks, comments, current = pr }) {
   const no = reason => ({ ...row, reason });
   if (!SHA.test(sha ?? '') || current.head?.sha !== sha || current.state !== 'open' || current.draft) return no('head moved or PR not ready');
   if (!files.length || files.length !== pr.changed_files) return no('incomplete diff paths');
-  const runs = checks.filter(c => c.name === 'checks' && c.app?.id === 15368);
+  // A skipped run checked nothing: CI skips `checks` on a draft's first run, and that run stays beside the real one (#3188).
+  const runs = checks.filter(c => c.name === 'checks' && c.app?.id === 15368 && c.conclusion !== 'skipped');
   if (!runs.length) return no('no checks on head');
   row.checks = runs.every(c => c.head_sha === sha && c.status === 'completed' && c.conclusion === 'success') ? 'green' : 'red / pending';
   if (row.checks !== 'green') return no('checks not green on exact head');
@@ -109,7 +110,7 @@ export async function sweep(api, { dryRun = false, code = true, enabled = true }
     if (p.draft) continue;
     try {
       const pr = await api(`/pulls/${p.number}`);
-      const files = await all(`/pulls/${p.number}/files`);
+      const files = await withMainScripts(await all(`/pulls/${p.number}/files`), () => api(`/contents/package.json?ref=${encodeURIComponent(pr.base.ref)}`));
       const comments = await all(`/issues/${p.number}/comments`);
       const checks = await all(`/commits/${pr.head.sha}/check-runs?check_name=checks&filter=latest`, 'check_runs');
       const loosen = await all(`/commits/${pr.head.sha}/check-runs?check_name=loosen&filter=latest`, 'check_runs');

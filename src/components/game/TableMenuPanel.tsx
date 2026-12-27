@@ -161,8 +161,6 @@ export function TableMenuPanel({ sheet, trigger, stayRef, leaveRef, asking, soun
               and each row cancels it with -mx-3 and puts it back as padding: a subgrid's own padding would otherwise be
               added to the edge columns and make the second choice column narrower than the first. */}
           <div className="grid grid-cols-[max-content_minmax(0,1fr)_minmax(0,1fr)] gap-x-1 px-3">
-          {/* The sea's look; the choice is remembered and overrides the GPU probe (docs/design/crystal-water.md).
-              The label sits under the icon, same as View, so the choices share the row (#1501). */}
           {/* One row shape for the three local choices. Water: the sea's look, remembered over the GPU probe (docs/design/crystal-water.md).
               View (#597): the tilted diorama or the overhead board; unchosen, the renderer's default for the screen's shape. Board
               (#760): Jelly or Classic land; a load failure says so under the row, with Retry. #1501: the label sits under the icon so
