@@ -464,7 +464,7 @@ try {
     await page.context().close();
   };
 
-  // 7. The title with its offer, at 100% and 200% text.
+  // 7. The title with its offer, at 100%, 150% and 200% text.
   const fits = async ([width, height]) => {
     const page = await open({ width, height });
     await start(page, CASES["on your turn, before the roll"]);
@@ -472,7 +472,7 @@ try {
     watch(later);
     await later.goto(URL_);
     await offer(later).waitFor({ timeout: STEP_MS }).catch(() => {});
-    for (const scale of [1, 2]) {
+    for (const scale of [1, 1.5, 2]) {
       await later.evaluate((s) => (document.documentElement.style.fontSize = `${16 * s}px`), scale);
       const m = await later.evaluate(() => {
         const card = document.querySelector('[data-testid="title-card"]');
@@ -495,7 +495,7 @@ try {
     }
     await page.context().close();
   };
-  const sizes = [[390, 844], [844, 390], [320, 568], [568, 320], [440, 956], [956, 440], [1280, 720]];
+  const sizes = [[390, 844], [844, 390], [320, 568], [568, 320], [440, 956], [956, 440], [667, 375], [466, 678], [626, 890], [1280, 720]];
 
   // Every job has a browser context of its own, so three run at a time.
   const jobs = [saves, ways, bots, leaves, online, storage, ...Object.entries(CASES).map((c) => () => moment(c)), ...sizes.map((size) => () => fits(size))];
