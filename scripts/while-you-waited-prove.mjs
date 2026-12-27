@@ -3,7 +3,7 @@
 // store, and the bots play for real, with your hand topped up on a bot's turn so that a gain and a loss are sure:
 // - the line's words are the real difference between the hand your turn left and the hand you have;
 // - every good in sight is whole, with its word or the icon in the hand, and only a line with no room for five drops any, for a "…"; the tray stands where it stands with the usual line;
-// - the Game log is unchanged, and your roll takes the line's place;
+// - the Game log is unchanged, and your roll takes the line's place once the dice have landed;
 // - with no change in the hand, and on your first turn, also after Play again, the line is not there.
 // Run: npm run while-you-waited-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
@@ -159,7 +159,24 @@ async function run(width, height, touch) {
   check(`${tag}: the tray stands where it does without it`, [back, three, five].every((s) => s.tray.join() === same.tray.join()), { back: back.tray, three: three.tray, five: five.tray, same: same.tray });
 
   await hold({ timber: was.timber + 2 });
-  await page.evaluate(() => window.__emberisle.getState().dispatch({ type: "roll" }));
+  // #3234: with motion on, your own dice are in the air for a moment, and the line says the same until they land.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await settle(page);
+  const air = await page.evaluate(async () => {
+    const { useMomentUp } = await import("/src/components/game/Dice.tsx");
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const line = () => document.querySelector('[data-testid="log-line"]').textContent;
+    const was = line(), said = [];
+    window.__emberisle.getState().dispatch({ type: "roll" });
+    while (useMomentUp.getState().before) {
+      await new Promise((r) => setTimeout(r, 0));
+      if (useMomentUp.getState().before) said.push(line());
+      await frame();
+    }
+    return { was, said };
+  });
+  check(`${tag}: the line stays the same while your dice are in the air`, air.was === `${LEAD}+2 wood` && air.said.length > 0 && air.said.every((t) => t === air.was), air);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await settle(page);
   const rolled = await read(page);
   check(`${tag}: your roll takes its place`, !rolled.line.includes(LEAD.trim()) && rolled.phase !== "roll", rolled);
