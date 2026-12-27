@@ -21,21 +21,26 @@ export function useMoreBelow(): [(el: HTMLElement | null) => void, boolean] {
         line.setAttribute("data-wrap", "");
         if (el.scrollHeight - el.clientHeight > over || top.offsetHeight > tall) line.removeAttribute("data-wrap");
       }
-      const more = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
-      setMore(more);
-      if (!el.querySelector) return;
+      const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (!el.querySelector) return setMore(below > 1);
+      const cs = getComputedStyle(el);
       // #2257: the pinned answer row (styles.css), never the quiet More time link or a vote with no buttons. Upright, the tray
       // keeps room for all of it (the vote is two lines at 200%); the column keeps its own floor. Held at the foot (its bottom
       // where its sticky bottom holds it, over the bottom padding) the row takes the shade; resting just above that, it does not (#2984).
       // #3016: on an upright phone the row sits in the tray's top line.
       const row = el.querySelector<HTMLElement>(".trade-answers,:is(:scope,.tray-clock[data-clock=top])>div:has(>button[data-testid^=turn-ext]:not([data-quiet]),>[data-testid=turn-extension-vote] button)");
+      // #3223: on another player's turn a lone Fortune button (.tray-extra) ends the tray. While only the padding under it is out of
+      // view nothing is cut, so there is no shade.
+      const lone = !row && !el.classList.contains("hud-col") && !!el.lastElementChild?.matches(".tray-extra");
+      const more = below > (lone ? parseFloat(cs.paddingBottom) + 1 : 1);
+      setMore(more);
       const floor = row && !el.classList.contains("hud-col") ? row.offsetHeight + 26 + "px" : "";
       if (el.style.minHeight != floor) el.style.minHeight = floor;
       // A row taller than the room between the padding and its sticky line (the wrapped last-30-s link in the column at 200%)
       // is not pinned (data-pin-off): it stays in its own place and the shade stays at the foot.
       // Its sticky line: 56 px up over End turn in the column, else the foot (styles.css), read from the layout, not from
       // the row's own style, which a static row does not use.
-      const cs = getComputedStyle(el), lift = row && !row.matches(".trade-answers") && el.matches(".hud-col:has(>.end-footer)") ? 56 : 0;
+      const lift = row && !row.matches(".trade-answers") && el.matches(".hud-col:has(>.end-footer)") ? 56 : 0;
       const off = !!row && row.offsetHeight > el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - lift + 1;
       el.toggleAttribute("data-pin-off", off);
       el.toggleAttribute("data-pin-held", more && !!row && !off && row.getBoundingClientRect().bottom + lift > el.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom) - 1);
