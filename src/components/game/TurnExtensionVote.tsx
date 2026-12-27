@@ -46,7 +46,7 @@ export function TurnExtensionVote() {
       </section>
     );
   }
-  if (result) return <p role="status" data-testid="turn-extension-result" className="min-w-0 flex-1 truncate rounded-[16px] border border-white/50 bg-glass px-2 py-2 text-xs text-zinc-900 backdrop-blur-md">
+  if (result) return <p role="status" data-testid="turn-extension-result" data-large={big} className="min-w-0 flex-1 truncate rounded-[16px] border border-white/50 bg-glass px-2 py-2 text-xs text-zinc-900 backdrop-blur-md">
     {result.outcome == "passed" ? `${name(result.target)} gets 60 seconds more.` : `More time vote ${result.outcome == "failed" ? "did not pass." : "cancelled."}`}
   </p>;
   if (!extension.target || !extension.key || extension.used || !game.players.some((p) => p.id != extension.target && p.kind == "human")) return null;
