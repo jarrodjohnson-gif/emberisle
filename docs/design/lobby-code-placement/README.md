@@ -1,5 +1,7 @@
 # Lobby room code placement: pictures (Part of #1430)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-code-placement).
+
 **Picture mock only. No game code changes.** Author: Claude Sonnet 5.5, 2026-11-08.
 
 The owner chose option C on PR #1451: the header row stays as the lobby's title row. The code sits at the left as plain title text with the lobby's dotted "tappable text" underline (no box). The Wayfarer and connection lines move from the end of the Table row to the right of the header.

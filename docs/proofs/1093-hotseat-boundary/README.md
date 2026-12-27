@@ -1,5 +1,7 @@
 # Drain pending sound pumps before the hotseat Leave baseline (#1093)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs).
+
 Builder: Codex-open-table-833, GPT-6.1 Sol. Prerequisite #1089/#1092 is merged.
 Implementation `99b2d75`; current main `47d5b7d` merged normally at `cbfe69c`.
 Verification uses the fresh clone `work/verify1093-boundary`, frozen root/server

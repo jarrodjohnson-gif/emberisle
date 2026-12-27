@@ -23,7 +23,6 @@ import { LOGIN } from "@/lib/net/proto";
 import { hostUrl } from "@/lib/net/table";
 import { play } from "@/lib/sound";
 
-
 type Client = ReturnType<typeof createProfileClient>;
 type Form = Record<"displayName" | "login" | "pin" | "newPin" | "pinConfirm" | "catchphrase" | "color" | "backupColor" | "winSongId", string>;
 // What the sheet hands its forms chunk: its state and its fields. The forms send their own requests, so a wrong current PIN
@@ -260,10 +259,8 @@ export function ProfileSheet({ onClose, opener }: { onClose: () => void; opener:
   if (profile) {
     if (snap.code || view == "code") body = rc(snap.code ? "save" : "code");
     else if (view == "edit" || view == "pin") {
-      // Only reached once `open` has loaded the forms chunk, so this never suspends.
       body = <ProfileForms ui={{ kind: view, c, form, setForm, errors, setErrors, busy, setBusy, showPin, setShowPin, back }} />;
     } else if (view == "wins" || view == "history") {
-      // Only reached once `open` has loaded the records chunk, so this never suspends.
       body = <ProfileRecords c={c} kind={view} back={() => back()} />;
     } else {
       body = (

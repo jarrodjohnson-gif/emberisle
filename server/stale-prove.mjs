@@ -136,6 +136,15 @@ async function fenceSnapshot(code, expected) {
   });
 }
 
+// #3155: a snapshot stamped in the same millisecond as the newest state can be from just before it. The state's own write is
+// then still owed and would land inside the refusal check, so give it time to go out. It is due SAVE_MS after the last one began.
+// Each seat's copy of a state has its own stamp, and a later one can arrive after the fence above, so an older snapshot waits too.
+async function outwaitOwedSave(code) {
+  const owed = () => JSON.parse(readFileSync(path.join(dir, `${code}.json`), "utf8")).savedAt <= (lastSaveAt.get(code) ?? 0);
+  const until = Date.now() + saveMs + 1000;
+  while (owed() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 25));
+}
+
 async function client(code, pid) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`);
   const c = { ws, state: null, inbox: [], changed: null };
@@ -221,6 +230,7 @@ async function refused(c, msg, label, code = "SGAA") {
   c.inbox.length = 0;
   const before = c.state;
   await fenceSnapshot(code, before);
+  await outwaitOwedSave(code);
   const saved = readFileSync(path.join(dir, `${code}.json`), "utf8");
   inRefused.add(code);
   let after;
@@ -447,6 +457,9 @@ try {
   assert.equal(restartSeat.state.actionStamp.turn, beforeRestart.turn);
   assert.equal(restartSeat.state.actionStamp.baseSeq, beforeRestart.baseSeq);
   assert.notEqual(restartSeat.state.actionStamp.connection, beforeRestart.connection);
+  // The other two come back as well: a seat still away when its grace ends is taken over by the bot, in the middle of the check.
+  await client("SGDD", "p1");
+  await seated(restartSeat, await client("SGDD", "p2"));
   await refused(restartSeat, preRestartFrame, "exact pre-restart frame replayed after restore with no progress", "SGDD");
   const afterRestartSeq = restartSeat.state.game.seq;
   restartSeat.raw(restartSeat.intent({ type: "tradeBank", give: "timber", take: "grain" }));

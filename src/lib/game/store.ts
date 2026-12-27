@@ -291,7 +291,7 @@ type CounterClose = { tradeId: string; counterId: string; by: string; why: "no" 
 // (`turnRules.paired`) before the game exists, so no action reaches an expanded state without them. Only the newest deal
 // lands: another start, Back on the Play page, or leaving a game (`dropDeal`) while the module is on its way drops the
 // earlier one. A failed load says so, and the next press asks again (chunk retries the file).
-const expanded = chunk(() => import("./expanded"));
+export const expanded = chunk(() => import("./expanded"));
 let deals = 0;
 export const dropDeal = () => deals++;
 function deal(o: GameOptions, go: (s: GameState) => void) {
@@ -324,7 +324,7 @@ function gameResult(r: unknown): GameResult | null {
 
 // The window listeners that wake a backing-off table; one connection at a time, so one remover.
 let stopWake: (() => void) | null = null;
-function clearWake() {
+export function clearWake() {
   stopWake?.();
   stopWake = null;
 }
@@ -345,7 +345,8 @@ let offerSeq = 0;
 const counterModule = chunk(() => import("./practice-counter"));
 let practiceCounter: typeof import("./practice-counter") | undefined;
 // `${turn}:${bot}` of the last bot turn that had its one chance to ask the table.
-let botAsked = "";
+export let botAsked = "";
+export const setBotAsked = (turn: string) => (botAsked = turn);
 // #2048: the bank trades one tap still owes online, each sent on the state the previous one produced (table.ts `act`):
 // the push whose hand holds `got` of the kind just asked for. Any other action of ours, or a new socket, drops them.
 let bankRest: { trades: Extract<Action, { type: "bankTrade" }>[]; want: Resource; got: number; turn: number; current: string } | null = null;
@@ -650,6 +651,29 @@ function inPlayAtSavedSeat() {
   }
 }
 
+// #3099: the saved practice game (practice-save.ts). PRACTICE_TAB is this tab's own mark: the seed of the game it is playing.
+export const PRACTICE_KEY = "emberisle-practice-save";
+export const PRACTICE_TAB = "emberisle-practice";
+const practiceSave = chunk(() => import("./practice-save"));
+
+// This page load is a reload of a tab with a practice game. A join or watch link in the URL wins. Keep index.html's test alike.
+function practiceHere() {
+  try {
+    return !!sessionStorage.getItem(PRACTICE_TAB) && !/[?&](code|watch)=/i.test(location.search);
+  } catch {
+    return false;
+  }
+}
+
+// The title is up, or the table's drawing failed: a reload of this tab opens the title.
+export function leavePractice() {
+  try {
+    sessionStorage.removeItem(PRACTICE_TAB);
+  } catch {
+    // storage can be blocked
+  }
+}
+
 let liveCode = "";
 function rememberLive(code: string) {
   if (code === liveCode) return;
@@ -866,6 +890,8 @@ export const useGame = create<GameStore>((set, get) => ({
     deal({ humans: [{ name }], bots: (get().seatCount ?? 4) - 1, wayfarerMode: get().wayfarerChoices.ai ?? "on" }, (state) => {
       set({
         ...clearPlay(),
+        // The older game goes now, not once the chunk that saves this one is here (#3099).
+        ...remember(PRACTICE_KEY, {}, ""),
         screen: "play",
         mode: "ai",
         host: true,
@@ -876,6 +902,7 @@ export const useGame = create<GameStore>((set, get) => ({
         peeking: false,
         spectator: false,
       });
+      void practiceSave.prefetch();
       playForeground("game_start", "start");
     });
   },
@@ -907,7 +934,7 @@ export const useGame = create<GameStore>((set, get) => ({
       }),
     );
   },
-  restoring: typeof window !== "undefined" && inPlayAtSavedSeat(),
+  restoring: typeof window !== "undefined" && (inPlayAtSavedSeat() || practiceHere()),
   loadState: (s, localId, host, table) => {
     if (!get().state || (get().state?.phase === "over" && s.phase !== "over") || (table && table !== get().table)) resetTradePlease();
     // A push that leaves the turn alone (a seat rejoining) keeps an open picker, with the host's fresh victims (#1110).
@@ -1313,6 +1340,24 @@ export const useGame = create<GameStore>((set, get) => ({
     set({ menuFor: id });
   },
 }));
+
+// #3099: the title's and the page load's way back into the saved practice game.
+export const hasPractice = () => !!recall(PRACTICE_KEY);
+// Whether the save can be played on; one that can't is removed.
+export const checkPractice = () => practiceSave.load().then((m) => !!m.readPractice(), () => true);
+
+// Back into the saved game: on its own after a reload (`auto`), or from the title. False when there is none to go back to.
+export function resumePractice(auto?: boolean) {
+  const n = ++deals;
+  const live = () => n === deals && (!auto || useGame.getState().restoring);
+  // A load that hangs must not hold the loading screen: the title offers the game instead, and the late load does nothing.
+  if (auto) setTimeout(() => live() && useGame.setState({ restoring: false }), 5000);
+  const error = "Could not load. Try again.";
+  return practiceSave.load().then((m) => m.resume(live, auto)).catch(() => (live() && useGame.setState({ restoring: false, error, toast: error }), true));
+}
+
+// main.tsx, once a page load. A seat at a table in play goes first.
+export const resumeOnLoad = () => practiceHere() && !inPlayAtSavedSeat() && resumePractice(true);
 
 export type Set = (partial: Partial<GameStore>) => void;
 export type Get = () => GameStore;
