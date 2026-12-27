@@ -279,10 +279,10 @@ export function Hud() {
   // game goes. While the dice are in the air the line still says what it said, so the new turn waits (#3234).
   const left = useRef<GameState | null>(null);
   useEffect(() => {
-    if (before || !state) return;
+    if (before || !state || spectator) return;
     if (!state.rolls) left.current = null;
     else if (state.phase === "main" && state.current === localId) left.current = state;
-  }, [state, localId, before]);
+  }, [state, localId, spectator, before]);
 
   if (!state || !me) return null;
   const seen = before?.state ?? state;
