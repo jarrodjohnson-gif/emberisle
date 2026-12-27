@@ -1,6 +1,6 @@
 // The crystal sea's waves read as swell, sets and a travelling break (docs/design/crystal-water.md, docs/research/waves.md §4).
 // Part 1 measures the CPU wave twin (makeSwell, the same table and formulas as the shader) with no GL. Part 2 renders the foam
-// alone on SwiftShader and times how long it lives.
+// alone on SwiftShader, times how long it lives and checks that its outline has no straight cut (#3014).
 import assert from "node:assert/strict";
 import { hexCorners, hexesInRadius, vertexId } from "@/lib/game/hex";
 import { SHOAL, WAVES, makeSwell, travelAt } from "@/lib/scene/crystal-water";
@@ -178,7 +178,7 @@ try {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto(`http://127.0.0.1:${port}/`);
   const started = Date.now();
-  const foam = await page.evaluate(async ({ coast, ray }) => {
+  const foam = await page.evaluate(async ({ coast, ray, clocks }) => {
     // The same three.js module instance the sea's module imports.
     const src = await (await fetch("/src/lib/scene/crystal-water.ts")).text();
     const THREE = await import(src.match(/from\s+"([^"]*three[^"]*\.js[^"]*)"/)[1]);
@@ -228,11 +228,73 @@ try {
     gl.readPixels(0, 0, S, S, gl.RGBA, gl.UNSIGNED_BYTE, px);
     let still = 0;
     for (let i = 0; i < S * S; i++) still += px[i * 4] > 0 ? 1 : 0;
+    // #3014: the foam's outline round the whole island, at fixed clocks. Each outline is walked pixel by pixel; the longest piece
+    // that stays within TOL units of a straight line is that clock's straightest edge. The waterline (under 0.45 out) is left out.
+    const B = 1024, HALF = 7, UNIT = (2 * HALF) / B, TOL = 0.02, edges = {};
+    renderer.setSize(B, B, false);
+    const all = new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, 0.1, 10);
+    all.position.set(0, 5, 0);
+    all.up.set(0, 0, -1);
+    all.lookAt(0, 0, 0);
+    uni.uMotion.value = 1;
+    const big = new Uint8Array(B * B * 4);
+    for (const t of clocks) {
+      uni.uTime.value = t;
+      renderer.render(scene, all);
+      gl.readPixels(0, 0, B, B, gl.RGBA, gl.UNSIGNED_BYTE, big);
+      const lit = (x, y) => x >= 0 && y >= 0 && x < B && y < B && big[(y * B + x) * 4] > 127;
+      // Every pixel side between foam and water, directed with the foam on its left, keyed by where it starts.
+      const sides = new Map();
+      let area = 0;
+      const side = (x, y, dx, dy, px, py) => {
+        const key = y * (B + 1) + x;
+        sides.set(key, [...(sides.get(key) ?? []), { x, y, to: (y + dy) * (B + 1) + x + dx, sea: big[(py * B + px) * 4 + 1] >= (0.45 / 2.5) * 255 }]);
+      };
+      for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) {
+        if (!lit(x, y)) continue;
+        area++;
+        if (!lit(x, y - 1)) side(x, y, 1, 0, x, y);
+        if (!lit(x + 1, y)) side(x + 1, y, 0, 1, x, y);
+        if (!lit(x, y + 1)) side(x + 1, y + 1, -1, 0, x, y);
+        if (!lit(x - 1, y)) side(x, y + 1, 0, -1, x, y);
+      }
+      let straight = 0;
+      const straightIn = (run) => {
+        for (let i = 0, j = 1; j < run.length; j++) {
+          for (; i < j; i++) {
+            const a = run[i], b = run[j], l = Math.hypot(b.x - a.x, b.y - a.y);
+            let ok = l > 0;
+            for (let m = i + 1; ok && m < j; m++) ok = Math.abs((run[m].x - a.x) * (b.y - a.y) - (run[m].y - a.y) * (b.x - a.x)) / l <= TOL / UNIT;
+            if (ok) {
+              straight = Math.max(straight, l * UNIT);
+              break;
+            }
+          }
+        }
+      };
+      for (const [start, list] of sides) while (list.length) {
+        let run = [];
+        for (let at = start, s; (s = sides.get(at)?.pop()); at = s.to) {
+          if (s.sea) run.push(s);
+          else {
+            straightIn(run);
+            run = [];
+          }
+        }
+        straightIn(run);
+      }
+      edges[t] = { straight: +straight.toFixed(2), area: +(area * UNIT * UNIT).toFixed(2) };
+    }
     runs.sort((a, b) => a - b);
-    return { runs: runs.length, median: runs[Math.floor(runs.length / 2)], p95: runs[Math.floor(runs.length * 0.95)], longest: runs[runs.length - 1], coverage: foamy / band / FRAMES, still };
-  }, { coast, ray });
+    return { runs: runs.length, median: runs[Math.floor(runs.length / 2)], p95: runs[Math.floor(runs.length * 0.95)], longest: runs[runs.length - 1], coverage: foamy / band / FRAMES, still, edges };
+  }, { coast, ray, clocks: [60, 66, 73.5, 79.5, 88.5, 103.5] });
   const m = { foamEvents: foam.runs, median: foam.median, p95: foam.p95, longest: foam.longest, coverage: fx(foam.coverage), reducedMotionFoamPixels: foam.still, seconds: fx((Date.now() - started) / 1000, 1) };
   console.log("waves-prove foam (SwiftShader):", JSON.stringify(m));
+  console.log("waves-prove foam outline (longest straight edge, foam area):", JSON.stringify(foam.edges));
+  for (const [t, e] of Object.entries(foam.edges)) {
+    assert.ok(e.area >= 2.5, `the breakers still foam at ${t} s (${e.area} square units)`);
+    assert.ok(e.straight <= 0.7, `no straight cut in the foam's outline at ${t} s: ${e.straight} units, at most 0.7 (a coast edge is 1)`);
+  }
   assert.ok(foam.runs > 100, `foam events seen (${foam.runs})`);
   assert.ok(foam.median >= 1.5 && foam.median <= 2.5, `foam lives 1.5-2.5 s, median (${foam.median})`);
   assert.ok(foam.p95 <= 3.5 && foam.longest <= 5, `foam is gone by 3.5 s (p95 ${foam.p95}), never over 5 s (${foam.longest})`);

@@ -3,6 +3,7 @@
 // the ambience's first start. It plays while sound.ts gives it a level (after the first gesture, Sea sounds on, not muted,
 // Music on) and the tab is visible. The file is fetched once, on the first start; a pause suspends the context, so the loop
 // resumes where it left off.
+import { fetchQuietly, slowLine } from "./sound";
 
 // Safari before 14.1 has only the prefixed constructor; with neither, the ambience stays silent and fetches nothing.
 const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -29,11 +30,15 @@ function update() {
 }
 
 async function load(c: AudioContext) {
-  const res = await fetch(`${import.meta.env.BASE_URL}audio/amb_sea.mp3`);
-  if (!res.ok) throw new Error(`ambience ${res.status}`);
+  const file = "amb_sea.mp3";
+  const late = slowLine();
+  const res = late ? new Response(await fetchQuietly(file)) : await fetch(`${import.meta.env.BASE_URL}audio/${file}`);
+  if (!res.ok) throw new Error();
   const buffer = await c.decodeAudioData(await res.arrayBuffer());
   gain = c.createGain();
-  gain.gain.value = level;
+  gain.gain.value = late ? 0 : level;
+  // On a slow line the sea fades in too, over about 4 s. A new level (update) ends the fade.
+  if (late) gain.gain.setTargetAtTime(level, c.currentTime, 1);
   gain.connect(c.destination);
   const source = c.createBufferSource();
   source.buffer = buffer;
