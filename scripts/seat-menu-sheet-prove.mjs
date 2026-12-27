@@ -12,6 +12,8 @@
 // - a watcher's sheet holds only Close; online, every trade route is still there;
 // - #2841: at 100%, 150% and 200% text the sheet shows the seat's name whole, Close stays on screen and at least 44x44, every
 //   row can be scrolled to, and at 100% the name stays on Close's line.
+// - #3160: tapped with all five kinds of fortune held, the sheet opens unscrolled with the name and Close in view, focus inside
+//   it, and Tab from Close scrolls the first row into view; at 100% and 200% text.
 // Run: npm run seat-menu-sheet-prove. Screenshots to test-results/seat-menu-sheet-*.png.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -21,6 +23,9 @@ import { createServer } from "vite";
 const HINT = "Hidden fortunes may add points.";
 // #2841: the sizes that also get large text.
 const TEXT_SIZES = ["568x320", "667x375", "320x568", "844x390", "390x844", "890x626", "678x466"];
+
+// #3160: the sizes where a sheet with five kinds of fortune is taller than its cap, so it could open scrolled.
+const FULL_SIZES = ["844x390", "568x320", "320x568", "466x678"];
 
 const sizes = [
   { width: 430, height: 932, insets: { top: 59, right: 0, bottom: 34, left: 0 } },
@@ -308,6 +313,51 @@ try {
         st.players[0].boughtThisTurn = { knight: 0, road: 0, plenty: 0, monopoly: 0, vp: 0 };
         g.setState({ state: st });
       });
+    }
+
+    if (FULL_SIZES.includes(tag)) {
+      const hold = (hidden) => page.evaluate((hidden) => {
+        const g = window.__emberisle, st = structuredClone(g.getState().state);
+        st.players[0].hidden = hidden;
+        g.setState({ state: st });
+      }, hidden);
+      // Read as the sheet opened: nothing here may scroll it first.
+      const rest = () => page.evaluate(() => {
+        const menu = document.querySelector('[data-testid="player-menu"]');
+        const top = menu.getBoundingClientRect().top + menu.clientTop, end = Math.min(innerHeight, top + menu.clientHeight);
+        const inView = (el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.top >= top - 0.5 && b.bottom <= end + 0.5; };
+        const active = document.activeElement;
+        return {
+          scrollTop: menu.scrollTop,
+          room: menu.scrollHeight - menu.clientHeight,
+          name: inView(menu.querySelector('[data-testid="menu-seat"]')),
+          close: inView(menu.querySelector("[data-menu-close]")),
+          focus: menu.contains(active) ? (active.getAttribute("aria-label") ?? active.textContent.trim()) : null,
+          focusInView: menu.contains(active) && inView(active),
+        };
+      });
+      await hold({ knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 1 });
+      for (const text of [100, 200]) {
+        const at = `${tag} ${text}% text full card`;
+        await page.evaluate((text) => { document.documentElement.style.fontSize = `${text}%`; }, text);
+        await page.locator('[data-menu-trigger="p0"]').tap();
+        await menu.waitFor();
+        await page.waitForTimeout(250);
+        const r = await rest();
+        await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-full-${text}.png` });
+        assert.ok(r.room > 0, `${at}: the card is taller than its cap ${JSON.stringify(r)}`);
+        assert.ok(r.name && r.close, `${at}: opens with the name and Close in view ${JSON.stringify(r)}`);
+        assert.equal(r.scrollTop, 0, `${at}: opens unscrolled`);
+        assert.equal(r.focus, "Trade…", `${at}: focus on the first row`);
+        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Tab");
+        const tabbed = await rest();
+        assert.ok(tabbed.focus === "Trade…" && tabbed.focusInView, `${at}: Tab from Close scrolls the first row into view ${JSON.stringify(tabbed)}`);
+        await shut("Escape", "p0", "full card");
+        console.log(`ok ${at}: opens on the name and Close (${r.room} px more to scroll); Tab reaches Trade… in view`);
+      }
+      await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+      await hold({ knight: 1, road: 0, plenty: 0, monopoly: 0, vp: 1 });
     }
 
     // An opponent offline has no rows: on a phone Close takes focus.

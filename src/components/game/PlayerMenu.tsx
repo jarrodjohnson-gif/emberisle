@@ -64,8 +64,9 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
 
   useEffect(() => {
     const trigger = document.querySelector<HTMLElement>(`[data-menu-trigger="${p.id}"]`);
-    // The first row takes focus; a watcher's sheet has only Close.
-    (root.current?.querySelector<HTMLElement>("button:not([data-menu-close])") ?? root.current?.querySelector<HTMLElement>("button"))?.focus();
+    // The first row takes focus; a watcher's sheet has only Close. #3160: that row can sit below a full sheet's fold, so the
+    // sheet does not scroll to it and opens on its name and Close.
+    (root.current?.querySelector<HTMLElement>("button:not([data-menu-close])") ?? root.current?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: !!sheet });
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node | null;
       if (root.current?.contains(t) || trigger?.contains(t)) return;
@@ -83,7 +84,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [p.id, openMenu]);
+  }, [p.id, openMenu, sheet]);
 
   // #443: your own fortunes by kind and a dropped seat's state are facts here, one tap from the seat line.
   const facts: [string, ReactNode, boolean?][] = [
