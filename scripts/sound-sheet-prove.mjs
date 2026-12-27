@@ -77,10 +77,15 @@ async function open(ctx, v) {
   if (v.insets) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: v.insets });
   page.on("console", (m) => m.type() === "error" && errors.push(`${v.tag}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${v.tag}: ${e}`));
+  // #3481: the chat's chunk is held back, so a table that goes online without it fails on every run and not only on a slow one.
+  await page.route("**/src/components/game/online.ts*", async (route) => { await sleep(1000); await route.continue(); });
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
   await page.getByRole("button", { name: "Table menu" }).waitFor();
+  // #3481: a player reaches an online table through the lobby, which has the chat's chunk in memory already. Without it the
+  // header sits over the column (the board area's top is 12 px) until the chat button lands and moves it across the top (68 px).
+  assert.ok(await page.evaluate(async () => (await import("/src/components/game/chunks.ts")).online.prefetch()), `${v.tag}: the chat's chunk loaded`);
   await page.evaluate((seats) => window.__emberisle.setState({ mode: "online", code: "K7QP", seats, seatId: "me", net: { act: () => true, close: () => {} } }), SEATS);
   await page.waitForFunction(() => window.__isle?.caps.size > 0 && window.__isle.renders > 5, null, { timeout: 90_000 });
   return page;
