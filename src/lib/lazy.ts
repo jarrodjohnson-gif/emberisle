@@ -230,7 +230,10 @@ export function reloadOnStaleChunk(when: () => boolean) {
     let stays = false;
     for (let wait = 500; when() && !stays; wait = 5000) {
       await new Promise((resolve) => setTimeout(resolve, Math.max(wait, leaving())));
-      stays = await fetch(location.href, { method: "HEAD", cache: "no-store" }).then((r) => r.ok && !leaving(), () => false);
+      stays = await fetch(location.href, { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
+      // A stalled network can let this answer and the new page through together: the new page gets a second to take over.
+      if (stays) await new Promise((resolve) => setTimeout(resolve, 1000));
+      stays &&= !leaving();
     }
     const errors = [...failed];
     failed.clear();

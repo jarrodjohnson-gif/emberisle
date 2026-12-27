@@ -123,7 +123,7 @@ try {
   await title(a.page);
   // The reloaded title prefetches again, fails again, and must not reload a second time.
   await until(() => a.blocked >= 2, "the reloaded title's prefetch being refused");
-  await sleep(1500);
+  await sleep(3000); // longer than the page waits before it reloads itself
   const loads = a.loads;
   check("sheets: the title reloaded itself once on the failed prefetch and not again", loads === 2 && a.blocked >= 2, { loads, blocked: a.blocked });
 
@@ -237,7 +237,7 @@ try {
   await typed.pressSequentially("K7");
   await e.page.getByRole("button", { name: "Host a table" }).hover(); // prefetches online: refused
   await until(() => e.blocked >= 1, "the online prefetch being refused");
-  await sleep(1500);
+  await sleep(3000); // longer than the page waits before it reloads itself
   const held = { loads: e.loads, value: await typed.inputValue(), focused: await typed.evaluate((el) => el === document.activeElement) };
   check("typing: no reload while focus is in the join-code input", held.loads === 1 && held.value === "K7" && held.focused, held);
   e.broken = false;
@@ -478,7 +478,7 @@ try {
     const page = away || req.url.startsWith("/?");
     const kind = `${req.method} ${away ? "away" : "page"}`;
     if (page) door.asked.push(kind);
-    if (page && door.hold.includes(kind)) await new Promise((r) => door.held.push(r));
+    if (page && door.hold.includes(kind)) await new Promise((go) => door.held.push({ kind, go }));
     if (away) return res.writeHead(200, { "content-type": "text/html" }).end("<title>elsewhere</title>");
     forward({ host: "127.0.0.1", port: PORT, path: req.url, method: req.method, headers: req.headers }, (from) => {
       res.writeHead(from.statusCode, from.headers);
@@ -489,7 +489,7 @@ try {
   const doorUrl = `http://127.0.0.1:${front.address().port}/?host=ws://127.0.0.1:${hostPort}`;
   const open = (hold = []) => {
     door.hold = hold;
-    for (const go of door.held.splice(0)) go();
+    for (const one of door.held.splice(0)) hold.includes(one.kind) ? door.held.push(one) : one.go();
   };
   const docs = () => door.asked.filter((kind) => kind.startsWith("GET"));
   // Runs `leave` in the page at once, fails a chunk 200 ms later, and calls the leave off after `stop` ms.
@@ -529,10 +529,13 @@ try {
     await sleep(2500);
     const asked = [...door.asked];
     const back = p.waitForEvent("load");
+    // A stalled network comes back: the old page hears its answer a moment before the new page arrives.
+    open(["GET page"]);
+    await sleep(400);
     open();
     await back;
     await title(p);
-    await sleep(1500);
+    await sleep(3000);
     const kept = await marks(p);
     check(`leaving (${quiet ? "no beforeunload" : "beforeunload"}): a chunk failed by a slow reload starts no second one and leaves no mark`,
       docs().length === 1 && kept === null && asked.includes("HEAD page") === quiet, { asked, after: door.asked, marks: kept });
@@ -551,7 +554,7 @@ try {
   await until(() => docs().length >= 2, "the reload once the leave was called off", 20_000);
   await title(q);
   await plan(q, "");
-  await sleep(2500);
+  await sleep(4000);
   const stopped = { asked: docs(), marks: await marks(q) };
   check("leaving (called off): the out-of-date page reloads once and not again", stopped.asked.join() === "GET away,GET page" && stopped.marks === '["?"]', stopped);
   open();
@@ -562,21 +565,33 @@ try {
   // Back brings the same page back from the browser's memory (Playwright turns that off, so this browser turns it on).
   const keeps = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"], ignoreDefaultArgs: ["--disable-back-forward-cache"] });
   try {
-    const r = await keeps.newPage({ viewport: { width: 1280, height: 720 } });
-    await r.addInitScript(() => window.addEventListener("pageshow", (event) => (window.__kept = event.persisted)));
-    await r.goto(url);
-    await title(r);
-    await sleep(2500); // the title's own idle fetches end, so the page can be kept
-    await plan(r, "");
-    await sleep(300);
-    await r.goto(`http://127.0.0.1:${PORT}/assets/${readdirSync(`${DIST}assets`).find((f) => f.endsWith(".css"))}`);
-    await r.evaluate(() => void setTimeout(() => history.back()));
-    await r.waitForFunction(() => window.__kept === true, null, { timeout: 15_000 });
+    // The browser may drop a page it would normally keep, so a visit it dropped is made again. The checks need a kept one.
+    let r;
+    for (let visits = 1; ; visits++) {
+      r = await keeps.newPage({ viewport: { width: 1280, height: 720 } });
+      const dropped = [];
+      const cdp = await r.context().newCDPSession(r);
+      await cdp.send("Page.enable");
+      cdp.on("Page.backForwardCacheNotUsed", (e) => dropped.push(...e.notRestoredExplanations.map((x) => x.reason)));
+      await r.addInitScript(() => window.addEventListener("pageshow", (event) => (window.__kept = event.persisted)));
+      await r.goto(url);
+      await title(r);
+      await sleep(2500); // the title's own idle fetches end, so the page can be kept
+      await plan(r, "");
+      await sleep(300);
+      await r.goto(`http://127.0.0.1:${PORT}/assets/${readdirSync(`${DIST}assets`).find((f) => f.endsWith(".css"))}`);
+      await r.evaluate(() => void setTimeout(() => history.back()));
+      const back = await r.waitForFunction(() => window.__kept === true, null, { timeout: 15_000 }).then(() => true, () => false);
+      if (back) break;
+      console.log(`     leaving (Back): visit ${visits} was not kept ${JSON.stringify(dropped)}`);
+      if (visits === 3) throw new Error("leaving (Back): the browser kept none of 3 visits");
+      await r.close();
+    }
     const kept = await marks(r);
     await r.waitForFunction(() => window.__kept === false, null, { timeout: 20_000 });
     await title(r);
     await plan(r, "");
-    await sleep(2500);
+    await sleep(4000);
     const after = { kept: await r.evaluate(() => window.__kept), marks: await marks(r), type: await r.evaluate(() => performance.getEntriesByType("navigation")[0].type) };
     check("leaving (Back): the page comes back as it was, and an out-of-date one still reloads once", kept === null && after.kept === false && after.type === "reload" && after.marks === '["?"]', { atReturn: kept, ...after });
   } finally {
@@ -591,14 +606,14 @@ try {
   await u.goto(url);
   await until(() => uLoads >= 2, "the title reloading once on the unnamed sheets failure");
   await title(u);
-  await sleep(4000); // the reloaded title's idle prefetch fails again
+  await sleep(5000); // the reloaded title's idle prefetch fails again
   const uFirst = { loads: uLoads, marks: JSON.parse((await marks(u)) ?? "[]") };
   await u.getByRole("button", { name: "Host a table" }).hover();
   await until(() => uLoads >= 3, "the title reloading once on the unnamed online failure");
   await title(u);
   await u.mouse.move(5, 5);
   await u.getByRole("button", { name: "Host a table" }).hover();
-  await sleep(4000);
+  await sleep(5000);
   const uBoth = { loads: uLoads, marks: JSON.parse((await marks(u)) ?? "[]") };
   check("unnamed: one failed file does not use up another's reload, and neither loops", uFirst.loads === 2 && uFirst.marks.length === 1 && uFirst.marks[0].startsWith("sheets-") && uBoth.loads === 3 && uBoth.marks.length === 2 && uBoth.marks[1].startsWith("online-"), { uFirst, uBoth });
   await u.close();
