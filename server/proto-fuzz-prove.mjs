@@ -429,6 +429,8 @@ for (const type of TYPES) {
   if (mover) {
     const idle = classic.seats.find((c) => c !== mover);
     const all = [...classic.seats, classic.watcher];
+    // settle() returns once the seat on turn is up to date; another client may still be owed that state, and would look moved.
+    await until(() => all.every((c) => g(c).seq === g(mover).seq), () => `classic clients level before ${type} ${JSON.stringify(all.map((c) => [c.name, g(c).seq]))}`);
     const marks = all.map((c) => [c, c.inbox.length, snap(c)]);
     for (let i = 0; i < PER_BATCH; i++) {
       const msg = fuzz(idle, type);
