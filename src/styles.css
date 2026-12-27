@@ -401,7 +401,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col { --hud-col-min: 326px; min-height: min(100%, var(--hud-col-min)); }
 @media (max-height: 480px) { .hud-col { --hud-col-min: 302px; } }
 .hud-col .turn-instruction { min-height: 40px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.hud-col > [data-testid="hand-dock"] > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
+.hud-col > [data-testid="hand-dock"] > .goods-tray, .hand-early > .goods-tray { padding-top: calc(20px + var(--goods-lift) - 8px); }
 .hud-tray.hud-col:has(.hand-offer-delta) [data-testid="hand-dock"] { padding-top: 0; }
 .hud-tray > .hud-gap { flex: 1 0 0px; min-height: 0; }
 .hud-tray:not(.hud-col) > .hud-gap { display: none; }
@@ -422,8 +422,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   .hud-gap-box { position: relative; height: 100%; }
   /* Four lines fit in 100 px; a longer line ends in an ellipsis (the column's event line has the same news). */
   /* A row under the title, not a card in the card (docs/design/first-minute): the accent rule keeps the cue. */
-  .hud-gap-box > * { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
-  .hud-gap-box > p, .hud-gap-box > * > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  .hud-gap-box > :not(.early-slot) { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
+  .hud-gap-box:has(> [data-testid="banner"], > [data-testid="first-game-coach"]) > .hand-early { visibility: hidden; }
+  .hud-gap-box > p, .hud-gap-box > :not(.early-slot) > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 }
 /* #2174: beside the column the tip needs 10rem. --tip-short is 1 when the room there (the `beside` width in Hud.tsx) is less, which
    only larger text causes on a supported phone; the tip is hidden then, not squeezed to a word a line. A browser without style queries still shows it. */
@@ -959,6 +960,19 @@ input, select, textarea { border-color: var(--control-line); }
 .hud-steady > .take-row .rounded-full { width: 12px; height: 12px; }
 .hud-steady .action-utilities > .tray-end { display: flex; height: 48px; }
 .tray-idle > span { display: flex; height: 48px; align-items: center; justify-content: center; border-radius: 12px; background: #f1f5f4; color: #8b9895; font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* #3171: the sideways column's goods and Roll before the first roll, greyed like the buttons. They stand at the two ends of the gap,
+   where the hand and Roll come in, and the gap keeps their room. A banner or the first-game tip takes the goods' place while it is
+   in the column (#2012), and at larger text, where its four lines need it, the place of Roll too. */
+.hud-gap-box:has(> .early-slot) { display: flex; flex-direction: column; height: 100%; }
+.roll-early { margin-top: auto; }
+.hud-col > .hud-gap:has(.roll-early) { min-height: 48px; }
+.hud-col > .hud-gap:has(.hand-early) { min-height: 64px; }
+.hud-col > .hud-gap:has(.hand-early):has(.roll-early) { min-height: 112px; }
+@container hud-gap (max-height: calc(5rem + 47px)) {
+  .hud-gap-box:has(> [data-testid="banner"], > [data-testid="first-game-coach"]) > .roll-early { visibility: hidden; }
+}
+.hand-early .goods-card > * { color: #8b9895; }
+.hand-early .goods-icon { opacity: 0.6; }
 .tray-idle[data-fortunes] > span { flex: 1 1 auto; padding: 0 6px; }
 .hud-tray .tray-idle[data-fortunes] > button[data-testid="fortunes-button"] { flex: 1 0 auto; }
 .hud-tray:is(:has(.trade-answers), :has(.take-row), :has(.discard-pick)) > .tray-idle { display: none; }

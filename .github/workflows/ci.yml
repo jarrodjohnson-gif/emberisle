@@ -1313,6 +1313,9 @@ jobs:
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
+      # #3171: about 1 minute.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run column-before-roll-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
