@@ -1389,6 +1389,9 @@ jobs:
         run: npm run six-tab-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
+      # #3289: about 2.5 minutes here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run sharp-island-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run longest-army-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
