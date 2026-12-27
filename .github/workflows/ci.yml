@@ -1121,6 +1121,9 @@ jobs:
         run: npm run classic-builder-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run classic-switch-prove
+      # #3063: a few seconds. Before the leg's long proofs, so a changed CI font is the first thing to fail.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run proof-font-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
