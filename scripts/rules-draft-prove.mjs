@@ -168,7 +168,7 @@ async function play(engine) {
         seen.steps++;
       }
     } catch (error) {
-      error.at = `seed ${seed} (${opts.bots} seats), step ${step}, ${actor} ${inspect(action)}`;
+      error.at = `seed ${seed} (${opts.bots || 4} seats), step ${step}, ${actor} ${inspect(action)}`;
       throw error;
     }
     seen.wins++;
