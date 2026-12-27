@@ -23,6 +23,7 @@
     "tunnel-reconnect-prove": "node scripts/tunnel-reconnect-prove.mjs",
     "scene-motion-guards-prove": "node --import ./server/register.mjs scripts/scene-motion-guards-prove.mjs",
     "nearest-coast-prove": "node --import ./server/register.mjs scripts/nearest-coast-prove.mjs",
+    "piece-shapes-prove": "node --import ./server/register.mjs scripts/piece-shapes-prove.mjs",
     "profiles-lifecycle-prove": "node scripts/profiles-lifecycle-prove.mjs",
     "store-lifecycle-guards-prove": "node scripts/store-lifecycle-guards-prove.mjs",
     "append-log-prove": "node scripts/append-log-prove.mjs",
