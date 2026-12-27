@@ -835,6 +835,10 @@ input, select, textarea { border-color: var(--control-line); }
    width (the margin undoes it and its gap), so the swipe's length is the same with it; it replaces the 10 px fade. */
 .tray-numbers .my-numbers[data-more] { mask-image: none; -webkit-mask-image: none; }
 .tray-numbers .my-numbers[data-more]::after { content: ""; position: sticky; right: -8px; flex: 0 0 24px; height: 20px; margin-left: calc(-24px - 0.25rem); pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' fill='none' stroke='%23246d72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l4 4-4 4'/%3E%3C/svg%3E") right center no-repeat, linear-gradient(to right, transparent, #fbfdfc 60%); }
+/* #3131: the keyboard focus ring of every other control. The fade would cut it off, so it waits while the ring shows.
+   The scroll margin brings the ring clear of the column's End turn row on the smallest phones. */
+.my-numbers { scroll-margin-block: 20px; }
+.my-numbers:focus-visible { border-radius: 6px; outline: 2px solid var(--ink); outline-offset: 2px; mask-image: none; -webkit-mask-image: none; }
 .my-number { background: var(--table); color: var(--color-fg, #1c1916); }
 .my-number-hot { color: #b3261e; }
 .my-number-lit { background: var(--color-accent); color: #fff; animation: my-number-glow 1200ms ease-out both; }
