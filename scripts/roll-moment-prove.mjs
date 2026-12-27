@@ -35,9 +35,11 @@ await vite.listen();
 
 const errors = [];
 let failures = 0;
-const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-});
+const args = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+const painted = await chromium.launch({ args });
+// #3048: practice() times the moment at every size with the board painting, and so do the hotseat and reduced-motion cases.
+// The rest check what the event line and log say, so their board isn't painted.
+const browser = await chromium.launch({ paintBoard: SHOTS, args });
 
 function check(ok, label) {
   console.log(`${ok ? "ok  " : "FAIL"} ${label}`);
@@ -175,10 +177,10 @@ function recorders() {
   };
 }
 
-async function open(viewport, { reduced = false, touch = false } = {}) {
+async function open(viewport, { reduced = false, touch = false, on = browser } = {}) {
   // #2537: a size may carry safe-area `insets`, applied the way win-sheet-prove does.
   const { insets, ...size } = viewport;
-  const context = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference" });
+  const context = await on.newContext({ viewport: size, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference" });
   const page = await context.newPage();
   if (insets) await (await context.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets });
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -197,9 +199,17 @@ async function playUntil(page, until) {
     const done = new Function("s", `return (${until})(s)`);
     const g = window.__emberisle;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let rushed = false;
     for (let i = 0; i < 600; i++) {
       const s = g.getState();
-      if (done(s)) return true;
+      if (done(s)) {
+        // A banner from the rushed setup would still be up when the roll comes; at the app's own pace it has gone by then.
+        for (let t = 0; rushed && g.getState().banner; t++) {
+          if (t === 200) return false;
+          await sleep(50);
+        }
+        return true;
+      }
       const st = s.state;
       if (s.offer && s.offer.from !== s.localId) s.answerTrade(false);
       const me = s.mode === "hotseat" ? st.current : s.localId;
@@ -214,6 +224,12 @@ async function playUntil(page, until) {
           const a = chooseBotAction(st, me);
           if (a) s.dispatch(a, me);
         }
+      } else if (st.phase === "rollOff" || st.phase.startsWith("setup")) {
+        // #3048: nothing here is checked before the first pair of dice, so a bot's setup move doesn't wait for the app's 700 ms.
+        s.runBots();
+        rushed = true;
+        await sleep(20);
+        continue;
       }
       await sleep(150);
     }
@@ -346,7 +362,7 @@ async function practice(viewport, touch) {
   // producing hex (about 1 game in 60). The fixture below needs two, so deal another game rather than bend the fixture.
   let ok = false;
   for (let deal = 0; deal < 10 && !ok; deal++) {
-    page = await open(viewport, { touch });
+    page = await open(viewport, { touch, on: painted });
     await page.getByRole("button", { name: "Play with bots", exact: true }).click();
     await playUntil(page, myRoll);
     await frames(page);
@@ -512,7 +528,7 @@ async function practice(viewport, touch) {
 // sideways-phone column has a dice row to fly to, so this runs there.
 async function noFlight() {
   const tag = "animate throws 844x390";
-  const page = await open({ width: 844, height: 390 }, { touch: true });
+  const page = await open({ width: 844, height: 390 }, { touch: true, on: painted });
   await page.getByRole("button", { name: "Pass and play" }).click();
   await playUntil(page, myRoll);
   await page.evaluate(() => (window.__animateThrows = true));
@@ -528,7 +544,7 @@ async function noFlight() {
 
 async function hotseat() {
   const tag = "hotseat 1280x720";
-  const page = await open({ width: 1280, height: 720 });
+  const page = await open({ width: 1280, height: 720 }, { on: painted });
   await page.getByRole("button", { name: "Pass and play" }).click();
   await playUntil(page, myRoll);
   const roll = await clickRoll(page);
@@ -540,7 +556,7 @@ async function hotseat() {
 
 async function reduced() {
   const tag = "reduced motion 1280x720";
-  const page = await open({ width: 1280, height: 720 }, { reduced: true });
+  const page = await open({ width: 1280, height: 720 }, { reduced: true, on: painted });
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
   await playUntil(page, myRoll);
   // #1666: the roll stays random, but on a 7 a hand over 7 goods must discard, and a bot does it on the app's 700 ms timer,
@@ -1111,7 +1127,14 @@ async function wayfarerOff(viewport, { touch = false } = {}) {
   await page.close();
 }
 
-try {
+// The sizes run as three CI steps, because each takes minutes: `--sizes duo` and `--sizes small`, and the first three sizes
+// with the cases that run at one size only when there is no flag.
+const GROUP = process.argv.includes("--sizes") ? process.argv[process.argv.indexOf("--sizes") + 1] : null;
+if (GROUP !== null && !["duo", "small"].includes(GROUP)) {
+  console.log(`FAIL --sizes ${GROUP}: pick duo or small`);
+  process.exit(1);
+}
+async function firstSizes() {
   await practice({ width: 1280, height: 720 }, false);
   await practice({ width: 390, height: 844 }, true);
   // #1539: the dice row and the flight into it live on in the sideways-phone column.
@@ -1130,17 +1153,22 @@ try {
   await discardInMoment({ width: 390, height: 844 }, { touch: true });
   await wayfarerOff({ width: 1280, height: 720 });
   await wayfarerOff({ width: 390, height: 844 }, { touch: true });
+}
+
+try {
+  if (!GROUP) await firstSizes();
   // #2537: the Duo upright and the 320x568 phone, each with its safe-area insets. #2556: and the three sideways ones (the Duo's
   // inner and outer screens and the small phone), where the roll rests in the column's dice row.
   const extra = [
-    { width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
-    { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
-    { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
-    { width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
-    { width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
-    { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { group: "duo", width: 626, height: 890, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { group: "small", width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+    { group: "small", width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { group: "duo", width: 890, height: 626, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+    { group: "duo", width: 678, height: 466, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
+    { group: "small", width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   ];
-  for (const vp of extra) {
+  for (const { group, ...vp } of extra) {
+    if (group !== GROUP) continue;
     console.log(`size ${vp.width}x${vp.height}`);
     await practice(vp, true);
     await discardSeven(vp, { touch: true });
@@ -1153,6 +1181,7 @@ try {
   console.error(e);
   failures++;
 } finally {
+  await painted.close();
   await browser.close();
   await vite.close();
 }
