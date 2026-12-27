@@ -103,7 +103,7 @@ const CEILINGS = [
   { name: "sheets", gzipBytes: 8200 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
-  // moments 5,850 B: the notice for a player who left (#3346, PR #3410), measured 5,730 B (main 4,857 B). 2026-12-27, set in the
+  // moments 5,850 B: the notice for a player who left (#3346, PR #3410), measured 5,785 B (main 4,909 B). 2026-12-27, set in the
   // dispatch thread under Jarrod's size delegation.
   { name: "moments", gzipBytes: 5850 },
   // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
