@@ -482,6 +482,9 @@ jobs:
       # socket proofs (the side host lane and npm test) and made them late. It runs alone, first.
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: timeout -k 10 300 npm run dice-prove
+      # #3054: about 70 s of waiting on real timers, so it runs on the lighter leg, and alone.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: timeout -k 10 180 npm run dead-link-prove
       # #3058: about 8 s. It is here because the main part is nearer its time limit.
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: timeout -k 10 90 npm run profile-night-prove
