@@ -1987,6 +1987,7 @@ export class IsleRenderer {
     this.fence = null;
   }
   private onContextLost = () => {
+    this.freeSpent();
     this.fence = null;
   };
   private fenceFrame() {

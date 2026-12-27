@@ -132,13 +132,15 @@ const helpers = () => {
       ext.loseContext();
       await gone;
       const back = heard("webglcontextrestored");
+      // Two faults of a lost context that are #3111's: a frame drawn while it was away leaves a fence that never signals, and
+      // three forgets the colour behind the sea. Put right here before the next frame, so this reads the board's own materials.
+      gl.canvas.addEventListener("webglcontextrestored", () => {
+        const i = window.__isle;
+        i.fence = null;
+        i.renderer.setClearColor(i.scene.fog.color, 1);
+      }, { once: true });
       ext.restoreContext();
       await back;
-      // Two faults of a lost context that are #3111's: a frame drawn while it was away leaves a fence that never signals, and
-      // three forgets the colour behind the sea. Put right here, so this reads the board's own materials.
-      const i = window.__isle;
-      i.dropFence();
-      i.renderer.setClearColor(i.scene.fog.color, 1);
     },
   };
 };
