@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +21,7 @@ import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, red
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
 import { FOG, fogOn, revealedFor, revealedLoad, syncReveals, wayfarerMoved } from "./fog.mjs";
 import { ipKey } from "./ip-key.mjs";
+import { openStatic } from "./static.mjs";
 import { openMetrics } from "./metrics.mjs";
 import { getOpenTables, maybeReleaseOpenSlot, registerOpenTable, unregisterOpenTable } from "./open-table.mjs";
 import { drawTableCode } from "./table-code.mjs";
@@ -196,24 +196,8 @@ function fault(point) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The built client (npm run build). DIST lets a proof point the host at a small temp folder.
 const DIST = path.resolve(process.env.DIST ?? fileURLToPath(new URL("../dist/", import.meta.url)));
-const TYPES = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript",
-  ".css": "text/css",
-  ".json": "application/json",
-  ".webmanifest": "application/manifest+json",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".woff2": "font/woff2",
-  ".wasm": "application/wasm",
-  ".swf": "application/x-shockwave-flash",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".mp3": "audio/mpeg",
-};
+// One address carries the page, the socket and the avatars, so a single tunnel reaches all three.
+const serveStatic = openStatic(DIST);
 // EMOTES_DIR swaps the sticker folder for a proof (scripts/fixtures/stickers). It must be an existing folder, is read only by
 // loadEmotes (same name rules, nothing else is served from it), and holds at most the tray's 24 stickers.
 const EMOTES_DIR = process.env.EMOTES_DIR
@@ -1466,7 +1450,7 @@ function route(req, res) {
     return;
   }
   if (req.method === "GET" || req.method === "HEAD") {
-    serveStatic(req, res);
+    void serveStatic(req, res);
     return;
   }
   res.writeHead(404);
@@ -1486,46 +1470,6 @@ const server = http.createServer((req, res) => {
 // Node keeps only the first 1,000 or so headers and drops the rest silently, so padding could hide cf-connecting-ip from the checks
 // that trust it. 0 keeps them all; Node's own 16 KB limit on the header block still bounds a request.
 server.maxHeadersCount = 0;
-
-// One address carries the page, the socket and the avatars, so a single tunnel reaches all three.
-async function serveStatic(req, res) {
-  const raw = req.url.split("?")[0];
-  let file;
-  try {
-    const rel = decodeURIComponent(raw);
-    if (rel.includes("\0")) throw new Error("nul");
-    file = path.resolve(DIST, "." + (rel === "/" ? "/index.html" : rel));
-  } catch {
-    file = null;
-  }
-  if (!file || !file.startsWith(DIST + path.sep)) {
-    res.writeHead(404);
-    res.end();
-    return;
-  }
-  let body;
-  try {
-    body = await readFile(file);
-  } catch {
-    if (raw === "/") {
-      res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
-      res.end("Run npm run build first.");
-    } else {
-      res.writeHead(404);
-      res.end();
-    }
-    return;
-  }
-  // Automatic discovery is native-host-only; static copies of the build carry no marker.
-  if (file === path.join(DIST, "index.html")) body = Buffer.from(body.toString().replace("</head>", '<meta name="emberisle-host" content="1"></head>'));
-  const hashed = raw.startsWith("/assets/");
-  res.writeHead(200, {
-    "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream",
-    "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
-    "x-content-type-options": "nosniff",
-  });
-  res.end(req.method === "HEAD" ? undefined : body);
-}
 
 const wss = new WebSocketServer({ server, maxPayload: 16 * 1024, perMessageDeflate: DEFLATE });
 let packing = 0;
