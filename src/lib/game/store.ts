@@ -291,7 +291,7 @@ type CounterClose = { tradeId: string; counterId: string; by: string; why: "no" 
 // (`turnRules.paired`) before the game exists, so no action reaches an expanded state without them. Only the newest deal
 // lands: another start, Back on the Play page, or leaving a game (`dropDeal`) while the module is on its way drops the
 // earlier one. A failed load says so, and the next press asks again (chunk retries the file).
-const expanded = chunk(() => import("./expanded"));
+export const expanded = chunk(() => import("./expanded"));
 let deals = 0;
 export const dropDeal = () => deals++;
 function deal(o: GameOptions, go: (s: GameState) => void) {
@@ -324,7 +324,7 @@ function gameResult(r: unknown): GameResult | null {
 
 // The window listeners that wake a backing-off table; one connection at a time, so one remover.
 let stopWake: (() => void) | null = null;
-function clearWake() {
+export function clearWake() {
   stopWake?.();
   stopWake = null;
 }
@@ -345,10 +345,16 @@ let offerSeq = 0;
 const counterModule = chunk(() => import("./practice-counter"));
 let practiceCounter: typeof import("./practice-counter") | undefined;
 // `${turn}:${bot}` of the last bot turn that had its one chance to ask the table.
-let botAsked = "";
+export let botAsked = "";
+export const setBotAsked = (turn: string) => (botAsked = turn);
 // #2048: the bank trades one tap still owes online, each sent on the state the previous one produced (table.ts `act`):
 // the push whose hand holds `got` of the kind just asked for. Any other action of ours, or a new socket, drops them.
 let bankRest: { trades: Extract<Action, { type: "bankTrade" }>[]; want: Resource; got: number; turn: number; current: string } | null = null;
+// #3083: the move this page sent online that the host has not answered yet. Until then the page still shows the table from
+// before it, so a second tap is held: nothing is sent, and nothing is said. The host answers every move, by a state with a
+// new `seq` or by an error; a new socket and leaving end the wait too. `discard`: other players discard at the same time,
+// so only a state in which this player owes nothing answers it.
+let sent: { seq: number; discard: boolean } | null = null;
 // The last proposal every bot was explicitly declined, keyed only by bot and named goods.
 export const botDeclined = new Map<string, { give: Bag; want: Bag }>();
 function clearOfferTimers() {
@@ -645,6 +651,29 @@ function inPlayAtSavedSeat() {
   }
 }
 
+// #3099: the saved practice game (practice-save.ts). PRACTICE_TAB is this tab's own mark: the seed of the game it is playing.
+export const PRACTICE_KEY = "emberisle-practice-save";
+export const PRACTICE_TAB = "emberisle-practice";
+const practiceSave = chunk(() => import("./practice-save"));
+
+// This page load is a reload of a tab with a practice game. A join or watch link in the URL wins. Keep index.html's test alike.
+function practiceHere() {
+  try {
+    return !!sessionStorage.getItem(PRACTICE_TAB) && !/[?&](code|watch)=/i.test(location.search);
+  } catch {
+    return false;
+  }
+}
+
+// The title is up, or the table's drawing failed: a reload of this tab opens the title.
+export function leavePractice() {
+  try {
+    sessionStorage.removeItem(PRACTICE_TAB);
+  } catch {
+    // storage can be blocked
+  }
+}
+
 let liveCode = "";
 function rememberLive(code: string) {
   if (code === liveCode) return;
@@ -861,6 +890,8 @@ export const useGame = create<GameStore>((set, get) => ({
     deal({ humans: [{ name }], bots: (get().seatCount ?? 4) - 1, wayfarerMode: get().wayfarerChoices.ai ?? "on" }, (state) => {
       set({
         ...clearPlay(),
+        // The older game goes now, not once the chunk that saves this one is here (#3099).
+        ...remember(PRACTICE_KEY, {}, ""),
         screen: "play",
         mode: "ai",
         host: true,
@@ -871,6 +902,7 @@ export const useGame = create<GameStore>((set, get) => ({
         peeking: false,
         spectator: false,
       });
+      void practiceSave.prefetch();
       playForeground("game_start", "start");
     });
   },
@@ -902,7 +934,7 @@ export const useGame = create<GameStore>((set, get) => ({
       }),
     );
   },
-  restoring: typeof window !== "undefined" && inPlayAtSavedSeat(),
+  restoring: typeof window !== "undefined" && (inPlayAtSavedSeat() || practiceHere()),
   loadState: (s, localId, host, table) => {
     if (!get().state || (get().state?.phase === "over" && s.phase !== "over") || (table && table !== get().table)) resetTradePlease();
     // A push that leaves the turn alone (a seat rejoining) keeps an open picker, with the host's fresh victims (#1110).
@@ -924,7 +956,7 @@ export const useGame = create<GameStore>((set, get) => ({
     });
   },
   goTitle: () => {
-    bankRest = null;
+    bankRest = sent = null;
     dropDeal();
     resetTradePlease();
     cancelForeground();
@@ -944,9 +976,11 @@ export const useGame = create<GameStore>((set, get) => ({
     if (!state) return { ok: false, error: "No game." };
     if (spectator) return { ok: false, error: "Watching only." };
     if (mode === "online") {
+      if (sent) return { ok: false };
       bankRest = null;
       // The host is the rules; its next state message updates the board.
       if (!net?.act(action)) return { ok: false, error: "Not available online." };
+      sent = { seq: state.seq, discard: action.type === "discard" };
       set({ buildMode: "none", roadPicks: [], pendingSteal: null });
       return { ok: true };
     }
@@ -1261,6 +1295,8 @@ export const useGame = create<GameStore>((set, get) => ({
   chromeLanded: () => set({ chromeSeq: get().chromeSeq + 1 }),
   askTable: (give, want) => {
     const { mode, state, localId, spectator, net } = get();
+    // #3083: held, so the sheet stays open with its goods and the next tap asks.
+    if (mode === "online" && sent) return;
     set({ tradeOpen: false });
     if (spectator) return;
     if (mode === "online") return net?.ask(give, want);
@@ -1294,7 +1330,7 @@ export const useGame = create<GameStore>((set, get) => ({
   cancelTrade: () => {
     const { offer, net, spectator, mode, localId } = get();
     if (!offer || spectator || offer.from !== localId) return;
-    if (mode === "online") return net?.cancel(offer.tradeId);
+    if (mode === "online") return sent ? undefined : net?.cancel(offer.tradeId);
     endOffer(set, get, null);
   },
   counterTrade: (...args) => counterAction("make", ...args),
@@ -1304,6 +1340,24 @@ export const useGame = create<GameStore>((set, get) => ({
     set({ menuFor: id });
   },
 }));
+
+// #3099: the title's and the page load's way back into the saved practice game.
+export const hasPractice = () => !!recall(PRACTICE_KEY);
+// Whether the save can be played on; one that can't is removed.
+export const checkPractice = () => practiceSave.load().then((m) => !!m.readPractice(), () => true);
+
+// Back into the saved game: on its own after a reload (`auto`), or from the title. False when there is none to go back to.
+export function resumePractice(auto?: boolean) {
+  const n = ++deals;
+  const live = () => n === deals && (!auto || useGame.getState().restoring);
+  // A load that hangs must not hold the loading screen: the title offers the game instead, and the late load does nothing.
+  if (auto) setTimeout(() => live() && useGame.setState({ restoring: false }), 5000);
+  const error = "Could not load. Try again.";
+  return practiceSave.load().then((m) => m.resume(live, auto)).catch(() => (live() && useGame.setState({ restoring: false, error, toast: error }), true));
+}
+
+// main.tsx, once a page load. A seat at a table in play goes first.
+export const resumeOnLoad = () => practiceHere() && !inPlayAtSavedSeat() && resumePractice(true);
 
 export type Set = (partial: Partial<GameStore>) => void;
 export type Get = () => GameStore;
@@ -1480,6 +1534,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       clearOfferTimers();
       set({ buildMode: "none", roadPicks: [], pendingPlace: null, banner: null, tradeOpen: false, offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null, menuFor: null, rematchChoice: undefined });
     }
+    // Before the state goes in: whoever reacts to it may move at once.
+    if (sent && game.seq !== sent.seq && !(sent.discard && game.phase === "discard" && game.discardNeeded[me])) sent = null;
     get().loadState(game, me, get().isHost, get().code);
     if (bankRest && (game.turn !== bankRest.turn || game.current !== bankRest.current || game.phase !== "main")) bankRest = null;
     if (bankRest && game.players.find((p) => p.id === me)?.resources[bankRest.want] === bankRest.got) get().bankTrades(bankRest.trades);
@@ -1500,7 +1556,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ connectionHealth });
     },
     welcome: (w) => {
-      bankRest = null;
+      bankRest = sent = null;
       const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant, fog } = w;
       hostTags(url, (w as { hostTag?: unknown }).hostTag);
       pending = false;
@@ -1550,7 +1606,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     clock: (skew) => set({ clockSkew: (bestSkew = Math.max(skew, bestSkew)) }),
     // The window may have closed while we were away; the next state brings it back rather than a chip stuck at 0:00.
     reconnecting: (attempt) => {
-      bankRest = null;
+      bankRest = sent = null;
       recovery = true;
       firstState = true;
       bestSkew = -Infinity;
@@ -1635,7 +1691,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     tableProfileCard: (msg) => cardReply.on?.(msg),
     profileError: (msg) => cardReply.on?.(msg),
     error: (message, request) => {
-      bankRest = null;
+      bankRest = sent = null;
       if (!pending && kind !== "peek") {
         set({ announcement: null, error: message, toast: message, errorSeq: get().errorSeq + 1, needError: get().needError + Number(request === "need") });
         play("ui_error");
