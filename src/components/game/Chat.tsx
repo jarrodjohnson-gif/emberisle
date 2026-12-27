@@ -337,11 +337,11 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const seats = useGame((s) => s.seats);
   const seatId = useGame((s) => s.seatId);
   const code = useGame((s) => s.code);
-  const mode = useGame((s) => s.mode);
   const { muted, toggle } = useMutedSeats(code);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const targets = seats.filter((seat) => mode === "online" && seat.id !== seatId && seat.name);
+  // ChatDock only mounts the menu at an online table.
+  const targets = seats.filter((seat) => seat.id !== seatId && seat.name);
   const rowClass = "min-h-[44px] shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 wrap-anywhere hover:text-zinc-900";
 
   // #2023: the list opens on the side of the toggle with more room (the phone dock prefers above) and is never taller than that
@@ -351,7 +351,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
     const [button, panel] = root.current.children as unknown as [HTMLButtonElement, HTMLDivElement];
     const { style } = panel;
     const place = () => {
-      const rect = button.getBoundingClientRect();
+      const { top, right: anchor, bottom } = button.getBoundingClientRect();
       const css = getComputedStyle(panel);
       const gap = parseFloat(css.marginTop);
       const sheet = panel.closest('[data-testid=chat-sheet]');
@@ -361,18 +361,18 @@ function MuteMenu({ above = false }: { above?: boolean }) {
       const available = right - left + "px";
       style.maxWidth = available;
       style.minWidth = `min(10rem,${available})`;
-      style.right = rect.right - Math.max(left + panel.offsetWidth, Math.min(rect.right, right)) + "px";
+      style.right = anchor - Math.max(left + panel.offsetWidth, Math.min(anchor, right)) + "px";
       // A spilling sheet clips everything above its own top edge.
-      const roomAbove = rect.top - gap - (!above && sheet ? sheet.getBoundingClientRect().top : parseFloat(css.getPropertyValue("--mute-top")) || 0);
-      const roomBelow = innerHeight - rect.bottom - gap - parseFloat(edge.paddingBottom);
+      const roomAbove = top - gap - (!above && sheet ? sheet.getBoundingClientRect().top : parseFloat(css.getPropertyValue("--mute-top")) || 0);
+      const roomBelow = innerHeight - bottom - gap - parseFloat(edge.paddingBottom);
       const natural = panel.scrollHeight;
-      const room = Math.max(0, Math.min(220, Math.max(roomAbove, roomBelow)));
+      const room = Math.min(220, Math.max(roomAbove, roomBelow, 0));
       const fits = Math.min(room, natural);
       const useAbove = above ? roomAbove >= fits : roomBelow < fits;
       let maxHeight = room;
       if (natural > room) {
         // Leave the first row whole. The extra 2 px keeps the ordinary 44 px rows' cut at the same height.
-        for (const row of Array.from(panel.children).slice(1) as HTMLElement[]) {
+        for (const row of [...panel.children].slice(1) as HTMLElement[]) {
           const cut = row.offsetTop + row.offsetHeight / 2 + 2;
           if (cut > room) break;
           maxHeight = cut;
@@ -391,7 +391,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
   useEffect(() => {
     if (!open) return;
-    const back = () => root.current?.querySelector("button")?.focus();
+    const back = () => (root.current?.firstElementChild as HTMLElement | null)?.focus();
     // The press moves focus after pointerdown (on touch, at its click), so focus goes back once that press clicks,
     // and only if it left focus nowhere. A press that starts a pan has no click, and the next press drops the wait.
     const onDown = (e: PointerEvent) => {
