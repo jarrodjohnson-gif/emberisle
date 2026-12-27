@@ -512,6 +512,8 @@ try {
     const marks = await Promise.all(tabs.map((t) => t.page.evaluate(() => window.__flashes.length)));
     await go();
     vs = await synced(tabs, seqOf(before[0]), what);
+    // #3234: on the roller's own tab a roll's goods, and their label, wait up to 600 ms for the dice to land.
+    await Promise.all(tabs.map((t) => t.page.waitForFunction(() => !document.querySelector(".roll-air"), null, { timeout: 5000 })));
     const seen = [];
     for (const [k, t] of tabs.entries()) {
       const diff = (r) => vs[k].mine[r] - before[k].mine[r];
