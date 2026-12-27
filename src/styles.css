@@ -232,8 +232,9 @@ aside .seat-card { max-width: 256px; }
 .hud-header [data-head="column"]:has(.seat-card:nth-child(4)) { align-items: flex-start; }
 .hud-header [data-head="column"] [data-testid="seat-strip"]:has(.seat-card:nth-child(4)), .hud-header [data-head="column"] div:not([data-scroll]):has(> .seat-card:nth-child(4)) { height: 92px; }
 .hud-header [data-head="column"] div:has(> .seat-card:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* Hud.tsx's height less those 48 px, not a padding: what opens over the column (Fortune's tray, its backdrop) fills the box, padding too. */
-body:has([data-head="column"] .seat-card:nth-child(4)) div:has(> .hud-above) { height: calc(100dvh - 104px - max(0.75rem, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))); }
+/* Hud.tsx's height less those 48 px, not a padding: what opens over the column (Fortune's tray, its backdrop) fills the box, padding too.
+   Found by the controls, not by the log's room over them: that room is a later download, and the seats are there before it. */
+body:has([data-head="column"] .seat-card:nth-child(4)) div:has(> .hud-col) { height: calc(100dvh - 104px - max(0.75rem, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))); }
 /* #1608 (docs/design/six-players.md, "Six seats at 440×956"): only five and six seat tables number their seats (.seat-no),
    so nothing here reaches a classic table. The number takes the name's type; every seat dot gets the 1 px #1c1915 outline. */
 .seat-no { flex-shrink: 0; font-size: 13px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
