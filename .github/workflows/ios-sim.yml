@@ -3,12 +3,12 @@
 name: ios-sim
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/ios-sim-try]
+  pull_request:
+    paths: [.github/workflows/ios-sim.yml, scripts/ios-sim.mjs]
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: ios-sim-${{ github.ref }}
+  group: ios-sim-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 jobs:
   iphone:
@@ -42,12 +42,3 @@ jobs:
           path: test-results/ios-sim/
           if-no-files-found: ignore
           retention-days: 14
-      # Try-out only, removed before the PR: the pictures on a side branch, where the builder can read them.
-      - if: always()
-        run: |
-          cp ~/Library/Logs/com.apple.WebDriver/*.txt test-results/ios-sim/ 2>/dev/null || true
-          cd test-results/ios-sim || exit 0
-          for f in *.png; do sips -Z 1400 "$f" >/dev/null; done
-          git init -q && git checkout -q -b claude/ios-sim-shots
-          git add -A && git -c user.name=ios-sim -c user.email=ios-sim@users.noreply.github.com commit -qm "iPhone simulator pictures"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" claude/ios-sim-shots

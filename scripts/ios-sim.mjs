@@ -1,5 +1,5 @@
 // The built game in real Safari on an iPhone simulator. Needs a Mac with Xcode, `npm run build` and server/node_modules.
-// Run by .github/workflows/ios-sim.yml. It is a look, not a gate: no merge waits for it, so it is not a `*-prove` file.
+// Run by .github/workflows/ios-sim.yml. Buttons are clicked from script, so it checks what Safari draws, not touch. It is a look, not a gate: no merge waits for it, so it is not a `*-prove` file.
 // It opens the game, starts a practice game, places two outposts and two paths, and plays two turns.
 // It saves pictures of the whole screen to test-results/ios-sim/ and prints what Safari reports about that screen.
 // safaridriver is part of macOS and speaks plain WebDriver, so this adds no dependency.
@@ -61,7 +61,7 @@ async function connect() {
   const capabilities = { alwaysMatch: { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid } };
   for (let attempt = 1; ; attempt++) {
     try {
-      driver = spawn("safaridriver", ["--diagnose", "-p", "4444"], { stdio: "inherit" });
+      driver = spawn("safaridriver", ["-p", "4444"], { stdio: "inherit" });
       // On a slow runner it can take well over 15 s to listen.
       for (const end = Date.now() + 90_000; !(await fetch(`${DRIVER}/status`).then((r) => r.ok, () => false)); await sleep(500))
         assert.ok(driver.exitCode === null && Date.now() < end, "safaridriver did not start");
@@ -88,18 +88,17 @@ async function until(what, fn, ...args) {
   }
 }
 
-// Notes page errors and what each touch lands on. A navigation clears it, so it goes in after the page opens.
+// Notes page errors. A navigation clears it, so it goes in after the page opens.
 const listen = () => {
-  window.__sim = { errors: [], clicked: null };
+  window.__sim = { errors: [] };
   addEventListener("error", (e) => window.__sim.errors.push(String(e.message)));
   addEventListener("unhandledrejection", (e) => window.__sim.errors.push(String(e.reason)));
   const error = console.error;
   console.error = (...a) => (window.__sim.errors.push(a.join(" ")), error.apply(console, a));
-  addEventListener("click", (e) => (window.__sim.clicked = e.target), true);
 };
 
-// safaridriver cannot put a finger on a point of the page here: its pointer actions dropped the connection when tried.
-// So a tap on the 3D board is the two pointer events a finger makes, sent from script to what is at that point.
+// Nothing here is a real finger. A tap on the 3D board is the two pointer events a finger makes, sent from script to what
+// is at that point. Early runs that used safaridriver's own pointer actions and element references lost the connection.
 const tapAt = (x, y) =>
   run((x, y) => {
     const el = document.elementFromPoint(x, y);
@@ -288,13 +287,6 @@ try {
     await moved(seq);
   }
   log(`PASS: ${presses} buttons pressed and 4 pieces placed`);
-  // Last, because it can take the driver down with it: does WebDriver's own finger work? Only reported.
-  for (const pointerType of ["touch", "mouse"]) {
-    const finger = [{ type: "pointerMove", duration: 0, x: 30, y: 200 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }];
-    const got = await wd("POST", `${session}/actions`, { actions: [{ type: "pointer", id: pointerType, parameters: { pointerType }, actions: finger }] }, 30_000).then(() => "accepted", (e) => `${e.message} ${e.cause?.code ?? ""}`);
-    log(`WebDriver ${pointerType} actions: ${got}`);
-    if (driver.exitCode !== null || got !== "accepted") break;
-  }
 } catch (e) {
   console.error("FAIL", e);
   if (session) console.error("page errors:", await run(() => window.__sim?.errors).catch(() => "unreadable"));
