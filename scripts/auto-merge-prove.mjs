@@ -799,6 +799,11 @@ for (const [name, from] of [["a new review", "contains(github.event.comment.body
   assert.ok(gateWorkflow.includes(from), `${name}: the gate mutant applies`);
   assert.ok(GATE_EVENTS.some(([, event, runs]) => gateRuns(gateWorkflow.replace(from, ""), event) !== runs), `${name}: dropping it is caught`);
 }
+// GitHub keeps one waiting run in a concurrency group. On the workflow, a chatter run that the condition skips would still cancel a waiting review's.
+for (const [file, text] of [["auto-merge.yml", workflow], ["desk-gate.yml", gateWorkflow]]) {
+  assert.doesNotMatch(text, /^concurrency:/m, `${file}: a skipped run takes no place in the concurrency group`);
+  assert.match(text, /^ {4}concurrency:\n {6}group: \S.*\n {6}cancel-in-progress: false$/m, `${file}: the job itself still runs one at a time for each PR`);
+}
 console.log(`ok   desk-gate starts for the ${GATE_EVENTS.filter((e) => e[2]).length} events it can act on and for none of the other ${GATE_EVENTS.filter((e) => !e[2]).length}`);
 
 // #1914: loosenedLines() reads the `loosen` job's log, so the words it matches must still be what loosen-prove and the job print.

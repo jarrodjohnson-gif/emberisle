@@ -11,15 +11,16 @@ permissions:
   pull-requests: read
   issues: read
   statuses: write
-concurrency:
-  group: desk-gate-${{ github.event.issue.number || github.event.pull_request.number }}
-  cancel-in-progress: false
 jobs:
   gate:
     # #3048: the gate reads only comments that hold the review-desk marker, so no other comment takes a runner.
     if: >-
       github.event_name != 'issue_comment' || (github.event.issue.pull_request &&
         (contains(github.event.comment.body, 'review-desk') || contains(github.event.changes.body.from, 'review-desk')))
+    # On the job, not the workflow: a run that `if` skips must not push a waiting review's run out of the group.
+    concurrency:
+      group: desk-gate-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       # Always use trusted base code, never code from the pull request.
