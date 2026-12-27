@@ -250,6 +250,11 @@ assert.deepEqual(await plays(), ["plop.wav"], "a tap on open water plays plop.wa
 ok("tap on open water: plop.wav once");
 await settle();
 
+// The pan and pinch above leave the view moved and zoomed in, where some boards have every Pasture hex off the screen. Go back to
+// the fitted view, where the setup tap found one.
+await page.evaluate(() => window.__isle.goHome());
+await settle();
+
 // An armed build: a tap on a Pasture hex plays nothing.
 await page.evaluate(() => window.__emberisle.getState().setBuildMode("outpost"));
 await frames(3);

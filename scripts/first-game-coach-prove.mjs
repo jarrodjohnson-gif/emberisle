@@ -23,7 +23,8 @@ const coachAtSetup = async (page) => {
     s.phase = "setupSettle";
     s.current = g.getState().localId;
     g.setState({ state: s, banner: null });
-    await import("/src/components/game/FirstGameCoach.tsx"); // its own chunk: a card still loading is not a card left out
+    // The card's whole chunk, through the game's own loader: a card still loading is not a card left out.
+    await (await import("/src/components/game/chunks.ts")).moments.load();
   });
   await page.locator("[data-hud-stack]").waitFor();
   await page.evaluate(async () => { for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r)); });
