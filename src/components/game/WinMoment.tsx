@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
 import { SeatDot } from "@/components/game/SeatDot";
-import { totalVP } from "@/lib/game/rules";
+import { teamOf, totalVP, winLine } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES } from "@/lib/game/types";
 import "./win-moment.css";
@@ -26,6 +26,9 @@ const isleOf = () => (window as unknown as { __isle?: Isle }).__isle;
 export function WinMoment({ onDone }: { onDone: () => void }) {
   const state = useGame((s) => s.state)!;
   const winner = state.players.find((p) => p.id === state.winner)!;
+  // The winner alone, or with a partner in a game of pairs: their goods, buildings and points count together.
+  const team = teamOf(state, winner.id).map((id) => state.players.find((p) => p.id === id)!);
+  const line = team[1] ? winLine(state).replaceAll(" (bot)", "") : winLine(state);
   const [calm] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [beat, setBeat] = useState(calm ? 3 : 1);
   const [count, setCount] = useState(calm ? 1 : 0);
@@ -106,24 +109,27 @@ export function WinMoment({ onDone }: { onDone: () => void }) {
     if (el.scrollWidth > el.clientWidth) el.style.whiteSpace = "";
   }, [beat]);
 
-  const points = `${totalVP(state, winner.id)} points`;
-  const earned = winner.tally?.earned;
+  const points = `${state.winReason?.points ?? totalVP(state, winner.id)} points`;
+  const dots = (size: string) => team.map((p) => <SeatDot key={p.id} color={p.color} className={size} />);
   return (
-    <button ref={root} type="button" data-testid="win-moment" data-beat={beat} className="win-moment" aria-label={`${winner.name} wins with ${points}. Show scores`} onClick={onDone}>
+    <button ref={root} type="button" data-testid="win-moment" data-beat={beat} className="win-moment" aria-label={`${line} with ${points}. Show scores`} onClick={onDone}>
       {beat > 1
-        ? state.vertices.map((v) => (v.building?.playerId === winner.id ? <span key={v.id} data-testid="win-ring" data-at={v.id} className="win-moment-ring" style={{ borderColor: winner.color }} /> : null))
+        ? state.vertices.map((v) => {
+            const owner = team.find((p) => p.id === v.building?.playerId);
+            return owner ? <span key={v.id} data-testid="win-ring" data-at={v.id} className="win-moment-ring" style={{ borderColor: owner.color }} /> : null;
+          })
         : null}
       <span className="win-moment-dock">
         {beat < 3 ? (
-          earned ? (
+          winner.tally ? (
             <span data-testid="win-tally" className="win-moment-tally">
-              <SeatDot color={winner.color} className="mx-1 size-[14px]" />
+              {dots("mx-1 size-[14px]")}
               {RESOURCES.map((r) => {
                 const Icon = RESOURCE_ICON[r];
                 return (
                   <span key={r} className={`win-moment-good ${RESOURCE_PAINT[r]}`}>
                     <Icon aria-hidden />
-                    {Math.round(earned[r] * count)}
+                    {Math.round(team.reduce((n, p) => n + (p.tally?.earned[r] ?? 0), 0) * count)}
                   </span>
                 );
               })}
@@ -131,9 +137,9 @@ export function WinMoment({ onDone }: { onDone: () => void }) {
           ) : null
         ) : (
           <span data-testid="win-banner" className="win-moment-card">
-            <span ref={name} className="win-moment-name">{winner.name} wins</span>
+            <span ref={name} className="win-moment-name">{line}</span>
             <span className="win-moment-line">
-              <SeatDot color={winner.color} className="size-3" />
+              {dots("size-3")}
               {points}
             </span>
             <span className="win-moment-hint">Tap for scores</span>

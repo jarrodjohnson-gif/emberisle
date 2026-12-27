@@ -131,14 +131,22 @@ try {
   await p.evaluate(() => { const e = window.__emberisle.getState(); if (e.state.current === "p0") e.dispatch({ type: "roll" }); });
   await p.waitForFunction((n) => window.__emberisle.getState().state.seq > n + 1, seq);
   // The end of that game, then Play again.
+  await p.evaluate(() => import("/src/components/game/chunks.ts").then((m) => Promise.all([m.winMoment.prefetch(), m.winList.prefetch()])));
   await p.evaluate(() => {
     const e = window.__emberisle;
     const s = structuredClone(e.getState().state);
     const [a, b] = s.extras.teams.find((t) => t.includes("p0"));
     Object.assign(s, { phase: "over", winner: "p0", current: "p0", seq: s.seq + 1, winReason: { trigger: "outpost", points: 17, target: 17 } });
     window.__pair = [a, b];
+    // A building each, so the moment has both to ring.
+    [a, b].forEach((id, i) => (s.vertices[i * 9].building = { kind: "outpost", playerId: id }));
     e.setState({ state: s, runBots: () => {} });
   });
+  // The 2 s before the results (#541) name, ring and count the pair together.
+  await p.getByTestId("win-banner").waitFor();
+  assert.match(await p.getByTestId("win-banner").innerText(), /^(Ember and .+|.+ and Ember) win\s+17 points/);
+  assert.equal(new Set(await p.getByTestId("win-ring").evaluateAll((els) => els.map((el) => el.style.borderColor))).size, 2, "both partners' buildings are ringed");
+  await shot(p, "win-moment-pair");
   await p.getByTestId("win-headline").waitFor();
   assert.match(await p.getByTestId("win-headline").innerText(), /^Ember and .+ win$|^.+ and Ember win$/);
   assert.match(await p.getByTestId("win-action").innerText(), /17 points, target 17/);
