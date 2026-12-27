@@ -79,7 +79,8 @@ const CEILINGS = [
   { name: "jelly-board", gzipBytes: 9000 },
   { name: "hex-jelly", gzipBytes: 50000 },
   { name: "harbor-jelly", gzipBytes: 11500 },
-  { name: "online", gzipBytes: 9000 },
+  // #3333, 2026-12-27: 9,000 to 9,300 B for the title's card for a table you host and left; measured 9.14 kB.
+  { name: "online", gzipBytes: 9300 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
   // #2867: 2,900 to 3,300 B for placing a large-text bubble beside Open chat; measured 3.20 kB.
   { name: "Reactions", gzipBytes: 3300 },
