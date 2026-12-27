@@ -39,7 +39,7 @@ async function client(hello) {
     throw Error(`timeout ${type}: ${JSON.stringify(messages.slice(-3))}`);
   };
   const welcome = await next("welcome");
-  return { ws, next, welcome, send: (m) => ws.send(JSON.stringify({ ...state?.actionStamp, cid: crypto.randomUUID(), ...m })) };
+  return { ws, messages, next, welcome, send: (m) => ws.send(JSON.stringify({ ...state?.actionStamp, cid: crypto.randomUUID(), ...m })) };
 }
 async function saved(code, test) {
   for (let i = 0; i < 200; i++) { try { const s = JSON.parse(readFileSync(path.join(dir, `${code}.json`))); if (test(s)) return s; } catch {} await wait(20); }
@@ -124,8 +124,11 @@ try {
     await page.screenshot({ path: `test-results/number-tokens-lobby-${tag}.png` });
     // The host flips the switch: every socket hears the other setting, and back.
     for (const want of [OTHER[mode], mode]) {
+      const from = guests.map((g) => g.messages.length);
       await toggle.click();
       for (const g of guests) assert.equal((await g.next("seats", (m) => m.numberTokens === want)).numberTokens, want, `${tag}: a guest hears ${want}`);
+      // next() reads every message so far, and the seat lists from before the first flip already carry `mode`: a list that came after the click.
+      for (const [i, g] of guests.entries()) await g.next("seats", (m) => m.numberTokens === want && g.messages.indexOf(m) >= from[i]);
       await page.waitForFunction((v) => document.querySelector('[data-testid="lobby-numbers"]')?.getAttribute("aria-checked") === String(v === "random"), want);
       assert.equal(await numbers(page).innerText(), `Numbers\n${NAME[want]}`, `${tag}: the switch reads ${want}`);
       if (want !== mode && (tag === "440x956" || tag === "956x440")) await page.screenshot({ path: `test-results/number-tokens-lobby-flipped-${tag}.png` });

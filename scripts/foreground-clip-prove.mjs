@@ -524,6 +524,7 @@ try {
     assert.equal(source.split(mutant.from).length, 2, `mutant "${mutant.why}" finds its source line exactly once`);
     const failed = await run([mutant.check], mutant).then(() => null, (e) => e);
     assert.ok(failed, `with ${mutant.why}, the ${mutant.check} check must fail, but it passed`);
+    assert.ok(failed instanceof assert.AssertionError && !failed.message.startsWith("no page errors"), `with ${mutant.why}, the ${mutant.check} check must fail by its own assertion, not by ${failed.name}: ${failed.message.split("\n")[0]}`);
     ok(`mutant (${mutant.why}): the ${mutant.check} check fails: ${failed.message.split("\n")[0]}`);
   }
   console.log("foreground-clip-prove: all checks passed");

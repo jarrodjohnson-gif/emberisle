@@ -3,11 +3,13 @@
 // Close actually closes it. Zero console errors.
 // #425: a press plays click_001.wav and Close / Escape play back_001.wav, once each; with the sound toggle off nothing plays.
 // #442: on the table the entry point is the How to play row of the table menu, at the same three sizes.
-// #749: the dialog holds an illustrated setup reference: the roll-off order, the outpost-plus-path placement, and the
-// second outpost's starting goods. At 440x956 and 956x440 with touch and at 1280x720, with and without reduced motion, from the
-// title and from a live table: the labelled diagrams and their text are present, nothing overflows sideways, every line scrolls
-// into view, Close stays on screen and takes a tap, Escape closes and hands the focus back. The goods example is checked
-// against the rules' own grantSecondSettlement (through applyAction).
+// #3343: the dialog holds eight short blocks (Goal, Your turn, Build with its prices, Trade, A 7, Fortunes, Bonuses, Setting
+// up). At 440x956 and 956x440 with touch and at 1280x720, with and without reduced motion, from the title and from a live
+// table: the blocks and their text are present, nothing overflows sideways, every line scrolls into view, Close stays on screen
+// and takes a tap, Escape closes and hands the focus back. What the words say about starting goods and the setup order is
+// checked against the rules themselves (through applyAction).
+// At 390x844, 844x390 and 320x568: at most 170 visible words in both wayfarer modes, no scroll at 390x844, and where the sheet
+// scrolls the last line fades out whole, with no fade left at the end. A waiting room shows its own wayfarer rule.
 // Run: npm run howto-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -62,8 +64,8 @@ try {
     await page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "How to play" }).click();
     await dialog.waitFor();
     assert.match(await dialog.innerText(), /Win at 7 points/, `${c.name}: selected target in table help`);
-    assert.match(await dialog.innerText(), /No movement, blocked land or taking cards/, `${c.name}: fixed Off rule in table help`);
-    assert.match(await dialog.innerText(), /Wayfarer fortunes add 1 to the army/, `${c.name}: useful Off fortunes in help`);
+    assert.match(await dialog.innerText(), /The wayfarer is off here, so nothing is blocked or taken/, `${c.name}: fixed Off rule in table help`);
+    assert.match(await dialog.innerText(), /largest army \(3 or more Wayfarers played\)/, `${c.name}: useful Off fortunes in help`);
     assert.equal(await page.getByTestId("table-menu").count(), 0, `${c.name}: the table menu closes behind the dialog`);
     const got = await page.evaluate(() => {
       const dialog = document.querySelector('[role="dialog"][aria-labelledby="howto-title"]');
@@ -126,7 +128,7 @@ try {
     for (const [v, grant] of [[withWaste, wasteGrant], [allLand, landGrant]]) {
       for (const t of new Set(terrainsAt(v))) if (t !== "waste") assert.equal(grant.me.resources[t] - 0, terrainsAt(v).filter((x) => x === t).length, `one ${t} per ${t} hex`);
     }
-    // Setup order for 3 seats: 1, 2, 3, then 3, 2, 1 (the help's four-seat example is the same walk with one more seat).
+    // Setup order for 3 seats: 1, 2, 3, then 3, 2, 1 ("then again in reverse").
     for (const seats of [3, 4]) {
       const g = createGame({ humans: Array.from({ length: seats }, (_, i) => ({ name: `P${i}` })), bots: 0, seed: 749 });
       const order = [];
@@ -154,42 +156,42 @@ try {
   ];
   // The setup reference, read from an open dialog.
   const checkSetup = async (page, dialog, tag, touch, want) => {
-    await dialog.getByRole("figure").first().waitFor();
+    await dialog.getByRole("heading", { name: "Setting up", exact: true }).waitFor();
     await page.evaluate(() => document.fonts.ready);
     const text = await dialog.innerText();
     assert.match(text, /Win at 10 points|Win at 7 points/, `${tag}: target stays`);
     assert.ok(text.includes(want.wayfarer), `${tag}: the mode's wayfarer text stays`);
     assert.match(text, new RegExp(`Win at ${want.target} points`), `${tag}: target ${want.target}`);
-    assert.match(text, /Drag to orbit the isle/, `${tag}: quick reference stays`);
-    assert.match(text, /each player rolls one die/, `${tag}: the roll-off sets the order`);
-    assert.match(text, /In a rematch, the last winner places first/, `${tag}: winner-first rematch rule`);
-    assert.match(text, /once, then back through it in reverse/, `${tag}: forward then back`);
-    assert.match(text, /Each placement is one outpost and one path from it/, `${tag}: outpost plus path`);
-    assert.match(text, /Only your second outpost pays starting goods\. Your first pays nothing/, `${tag}: only the second outpost pays`);
-    assert.match(text, /one card for each hex it touches that makes goods\. The wastes pay nothing/, `${tag}: one card per productive hex, wastes pay nothing`);
-    assert.match(text, /Example for a four-seat table: seats place 1, 2, 3, 4, then 4, 3, 2, 1/, `${tag}: four-seat order is labelled as an example`);
-    assert.match(text, /A three-seat table runs 1, 2, 3, then 3, 2, 1/, `${tag}: not every table has four seats`);
-    assert.match(text, /a second outpost touching a wood hex, a wheat hex and the wastes pays 1 wood and 1 wheat\. The wastes pay nothing/, `${tag}: goods example text`);
-    const figures = dialog.getByRole("figure");
-    await figures.first().waitFor();
-    assert.equal(await figures.count(), 3, `${tag}: three figures`);
-    for (let i = 0; i < 3; i++) {
-      const f = figures.nth(i);
-      assert.ok((await f.locator("figcaption").innerText()).trim().length > 40, `${tag}: figure ${i} has a text alternative`);
-      assert.equal(await f.locator("figcaption").count(), 1, `${tag}: figure ${i} has one caption`);
-      // The picture is hidden from assistive tech; the caption says the same.
-      assert.equal(await f.locator(":scope > svg[aria-hidden='true'], :scope > div[aria-hidden='true']").first().count(), 1, `${tag}: figure ${i} picture is aria-hidden behind its caption`);
+    assert.match(text, /Roll: each hex with that number pays every outpost touching it 1 good, a stronghold 2\. Then trade and build\./, `${tag}: what a roll pays`);
+    assert.match(text, /Setting up\s+Highest roll first/, `${tag}: the roll-off sets the order`);
+    assert.match(text, /Highest roll first \(rematch: last winner\)/, `${tag}: winner-first rematch rule`);
+    assert.match(text, /Outposts go on your paths, at least 2 paths from any building\. A stronghold replaces an outpost/, `${tag}: where pieces go`);
+    assert.match(text, /then again in reverse/, `${tag}: forward then back`);
+    assert.match(text, /place an outpost and path/, `${tag}: outpost plus path`);
+    assert.match(text, /your second outpost collects 1 good per hex/, `${tag}: only the second outpost pays`);
+    assert.match(text, /Swap with players, or give the bank 4 of one good for 1 \(4:1\)\. A dock you build on gives 3:1 or 2:1/, `${tag}: trading, the bank's 4:1 and docks`);
+    assert.match(text, /Anyone with over 7 goods discards half/, `${tag}: what a 7 costs`);
+    assert.match(text, /Secret cards: one-time powers and hidden points\. Play one a turn, never the turn you buy it/, `${tag}: fortunes`);
+    assert.match(text, /2 points each for longest path \(5 or more\) and largest army \(3 or more Wayfarers played\)/, `${tag}: bonuses`);
+    // #3343: eight blocks, each a bold lead word and its text; the four prices under Build are the Costs sheet's chips.
+    const LEADS = ["Goal", "Your turn", "Build", "Trade", "A 7", "Fortunes", "Bonuses", "Setting up"];
+    const leads = dialog.getByRole("heading", { level: 3 });
+    await leads.last().waitFor();
+    assert.deepEqual(await leads.allInnerTexts(), LEADS, `${tag}: eight lead words, in order`);
+    for (let i = 0; i < LEADS.length; i++) {
+      const block = leads.nth(i).locator("xpath=..");
+      assert.ok((await block.locator("p").allInnerTexts()).join(" ").trim().length > 40, `${tag}: ${LEADS[i]} has its text`);
+      assert.ok(((await block.locator("p").allInnerTexts()).join(" ").match(/[.](?= |$)/g) ?? []).length <= 2, `${tag}: ${LEADS[i]} is at most two sentences`);
+      assert.ok(await leads.nth(i).evaluate((el) => Number(getComputedStyle(el).fontWeight) >= 600), `${tag}: ${LEADS[i]} is bold`);
     }
-    // Order diagram: chips run 1 2 3 4 then 4 3 2 1.
-    assert.deepEqual(await figures.nth(0).locator("[aria-hidden] span.rounded-full").allInnerTexts(), ["1", "2", "3", "4", "4", "3", "2", "1"], `${tag}: order diagram chips`);
-    assert.match(await figures.nth(0).innerText(), /Out[\s\S]*Back/, `${tag}: order diagram rows are labelled`);
-    // Placement diagram: an outpost and a path, labelled.
-    assert.deepEqual(await figures.nth(1).locator("svg text").allTextContents(), ["Outpost", "Path"], `${tag}: placement diagram labels`);
-    // Goods diagram: wood, wheat and wastes hexes with the shared resource symbols.
-    assert.deepEqual(await figures.nth(2).locator("svg text").allTextContents(), ["Wood", "Wheat", "Wastes"], `${tag}: goods diagram hex labels`);
-    assert.equal(await figures.nth(2).locator("svg svg").count(), 2, `${tag}: goods diagram uses the shared symbols for wood and wheat`);
-    assert.equal(await figures.nth(2).locator("div[aria-hidden] svg").count(), 2, `${tag}: goods chips use the shared symbols`);
-    assert.equal(await figures.nth(2).locator("div[aria-hidden]").innerText().then((t) => t.replace(/\s+/g, " ").trim()), "1 1 Wastes: 0", `${tag}: one card each, none from the wastes`);
+    // The prices: a name and one chip per good, hidden from assistive tech behind a read-out with the same price.
+    const prices = dialog.getByRole("region", { name: "Rules and setup" }).locator("li");
+    assert.deepEqual(await prices.evaluateAll((els) => els.map((el) => el.querySelector(":scope > [aria-hidden]").textContent)), ["Path", "Outpost", "Stronghold", "Fortune"], `${tag}: the four prices`);
+    assert.deepEqual(await prices.evaluateAll((els) => els.map((el) => el.querySelector(".sr-only").textContent)), ["Path \u00b7 1 wood, 1 brick", "Outpost \u00b7 1 wood, 1 brick, 1 sheep, 1 wheat", "Stronghold \u00b7 3 wheat, 2 stone", "Fortune \u00b7 1 sheep, 1 wheat, 1 stone"], `${tag}: each price is read out`);
+    assert.deepEqual(await prices.evaluateAll((els) => els.map((el) => el.querySelectorAll("[data-testid^='cost-']").length)), [2, 4, 2, 3], `${tag}: one chip per good`);
+    assert.equal(await prices.locator("svg").count(), 11, `${tag}: the chips use the shared symbols`);
+    assert.deepEqual(await prices.nth(2).locator("[data-testid^='cost-']").allInnerTexts(), ["3", "2"], `${tag}: a chip carries its count above one`);
+    assert.equal(await prices.locator(":scope > span[aria-hidden='true']:has([data-testid^='cost-'])").count(), 4, `${tag}: the chips are aria-hidden behind the read-out`);
     // Layout: no sideways overflow; the whole help scrolls into view; Close stays up and takes the tap.
     const region = dialog.getByRole("region", { name: "Rules and setup" });
     const lay = await page.evaluate(() => {
@@ -204,16 +206,16 @@ try {
       out.topVisible = vis(body.querySelector("p"), view);
       out.closeAtTop = vis(close, { top: 0, bottom: innerHeight, left: 0, right: innerWidth }) && hits();
       body.scrollTop = body.scrollHeight;
-      const last = [...body.querySelectorAll("figcaption")].at(-1);
+      const last = [...body.querySelectorAll("p")].at(-1);
       out.lastVisible = vis(last, view);
       out.closeAtBottom = vis(close, { top: 0, bottom: innerHeight, left: 0, right: innerWidth }) && hits();
-      out.figureX = [...body.querySelectorAll("figure")].every((f) => f.scrollWidth <= f.clientWidth + 1 && f.getBoundingClientRect().right <= view.right + 1);
+      out.pricesX = [...body.querySelectorAll("li")].every((f) => f.scrollWidth <= f.clientWidth + 1 && f.getBoundingClientRect().right <= view.right - 15);
       body.scrollTop = 0;
       return out;
     });
     assert.ok(lay.docX <= lay.vw, `${tag}: page has no sideways overflow ${lay.docX} > ${lay.vw}`);
     assert.ok(lay.bodyX[0] <= lay.bodyX[1] && lay.dlgX[0] <= lay.dlgX[1], `${tag}: dialog has no sideways overflow ${JSON.stringify(lay)}`);
-    assert.ok(lay.figureX, `${tag}: diagrams fit the width`);
+    assert.ok(lay.pricesX, `${tag}: the prices fit the width`);
     assert.ok(lay.topVisible && lay.lastVisible, `${tag}: first and last help lines scroll into view`);
     assert.ok(lay.closeAtTop && lay.closeAtBottom, `${tag}: Close is on screen and takes the tap at both ends of the scroll`);
     if (touch) assert.ok(lay.minTap >= 44, `${tag}: Close is a 44 px target (${lay.minTap})`);
@@ -256,10 +258,10 @@ try {
     assert.equal(await label(), "Close", `${tag}: Shift+Tab returns to Close`);
     if (!tag.includes("reduced") && tag.endsWith("title") && !tag.startsWith("956")) {
       const size = tag.split(" ")[0];
-      await figures.first().scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `test-results/setup-${size}-order.png` });
-      await figures.nth(2).scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `test-results/setup-${size}-goods.png` });
+      await leads.first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/setup-${size}-top.png` });
+      await leads.last().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/setup-${size}-end.png` });
     }
     await region.evaluate((el) => { el.scrollTop = 0; });
     return lay;
@@ -307,9 +309,65 @@ try {
       await checkSetup(page, dialog, `${tag} table on`, size.touch, { target: 10, wayfarer: wayfarerRules("on") });
       await (size.touch ? dialog.getByRole("button", { name: "Close" }).tap() : dialog.getByRole("button", { name: "Close" }).click());
       await dialog.waitFor({ state: "detached" });
-      console.log(`${tag}: setup reference from the title and a live table; 3 labelled diagrams with captions; no sideways overflow; body scrolls ${titleLay.scrolls ? "(scrollable here)" : "(fits here)"}; Close on screen and tappable at both ends; Tab/Shift+Tab trap; Escape and Close return focus`);
+      console.log(`${tag}: rules from the title and a live table; eight blocks and four prices; no sideways overflow; body scrolls ${titleLay.scrolls ? "(scrollable here)" : "(fits here)"}; Close on screen and tappable at both ends; Tab/Shift+Tab trap; Escape and Close return focus`);
       await ctx.close();
     }
+  }
+  // #3343: short enough to read in one look. Each phone size, in both wayfarer modes, from a live table.
+  for (const [width, height] of [[390, 844], [844, 390], [320, 568]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    page.on("console", (m) => m.type() === "error" && errors.push(`${width}x${height} words: ${m.text()}`));
+    page.on("pageerror", (e) => errors.push(`${width}x${height} words: ${e}`));
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.waitForFunction(() => window.__emberisle);
+    await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+    for (const mode of ["on", "off"]) {
+      const tag = `${width}x${height} wayfarer ${mode}`;
+      await page.evaluate((mode) => { const g = window.__emberisle; g.setState({ state: { ...g.getState().state, wayfarerMode: mode } }); g.getState().setHowTo(true); }, mode);
+      const region = page.getByRole("region", { name: "Rules and setup" });
+      await region.getByRole("heading", { name: "Setting up", exact: true }).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      // Two frames: the fade follows the size observer that sees the last blocks land.
+      const read = () => region.evaluate(async (el) => {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const seen = el.cloneNode(true);
+        seen.querySelectorAll(".sr-only").forEach((n) => n.remove());
+        const words = [...seen.querySelectorAll("h3, p, li")].map((n) => n.textContent).join(" ").trim().split(/\s+/).length;
+        const foot = el.getBoundingClientRect().bottom;
+        // Where the fade starts, read from the mask the browser resolved: "... rgb(0, 0, 0) calc(100% - 26px), ...".
+        const mask = getComputedStyle(el).maskImage;
+        const fade = mask === "none" ? 0 : Number(/calc\(100% - ([\d.]+)px\)/.exec(mask)?.[1] ?? NaN);
+        const lines = [...el.querySelectorAll("h3, p, li > span:not(.sr-only)")].flatMap((n) => [...n.getClientRects()]);
+        const cut = lines.filter((r) => r.top < foot - 0.5 && r.bottom > foot + 0.5);
+        return { words, hidden: el.scrollHeight - el.clientHeight, fade, foot, cutTops: cut.map((r) => r.top) };
+      });
+      const top = await read();
+      assert.match(await region.innerText(), /Swap with players[\s\S]*4:1[\s\S]*dock/, `${tag}: names trading, the bank's 4:1 and docks`);
+      assert.ok(top.words > 100 && top.words <= 170, `${tag}: at most 170 words (${top.words})`);
+      if (width === 390) assert.equal(top.hidden, 0, `${tag}: no scroll (${top.hidden} px hidden)`);
+      if (top.hidden > 0) {
+        assert.ok(top.fade >= 20, `${tag}: a fade shows there is more (${top.fade} px)`);
+        for (const t of top.cutTops) assert.ok(t >= top.foot - top.fade - 0.5, `${tag}: no line is cut: one that crosses the foot lies whole in the fade ${JSON.stringify(top)}`);
+        await region.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        await page.waitForFunction(() => !document.querySelector('[role="region"][aria-label="Rules and setup"]').dataset.more);
+        const end = await read();
+        assert.equal(end.fade, 0, `${tag}: no fade at the end`);
+        assert.deepEqual(end.cutTops, [], `${tag}: the last line is whole at the end`);
+      } else assert.equal(top.fade, 0, `${tag}: no fade when everything shows`);
+      await page.keyboard.press("Escape");
+      await region.waitFor({ state: "detached" });
+      console.log(`${tag}: ${top.words} words, ${top.hidden} px below the fold, fade ${top.fade} px`);
+    }
+    // In a waiting room the table's own choice counts, not the default.
+    if (width === 390) {
+      await page.evaluate(() => window.__emberisle.setState({ state: null, screen: "lobby", tableWayfarerMode: "off" }));
+      assert.ok(await page.evaluate(() => window.__emberisle.getState().state === null), "waiting room: no game yet");
+      await page.evaluate(() => window.__emberisle.getState().setHowTo(true));
+      await page.getByRole("region", { name: "Rules and setup" }).getByText(wayfarerRules("off"), { exact: true }).waitFor({ timeout: 10_000 });
+      console.log("waiting room with the wayfarer off: the off rule shows");
+    }
+    await ctx.close();
   }
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });

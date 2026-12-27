@@ -120,6 +120,9 @@ answers two checks at once, then one per 30 s, so the client never sends more th
 soon after the first, its check can wait up to 30 s for that budget. A watcher has no seat to redial, so a
 missed check only changes its label.
 
+If the page hits an error while it applies a `state` or `welcome`, the client logs it, takes no move against it and drops the
+socket once, so the rejoin brings a fresh copy (#3056). If that copy fails too it stays connected and does not ask again.
+
 After a mid-game drop, the store keeps the board state and displays `Reconnecting… (try N)`. On welcome
 it keeps `screen: "play"`, preserving mounted game UI. Other players see an away marker and reconnecting
 seat facts. This is distinct from a cold reload: `EmberisleApp` calls `rejoinTable()` on mount, the first
@@ -168,7 +171,7 @@ These are coverage statements from reading the scripts; no commands were run for
 | Proof | What its checks cover |
 |---|---|
 | `server/rejoin-prove.mjs` | Unique secrets, away/no move during grace, same seat/player on return, cancelled grace, duplicate/wrong secret rejection, return after bot takeover, all sockets closed, hold expiry, silent ping termination, lobby hold/Ready/start refusal, lobby host handoff |
-| `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff |
+| `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff, one rejoin after a `state` or `welcome` that could not be applied |
 | `server/persist-prove.mjs` | Saved host killed and restarted, same seat/game sequence and retained chat, stale/incompatible files rejected, watchers absent, restored lobby cannot start while away |
 | `server/watch-prove.mjs` | All seated players away: bot progression waits despite live watchers; returning players become human again |
 | `server/dead-link-prove.mjs` | Real client and host through a relay that goes silent without closing: back in the seat after `wake()`, without it, and after a reload, with no bot takeover; slow answers and repeated `wake()` cause no redial; a second live tab is refused |
