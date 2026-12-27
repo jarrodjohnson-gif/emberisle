@@ -72,7 +72,7 @@ const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort:
 try {
   await startHost();
   await vite.listen();
-  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   mkdirSync("test-results", { recursive: true });
   const errors = [];
   const url = `http://127.0.0.1:${port}/?host=${encodeURIComponent(`ws://127.0.0.1:${hostPort}`)}`;

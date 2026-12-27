@@ -138,6 +138,9 @@ try {
       g.setState({ state: st });
     }, top);
     await frames(page, 4);
+    // #3234: it is the person's own roll, so the chip waits for their dice to land, up to 600 ms.
+    await page.waitForFunction(() => !document.querySelector(".roll-air"), null, { timeout: 5000 });
+    await frames(page, 4);
     const lit = await page.$$eval('[data-testid="my-numbers"] > li[data-lit]', (els) => els.map((e) => Number(e.dataset.n)));
     check(`3 ${tag}: a roll of ${top} lights its chip, and only it`, lit.length === 1 && lit[0] === top, JSON.stringify(lit));
     await page.screenshot({ path: `test-results/my-numbers-${tag}-lit.png` });

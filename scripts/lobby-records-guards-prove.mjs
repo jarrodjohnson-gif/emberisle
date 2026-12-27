@@ -106,7 +106,7 @@ try {
     page.on("console", (m) => m.type() === "error" && errors.push(`records: ${m.text()}`));
     await page.addInitScript(() => localStorage.setItem("emberisle-jelly", "lite"));
     await page.goto(`http://127.0.0.1:${vitePort}/?host=ws://127.0.0.1:${hostPort}`, { timeout: STEP_MS });
-    await page.waitForFunction(() => !!window.__emberisle, { timeout: STEP_MS });
+    await page.waitForFunction(() => !!window.__emberisle, null, { timeout: STEP_MS });
 
     if (!(await page.evaluate(() => document.querySelector("details.seat-settings").open))) {
       await page.locator("details.seat-settings > summary").click();
@@ -139,7 +139,7 @@ try {
     const showMore = records.getByRole("button", { name: "Show more", exact: true });
     await showMore.waitFor({ timeout: STEP_MS });
     await showMore.evaluate((el) => { el.click(); el.click(); });
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid="wins-row"]').length >= 21, { timeout: STEP_MS });
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="wins-row"]').length >= 21, null, { timeout: STEP_MS });
     await frames(page, 6);
     assert.equal(host.stats().after20Calls, 1, "rapid double-click on Show more sends only one page request");
     assert.equal(await records.getByTestId("wins-row").count(), 21, "Show more appends page 2 exactly once");
@@ -173,7 +173,7 @@ try {
       };
     });
     await page.goto(`http://127.0.0.1:${vitePort}/`, { timeout: STEP_MS });
-    await page.waitForFunction(() => !!window.__emberisle, { timeout: STEP_MS });
+    await page.waitForFunction(() => !!window.__emberisle, null, { timeout: STEP_MS });
 
     const setLobby = (codeStr, seats) =>
       page.evaluate(({ codeStr, seats }) => {
@@ -209,7 +209,7 @@ try {
 
     // 3b. Changing lobby room code clears stale fallback state.
     await setLobby("BBBB", [s0, s1]);
-    await page.waitForFunction(() => document.querySelector('[data-testid="table-code"]')?.textContent === "BBBB", { timeout: STEP_MS });
+    await page.waitForFunction(() => document.querySelector('[data-testid="table-code"]')?.textContent === "BBBB", null, { timeout: STEP_MS });
     await frames(page, 3);
     assert.equal(await page.getByTestId("copy-fallback").count(), 0, "changing room code clears stale copy fallback");
     console.log("ok   LobbyView: room code change clears stale copy fallback");
@@ -229,9 +229,9 @@ try {
       });
     });
     await page.locator(".lobby-code").click();
-    await page.waitForFunction(() => typeof window.__resolveCopy === "function", { timeout: STEP_MS });
+    await page.waitForFunction(() => typeof window.__resolveCopy === "function", null, { timeout: STEP_MS });
     await setLobby("CCCC", [s0, s1]);
-    await page.waitForFunction(() => document.querySelector('[data-testid="table-code"]')?.textContent === "CCCC", { timeout: STEP_MS });
+    await page.waitForFunction(() => document.querySelector('[data-testid="table-code"]')?.textContent === "CCCC", null, { timeout: STEP_MS });
     await page.evaluate(() => window.__resolveCopy());
     await frames(page, 4);
     assert.equal(await page.locator(".lobby-code[data-copied]").count(), 0, "stale clipboard promise does not mark new room as Copied");
@@ -284,7 +284,7 @@ try {
     await page.getByTestId("lobby-player-s1").click();
     await page.getByTestId("other-profile-card").waitFor({ timeout: STEP_MS });
     await setLobby("DDDD", [s0]);
-    await page.waitForFunction(() => !document.querySelector('[data-testid="other-profile-card"]'), { timeout: STEP_MS });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="other-profile-card"]'), null, { timeout: STEP_MS });
     await frames(page, 3);
     await setLobby("DDDD", [s0, s1]);
     await page.getByTestId("lobby-player-s1").waitFor({ timeout: STEP_MS });
