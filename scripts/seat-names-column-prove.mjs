@@ -270,6 +270,29 @@ const online = async (width, height) => {
     await button.waitFor();
     await same("the chat closes");
   }
+  // Larger text: the room is still the button's own 44 px, level with the menu button, open or closed.
+  await page.evaluate(() => { window.__watch = null; });
+  for (const percent of [150, 200]) {
+    await text(page, percent);
+    const row = () => page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+      return { room: box(document.querySelector("[data-chat-slot]")), menu: box(document.querySelector('[aria-label="Table menu"]')), hole: { ...window.__isle.insets() } };
+    });
+    const shut = await row();
+    const chat = await button.evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); });
+    check(`${width}x${height} online, ${percent}% text: the chat button fills its room, level with the menu button`, () => {
+      assert.deepEqual(chat, shut.room);
+      assert.deepEqual([chat[1], chat[2], chat[3]], [shut.menu[1], 44, 44]);
+    });
+    await button.click();
+    await page.getByTestId("chat-sheet").waitFor();
+    await still(page);
+    const open = await row();
+    check(`${width}x${height} online, ${percent}% text: nothing moves when the chat opens`, () => assert.deepEqual(open, shut));
+    await page.getByRole("button", { name: "Close chat" }).click();
+    await button.waitFor();
+    await still(page);
+  }
   await context.close();
 };
 
