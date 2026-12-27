@@ -267,6 +267,7 @@
     "first-game-coach-prove": "node scripts/first-game-coach-prove.mjs",
     "render-recovery-prove": "node scripts/render-recovery-prove.mjs",
     "webgl-recovery-prove": "node scripts/webgl-recovery-prove.mjs",
+    "context-loss-prove": "node scripts/context-loss-prove.mjs",
     "verify-play": "node scripts/verify-play.mjs",
     "turn-panel-prove": "node scripts/turn-panel-prove.mjs",
     "more-time-row-prove": "node scripts/more-time-row-prove.mjs",
