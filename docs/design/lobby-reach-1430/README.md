@@ -1,5 +1,7 @@
 # Lobby reach: bring the controls down to the thumb (Part of #1430)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-reach-1430).
+
 **Mock and audit only. No game code changes.** Author: Fable 5.1, 2026-11-09. Measured on `main` at `2f0c2932` (a docs-only PR; later merges do not change these numbers).
 
 On Desk Decisions card `q1430-wasted-space` the owner chose D, "something else", on 2026-11-09 at 04:03 UTC. The note said: "The top seems really far to reach." The code placement comes from card `q1430-code-placement`. There the owner chose C, the underlined text code, on 2026-11-08. His players hold a phone upright, or an iPad upright. One hand holds the phone, and the thumb does the tapping. Today the code, the view row and the seat buttons sit at the top. That is a long stretch. This mock measures the stretch and shows three ways to shorten it. The owner then chose D on card `q1470-lobby-reach`, 2026-11-09 at 04:23 UTC. The note said: "Chat stays in middle, names stay up top since you don't click on em". The desk reads that as option A.
@@ -16,7 +18,7 @@ Every earlier owner answer is kept in all three options.
 
 ## How the pictures were made
 
-Real game, real lobby. [`capture.mjs`](capture.mjs) starts the real local host and Vite on this checkout. It opens a real host (Jarrod) and a real guest (Josh, Ready, one chat line). It adds a bot and leaves one seat empty. It takes the "today" picture. Then it injects throwaway CSS and one DOM move into the page and takes A, B and C. Then the host taps Ready, so Start shows, and it measures all four again. Nothing in `src` is edited. Chromium 153.0.8010.12, reduced motion, 0 browser errors.
+Real game, real lobby. [`capture.mjs`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-reach-1430/capture.mjs) starts the real local host and Vite on this checkout. It opens a real host (Jarrod) and a real guest (Josh, Ready, one chat line). It adds a bot and leaves one seat empty. It takes the "today" picture. Then it injects throwaway CSS and one DOM move into the page and takes A, B and C. Then the host taps Ready, so Start shows, and it measures all four again. Nothing in `src` is edited. Chromium 153.0.8010.12, reduced motion, 0 browser errors.
 
 Sizes: 430 x 932, 390 x 844, 375 x 812, 820 x 1180 and 844 x 390. The numbers are in [`measurements.json`](measurements.json) and [`capture.log`](capture.log).
 
