@@ -64,7 +64,7 @@ try{
  }
  assert.equal(stages.live[0].game.phase,'main');assert.equal(stages.over[0].game.phase,'over');
  for(const ws of sockets)ws.terminate();host.kill('SIGKILL');await new Promise(r=>host.once('exit',r));
- await vite.listen();browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});mkdirSync('test-results',{recursive:true});
+ await vite.listen();browser=await chromium.launch({paintBoard: false, args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});mkdirSync('test-results',{recursive:true});
  const errors=[];let hint;
  const url=`http://127.0.0.1:${vite.httpServer.address().port}`;
  for(const [width,height,reduced,insets] of SIZES){

@@ -1,5 +1,7 @@
 # Quick-react tray (#664): the contract for #736, #737 and #738
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/quick-react-tray).
+
 Status: **accepted and built.** Jarrod chose A on all four proposals (decision `q1370-quick-react`, [#1370 comment](https://github.com/jarrodjohnson-gif/emberisle/issues/1370#issuecomment-6701963449)). PR #1853 built P2A and P4A (#736). GG! on the shared sound rest is still open (#738).
 Issue: #1370. Written against `main` 5b83aa1e on 2026-11-07. Sections 1 and 2 describe that commit, except where a line says PR #1853 or PR #1906 changed it.
 
