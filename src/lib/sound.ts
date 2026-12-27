@@ -109,12 +109,13 @@ export const haptics: Partial<typeof import("./haptics").api> = {};
 if (typeof window !== "undefined") {
   const unlock = () => {
     unlocked = true;
+    // Nothing plays before the first press, so nothing needs pausing before it. Adding the same listener twice adds one.
+    window.document?.addEventListener("visibilitychange", syncLong);
     syncMusic();
     syncAmbience();
   };
   window.addEventListener("pointerdown", unlock, { once: true, capture: true, passive: true });
   window.addEventListener("keydown", unlock, { once: true, capture: true, passive: true });
-  window.document?.addEventListener("visibilitychange", syncLong);
 }
 // Hidden: another tab or app is in front, or the screen is off (#3114). A test page may have no document.
 const hidden = () => !!window.document?.hidden;
