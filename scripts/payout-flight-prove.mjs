@@ -118,8 +118,11 @@ const SHOTS = process.env.PAYOUT_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: "switch", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
+// #3048: painting the board is most of a virtual frame's half second in CI, and only the contrast pictures and the queued GPU
+// work below look at it. The rest of a page's life runs with its paint off: the board still builds, moves and runs each frame.
+const paintBoard = (page, on) => page.evaluate((on) => { window.__paintBoard = on; }, on);
 
 async function openTable({ width, height, dpr = 2, reduced = false, touch = false, insets, hold }) {
   let page;
@@ -279,6 +282,7 @@ async function openTable({ width, height, dpr = 2, reduced = false, touch = fals
   // #2266: a pauseAt target read from the running page clock lands in the past when the round trip is slow, so fix the wall
   // clock first (pauseHealthClock). Date still moves with each virtual frame afterwards, as it did after the old pauseAt.
   await pauseHealthClock(page);
+  await paintBoard(page, false);
   return page;
 }
 
@@ -444,6 +448,7 @@ async function frozenRoll(page, label, shotName) {
   // good's pixels are found by drawing the frozen frame with and without the goods; each is compared, as WCAG relative
   // luminance, with exactly what lies behind it: its mean, and its lit and shaded faces (brightest and darkest fifth).
   if (shotName) {
+    await paintBoard(page, true);
     const rows = {};
     for (const dt of [150, 330, 470]) {
       const shown = await at(admitted + dt);
@@ -500,6 +505,8 @@ async function frozenRoll(page, label, shotName) {
     await at(admitted + 470);
     await page.screenshot({ path: `${SHOTS}/${shotName}-mid-flight.png` });
   }
+  // With SHOTS the landed picture below still needs the board.
+  if (!SHOTS) await paintBoard(page, false);
   let endOk = true, msgs = [];
   // In order of departure: freezing past a good's 600 ms ends it for good, as on a real clock.
   for (const g of [...goods].sort((a, b) => a.delay - b.delay)) {
@@ -739,13 +746,14 @@ try {
       // #2076: a frame whose GPU work outlasts the fence wait. Reduced-motion frames never wait for the GPU, so a slow
       // software GPU can fall seconds behind, and in Chrome gl.finish() only flushes. One render's GPU time sizes a queue of
       // about 12 s, the frame fence goes behind it, and the next virtual frame must still complete, slower than GPU_WAIT_MS.
+      await paintBoard(rm, true);
       const drain = () => rm.evaluate(() => {
         const gl = window.__isle.renderer.getContext();
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
         return window.__isle.gpuBehind();
       });
       await drain();
-      let t = Date.now();
+      let t;
       const queue = (n) => rm.evaluate((n) => {
         // Off screen, so no canvas commit holds the page's main thread until the GPU catches up.
         const isle = window.__isle;
@@ -753,6 +761,10 @@ try {
         for (let i = 0; i < n; i++) isle.renderer.render(isle.scene, isle.camera);
         isle.renderer.setRenderTarget(null);
       }, n);
+      // The first painted render after the unpainted ones is slower than the rest, so time the second.
+      await queue(1);
+      await drain();
+      t = Date.now();
       await queue(1);
       await drain();
       const per = Math.max(1, Date.now() - t);

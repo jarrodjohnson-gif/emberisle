@@ -9,7 +9,7 @@ import { createServer } from "vite";
 const vite = await createServer({ server: { host: "127.0.0.1", port: Number(process.env.VITE_PORT) || 0, strictPort: !!process.env.VITE_PORT }, logLevel: "error" });
 await vite.listen();
 const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const failures = [], errors = [];
 try {
   // #2650: the Duo, the SE-class sideways phone and their safe areas (each size runs once per scale).
