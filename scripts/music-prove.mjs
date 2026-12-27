@@ -9,6 +9,9 @@
 //   sound button mutes it and unmuting resumes it.
 // - one fresh run goes title, lobby, then the practice start: the same element fires play once, never pause, and
 //   does not rewind across that start, the game_start sting, and the first roll (#1279).
+// - a hidden page pauses the track and the long clips and a visible one lets them go on; short sounds play on; a pause from
+//   outside, or a refused return, is undone by the return or the next press (#3114). The page's visibility is faked and
+//   the outside pause is a pause() call: a real phone's own rules are not tested here.
 // Zero console errors. Run: npm run music-prove
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -342,6 +345,233 @@ try {
   assert.equal(await offPage.evaluate((f) => window.__audios.some((x) => x.src.endsWith(f))), false, "Music off: no track element after a tap");
   assert.ok(!offReqs.some((r) => r.endsWith(TRACK)), "Music off: the track is never fetched");
   ok("with the saved music setting off, a tap on the title never starts it");
+
+  // ---- #3114: leaving the app and coming back. Every case runs, then any failure fails the proof, so one run lists them all.
+  for (const c of browser.contexts()) await c.close(); // their boards would keep drawing and slow every wait here
+  const awayPage = await (await browser.newContext({ viewport: { width: 640, height: 400 } })).newPage();
+  awayPage.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  awayPage.on("pageerror", (e) => errors.push(String(e)));
+  await awayPage.addInitScript(() => {
+    window.__hidden = false;
+    Object.defineProperty(document, "hidden", { get: () => window.__hidden });
+    Object.defineProperty(document, "visibilityState", { get: () => (window.__hidden ? "hidden" : "visible") });
+    window.__show = (visible) => { window.__hidden = !visible; document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); };
+    window.__audios = [];
+    const Real = window.Audio;
+    window.Audio = function (src) {
+      const a = new Real(src);
+      const play = a.play;
+      a.__calls = 0;
+      a.play = () => {
+        a.__calls++;
+        return a.__refuse ? Promise.reject(new DOMException("refused", "NotAllowedError")) : play.call(a);
+      };
+      window.__audios.push(a);
+      return a;
+    };
+  });
+  await awayPage.goto(`http://127.0.0.1:${PORT}/`);
+  await awayPage.waitForFunction(() => window.__emberisle);
+  await awayPage.getByTestId("title-card").waitFor();
+  await awayPage.keyboard.press("Shift");
+  await awayPage.mouse.click(8, 8); // the first press of each kind also starts the sound (sound.ts, unlock)
+  const show = (visible) => awayPage.evaluate((v) => window.__show(v), visible);
+  const clip = (file) => awayPage.evaluate((f) => {
+    const a = window.__audios.find((x) => x.src.endsWith(f));
+    return a && { paused: a.paused, ended: a.ended, t: a.currentTime, calls: a.__calls };
+  }, file);
+  const live = async (file) => { const c = await clip(file); return !!c && !c.paused && c.t > 0; };
+  const call = (fn, arg) => awayPage.evaluate(async ([f, a]) => { const m = await import("/src/lib/sound.ts"); return new Function("m", "a", `return (${f})(m, a)`)(m, a); }, [fn.toString(), arg]);
+  const outside = (file) => awayPage.evaluate((f) => window.__audios.find((x) => x.src.endsWith(f)).pause(), file);
+  // Stands still: paused, and the clock does not move for 400 ms.
+  const still = async (file, why) => {
+    const a = await clip(file);
+    await sleep(400);
+    const b = await clip(file);
+    assert.ok(a.paused && b.paused && a.t === b.t, `${why}: ${file} stands still (${JSON.stringify([a, b])})`);
+    return b.t;
+  };
+  const failed = [];
+  const away = async (what, fn) => {
+    // A clean start: visible, sound and music on, no long clip, the track playing.
+    await show(true);
+    await call((m) => { m.setMuted(false); m.setMusicOn(true); m.setMusicWanted(true); m.cancelForeground(); });
+    await awayPage.evaluate(() => { for (const a of window.__audios) a.__refuse = false; });
+    try {
+      await awayPage.keyboard.press("Shift");
+      await until(() => live(TRACK), "the track plays before the case");
+      await fn();
+      ok(`away: ${what}`);
+    } catch (e) {
+      failed.push(what);
+      console.log(`FAIL away: ${what}: ${String(e.message).split("\n")[0]}`);
+    }
+    await sleep(200); // outlasts the 150 ms burst gap, so the next case's clip is not dropped as a repeat
+  };
+  const LONG = [["game_start", "start"], ["match_point", "match"], ["game_lose", "outcome"], ["end_music", "end"]];
+
+  await away("hidden, visible, hidden: the track stands still, then goes on from the same place", async () => {
+    await show(false);
+    const t = await still(TRACK, "hidden");
+    await show(true);
+    await until(() => live(TRACK), "the track goes on", 3000);
+    const back = (await clip(TRACK)).t;
+    assert.ok(back >= t && back < t + 2, `from the same place (${t} -> ${back})`);
+    await until(async () => (await clip(TRACK)).t > back + 0.2, "its clock advances", 3000);
+    await show(false);
+    await still(TRACK, "hidden again");
+  });
+  await away("a pause from outside, on a visible page: the return or the next press brings the track back", async () => {
+    await outside(TRACK);
+    await still(TRACK, "interrupted");
+    await awayPage.keyboard.press("Shift");
+    await until(() => live(TRACK), "the next press brings it back", 3000);
+    await outside(TRACK);
+    await show(false);
+    await show(true);
+    await until(() => live(TRACK), "the return brings it back", 3000);
+  });
+  await away("a pause from outside while hidden: the return brings the track back", async () => {
+    await show(false);
+    await outside(TRACK);
+    await show(true);
+    await until(() => live(TRACK), "the return brings it back", 3000);
+  });
+  await away("the browser refuses on the return: the next press starts the track, once", async () => {
+    await show(false);
+    await still(TRACK, "hidden"); // also lets the pause event arrive, which would ask for a press by itself on a visible page
+    await awayPage.evaluate((f) => { window.__audios.find((x) => x.src.endsWith(f)).__refuse = true; }, TRACK);
+    await show(true);
+    await sleep(100);
+    const refused = await clip(TRACK);
+    assert.ok(refused.paused, "refused: still silent");
+    await awayPage.evaluate((f) => { window.__audios.find((x) => x.src.endsWith(f)).__refuse = false; }, TRACK);
+    await awayPage.keyboard.press("Shift");
+    await until(() => live(TRACK), "the next press starts it", 3000);
+    await awayPage.keyboard.press("Shift");
+    await awayPage.mouse.click(8, 8);
+    assert.equal((await clip(TRACK)).calls, refused.calls + 1, "later presses do not start it again");
+  });
+  for (const [name, role] of LONG) await away(`${name}: paused while hidden, goes on after, and a cut one stays silent`, async () => {
+    const file = `${name}.mp3`;
+    await call((m, a) => m.playForeground(...a), [name, role]);
+    await until(() => live(file), `${name} plays`);
+    await show(false);
+    const t = await still(file, "hidden");
+    await show(true);
+    await until(() => live(file), `${name} goes on`, 3000);
+    assert.ok((await clip(file)).t >= t, `${name} did not start over`);
+    await show(false);
+    await call((m) => m.cancelForeground());
+    await show(true);
+    await still(file, "cut while hidden");
+  });
+  await away("a long clip asked for while hidden never starts late, and takes the old one's place", async () => {
+    await call((m) => m.playForeground("match_point", "match"));
+    await until(() => live("match_point.mp3"), "match_point plays");
+    await show(false);
+    const { calls } = await clip("game_lose.mp3");
+    await call((m) => m.playForeground("game_lose", "outcome"));
+    await sleep(300);
+    await show(true);
+    await still("game_lose.mp3", "asked for while hidden");
+    await still("match_point.mp3", "out of date");
+    assert.equal((await clip("game_lose.mp3")).calls, calls, "never started");
+  });
+  await away("the first roll while hidden ends the start sting for good", async () => {
+    await call((m) => m.playForeground("game_start", "start"));
+    await until(() => live("game_start.mp3"), "game_start plays");
+    await show(false);
+    await call((m) => m.play("dice_land"));
+    await until(async () => (await clip("drop_001.wav"))?.calls, "the dice sound");
+    await show(true);
+    await still("game_start.mp3", "after the roll");
+  });
+  await away("the end music still follows an outcome clip that was held while hidden", async () => {
+    await call((m) => m.playForeground("game_lose", "outcome"));
+    await until(() => live("game_lose.mp3"), "game_lose plays");
+    await show(false);
+    await call((m) => m.afterOutcome(() => m.playForeground("end_music", "end")));
+    const { calls } = await clip("end_music.mp3");
+    await call((m) => m.playForeground("sb_airhorn", "board"));
+    await sleep(300);
+    assert.equal((await clip("end_music.mp3")).calls, calls, "the end music waits");
+    await show(true);
+    await until(() => live("game_lose.mp3"), "game_lose goes on", 3000);
+    await until(() => live("end_music.mp3"), "the end music follows it", 10_000);
+  });
+  await away("the end music, paused from outside, comes back at the next press", async () => {
+    await call((m) => { m.setMusicWanted(false); m.playForeground("end_music", "end"); });
+    await until(() => live("end_music.mp3"), "end_music plays");
+    await outside("end_music.mp3");
+    await still("end_music.mp3", "interrupted");
+    await awayPage.keyboard.press("Shift");
+    await until(() => live("end_music.mp3"), "the next press brings it back", 3000);
+  });
+  for (const [what, off] of [
+    ["muted", (m) => m.setMuted(true)],
+    ["music switched off", (m) => m.setMusicOn(false)],
+    ["on the end screen", (m) => m.setMusicWanted(false)],
+  ]) await away(`${what} while hidden: silent on the return, and after a press`, async () => {
+    await call((m) => m.playForeground("end_music", "end"));
+    await until(() => live("end_music.mp3"), "end_music plays");
+    await show(false);
+    await call(off);
+    await call((m) => m.cancelForeground());
+    await show(true);
+    await awayPage.keyboard.press("Shift");
+    await still(TRACK, what);
+    await still("end_music.mp3", what);
+  });
+  await away("leaving the table while hidden: its long clip stays silent, the title's music goes on", async () => {
+    await awayPage.evaluate(() => window.__emberisle.getState().startAi());
+    await awayPage.waitForFunction(() => window.__emberisle.getState().screen === "play");
+    await until(() => live("game_start.mp3"), "game_start plays");
+    await show(false);
+    await awayPage.evaluate(() => window.__emberisle.getState().goTitle());
+    await awayPage.getByTestId("title-card").waitFor();
+    await still(TRACK, "still hidden on the title");
+    await show(true);
+    await until(() => live(TRACK), "the title's music goes on", 3000);
+    await still("game_start.mp3", "left the table");
+  });
+  await away("the your-turn chime and a soundboard clip still play while hidden", async () => {
+    await show(false);
+    await call((m) => { m.play("your_turn"); m.playForeground("sb_airhorn", "board"); });
+    await until(() => live("your_turn.wav"), "the chime plays");
+    await until(() => live("sb_airhorn.mp3"), "the soundboard clip plays");
+    await show(true);
+    await show(false);
+    assert.ok(await live("sb_airhorn.mp3"), "a soundboard clip that was already playing is not paused");
+  });
+  await away("20 quick switches: one track, one long clip, both still playing", async () => {
+    await call((m) => m.playForeground("end_music", "end"));
+    await awayPage.evaluate(async () => {
+      for (let i = 0; i < 20; i++) {
+        window.__show(i % 2 === 1);
+        if (i % 3 === 0) await new Promise((r) => setTimeout(r, 5));
+      }
+    });
+    await until(async () => (await live(TRACK)) && (await live("end_music.mp3")), "both go on", 3000);
+    const playingNow = await awayPage.evaluate(() => window.__audios.filter((a) => !a.paused && !a.ended).map((a) => a.src.split("/").at(-1)).sort());
+    assert.deepEqual(playingNow, ["end_music.mp3", TRACK], "one track and one long clip");
+  });
+  await away("hidden while a long clip still loads: it goes on after, and its fallback stays silent", async () => {
+    const got = await call(async (m) => {
+      let fell = 0;
+      m.playForeground("win", "outcome", 1, undefined, () => fell++);
+      const a = window.__audios.find((x) => x.src.endsWith("pluck_001.wav"));
+      const loading = a.readyState < 3;
+      window.__show(false);
+      await new Promise((r) => setTimeout(r, 300));
+      const heldAt = a.paused;
+      window.__show(true);
+      await new Promise((r) => { a.onended = r; setTimeout(r, 5000); });
+      return { loading, heldAt, ended: a.ended, fell };
+    });
+    assert.deepEqual(got, { loading: true, heldAt: true, ended: true, fell: 0 });
+  });
+  assert.deepEqual(failed, [], "every case of leaving the app and coming back passes");
 
   assert.deepEqual(errors, [], "no console errors");
   ok("zero console errors");
