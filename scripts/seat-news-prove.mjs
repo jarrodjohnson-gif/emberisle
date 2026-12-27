@@ -152,7 +152,7 @@ try {
   await robin.close();
   await until(a, "banner", LEFT);
   const fits = [];
-  for (const [width, height] of [[320, 568], [360, 740], [390, 844], [440, 956], [844, 390], [568, 320]]) {
+  for (const [width, height] of [[320, 568], [360, 740], [390, 844], [440, 956], [844, 390], [568, 320], [890, 626], [626, 890]]) {
     await a.setViewportSize({ width, height });
     await a.waitForTimeout(250);
     fits.push(await a.evaluate((size) => {
