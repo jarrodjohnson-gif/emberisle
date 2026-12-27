@@ -5,9 +5,10 @@
 //   missing goods or no spot exactly as rules.ts says for that hand (#606: data-build-state ready | missing | nospot; a spot
 //   is judged before the hand, so no spot wins over missing goods): COST and the hand give the shortfall, legalRoads /
 //   legalSettle / legalCities say whether a spot exists, and the piece supply or the deck says "None left."; only a Ready
-//   row is pressable and wears the ink Place or "Buy · N left" pill at its right end; the others refuse a tap;
-// - a row missing goods says "You need …" in danger red, visible with the pointer parked at 0,0 (no hover); the
-//   aria-description names the full shortfall;
+//   row is pressable and wears the soft Place or "Buy · N left" pill at its right end (#3294); the others refuse a tap;
+// - #3294: a row missing goods marks each missing good with a hollow chip, with the pointer parked at 0,0 (no hover); its
+//   "You need …" line is neither danger red nor drawn, and the aria-description names the full shortfall; a blocked row
+//   shows every cost chip beside its reason;
 // - on a phone (390x844, 360x640, 844x390) each row (and on desktop too) is at least 44 px square, and the bottom stack's content height is
 //   at most main's (MAIN_STACK, measured on e61d665 with the same hand) plus 2 px, so the island's hole is no smaller;
 // - a build that just became ready pulses the Build button once (class build-ready); one with no spot or none left never
@@ -83,7 +84,7 @@ mkdirSync("test-results", { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];
 let code = 0;
@@ -145,6 +146,19 @@ try {
             KINDS.map((k) => {
               const b = document.querySelector(`[data-testid="build-${k}"]`);
               const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+              // #3294: what a cost chip draws, not what it says it is. Seen: visible at full opacity, a box, and an icon unlike its fill.
+              // Hollow: also white inside a solid coloured inset edge of 1 px or more. Filled: a solid fill that is not white.
+              const WHITE = "rgb(255, 255, 255)";
+              const seen = (c) => {
+                const shows = (el, min) => !!el && el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getBoundingClientRect().width >= min && el.getBoundingClientRect().height >= min;
+                const icon = c.querySelector("svg");
+                return shows(c, 20) && getComputedStyle(c).opacity === "1" && shows(icon, 16) && getComputedStyle(icon).color !== getComputedStyle(c).backgroundColor;
+              };
+              // The edge and the icon are the good's own colour (--sym, hand-motion.css): a pale edge on white is a chip nobody can see.
+              const SYM = { timber: "rgb(47, 106, 79)", clay: "rgb(184, 83, 61)", wool: "rgb(97, 119, 68)", grain: "rgb(140, 114, 45)", ore: "rgb(99, 116, 138)" };
+              const inGood = (c) => { const want = SYM[c.dataset.testid.split("-")[2]]; return getComputedStyle(c).boxShadow.startsWith(want) && getComputedStyle(c.querySelector("svg")).color === want; };
+              const isHollow = (c) => seen(c) && inGood(c) && getComputedStyle(c).backgroundColor === WHITE && /^rgb\((?!255, 255, 255)[^)]*\) 0px 0px 0px [1-9][\d.]*px inset$/.test(getComputedStyle(c).boxShadow);
+              const isFilled = (c) => seen(c) && getComputedStyle(c).backgroundColor.startsWith("rgb(") && getComputedStyle(c).backgroundColor !== WHITE;
               return [
                 k,
                 {
@@ -165,6 +179,12 @@ try {
                   })(),
                   chips: b.querySelectorAll(`[data-testid^="cost-${k}-"]`).length,
                   ringed: (() => { const w = b.querySelector(`[data-testid="build-why-${k}"]`); return w ? getComputedStyle(w).color : null; })(),
+                  // #3294: the goods the row draws as hollow chips and those it marks as short, each chip it draws with its count,
+                  // and whether the "You need" line takes room on screen.
+                  hollow: [...b.querySelectorAll(`[data-testid^="cost-${k}-"]`)].filter(isHollow).map((c) => c.dataset.testid.split("-")[2]),
+                  marked: [...b.querySelectorAll(`[data-testid^="cost-${k}-"][data-have="false"]`)].map((c) => c.dataset.testid.split("-")[2]),
+                  shown: [...b.querySelectorAll(`[data-testid^="cost-${k}-"]`)].filter((c) => isHollow(c) || isFilled(c)).map((c) => `${c.dataset.testid.split("-")[2]} ${c.textContent.trim()}`.trim()),
+                  whyDrawn: (() => { const w = b.querySelector(`[data-testid="build-why-${k}"]`)?.getBoundingClientRect(); return !!w && w.width > 1 && w.height > 1; })(),
                   pulse: b.classList.contains("build-ready"),
                   animation: getComputedStyle(b).animationName,
                   marks: [...b.querySelectorAll(`[data-testid="build-why-${k}"]`)].map((el) => ({
@@ -217,17 +237,17 @@ try {
           assert.equal(r.dot, w.state === "ready", `${at}: the Place or Buy pill`);
           assert.equal(r.buildState, { ready: "ready", short: "missing", blocked: "nospot" }[w.state], `${at}: data-build-state ${r.buildState}`);
           if (w.state === "ready") {
-            assert.equal(r.fill, "rgb(31, 61, 59)", `${at}: ink pill fill ${r.fill}`);
+            assert.equal(r.fill, "rgb(233, 240, 238)", `${at}: soft pill fill ${r.fill}`);
             assert.equal(r.outline, k === "card" ? `Buy · ${st.deckLeft ?? st.deck.length} left` : "Place", `${at}: pill text ${r.outline}`);
             assert.ok(r.badge.h >= 24 && Math.abs(r.badge.cx) <= 1 && Math.abs(r.badge.cy) <= 2, `${at}: the pill sits at the row's right end, centred ${JSON.stringify(r.badge)}`);
           } else assert.equal(r.fill, null, `${at}: only Ready has a pill`);
           if (w.state === "blocked") {
             assert.equal(r.marks[0]?.text, BLOCKED[w.why][k], `${at}: says "${BLOCKED[w.why][k]}" (${r.text})`);
-            assert.equal(r.chips, 0, `${at}: the reason stands in for the cost chips on a blocked build`);
+            assert.deepEqual(r.shown, RESOURCES.filter((res) => COST[k][res]).map((res) => `${res} ${COST[k][res] > 1 ? COST[k][res] : ""}`.trim()), `${at}: a blocked build shows every cost chip beside its reason`);
           } else if (w.state === "short") {
             // #606: every lacking good is ringed and carries its own "−N", on screen with no hover.
             assert.deepEqual(r.marks.map((m) => m.text), [`You need ${w.short.map(([res, n]) => `${n} more ${RESOURCE_LABEL[res].toLowerCase()}`).join(" and ")}`], `${at}: the row names the shortfall ${JSON.stringify(r.marks)}`);
-            assert.equal(r.ringed, "rgb(179, 38, 30)", `${at}: the missing goods line is danger red ${JSON.stringify(r.ringed)}`);
+            assert.deepEqual({ hollow: r.hollow, marked: r.marked, red: r.ringed === "rgb(179, 38, 30)", drawn: r.whyDrawn }, { hollow: w.short.map(([res]) => res), marked: w.short.map(([res]) => res), red: false, drawn: false }, `${at}: each missing good is a hollow chip, and the "You need" line is neither danger red nor drawn ${JSON.stringify([r.hollow, r.marked, r.ringed, r.whyDrawn])}`);
             for (const m of r.marks) {
               assert.ok(m.visible && !m.hover, `${at}: the shortfall is on screen with no hover ${JSON.stringify(m)}`);
               assert.equal(m.opacity, 1, `${at}: the "You need" line is at full strength`);

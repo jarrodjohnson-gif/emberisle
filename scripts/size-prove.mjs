@@ -214,7 +214,8 @@ const CEILINGS = [
   { name: "practice-counter", gzipBytes: 1600 },
   // #3099, 2026-12-26: the saved practice game (src/lib/game/practice-save.ts), loaded as a practice game starts or a page opens
   // with a save; measured 1,197 B gzip. New chunk only; Claude's call under Jarrod's size delegation (2026-11-30).
-  { name: "practice-save", gzipBytes: 1320 },
+  // 1,450 B: it keeps pass and play games too (#3202), measured 1,352 B. Claude's call under the same delegation.
+  { name: "practice-save", gzipBytes: 1450 },
   // #1762, 2026-12-12: the counter sheet (CounterSheet.tsx), loaded with the first counter offer; measured 1,730 B; dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "CounterSheet", gzipBytes: 1900 },
   // #2993, 2026-12-25: the Table menu's open panel, fetched as the table starts, to leave room in index (130,684 B to
@@ -245,7 +246,10 @@ const ALLOWANCE = {
   BotMoment: 750, // #725 leaf 2 (PR #2179), for this change only: the client bot event feed, +717 B over main. Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #1926, for this change only: Bruno's rat runs to a robbery's victim and back with a plain card (rat-robbery.ts and its
   // renderer wiring), +1,221 B over main 5bb2470. Claude's call (Jarrod: "i alr said YOU control size!!!!! always.").
-  IslandCanvas: 1300,
+  // #3313 (PR 3328), 2026-12-27, for this change only, then back to 1,300 B: one draw of the solid scene a frame and kept
+  // shadows (frame-share.ts and its wiring), +2,205 B over main 6d789e53; IslandCanvas is 138.19 of 140.00 kB. Coordinator's
+  // call under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  IslandCanvas: 2300,
   // #1762, for this change only: the tray's counter states for all three seats (+730 B); dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   // #2182, for this change only: the counter name's 3-letter floor (+796 B in all with #1762); dispatch size call 2026-12-12
   // under Jarrod's size delegation.
