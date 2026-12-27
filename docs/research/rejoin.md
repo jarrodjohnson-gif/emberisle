@@ -171,12 +171,13 @@ These are coverage statements from reading the scripts; no commands were run for
 | `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff |
 | `server/persist-prove.mjs` | Saved host killed and restarted, same seat/game sequence and retained chat, stale/incompatible files rejected, watchers absent, restored lobby cannot start while away |
 | `server/watch-prove.mjs` | All seated players away: bot progression waits despite live watchers; returning players become human again |
+| `server/dead-link-prove.mjs` | Real client and host through a relay that goes silent without closing: back in the seat after `wake()`, without it, and after a reload, with no bot takeover; slow answers and repeated `wake()` cause no redial; a second live tab is refused |
 | `scripts/tabs-prove.mjs` | Separate browser contexts; three-second offline period plus explicit socket drop; same player on return, game UI stays mounted; another tab reloads from storage into its seat; table synchronized afterward |
 | `scripts/client-prove.mjs` | Stale automatic rejoin fails quietly and pre-join peek does not interfere with a pending held-seat rejoin |
 
 `tabs-prove` explicitly drops its socket because Chromium can keep an existing socket open under
 `context.setOffline(true)`. This exercises retry behavior and the offline period, not detection of a
-locked phone's half-open socket. The fake socket proof does not reproduce radio handoff, browser process
+locked phone's half-open socket; `dead-link-prove` covers that with a relay. The fake socket proof does not reproduce radio handoff, browser process
 eviction, background timer throttling or a Cloudflare restart. Those remain a real-device gate.
 
 ## Handoff and test gate

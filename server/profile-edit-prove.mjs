@@ -240,6 +240,23 @@ check("removed winSongId falls back to null in owner view", resumeAfterEdit.prof
 const storeAfter = store().profiles[duneId];
 check("mediaKey is preserved in store after rename", storeAfter.mediaKey === "m_" + "a".repeat(32));
 
+// #3277: the checks above set the two fields after dune's only rename. Mesa is renamed with both already set.
+const mesaC = await client(h, tunnel());
+const mesaRes = await mesaC.req(fields("mesa", "2468"));
+const mesaId = mesaRes.profile.profileId;
+CREDENTIALS.add(mesaRes.credential);
+await h.stop();
+editStore((d) => {
+  const p = d.profiles[mesaId];
+  p.mediaKey = "m_" + "b".repeat(32);
+  p.winSongId = "song_one";
+});
+h = await startHost();
+const mesaRenamed = await (await client(h, tunnel())).req({ type: "profileEdit", credential: mesaRes.credential, login: "mesa-new", pin: "2468", displayName: "Mesa Two" });
+check("a login and name rename with mediaKey and winSongId set succeeds", mesaRenamed.type === "profileSession" && mesaRenamed.profile.login === "mesa-new" && mesaRenamed.profile.displayName === "Mesa Two" && mesaRenamed.profile.profileId === mesaId, mesaRenamed);
+check("mediaKey and winSongId are in the store after that rename", store().profiles[mesaId].mediaKey === "m_" + "b".repeat(32) && store().profiles[mesaId].winSongId === "song_one", store().profiles[mesaId]);
+check("mediaKey stays out of the renamed owner view", !("mediaKey" in mesaRenamed.profile));
+
 // --- Rename race: two concurrent renames to the same login -------------------------------------------
 await h.stop();
 h = await startHost();
