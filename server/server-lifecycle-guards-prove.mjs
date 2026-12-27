@@ -243,11 +243,13 @@ await check("Flush write failure cleans up temp file and keeps dirty", async () 
 
     // Trigger state change (ready toggle) that queues flush.
     c.send({ type: "ready", value: true });
-    await waitFor(() => host.err.includes("save failed:"), "the save to fail");
 
-    // Check that no .tmp file leaked in rooms directory.
-    const tmps = readdirSync(d.rooms).filter((n) => n.endsWith(".tmp"));
-    assert.deepEqual(tmps, [], "no temp file leaked after write failure");
+    // Check that no .tmp file leaked in rooms directory, after each of the first five failed saves: a leak can start at a later one.
+    for (let fails = 1; fails <= 5; fails++) {
+      await waitFor(() => host.err.split("save failed:").length > fails, `failed save ${fails}`);
+      const tmps = readdirSync(d.rooms).filter((n) => n.endsWith(".tmp"));
+      assert.deepEqual(tmps, [], "no temp file leaked after write failure");
+    }
 
     // Remove the blocking directory so subsequent retry flush can succeed.
     rmSync(roomFile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
