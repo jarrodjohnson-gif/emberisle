@@ -391,6 +391,31 @@ try {
       const ahead = (turnDeadline - serverNow) / 1000;
       assert.ok(ahead >= 115 && ahead <= 125, `first turnDeadline must be 115-125 s ahead of serverNow, got ${ahead} s`);
     });
+    await check("bad HOLD_MS and GRACE_MS fall back too: a 10 min hold, and no bot on a seat that just dropped", async () => {
+      const { a, b, c } = await openReadyLobby(port);
+      track(a); track(b); track(c);
+      a.send({ type: "start" });
+      await a.until(() => a.state?.game.phase === "rollOff", "second game started");
+      // HOLD_MS=-5: every welcome carries the hold the host uses, so the 10 min default shows there.
+      for (const p of [a, b, c]) assert.equal(p.welcome.holdMs, 10 * 60 * 1000, `HOLD_MS=-5 must fall back to the 10 min hold, got ${p.welcome.holdMs}`);
+      // GRACE_MS="": a NaN or 0 grace would hand a dropped seat to the bot within a millisecond. Cove drops; the host
+      // then answers pings for 50 ms, each a turn of its event loop, so a timer that short has fired; the table's own
+      // chat line comes back after anything that timer sent. The 90 s default has not run out by then.
+      const heard = [];
+      a.ws.prependListener("message", (raw) => heard.push(JSON.parse(String(raw))));
+      c.ws.terminate();
+      await a.until(() => a.seats.seats.find((s) => s.name === "Cove")?.away === true, "Cove's seat shown away");
+      for (const end = Date.now() + 50; Date.now() < end; ) {
+        const pong = new Promise((r) => a.ws.once("pong", r));
+        a.ws.ping();
+        await pong;
+      }
+      a.send({ type: "chat", text: "after the drop" });
+      await a.until(() => heard.some((m) => m.type === "chat" && m.text === "after the drop"), "a's chat line after the drop");
+      const cove = a.state.game.players.find((p) => p.name.startsWith("Cove"));
+      assert.deepEqual([cove.kind, cove.name], ["human", "Cove"], `GRACE_MS="" must fall back to the 90 s grace: the dropped seat is still Cove's own, got ${JSON.stringify([cove.kind, cove.name])}`);
+      assert.ok(!heard.some((m) => m.type === "log" && /played by the bot/.test(JSON.stringify(m))), "no bot takeover line follows the drop");
+    });
   } finally {
     for (const ws of sockets.splice(0)) try { ws.close(); } catch {}
     await h6.stop();
