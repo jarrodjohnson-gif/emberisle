@@ -164,16 +164,17 @@ try {
     await until(async () => (await track(page)).t > at.t + 0.5, `the music's clock runs ${what}`, 10_000);
     assert.equal(at.muted, false);
   };
-  // Late music starts at nothing and rises to its own level, 0.12, in small steps over some seconds, and stays there.
+  // Late music starts at next to nothing (one step, or two if its clock ticks first) and rises to its own level, 0.12, in small steps over some seconds, and stays there.
   const fadesIn = async (page, what) => {
     await until(async () => (await track(page)).volume === 0.12, `the music reaches its own level ${what}`, 20_000);
     await sleep(1000); // some more steps, which must change nothing
     const { startsAt, set } = await levels(page);
-    assert.ok(startsAt <= 0.005, `late music starts at nothing ${what} (it started at ${startsAt})`);
-    const v = set.map((x) => x[1]);
+    assert.ok(startsAt <= 0.01, `late music starts at next to nothing ${what} (it started at ${startsAt})`);
+    // From the moment it plays: before that a sting may dip the level, and nobody hears it.
+    const v = [startsAt, ...set.filter((x) => x[0] > 0).map((x) => x[1])];
     // Safari lets a play() at level 0 through outside a gesture, does not unlock the element, and pauses it when the file comes.
-    assert.ok(v[0] > 0, `late music is asked to play at a level above 0 ${what}`);
-    const up = v.map((x, i) => x - (v[i - 1] ?? 0));
+    assert.ok(set[0][1] > 0, `late music is asked to play at a level above 0 ${what}`);
+    const up = v.slice(1).map((x, i) => x - v[i]);
     assert.ok(Math.min(...up) >= 0 && Math.max(...up) <= 0.0051, `it rises in small steps ${what} (${v.map((x) => x.toFixed(3)).join(" ")})`);
     const full = set.find((x) => x[1] === 0.12)[0];
     assert.ok(full >= 3 && full <= 10, `it takes some seconds to rise ${what} (${full} s)`);
