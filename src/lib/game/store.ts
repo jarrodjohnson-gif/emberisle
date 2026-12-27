@@ -740,7 +740,7 @@ const untouched = (s: Pick<GameStore, "name" | "color" | "nameTyped">) => !s.nam
 function savedName(): Pick<GameStore, "name" | "nameTyped"> {
   try {
     const name = localStorage.getItem(NAME_KEY) || "Ember";
-    const nameTyped = localStorage.getItem(TYPED_KEY) !== null;
+    const nameTyped = !!localStorage.getItem(TYPED_KEY);
     const color = savedColor();
     return { name: untouched({ name, color, nameTyped }) ? nameOf(color) : name, nameTyped };
   } catch {
@@ -753,14 +753,17 @@ function redName(get: Get) {
   const name = get().commitName();
   return auto ? nameOf(PLAYER_COLORS[0]) : name;
 }
-function rememberName(name: string, typed: boolean) {
+// Storage can be blocked: the value is then set in the state only.
+function keep(key: string, value: string) {
   try {
-    localStorage.setItem(NAME_KEY, name);
-    if (typed) localStorage.setItem(TYPED_KEY, "1");
-    else localStorage.removeItem(TYPED_KEY);
+    localStorage.setItem(key, value);
   } catch {
-    // storage can be blocked; the name is still set in state
+    // blocked
   }
+}
+function rememberName(name: string, typed: boolean) {
+  keep(NAME_KEY, name);
+  keep(TYPED_KEY, typed ? "1" : "");
 }
 
 // null (not a default swatch) until the player actively picks one, so a fresh tab sends no `color`
@@ -883,13 +886,7 @@ export const useGame = create<GameStore>((set, get) => ({
     return name;
   },
   setColor: (c) => {
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("emberisle-color", c);
-      } catch {
-        // storage can be blocked; color is still set in state
-      }
-    }
+    keep("emberisle-color", c);
     set({ color: c, ...(untouched(get()) ? { name: nameOf(c) } : {}) });
   },
   setHowTo: (v, opener) => set({ howTo: v, howToOpener: v ? (opener ?? null) : null }),
@@ -1535,7 +1532,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   const selectedHost = new URL(window.location.href);
   // #1352: signed in, the seat takes the profile's name and colour in place of the typed ones.
   const chip = get().profileChip;
-  const selectedMe: Me = { name: chip?.displayName ?? (get().name.trim() || nameOf(get().color)), color: chip?.color ?? get().color ?? undefined, profile: get().profile ?? undefined };
+  const selectedMe: Me = { name: chip?.displayName ?? (get().name.trim() || "Ember"), color: chip?.color ?? get().color ?? undefined, profile: get().profile ?? undefined };
   let cancelled = false;
   let removeListeners = () => {};
   let restoreTimer: ReturnType<typeof setTimeout> | undefined;

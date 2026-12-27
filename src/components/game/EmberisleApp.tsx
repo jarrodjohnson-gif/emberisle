@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { ChevronLeft, CircleAlert, Volume2, VolumeX } from "lucide-react";
+import { ChevronLeft, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FogChoice, HostingCard, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, tableMenuPanel, WayfarerOptions } from "@/components/game/chunks";
 import { Hud } from "@/components/game/Hud";
@@ -288,7 +288,7 @@ function Title({ arrive }: { arrive: boolean }) {
   const markWide = wide && !chip;
   const words = shortCode ? "Enter the 4-letter code." : error;
   // #3335: ink and an icon. The accent is the colour of links, so an error never wears it.
-  const line = words ? <p role="alert" className="flex gap-2 text-sm font-semibold text-fg"><CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{words}</p> : null;
+  const line = words ? <p role="alert" className="flex gap-2 text-sm font-semibold text-fg"><svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="mt-0.5 size-4 shrink-0"><circle cx="12" cy="12" r="10" /><path d="M12 8v4m0 4h.01" /></svg>{words}</p> : null;
   // #3333: the player's own open table takes the error line's place, or the line stays if the card can't load.
   const alert = hosting && !shortCode ? <LazyBoundary failed={line}><HostingCard code={hosting.code} /></LazyBoundary> : line;
   const howToButton = (className: string) => (
