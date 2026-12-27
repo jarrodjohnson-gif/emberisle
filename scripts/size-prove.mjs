@@ -231,6 +231,9 @@ const CEILINGS = [
   { name: "TableMenuPanel", gzipBytes: 4100 },
   // #2993: the lucide Eye icon the panel shares with the profile forms, split out by the bundler; measured 220 B. New chunk only.
   { name: "eye", gzipBytes: 260 },
+  // #3180, 2026-12-27: puts the hexes a fog reveal uncovers on the board that is up, loaded with a fog table; measured 2,331 B.
+  // New chunk only; proposed (about 10% over), Claude in the project dispatch thread sets this ceiling.
+  { name: "jelly-reveal", gzipBytes: 2600 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
