@@ -265,8 +265,9 @@ function restCheck(column, shown, tag, moved) {
 
 // #3234: the middle of the roll at each size, on the largest water beside the island (dice-spot.ts), written down here so a
 // change of place has to be meant. A size that is not listed fails.
+// At 320x568 the steady tray (#3016) takes the water below the island, so the dice lie above it (#3423).
 const PLACE = {
-  "390x844": [195, 255], "320x568": [160, 313], "466x678": [211, 91], "626x890": [313, 107], "844x390": [762, 225],
+  "390x844": [195, 255], "320x568": [160, 81], "466x678": [211, 91], "626x890": [313, 107], "844x390": [762, 225],
   "568x320": [420, 78], "678x466": [475, 116], "890x626": [581, 39], "1280x720": [1024, 313],
 };
 
