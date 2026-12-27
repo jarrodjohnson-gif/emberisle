@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { online } from "@/components/game/chunks";
 import { EmberisleApp } from "@/components/game/EmberisleApp";
-import { useGame } from "@/lib/game/store";
+import { resumeOnLoad, useGame } from "@/lib/game/store";
 import "@/lib/wake-lock";
 import "./styles.css";
 
@@ -15,7 +15,8 @@ void (async () => {
     }
   } catch { /* the optional motor must not prevent the game from loading */ }
   // The dial still starts before React, in parallel with the first render and island load (#196/#543).
-  if (useGame.getState().rejoinTable()) void online.prefetch();
+  // #3099: a tab that was playing with bots goes back to that game instead.
+  if (!resumeOnLoad() && useGame.getState().rejoinTable()) void online.prefetch();
   createRoot(document.getElementById("root")!).render(
     <StrictMode><EmberisleApp /></StrictMode>,
   );

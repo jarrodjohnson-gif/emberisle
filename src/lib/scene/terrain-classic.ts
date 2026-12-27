@@ -1023,7 +1023,6 @@ export function disposeTerrainCache(c: TerrainCache) {
   c.material.dispose();
 }
 
-export type Footprint = { hex: string; x: number; z: number; reach: number };
 export type Sheep = { g: THREE.Object3D; ox: number; oz: number; tx: number; tz: number; wait: number; graze: number; ground: (x: number, z: number) => number };
 export type OreWork = { cart: THREE.Mesh; arm: THREE.Mesh; x: number; z: number; dx: number; dz: number; phase: number };
 export type FarmWork = { body: THREE.Mesh; arm: THREE.Mesh; x: number; z: number; phase: number; angle: number; ground: (x: number, z: number) => number };
@@ -1035,7 +1034,7 @@ const PINE_TINTS = [new THREE.Color(1, 1, 1), new THREE.Color(0.8, 0.93, 0.86), 
 
 export class PropKit {
   private kinds = new Map<string, { geo: THREE.BufferGeometry; shadow: boolean; proxies: THREE.Mesh[]; tints: (THREE.Color | undefined)[] }>();
-  private statics = new Map<string, { parts: THREE.BufferGeometry[]; footprints: Footprint[] }>();
+  private statics = new Map<string, THREE.BufferGeometry[]>();
   private drawers: { mesh: THREE.InstancedMesh; proxies: THREE.Mesh[] }[] = [];
   private meshes: THREE.Mesh[] = [];
   constructor(private living: THREE.Group, private cache: TerrainCache) {}
@@ -1055,27 +1054,21 @@ export class PropKit {
     return m;
   }
 
-  add(name: string, geo: THREE.BufferGeometry, fp: Footprint | null) {
-    let s = this.statics.get(name);
-    if (!s) this.statics.set(name, (s = { parts: [], footprints: [] }));
-    s.parts.push(geo);
-    if (fp) s.footprints.push(fp);
-  }
-
-  // A footprint for a part whose own spot is not where it reaches (a run of rails).
-  mark(name: string, fp: Footprint) {
-    this.statics.get(name)?.footprints.push(fp);
+  add(name: string, geo: THREE.BufferGeometry) {
+    const parts = this.statics.get(name);
+    if (parts) parts.push(geo);
+    else this.statics.set(name, [geo]);
   }
 
   // One grain hex's standing props, in its own frame (x, z from the hex centre), as the field the jelly proof measures.
-  field(hex: string, x: number, z: number, parts: THREE.BufferGeometry[], footprints: Footprint[]) {
+  field(hex: string, x: number, z: number, parts: THREE.BufferGeometry[]) {
     const m = new THREE.Mesh(mergeGeometries(parts), this.cache.material);
     parts.forEach((p) => p.dispose());
     this.meshes.push(m);
     m.name = "grain-field";
     m.position.set(x, 0, z);
     m.receiveShadow = true;
-    m.userData = { hex, field: true, terrainProps: "grain-field", footprints };
+    m.userData = { hex, field: true, terrainProps: "grain-field" };
     this.living.add(m);
   }
 
@@ -1092,13 +1085,13 @@ export class PropKit {
       this.living.add(mesh);
       this.drawers.push({ mesh, proxies: k.proxies });
     }
-    for (const [name, s] of this.statics) {
-      const mesh = new THREE.Mesh(mergeGeometries(s.parts), this.cache.material);
-      s.parts.forEach((p) => p.dispose());
+    for (const [name, parts] of this.statics) {
+      const mesh = new THREE.Mesh(mergeGeometries(parts), this.cache.material);
+      parts.forEach((p) => p.dispose());
       this.meshes.push(mesh);
       mesh.name = `props-${name}`;
       mesh.receiveShadow = true;
-      mesh.userData = { terrainProps: name, footprints: s.footprints };
+      mesh.userData = { terrainProps: name };
       this.living.add(mesh);
     }
     this.sync();
@@ -1109,7 +1102,7 @@ export class PropKit {
   dispose() {
     for (const d of this.drawers) d.mesh.dispose();
     for (const m of this.meshes) m.geometry.dispose();
-    for (const s of this.statics.values()) s.parts.forEach((p) => p.dispose());
+    for (const parts of this.statics.values()) parts.forEach((p) => p.dispose());
     this.living.clear();
     this.drawers = [];
     this.meshes = [];
@@ -1610,9 +1603,8 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
   const L = sc.layout;
   const room = L.room;
   const y = (lx: number, lz: number) => sc.ground(lx, lz);
-  const fp = (lx: number, lz: number, reach: number): Footprint => ({ hex: h.id, x: x + lx, z: z + lz, reach });
-  const put = (name: string, parts: THREE.BufferGeometry[], lx: number, lz: number, reach: number | null, rotY = rng() * Math.PI * 2, sink = 0.006) =>
-    kit.add(name, placeAt(parts, x + lx, y(lx, lz) - sink, z + lz, rotY), reach === null ? null : fp(lx, lz, reach));
+  const put = (name: string, parts: THREE.BufferGeometry[], lx: number, lz: number, rotY = rng() * Math.PI * 2, sink = 0.006) =>
+    kit.add(name, placeAt(parts, x + lx, y(lx, lz) - sink, z + lz, rotY));
   const t = h.terrain;
 
   if (t === "timber") {
@@ -1628,12 +1620,12 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
     const f = L.feature;
     if (room.free(f.x, f.z, 0.12)) {
       room.claim(f.x, f.z, 0.12);
-      put("timber", log(), f.x, f.z, 0.12, Math.atan2(f.z, f.x) + Math.PI / 2 + (rng() - 0.5) * 0.8);
+      put("timber", log(), f.x, f.z, Math.atan2(f.z, f.x) + Math.PI / 2 + (rng() - 0.5) * 0.8);
     }
     for (const [make, reach, count] of [[stump, 0.06, 2], [fern, 0.07, 4], [() => bush(0.05, PROP.hedge), 0.07, 2]] as const) {
       for (let i = 0; i < count; i++) {
         const at = room.find(reach, 0, 1, 0.9);
-        if (at) put("timber", make(), at.x, at.z, reach);
+        if (at) put("timber", make(), at.x, at.z);
       }
     }
   }
@@ -1662,7 +1654,7 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
       const r = 0.045 + rng() * 0.012;
       if (!room.fits(lx, lz, r)) continue;
       room.claim(lx, lz, r);
-      put("wool", bush(r, PROP.hedge, PROP.blossom), lx, lz, r);
+      put("wool", bush(r, PROP.hedge, PROP.blossom), lx, lz);
     }
     // One sheep lies in the grass and stays.
     const lie = room.find(0.115, 0.55, 0.8);
@@ -1674,15 +1666,15 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
     for (let i = 0; i < 3; i++) {
       const r = 0.035 + rng() * 0.015;
       const at = room.find(r * 1.5, 0.5, 0.95);
-      if (at) put("wool", boulder(r, PROP.stone), at.x, at.z, r * 1.5);
+      if (at) put("wool", boulder(r, PROP.stone), at.x, at.z);
     }
     for (let i = 0; i < 5; i++) {
       const at = room.find(0.04, 0.45, 0.95);
-      if (at) put("wool", tuft(PROP.grass), at.x, at.z, 0.04);
+      if (at) put("wool", tuft(PROP.grass), at.x, at.z);
     }
     for (let i = 0; i < 6; i++) {
       const at = room.find(0.04, 0.45, 0.95, 0.6);
-      if (at) put("wool", flowers(PROP.flowers[i % PROP.flowers.length]!), at.x, at.z, 0.04);
+      if (at) put("wool", flowers(PROP.flowers[i % PROP.flowers.length]!), at.x, at.z);
     }
   }
 
@@ -1696,7 +1688,6 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
     arm.position.set(x + fx, y(fx, fz) + 0.13, z + fz);
     life.farmWork.push({ body, arm, x: x + fx, z: z + fz, phase: rng() * 18, angle: angle + Math.PI / 2, ground: (wx, wz) => sc.ground(wx - x, wz - z) });
     const parts: THREE.BufferGeometry[] = [];
-    const prints: Footprint[] = [];
     // A point moved onto the nearest furrow trough (between two ridges) or crest, and the furrow's direction there.
     const [cs, sn] = [Math.cos(L.axis), Math.sin(L.axis)];
     const onFurrow = (px: number, pz: number, crest: boolean) => {
@@ -1719,7 +1710,6 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
       if (fieldAt(b.x, b.z, L.axis) < 0.6 || !room.free(b.x, b.z, 0.08)) continue;
       room.claim(b.x, b.z, 0.08);
       parts.push(placeAt(roundBale(), b.x, y(b.x, b.z) - 0.004, b.z, b.along));
-      prints.push(fp(b.x, b.z, 0.08));
       placed++;
     }
     for (let i = 0, placed = 0; i < 60 && placed < 8; i++) {
@@ -1739,10 +1729,9 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
       const at = room.find(0.1, 0.55, 0.75);
       if (at) {
         parts.push(placeAt(scarecrow(), at.x, y(at.x, at.z) - 0.004, at.z, rng() * Math.PI * 2));
-        prints.push(fp(at.x, at.z, 0.1));
       }
     }
-    if (parts.length) kit.field(h.id, x, z, parts, prints);
+    if (parts.length) kit.field(h.id, x, z, parts);
   }
 
   if (t === "clay") {
@@ -1759,7 +1748,7 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
     L.spots.forEach((sp, i) => {
       const clods = [0, 1, 2, 3].map((k) => part(new THREE.IcosahedronGeometry(0.022 + 0.008 * (k % 2), 0), PROP.spoil, Math.cos(k * 1.9 + i) * sp.r * 0.45, 0.01, Math.sin(k * 1.9 + i) * sp.r * 0.45, k, 1, 0.75, 1, true));
       if (i === 0) clods.push(...shovel());
-      put("clay", clods, sp.x, sp.z, null, rng() * Math.PI * 2, -0.004);
+      put("clay", clods, sp.x, sp.z, rng() * Math.PI * 2, -0.004);
     });
     // Bricks stacked and the barrow by them, on the far flank from the derrick.
     for (const [make, reach] of [[bricks, 0.09], [barrow, 0.1]] as const) {
@@ -1767,7 +1756,7 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
         const at = room.spot(0.5, 0.78);
         if (!room.free(at.x, at.z, reach)) continue;
         room.claim(at.x, at.z, reach);
-        put("clay", make(), at.x, at.z, reach);
+        put("clay", make(), at.x, at.z);
         break;
       }
     }
@@ -1789,9 +1778,8 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
     const am = Math.atan2(pz, px);
     const tan = { x: -Math.sin(am) * dir, z: Math.cos(am) * dir };
     const face = Math.atan2(tan.x, tan.z);
-    put("ore", portal(), px, pz, 0.16, face, 0.01);
-    put("ore", rails(0.13, 0.43), px, pz, null, face, 0.004);
-    kit.mark("ore", fp(px + tan.x * 0.28, pz + tan.z * 0.28, 0.17));
+    put("ore", portal(), px, pz, face, 0.01);
+    put("ore", rails(0.13, 0.43), px, pz, face, 0.004);
     room.claim(px, pz, 0.16);
     room.claim(px + tan.x * 0.28, pz + tan.z * 0.28, 0.17);
     const [cx, cz] = [px + tan.x * 0.3, pz + tan.z * 0.3];
@@ -1816,13 +1804,13 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
       const [rx, rz] = [Math.cos(a) * rad, Math.sin(a) * rad];
       if (!room.free(rx, rz, r, 0.8)) continue;
       room.claim(rx, rz, r);
-      put("ore", rock(r, placed % 2 ? PROP.peakLow : PROP.scree), rx, rz, r);
+      put("ore", rock(r, placed % 2 ? PROP.peakLow : PROP.scree), rx, rz);
       placed++;
     }
     for (let i = 0; i < 3; i++) {
       const r = 0.04 + rng() * 0.025;
       const at = room.find(r * 1.5, 0.5, 0.86);
-      if (at) put("ore", boulder(r, PROP.peakLow), at.x, at.z, r * 1.5);
+      if (at) put("ore", boulder(r, PROP.peakLow), at.x, at.z);
     }
   }
 
@@ -1831,16 +1819,16 @@ export function decorate(kit: PropKit, life: Life, h: Pick<HexCell, "id" | "terr
     room.claim(L.feature.x, L.feature.z, L.feature.r * 0.8);
     for (const [make, reach] of [[cactus, 0.1], [deadTree, 0.1], [tumbleweed, 0.05]] as const) {
       const at = room.find(reach, 0.55, 0.85);
-      if (at) put("waste", make(), at.x, at.z, reach);
+      if (at) put("waste", make(), at.x, at.z);
     }
     for (let i = 0; i < 3; i++) {
       const r = 0.03 + rng() * 0.02;
       const at = room.find(r * 1.5, 0.5, 0.9);
-      if (at) put("waste", boulder(r, PROP.bleached), at.x, at.z, r * 1.5);
+      if (at) put("waste", boulder(r, PROP.bleached), at.x, at.z);
     }
     for (let i = 0; i < 3; i++) {
       const at = room.find(0.04, 0.5, 0.9);
-      if (at) put("waste", tuft(PROP.deadwood), at.x, at.z, 0.04);
+      if (at) put("waste", tuft(PROP.deadwood), at.x, at.z);
     }
   }
 }
