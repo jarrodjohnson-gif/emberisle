@@ -122,7 +122,12 @@ check("a rejoin that is answered keeps its socket: no deadline after welcome", (
   open(s);
   advance(5000);
   tell(s, { type: "welcome", code: "ABCD", you: "p1", secret: "s3cret", holdMs: 600_000, lobbyHoldMs: 90_000 });
-  advance(60_000);
+  // #3054: the host answers health checks, as the real one does. One that says nothing is a dead link, and is redialled.
+  for (let i = 0; i < 60; i++) {
+    advance(1000);
+    const ping = s.sent.findLast((m) => m.type === "healthPing");
+    if (ping) tell(s, { type: "healthPong", nonce: ping.nonce });
+  }
   assert.equal(s.closed, false);
   assert.equal(sockets.length, 2);
 });

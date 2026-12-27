@@ -108,6 +108,19 @@ An ordinary PIN change requires the current PIN and never replenishes failure bu
 Neither login success, device expiry, device replacement nor device resume resets those budgets.
 Attackers can exhaust PIN login budgets; remembered-device access remains usable, and Jarrod can recover other locked-out friends locally.
 Also cap authentication requests at 20 per source address per minute, and creations at three per address per hour.
+Friends on one Wi-Fi share a source address, so reads with a valid credential have their own limits ([#3085](https://github.com/jarrodjohnson-gif/emberisle/issues/3085)):
+
+| Request | Counts against |
+|---|---|
+| Create, login, recover, new code, edit, change PIN, logout | The address's 20 a minute. Create and recover also keep their hourly limits. |
+| Resume, record, history or Wins with a valid credential | 80 a minute for that profile, then 240 a minute for the address. |
+| Resume, record, history or Wins with any other credential | The address's 20 a minute. |
+
+Every request first needs room in the address's 20, and is refused before its credential is checked if there is none.
+A read the profile's limit refuses does not count against the address.
+Each socket also keeps its own limit: ten requests at once, then one a second.
+That is at most 70 a minute, so one device alone never meets its profile's 80.
+
 Bound unknown-login buckets and use a dummy verifier for unknown names.
 Use the same login error: “Couldn't sign in. Check your login and PIN, or try again later.”
 Creation may say “Choose another login”; login names are identifiers, not secrets.
@@ -116,7 +129,7 @@ Reuse the existing #581 `ipKey` rule (`server/host.mjs:69–73`, applied at `:12
 Use the socket address for direct peers; ignore their `cf-connecting-ip`, `X-Forwarded-For` and `X-Forwarded-Proto` headers.
 Trust `cf-connecting-ip` only from `127.0.0.1` or `::1`, after stripping the IPv4-mapped `::ffff:` prefix.
 Preserve existing normalization: IPv4-mapped addresses share IPv4 buckets; IPv6 addresses share their /64 bucket.
-Loopback without `cf-connecting-ip` has no address bucket, matching local development today.
+Loopback without `cf-connecting-ip` has no address bucket and no read limit per profile, matching local development today.
 Per-login budgets and bounded hash work still apply there; distinct tunnel clients receive distinct normalized address buckets.
 
 Issue a random 32-byte opaque device credential. Store its SHA-256 digest, profile ID, creation time and expiry on the host.

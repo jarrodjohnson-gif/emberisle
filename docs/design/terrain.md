@@ -1,8 +1,8 @@
 # Sculpted terrain (epic #599)
 
 > Superseded on the board by the Hex Jelly scenes (#624): built in `src/lib/scene/hex-jelly.ts` (`hex-jelly-prompt.md`)
-> and drawn by `src/lib/scene/jelly-board.ts` (`jelly-board.md`). The renderer no longer uses `terrain.ts`. Kept for the
-> record.
+> and drawn by `src/lib/scene/jelly-board.ts` (`jelly-board.md`). `terrain.ts` was removed when nothing used it any more;
+> [its last version](https://github.com/jarrodjohnson-gif/emberisle/blob/33da17ed6363440c3a3f10df4a228e9679b08a0f/src/lib/scene/terrain.ts) is in git history. This page is kept for the record.
 
 The six terrains are sculpted, polished cartoon tiles built in code from three.js geometry, in the manner of the Atoll Jelly
 diorama: a bevelled slab with candy strata on its side, a gently sculpted top, chunky props, flat vertex colour. No photo or
@@ -43,7 +43,7 @@ Every prop kind that moves or is shrunk per object (pines, peaks, derricks, shee
 **one `InstancedMesh`** drawn from invisible proxy meshes in `living`. A proxy holds the transform, the old `userData`
 (`prop`, `hex`, `reach`) and the real geometry, so a proof's raycast or bounding box measures what is drawn; `PropKit.sync`
 copies the proxies' matrices into the instances on every drawn frame. Everything that stands still is merged into one mesh per
-terrain (grain's per hex, as its `field`), each listing its `footprints`. All props share one material.
+terrain (grain's per hex, as its `field`). All props share one material.
 A tile tap's wobble (`wobble.ts`) scales the proxies and the grain field with the tile; for the merged statics it scales
 `PropKit.anchor(hex)`, and `sync` rescales that hex's run of vertices about the tile's origin from a rest copy.
 
@@ -78,6 +78,6 @@ and `prop_*` parts, each ready for an `InstancedMesh`. Against this module:
 - Each `PropKit.proxy` kind (`pineGeo`, `peakGeo`, `derrickGeo`, `sheepGeo`, the workers) would take its geometry from a kit
   part instead of a builder: the proxies, `sync`, the shade rule and the proofs stay as they are.
 - The merged statics (stumps, fences, bales, bricks, adit, cactus) would become instanced kit parts placed by the same
-  `decorate` spots and footprints.
+  `decorate` spots.
 - The ground sampler (`Sculpt.ground`) is what props stand on; a kit tile needs either a matching height function or a raycast
   down onto the tile at placement time.

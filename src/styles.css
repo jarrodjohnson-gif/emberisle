@@ -81,6 +81,39 @@ body {
   to { transform: scale(1); }
 }
 
+/* #3234: the roll on the water (Dice.tsx RollMoment; its place, die side --die and sum size --sum come from dice-spot.ts, whose
+   groupSize mirrors this box). It sits by its middle with margins, not a transform: the entry and the flight own that. */
+.roll-moment { --die: 56px; --sum: 56px; --from: -1; position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: 12px; --high: max(var(--die), 36px); --wide: calc(var(--sum) * 1.6);
+  width: calc(var(--die) * 2 + 20px + var(--wide)); height: var(--high); margin: calc(var(--high) / -2) 0 0 calc(var(--die) * -1 - 10px - var(--wide) / 2); }
+.roll-moment[style*="--stack"] { --w: max(var(--die) * 2 + 8px, var(--wide)); flex-direction: column; gap: 8px; width: var(--w); height: calc(var(--die) + 8px + var(--high));
+  margin: calc((var(--die) + 8px + var(--high)) / -2) 0 0 calc(var(--w) / -2); }
+.roll-pair { display: flex; gap: 8px; }
+.roll-sum { box-sizing: border-box; width: var(--wide); height: var(--high); border-radius: 14px; background: var(--color-surface);
+  box-shadow: 0 4px 10px rgba(14, 60, 66, 0.22); font-size: var(--sum); line-height: var(--high); text-align: center; font-weight: 800; letter-spacing: -0.02em; }
+.die-big { width: var(--die); height: var(--die); border-radius: calc(var(--die) * 0.2); padding: calc(var(--die) * 0.125); }
+.die-pip { width: calc(var(--die) * 0.17); height: calc(var(--die) * 0.17); }
+.die-spot { perspective: 420px; filter: drop-shadow(0 4px 5px rgba(14, 60, 66, 0.3)); rotate: -6deg; }
+.die-spot + .die-spot { rotate: 8deg; }
+.die-cube { position: relative; display: block; width: var(--die); height: var(--die); }
+/* In the air: a cube set back by half a side, so its front face lies exactly where the landed die does. */
+.die-air { transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--die) / -2); animation: die-tumble 500ms var(--ease-out) both; }
+.die-spot + .die-spot .die-air { animation-name: die-tumble-2; }
+.die-air > * { animation: none; backface-visibility: hidden; }
+.die-side { position: absolute; inset: 0; transform-origin: 50% 50% calc(var(--die) / -2); background: #e9efee; }
+.die-side:nth-child(2) { transform: rotateY(90deg); }
+.die-side:nth-child(3) { transform: rotateX(90deg); }
+.die-side:nth-child(4) { transform: rotateX(-90deg); }
+.die-side:nth-child(5) { transform: rotateY(-90deg); }
+.die-side:nth-child(6) { transform: rotateY(180deg); }
+@keyframes die-tumble {
+  from { transform: translate(calc(var(--from) * var(--die) * 1.6), calc(var(--die) * -0.9)) rotateX(-420deg) rotateY(-250deg) rotateZ(-70deg); }
+  to { transform: translate(0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+@keyframes die-tumble-2 {
+  from { transform: translate(calc(var(--from) * var(--die) * 0.9), calc(var(--die) * -1.4)) rotateX(-330deg) rotateY(340deg) rotateZ(80deg); }
+  to { transform: translate(0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+
 /* #439: the hand rises in over --duration-base. Opacity and translateY only: the layout is already final when it mounts. */
 @keyframes hand-in {
   from { opacity: 0; transform: translateY(8px); }
@@ -275,9 +308,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   body:has(aside [data-testid^="rail-"]) .hud-header [data-testid="turn-countdown"] + button[data-big]:not([data-quiet]) { padding-inline: 0.25rem; line-height: 1; overflow-wrap: anywhere; }
 }
 /* #2885: beside the seat strip (a short window) large text left the header slot 32 px, with No under Open chat. The slot keeps
-   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. #2909: so does the button that opens it. */
-.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-big]) { min-width: 7.5rem; }
-.hud-header > div:has([data-big]) > [data-testid="seat-strip"] { flex-shrink: 100; }
+   room for the vote, so the strip gives way (it scrolls, #2173), and a long name wraps. #2909: so does the button that opens it.
+   #3026: and the vote's result line. */
+.hud-header > div:has(> [data-testid="seat-strip"]) > div:has(> div > [data-big], > div > [data-large]) { min-width: 7.5rem; }
+.hud-header > div:has([data-big], [data-large]) > [data-testid="seat-strip"] { flex-shrink: 100; }
 .hud-header > div:has(> [data-testid="seat-strip"]) [data-big] > p { white-space: normal; overflow-wrap: anywhere; }
 /* Beside the countdown chip the button drops to its own line before it is narrower than the room kept for it. */
 .hud-header > div:has(> [data-testid="seat-strip"]) button[data-big] { overflow-wrap: anywhere; }
@@ -293,13 +327,19 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-header ~ div > section[aria-label="Table chat"]:not([data-testid]) { --spacing: min(0.25rem, 4px); }
 .hud-header ~ div > section[aria-label="Table chat"]:not([data-testid]) #chat-mute-panel { --spacing: 0.25rem; }
 /* The chat starts under a header that large text made taller than its 4rem, so it never covers the ask or the vote. Its bottom stays
-   where it was, and it scrolls inside itself, except while the Mute list hangs out of it. Without anchor positioning it starts where it did. */
+   where it was, and it scrolls inside itself, except while the Mute list hangs out of it. Without anchor positioning it starts where it did.
+   #3026: under a vote's result line too (data-large). */
 @supports (top: anchor(bottom)) {
-  .hud-header:has([data-big]) { anchor-name: --hud-head; }
-  .hud-header:has([data-big]) ~ div:has(> section[aria-label="Table chat"]:not([data-testid])) { top: max(4rem, anchor(--hud-head bottom) - 0.5rem); bottom: calc(100% - 4rem - min(360px, 50vh)); pointer-events: none; }
-  .hud-header:has([data-big]) ~ div > section[aria-label="Table chat"]:not([data-testid]) { max-height: min(360px, 50vh, 100%) !important; min-height: 3rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; pointer-events: auto; }
-  .hud-header:has([data-big]) ~ div > section[aria-label="Table chat"]:not([data-testid]):has(#chat-mute-panel) { overflow: visible; }
+  .hud-header:has([data-big], [data-large]) { anchor-name: --hud-head; }
+  .hud-header:has([data-big], [data-large]) ~ div:has(> section[aria-label="Table chat"]:not([data-testid])) { top: max(4rem, anchor(--hud-head bottom) - 0.5rem); bottom: calc(100% - 4rem - min(360px, 50vh)); pointer-events: none; }
+  .hud-header:has([data-big], [data-large]) ~ div > section[aria-label="Table chat"]:not([data-testid]) { max-height: min(360px, 50vh, 100%) !important; min-height: 3rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; pointer-events: auto; }
+  .hud-header:has([data-big], [data-large]) ~ div > section[aria-label="Table chat"]:not([data-testid]):has(#chat-mute-panel) { overflow: visible; }
 }
+/* #3026: and at large text that line wraps instead of ending in "…", on its own row once the space beside the countdown is under 12rem. */
+.hud-header [data-large] { white-space: normal; flex-basis: min(12rem, 100%); }
+/* The row is as tall as that line, so its empty part lets the board under it be pressed. */
+.hud-header > div:has([data-large]) { pointer-events: none; }
+.hud-header > div:has([data-large]) > :not(:has([data-large])), .hud-header :is([data-large], [data-testid="turn-countdown"]) { pointer-events: auto; }
 /* #2291: in the sideways phone column the vote takes the whole line, not the 125 px beside the countdown chip, so at 100% the name shows and Yes stays in the tray. */
 @media (orientation: landscape) and ((pointer: coarse) or (max-width: 767px)) {
   [data-testid="turn-extension-vote"]:has(button) { flex-basis: 100%; }
@@ -424,6 +464,16 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   /* A row under the title, not a card in the card (docs/design/first-minute): the accent rule keeps the cue. */
   .hud-gap-box > * { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; }
   .hud-gap-box > p, .hud-gap-box > * > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+}
+/* #2828 (Jarrod, 2026-12-25): on a sideways phone the banner's text stops growing at 21 px on a 30 px line. Four such lines are
+   120 px, so on a 320 px screen, where a long line beside the column runs off the bottom, the banner takes the column's middle from
+   112 px. Taller phones keep the limit above: a line fits beside the column there. So does the tip, whose text still grows. */
+@media (max-height: 480px) { .hud-gap-box > [data-testid='banner'] { font-size: min(0.875rem, 21px); line-height: min(1.25rem, 30px); } }
+@media (max-height: 340px) {
+  @container hud-gap (min-height: max(100px, min(5rem, 120px) - 8px)) {
+    .hud-gap-box:has(> [data-testid='banner']) { position: relative; height: 100%; }
+    .hud-gap-box > [data-testid='banner'] { left: 0; right: 0; top: 0; width: auto; max-width: none; margin-left: 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent); border-radius: 0; background: none; padding: 0 0 0 10px; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  }
 }
 /* #2174: beside the column the tip needs 10rem. --tip-short is 1 when the room there (the `beside` width in Hud.tsx) is less, which
    only larger text causes on a supported phone; the tip is hidden then, not squeezed to a word a line. A browser without style queries still shows it. */
@@ -599,6 +649,10 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    150 ms in, a 900 ms hold, 200 ms out. Reduced motion has no animation (the global rule): the line stays steady for 1250 ms. */
 .bot-hole { container-type: size; }
 .bot-stamp { max-width: min(100cqw - 32px, max(100cqh, 310px), 440px); background: #fff; border: 1px solid #cbd3d3; border-radius: 16px; box-shadow: var(--shadow-sheet); padding: 12px 16px; color: var(--ink); font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: var(--text-title--font-weight); letter-spacing: var(--text-title--letter-spacing); animation: bot-line 1250ms linear both; }
+/* #2828 (Jarrod, 2026-12-25): in a short sideways window a bot's line stops growing at 30 px on a 39 px line, and stays 20 px in one up
+   to 340 px tall, so it does not cover the seats or run off the screen. */
+@media (orientation: landscape) and (max-height: 480px) { .bot-stamp { font-size: min(1.25rem, 30px); line-height: min(1.625rem, 39px); } }
+@media (orientation: landscape) and (max-height: 340px) { .bot-stamp { font-size: min(1.25rem, 20px); line-height: min(1.625rem, 26px); } }
 .bot-stamp-dot { width: 14px; height: 14px; border: 2px solid var(--ink); box-shadow: none; }
 @keyframes bot-line {
   0% { opacity: 0; transform: scale(0.96); animation-timing-function: var(--ease-out); }
@@ -863,6 +917,7 @@ input, select, textarea { border-color: var(--control-line); }
 .help-wash { --gutter: 16px; background: color-mix(in srgb, var(--ground) 70%, transparent); padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(var(--gutter), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left)); }
 @media (min-width: 1024px) { .help-wash { --gutter: 24px; } }
 .help-scroll { scrollbar-width: thin; scrollbar-color: var(--control-line) transparent; }
+.help-scroll:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .hud-col .goods-tray { padding-left: 0; padding-right: 0; }
 .hud-tray .action-utilities[data-fortunes] > .tray-end { display: contents; }
 .hud-tray .action-utilities[data-fortunes] button { flex: 1 1 auto; width: auto; }
@@ -899,9 +954,17 @@ input, select, textarea { border-color: var(--control-line); }
   .tray-event-room::before { content: ""; width: 0; height: 20px; }
 }
 /* #2935: an upright tablet too: at 200% text "Wait for <long name> to build or trade" leaves less than 9 rem at 768 px, so
-   the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays. */
+   the line shrinks and ends in an ellipsis. Where the numbers strip shares the row (a mouse), the 9 rem floor stays, up to #2996. */
 @media (min-width: 768px) {
   .hud-tray:not(.hud-col) .tray-top:not(:has(> .my-numbers)) > .tray-event:not(:empty) { min-width: 0; }
+  /* #2996: with the strip there, on another seat's turn, a long name and that floor are wider than the row once the text is over about
+     117% (the row is under 37 rem). The letters are px, so there the line may shrink to 144 px, the floor at 100%, after the strip has.
+     It asks for 9 rem and takes what the strip leaves over, up to its whole text. */
+  .hud-tray:not(.hud-col) .tray-top:has(> .border-l-4):has(> .my-numbers) { container: tray-top / inline-size; }
+  @container tray-top (width < 37rem) {
+    .hud-tray .tray-top > .my-numbers { flex-shrink: 1000000; }
+    .hud-tray .tray-top > .tray-event:not(:empty) { flex: 1 1 9rem; min-width: 144px; max-width: max-content; }
+  }
 }
 /* #1762: upright, "Pine counters: give 1 wood, get 1 wheat" keeps one row, as above, by cutting the name (its bdi) first: a name over
    5 letters keeps its first 3 and an ellipsis, a shorter one stays whole (#2182 look check). When even that does not fit, the get

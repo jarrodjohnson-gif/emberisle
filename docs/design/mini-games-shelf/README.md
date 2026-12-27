@@ -1,5 +1,7 @@
 # Mini-games shelf: the lobby design for Jarrod to accept
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/mini-games-shelf).
+
 Issue [#929](https://github.com/jarrodjohnson-gif/emberisle/issues/929). Design only: no game code changes.
 Author: Claude Opus 5.5 (builder 2), 2026-11-02. Base: `main` at `39592f6`.
 
@@ -31,7 +33,7 @@ The lobby card gets two tabs under the room code: **Table** (today's seats and c
 
 ## What changed from the mock
 
-All changes are in [`hig-layer.css`](hig-layer.css), applied over the unchanged mock. Nothing is game code.
+All changes are in [`hig-layer.css`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/mini-games-shelf/hig-layer.css), applied over the unchanged mock. Nothing is game code.
 
 | Change | Mock as drawn | Proposed | Why |
 |---|---|---|---|
@@ -46,7 +48,7 @@ All changes are in [`hig-layer.css`](hig-layer.css), applied over the unchanged 
 
 ## Fit, measured
 
-[`measure.mjs`](measure.mjs) checks every screen at each size. The full output is in [`measure-proposed.txt`](measure-proposed.txt) and [`measure-as-drawn.txt`](measure-as-drawn.txt). For each screen it records:
+[`measure.mjs`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/mini-games-shelf/measure.mjs) checks every screen at each size. The full output is in [`measure-proposed.txt`](measure-proposed.txt) and [`measure-as-drawn.txt`](measure-as-drawn.txt). For each screen it records:
 - the card's top edge and height;
 - whether the open game (or the shelf) ends above the sticky footer;
 - whether anything covers "Game closed.";
@@ -64,7 +66,7 @@ At 320×568 the card already fills the screen on the Table tab, so the Play game
 
 ## Pictures (proposed)
 
-The pictures are rendered 1:1 from the mock with [`hig-layer.css`](hig-layer.css) on top, by [`capture.mjs`](capture.mjs) (shared setup in [`views.mjs`](views.mjs)). The mock's review callouts and notes column are hidden.
+The pictures are rendered 1:1 from the mock with [`hig-layer.css`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/mini-games-shelf/hig-layer.css) on top, by [`capture.mjs`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/mini-games-shelf/capture.mjs) (shared setup in [`views.mjs`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/mini-games-shelf/views.mjs)). The mock's review callouts and notes column are hidden.
 
 The mock had a bug, fixed for both picture sets: the host's Start button has the class `sea`, which the mock also uses for the full-screen ocean (`position: absolute; inset: 0`), so on host screens Start filled the whole card. The fix is one scoped style in `views.mjs`.
 
@@ -112,7 +114,7 @@ The old 320×568 shelf let the seats line cover the heading. "2 of 4 ready" sat 
 
 The card still scrolls under Ready there. The shelf ends 75 px under it. Sandwich Stacker ends 181 px under it. Tic-tac-toe ends 253 px under it. Three board cells sit 5 px from the Win at buttons. Those cells are under the footer. Nothing at 844×390 is that close.
 
-Every number is in [`sideways/measure.txt`](sideways/measure.txt). The drawing is [`sideways/sideways-layer.css`](sideways/sideways-layer.css), applied as the capture layer. Pass `ONLY=sideways,320` to draw just these pictures.
+Every number is in [`sideways/measure.txt`](sideways/measure.txt). The drawing is [`sideways/sideways-layer.css`](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/mini-games-shelf/sideways/sideways-layer.css), applied as the capture layer. Pass `ONLY=sideways,320` to draw just these pictures.
 
 Known small issue: at 17 px, the desktop "Sandwich Stacker" title in screen C wraps to two lines beside Sound and Close. The build can shorten the title or let the buttons wrap; the shelf itself is not affected.
 
