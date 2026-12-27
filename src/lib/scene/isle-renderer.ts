@@ -2087,23 +2087,28 @@ export class IsleRenderer {
     const up = state.hexes.filter((h) => !h.veiled && this.fogIds.includes(h.id));
     const was = { ...state, hexes: state.hexes.map((h) => (up.includes(h) ? { ...h, veiled: true as const } : h)) };
     if (!up.length || !this.jelly || this.landState.loading || landKey(was) !== this.lastLand || this.seedOf(state, "") !== this.oceanSeed) return false;
-    for (const h of up) this.addToken(h);
-    const { fog, fogPuffs: puffs } = this;
-    this.fog = this.fogPuffs = null;
-    this.fogIds = [];
-    this.buildFog(state.hexes.filter((h) => h.veiled));
-    // The fog that stays keeps its materials, so no shader compiles again.
-    for (const [old, now] of [[fog, this.fog], [puffs, this.fogPuffs]] as (THREE.InstancedMesh | null)[][]) {
-      if (!old) continue;
-      this.land.remove(old);
-      old.dispose();
-      // The last puffs go with the last fog, as after a full build. A slab's shape is in use elsewhere.
-      if (!now && old === puffs) old.geometry.dispose();
-      (now ? (now.material as THREE.Material) : (old.material as THREE.Material)).dispose();
-      if (now) now.material = old.material;
+    try {
+      for (const h of up) this.addToken(h);
+      const { fog, fogPuffs: puffs } = this;
+      this.fog = this.fogPuffs = null;
+      this.fogIds = [];
+      this.buildFog(state.hexes.filter((h) => h.veiled));
+      // The fog that stays keeps its materials, so no shader compiles again.
+      for (const [old, now] of [[fog, this.fog], [puffs, this.fogPuffs]] as (THREE.InstancedMesh | null)[][]) {
+        if (!old) continue;
+        this.land.remove(old);
+        old.dispose();
+        // The last puffs go with the last fog, as after a full build. A slab's shape is in use elsewhere.
+        if (!now && old === puffs) old.geometry.dispose();
+        (now ? (now.material as THREE.Material) : (old.material as THREE.Material)).dispose();
+        if (now) now.material = old.material;
+      }
+      this.fillVeil();
+      return true;
+    } catch {
+      // The whole island is built instead; it clears what is half done here.
+      return false;
     }
-    this.fillVeil();
-    return true;
   }
 
   // Builds the uncovered hexes the board does not have yet, one run at a time: a reveal that comes during a run is the next run.
@@ -2123,20 +2128,17 @@ export class IsleRenderer {
     if (this.filling === gen) return;
     this.filling = gen;
     const alive = () => gen === this.landGen && !this.stopped;
-    void revealModule.load().then((m) => m.reveal(this as unknown as AppearanceHost, board, this.seedOf(s, ""), landHexes(s), alive)).then(
-      () => {
-        if (!alive()) return;
-        this.filling = -1;
-        this.fillVeil();
-      },
-      () => {
-        // The chunk did not load or the build failed: build the whole board, as for a new one.
-        if (!alive() || !this.lastState) return;
-        this.lastLand = null;
-        this.fogIds = [];
-        this.setBoard(this.lastState, this.lastHi, this.lastInteractive, this.payerSeat);
-      },
-    );
+    void revealModule.load().then((m) => m.reveal(this as unknown as AppearanceHost, board, this.seedOf(s, ""), landHexes(s), alive)).then(() => {
+      if (!alive()) return;
+      this.filling = -1;
+      this.fillVeil();
+    }).catch(() => {
+      // The chunk did not load or the build failed: build the whole board, as for a new one.
+      if (!alive() || !this.lastState) return;
+      this.lastLand = null;
+      this.fogIds = [];
+      this.setBoard(this.lastState, this.lastHi, this.lastInteractive, this.payerSeat);
+    });
   }
 
   private growScenes(gen: number, seed: string, hexes: readonly LandHex[], look: LandLook, tries = 0) {
