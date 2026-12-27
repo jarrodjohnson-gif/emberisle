@@ -55,6 +55,8 @@ const CLOCKED = ["main", "roll", "armed", "move the wayfarer", "take from whom",
 const STATES = [
   ...Object.entries(PLAY).map(([name, s]) => ({ name, ...s })),
   ...CLOCKED.flatMap((name) => ["ask", "clock", "vote"].map((online) => ({ name: `online ${name}, ${online}`, ...PLAY[name], online }))),
+  // The other rivals online have a long name; a short one leaves room for every word.
+  ...["ask", "clock", "vote"].map((online) => ({ name: `online a short name's main, ${online}`, ...PLAY["a rival's main"], online, short: true })),
 ];
 const EVENTS = ["Pine passed.", "Bot passed for Dune; Embery's turn.", "Pine moves the wayfarer — Pine gains 1 good; Embery loses 1 good."];
 
@@ -82,7 +84,7 @@ const load = (page, s, text, seq) =>
     rivals[1].name = "Tide (bot)";
     rivals[2].name = "Pine (bot)";
     if (s.online) rivals.forEach((p) => { p.kind = "human"; p.name = p.name.replace(" (bot)", ""); });
-    if (s.online) rivals[0].name = "Bartholomew Wax";
+    if (s.online && !s.short) rivals[0].name = "Bartholomew Wax";
     g.current = s.rival ? rivals[0].id : "p0";
     g.phase = s.phase;
     g.seq = seq;
@@ -152,6 +154,7 @@ const read = (page) =>
       outcome: shown(tray.querySelector('[data-testid="trade-outcome"]')) ? (() => { const el = tray.querySelector('[data-testid="trade-outcome"]'); return { ...box(el), cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 }; })() : null,
       banner: shown(root.querySelector('[data-testid="banner"]')) ? box(root.querySelector('[data-testid="banner"]')) : null,
       grey: [...tray.querySelectorAll(".tray-idle > [aria-disabled]")].filter(shown).map((el) => ({ name: el.textContent, wide: el.scrollWidth > el.clientWidth + 1, ...box(el) })),
+      question: (() => { const p = root.querySelector('[data-testid="turn-extension-vote"] > p'); return p && { ...box(p), cut: p.scrollWidth > p.clientWidth + 1 }; })(),
       extras: ['[data-testid="turn-countdown"]', '[data-testid="turn-extension-ask"]', '[data-testid="turn-extension-vote"]', ".tray-error"].map((q) => [q, root.querySelector(q)]).filter(([, el]) => shown(el)).map(([q, el]) => {
         const range = document.createRange();
         // Its last words: the time, or the button's label. The vote cuts its own line with an ellipsis.
@@ -226,6 +229,12 @@ async function run({ width, height, insets, text: px }) {
       if (s.online && !s.offer && !s.outcome && s.online !== "vote" && m.status?.h <= (width < 360 ? 36 : 20)) {
         check(m.event && m.event.w >= 60 && m.event.h >= 15 && (!m.status || !cross(m.event, m.status)), `${at}: the newest event does not show ${JSON.stringify([m.event, m.status])}`);
         for (const x of m.extras) check(!m.event || !cross(x, m.event), `${at}: ${x.q} covers the newest event`);
+      }
+      // The vote's question: a whole line of the vote, inside the tray or over it. Only a long name may end in an ellipsis.
+      if (s.online === "vote") {
+        const q = m.question, v = m.extras.find((x) => x.q.includes("vote"));
+        const over = v && v.bottom <= m.tray.top + 0.5;
+        check(q && v && q.w >= 60 && q.h >= 15 && q.top >= (over ? v.top : m.tray.top) && q.bottom <= v.bottom && (!s.short || !q.cut), `${at}: the vote's question does not show whole ${JSON.stringify([q, v, m.tray.top])}`);
       }
       if (s.online || s.error) check(m.extras.length > 0 || (busy && s.online === "ask"), `${at}: nothing shows for ${s.online ?? "the error"}`);
       for (const x of m.extras) {

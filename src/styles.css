@@ -1000,6 +1000,13 @@ input, select, textarea { border-color: var(--control-line); }
 .tray-clock button > span:last-child::first-letter { text-transform: uppercase; }
 .hud-tray .tray-clock > div { gap: 4px; }
 .tray-clock section { min-height: 0; padding: 0 4px; font-size: 13px; line-height: 16px; }
+/* One row at large text too, where the top line is 32 px: a long name ends in an ellipsis. Under 360 px wide the 56 px line holds
+   the question on its own row (#2258). */
+@media (min-width: 360px) {
+  .tray-clock[data-clock] section[data-big] { flex-wrap: nowrap; }
+  .tray-clock[data-clock] section[data-big] > p { flex: 1 1 0; }
+  .tray-clock[data-clock] section[data-big] button { flex: none; }
+}
 .tray-clock[data-clock] section button { width: auto; min-width: 44px; height: 44px; min-height: 0; padding: 0 6px; font-size: 13px; }
 .hud-tray [data-clock="top"] [data-testid="turn-countdown"] { flex: none; white-space: nowrap; }
 [data-clock="top"] [data-clock-name], .tray-clock button > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
