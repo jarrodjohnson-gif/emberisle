@@ -354,6 +354,14 @@ let bankRest: { trades: Extract<Action, { type: "bankTrade" }>[]; want: Resource
 // new `seq` or by an error; a new socket and leaving end the wait too. `discard`: other players discard at the same time,
 // so only a state in which this player owes nothing answers it.
 let sent: { seq: number; discard: boolean } | null = null;
+type TradeDraft = Record<"give" | "want", Record<Resource, number>>;
+const NONE = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
+const NO_GOODS: TradeDraft = { give: NONE, want: NONE };
+// #3087: the offer this page asked the table online and has not seen on it yet. If it does not get there, the sheet comes back
+// with its goods. Bound to its connection, so another table never opens it; the player opening or closing the sheet ends it.
+let asked: ({ net: TableClient; seq: number } & TradeDraft) | null = null;
+// `ask`, `answer` and `cancel` return what the client's `act` says, though their types hide it: false is not sent.
+const unsent = (went: unknown) => went === false && (useGame.getState().refuse("Reconnecting…"), true);
 // The last proposal every bot was explicitly declined, keyed only by bot and named goods.
 export const botDeclined = new Map<string, { give: Bag; want: Bag }>();
 function clearOfferTimers() {
@@ -383,6 +391,7 @@ const clearPlay = (): Partial<GameStore> => ({
   tradeTaker: null,
   tradeOpen: false,
   tradeOpener: null,
+  tradeDraft: NO_GOODS,
   menuFor: null,
   legal: null,
   turnTimer: null,
@@ -609,12 +618,15 @@ interface GameStore {
   tradeOpen: boolean;
   // Who opened the panel, so focus can go back there on close (Safari does not focus buttons on click, #302).
   tradeOpener: HTMLElement | null;
+  // #3087: the goods the sheet opens with: those of an offer that did not reach the table, or none.
+  tradeDraft: TradeDraft;
   setTradeOpen: (v: boolean, opener?: HTMLElement | null) => void;
   // #488: counts the commits that land a lazily loaded dock or panel after its flag above flipped, so the island measures
   // the hole it leaves once more (IslandCanvas keys its measure on chatOpen, tradeOpen and this). It only ever grows.
   chromeSeq: number;
   chromeLanded: () => void;
-  askTable: (give: Bag, want: Bag) => void;
+  // False when the offer did not go out; the sheet is then still open.
+  askTable: (give: Bag, want: Bag) => boolean;
   answerTrade: (yes: boolean) => void;
   // The asker takes back its own open offer (#1245).
   cancelTrade: () => void;
@@ -801,6 +813,7 @@ export const useGame = create<GameStore>((set, get) => ({
   tradeOutcome: null, tradeTaker: null,
   tradeOpen: false,
   tradeOpener: null,
+  tradeDraft: NO_GOODS,
   chromeSeq: 0,
   menuFor: null,
   setName: (n) => {
@@ -1268,15 +1281,21 @@ export const useGame = create<GameStore>((set, get) => ({
   sendReact: (emote, to) => {
     if (!get().spectator) get().net?.react(emote, to);
   },
-  setTradeOpen: (v, opener) => set({ tradeOpen: v, tradeOpener: v ? (opener ?? null) : null }),
+  setTradeOpen: (v, opener) => {
+    asked = null;
+    set({ tradeOpen: v, tradeOpener: v ? (opener ?? null) : null, tradeDraft: NO_GOODS });
+  },
   chromeLanded: () => set({ chromeSeq: get().chromeSeq + 1 }),
   askTable: (give, want) => {
     const { mode, state, localId, spectator, net } = get();
     // #3083: held, so the sheet stays open with its goods and the next tap asks.
-    if (mode === "online" && sent) return;
-    set({ tradeOpen: false });
-    if (spectator) return;
-    if (mode === "online") return net?.ask(give, want);
+    if (spectator || (mode === "online" && sent)) return false;
+    if (mode === "online") {
+      if (!net || unsent(net.ask(give, want))) return false;
+      asked = { net, seq: state!.seq, give: { ...NONE, ...give }, want: { ...NONE, ...want } };
+      set({ tradeOpen: false });
+      return true;
+    }
     // Practice: the store is the host, so it refuses what host.mjs `ask` refuses.
     const me = state?.players.find((p) => p.id === localId);
     const error =
@@ -1291,14 +1310,16 @@ export const useGame = create<GameStore>((set, get) => ({
               : null;
     if (error) {
       get().refuse(error);
-      return;
+      return false;
     }
+    set({ tradeOpen: false });
     openOffer(set, get, localId, give, want);
+    return true;
   },
   answerTrade: (yes) => {
     const { offer, net, spectator, mode, localId } = get();
     if (!offer || spectator) return;
-    if (mode === "online") return net?.answer(offer.tradeId, yes);
+    if (mode === "online") return void unsent(net?.answer(offer.tradeId, yes));
     const error = respond(set, get, localId, yes);
     if (error) {
       get().refuse(error);
@@ -1307,7 +1328,7 @@ export const useGame = create<GameStore>((set, get) => ({
   cancelTrade: () => {
     const { offer, net, spectator, mode, localId } = get();
     if (!offer || spectator || offer.from !== localId) return;
-    if (mode === "online") return sent ? undefined : net?.cancel(offer.tradeId);
+    if (mode === "online") return void (sent || unsent(net?.cancel(offer.tradeId)));
     endOffer(set, get, null);
   },
   counterTrade: (...args) => counterAction("make", ...args),
@@ -1468,6 +1489,15 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   // neither can reach another table.
   let down = false;
   let owedName: string | null = null;
+  // #3087: the offer on its way did not get there, as far as this page knows: the sheet is back, if the turn is still on.
+  const reopenSheet = () => {
+    const { state, localId } = get();
+    if (asked?.net === table && state?.phase === "main" && state.current === localId) set({ tradeOpen: true, tradeDraft: asked });
+  };
+  // It did get there after all: the sheet goes, and the next one starts empty.
+  const offerLanded = () => {
+    if (asked?.net === table) get().setTradeOpen(false);
+  };
   const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result, outcome, feed }) => {
     set({ gameResult: game.phase === "over" ? gameResult(result) : null });
     // A watcher's `you` is null: "" matches no player, so nothing is ever its turn and the your-turn chime never fires.
@@ -1487,6 +1517,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     // is the same window, and the first state after a welcome keeps the welcome's sample, which a busy page cannot spoil (#1664).
     const fresh = turnTimer !== prev && (!prev || prev.player !== turnPlayer || game.seq !== get().state?.seq);
     const clockSkew = (bestSkew = fresh && !firstState ? skew : Math.max(skew, bestSkew));
+    // Back after a drop to a table that moved on: only the offer on its way can have done that, and somebody took it.
+    if (firstState && game.seq !== asked?.seq) offerLanded();
     firstState = false;
     // The first state after a join or a page-load rejoin seeds the log with what the engine kept, the way practice does.
     set({ legal, turnTimer, clockSkew, gameLog: get().state ? get().gameLog : appendLog(get().gameLog, game.log) });
@@ -1575,6 +1607,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       bestSkew = -Infinity;
       clearOfferTimers();
       set({ announcement: null, error: `Reconnecting… (try ${attempt})`, toast: "Reconnecting…", turnTimer: null, offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
+      reopenSheet();
     },
     chat: (line) => {
       const { chat, chatOpen, gapChat, unread, seatId, screen } = get();
@@ -1635,6 +1668,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       // #1245: a null `seconds` is an offer that holds until answered (no run-out).
       set({ offer: { tradeId, from, fromName, give, want, counter, until: seconds === null ? null : Date.now() + seconds * 1000 }, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
       const me = get().localId;
+      if (from === me) offerLanded();
       void tradeSounds.then((m) => m?.offerChime(play, from, fromName, me, give, want));
       tap({ deal: deals, offer: { tradeId, from, fromName, give, want }, automated: null });
     },
@@ -1664,6 +1698,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
         set({ announcement: null, error: message, toast: message, errorSeq: get().errorSeq + 1, needError: get().needError + Number(request === "need") });
         play("ui_error");
       }
+      // The sheet's own needs go out beside its offer; their refusal says nothing about the offer.
+      if (request !== "need") reopenSheet();
       // A refused join leaves an unseated socket the host never closes; drop it so the next peek can open its own.
       if ((kind === "normal" || kind === "watch") && !welcomed) {
         clearWake();
