@@ -16,9 +16,10 @@
   /* The goods keep their fill, with the ink that was measured against it. */
   .bg-timber, .bg-clay, .bg-wool, .bg-grain, .bg-ore { forced-color-adjust: none; }
 
-  /* Every control has an edge. A chosen one is thicker as well as another colour; a switched-off one is grey and dashed. */
+  /* Every control has an edge. A chosen one is thicker as well as another colour (a sliding switch says it with
+     its own fill, below); a switched-off one is grey and dashed. */
   button, select, textarea, input:not([type="range"]) { border: 1px solid ButtonBorder !important; }
-  button:is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"]) { border: 3px solid Highlight !important; }
+  button:not([role="switch"]):is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"]) { border: 3px solid Highlight !important; }
   button:is(:disabled, [aria-disabled="true"]) { border: 1px dashed GrayText !important; color: GrayText !important; }
   :is(button, a, select, textarea, input, summary):focus-visible { outline: 3px solid CanvasText !important; }
   /* A build row runs edge to edge, so its words need room inside the new edge. */
@@ -28,8 +29,8 @@
   [data-pip] { background: CanvasText !important; }
   .ss-switch span, .lobby-switch { outline: 1px solid ButtonText; outline-offset: -1px; }
   .ss-switch span::after, .lobby-switch::after { background: ButtonText !important; }
-  [aria-checked="true"] > :is(.lobby-switch, span) { background: Highlight !important; }
-  [aria-checked="true"] > :is(.lobby-switch, span)::after { background: HighlightText !important; }
+  [role="switch"][aria-checked="true"] > span:last-child { background: Highlight !important; }
+  [role="switch"][aria-checked="true"] > span:last-child::after { background: HighlightText !important; }
   .ss-range::-webkit-slider-runnable-track { background: ButtonText !important; }
   .ss-range::-moz-range-track { background: ButtonText !important; }
 }

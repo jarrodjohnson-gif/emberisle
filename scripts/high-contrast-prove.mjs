@@ -1,12 +1,13 @@
 // #3149: with Windows contrast themes on ("forced colors"), who is which colour and what is a button can still be seen. At
 // 390x844, 844x390 and 1280x720, in a dark and a light theme, on the title, the lobby (with chat), a turn, another seat's turn
 // (with its countdown), Build, Trade, the Table menu, the Sound sheet and the results:
-// - every seat's dot has that seat's own fill, and a ring in the text colour, which shows on the theme's black or white;
+// - every seat's dot, the chosen colour's included, has that seat's own fill, and a ring in the text colour, which shows on the theme's black or white;
 //   the dot before the turn line and the countdown too;
 // - every goods tile keeps its fill;
-// - every button has an edge on all four sides, at least 3:1 against the theme's ground; a chosen one is 3 px thick, a
+// - every button has an edge on all four sides, at least 3:1 against the theme's ground; a chosen one is 3 px thick (a sliding switch
+//   fills its track instead), a
 //   switched-off one is dashed, and Tab puts a 3 px outline round the focused one;
-// - the dice's pips and the sliding switches' knobs show;
+// - the dice's pips and the sliding switches' knobs show, and only the track of a switch that is on is filled;
 // - words outside the goods tiles are in one of the theme's own colours.
 // With the setting off (390x844), no dot has the new ring and no button the new edge. Zero console errors.
 // `--pictures <dir>` writes a PNG per screen; `--sizes` and `--themes dark,light,off` narrow the run.
@@ -61,7 +62,7 @@ const read = (goods) => {
     const cs = getComputedStyle(b);
     return {
       label: label(b), edges: ["Top", "Right", "Bottom", "Left"].map((s) => ({ w: parseFloat(cs[`border${s}Width`]), style: cs[`border${s}Style`], color: cs[`border${s}Color`] })),
-      chosen: ["aria-checked", "aria-pressed", "aria-selected"].some((a) => b.getAttribute(a) === "true"), off: b.disabled || b.getAttribute("aria-disabled") === "true",
+      chosen: b.getAttribute("role") !== "switch" && ["aria-checked", "aria-pressed", "aria-selected"].some((a) => b.getAttribute(a) === "true"), off: b.disabled || b.getAttribute("aria-disabled") === "true",
     };
   });
   const themed = ["CanvasText", "LinkText", "VisitedText", "ButtonText", "FieldText", "GrayText", "HighlightText"].map(rgb);
@@ -70,9 +71,12 @@ const read = (goods) => {
   const canvas = rgb("Canvas");
   const pips = [...document.querySelectorAll("[data-pip]")].filter(shown).map((p) => getComputedStyle(p).backgroundColor);
   // A sliding switch: its knob against its track.
-  const switches = [...document.querySelectorAll('[role="switch"]')].filter(shown).map((b) => ({ label: label(b), track: getComputedStyle(b.lastElementChild).backgroundColor, knob: getComputedStyle(b.lastElementChild, "::after").backgroundColor }));
+  const switches = [...document.querySelectorAll('[role="switch"]')].filter(shown).map((b) => ({ label: label(b), track: getComputedStyle(b.lastElementChild).backgroundColor, knob: getComputedStyle(b.lastElementChild, "::after").backgroundColor,
+    on: b.getAttribute("aria-checked") === "true", filled: [...b.children].slice(0, -1).some((c) => !/, 0\)$/.test(getComputedStyle(c).backgroundColor)) }));
+  const chosenDots = [...document.querySelectorAll('[role="radio"][aria-checked="true"] > .seat-mark')].filter(shown).length;
+  const highlight = rgb("Highlight");
   probe.remove();
-  return { marks, tiles, buttons, words, canvas, pips, switches };
+  return { marks, tiles, buttons, words, canvas, pips, switches, chosenDots, highlight };
 };
 
 const contrast = (a, b) => {
@@ -113,7 +117,7 @@ try {
     await page.waitForFunction(() => !!window.__emberisle);
 
     // `seats`: how many different seat colours the screen must show. `goods`: whether it draws goods tiles.
-    const checkIn = async (theme, name, { seats = 0, goods = false, line = 0 } = {}) => {
+    const checkIn = async (theme, name, { seats = 0, goods = false, line = 0, chosenDot = false, switchOn = false } = {}) => {
       const tag = `${size}-${theme}`;
       await wear(theme);
       await page.evaluate(() => document.activeElement?.blur());
@@ -126,6 +130,8 @@ try {
       if (s.marks.filter((m) => m.line).length < line) bad(`${s.marks.filter((m) => m.line).length} lines carry a seat's colour, not ${line}`);
       if (goods && !s.tiles.length) bad("no goods tile to read");
       if (!s.buttons.length) bad("no button to read");
+      if (chosenDot && !s.chosenDots) bad("no chosen colour to read");
+      if (switchOn && !s.switches.some((w) => w.on)) bad("no switch is on");
       if (theme === "off") {
         for (const m of s.marks) if (m.got !== m.want && !m.line) bad(`"${m.label}" dot is ${m.got}, not ${m.want}`); else if (m.ringed && !m.line) bad(`"${m.label}" dot has the high contrast ring`);
         for (const b of s.buttons) if (b.edges.every((e) => e.style === "dashed") || b.edges.every((e) => e.w === 3)) bad(`button "${b.label}" has a high contrast edge`);
@@ -138,6 +144,7 @@ try {
       for (const t of s.tiles) if (t.got !== GOODS[t.g]) bad(`${t.g} tile is ${t.got}, not ${GOODS[t.g]}`);
       if (s.pips.some((p) => contrast(p, s.canvas) < 3)) bad(`the dice's pips are ${s.pips[0]} on ${s.canvas}`);
       for (const w of s.switches) if (contrast(w.knob, /, 0\)$/.test(w.track) ? s.canvas : w.track) < 3) bad(`switch "${w.label}" has a ${w.knob} knob on ${w.track}`);
+      for (const w of s.switches) if (w.on !== (w.track === s.highlight)) bad(`switch "${w.label}" is ${w.on ? "on" : "off"} with a ${w.track} track, and Highlight is ${s.highlight}`); else if (w.filled) bad(`switch "${w.label}" fills more than its track`);
       for (const b of s.buttons) {
         const weak = b.edges.find((e) => e.w < 1 || e.style === "none" || contrast(e.color, s.canvas) < 3);
         if (weak) bad(`button "${b.label}" has no visible edge (${weak.w}px ${weak.style} ${weak.color})`);
@@ -152,7 +159,6 @@ try {
 
     await page.getByRole("button", { name: "Play with bots", exact: true }).waitFor();
     await page.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = true; });
-    await check("title", { seats: 4 });
     for (const theme of themes.filter((t) => t !== "off")) {
       const tag = `${size}-${theme}`;
       await wear(theme);
@@ -167,6 +173,8 @@ try {
       if (focused < 3) problems.push(`${tag} title: Tab reached ${focused} buttons, not 3`);
       await page.evaluate(() => document.activeElement?.blur());
     }
+    await page.getByRole("radio", { name: "Dune", exact: true }).first().click();
+    await check("title", { seats: 4, chosenDot: true });
 
     await page.evaluate(() => window.__emberisle.getState().hostTable());
     await page.getByTestId("lobby-card").waitFor();
@@ -179,7 +187,9 @@ try {
       window.__emberisle.setState({ chat: seats.map((s, i) => ({ id: i + 1, seat: s.id, player: null, name: s.name, color: s.color, text: `hello from ${s.name}`, at: Date.now() + i })) });
     });
     await page.getByTestId("chat-log").locator("li").nth(3).waitFor();
-    await check("lobby-chat", { seats: 4 });
+    await page.getByTestId("lobby-numbers").click();
+    await page.locator('[data-testid="lobby-numbers"][aria-checked="true"]').waitFor();
+    await check("lobby-chat", { seats: 4, switchOn: true });
     await page.getByRole("button", { name: "Leave table", exact: true }).click();
     await page.getByRole("button", { name: "Play with bots", exact: true }).waitFor();
 
@@ -242,7 +252,7 @@ try {
     await check("menu");
     await page.getByTestId("sound-entry").click();
     await page.getByTestId("sound-sheet").waitFor();
-    await check("sound");
+    await check("sound", { switchOn: true });
     await page.keyboard.press("Escape");
     await page.evaluate(() => {
       const game = window.__emberisle;
