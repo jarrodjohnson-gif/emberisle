@@ -165,22 +165,30 @@ async function invites(page, guest, tag, code) {
   await page.waitForTimeout(100);
   assert.deepEqual(await said(), { ...before, shares: before.shares + 2 }, `${tag}: closing the share sheet shows no error and copies nothing`);
 
-  // A double tap: the browser refuses the second while the first sheet is opening. Nothing is copied and nothing is said.
-  await page.waitForTimeout(1000);
-  await share("busy");
-  await button.dblclick();
-  await page.waitForFunction((n) => window.__shares.length > n, before.shares + 3);
-  await page.waitForTimeout(100);
-  assert.deepEqual(await said(), { ...before, shares: before.shares + 4 }, `${tag}: a double tap opens one share sheet, copies nothing and says nothing`);
-  // A sheet that a browser never lets go of is not a dead button: a later tap copies.
-  await page.waitForTimeout(1000);
-
-  for (const missing of ["InvalidStateError", "NotAllowedError", "none"]) {
+  // The refusals don't depend on the size, so they run upright, sideways and on a computer; the plain copy runs at every size.
+  const all = ["390x844", "844x390", "1440x900"].includes(tag);
+  if (all) {
+    // A double tap: the browser refuses the second while the first sheet is opening. Nothing is copied and nothing is said.
+    await page.waitForTimeout(1000);
+    await share("busy");
+    await button.dblclick();
+    await page.waitForFunction((n) => window.__shares.length > n, before.shares + 3);
+    await page.waitForTimeout(100);
+    assert.deepEqual(await said(), { ...before, shares: before.shares + 4 }, `${tag}: a double tap opens one share sheet, copies nothing and says nothing`);
+    // A sheet that a browser never lets go of is not a dead button: a later tap copies.
+    await page.waitForTimeout(1000);
+  }
+  for (const missing of all ? ["InvalidStateError", "NotAllowedError", "none"] : ["none"]) {
     await share(missing);
     const n = (await said()).copies;
+    // Timed inside the page, so a slow round trip from this script on a busy machine doesn't count.
+    await button.evaluate((el) => {
+      window.__held = [];
+      const seen = new MutationObserver(() => window.__held.push(performance.now()) === 2 && seen.disconnect());
+      seen.observe(el, { attributeFilter: ["data-copied"] });
+    });
     await button.click();
     await page.locator(".lobby-invite[data-copied]").waitFor();
-    const shown = Date.now();
     assert.equal(await page.evaluate(() => window.__copies.at(-1)), want.href, `${tag}: with no share sheet (${missing}), Invite copies the join link`);
     const on = await page.locator(".lobby-invite").evaluate((el) => {
       const [word, done] = el.children;
@@ -193,9 +201,9 @@ async function invites(page, guest, tag, code) {
     assert.equal((await said()).live, "Link copied", `${tag}: the live line says Link copied`);
     assert.equal(await page.locator(".lobby-code[data-copied]").count(), 0, `${tag}: the code button stays as it is`);
     assert.deepEqual(await at(), rest, `${tag}: nothing in the header moves`);
-    await page.locator(".lobby-invite:not([data-copied])").waitFor({ timeout: 3500 });
-    const held = Date.now() - shown;
-    assert.ok(held >= 1700 && held <= 3000, `${tag}: "Link copied" shows for 2 s (${held} ms)`);
+    await page.locator(".lobby-invite:not([data-copied])").waitFor({ timeout: 6000 });
+    const held = await page.evaluate(() => Math.round(window.__held[1] - window.__held[0]));
+    assert.ok(held >= 1900 && held <= 2700, `${tag}: "Link copied" shows for 2 s (${held} ms)`);
     assert.equal((await said()).copies, n + 1, `${tag}: one copy for one tap`);
   }
   await share("");
