@@ -778,6 +778,8 @@ jobs:
         run: npm run reconnect-taps-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-keep-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run reconnect-moves-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-backdrop-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'

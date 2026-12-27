@@ -360,8 +360,9 @@ const NO_GOODS: TradeDraft = { give: NONE, want: NONE };
 // #3087: the offer this page asked the table online and has not seen on it yet. If it does not get there, the sheet comes back
 // with its goods. Bound to its connection, so another table never opens it; the player opening or closing the sheet ends it.
 let asked: ({ net: TableClient; seq: number; turn: number } & TradeDraft) | null = null;
-// `ask`, `answer` and `cancel` return what the client's `act` says, though their types hide it: false is not sent.
-const unsent = (went: unknown) => went === false && (useGame.getState().refuse("Reconnecting…"), true);
+const AWAY = "Reconnecting…";
+// A move, a trade message and a more-time vote return what the client's `act` says, though their types hide it: false is not sent.
+const unsent = (went: unknown) => went === false && (useGame.getState().refuse(AWAY), true);
 // The last proposal every bot was explicitly declined, keyed only by bot and named goods.
 export const botDeclined = new Map<string, { give: Bag; want: Bag }>();
 function clearOfferTimers() {
@@ -492,7 +493,7 @@ interface GameStore {
   goTitle: () => void;
   dispatch: (action: Action, asId?: string, automated?: boolean) => { ok: boolean; state?: GameState; error?: string };
   // One tap's bank trades, one per kind (#1925): applied at once locally; online, one per state push in the same turn (#2048).
-  bankTrades: (trades: Extract<Action, { type: "bankTrade" }>[]) => boolean;
+  bankTrades: (trades: Extract<Action, { type: "bankTrade" }>[], automated?: boolean) => boolean;
   runBots: () => void;
   pickHex: (id: string) => void;
   pickVertex: (id: string) => void;
@@ -610,9 +611,10 @@ interface GameStore {
   counters: TradeCounter[];
   counterUsed: string[];
   counterClosed: CounterClose | null;
-  counterTrade: (tradeId: string, give: Bag, want: Bag) => Promise<void>;
-  answerCounter: (tradeId: string, counterId: string, yes: boolean) => Promise<void>;
-  cancelCounter: (tradeId: string, counterId: string) => Promise<void>;
+  // False when it did not go out.
+  counterTrade: (tradeId: string, give: Bag, want: Bag) => Promise<void> | boolean;
+  answerCounter: (tradeId: string, counterId: string, yes: boolean) => Promise<void> | boolean;
+  cancelCounter: (tradeId: string, counterId: string) => Promise<void> | boolean;
   tradeOutcome: string | null;
   tradeTaker: string | null;
   tradeOpen: boolean;
@@ -969,7 +971,11 @@ export const useGame = create<GameStore>((set, get) => ({
       if (sent) return { ok: false };
       bankRest = null;
       // The host is the rules; its next state message updates the board.
-      if (!net?.act(action)) return { ok: false, error: "Not available online." };
+      if (!net?.act(action)) {
+        // #3122: a tap that cannot go out is refused, never kept. What the page sends by itself says nothing.
+        if (!automated) get().refuse(AWAY);
+        return { ok: false, error: AWAY };
+      }
       sent = { seq: state.seq, discard: action.type === "discard" };
       set({ buildMode: "none", roadPicks: [], pendingSteal: null });
       return { ok: true };
@@ -1012,11 +1018,11 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     return { ok: true, state: nextState };
   },
-  bankTrades: (trades) => {
+  bankTrades: (trades, automated) => {
     const { state, mode, dispatch } = get();
     if (mode !== "online" || !state) return trades.every((t) => dispatch(t).ok);
     const [first, ...rest] = trades;
-    if (!dispatch(first!).ok) return false;
+    if (!dispatch(first!, undefined, automated).ok) return false;
     const held = state.players.find((p) => p.id === get().localId)?.resources[first!.want] ?? 0;
     if (rest.length) bankRest = { trades: rest, want: first!.want, got: held + (first!.count ?? 1), turn: state.turn, current: state.current };
     return true;
@@ -1079,20 +1085,21 @@ export const useGame = create<GameStore>((set, get) => ({
     play("ui_error");
   },
   confirmPlace: () => {
-    const { pendingPlace: p, pickHex, pickVertex, pickEdge } = get();
+    const { pendingPlace: p, pickHex, pickVertex, pickEdge, mode, errorSeq } = get();
     if (!p) return;
     set({ pendingPlace: null });
     if (p.kind === "hex") pickHex(p.id);
     if (p.kind === "vertex") pickVertex(p.id);
     if (p.kind === "edge") pickEdge(p.id);
+    // #3122: online, a pick is refused on the spot only when it could not be sent, so it stays for the next tap on Place.
+    if (mode === "online" && get().errorSeq !== errorSeq) set({ pendingPlace: p });
   },
   chooseSteal: (playerId) => {
     const { pendingSteal, dispatch } = get();
     if (!pendingSteal) return;
     const { hexId, kind } = pendingSteal;
-    if (kind === "moveRobber") dispatch({ type: "moveRobber", hexId, stealFrom: playerId });
-    else dispatch({ type: "playKnight", hexId, stealFrom: playerId });
-    set({ pendingSteal: null });
+    const { error } = dispatch({ type: kind, hexId, stealFrom: playerId });
+    if (error !== AWAY) set({ pendingSteal: null });
   },
   pickVertex: (id) => {
     const { state, localId, mode, buildMode, dispatch } = get();
@@ -1437,7 +1444,14 @@ function respond(set: Set, get: Get, actor: string, yes: boolean): string | null
   return null;
 }
 
-async function counterAction(...command: import("./practice-counter").CounterCommand) {
+function counterAction(...command: import("./practice-counter").CounterCommand): Promise<void> | boolean {
+  const { mode, net, spectator } = useGame.getState();
+  if (spectator) return true;
+  if (mode !== "online") return practiceCounterAction(...command);
+  const [kind, tradeId, a, b] = command;
+  return !unsent(kind === "make" ? net?.tradeCounter(tradeId, a, b) : kind === "answer" ? net?.tradeCounterAnswer(tradeId, a, b) : net?.tradeCounterCancel(tradeId, a));
+}
+async function practiceCounterAction(...command: import("./practice-counter").CounterCommand) {
   const deal = deals;
   try { practiceCounter ??= await counterModule.load(); }
   catch { if (deal === deals) useGame.getState().refuse("Could not load. Try again."); return; }
@@ -1519,6 +1533,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     const clockSkew = (bestSkew = fresh && !firstState ? skew : Math.max(skew, bestSkew));
     // Back after a drop to a table that moved on: only the offer on its way can have done that, and somebody took it.
     if (firstState && game.seq !== asked?.seq) offerLanded();
+    // #3122: a build or a spot picked before the drop is for that turn only.
+    if (firstState && get().state && game.turn !== get().state!.turn) set({ buildMode: "none", roadPicks: [], pendingPlace: null });
     firstState = false;
     // An offer belongs to the turn it was asked in: a refusal on a later turn, or in a rematch, is not its answer.
     if (asked?.net === table && (game.current !== me || game.phase !== "main" || game.turn !== asked.turn)) asked = null;
@@ -1535,7 +1551,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     if (sent && game.seq !== sent.seq && !(sent.discard && game.phase === "discard" && game.discardNeeded[me])) sent = null;
     get().loadState(game, me, get().isHost, get().code);
     if (bankRest && (game.turn !== bankRest.turn || game.current !== bankRest.current || game.phase !== "main")) bankRest = null;
-    if (bankRest && game.players.find((p) => p.id === me)?.resources[bankRest.want] === bankRest.got) get().bankTrades(bankRest.trades);
+    if (bankRest && game.players.find((p) => p.id === me)?.resources[bankRest.want] === bankRest.got) get().bankTrades(bankRest.trades, true);
     if (recovery && !get().spectator) {
       recovery = false;
       set({ announcement: "Back at the table", toast: "Back at the table", connectionHealth: { status: "Reachable", rtt: get().connectionHealth.rtt } });
@@ -1738,7 +1754,12 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   } catch { loadFailed(); return; }
   for (const key of REFUSED_DOWN) {
     const go = table[key] as (...args: unknown[]) => void;
-    table[key] = (...args: unknown[]) => (down ? get().refuse("Reconnecting…") : go(...args));
+    table[key] = (...args: unknown[]) => (down ? get().refuse(AWAY) : go(...args));
+  }
+  // #3122: a vote on more time belongs to the turn it was asked in, so it is never kept for later either.
+  for (const key of ["requestTurnExtension", "answerTurnExtension"] as const) {
+    const go = table[key] as (...args: unknown[]) => boolean;
+    table[key] = (...args: unknown[]) => !unsent(go(...args));
   }
   const { rename } = table;
   table.rename = (name) => {
