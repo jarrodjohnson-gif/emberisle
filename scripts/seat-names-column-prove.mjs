@@ -6,6 +6,8 @@
 // - at 150% text the names are still whole; at 200% the seats run across the top in one row, names whole;
 // - the controls are under the seats before the log card's file has arrived too, and do not move when it does;
 // - a name of 16 letters shows the short form, uncut; a three seat table keeps its one row of 44 px.
+// - online (#3481) four seats and the chat button run across the top, and the board never moves: not when the button's file
+//   arrives late, as on a slow connection, and not when the chat opens or closes. Every frame is read, on both sides.
 // Zero console errors. Saves test-results/seat-names-column-<size>-<moment>.png. Run: npm run seat-names-column-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -219,7 +221,60 @@ const late = async (width, height) => {
   await context.close();
 };
 
+const online = async (width, height) => {
+  let arrive;
+  const held = new Promise((r) => { arrive = r; });
+  const { context, page } = await start(width, height, "Jarrod");
+  await page.route(/\/game\/online\.ts/, async (route) => { await held; await route.continue(); });
+  // Everything a player sees move with the header: the board's hole, the menu button and the seats, frame by frame.
+  await page.evaluate(() => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(); };
+    window.__places = () => JSON.stringify({ hole: Object.values(window.__isle.insets()).join(), menu: box(document.querySelector('[aria-label="Table menu"]')), seats: [...document.querySelectorAll(".hud-header .seat-card")].map(box) });
+  });
+  const button = page.getByRole("button", { name: "Open chat" });
+  for (const side of ["left", "right"]) {
+    const tag = `${width}x${height} online, ${side}`;
+    await page.evaluate((side) => {
+      const { state, localId } = window.__emberisle.getState();
+      const seats = state.players.map((p) => ({ id: p.id, name: p.name, color: "#2f6fdb", avatarId: null, ready: true, host: p.id === localId, url: null, bot: p.id !== localId }));
+      window.__emberisle.setState({ mode: "online", code: "K7QP", seats, seatId: localId, net: { act: () => true, close: () => {} }, controlsSide: side });
+    }, side);
+    await still(page);
+    const first = await page.evaluate(() => window.__places());
+    await page.evaluate(() => {
+      window.__placed = new Set();
+      const run = (window.__watch = {});
+      const look = () => {
+        if (window.__watch !== run) return;
+        window.__placed.add(window.__places());
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    const same = async (what) => {
+      await still(page);
+      const seen = await page.evaluate(() => [...window.__placed]);
+      check(`${tag}: nothing moves when ${what}`, () => assert.deepEqual(seen, [first]));
+    };
+    if (side === "left") {
+      assert.equal(await button.count(), 0, "the chat button's file is held");
+      arrive();
+      await button.waitFor();
+      await same("the chat button arrives");
+    }
+    check(`${tag}: the seats run across the top`, () => assert.equal(JSON.parse(first).hole.split(",")[0], "68"));
+    await button.click();
+    await page.getByTestId("chat-sheet").waitFor();
+    await same("the chat opens");
+    await page.getByRole("button", { name: "Close chat" }).click();
+    await button.waitFor();
+    await same("the chat closes");
+  }
+  await context.close();
+};
+
 try {
+  for (const [width, height] of [[1180, 820], [890, 626]]) await online(width, height);
   for (const [width, height] of [[1180, 820], [890, 626]]) await late(width, height);
   for (const [width, height] of [[1180, 820], [890, 626]]) await size(width, height);
   check("no console errors", () => assert.deepEqual(errors, []));

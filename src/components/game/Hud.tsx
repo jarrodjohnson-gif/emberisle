@@ -465,9 +465,13 @@ export function Hud() {
             </span>
           ) : null}
           {mode === "online" && !portrait ? (
-            <LazyBoundary failed={null} retryKey={String(chatOpen)}>
-              <ChatControls />
-            </LazyBoundary>
+            // The button's room stays while its file loads and while the chat is open (it is not drawn then), so the row, and the
+            // board with it, never changes place (#3481).
+            <div data-chat-slot className="size-11 shrink-0">
+              <LazyBoundary failed={null} retryKey={String(chatOpen)}>
+                <ChatControls />
+              </LazyBoundary>
+            </div>
           ) : null}
           <span data-coach-skip-slot className="shrink-0 empty:hidden" />
           <TableMenu />
