@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { boot } from "@/lib/lazy";
+import { boot, chunk } from "@/lib/lazy";
 import { hashStr } from "@/lib/utils";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { LandAppearance, LandHex, LandLook, VisibilityContext } from "@/lib/scene/land-appearance";
@@ -60,7 +60,8 @@ export type GrowRequest = {
 };
 
 // The jelly shore (docs/design/harbor-jelly-prompt.md; the owner signed it off 2026-10-16) on every full board; ?harbor=0 or
-// emberisle-harbor = "plain" in storage keeps the plain beach and docks. Its own chunk, loaded once the hexes have swapped in.
+// emberisle-harbor = "plain" in storage keeps the plain beach and docks. Its own chunk, loaded while the hexes
+// are built (#3382), so both can show in one frame.
 const HARBOR_JELLY = (() => {
   try {
     return new URLSearchParams(location.search).get("harbor") !== "0" && localStorage.getItem("emberisle-harbor") !== "plain";
@@ -68,14 +69,17 @@ const HARBOR_JELLY = (() => {
     return true;
   }
 })();
+const shoreModule = chunk(() => import("@/lib/scene/harbor-jelly"));
 let shoreFailed = false;
 
 // A look has swapped in. The first one on a board brings the shore, which follows the canonical board, independently from
 // look requests; a shore that fails to load or build leaves the plain beach (said once a page).
-function shown(host: AppearanceHost, key: string, seed: string, first: boolean, alive: () => boolean) {
-  host.whenDrawn(() => (boot.scenes = true));
-  if (HARBOR_JELLY && !host.lite && first) {
-    void import("@/lib/scene/harbor-jelly").then(({ buildShore }) => {
+function shown(host: AppearanceHost, key: string, seed: string, harbor: ReturnType<typeof shoreModule.load> | null, alive: () => boolean) {
+  // The bar shows this step before the frame that draws the board, which can hold the page; Start waits for the shore's, after it.
+  boot.scenes = true;
+  if (harbor) {
+    // The line may be back since the early load failed: one more try.
+    void harbor.catch(() => shoreModule.load()).then(({ buildShore }) => {
       // A newer board (the generation) or a dispose drops this shore, even when the newer board has the same hexes.
       if (!alive() || host.lastLand !== key) return;
       host.swapShore(buildShore(host.coast as never, host.docks, hashStr(`${seed}|shore`)));
@@ -115,6 +119,8 @@ export type CreateLook = (hexes: readonly LandHex[], key: string, pause: () => P
 export async function growWith(create: CreateLook, host: AppearanceHost, { key, seed, hexes, look, alive }: GrowRequest) {
   const pause = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(alive()), 0));
   let candidate: LandAppearance | null = null;
+  const harbor = HARBOR_JELLY && !host.lite && !host.appearance ? shoreModule.load() : null;
+  harbor?.catch(() => {});
   try {
     candidate = await create(hexes, seed, pause, host.lite, () => host.titleMode);
     if (!candidate) return;
@@ -158,7 +164,7 @@ export async function growWith(create: CreateLook, host: AppearanceHost, { key, 
       if (!host.walk) host.wayfarer.position.copy(host.robberTarget);
     }
     host.reportLand();
-    shown(host, key, seed, !previous, alive);
+    shown(host, key, seed, previous ? null : harbor, alive);
   } catch (error) {
     if (candidate && candidate !== host.appearance) candidate.dispose();
     throw error;

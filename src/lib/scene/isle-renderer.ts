@@ -416,7 +416,12 @@ export class IsleRenderer {
   // holds the main thread; the loading screen's steps finish after that frame, so Start never opens onto it.
   // appearance-controller calls this through AppearanceHost; the grow cast hides that read.
   private afterDraw: (() => void)[] = [];
+  // #3382: something has changed since the last drawn frame. Every change calls wake, or reduced motion would not show it.
+  private stale = true;
+  // That frame can hold the page for a second, so behind the sky it first leaves the loading bar two frames to show its last step.
+  private hold = 0;
   whenDrawn(done: () => void) {
+    this.hold = 2;
     this.afterDraw.push(done);
     this.wake();
   }
@@ -1210,6 +1215,7 @@ export class IsleRenderer {
   }
 
   private wake = () => {
+    this.stale = true;
     this.busyUntil = performance.now() + 1000;
   };
 
@@ -1824,7 +1830,11 @@ export class IsleRenderer {
     this.ratScene.state = this.lastState;
     this.ratScene.still = !this.walk;
     const ratting = this.rat.busy && this.rat.step(now, this.ratScene);
-    const busy = ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
+    // #3382: the loading screen's sky hides the island until the push lifts the camera: there only a change draws, once, and it
+    // waits as long as it must (a hidden page, a busy GPU).
+    const covered = boot.intro && !boot.lift;
+    if (covered && (!this.stale || this.hold-- > 0)) return;
+    const busy = covered || ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active;
     const gap = calm ? (busy ? 0 : Infinity) : this.titleMode ? (boot.lift ? 0 : 1000 / 30) : this.walk || pulsing || busy ? 0 : 1000 / 12;
     if (now - this.lastFrame < gap - 2) return;
     // Camera constraints and glides are input state: process them even when the next draw waits on the GPU.
@@ -2149,6 +2159,7 @@ export class IsleRenderer {
       }
     }
     this.renders += 1;
+    this.stale = false;
     boot.drawn = true;
     for (const done of this.afterDraw.splice(0)) done();
     this.updateDockPositions();
