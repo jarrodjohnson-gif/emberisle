@@ -1431,7 +1431,7 @@ jobs:
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run roll-moment-duo-prove
       # #3111: the board after the browser takes its graphics memory back.
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run context-loss-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
