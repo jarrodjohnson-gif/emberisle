@@ -79,7 +79,9 @@ const CEILINGS = [
   { name: "jelly-board", gzipBytes: 9000 },
   { name: "hex-jelly", gzipBytes: 50000 },
   { name: "harbor-jelly", gzipBytes: 11500 },
-  { name: "online", gzipBytes: 9000 },
+  // 9,400 B, 2026-12-27: online play's own file is at 8,907 B on main, and the reviewed online fixes waiting in #3244 and #3319
+  // bring it to about 9,000 B. Room for those and the next few. Claude's call under Jarrod's size delegation (2026-11-30).
+  { name: "online", gzipBytes: 9400 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
   // #2867: 2,900 to 3,300 B for placing a large-text bubble beside Open chat; measured 3.20 kB.
   { name: "Reactions", gzipBytes: 3300 },
