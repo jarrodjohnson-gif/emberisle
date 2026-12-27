@@ -882,6 +882,8 @@ jobs:
       # pages-prove rebuilds dist/ under /emberisle/; browser-a has no later dist/ reader.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run pages-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+        run: npm run screen-reader-prove
       # #2705: the added sizes about double the proof's time, so they run apart from the base sizes in a5.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run rotate-overlays-sizes-prove

@@ -121,12 +121,12 @@ export function TradePanel() {
         data-testid="trade-panel"
         className="trade-composer"
       >
-        <header className="trade-composer-header">
+        <div className="trade-composer-header">
           <h2 id="trade-title" className="trade-title">Trade</h2>
           <Button variant="ghost" size="icon" onClick={() => setTradeOpen(false)} aria-label="Close" back>
             <X className="size-4" />
           </Button>
-        </header>
+        </div>
 
         <div className="trade-composer-scroll" id="trade-goods" role="region" aria-labelledby="trade-goods-title" tabIndex={0}>
           <h3 id="trade-goods-title" className="sr-only">Trade goods</h3>

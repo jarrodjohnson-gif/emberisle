@@ -61,12 +61,12 @@ export function CounterSheet({ offer, opener, onClose }: { offer: { tradeId: str
   return createPortal(
     <div className="absolute inset-0 z-50 flex items-end justify-center bg-black/15" {...backdrop}>
       <section ref={panel} role="dialog" aria-modal="true" aria-labelledby="counter-title" data-testid="counter-panel" className="trade-composer">
-        <header className="trade-composer-header">
+        <div className="trade-composer-header">
           <h2 id="counter-title" className="trade-title">Counter</h2>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close" back>
             <X className="size-4" />
           </Button>
-        </header>
+        </div>
 
         <div className="trade-composer-scroll" role="region" aria-labelledby="counter-goods-title" tabIndex={0}>
           <h3 id="counter-goods-title" className="sr-only">Trade goods</h3>

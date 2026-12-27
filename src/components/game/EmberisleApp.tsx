@@ -479,9 +479,9 @@ function Title({ arrive }: { arrive: boolean }) {
                 </div>
               ) : (
               <details className="seat-settings">
-                <summary aria-label="Your seat">
+                <summary id="your-seat" aria-label="Your seat" aria-labelledby={name ? "your-seat your-seat-name" : undefined}>
                   <SeatDot color={color ?? PLAYER_COLORS[0]!} className="size-4" />
-                  <span>{name || "Your seat"}</span>
+                  <span id="your-seat-name">{name || "Your seat"}</span>
                 </summary>
                 <div className="seat-body">
                   <input
