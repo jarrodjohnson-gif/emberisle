@@ -213,7 +213,8 @@ export interface TableClient {
   // The table chunk sits at its size ceiling, so the read shares this sender and adds no second one.
   // #1156: and the host's number tokens, ttt("setNumberTokens", { value }), which keeps the table chunk inside its ceiling.
   ttt(type: "tttInvite" | "tttAnswer" | "tttMove" | "tttAgain" | "tttClose" | "tableProfileCard" | "setNumberTokens", fields: Record<string, unknown>): void;
-  // The browser says the network or the tab is back: if a backoff timer is pending, dial now. Otherwise nothing.
+  // The browser says the network or the tab is back: if a backoff timer is pending, dial now. An open socket is probed at
+  // once, and replaced if nothing comes back in 3 s (#3054).
   wake(): void;
   // Leave on purpose: the host frees a lobby seat at once. `leave: false` only closes, and the seat is held as a drop.
   close(leave?: boolean): void;
@@ -306,30 +307,49 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   // lastProbe is its send time; another probe cannot start until it is cleared.
   let probe: string | null | undefined;
   let lastProbe = -Infinity;
+  // The host answers two probes at once, then one per 30 s (`healthPing` in server/host.mjs). `fullAt` is when both are free
+  // again. An idle probe waits for that, so one is always left for an urgent probe: the retry after a miss, or a wake() (#3054).
+  let fullAt = 0;
+  let urgent = false;
+  let heardAt = 0;
   let awaitingState = false;
   const health = (status: ConnectionHealth["status"], rtt: number | null = null) => on.health?.({ status, rtt });
   const stopHealth = () => {
     clearTimeout(healthTimer);
     healthTimer = probe = undefined;
   };
+  // Any frame counts as an answer, as a busy link can hold the pong back. One in the first 250 ms may have been waiting in a
+  // page that just woke up, so only the pong itself counts that early.
+  const missed = () => heardAt <= lastProbe + 250;
+  const settle = () => {
+    urgent = missed();
+    if (!urgent && !awaitingState) health("Reachable");
+    probeHealth();
+  };
   const probeHealth = () => {
     // A repeated welcome must not cancel the timeout of a challenge already in flight.
     if (probe !== null || closedByUs || ws.readyState !== 1) return;
     clearTimeout(healthTimer);
-    const wait = 30_000 - (performance.now() - lastProbe);
+    // An urgent probe keeps 1 s clear of the budget's edge, so uneven delays cannot make the host refuse it.
+    const wait = fullAt - (urgent ? 29_000 : 0) - performance.now();
     if (wait > 0) {
       healthTimer = setTimeout(probeHealth, wait);
       return;
     }
     const nonce = randomNonce();
     lastProbe = performance.now();
+    fullAt = Math.max(fullAt, lastProbe) + 30_000;
     probe = nonce;
     send({ type: "healthPing", nonce });
     healthTimer = setTimeout(() => {
       probe = null;
-      health("Reconnecting");
-      // Health never forces a seat drop. A real socket close owns recovery; probeHealth waits out the rest of the 30 s.
-      probeHealth();
+      if (!missed()) settle();
+      else if (urgent && seat) drop();
+      else {
+        health("Reconnecting");
+        // One slow answer never drops a good connection: give it 2 s more, then ask once again before the redial.
+        healthTimer = setTimeout(settle, 2000);
+      }
     }, 3000);
   };
 
@@ -413,6 +433,9 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     const sock = (ws = new Ctor(url));
     hellos = 0;
     dialAt = Date.now();
+    // A new socket has its own budget at the host, so a wake() can always probe it.
+    fullAt = Math.min(fullAt, performance.now() + 29_000);
+    urgent = false;
     cut();
     ws.onopen = () => {
       clearTimeout(healthTimer);
@@ -429,6 +452,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     ws.onclose = () => lost(sock);
     ws.onmessage = (ev) => {
       if (sock !== ws) return;
+      heardAt = performance.now();
       let msg: { type: string }, type: string;
       try { type = (msg = JSON.parse(ev.data as string)).type; } catch { return; }
       try { handle(msg); } catch (err) {
@@ -451,6 +475,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
         if (elapsed >= 3000) break;
         clearTimeout(healthTimer);
         probe = null;
+        urgent = false;
         if (!awaitingState) health("Reachable", Math.round(elapsed));
         probeHealth();
         break;
@@ -562,9 +587,16 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     react: (emote, to) => send({ type: "react", emote, to }),
     ttt: (type, fields) => send({ type, ...fields }),
     drop,
-    // A socket still connecting after 3 s is replaced; a live one never is.
+    // A socket still connecting after 3 s is replaced; an open one only if it does not answer.
     wake: () => {
       if (seat && !ws.readyState && Date.now() - dialAt >= 3000) drop();
+      // Before a welcome `probe` is undefined, and the rejoin hello has its own deadline. Browsers often report the network
+      // and the tab together: the second wake leaves the first one's probe alone.
+      if (seat && probe !== undefined && !(urgent && probe)) {
+        urgent = true;
+        probe = null;
+        probeHealth();
+      }
       if (!timer) return;
       clearTimeout(timer);
       dial();

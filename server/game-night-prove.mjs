@@ -6,8 +6,10 @@
 // At each settled boundary compare every socket with the saved room, including
 // fog and private hands. Count pieces, goods and fortunes (including logged plays).
 // Check replacement tabs, reconnects, grace takeover, chat, turn expiry and a
-// trade across a drop. Crash during an open ask. Only a change inside SAVE_MS
-// may disappear. Only --long adds a last instant chat (#3050).
+// trade across a drop. Crash during an open ask, right after a chat, and again
+// right after a move (#3050). Half the crashes come at the acknowledgement: that
+// last change may be lost, but the file must be whole and hold a state the table
+// saw. The others come once SAVE_MS plus the write has passed: nothing may be lost.
 // Offers are transient, unlike seats and their secrets.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -30,6 +32,9 @@ const seed = index < 0 ? 3043 : Number(process.argv[index + 1]);
 assert(Number.isSafeInteger(seed), "--seed needs an integer");
 const TURN = 3500;
 const SAVE = 6;
+// A change is safe SAVE_MS plus the time of its write after the host accepts it. This is that time with
+// room for a busy machine: the longest seen is 65 ms, with several long runs side by side (#3050).
+const WRITE = 500;
 const totals = { games: 0, moves: 0, faults: 0 };
 const started = Date.now();
 const active = new Map();
@@ -91,6 +96,8 @@ function books(deal) {
 
 async function night(n) {
   const rand = mulberry32(seed + n);
+  // Whether this night's chat crash waits out the write. Its move crash does the opposite.
+  const lateChat = n % 4 < 2;
   const size = 3 + n % 4;
   const fog = n % 2 ? "on" : "off";
   const dir = mkdtempSync(path.join(tmpdir(), "ember-night-"));
@@ -137,7 +144,12 @@ async function night(n) {
       if (m.type === "error" && occupied && m.message === "Seat is taken.") c.refused = true;
       else if (m.type === "error") error = Error(m.message);
       if (m.type === "welcome") c.welcome = m;
-      if (m.type === "state") c.state = m;
+      if (m.type === "state") {
+        // A rematch counts seq from the start again, so an older game's views go.
+        if (!c.views || m.game.seq < c.state.game.seq) c.views = new Map();
+        c.state = m;
+        c.views.set(m.game.seq, m.game);
+      }
       if (m.type === "seats") c.seats = m.seats;
       if (m.type === "chat") c.chat = m;
       if (m.type === "tradeOffer") c.offer = m;
@@ -208,20 +220,17 @@ async function night(n) {
     await until(() => disk().chat.some(m => m.text === text), "durable chat");
     await sleep(SAVE);
     const last = "at crash";
-    // #3050: crashing during a fresh chat can lose it beyond SAVE_MS under load.
-    // Keep that event in --long. Both lengths check the durable marker above.
-    if (long) {
-      peers[0].send({ type: "chat", text: last });
-      await until(() => peers[0].chat?.text === last, "last acknowledgement");
-    }
+    peers[0].send({ type: "chat", text: last });
+    await until(() => peers[0].chat?.text === last, "last acknowledgement");
+    if (lateChat) await sleep(Math.max(0, peers[0].chat.at + SAVE + WRITE + 1 - Date.now()));
     const secrets = peers.slice(0, 2).map(c => c.welcome.secret);
     const exited = once(host, "exit");
-    const age = long ? Date.now() - peers[0].chat.at : null;
+    const age = Date.now() - peers[0].chat.at;
     host.kill("SIGKILL");
     await exited;
     const saved = disk();
     assert(saved.chat.some(m => m.text === text), "lost durable chat");
-    if (long && age > SAVE && !saved.chat.some(m => m.text === last)) {
+    if (age > SAVE + WRITE && !saved.chat.some(m => m.text === last)) {
       // A lost chat leaves the board playable. Fail the run, but finish counting all games.
       totals.faults++;
       process.exitCode = 1;
@@ -239,6 +248,41 @@ async function night(n) {
     assert.deepEqual(restored.game, room.game, "game after restart");
     const ids = r => r.seats.map(({ id, pid, secret }) => [id, pid, secret]);
     assert.deepEqual(ids(restored), ids(room), "seats after restart");
+    return crashAfterMove(restored);
+  }
+  async function crashAfterMove(room) {
+    const g = room.game;
+    const actor = peers.slice(0, 2).find(c => c.state.you === g.current);
+    const action = chooseBotAction(g, actor.state.you);
+    actor.send(intent(action));
+    await until(() => game().seq > g.seq && actor.state.game.seq > g.seq, `${action.type} before crash`);
+    totals.moves++;
+    const seq = actor.state.game.seq;
+    const acked = Date.now();
+    if (!lateChat) await sleep(SAVE + WRITE + 1);
+    const old = [...peers];
+    const exited = once(host, "exit");
+    const age = Date.now() - acked;
+    host.kill("SIGKILL");
+    await exited;
+    const saved = disk();
+    if (age > SAVE + WRITE) assert(saved.game.seq >= seq, `#3050 lost ${action.type} aged ${age} ms, SAVE_MS=${SAVE}`);
+    assert(saved.game.seq >= g.seq, "lost a move already on disk");
+    if (saved.game.seq === g.seq) assert.deepEqual(saved.game, g, "saved board without the move");
+    // The host may have saved a bot's next move just before the crash, too late for the sockets to show it.
+    for (const c of old) {
+      const view = c.views.get(saved.game.seq);
+      const seen = revealedFor(saved);
+      if (view) assert.deepEqual(view, c.state.you ? viewFor(saved.game, c.state.you, seen) : watchView(saved.game, seen), "saved board was never shown");
+    }
+    await start();
+    const watcher = await connect(2, { watch: true });
+    // A bot, or a turn that ran out while the host was down, may already have moved on from the saved board.
+    if (watcher.state.game.seq === saved.game.seq) assert.deepEqual(watcher.state.game, watchView(saved.game, revealedFor(saved)), "restored board after move");
+    await Promise.all([0, 1].map(i => connect(i, { secret: old[i].welcome.secret })));
+    for (const c of peers.slice(0, 2)) assert.equal(c.state.you, old[peers.indexOf(c)].state.you, "seat after move crash");
+    const restored = await check();
+    assert(restored.game.seq >= saved.game.seq, "board went back after restart");
     return restored;
   }
   async function interrupt(kind, actor, i, room) {

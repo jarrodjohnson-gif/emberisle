@@ -87,6 +87,10 @@ WebSocket pings themselves. For a newly silent socket this normally detects the 
 intervals (up to about 60 s), subject to host scheduling. It is one unanswered ping checked at the next
 interval, not two unanswered pings. A clean close is detected sooner.
 
+A rejoin with the seat's secret does not wait for that (#3054). If the seat's old socket still reads as open, the host
+pings it at once and holds the rejoin. A pong means a live second tab, so the rejoin is refused with `Seat is taken.`
+With no pong in 3 s the old socket is cut, the seat takes the usual held-seat path, and the rejoin goes ahead.
+
 Therefore the default grace can start well after the physical network loss. The nominal time to bot
 takeover for an undetected half-open socket can be roughly 60 s detection plus 90 s grace. A suspended
 host, delayed timers or network intermediaries can extend that. Source review cannot establish actual
@@ -106,7 +110,15 @@ no reply deadline before its hello. A host that announces no hold is assumed to 
 The rejoin hello is sent once per new socket. Messages queued while the connection was down are discarded
 on rejoin, preventing an old roll or placement from replaying into the returned state. `wake()` cancels a
 pending backoff and dials immediately when the browser reports `online` or becomes visible. With a seat, it also
-replaces a socket that has been connecting for 3 s or more; it never replaces an open socket.
+replaces a socket that has been connecting for 3 s or more; it replaces an open socket only when the host does not answer.
+
+An open socket can be dead, as when a phone moves from wifi to mobile data and nothing closes the old connection.
+The client finds that out with its health check (#3054). After `wake()` it sends one at once, and with no answer in
+3 s it drops the socket and redials. On an idle page a check goes out every 30 s; a missed one shows `Reconnecting`, and
+the client waits 2 s more and asks once again before it redials. Any frame from the host counts as an answer. The host
+answers two checks at once, then one per 30 s, so the client never sends more than that. If a second `wake()` comes
+soon after the first, its check can wait up to 30 s for that budget. A watcher has no seat to redial, so a
+missed check only changes its label.
 
 If the page hits an error while it applies a `state` or `welcome`, the client logs it, takes no move against it and drops the
 socket once, so the rejoin brings a fresh copy (#3056). If that copy fails too it stays connected and does not ask again.
