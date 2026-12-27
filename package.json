@@ -110,6 +110,7 @@
     "audio-level-prove": "node scripts/audio-level-prove.mjs",
     "your-turn-cue-prove": "node scripts/your-turn-cue-prove.mjs",
     "music-prove": "node scripts/music-prove.mjs",
+    "phone-volume-prove": "node scripts/phone-volume-prove.mjs",
     "ambience-loop-prove": "node scripts/ambience-loop-prove.mjs",
     "ambience-prove": "node scripts/ambience-prove.mjs",
     "practice-trade-prove": "node --import ./server/register.mjs scripts/practice-trade-prove.mjs",
