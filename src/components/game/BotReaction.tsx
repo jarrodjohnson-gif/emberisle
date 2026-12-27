@@ -27,7 +27,7 @@ const sheetUp = () => {
 // clear whatever is in the way. The rail's card has it 8 px to the right, over the sea. Where none of those is clear of the
 // island, the tray, the log, the other seats and the Table menu (a sideways phone, the seats over the column, a small
 // window), it sits on its own seat for its 1.5 s, and still never on the island or the tray.
-type Spot = { left: number; top: number; on?: HTMLElement };
+type Spot = { left: number; top: number; on?: HTMLElement; width?: number; height?: number };
 function place(seat: string, w: number, h: number): Spot | null {
   const card = [...document.querySelectorAll<HTMLElement>(`[data-testid="seat-${seat}"], [data-testid="rail-${seat}"]`)].find((el) => el.getClientRects().length);
   if (!card) return null;
@@ -40,7 +40,7 @@ function place(seat: string, w: number, h: number): Spot | null {
   const state = useGame.getState().state;
   const land = isleOf()?.cueBoxes(state?.hexes.map((hex) => hex.id) ?? []) ?? [];
   const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => el !== card && el.getClientRects().length).map((el) => el.getBoundingClientRect());
-  const fixed = [...boxes("[data-hud-stack], .hud-utilities > *, [data-testid='gap-log'], [data-testid='bot-moment'], [data-testid='turn-moment'], [data-testid='roll-moment']")];
+  const fixed = [...boxes("[data-hud-stack], .hud-utilities > *, [data-testid='gap-log'], [data-testid='bot-moment'], [data-testid='turn-moment'], [data-testid='roll-moment'], [data-testid='banner'], [data-testid='turn-banner']")];
   const seats = boxes(".seat-card, .seat-bubble > *");
   const inside = (left: number) => Math.max(EDGE, Math.min(left, innerWidth - EDGE - w));
   const free = (left: number, top: number, others: DOMRect[]) => {
@@ -51,10 +51,12 @@ function place(seat: string, w: number, h: number): Spot | null {
     ? [[at.right + EDGE, at.top + (at.height - h) / 2]]
     : [GAP, EDGE].flatMap((gap) => [mid - w / 2, at.left, at.right - w].map((left): [number, number] => [inside(left), at.bottom + gap]));
   for (const [left, top] of tries) if (free(left, top, [...fixed, ...seats])) return { left, top };
-  // On its own seat, whose own words step aside for the 1.5 s (styles.css, [data-reacting]).
+  // On its own seat, at least the seat's size, so it stands in for the seat, whose own words step aside for the 1.5 s
+  // (styles.css, [data-reacting]).
+  w = Math.max(w, at.width);
+  h = Math.max(h, at.height);
   const left = inside(mid - w / 2);
-  const top = at.top + (at.height - h) / 2;
-  return free(left, top, fixed) ? { left, top, on: card } : null;
+  return free(left, at.top, fixed) ? { left, top: at.top, on: card, width: w, height: h } : null;
 }
 
 export function BotReaction() {
@@ -101,14 +103,24 @@ export function BotReaction() {
     if (!line) return;
     const fit = () => {
       const el = bubble.current;
-      if (el) setSpot(place(line.seat, el.offsetWidth, el.offsetHeight));
+      if (!el) return;
+      // Its own size, not the seat's it may have been stretched to.
+      const { minWidth, minHeight } = el.style;
+      el.style.minWidth = el.style.minHeight = "";
+      const next = place(line.seat, el.offsetWidth, el.offsetHeight);
+      el.style.minWidth = minWidth;
+      el.style.minHeight = minHeight;
+      setSpot((was) => (was && next && was.left === next.left && was.top === next.top && was.on === next.on ? was : next));
     };
     fit();
     window.addEventListener("resize", fit);
     // A sheet that opens over the bubble takes it down within a frame, whichever sheet it is.
+    // It also moves clear of a line that comes up after it (a bot's centre line, a banner): measured again every tenth frame.
+    let frames = 0;
     let frame = requestAnimationFrame(function watch() {
-      if (sheetUp()) down.current();
-      else frame = requestAnimationFrame(watch);
+      if (sheetUp()) return down.current();
+      if (++frames % 10 === 0) fit();
+      frame = requestAnimationFrame(watch);
     });
     return () => {
       window.removeEventListener("resize", fit);
@@ -134,7 +146,8 @@ export function BotReaction() {
       data-seat={line.seat}
       data-kind={line.kind}
       className="bot-react"
-      style={spot ? { left: spot.left, top: spot.top } : { left: 0, top: 0, visibility: "hidden" }}
+      data-on-seat={spot?.on ? "" : undefined}
+      style={spot ? { left: spot.left, top: spot.top, minWidth: spot.width, minHeight: spot.height } : { left: 0, top: 0, visibility: "hidden" }}
     >
       <SeatDot color={color} className="size-2.5" />
       {line.text}

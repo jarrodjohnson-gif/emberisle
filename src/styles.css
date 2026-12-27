@@ -616,6 +616,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
    screen for 1.5 s, 200 ms in and 200 ms out. Reduced motion has no animation (the global rule): it appears and goes. */
 .bot-react { position: fixed; z-index: 20; display: flex; align-items: center; gap: 6px; margin: 0; padding: 5px 10px; border: 1px solid #cbd3d3; border-radius: var(--radius-chip); background: #fff; box-shadow: var(--shadow-control); color: var(--ink); font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; pointer-events: none; animation: bot-react 1500ms linear both; }
 .seat-card[data-reacting] > button > * { visibility: hidden; }
+.bot-react[data-on-seat] { justify-content: center; border-radius: 14px; }
 @keyframes bot-react {
   0% { opacity: 0; animation-timing-function: var(--ease-out); }
   13.33% { opacity: 1; }
