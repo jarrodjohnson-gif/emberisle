@@ -87,9 +87,10 @@ async function clients() {
       this.talk();
     }
 
-    // One socket, as the browser opens it: the same hello fields, the health probe every 30 s.
+    // One socket, as the browser opens it: the same hello fields, the health probe every 30 s. It offers compression, as every
+    // browser does, unless --plain says not to.
     connect(hello, seat = { raw: null, seq: null }) {
-      const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+      const ws = new WebSocket(`ws://127.0.0.1:${port}`, { perMessageDeflate: !workerData.plain });
       seat.ws = ws;
       seat.read = 0;
       seat.send = (msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
@@ -322,12 +323,12 @@ function caller(port, post) {
 }
 
 function options() {
-  const usage = "node server/host-load.mjs --tables <n> --seconds <n per step> [--steps 4] [--from <n>] [--pace 3] [--restart] [--profile <file>] [--json <file>]";
+  const usage = "node server/host-load.mjs --tables <n> --seconds <n per step> [--steps 4] [--from <n>] [--pace 3] [--plain] [--restart] [--profile <file>] [--json <file>]";
   try {
     const { values } = parseArgs({
       options: {
         tables: { type: "string", default: "5" }, seconds: { type: "string", default: "30" }, steps: { type: "string", default: "4" },
-        from: { type: "string" }, pace: { type: "string", default: "3" }, restart: { type: "boolean", default: false }, profile: { type: "string" }, json: { type: "string" },
+        from: { type: "string" }, pace: { type: "string", default: "3" }, restart: { type: "boolean", default: false }, plain: { type: "boolean", default: false }, profile: { type: "string" }, json: { type: "string" },
       },
     });
     // Without --from, the steps are even shares of --tables.
@@ -382,7 +383,7 @@ async function main() {
   try {
     await startHost();
     const workers = Array.from({ length: Math.max(1, Math.min(4, availableParallelism() - 1)) }, () => {
-      const w = new Worker(new URL(import.meta.url), { workerData: { port: host.port, paceMs: opt.pace * 1000 } });
+      const w = new Worker(new URL(import.meta.url), { workerData: { port: host.port, paceMs: opt.pace * 1000, plain: opt.plain } });
       const c = caller(w, (m) => w.postMessage(m));
       w.on("error", (err) => c.fail(err));
       return c;
