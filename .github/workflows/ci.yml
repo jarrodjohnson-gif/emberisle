@@ -1167,6 +1167,9 @@ jobs:
         run: npm run payout-flight-life-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run landing-dust-prove
+      # #3237: the white ring a placed piece lands with, and bot turns no longer for it.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run landing-ripple-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-builder-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'

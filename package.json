@@ -306,6 +306,7 @@
     "land-layout-prove": "node --import ./server/register.mjs scripts/land-layout-prove.mjs",
     "classic-geometry-prove": "node --experimental-transform-types --import ./server/register.mjs scripts/classic-geometry-prove.mjs",
     "landing-dust-prove": "node scripts/landing-dust-prove.mjs",
+    "landing-ripple-prove": "node scripts/landing-ripple-prove.mjs",
     "harbor-access-prove": "node scripts/harbor-access-prove.mjs",
     "hex-variety-prove": "node scripts/hex-variety-prove.mjs",
     "seat-rail-prove": "node scripts/seat-rail-prove.mjs",
