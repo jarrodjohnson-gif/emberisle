@@ -249,15 +249,15 @@ export function toIntent(action: Action): Record<string, unknown> | null {
     case "endTurn":
       return { type: "pass" };
     case "moveRobber":
-      return { type: "rob", hexId: action.hexId, stealFrom: action.stealFrom };
+      return { ...action, type: "rob" };
     case "playKnight":
-      return { type: "play", card: "knight", hexId: action.hexId, stealFrom: action.stealFrom };
+      return { ...action, type: "play", card: "knight" };
     case "playRoad":
       return { type: "play", card: "road", ids: action.edgeIds };
     case "playPlenty":
-      return { type: "play", card: "plenty", resources: action.resources };
+      return { ...action, type: "play", card: "plenty" };
     case "playMonopoly":
-      return { type: "play", card: "monopoly", resource: action.resource };
+      return { ...action, type: "play", card: "monopoly" };
     case "discard":
       return { type: "discard", cards: action.resources };
     case "bankTrade":
@@ -274,7 +274,7 @@ export { hostUrl } from "./host-url";
 const LAST_CALL_MS = 1000;
 
 // Both action IDs and health challenges use 128 random bits, including on plain-HTTP LAN joins.
-const randomNonce = () => crypto.getRandomValues(new Uint8Array(16)).reduce((hex, b) => hex + b.toString(16).padStart(2, "0"), "");
+const randomNonce = () => crypto.getRandomValues(new Uint8Array(16)).reduce((hex, b) => hex + (b + 256).toString(16).slice(1), "");
 
 // `giveUpMs` is only for proofs that cannot wait 10 minutes: it stands in for both holds until a welcome says otherwise.
 export function connectTable(url: string, on: Partial<TableEvents>, Socket?: SocketCtor, giveUpMs?: number): TableClient {

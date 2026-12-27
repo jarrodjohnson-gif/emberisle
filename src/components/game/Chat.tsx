@@ -8,7 +8,7 @@ import { useGame, type GameLogLine } from "@/lib/game/store";
 import type { ChatLine } from "@/lib/net/table";
 import { LazyBoundary } from "@/lib/lazy";
 import { OPEN_SOUND_EVENT } from "@/lib/sound-settings";
-import { cn } from "@/lib/utils";
+import { cn, composing } from "@/lib/utils";
 import { useViewport } from "@/lib/viewport";
 
 export { SeatBubbles } from "@/components/game/talk";
@@ -22,14 +22,23 @@ const focusNext = { current: false };
 // focus back once it is drawn again. A backdrop tap or the phone's too-short guard closes it without moving the focus.
 const focusOpen = { current: false };
 
+// The text after "@name" goes on with the same word, so it was another name. ASCII only: Japanese and Chinese put no space
+// after a name.
+const goesOn = (after: string) => /^\w/.test(after);
+
 // Text renders only as React children. The mention is found with split() on the literal "@name", never a regex.
+// #3199: it lights only for the whole name, and the longest name at the table that fits wins: "@Ember 2" is not Ember.
 function Mention({ text, name }: { text: string; name: string }) {
+  const seats = useGame((s) => s.seats);
   const parts = text.split(`@${name}`);
+  // The host's answer to a look at a table lists seats without names, whatever the type says.
+  const longer = seats.filter((s) => s.name !== name && s.name?.startsWith(name)).map((s) => s.name.slice(name.length));
+  const mine = (after: string) => !goesOn(after) && !longer.some((rest) => after.startsWith(rest) && !goesOn(after.slice(rest.length)));
   return (
     <>
       {parts.map((part, i) => (
         <span key={i}>
-          {i > 0 ? <mark className="rounded bg-accent/25 px-0.5 text-inherit">{`@${name}`}</mark> : null}
+          {i === 0 ? null : mine(part) ? <mark className="rounded bg-accent/25 px-0.5 text-inherit">{`@${name}`}</mark> : `@${name}`}
           {part}
         </span>
       ))}
@@ -296,7 +305,7 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
                   onKeyDown={(e) => {
                     // Typing reaches nothing else (keys 1-6, Enter). Escape goes on to the panel's own handler above.
                     if (e.key !== "Escape") e.stopPropagation();
-                    if (e.key === "Enter") send();
+                    if (e.key === "Enter" && !composing(e)) send();
                   }}
                   className="h-11 min-w-0 flex-1 rounded-control bg-glass px-2 text-sm text-zinc-900 placeholder:text-zinc-700"
                 />
