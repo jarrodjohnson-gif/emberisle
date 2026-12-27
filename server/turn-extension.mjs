@@ -18,8 +18,9 @@ export function extensionBudget(seat, game, extensionMs = 60_000) {
   return seat.extension;
 }
 
-// Votes are transient; the consumed request and granted budget live in the saved seat.
-export function turnExtensions(room, { changed, extend, extensionMs = 60_000, voteMs = 15_000 }) {
+// Votes are transient; the consumed request and granted budget live in the saved seat. `timer` starts the vote's timer, so the
+// host can guard it (#3053).
+export function turnExtensions(room, { changed, extend, extensionMs = 60_000, voteMs = 15_000, timer: start = setTimeout }) {
   let vote = null;
   let result = null;
   let timer = null;
@@ -91,7 +92,12 @@ export function turnExtensions(room, { changed, extend, extensionMs = 60_000, vo
       budget.used = true;
       result = null;
       vote = { id: randomUUID(), key: budget.key, gameId: currentGameId(), target: target.pid, until: Date.now() + voteMs, voters, yes: voters.includes(seat.pid) ? [seat.pid] : [], no: [] };
-      timer = setTimeout(() => { sync(); if (vote) finish("failed"); }, voteMs);
+      const { id } = vote;
+      timer = start(() => {
+        if (vote?.id !== id) return;
+        sync();
+        if (vote) finish("failed");
+      }, voteMs);
       decide();
       if (vote) changed();
       return null;

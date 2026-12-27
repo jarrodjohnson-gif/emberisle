@@ -1,12 +1,14 @@
 # Lobby: font and spacing against Apple's HIG
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-hig).
+
 **Design stage only. No game code changes.** Issue [#1220](https://github.com/jarrodjohnson-gif/emberisle/issues/1220).
 Owner request (Jarrod, 2026-10-30): "Refer to Apple standards for this whole page as far as designing font, spacing, etc".
 Author: Claude Opus 5.5 (desk subagent builder), 2026-10-31. Base: `main` at `55d0575`.
 
 Owner answer 2026-10-31: A, accepted as proposed (Desk Decisions card q1220-lobby-hig).
 
-[All pictures side by side](gallery.html) · [Proposed CSS](after.css) · [Measurements](measurements.json) · [Capture log](capture.log) · [Capture utility](capture.mjs) · [Verification](verification.md)
+[All pictures side by side](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-hig/gallery.html) · [Proposed CSS](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-hig/after.css) · [Measurements](measurements.json) · [Capture log](capture.log) · [Capture utility](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-hig/capture.mjs) · [Verification](verification.md)
 
 GitHub shows HTML as source. Use the PNG links below to review there.
 
@@ -15,7 +17,7 @@ GitHub shows HTML as source. Use the PNG links below to review there.
 - The real lobby ran against a real local host, with Chromium 153.0.8010.12 and Playwright 1.63.0. These are the versions the repo proofs pin.
 - Each picture shows the host Jarrod, guest Josh, one bot, one empty seat and one chat line.
 - Each picture has a normal 4-letter room code from the host. Codes differ between sizes, not within a pair.
-- "After" is the same page, with [after.css](after.css) added on top. No `src/` file changed.
+- "After" is the same page, with [after.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-hig/after.css) added on top. No `src/` file changed.
 - The capture also sets the widest code, `WWWW`, and presses Copy. It measures both states, but pictures neither.
 - HIG numbers come from Apple's pages, read on 2026-10-31: [Typography](https://developer.apple.com/design/human-interface-guidelines/typography), [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility), [Layout](https://developer.apple.com/design/human-interface-guidelines/layout), [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons).
 - CSS px equal iPhone points at the default zoom. The table uses px.
@@ -89,7 +91,7 @@ Rows 20 and 21 do not show in pictures. Desktop Chromium reports every safe-area
 
 ## Proposed CSS
 
-These are the exact values. A builder moves them into `lobby.css` after Jarrod accepts them. The letters match [after.css](after.css).
+These are the exact values. A builder moves them into `lobby.css` after Jarrod accepts them. The letters match [after.css](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-hig/after.css).
 
 | Group | Selector | Proposed value | Rows |
 |---|---|---|---|

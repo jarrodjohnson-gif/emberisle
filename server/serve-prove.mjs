@@ -42,11 +42,11 @@ function check(line, ok) {
   if (!ok) fail(line);
 }
 
-async function start(dist) {
+async function start(dist, rooms = path.join(temp, "rooms")) {
   const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL(".", import.meta.url),
     // #369: a short lobby hold so a stranger's table drops within the proof, and a store small enough to fill.
-    env: { ...process.env, PORT: "0", DIST: dist, ROOMS_DIR: path.join(temp, "rooms"), RESULTS_DIR: `${path.join(temp, "rooms")}/results`, LOBBY_HOLD_MS: "300", AVATAR_MAX: "2", AVATAR_STORE_BYTES: "1000" },
+    env: { ...process.env, PORT: "0", DIST: dist, ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results`, LOBBY_HOLD_MS: "300", AVATAR_MAX: "2", AVATAR_STORE_BYTES: "1000" },
   });
   hosts.push(host);
   return new Promise((resolve) =>
@@ -390,7 +390,7 @@ check(`upload burst: ${burst} accepted, then ${r.status}`, burst >= 1 && burst <
 
 for (const s of [a, c, e, watcher]) s.ws.close();
 
-const bare = await start(empty);
+const bare = await start(empty, path.join(temp, "rooms-bare")); // #3112: two hosts can no longer share one rooms folder
 r = await get(bare, "/");
 check(`host with DIST=<empty dir>: GET / -> ${r.status}`, r.status === 503 && r.body.includes("npm run build"));
 

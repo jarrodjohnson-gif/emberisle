@@ -5,7 +5,7 @@ import type { GameState, HexCell, Vertex } from "@/lib/game/types";
 // Adjacent producing-hex pips for a legal opening corner (issue #546). Hover on desktop; tap/pending on touch.
 // Screen-space tracking uses __isle.screenOf so the board renderer stays untouched.
 
-type IsleApi = { screenOf(id: string): { x: number; y: number } | null };
+type IsleApi = { screenOf(id: string): { x: number; y: number } | null; cueBoxes(ids: string[]): { top: number }[] };
 
 function producingPips(state: GameState, vertex: Vertex): number[] {
   const byId = new Map(state.hexes.map((h) => [h.id, h]));
@@ -27,7 +27,7 @@ export function SetupPipHints() {
     return s.highlights().vertices.join("\0");
   });
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number; lift: number } | null>(null);
   const hintRef = useRef<HTMLDivElement>(null);
 
   const opening = legalKey.length > 0;
@@ -35,6 +35,8 @@ export function SetupPipHints() {
 
   const focusId =
     pending?.kind === "vertex" && legal.includes(pending.id) ? pending.id : hoverId && legal.includes(hoverId) ? hoverId : null;
+
+  const tapped = !!focusId && focusId === pending?.id;
 
   useEffect(() => {
     if (!opening || !legal.length) {
@@ -73,19 +75,27 @@ export function SetupPipHints() {
     const tick = () => {
       const isle = (window as unknown as { __isle?: IsleApi }).__isle;
       const p = isle?.screenOf(focusId) ?? null;
-      setAnchor(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null);
+      // #3291: a tapped corner shows the seat's outpost, so the hint sits above that piece, not on it.
+      const top = tapped ? isle?.cueBoxes([focusId])[0]?.top : undefined;
+      setAnchor(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { ...p, lift: Math.max(0, p.y - (top ?? p.y)) } : null);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [focusId]);
+  }, [focusId, tapped]);
 
   useLayoutEffect(() => {
     const el = hintRef.current;
     if (!el || !anchor) return;
     el.style.left = `${anchor.x}px`;
     el.style.top = `${anchor.y}px`;
-    const box = el.getBoundingClientRect();
+    el.style.marginTop = `${-anchor.lift}px`;
+    let box = el.getBoundingClientRect();
+    if (box.top < 0) {
+      // No room above the piece: back to the corner itself.
+      el.style.marginTop = "0px";
+      box = el.getBoundingClientRect();
+    }
     const overflowLeft = -box.left;
     const overflowRight = box.right - window.innerWidth;
     const overflowTop = -box.top;

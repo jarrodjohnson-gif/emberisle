@@ -64,7 +64,7 @@ const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
 process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
-  env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
+  env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, OPEN_CAP: "100" },
 });
 process.on("exit", () => host.kill());
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
@@ -79,7 +79,7 @@ await vite.listen();
 const URL_ = `http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${hostPort}`;
 
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 
 const errors = [];
@@ -147,6 +147,23 @@ async function prove(p, moment, { island = true } = {}) {
       const sel = 'button, a[href], input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])';
       const chat = (el) =>
         !!el.closest('[data-testid="chat-sheet"], section[aria-label="Table chat"]') || /^Open chat/.test(el.getAttribute("aria-label") ?? "");
+      // CSS promotes visible overflow-x to auto beside non-visible overflow-y. Probe the independent x rule,
+      // restoring the exact inline style before measuring. Only a real horizontal scroller may trim sideways.
+      const xOverflow = new WeakMap();
+      const horizontal = (a, x, y) => {
+        if (x !== "auto" || y === "visible" || y === "clip") return x;
+        if (!xOverflow.has(a)) {
+          const inline = a.getAttribute("style");
+          const { scrollLeft, scrollTop } = a;
+          a.style.setProperty("overflow-y", "visible", "important");
+          try { xOverflow.set(a, getComputedStyle(a).overflowX); }
+          finally {
+            if (inline === null) a.removeAttribute("style"); else a.setAttribute("style", inline);
+            a.scrollLeft = scrollLeft; a.scrollTop = scrollTop;
+          }
+        }
+        return xOverflow.get(a);
+      };
       const out = [];
       const chatOut = [];
       const small = [];
@@ -162,7 +179,7 @@ async function prove(p, moment, { island = true } = {}) {
         for (let a = el.parentElement; a; a = a.parentElement) {
           const { overflowX, overflowY } = getComputedStyle(a);
           const c = a.getBoundingClientRect();
-          if (/auto|scroll/.test(overflowX)) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
+          if (/auto|scroll/.test(horizontal(a, overflowX, overflowY))) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
           if (/auto|scroll/.test(overflowY)) Object.assign(r, { top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) });
         }
         if (r.right - r.left < 1 || r.bottom - r.top < 1) continue;

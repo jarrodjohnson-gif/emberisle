@@ -1,7 +1,7 @@
 // #1418: one button type and one keyboard focus colour (owner, #1298: option A and option A; design in docs/design/button-audit).
 // At 430x932, 390x844, 375x812, 820x1180, 844x390 and 1280x720, on the title, a played lobby, a main-phase table, an
 // incoming offer, the trade window, the fortune tray, the table menu and the results:
-// - every Button is 15 px / 22 px, weight 600, but two that keep their own type, as in the packet's after.css: the lobby
+// - every Button is 15 px / 22 px, weight 600, but two that keep their own type, as the design packet drew them: the lobby
 //   (its accepted scale, decision 7 of #1274) and the trade window's 12 px need pills (seat-needs.css);
 // - no Button label outside the lobby wraps onto a second line or clips (the title's Pass and play / Host a table row is the tight one, #2493),
 //   and every such Button is at least 44 x 44;
@@ -30,7 +30,7 @@ const INK = "rgb(38, 61, 60)";
 const PENDING_TYPE = new Set(["fortunes-button"]);
 const PENDING_FOCUS = new Set(["win-row"]);
 // #2294: the title's fields, selects and section toggles, read with both sections open.
-const TITLE_FIELDS = ["Join code", "Your seat", "Your name", "Game options", "Seats", "Online number tokens", "Online fog of war", "Practice wayfarer", "Online wayfarer", "Hotseat wayfarer"];
+const TITLE_FIELDS = ["Join code", "Your seat", "Your name", "Game options", "Seats", "Online number tokens", "Online fog of war", "Practice wayfarer", "Online wayfarer", "Pass and play wayfarer"];
 
 let rooms;
 let host;
@@ -156,7 +156,7 @@ try {
   await vite.listen();
   url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
   browser = await chromium.launch({
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    paintBoard: !!pictures, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
 
   for (const [width, height] of SIZES) {
@@ -279,6 +279,9 @@ try {
     await screen(table, "results", 12);
     await table.context().close();
     out.sizes.push(rec);
+    // Every screen really had the buttons and the focus stops its loops walked: none of them ran over an empty list.
+    for (const name of ["trade", "fortunes", "menu", "results"]) assert.ok(rec.screens[name].focus.length > 3, `${tag}: Tab reaches the ${name} screen's buttons (${rec.screens[name].focus.length})`);
+    for (const [name, s] of Object.entries(rec.screens)) assert.ok(s.buttons.some((b) => b.primitive), `${tag}: the ${name} screen shows a Button, so its size, wrap and type were read`);
     console.log(`${tag}: ${Object.entries(rec.screens).map(([n, s]) => `${n} ${s.buttons.length} buttons, ${s.focus.length} focused`).join("; ")}`);
   }
 } finally {
