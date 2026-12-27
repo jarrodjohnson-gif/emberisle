@@ -14,7 +14,7 @@
 // What this cannot show of a real iPhone: Safari's sound rules, the notch, the toolbars moving, low memory.
 // Needs `npm run build` and `npx playwright install webkit`. Run: npm run webkit-prove
 //   -- --engine chromium   the same steps in Chromium, to tell a WebKit fault from any other
-//   -- --part practice     only steps 1 to 4; `--part online` is only step 5, `--part passing` only step 6
+//   -- --part practice     only steps 1 to 4; `--part online` is only step 5
 //   -- --shots <folder>    also keeps a picture of each step; a failure always writes one to test-results/
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -28,7 +28,7 @@ const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.i
 const ENGINE = arg("--engine") ?? "webkit";
 assert.ok(["webkit", "chromium"].includes(ENGINE), `--engine ${ENGINE}: webkit or chromium`);
 const PART = arg("--part");
-assert.ok([null, "practice", "online", "passing"].includes(PART), `--part ${PART}: practice, online or passing`);
+assert.ok([null, "practice", "online"].includes(PART), `--part ${PART}: practice or online`);
 const SHOTS = arg("--shots");
 const { defaultBrowserType: _, ...PHONE } = devices["iPhone 17 Pro Max"];
 const SIDEWAYS = devices["iPhone 17 Pro Max landscape"].viewport;
@@ -492,7 +492,9 @@ try {
   console.log(`webkit-prove: ${browser.browserType().name()} ${browser.version()}, ${PHONE.viewport.width}x${PHONE.viewport.height} at ${PHONE.deviceScaleFactor}x`);
   assert.equal(browser.browserType().name(), ENGINE, "the engine under test");
 
-  for (const [name, part] of Object.entries({ practice, online, passing })) if (!PART || PART === name) await part();
+  if (PART !== "online") await practice();
+  if (PART !== "practice") await online();
+  if (!PART) await passing();
   console.log(`webkit-prove: PASS in ${((Date.now() - T0) / 1000).toFixed(1)}s`);
 } catch (e) {
   console.error("FAIL", e);
