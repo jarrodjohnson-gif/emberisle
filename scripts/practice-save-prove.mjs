@@ -459,15 +459,22 @@ try {
     await next.goto(URL_);
     await offer(next).tap({ timeout: STEP_MS });
     await inPlay(next);
+    // Each tab is a process of its own, and a write reaches the other one a moment later: read the save once both see the same.
+    const saved = async () => {
+      const end = Date.now() + STEP_MS;
+      for (;;) {
+        const [a, b] = [(await stored(old)).save, (await stored(next)).save];
+        if (a === b || Date.now() > end) return b;
+      }
+    };
     // The older tab may still have bots moving, so its next move comes before the newer tab's first.
-    const taken = (await stored(next)).save;
+    const taken = await saved();
     await old.evaluate(() => window.__emberisle.setState((s) => ({ state: { ...s.state, seq: s.state.seq + 5 } })));
     check("two tabs: Continue takes the save over at once", !!taken && (await stored(next)).save === taken);
 
     const roll = (page) => page.evaluate(() => (window.__emberisle.getState().dispatch({ type: "roll" }), window.__emberisle.getState().state.dice));
     // Headless tabs are never hidden, so the two events that write a save are sent by hand.
     const wake = (page) => page.evaluate(() => (document.dispatchEvent(new Event("visibilitychange")), window.dispatchEvent(new Event("pagehide"))));
-    const saved = async () => (await stored(next)).save;
 
     await roll(next);
     const newest = await saved();
