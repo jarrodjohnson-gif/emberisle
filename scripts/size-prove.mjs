@@ -61,12 +61,11 @@ const CEILINGS = [
   // index 130,400 B: counter-offer store wiring (#1761, PR #1872), +306 B, measured 130,258 B. Dispatcher's call under the same 2026-11-30 grant.
   // index 130,700 B: short desktop windows show the seats as the header strip (#2302), +170 B, measured 130,548 B
   // (main 130.38 kB). Claude's call under the same 2026-11-30 grant.
-  // #3394, 2026-12-27: raised from 130,700 B to 132,000 B: main at 98fd23ac merged with the open test groups (#3244, #3319, #3359,
-  // #3376, #3379) measured 130,989 B (main 129,753 B). Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
-  { name: "index", gzipBytes: 132000 },
+  { name: "index", gzipBytes: 130700 },
   // #1857, 2026-11-28: three.js split to three.core; measured 132,485 B. Set by the dispatcher under the 2026-11-28 standing delegation (DECISIONS).
   // (Earlier: #1877, 2026-11-24, raised from 204,500 B to 205,500 B.)
-  // #3394, 2026-12-27: raised from 140,000 B to 142,000 B: the same merge measured 139,882 B (main 137,091 B). Same delegation.
+  // #3394, 2026-12-27: raised from 140,000 B to 142,000 B: main at 98fd23ac merged with the open test groups (#3244, #3319, #3359,
+  // #3376, #3379) measured 139,882 B (main 137,091 B). Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "IslandCanvas", gzipBytes: 142000 },
   // #1857, 2026-11-28: the soft shadows (SSAOPass, SimplexNoise, SSAOShader) load after the first frame; measured 5,078 B gzip.
   // New chunk only; ceiling is measured plus about 10%. Owner chose A (shadows may arrive a moment later) on #1857.
