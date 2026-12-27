@@ -5,6 +5,7 @@ import { CopyFallback, useCopy } from "@/components/game/CopyText";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import { useGame } from "@/lib/game/store";
 import type { Seat } from "@/lib/net/table";
+import { composing } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import "./lobby.css";
 
@@ -52,7 +53,7 @@ function OwnName({ seat }: { seat: Seat }) {
       onBlur={(e) => finish(true, e.currentTarget.value)}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key == "Enter" || e.key == "Escape") {
+        if (!composing(e) && (e.key == "Enter" || e.key == "Escape")) {
           e.preventDefault();
           finish(e.key == "Enter", e.currentTarget.value, true);
         }
@@ -114,11 +115,11 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
         <div className="lobby-cover lobby-layout-cover">
           <div className="lobby-header">
             {/* #1430: the code is the copy button. A tap copies the join link, and the code fades to a small "Copied" in place. */}
-            <button type="button" className="lobby-code" data-copied={copied?.ok || undefined} aria-label={`Table code ${[...code].join(" ")}. Copy link`} onClick={() => {
+            <button type="button" id="lobby-code" aria-labelledby="lobby-code lobby-code-text" className="lobby-code" data-copied={copied?.ok || undefined} aria-label={`Table code ${[...code].join(" ")}. Copy link`} onClick={() => {
               const host = new URLSearchParams(location.search).get("host");
               copy("link", `${location.origin}${location.pathname}?code=${code}${host ? `&host=${encodeURIComponent(host)}` : ""}`);
             }}>
-              <span ref={codeElement} data-testid="table-code" className="font-display">{code}</span>
+              <span ref={codeElement} id="lobby-code-text" data-testid="table-code" className="font-display">{code}</span>
               <span>Copied</span>
             </button>
             {/* #1750, answer A: the caption sits here when code, caption and Numbers fit one row; else in the tab row. CSS picks one. */}
@@ -137,7 +138,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
               <ConnectionStatus />
             </div>
           </div>
-          {games ? <LazyBoundary failed={<Button variant="outline" onClick={() => setGames(false)}>Close</Button>}><Play onGame={setOpen} /></LazyBoundary> : (
+          {games ? <LazyBoundary failed={<Button variant="outline" onClick={() => setGames(false)}>Close</Button>}><Play onGame={setOpen} status={status} /></LazyBoundary> : (
           <>
           <ul data-testid="lobby-players" className="lobby-players">
             {[...Array(most).keys()].map(i => {

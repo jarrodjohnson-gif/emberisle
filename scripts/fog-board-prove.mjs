@@ -104,6 +104,13 @@ const readBoard = () => Promise.all([import("/src/lib/game/board.ts"), import("/
     // A piece reveals every hex it touches (#2124), so no piece stands on fog: count the pieces on revealed land and any touching fog.
     oppOnFog: state.vertices.filter((v) => v.building && v.building.playerId !== state.you && v.hexes.some((id) => veiled.includes(id))).length,
     pieces: iso.pieces.children.length,
+    // Each opponent's outpost by its corner: whether a piece with something to draw stands there, in view.
+    oppPieces: state.vertices.filter((v) => v.building && v.building.playerId !== state.you).map((v) => {
+      const piece = iso.pieces.children.find((o) => o.userData.key === `v:${v.id}`);
+      let meshes = 0;
+      piece?.traverseVisible((o) => { if (o.isMesh && o.geometry.attributes.position.count > 0) meshes++; });
+      return { id: v.id, off: piece ? Math.hypot(piece.position.x - v.x, piece.position.z - v.z) : null, meshes: iso.pieces.visible ? meshes : 0 };
+    }),
   };
 });
 
@@ -158,6 +165,7 @@ try {
     const numbered = b.revealed.filter((h) => h.pip != null);
     check(`${t}: every revealed hex with a number has its disc and its ground`, numbered.length > 0 && b.tokens.length === numbered.length && numbered.every((h) => b.tokens.includes(h.id) && Number.isFinite(h.ground)), `${numbered.length} of ${b.revealed.length} revealed`);
     check(`${t}: an opponent's outpost stands on revealed land, and is drawn`, b.onLand > 0 && b.oppOnFog === 0 && b.pieces > 0, `${b.onLand} on revealed land, ${b.oppOnFog} touching fog, ${b.pieces} pieces`);
+    check(`${t}: each of the opponents' three outposts is drawn on its own corner`, b.oppPieces.length === 3 && b.oppPieces.every((p) => p.meshes > 0 && p.off < 0.01), JSON.stringify(b.oppPieces));
     check(`${t}: the wayfarer stands on a veiled hex, in view`, b.robber.veiled && b.robber.dx < 0.01 && b.robber.visible && b.robber.attached, JSON.stringify(b.robber));
     const dull = Object.fromEntries(b.colours.map(([id, v]) => [id, v])), others = b.colours.filter(([id]) => id !== b.robber.id).map(([, v]) => v);
     check(`${t}: the fog under the wayfarer is dulled`, others.length > 0 && dull[b.robber.id] < Math.min(...others) - 0.01, `${dull[b.robber.id]?.toFixed(2)} against ${Math.min(...others).toFixed(2)}`);

@@ -249,15 +249,15 @@ export function toIntent(action: Action): Record<string, unknown> | null {
     case "endTurn":
       return { type: "pass" };
     case "moveRobber":
-      return { type: "rob", hexId: action.hexId, stealFrom: action.stealFrom };
+      return { ...action, type: "rob" };
     case "playKnight":
-      return { type: "play", card: "knight", hexId: action.hexId, stealFrom: action.stealFrom };
+      return { ...action, type: "play", card: "knight" };
     case "playRoad":
       return { type: "play", card: "road", ids: action.edgeIds };
     case "playPlenty":
-      return { type: "play", card: "plenty", resources: action.resources };
+      return { ...action, type: "play", card: "plenty" };
     case "playMonopoly":
-      return { type: "play", card: "monopoly", resource: action.resource };
+      return { ...action, type: "play", card: "monopoly" };
     case "discard":
       return { type: "discard", cards: action.resources };
     case "bankTrade":
@@ -270,16 +270,15 @@ export function toIntent(action: Action): Record<string, unknown> | null {
 export { hostUrl } from "./host-url";
 
 // Waits between reconnect attempts: 1, 2, 4, 8 s, then every 15 s, for as long as the host holds the seat (docs/research/rejoin.md).
-// The last redial lands this long before the host lets the seat go, so the hold always outlasts the retries (G7, #528).
-const LAST_CALL_MS = 1000;
+// The last redial lands LAST_CALL_MS, 1 s, before the host lets the seat go, so the hold always outlasts the retries (G7, #528).
 
 // Both action IDs and health challenges use 128 random bits, including on plain-HTTP LAN joins.
-const randomNonce = () => crypto.getRandomValues(new Uint8Array(16)).reduce((hex, b) => hex + b.toString(16).padStart(2, "0"), "");
+const randomNonce = () => crypto.getRandomValues(new Uint8Array(16)).reduce((hex, b) => hex + (b + 256).toString(16).slice(1), "");
 
 // `giveUpMs` is only for proofs that cannot wait 10 minutes: it stands in for both holds until a welcome says otherwise.
 export function connectTable(url: string, on: Partial<TableEvents>, Socket?: SocketCtor, giveUpMs?: number): TableClient {
   const Ctor = Socket ?? (globalThis.WebSocket as unknown as SocketCtor);
-  const queue: (() => Record<string, unknown>)[] = [];
+  const queue: (Record<string, unknown> | (() => Record<string, unknown>))[] = [];
   let ws: SocketLike;
   let closedByUs = false;
   // Set by the first welcome. With a seat to go back to, an unexpected close means dial again.
@@ -380,9 +379,8 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     ws.send(JSON.stringify(msg));
   };
   const send = (msg: Record<string, unknown> | (() => Record<string, unknown>)) => {
-    const fn = typeof msg === "function" ? msg : () => msg;
-    if (ws.readyState === 1) raw(fn());
-    else queue.push(fn);
+    if (ws.readyState === 1) raw(typeof msg === "function" ? msg() : msg);
+    else queue.push(msg);
   };
 
   // Gameplay is never queued. Only the latest state on this connection authorizes an intent.
@@ -410,17 +408,18 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     setExtension(null);
     stopHealth();
     if (closedByUs) return;
-    if (attempt === 0) lostAt = Date.now();
+    if (!attempt) lostAt = Date.now();
     // Redial until the last call before the host's hold ends; by then the seat is as good as gone.
-    const left = lostAt + hold[+inGame as 0 | 1] - LAST_CALL_MS - Date.now(); // +inGame is 0 or 1, and hold has both
+    const left = lostAt + hold[+inGame as 0 | 1] - 1000 - Date.now(); // +inGame is 0 or 1, and hold has both
     if (!seat || left <= 0) {
       giveUp(taken);
       return;
     }
     attempt += 1;
+    // Set before the listeners hear of it, so one that throws cannot stop the redial (#3056).
+    timer = setTimeout(dial, Math.min(500 * 2 ** attempt, 15000, left));
     health("Reconnecting");
     on.reconnecting?.(attempt);
-    timer = setTimeout(dial, Math.min(1000 * 2 ** (attempt - 1), 15000, left));
   };
 
   // The connection is lost, as when the network goes: recovery starts now. A plain close() waits for the host to
@@ -437,6 +436,12 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   // welcome, healthTimer is this deadline: the welcome's probeHealth clears it, and lost() and giveUp() stop it.
   const cut = () => (healthTimer = setTimeout(drop, Math.min(1e4, lostAt + hold[+inGame as 0 | 1] - Date.now())));
 
+  // A message that could not be applied (#3056) is logged once per type, without its body: that can hold a hand. A broken
+  // `state` or `welcome` authorizes no move, and a seat asks for a fresh copy by dropping and rejoining, once. It may ask
+  // again only after two good states in a row, the rejoin's own and a live one, so a bad update after every rejoin cannot loop.
+  const logged: Record<string, true> = {};
+  let strikes = 0;
+
   const dial = () => {
     timer = null;
     const sock = (ws = new Ctor(url));
@@ -449,21 +454,33 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     ws.onopen = () => {
       clearTimeout(healthTimer);
       // The rejoin hello goes out here only, never through the queue, so it is sent once per socket.
-      if (seat && (attempt > 0 || rejoining)) {
+      if (seat && (attempt || rejoining)) {
         rejoining = true;
         cut();
         raw({ type: "hello", proto: PROTO, caps: CAPS, ...seat });
         // Anything sent while the socket was down is stale after a rejoin (a second roll, an old placement).
         queue.length = 0;
       }
-      for (const fn of queue.splice(0)) raw(fn());
+      queue.splice(0).forEach(send);
     };
     ws.onclose = () => lost(sock);
     ws.onmessage = (ev) => {
       if (sock !== ws) return;
       heardAt = performance.now();
       answered();
-      try { handle(JSON.parse(String(ev.data))); } catch {}
+      let msg: { type: string }, type: string;
+      try { type = (msg = JSON.parse(ev.data as string)).type; } catch { return; }
+      try { handle(msg); } catch (err) {
+        if (!logged[type]) console.error("table", type, err);
+        logged[type] = true;
+        if (type === "state" || type === "welcome") {
+          stamp = null;
+          // Counted before the drop, as a listener that throws there would skip it and the rejoins would never stop.
+          const asked = strikes;
+          strikes = 2;
+          if (!asked && seat) drop();
+        }
+      }
     };
   };
 
@@ -483,8 +500,8 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
       case "welcome": {
         stamp = null;
         const m = msg as Parameters<TableEvents["welcome"]>[0];
-        if (typeof m.secret === "string") seat = { code: m.code, secret: m.secret };
-        if (typeof m.holdMs === "number" && typeof m.lobbyHoldMs === "number") hold = [m.lobbyHoldMs, m.holdMs];
+        if (m.secret) seat = { code: m.code, secret: m.secret };
+        hold = [m.lobbyHoldMs ?? hold[0], m.holdMs ?? hold[1]];
         awaitingState = rejoining && inGame;
         probe ??= null;
         if (!awaitingState) health("Reachable");
@@ -493,7 +510,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
         taken = false;
         attempt = 0;
         on.welcome?.(m);
-        if (typeof m.serverNow === "number" && hellos === 1) on.clock?.(m.serverNow - helloAt);
+        if (m.serverNow && hellos === 1) on.clock?.(m.serverNow - helloAt);
         hellos = 0;
         break;
       }
@@ -506,24 +523,25 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
         inGame = true;
         on.state?.(msg as never);
         if (awaitingState) { awaitingState = false; health("Reachable"); }
+        if (strikes) strikes--;
         break;
       case "log":
         on.log?.(String(msg["text"]));
         break;
       case "openTables":
-        on.openTables?.(Array.isArray(msg["tables"]) ? (msg["tables"] as OpenTableEntry[]) : []);
+        on.openTables?.(msg["tables"] as OpenTableEntry[]);
         break;
       case "error": {
         const message = String(msg["message"]);
         taken = rejoining && message === "Seat is taken.";
-        if (taken && attempt > 0) {
+        if (taken && attempt) {
           // After a drop the host can still see our old socket as open (no keepalive yet, #202).
           // Close this one and keep backing off until the host lets the old one go.
           ws.close();
           break;
         }
         attached?.refused?.(url, msg["code"], attachedCredential);
-        on.error?.(message, msg["request"] === "need" ? "need" : undefined);
+        on.error?.(message, msg["request"] as "need" | undefined);
         if (rejoining) {
           // "Seat is taken." on a fresh rejoin: another tab of ours is sitting in it, so keep the secret.
           // "Seat is gone." or no such table: nothing to go back to.
@@ -545,17 +563,15 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
       credential: attachedCredential = (attached = me.profile)?.credentialForHost(url) || undefined,
     }));
 
-  const up = (code: string) => code.toUpperCase();
-
   return {
     open: initialHello,
-    join: (code, me) => initialHello(me, { code: up(code) }),
-    watch: (code) => send({ type: "hello", proto: PROTO, caps: CAPS, code: up(code), watch: true }),
-    peek: (code) => send({ type: "peek", code: up(code) }),
+    join: (code, me) => initialHello(me, { code: code.toUpperCase() }),
+    watch: (code) => send({ type: "hello", proto: PROTO, caps: CAPS, code: code.toUpperCase(), watch: true }),
+    peek: (code) => send({ type: "peek", code: code.toUpperCase() }),
     list: () => send({ type: "list" }),
     rejoin: (code, secret) => {
       stamp = null;
-      seat = { code: up(code), secret };
+      seat = { code: code.toUpperCase(), secret };
       rejoining = true;
       // Not queued: onopen sends it, so a failed first dial cannot leave a second hello behind.
       if (ws.readyState === 1) raw({ type: "hello", proto: PROTO, caps: CAPS, ...seat });

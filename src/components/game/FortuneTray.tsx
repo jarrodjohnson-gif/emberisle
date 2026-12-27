@@ -19,7 +19,7 @@ const lower = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
 // Plenty's chips count their picks in the label and the caption under them is a live region; Monopoly's are radios.
 function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; picks: Resource[]; bank: Record<Resource, number>; onPick: (r: Resource) => void }) {
   return (
-    <div role={kind === "plenty" ? "group" : "radiogroup"} aria-label={kind === "plenty" ? "Goods to take" : "Kind to take"} className="flex gap-[4px]">
+    <div role={kind === "plenty" ? "group" : "radiogroup"} aria-label={kind === "plenty" ? "Goods to take" : "Kind to take"} className="fortune-chips flex gap-[4px]">
       {RESOURCES.map((r) => {
         const Icon = RESOURCE_ICON[r];
         const n = picks.filter((x) => x === r).length;
@@ -92,7 +92,11 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
 
   // Why a kind cannot be played right now; null when it can. Points are never played: they count at the end.
   const blocked = (kind: DevKind): string | null => {
-    if (!me || state.current !== me.id || (state.phase !== "main" && state.phase !== "roll")) return "On your turn";
+    if (!me || state.current !== me.id) return "On your turn";
+    // #3282: it is my turn in these two steps, so the reason names the step, not the turn.
+    if (state.phase === "robber") return "After the wayfarer";
+    if (state.phase === "discard") return "After the discards";
+    if (state.phase !== "main" && state.phase !== "roll") return "On your turn";
     if (playable(me, kind) <= 0) return "Bought this turn";
     if (state.playedCard) return "One fortune a turn";
     if (state.phase !== "main") return kind === "knight" ? null : "After the roll";

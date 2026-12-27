@@ -20,6 +20,8 @@
 // 11. A temp file left in a backup by a host killed while redacting it is gone after the next boot, with or without a deleted
 //     profile (#3061). One of a live process stays, one that cannot be removed is logged, and neither the leftovers nor the
 //     sweep makes a new backup.
+// 12. With the rooms unchanged, one file in the newest backup cannot be read. The next boot makes a new whole backup, serves
+//     the saved table and does not crash (#3042).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -376,6 +378,7 @@ try {
   assert.deepEqual(ring(t), ["1", "2"], "a leftover in the newest backup makes no new backup");
   assert.deepEqual(readFileSync(path.join(t.bak, "1", "BKLL.json")), old, "the sweep leaves the backup itself alone");
   await kill9();
+  const unchanged = readFileSync(path.join(t.rooms, "BKLL.json"));
   // The profile is deleted. This proof's own process stands in for a live writer.
   mkdirSync(t.profiles, { recursive: true });
   writeFileSync(path.join(t.profiles, "profiles.json"), JSON.stringify({ schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: { [goneId]: Date.now() }, devices: {}, unknownLogins: {} }));
@@ -391,6 +394,8 @@ try {
   assert.equal(lines(h, `cannot remove orphan ${path.basename(stuck)}`).length, 1, `one line logged: ${h.log}`);
   await served(h, "BKLL");
   await kill9();
+  // The rejoin above changes the table, and the host may have saved it before the kill: put the unchanged room back.
+  writeFileSync(path.join(t.rooms, "BKLL.json"), unchanged);
   rmSync(stuck, { recursive: true });
   // The boot after the sweep, with the live process's file still there.
   h = await boot(t);
@@ -398,6 +403,22 @@ try {
   assert.equal(files(path.join(t.bak, "2"))["BKLL.json"], same, "the newest backup keeps its bytes");
   await kill9();
   console.log("leftover temp files: gone from both backups, a live process's kept, a stuck one logged, no new backup made");
+
+  // 12. A folder where the backup's copy of the room goes. Reading it fails for root too, unlike a file mode.
+  const x = folders("unreadable");
+  seed(x.rooms, "BKMM", { shape: 3 });
+  h = await boot(x);
+  await kill9();
+  const saved = files(x.rooms);
+  const copy = path.join(x.bak, "1", "BKMM.json");
+  rmSync(copy);
+  mkdirSync(copy);
+  h = await boot(x);
+  assert.deepEqual(ring(x), ["1", "2"], `an unreadable newest backup: a new one is made: ${h.log}`);
+  assert.deepEqual(files(path.join(x.bak, "2")), saved, "the new backup is the rooms as they are, byte for byte");
+  await served(h, "BKMM");
+  await kill9();
+  console.log("unreadable backup: a new whole backup was made and the table served");
 
   console.log("room-backup prove ok");
   process.exit(0);
