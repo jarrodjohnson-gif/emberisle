@@ -1,10 +1,13 @@
 name: CI
 
 # Non-draft pull requests run the full suite; main pushes run build and server checks.
-# build, server and browser-a run on separate runners; browser-b has nineteen matrix legs after build's dist/:
+# build, server and browser-a run on separate runners; browser-b has twenty-six matrix legs after build's dist/:
 # flows-a, flows-b, flows-c, flows-d, flows-e, presentation, presentation-2, presentation-3, presentation-4,
 # presentation-5, presentation-6, presentation-7, presentation-8, presentation-9, presentation-10,
-# presentation-11, scene-life, scene-water and scene-land.
+# presentation-11, presentation-12, presentation-13, presentation-14, presentation-15, presentation-16, presentation-17,
+# presentation-18, scene-life, scene-water and scene-land.
+# #3048: once the proofs stopped drawing a board nobody looks at, seven browser-b legs and two browser-a legs were added and
+# 128 steps moved, so each leg's proofs total about 8 to 11 minutes. Times below this line are from before that.
 # #2243: presentation-2 hit its 30-minute timeout and most legs ran 23-25 minutes. Three legs were added and steps
 # moved by median step time (9 PR runs, Dec 13) so each leg's proofs total about 15-18 minutes.
 # #2377: presentation-3 ran 27-30 of its 30 minutes and other legs peaked at 21-23 minutes on slow runners. flows-e,
@@ -21,7 +24,7 @@ name: CI
 # added and steps moved, on PR run step times from Dec 23 and 24.
 # The four existing required browser-b names stay; checks gates the result of the entire matrix.
 # Heavy scene proofs are isolated from UI proofs; #1034 tracks measured timing and full-green-run acceptance.
-# browser-a is split six ways (a1, a2, a3, a4, a5, a6) by measured step time.
+# browser-a is split eight ways (a1 to a8) by measured step time.
 # #2267: the three legs had reached 21-25 minutes (27 green PR runs, Dec 13; proofs about 54 minutes in all).
 # Four legs would still average about 14.5 minutes, so a4 and a5 were added and 18 steps moved.
 # Replayed on those 27 runs, each leg averages about 12 minutes and peaks at about 13.6.
@@ -294,6 +297,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run nearest-coast-prove
       - if: needs.changes.outputs.docs_only != 'true'
+        run: npm run piece-shapes-prove
+      - if: needs.changes.outputs.docs_only != 'true'
         run: npm run profiles-lifecycle-prove
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run store-lifecycle-guards-prove
@@ -515,6 +520,8 @@ jobs:
           failfile="$RUNNER_TEMP/failed-proofs.txt"
           : > "$failfile"
           # npm test is one `&&` chain. This shell names the file that stops it. A script with no `&&` runs unchanged.
+          # #3048: most of its files wait on real timers, so three copies of npm test run side by side and each takes every
+          # third file (LANE 0, 1, 2 of LANES). Without LANES a copy runs them all.
           cat > "$RUNNER_TEMP/named-test.sh" << 'EOF'
           #!/bin/bash
           script=$2
@@ -523,6 +530,7 @@ jobs:
             *) exec /bin/bash -c "$script" ;;
           esac
           rest=$script
+          at=0
           while true; do
             case "$rest" in
               *" && "*) cmd=${rest%% && *}; rest=${rest#* && } ;;
@@ -530,7 +538,12 @@ jobs:
             esac
             name=$(printf '%s\n' "$cmd" | grep -oE '[A-Za-z0-9._-]+\.mjs' | grep -vx 'register\.mjs' | head -1)
             [ -n "$name" ] || name=$cmd
-            /bin/bash -c "$cmd" && code=0 || code=$?
+            code=0
+            if [ $((at % ${LANES:-1})) -eq "${LANE:-0}" ]; then
+              echo "npm test: $name"
+              /bin/bash -c "$cmd" || code=$?
+            fi
+            at=$((at + 1))
             if [ "$code" -ne 0 ]; then
               echo "FAILED $name (exit $code)" | tee -a "${FAILED_PROOFS:-/dev/stderr}"
               exit "$code"
@@ -540,7 +553,7 @@ jobs:
           EOF
           sed -i.bak 's/^          //' "$RUNNER_TEMP/named-test.sh" && rm -f "$RUNNER_TEMP/named-test.sh.bak"
           chmod +x "$RUNNER_TEMP/named-test.sh"
-          mkdir -p "$RUNNER_TEMP/main-host" "$RUNNER_TEMP/side-host"
+          mkdir -p "$RUNNER_TEMP/side-host"
           # name is the proof; the npm run line is what registered-prove reads.
           run_named() {
             local name=$1 limit=$2 code=0
@@ -611,22 +624,30 @@ jobs:
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!
-          status=0
-          code=0
-          before=$(wc -l < "$failfile" | tr -d ' ')
-          ROOMS_DIR="$RUNNER_TEMP/main-host/rooms" \
-          PROFILES_DIR="$RUNNER_TEMP/main-host/profiles" \
-          RESULTS_DIR="$RUNNER_TEMP/main-host/results" \
-          FAILED_PROOFS="$failfile" \
-          npm_config_script_shell="$RUNNER_TEMP/named-test.sh" \
-          npm test || code=$?
-          after=$(wc -l < "$failfile" | tr -d ' ')
-          if [ "$code" -ne 0 ]; then
-            if [ "$after" -le "$before" ]; then
-              echo "FAILED npm test (exit $code)" | tee -a "$failfile"
+          # Each lane has its own data dirs, and its lines start with its number. They print live, so a hung file still shows.
+          lane() {
+            local code=0
+            set -o pipefail
+            mkdir -p "$RUNNER_TEMP/main-host-$1"
+            LANE=$1 LANES=3 \
+            ROOMS_DIR="$RUNNER_TEMP/main-host-$1/rooms" \
+            PROFILES_DIR="$RUNNER_TEMP/main-host-$1/profiles" \
+            RESULTS_DIR="$RUNNER_TEMP/main-host-$1/results" \
+            FAILED_PROOFS="$failfile" \
+            npm_config_script_shell="$RUNNER_TEMP/named-test.sh" \
+            npm test 2>&1 | sed -u "s/^/[lane $1] /" || code=$?
+            if [ "$code" -ne 0 ]; then
+              echo "FAILED npm test, lane $1 (exit $code)" >> "$failfile"
             fi
-            status=$code
-          fi
+            return "$code"
+          }
+          status=0
+          lane 0 & lane0=$!
+          lane 1 & lane1=$!
+          lane 2 & lane2=$!
+          wait "$lane0" || status=$?
+          wait "$lane1" || status=$?
+          wait "$lane2" || status=$?
           wait "$pid1" || status=$?
           wait "$pid2" || status=$?
           echo "----- expanded-bots-prove, expanded-turns-prove and award-witness-prove -----"
@@ -812,6 +833,8 @@ jobs:
           - suite: a4
           - suite: a5
           - suite: a6
+          - suite: a7
+          - suite: a8
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
@@ -859,17 +882,17 @@ jobs:
       - if: needs.changes.outputs.browser != 'false'
         run: npx playwright install --with-deps chromium || { sleep 20; npx playwright install --with-deps chromium; }
       # Give a new proof one suite's condition (the shortest leg in the latest runs); without one it runs in all six.
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run client-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run seat-host-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run dock-rates-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run dpr-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run ssao-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run hotseat-prove
       # #2477: tabs-prove at the Duo, SE and small-phone sizes, one step each on the shorter legs (a5 runs the 800x500 table only).
       # #2964 moved 890x626 and 626x890 to browser-b's presentation-10.
@@ -881,7 +904,7 @@ jobs:
         run: npm run tabs-prove -- --size 466x678
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run tabs-prove -- --size 320x568
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run tabs-prove -- --size 568x320
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run countdown-prove
@@ -889,15 +912,15 @@ jobs:
         run: npm run turn-extension-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run vote-and-bubble-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run announcer-a11y-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run steal-picker-push-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run steal-picker-lifecycle-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run trade-map-test
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run needs-prove
@@ -905,21 +928,25 @@ jobs:
         run: npm run trade-tabs-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run trade-sheet-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run trade-bank-stock-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run trade-bank-online-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run slow-tap-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run reconnect-taps-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+        run: npm run trade-keep-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run trade-backdrop-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run trade-contrast-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run practice-trade-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run lazy-hud-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run hud-small-column-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
         run: npm run hud-safe-area-prove
@@ -927,7 +954,7 @@ jobs:
         run: npm run hud-text-scale-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run hud-safe-area-right-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run hud-column-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run hud-upright-text-prove
@@ -953,70 +980,71 @@ jobs:
         run: npm run name-characters-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run health-clock-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      # connection-health-prove builds dist/. verify-play, turn-panel-prove and lobby-wait-box-prove read it, so they follow it in the same leg.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run connection-health-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run verify-play
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run turn-panel-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run profiles-client-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run profiles-ui-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run profiles-large-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run profile-recovery-ui-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run profile-recovery-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run profile-records-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
         run: npm run trade-tabs-duo-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run lobby-records-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run first-game-coach-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run render-recovery-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run webgl-recovery-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run rotate-overlays-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run fortune-count-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run fortune-tray-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run dock-text-floor-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run fortune-cue-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run lobby-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run lobby-wait-box-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run lobby-tictactoe-prove
       # #3142: 55 s locally.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a6'
         run: npm run translate-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run secondary-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a5'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run sheets-focus-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
         run: npm run turn-timer-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run my-numbers-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a7'
         run: npm run my-numbers-glow-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run invite-night-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
         run: npm run invite-offline-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a4'
         run: npm run bot-moments-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a8'
         run: npm run bot-feed-online-prove
       # pages-prove rebuilds dist/ under /emberisle/; browser-a has no later dist/ reader.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a3'
@@ -1092,6 +1120,13 @@ jobs:
           - suite: presentation-9
           - suite: presentation-10
           - suite: presentation-11
+          - suite: presentation-12
+          - suite: presentation-13
+          - suite: presentation-14
+          - suite: presentation-15
+          - suite: presentation-16
+          - suite: presentation-17
+          - suite: presentation-18
     steps:
       - if: needs.changes.outputs.docs_only != 'true'
         uses: actions/checkout@v4
@@ -1145,59 +1180,59 @@ jobs:
           path: dist/
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run hand-cards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run hand-offer-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run build-cost-preview-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run served-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run chunk-fail-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run restore-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run night-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run chat-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run chat-text-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run chat-text-phones-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run chat-sheet-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run chat-bubble-large-text-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run hud-chat-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run chat-sheet-reactions-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run game-helper-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run dice-resource-guards-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run sticker-tray-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run sticker-motion-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run quick-react-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-5'
         run: npm run quick-react-integration-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run react-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run seat-gains-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run wayfarer-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run robber-hex-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run robber-prompt-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run sounds-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run audio-recovery-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run sound-mixer-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run foreground-clip-prove
@@ -1205,11 +1240,11 @@ jobs:
         run: npm run outcome-playback-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-5'
         run: npm run sound-sheet-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run your-turn-cue-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run music-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run ambience-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
         run: npm run quiet-music-prove
@@ -1219,11 +1254,11 @@ jobs:
         run: npm run ore-tokens-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run climber-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run tokens-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run pieces-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run pieces-land-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run legal-edge-prove
@@ -1234,7 +1269,7 @@ jobs:
         run: npm run bot-cues-prove:phones
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run rat-robbery-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run award-markers-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run payout-flight-prove
@@ -1244,6 +1279,8 @@ jobs:
       # #2998: the Play games tab's pinned buttons at large text.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run lobby-large-text-pinned-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
+        run: npm run paint-board-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes2-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
@@ -1260,24 +1297,26 @@ jobs:
         run: npm run lobby-large-text-upright-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run payout-flight-sizes4-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run payout-flight-cancel-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run payout-flight-life-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
-        run: npm run landing-dust-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run roll-moment-small-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
+        run: npm run landing-dust-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run classic-builder-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run classic-switch-prove
       # #3063: a few seconds. Before the leg's long proofs, so a changed CI font is the first thing to fail.
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run proof-font-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run classic-board-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run idle-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run chrome-prove
@@ -1285,77 +1324,77 @@ jobs:
         run: npm run issue-1274-proposal-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run contrast-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run button-system-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run duo-viewport-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run duo-layout-options-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run keyboard-place-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run placement-glow-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run stronghold-upgrade-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run upgrade-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run upgrade-small-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run flash-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run flash-sizes-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run haptics-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run haptics-startup-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run reflow-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run rotate-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run pan-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run pan-prove-small
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run board-touch-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run hole-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run keyboard-fit-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run banner-stable-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run howto-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run help-sheets-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run backdrop-close-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run title-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run first-minute-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run options-select-fit-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run join-link-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run storage-blocked-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run title-card-fit-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run open-table-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run title-chunks-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run loading-screen-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run open-host-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run wayfarer-setup-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run victory-target-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run number-tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
         run: npm run fog-board-prove
@@ -1363,9 +1402,9 @@ jobs:
         run: npm run watch-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run wake-lock-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run tabs-prove-4
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run visual-direction-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-life'
         run: npm run jelly-ocean-prove
@@ -1373,7 +1412,7 @@ jobs:
         run: npm run waves-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run splash-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run polish-tokens-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run roll-moment-prove
@@ -1381,13 +1420,13 @@ jobs:
         run: npm run seat-cards-island-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run short-tray-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run goods-log-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run stage-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
         run: npm run turn-gain-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-6'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run your-turn-stay-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
         run: npm run bot-moment-centre-prove
@@ -1397,9 +1436,9 @@ jobs:
         run: npm run win-action-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run win-list-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run results-story-ui-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run win-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run win-moment-prove
@@ -1417,27 +1456,27 @@ jobs:
         run: npm run lobby-profile-card-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
         run: npm run turn-copy-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-12'
         run: npm run table-menu-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run control-names-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
         run: npm run table-menu-text-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run version-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run build-ready-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run close-reach-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run board-look-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run hex-variety-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run harbor-access-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run dock-piles-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run dock-piles-many-seeds-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-4'
         run: npm run dock-piles-visibility-prove
@@ -1445,15 +1484,15 @@ jobs:
         run: npm run dock-piles-visibility-duo-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
         run: npm run dock-piles-visibility-small-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-3'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run dock-marks-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run seat-rail-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run player-menu-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run title-setup-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run seat-tray-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
         run: npm run six-seats-prove
@@ -1464,24 +1503,26 @@ jobs:
         run: npm run paired-hud-duo-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
         run: npm run paired-hud-small-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run expanded-lobby-ui-prove
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
+        run: npm run roll-moment-duo-prove
       # #3111: the board after the browser takes its graphics memory back.
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run context-loss-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
       # #3289: about 2.5 minutes here.
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run sharp-island-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run longest-army-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run roll-log-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run hud-roll-line-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run public-score-prove
@@ -1489,27 +1530,27 @@ jobs:
         run: npm run seat-menu-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run steady-tray-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run seat-menu-text-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run upright-table-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run upright-table-small-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
         run: npm run lobby-large-text-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run expanded-fit-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run hand-hidden-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run hand-focus-ring-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run install-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
         run: npm run hand-placelist-guards-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run fog-options-prove
-      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
         run: npm run code-alphabet-prove
       - if: always()
         uses: actions/upload-artifact@v4

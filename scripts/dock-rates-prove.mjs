@@ -295,7 +295,7 @@ async function provePlacement(page, tag) {
 }
 
 try {
-  browser = await chromium.launch();
+  browser = await chromium.launch({ paintBoard: false });
   for (const view of VIEWS) {
     const ctx = await browser.newContext({ viewport: { width: view.width, height: view.height }, hasTouch: view.touch, isMobile: view.touch, reducedMotion: view.motion });
     const page = await ctx.newPage();
