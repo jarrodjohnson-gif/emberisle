@@ -156,11 +156,16 @@ try {
     writeFileSync(path.join(d.rooms, "TORN.json"), `{"code":"TORN","boot":${n}`);
     seed(d.rooms, "GONE", { savedAt: 1 });
     writeFileSync(path.join(d.rooms, "KEPT.json.unsupported"), "not a room file");
+    // Planted once, so every run covers it. The other boots may find one the kill -9 below left.
+    if (n === 3) writeFileSync(path.join(d.rooms, "BKAA.json.tmp"), "cut off");
     const before = files(d.rooms);
     delete before["KEPT.json.unsupported"];
+    // A kill -9 while the host writes the table leaves this temp file. It is not a room, so the backup must not hold it (#3137).
+    delete before["BKAA.json.tmp"];
     const older = whole(d);
     const h = await boot(d);
     assert.equal(existsSync(path.join(d.rooms, "GONE.json")), false, "load() deleted the expired room, so the copy came first");
+    assert.equal(existsSync(path.join(d.rooms, "BKAA.json.tmp")), false, `boot ${n}: a cut-off save is gone from the rooms`);
     assert.deepEqual(files(path.join(d.bak, String(n))), before, `boot ${n}: the newest backup is the rooms as they were, byte for byte`);
     const want = [1, 2, 3, 4].filter((k) => k <= n && k > n - 3).map(String);
     assert.deepEqual(ring(d), want, `boot ${n}: backups ${want}`);

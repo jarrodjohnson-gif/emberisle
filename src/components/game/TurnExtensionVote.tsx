@@ -5,7 +5,7 @@ const empty = () => null;
 // The countdown chip appears in this same last half-minute (TurnCountdown SHOW_MS).
 
 // Lives beside the countdown in the existing HUD stack, including while its clock chip is hidden.
-export function TurnExtensionVote() {
+export function TurnExtensionVote({ tray }: { tray?: boolean }) {
   const net = useGame((s) => s.net);
   const mode = useGame((s) => s.mode);
   const spectator = useGame((s) => s.spectator);
@@ -53,5 +53,8 @@ export function TurnExtensionVote() {
   const label = extension.target == localId ? "Ask for more time" : `Give ${name(extension.target)} more time`;
   const short = deadline != null && deadline - skew - now <= 30_000;
   const link = "inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-sm font-medium text-zinc-900 underline decoration-zinc-900/40 underline-offset-4 hover:decoration-zinc-900 focus-visible:outline-2 focus-visible:outline-fg";
-  return <button data-testid="turn-extension-ask" data-quiet={!short || undefined} data-big={big} className={`${short ? `${button} flex-1 py-1! leading-4 text-center` : `${link} max-w-full text-left`} min-w-0 whitespace-normal`} title={label} onClick={() => net.requestTurnExtension(extension.target!, extension.key!)}>{label}</button>;
+  return <button data-testid="turn-extension-ask" data-quiet={!short || undefined} data-big={big} className={`${short ? `${button} flex-1 py-1! leading-4 text-center` : `${link} max-w-full text-left`} min-w-0 whitespace-normal`} title={label} onClick={() => net.requestTurnExtension(extension.target!, extension.key!)}>
+    {/* #3016: on an upright phone the link shows only "More time" (styles.css, .tray-clock). */}
+    {tray && <span>{label.slice(0, -9)}</span>}{tray ? <span>more time</span> : label}
+  </button>;
 }
