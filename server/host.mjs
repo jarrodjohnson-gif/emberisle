@@ -1261,6 +1261,7 @@ function freshAction(ws, room, msg) {
       type: "state", you: ws.seat.pid, game: viewFor(room.game, ws.seat.pid, revealedFor(room)),
       legal: legalFor(room.game, ws.seat.pid), actionStamp: stamp,
       turnExtension: extensions(room).state(), turnDeadline: soonest?.turnDeadline ?? null, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(),
+      result: resultOf(room), outcome: playbackOf(room),
     }));
     return false;
   }
@@ -1912,7 +1913,9 @@ function peopleWaiting(room, offer) {
 function releaseHeld(room, offer) {
   for (const pid of offer.heldYes.splice(0)) {
     if (room.offer !== offer) return;
-    if (room.game.players.find((p) => p.id === pid)?.kind === "bot") respond(room, pid, true);
+    const bot = room.game.players.find((p) => p.id === pid)?.kind === "bot";
+    // The bot may have lost the goods while its Yes was held. Then it is a No: the table hears it and the offer can close.
+    if (bot && respond(room, pid, true) && room.offer === offer) respond(room, pid, false);
   }
 }
 
@@ -2512,13 +2515,16 @@ function takeOver(room, seat) {
   // Assistance is marked for the outcome and never cleared by a rejoin; the frozen roster keeps the seat human (#889).
   room.assisted = [...new Set([...(room.assisted ?? []), seat.pid])];
   room.game = { ...room.game, players: room.game.players.map((x) => (x === p ? { ...x, kind: "bot", name: `${x.name} (bot)` } : x)) };
-  if (room.offer) {
-    const offer = room.offer;
+  const offer = room.offer;
+  if (offer) {
     for (const counter of [...offer.counters.values()]) if (counter.by === seat.pid) counterClosed(room, offer, counter, "gone");
   }
   seat.needs = undefined;
   say(room, `${seat.name} is played by the bot until they return.`);
   publish(room);
+  // The seat was a person's when the offer opened, so no bot timer answers for it. The bot says No here, as it does to every
+  // offer while it stands in, or the offer would wait for this seat for good (#3200).
+  if (offer && room.offer === offer) respond(room, seat.pid, false);
   // With nobody connected, the bots wait too: a rejoin runs them.
   if (!room.seats.some((s) => s.ws)) return;
   const seen = room.game.log;

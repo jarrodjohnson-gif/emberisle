@@ -371,6 +371,7 @@
     "profile-card-prove": "node --import ./server/register.mjs server/profile-card-prove.mjs",
     "trade-counter-prove": "node --import ./server/register.mjs server/trade-counter-prove.mjs",
     "trade-hold-prove": "node --import ./server/register.mjs server/trade-hold-prove.mjs",
+    "table-faults-prove": "node --import ./server/register.mjs server/table-faults-prove.mjs",
     "seat-secret-log-prove": "node --import ./server/register.mjs server/seat-secret-log-prove.mjs",
     "preseat-prove": "node --import ./server/register.mjs server/preseat-prove.mjs",
     "victory-target-prove": "node --import ./server/register.mjs scripts/victory-target-prove.mjs",
