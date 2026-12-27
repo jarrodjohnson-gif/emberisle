@@ -227,14 +227,15 @@ const waitFor = async (done, what) => {
 };
 await check("Flush write failure cleans up temp file and keeps dirty", async () => {
   const d = makeDirs();
-  const host = startHost(d, { SAVE_MS: "500" });
+  const SAVE = 500;
+  const host = startHost(d, { SAVE_MS: String(SAVE) });
   const port = await host.port;
   try {
     const c = await connect(port, { type: "hello", name: "Host" });
     await c.until(() => c.welcome, "welcome");
     const code = c.welcome.code;
     const roomFile = path.join(d.rooms, `${code}.json`);
-    await waitFor(() => existsSync(roomFile), "the first save");
+    await sleep(SAVE + 40); // a save that comes later than this is a fault
     assert.ok(existsSync(roomFile), "room file exists");
 
     // Replace room file with directory so writeFile succeeds on .tmp but rename throws EISDIR.
@@ -253,7 +254,7 @@ await check("Flush write failure cleans up temp file and keeps dirty", async () 
 
     // Remove the blocking directory so subsequent retry flush can succeed.
     rmSync(roomFile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    await waitFor(() => existsSync(roomFile), "the retry save");
+    await sleep(SAVE + 60); // so is a later retry
     assert.ok(existsSync(roomFile), "room file written by retry flush because dirty was restored");
     const saved = JSON.parse(readFileSync(roomFile, "utf8"));
     assert.equal(saved.seats[0].ready, true, "saved state includes the updated ready value");
