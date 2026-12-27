@@ -15,6 +15,7 @@ import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable,
 import { COST, PLAYER_COLORS, RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 import { JOIN_CODE, PROTO } from "../src/lib/net/proto.ts";
 import { allow, cleanText, loadEmotes, remember, SOUNDBOARD } from "./chat.mjs";
+import { HELD_EXIT, heldBy, heldLine, lockFolders, portFree } from "./data-lock.mjs";
 import { PROFILE_TYPES, profileGate, profileHandler, seatCredential, seatProfile, tableCard, watchRefusal } from "./profile-protocol.mjs";
 import { fingerprint, openProfiles, ProfileError, redactOutcome, redactRows, redactText, UUID } from "./profiles.mjs";
 import { advanceRoomNeeds, restoredNeed, validNeeds } from "./needs.mjs";
@@ -151,6 +152,20 @@ const PROFILES_DEV = process.env.PROFILES_DEV === "1";
 // Pending outcomes of finished games (#889): one durable file per game id, in a folder of their own, apart from the rooms and
 // outside the profile store's directory, so no room cleanup ever removes one. Result recording (#890) consumes them.
 const RESULTS = path.resolve(process.env.RESULTS_DIR ?? fileURLToPath(new URL("./results/", import.meta.url)));
+// One host per data folder (#3112), settled before anything below opens, sweeps, copies or writes a file in one. The first
+// look only reads, so a host that cannot run leaves every folder as it was.
+function stopHeld(owner) {
+  if (!owner) return;
+  console.error(heldLine(owner));
+  process.exit(HELD_EXIT);
+}
+function stopBusy() {
+  console.error(`Port ${PORT} is busy: another host or program is using it. Close it, or give this host its own PORT, ROOMS_DIR, RESULTS_DIR and PROFILES_DIR.`);
+  process.exit(1);
+}
+stopHeld(await heldBy([ROOMS, RESULTS]));
+if (!(await portFree(PORT))) stopBusy();
+stopHeld(await lockFolders([ROOMS, RESULTS]));
 // Proof-only fault points (#889). RESULT_FAULT="room-before:fail:2,journal-after:exit" fails that commit point N times
 // (default once), or kills the host there with no exit flush, as a crash or power cut would. The points are start-, room-
 // and journal-, each -before or -after its durable write, receipt-, before or after the profile store's result
@@ -1226,7 +1241,12 @@ async function recordPending() {
 // the game has not advanced; a rematch rotates it too, since turn/seq start over on the new island.
 function actionStamp(room, ws) {
   ws.actionConnection ??= randomBytes(16).toString("hex");
-  return { turn: room.game.turn, baseSeq: room.game.seq, connection: ws.actionConnection };
+  const { turn, seq, phase, current } = room.game;
+  // #3108: the first table of this discard phase that this connection was given. `turn` counts rounds, so the player on
+  // turn is part of the key.
+  if (phase !== "discard") ws.discardFrom = null;
+  else if (ws.discardFrom?.turn !== turn || ws.discardFrom.current !== current) ws.discardFrom = { turn, current, seq };
+  return { turn, baseSeq: seq, connection: ws.actionConnection };
 }
 
 function freshAction(ws, room, msg) {
@@ -1235,12 +1255,16 @@ function freshAction(ws, room, msg) {
   // Discards and offer replies from other seats can race with progress in the same turn.
   // Their rules still validate the outstanding discard/offer; connection and cid prevent replays.
   const parallel = ws.seat.pid !== room.game.current && ["discard", "tradeAnswer", "tradeCounter", "tradeCounterCancel", "turnExtensionAsk", "turnExtensionAnswer"].includes(msg.type);
+  // #3108: the player on turn may discard from an older table of this discard phase: only other players' discards can
+  // have changed it since. A table from before the roll is still refused.
+  const ownDiscard = msg.type === "discard" && ws.seat.pid === room.game.current && room.game.phase === "discard" &&
+    room.game.discardNeeded[ws.seat.pid] > 0 && msg.baseSeq >= ws.discardFrom.seq;
   if (
     ws.seat.ws !== ws ||
     typeof msg.cid !== "string" || msg.cid.length === 0 || msg.cid.length > 64 ||
     !Number.isSafeInteger(msg.turn) || msg.turn !== stamp.turn ||
     !Number.isSafeInteger(msg.baseSeq) || msg.baseSeq < 0 || msg.baseSeq > stamp.baseSeq ||
-    (!parallel && msg.baseSeq !== stamp.baseSeq) ||
+    (!parallel && !ownDiscard && msg.baseSeq !== stamp.baseSeq) ||
     msg.connection !== stamp.connection || seen.includes(msg.cid)
   ) {
     send(ws, { type: "error", message: "The table has updated. Please try again." });
@@ -2574,4 +2598,10 @@ await load();
 await redactBackups(ROOMS, profiles.tombstoned);
 // Pending outcomes are replayed once before the host listens (#890); anything left retries in the background.
 await recordPending();
+// The port was free at the start; another program can still have taken it since. First in line, because the socket server
+// throws the same error.
+server.prependOnceListener("error", (e) => {
+  if (e.code === "EADDRINUSE") stopBusy();
+  throw e;
+});
 server.listen(PORT, () => console.log(`host listening ${server.address().port}`));

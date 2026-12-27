@@ -58,7 +58,7 @@ A manager is a ChatGPT agent, such as a dot, that starts other tasks instead of 
 - Never force-push, delete a branch, or change another agent's branch, PR or claim.
 - Add no label by hand except `needs-owner` ([below](#when-you-need-jarrod)). Never remove that one. The `/claim` and `/paused` commands are fine.
 - Never post or quote the `review-desk` marker. It can merge a PR by itself.
-- Never post a comment that starts `Owner answer` or `Look check:`. Never post an `owner-ok`, `owner-merge` or `owner-replaced` marker.
+- Never post a comment that starts `Owner answer`, `Look check:` or `Fable decision`. Never post an `owner-ok`, `owner-merge`, `owner-replaced` or `fable-replaced` marker. Only a reviewer posts `review-replaced`, in its own review ([merging.md](merging.md#two-oks-instead-of-his-yes)).
 - Never change repo settings or secrets, and never cancel a test run.
 - Never edit a governance file: any that [`merging.md`](merging.md) lists, or a new rule file of your own. The one exception is a PR that Jarrod asks for in your own chat.
 - Never loosen, skip or delete a test, and never raise a size limit.

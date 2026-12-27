@@ -212,8 +212,8 @@ try {
     check(`reload ${name}: the same board, hands, fortunes, turn and log`, same(after.state, before.state) && same(after.state, g) && same(after.log, before.log), { seq: [g.seq, after.state.seq] });
     check(`reload ${name}: straight to the board, no title`, after.titles === 0 && after.mode === "ai", { titles: after.titles });
     check(`reload ${name}: Play again would deal the same table`, after.seatCount === g.players.length && after.wayfarer === (g.wayfarerMode ?? "on"), after);
-    // Setup has no hand on screen yet.
-    if (name !== "in setup") await page.getByTestId("hand-dock").waitFor({ timeout: STEP_MS });
+    // Setup has no hand on screen yet. The discard bar hides the hand once it has loaded (styles.css), so that is what to wait for.
+    if (name !== "in setup") await page.getByTestId(name === "at your discard" ? "discard-pick" : "hand-dock").waitFor({ timeout: STEP_MS });
 
     // The same moves on the restored game in the page and on the untouched one here.
     const { moves, end: want } = playOut(g);
