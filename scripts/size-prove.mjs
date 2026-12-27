@@ -97,6 +97,8 @@ const CEILINGS = [
   // #725 leaf 2 (PR #2179), 2026-12-11: 3,600 B to 4,350 B, the client bot event feed (measured 3,947 B). Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "BotMoment", gzipBytes: 4350 },
   { name: "stage", gzipBytes: 950 },
+  // #3238: a new chunk only, a bot's two-word reaction at its seat with the rules that pick the line (measured 2,170 B), plus about 10%. Proposed by the builder; the project dispatch thread decides sizes (DECISIONS, 2026-11-28).
+  { name: "BotReaction", gzipBytes: 2400 },
   { name: "VictoryTargetSelect", gzipBytes: 1000 },
   // #538: coast inspection UI loads separately; measured 1030 B.
   { name: "DockInspection", gzipBytes: 1200 },

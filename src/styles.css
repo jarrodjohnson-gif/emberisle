@@ -612,6 +612,16 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   84% { opacity: 1; animation-timing-function: var(--ease-in); }
   100% { opacity: 0; }
 }
+/* #3238: a bot's two-word reaction at its own seat (BotReaction.tsx): a small white bubble in the seat strip's type, on
+   screen for 1.5 s, 200 ms in and 200 ms out. Reduced motion has no animation (the global rule): it appears and goes. */
+.bot-react { position: fixed; z-index: 20; display: flex; align-items: center; gap: 6px; margin: 0; padding: 5px 10px; border: 1px solid #cbd3d3; border-radius: var(--radius-chip); background: #fff; box-shadow: var(--shadow-control); color: var(--ink); font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; pointer-events: none; animation: bot-react 1500ms linear both; }
+.seat-card[data-reacting] > button > * { visibility: hidden; }
+@keyframes bot-react {
+  0% { opacity: 0; animation-timing-function: var(--ease-out); }
+  13.33% { opacity: 1; }
+  86.67% { opacity: 1; animation-timing-function: var(--ease-in); }
+  100% { opacity: 0; }
+}
 /* docs/design/first-minute: the title is one tray, the table tray's surface and soft fills (docs/design/one-tray). */
 .title-cover { padding: 14px 16px; border-radius: 22px; background: var(--color-surface); box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .title-cover .border-control-line, .title-cover .bg-bg { border-color: transparent; }
