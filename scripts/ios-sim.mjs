@@ -220,7 +220,9 @@ try {
   log(`phone: ${phone.name}, ${phone.runtime}`);
   if (phone.state !== "Booted") simctl("boot", udid);
   simctl("bootstatus", udid, "-b");
-  execFileSync("open", ["-a", "Simulator"]);
+  execFileSync("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", udid]);
+  // Safari's first-run tip would otherwise cover the bottom of the page.
+  simctl("spawn", udid, "defaults", "write", "-g", "com.apple.TipKit.HideAllTips", "-bool", "true");
   // Safari is slow to appear on a fresh simulator, and safaridriver gives up if it is not there yet.
   simctl("openurl", udid, `http://127.0.0.1:${PORT}/`);
   await sleep(45_000);

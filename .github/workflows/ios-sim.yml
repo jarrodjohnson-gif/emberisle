@@ -32,7 +32,9 @@ jobs:
       - run: npm ci && npm ci --prefix server
       - run: npm run build
       - run: sudo safaridriver --enable
-      - run: node scripts/ios-sim.mjs
+      # shell: bash turns pipefail on, so a failed run stays failed through tee.
+      - shell: bash
+        run: mkdir -p test-results/ios-sim && node scripts/ios-sim.mjs 2>&1 | tee test-results/ios-sim/log.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with:
