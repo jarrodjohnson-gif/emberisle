@@ -359,7 +359,7 @@ const NONE = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
 const NO_GOODS: TradeDraft = { give: NONE, want: NONE };
 // #3087: the offer this page asked the table online and has not seen on it yet. If it does not get there, the sheet comes back
 // with its goods. Bound to its connection, so another table never opens it; the player opening or closing the sheet ends it.
-let asked: ({ net: TableClient; seq: number } & TradeDraft) | null = null;
+let asked: ({ net: TableClient; seq: number; turn: number } & TradeDraft) | null = null;
 // `ask`, `answer` and `cancel` return what the client's `act` says, though their types hide it: false is not sent.
 const unsent = (went: unknown) => went === false && (useGame.getState().refuse("Reconnecting…"), true);
 // The last proposal every bot was explicitly declined, keyed only by bot and named goods.
@@ -1292,7 +1292,7 @@ export const useGame = create<GameStore>((set, get) => ({
     if (spectator || (mode === "online" && sent)) return false;
     if (mode === "online") {
       if (!net || unsent(net.ask(give, want))) return false;
-      asked = { net, seq: state!.seq, give: { ...NONE, ...give }, want: { ...NONE, ...want } };
+      asked = { net, seq: state!.seq, turn: state!.turn, give: { ...NONE, ...give }, want: { ...NONE, ...want } };
       set({ tradeOpen: false });
       return true;
     }
@@ -1520,6 +1520,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     // Back after a drop to a table that moved on: only the offer on its way can have done that, and somebody took it.
     if (firstState && game.seq !== asked?.seq) offerLanded();
     firstState = false;
+    // An offer belongs to the turn it was asked in: a refusal on a later turn, or in a rematch, is not its answer.
+    if (asked?.net === table && (game.current !== me || game.phase !== "main" || game.turn !== asked.turn)) asked = null;
     // The first state after a join or a page-load rejoin seeds the log with what the engine kept, the way practice does.
     set({ legal, turnTimer, clockSkew, gameLog: get().state ? get().gameLog : appendLog(get().gameLog, game.log) });
     // A rematch's new game (#266): drop any half-made move or open panel left over from the win.

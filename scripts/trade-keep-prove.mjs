@@ -3,7 +3,8 @@
 //   1. Asked while the connection is down, or lost on its way: the goods are still chosen, and one more press after the
 //      reconnect puts the offer to the table.
 //   2. Refused because the table changed: the sheet is back with the goods the player still holds.
-//   3. The turn ends while the offer is on its way: the sheet stays closed.
+//   3. The turn ends while the offer is on its way: the sheet stays closed, and a refusal of something
+//      else on the player's next turn does not bring the old goods back.
 //   4. The offer reached the host but its answer was lost: the sheet closes again, and the host is asked once.
 //   5. After an accepted, a declined and a withdrawn offer the next sheet starts empty.
 //   6. An answer or a withdrawal that cannot be sent is refused out loud, and the next press works.
@@ -36,7 +37,7 @@ function table(code, current = "p0") {
   const seats = game.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `${code}-${p.id}` }));
   writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 3, chat: [], chatSeq: 0, game, seats, shape: 2, savedAt: Date.now(), wayfarerMode: "on" }));
 }
-for (const code of ["AAAA", "BBBB", "CCCC", "DDDD", "EEEE", "FFFF", "GGGG", "HHHH", "MMMM"]) table(code);
+for (const code of ["AAAA", "BBBB", "CCCC", "DDDD", "EEEE", "FFFF", "GGGG", "HHHH", "MMMM", "NNNN"]) table(code);
 table("KKKK", "p1");
 
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
@@ -58,8 +59,8 @@ try {
   });
 
   // `down`: every connection is cut and every new one is refused. A direction held back keeps its frames, in order.
-  // `reached` is every trade message handed to the host, and `stamp` the newest one the host gave the page.
-  const net = { reached: [], stamp: null, down: false, held: { up: null, down: null }, socks: new Set() };
+  // `reached` is every trade message handed to the host, and `stamp` and `state` are the newest the host gave the page.
+  const net = { reached: [], stamp: null, state: null, down: false, held: { up: null, down: null }, socks: new Set() };
   net.cut = () => { net.down = true; net.held = { up: null, down: null }; for (const pair of net.socks) { pair.page.terminate(); pair.host.terminate(); } };
   net.hold = (way) => (net.held[way] = []);
   net.release = (way) => { const queue = net.held[way]; net.held[way] = null; queue?.forEach((go) => go()); };
@@ -83,6 +84,7 @@ try {
     pair.host.on("message", (raw) => {
       const msg = JSON.parse(String(raw));
       if (msg.actionStamp) net.stamp = msg.actionStamp;
+      if (msg.type === "state") net.state = msg;
       const go = () => page.readyState === 1 && page.send(String(raw));
       if (net.held.down) net.held.down.push(go); else go();
     });
@@ -233,6 +235,26 @@ try {
       await until(page, "the refusal", () => window.__emberisle.getState().errorSeq > 0);
       await closed(page, "the sheet stays closed");
     }],
+    // The next turn comes from the relay, not from a round of dice: the host's own last state, moved on to p0's next main phase.
+    ["another refusal on the next turn", "NNNN", async (page) => {
+      await pick(page);
+      net.hold("up");
+      await ask(page);
+      await wait("the offer on the wire", () => net.held.up.length);
+      const [pair] = net.socks;
+      pair.host.send(JSON.stringify({ type: "pass", ...net.stamp, cid: "pass" }));
+      await until(page, "p1's turn", () => window.__emberisle.getState().state.current === "p1");
+      net.release("up");
+      await until(page, "the refusal", () => window.__emberisle.getState().errorSeq > 0);
+      const { game } = net.state;
+      pair.page.send(JSON.stringify({ ...net.state, game: { ...game, seq: game.seq + 9, turn: game.turn + 1, current: "p0", phase: "main" } }));
+      await until(page, "p0's next turn", (turn) => { const s = window.__emberisle.getState().state; return s.current === "p0" && s.phase === "main" && s.turn > turn; }, game.turn);
+      pair.page.send(JSON.stringify({ type: "error", message: "Slow down." }));
+      await until(page, "the other refusal", () => window.__emberisle.getState().error === "Slow down.");
+      await closed(page, "last turn's goods stay away");
+      await openSheet(page);
+      assert.equal(await goods(page), EMPTY, "the next sheet starts empty");
+    }],
     ["reached the host, answer lost", "EEEE", async (page) => {
       await pick(page);
       net.hold("down");
@@ -324,7 +346,7 @@ try {
   const failed = [];
   for (const [name, code, play] of cases) {
     if (process.env.TRADE_KEEP_ONLY && !name.includes(process.env.TRADE_KEEP_ONLY)) continue;
-    Object.assign(net, { reached: [], stamp: null, down: false, held: { up: null, down: null } });
+    Object.assign(net, { reached: [], stamp: null, state: null, down: false, held: { up: null, down: null } });
     try {
       await play(await open(code));
       console.log(`ok   ${name}`);
