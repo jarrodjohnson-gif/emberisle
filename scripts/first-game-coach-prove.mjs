@@ -15,6 +15,14 @@ const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort:
 await vite.listen();
 const browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
+// Notes when the coach is in the page, card or no card: it looks up the place for its Skip button once, after it mounts.
+const watchMount = (context) => context.addInitScript(() => {
+  const find = Document.prototype.querySelector;
+  Document.prototype.querySelector = function (selector) {
+    if (selector === "[data-coach-skip-slot]") window.__coachMounted = true;
+    return find.call(this, selector);
+  };
+});
 // The coach cards on screen at this player's first outpost, the first place a new game shows one (it says nothing in the roll-off).
 const coachAtSetup = async (page) => {
   await page.evaluate(async () => {
@@ -23,16 +31,17 @@ const coachAtSetup = async (page) => {
     s.phase = "setupSettle";
     s.current = g.getState().localId;
     g.setState({ state: s, banner: null });
-    // The card's whole chunk, through the game's own loader: a card still loading is not a card left out.
-    await (await import("/src/components/game/chunks.ts")).moments.load();
   });
   await page.locator("[data-hud-stack]").waitFor();
-  await page.evaluate(async () => { for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r)); });
+  // Until the coach has mounted, its card is still loading, not left out.
+  await page.waitForFunction(() => window.__coachMounted);
+  await page.evaluate(async () => { for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); });
   return page.getByTestId("first-game-coach").count();
 };
 let code = 0;
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await watchMount(context);
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -378,6 +387,7 @@ try {
   // Independent first profile: Skip stays permanent after state changes, a new game and reload.
   enter("Skip");
   const skipContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await watchMount(skipContext);
   const skipPage = await skipContext.newPage();
   await skipPage.goto(`http://127.0.0.1:${port}/`);
   await skipPage.waitForFunction(() => window.__emberisle);
