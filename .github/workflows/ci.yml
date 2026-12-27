@@ -1305,6 +1305,9 @@ jobs:
         run: npm run landing-dust-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run classic-builder-prove
+      # #3235: each flying good on its white coin, read from the pixels.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
+        run: npm run payout-coin-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run classic-switch-prove
       # #3063: a few seconds. Before the leg's long proofs, so a changed CI font is the first thing to fail.
