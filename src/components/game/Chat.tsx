@@ -457,7 +457,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
           data-testid="chat-mute-panel"
           role="group"
           aria-label="Mute players"
-          className="absolute z-40 my-2 flex w-max scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md [--mute-top:env(safe-area-inset-top)]"
+          className="absolute z-40 mt-2 mb-2 flex w-max scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md [--mute-top:env(safe-area-inset-top)]"
         >
           {targets.map((seat) => {
             const isMuted = muted.has(seat.id);
