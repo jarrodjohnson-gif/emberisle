@@ -447,6 +447,9 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* #2987: a sideways computer window stops the tray 208 px under its top at every text size (13 rem at 100%). Hud.tsx's 13rem
    grew with the text and left 22 px of tray at 844x390 and 200%, with End turn off the screen. */
 @media (orientation: landscape) and (min-width: 768px) and (pointer: fine) { .hud-tray { max-height: calc(100dvh - 208px); } }
+/* #3223: that tray has no spare room, so on another player's turn the Fortune button stays 44 px at every text size. Its h-11 grew to
+   88 px at 200% around words that do not grow, and ran 42 px past the tray's foot at 844x390. */
+@media (orientation: landscape) and (min-width: 768px) and (pointer: fine) { .hud-tray > .tray-extra > [data-testid="fortunes-button"] { height: 44px; } }
 .hud-tray .turn-instruction:not(.turn-instruction-move) { background: transparent; padding-left: 0; padding-right: 0; text-align: left; }
 /* #1962: the tray's line has no padding, so a seat-coloured left border sat on its first letter. Another seat's colour is
    the dot the upright table uses (#1509), the same size and place as the own-turn dot. */
@@ -788,6 +791,11 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .win-dice text { font-size: 12px; fill: var(--color-muted); text-anchor: middle; }
 /* #2397: over 160% text the Fortunes title stops at 32 px, or a wide font pushes Close out of a sideways tray (13 px in DejaVu Sans). */
 #fortune-title { font-size: min(1.25rem, 32px); }
+/* #3292: in the 260 px sideways column five 44 px goods chips and their gaps take 236 px, 20 more than a row's inside, so stone ran past
+   the row and was cut. The rows go 6 px nearer the tray's edges and the chips use the row's side padding, up to 6 px from its edges. */
+.fortune-column { scrollbar-width: thin; }
+.fortune-column > ul { margin-inline: -6px; }
+.fortune-column .fortune-chips { margin-inline: -12px -8px; padding-inline: clamp(0px, (100% - 216px) / 2, 6px); }
 /* #2397: the strip's viewBox scales with the sheet; under 351 px wide 12 px drew under 11. */
 @media (max-width: 350px) { .win-dice text { font-size: 14px; } }
 .win-dice p { margin: 2px 0 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--color-fg); }
@@ -863,6 +871,10 @@ input, select, textarea { border-color: var(--control-line); }
    width (the margin undoes it and its gap), so the swipe's length is the same with it; it replaces the 10 px fade. */
 .tray-numbers .my-numbers[data-more] { mask-image: none; -webkit-mask-image: none; }
 .tray-numbers .my-numbers[data-more]::after { content: ""; position: sticky; right: -8px; flex: 0 0 24px; height: 20px; margin-left: calc(-24px - 0.25rem); pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' fill='none' stroke='%23246d72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l4 4-4 4'/%3E%3C/svg%3E") right center no-repeat, linear-gradient(to right, transparent, #fbfdfc 60%); }
+/* #3131: the keyboard focus ring of every other control. The fade would cut it off, so it waits while the ring shows.
+   The scroll margin brings the ring clear of the column's End turn row on the smallest phones. */
+.my-numbers { scroll-margin-block: 20px; }
+.my-numbers:focus-visible { border-radius: 6px; outline: 2px solid var(--ink); outline-offset: 2px; mask-image: none; -webkit-mask-image: none; }
 .my-number { background: var(--table); color: var(--color-fg, #1c1916); }
 .my-number-hot { color: #b3261e; }
 .my-number-lit { background: var(--color-accent); color: #fff; animation: my-number-glow 1200ms ease-out both; }

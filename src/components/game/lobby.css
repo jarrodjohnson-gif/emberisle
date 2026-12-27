@@ -143,7 +143,7 @@
 .lobby-chat-panel [role="tablist"], .lobby-chat-panel [role="tabpanel"] > div:last-child,
 .lobby-chat-panel [role="tabpanel"] > div:has(> button[data-emote]) { gap: 8px; }
 .lobby-chat-panel [data-testid="chat-log"] { flex-basis: 0 !important; }
-.lobby-chat-panel [data-testid="chat-log"] > li { font-size: 1.0625rem; line-height: 1.375rem; }
+.lobby-chat-panel [data-testid="chat-log"] li { font-size: 1.0625rem; line-height: 1.375rem; }
 .lobby-chat-panel [data-testid="emoji-row"] { gap: 8px; justify-content: space-between; }
 .lobby-chat-panel [data-testid="emoji-row"] button, .lobby-chat-panel [role="tab"] { background: transparent; }
 .lobby-chat-panel [data-testid="emoji-row"] button { font-size: 1.5rem; font-weight: 400; }
@@ -252,7 +252,7 @@
 @media (max-width: 600px) and (orientation: portrait) {
   .lobby-name, .lobby-name > button, .lobby-name > input[data-testid="rename-input"] { font-size: 0.875rem; }
   .lobby-summary > p, .lobby-layout .lobby-action-buttons > button:not(:last-child) { font-size: 0.875rem; line-height: 1.25rem; }
-  .lobby-chat-panel [data-testid="chat-log"] > li { font-size: 0.875rem; line-height: 1.1875rem; }
+  .lobby-chat-panel [data-testid="chat-log"] li { font-size: 0.875rem; line-height: 1.1875rem; }
   .lobby-layout input { font-size: 1rem !important; }
   .lobby-layout .lobby-player:has(> [data-testid="add-bot"]) > button { padding: 0 10px; font-size: 0.8125rem; line-height: 1rem; }
 }
