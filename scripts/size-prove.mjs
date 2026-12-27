@@ -205,6 +205,9 @@ const CEILINGS = [
   // measured 1,445 B gzip after merging main. New chunk only; the dispatcher set this ceiling (about 10% over) under
   // Jarrod's size delegation ("you have full control over game size", 2026-11-30), PR #1872 answer 7630455788.
   { name: "practice-counter", gzipBytes: 1600 },
+  // #3099, 2026-12-26: the saved practice game (src/lib/game/practice-save.ts), loaded as a practice game starts or a page opens
+  // with a save; measured 1,197 B gzip. New chunk only; Claude's call under Jarrod's size delegation (2026-11-30).
+  { name: "practice-save", gzipBytes: 1320 },
   // #1762, 2026-12-12: the counter sheet (CounterSheet.tsx), loaded with the first counter offer; measured 1,730 B; dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "CounterSheet", gzipBytes: 1900 },
   // #2993, 2026-12-25: the Table menu's open panel, fetched as the table starts, to leave room in index (130,684 B to
