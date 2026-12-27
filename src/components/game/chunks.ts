@@ -10,6 +10,7 @@ import { useGame } from "@/lib/game/store";
 
 export const online = chunk(() => import("@/components/game/online"));
 export const Lobby = online.pick((m) => m.Lobby);
+export const HostingCard = online.pick((m) => m.HostingCard);
 export const ChatControls = online.pick((m) => m.ChatControls);
 export const ChatDock = online.pick((m) => m.ChatDock);
 export const SeatBubbles = online.pick((m) => m.SeatBubbles);

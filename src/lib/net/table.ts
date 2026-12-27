@@ -122,7 +122,10 @@ export interface TableEvents {
   chat(line: ChatLine): void;
   react(r: Reaction): void;
   log(text: string): void;
-  error(message: string, request?: "need"): void;
+  // `table`: the code of this player's own open table, when that is why the host refused a new one (#3333).
+  error(message: string, request?: "need", table?: string): void;
+  // The answer to closeTable: the table is gone.
+  tableClosed(): void;
   tradeOffer(msg: { tradeId: string; from: string; give: Bag; want: Bag; seconds: number | null; counter?: true }): void;
   tradeCounter(msg: { tradeId: string; counterId: string; by: string; name: string; give: Bag; want: Bag }): void;
   tradeCounterClosed(msg: { tradeId: string; counterId: string; why: "no" | "back" | "gone" }): void;
@@ -130,8 +133,9 @@ export interface TableEvents {
   tradeClosed(msg: { tradeId: string; taker?: string }): void;
   // The socket dropped and the client is dialing again (attempt 1, 2, ...); `closed` follows only if it gives up.
   reconnecting(attempt: number): void;
-  // `keepSeat`: the seat is still ours but open in another tab, so the saved secret stays.
-  closed(keepSeat?: boolean): void;
+  // `keepSeat`: the seat is still ours but open in another tab, so the saved secret stays. `why`: the host's words, when its
+  // host closed the table (#3333).
+  closed(keepSeat?: boolean, why?: string): void;
   // Open tables on this host (#833); never includes private codes. Seatless `list` replies only.
   openTables(tables: OpenTableEntry[]): void;
   ttt(msg: TttMsg): void;
@@ -178,6 +182,8 @@ export interface TableClient {
   list(): void;
   // Sit back down in a held seat (#196): hello {code, secret} from an earlier welcome.
   rejoin(code: string, secret: string): void;
+  // End the table whose host seat has this secret, for everyone at it (#3333). Answered as `tableClosed`, or an error.
+  closeTable(code: string, secret: string): void;
   // Close the socket the way a lost network would (not on purpose), so the client dials again. For proofs.
   drop(): void;
   ready(value: boolean): void;
@@ -379,13 +385,13 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     return true;
   };
 
-  const giveUp = (keepSeat: boolean) => {
+  const giveUp = (keepSeat: boolean, why?: string) => {
     stopHealth();
     health("Offline");
     closedByUs = true;
     seat = null;
     rejoining = false;
-    on.closed?.(keepSeat);
+    on.closed?.(keepSeat, why);
   };
 
   // The socket `sock` is gone: redial with the seat secret while the host still holds the seat, or give up.
@@ -508,12 +514,14 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
           break;
         }
         attached?.refused?.(url, msg["code"], attachedCredential);
-        on.error?.(message, msg["request"] === "need" ? "need" : undefined);
-        if (rejoining) {
+        on.error?.(message, msg["request"] === "need" ? "need" : undefined, msg["table"] as string | undefined);
+        // #3333: a seat at a table its host closed has nothing to redial.
+        const gone = seat && message === "The table closed.";
+        if (rejoining || gone) {
           // "Seat is taken." on a fresh rejoin: another tab of ours is sitting in it, so keep the secret.
           // "Seat is gone." or no such table: nothing to go back to.
           ws.close();
-          giveUp(taken);
+          giveUp(taken, gone ? message : undefined);
         }
         break;
       }
@@ -545,6 +553,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
       // Not queued: onopen sends it, so a failed first dial cannot leave a second hello behind.
       if (ws.readyState === 1) raw({ type: "hello", proto: PROTO, caps: CAPS, ...seat });
     },
+    closeTable: (code, secret) => send({ type: "closeTable", code, secret }),
     ready: (value) => send({ type: "ready", value }),
     start: () => send({ type: "start" }),
     setVictoryTarget: (value) => send({ type: "setVictoryTarget", value }),

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConnectionStatus } from "@/components/game/ConnectionStatus";
 import { NumbersSwitch } from "@/components/game/NumbersSwitch";
 import { chunk, LazyBoundary } from "@/lib/lazy";
+import { Button } from "@/components/ui/button";
+import { useGame } from "@/lib/game/store";
 import { ChatBox, SeatBubbles } from "@/components/game/Chat";
 import type { Seat } from "@/lib/net/table";
 
@@ -14,6 +16,28 @@ const Card = chunk(() => import("@/components/game/OtherProfileCard")).pick(m =>
 void lobby.prefetch();
 export function Lobby() {
   return <LobbyView Numbers={NumbersSwitch} ConnectionStatus={ConnectionStatus} ChatBox={ChatBox} SeatBubbles={SeatBubbles} HowTo={HowTo} SeatName={SeatName} prefetchRules={rules.prefetch} fitCode={fitLobbyCode} />;
+}
+
+// #3333: on the title, in the error line's place, when the host refuses a second table: the way back to the first one, or
+// its end. A short screen scrolls it into view. Once it goes, focus returns to Host a table, where it came from.
+export function HostingCard({ code }: { code: string }) {
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: "nearest" });
+    return () => document.querySelector<HTMLElement>("[data-host-table]")?.focus();
+  }, []);
+  return (
+    <div ref={card} data-testid="hosting-card" className="flex flex-col gap-2 rounded-[12px] border border-border p-3 text-sm text-fg">
+      <div role="alert">
+        <p className="font-semibold">Your table {code} is still open</p>
+        <p className="text-muted">Closing it ends the game for everyone.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="sea" className="min-w-fit flex-1" onClick={() => useGame.getState().rejoinHosted()}>Rejoin</Button>
+        <Button variant="secondary" className="min-w-fit flex-1" onClick={() => useGame.getState().closeHosted()}>Close table</Button>
+      </div>
+    </div>
+  );
 }
 
 // Fits host-issued code text; the view owns observation and cleanup.

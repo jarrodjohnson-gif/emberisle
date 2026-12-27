@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { ChevronLeft, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FogChoice, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, tableMenuPanel, WayfarerOptions } from "@/components/game/chunks";
+import { FogChoice, HostingCard, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, tableMenuPanel, WayfarerOptions } from "@/components/game/chunks";
 import { Hud } from "@/components/game/Hud";
 import { PlaceList } from "@/components/game/PlaceList";
 import { TableRecoveryBoundary } from "@/components/game/TableRecoveryBoundary";
@@ -215,6 +215,7 @@ function Title({ arrive }: { arrive: boolean }) {
   const peekedCode = useGame((s) => s.code);
   const peekedSeats = useGame((s) => s.seats);
   const error = useGame((s) => s.error);
+  const hosting = useGame((s) => s.hosting);
   const muted = useMuted();
   const { phone, portrait } = useViewport();
   const sheet = phone && portrait;
@@ -280,11 +281,10 @@ function Title({ arrive }: { arrive: boolean }) {
   // #2493 with #1352: the wide card's 56 px wordmark line leaves no room for a signed-in chip, so with a chip the left
   // column takes the upright header (Back, the 20 px wordmark, sound) and footer (chip, then How to play and Game options).
   const markWide = wide && !chip;
-  const alert = shortCode || error ? (
-    <p role="alert" className="text-sm text-accent-ink">
-      {shortCode ? "Enter the 4-letter code." : error}
-    </p>
-  ) : null;
+  const words = shortCode ? "Enter the 4-letter code." : error;
+  const line = words ? <p role="alert" className="text-sm text-accent-ink">{words}</p> : null;
+  // #3333: the player's own open table takes the error line's place, or the line stays if the card can't load.
+  const alert = hosting && !shortCode ? <LazyBoundary failed={line}><HostingCard code={hosting.code} /></LazyBoundary> : line;
   const howToButton = (className: string) => (
     <Button variant="ghost" className={className} onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
       How to play
@@ -359,11 +359,11 @@ function Title({ arrive }: { arrive: boolean }) {
               {`Join table ${linkedCode}`}
             </Button>
             <div className="flex justify-center">
-              <Button type="button" variant="ghost" data-testid="join-host" className="underline decoration-fg/40 underline-offset-4" onPointerEnter={online.prefetch} onFocus={online.prefetch} onClick={() => { applyJoinName(); useGame.getState().hostTable(); }}>
+              <Button type="button" variant="ghost" data-testid="join-host" data-host-table className="underline decoration-fg/40 underline-offset-4" onPointerEnter={online.prefetch} onFocus={online.prefetch} onClick={() => { applyJoinName(); useGame.getState().hostTable(); }}>
                 Host a table
               </Button>
             </div>
-            {error ? <p role="alert" className="text-sm text-accent-ink">{error}</p> : null}
+            {alert}
           </>
         ) : !open ? (
           <>
@@ -407,7 +407,7 @@ function Title({ arrive }: { arrive: boolean }) {
                 </Button>
                 {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
                 <div className="relative flex min-w-fit flex-[1_1_0] overflow-hidden rounded-control border-control-line" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
-                  <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
+                  <Button size="lg" variant="secondary" data-host-table className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
                     onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
                     Host a table
                   </Button>
