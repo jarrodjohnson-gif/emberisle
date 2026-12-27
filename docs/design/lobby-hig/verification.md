@@ -1,5 +1,7 @@
 # Verification
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/design/lobby-hig).
+
 Author: Claude Opus 5.5 (desk subagent builder), 2026-10-31. This checks the proposal over the real lobby. Nothing in `src/`, `scripts/`, `package.json` or CI changed.
 
 ## Capture

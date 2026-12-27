@@ -32,9 +32,17 @@ const rbox = (w: number, h: number, d: number, r: number, hex: string | THREE.Co
 // A disc (a short cylinder) whose bottom is at y.
 const disc = (r: number, h: number, hex: string | THREE.Color, y = 0, seg = 28) => col(new THREE.CylinderGeometry(r, r * 1.03, h, seg).translate(0, y + h / 2, 0), hex);
 
-function mesh(parts: THREE.BufferGeometry[], k = K) {
-  const m = new THREE.Mesh(mergeGeometries(parts).scale(k, k, k), JELLY_PIECE_MAT);
-  for (const p of parts) p.dispose();
+// #3048: the board rebuilds every piece on every move, and shaping one is slow. So each different piece is shaped once and
+// its meshes share it. The board disposes what it clears; a disposed shape uploads again when the next mesh draws.
+const shapes = new Map<string, THREE.BufferGeometry>();
+function mesh(key: string, build: () => THREE.BufferGeometry[], k = K) {
+  let shape = shapes.get(key);
+  if (!shape) {
+    const parts = build();
+    shapes.set(key, (shape = mergeGeometries(parts).scale(k, k, k)));
+    for (const p of parts) p.dispose();
+  }
+  const m = new THREE.Mesh(shape, JELLY_PIECE_MAT);
   m.castShadow = true;
   return m;
 }
@@ -59,7 +67,7 @@ const front = (w: number, h: number, hex: string, x: number, y: number, z: numbe
 
 // The owner's pick (2026-10-16, "A"): today's house shape, jelly: a chunky block all in the seat's colour under a steep,
 // deeper gable roof, a door, a lit window and a chimney.
-export function makeJellyOutpost(seat: string) {
+const outpost = (seat: string) => {
   const parts = [disc(0.235, 0.035, RIM.dark), disc(0.2, 0.03, RIM.light, 0.035)];
   const y0 = 0.065;
   parts.push(rbox(0.24, 0.14, 0.2, 0.03, seat, y0));
@@ -67,10 +75,11 @@ export function makeJellyOutpost(seat: string) {
   parts.push(front(0.05, 0.08, DOOR, -0.05, y0, 0.102));
   parts.push(front(0.045, 0.045, WARM, 0.055, y0 + 0.055, 0.102));
   parts.push(rbox(0.045, 0.1, 0.045, 0.012, RIM.light, y0 + 0.17, 0.075, -0.04));
-  return mesh(parts);
-}
+  return parts;
+};
+export const makeJellyOutpost = (seat: string) => mesh(`o${seat}`, () => outpost(seat));
 
-export function makeJellyStronghold(seat: string) {
+const stronghold = (seat: string) => {
   const parts = [disc(0.24, 0.04, RIM.dark), disc(0.205, 0.035, RIM.light, 0.04)];
   const y0 = 0.075;
   const p = pale(seat);
@@ -93,15 +102,17 @@ export function makeJellyStronghold(seat: string) {
   // The banner on its pole.
   parts.push(col(new THREE.CylinderGeometry(0.007, 0.007, 0.18, 6).translate(-0.05, y0 + 0.295 + 0.09, -0.02), RIM.dark));
   parts.push(rbox(0.09, 0.055, 0.012, 0.005, seat, y0 + 0.385, -0.005, -0.02));
-  return mesh(parts);
-}
+  return parts;
+};
+export const makeJellyStronghold = (seat: string) => mesh(`s${seat}`, () => stronghold(seat));
 
 // A path keeps its length (it spans its edge); only its width and height grow.
-export function makeJellyPath(seat: string, len: number) {
-  const m = mesh([
+// Edges differ in length only by rounding, so they share one shape per seat.
+export function makeJellyPath(seat: string, edge: number) {
+  const len = +edge.toFixed(6);
+  return mesh(`p${seat}${len}`, () => [
     rbox(0.3 * K, 0.035 * K, len, 0.015, RIM.dark),
     rbox(0.23 * K, 0.03 * K, len - 0.05, 0.012, RIM.light, 0.03 * K),
     rbox(0.17 * K, 0.055 * K, len - 0.1, 0.026, seat, 0.06 * K),
   ], 1);
-  return m;
 }

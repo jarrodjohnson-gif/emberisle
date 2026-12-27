@@ -33,7 +33,10 @@ let browser;
 const errors = [];
 
 try {
+  // #3048: this proof looks at two rendered frames per table, so only those two are painted: frame() turns the paint on for the
+  // last render it waits for. Every other render still runs, without its pixels.
   browser = await chromium.launch({
+    paintBoard: "switch",
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
 
@@ -60,6 +63,7 @@ try {
   async function testBoard(seed, numberTokens) {
     await page.evaluate(
       async ({ seed, numberTokens }) => {
+        window.__paintBoard = false;
         const { createGame } = await import("/src/lib/game/board.ts");
         const s = createGame({ humans: [{ name: "Ember" }, { name: "Tide" }, { name: "Dune" }], bots: 0, seed, numberTokens });
         s.phase = "main";
@@ -85,12 +89,15 @@ try {
       const isle = window.__isle;
       isle.shore.update = () => {};
       isle.clock.update = () => {};
+      // One table after another uses this page: wrap the renderer once, not once more per table.
+      if (window.__cargoFrame) return;
       const canvas = document.createElement("canvas");
       const gl = isle.renderer.domElement;
       const draw = isle.composer.render.bind(isle.composer);
       window.__cargoFrame = canvas;
       isle.composer.render = (...args) => {
         const result = draw(...args);
+        if (!window.__paintBoard) return result;
         canvas.width = gl.width;
         canvas.height = gl.height;
         canvas.getContext("2d").drawImage(gl, 0, 0);
@@ -106,6 +113,7 @@ try {
         await new Promise((resolve, reject) => {
           const poll = () => {
             isle.wake();
+            window.__paintBoard = isle.renders === start + 1;
             if (isle.renders >= start + 2) resolve();
             else if (performance.now() > deadline) reject(Error("cargo frame did not draw"));
             else requestAnimationFrame(poll);
@@ -233,6 +241,8 @@ try {
   if (v.tag === "1280x720") {
     // Capture proof screenshot for Seed 14 official
     await testBoard(14, "official");
+    await page.evaluate(() => { window.__paintBoard = true; });
+    await page.waitForFunction((n) => { window.__isle.wake(); return window.__isle.renders > n + 1; }, await page.evaluate(() => window.__isle.renders));
     await page.screenshot({ path: "test-results/dock-piles-seed-14.png" });
   }
 

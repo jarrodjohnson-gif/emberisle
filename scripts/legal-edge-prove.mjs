@@ -17,8 +17,108 @@ const check = (name, ok, data) => {
 const inside = (p, i, width, height) => p.x >= i.left && p.y >= i.top && p.x <= width - i.right && p.y <= height - i.bottom;
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const luminance = (rgb) => rgb.map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+// #3227: a path armed in the main phase, for each seat colour, with legal edges beside clay, grain, timber and wool. On the
+// side of each such edge the marks are read in the drawn frame, across the outline and the bar, and compared with the same
+// pixels of a frame drawn without marks: the outline or the bar must reach 3:1. A mark hidden by a tree changes nothing there.
+async function everyLand(vite, start) {
+  const LANDS = ["timber", "clay", "grain", "wool"];
+  const { worldOfHex } = await vite.ssrLoadModule("/src/lib/game/board.ts");
+  const { applyAction, legalRoads } = await vite.ssrLoadModule("/src/lib/game/rules.ts");
+  const { chooseBotAction } = await vite.ssrLoadModule("/src/lib/game/ai.ts");
+  const { PLAYER_COLORS } = await vite.ssrLoadModule("/src/lib/game/types.ts");
+  let state = start;
+  while (state.phase !== "roll") {
+    const next = applyAction(state, state.current, chooseBotAction(state, state.current));
+    assert.equal(next.error, undefined);
+    state = next.state;
+  }
+  Object.assign(state, { phase: "main", dice: [3, 4] });
+  const me = state.players.find((p) => p.id === state.current);
+  Object.assign(me.resources, { timber: 4, clay: 4 });
+  const vertices = new Map(state.vertices.map((v) => [v.id, v])), terrains = new Map(state.hexes.map((h) => [h.id, h.terrain]));
+  const landsOf = (id) => {
+    const e = state.edges.find((x) => x.id === id), a = vertices.get(e.va), b = vertices.get(e.vb);
+    return a.hexes.filter((h) => b.hexes.includes(h)).map((h) => terrains.get(h));
+  };
+  const missing = () => LANDS.filter((l) => !legalRoads(state, me.id).some((id) => landsOf(id).includes(l)));
+  for (let n = 0; missing().length && n < 6; n++) state.edges.find((e) => e.id === legalRoads(state, me.id)[0]).path = me.id;
+  assert.deepEqual(missing(), [], "legal edges beside all four lands");
+  const centers = Object.fromEntries(state.hexes.map((h) => [h.id, worldOfHex(h)]));
+
+  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: "reduce" })).newPage();
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.addInitScript(() => { localStorage.setItem("emberisle-water", "simple"); localStorage.setItem("emberisle-jelly", "full"); });
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.waitForFunction(() => window.__isle?.renders > 0 && window.__emberisle, null, { timeout: STEP_MS });
+  await page.evaluate((state) => {
+    const g = window.__emberisle, start = g.getState().startHotseat;
+    g.setState({ seatCount: 4, startHotseat: (count) => { start(count); g.setState({ state, localId: state.current, banner: null, error: null }); } });
+  }, state);
+  await page.getByRole("button", { name: "Pass and play", exact: true }).click();
+  // A capture of the board after `n` new frames, with the marks shown or hidden.
+  const capture = async (visible) => {
+    await page.evaluate((visible) => { const i = window.__isle; i.marks.visible = visible; window.__from = i.renders; i.wake(); }, visible);
+    await page.waitForFunction(() => window.__isle.renders >= window.__from + 2, null, { timeout: STEP_MS });
+    return (await page.screenshot()).toString("base64");
+  };
+  for (const [n, color] of PLAYER_COLORS.entries()) {
+    // The seat to act wears each colour in turn, so every colour is read on the same edges.
+    const seq = state.seq + n + 1;
+    await page.evaluate(({ color, seq }) => {
+      const g = window.__emberisle, s = structuredClone(g.getState().state), me = s.players.find((p) => p.id === s.current), was = me.color;
+      const other = s.players.find((p) => p.color === color);
+      other.color = was;
+      me.color = color;
+      s.seq = seq;
+      g.setState({ state: s, buildMode: "none", banner: null });
+    }, { color, seq });
+    await page.waitForFunction((seq) => { const i = window.__isle; return i.lastSeq === seq && i.landReady && !i.refitDue && !i.glide; }, seq, { timeout: STEP_MS });
+    await page.evaluate(() => window.__emberisle.getState().setBuildMode("path"));
+    await page.waitForFunction(() => { const legal = window.__emberisle.getState().highlights().edges.length; return legal > 0 && window.__isle.marks.children.filter((m) => m.userData.kind === "edge" && m.visible).length === legal; }, null, { timeout: STEP_MS });
+    const spots = await page.evaluate(({ centers, LANDS }) => {
+      const i = window.__isle, s = window.__emberisle.getState().state, out = [];
+      for (const m of i.marks.children.filter((m) => m.userData.kind === "edge" && m.visible)) {
+        const e = s.edges.find((e) => e.id === m.userData.id), a = s.vertices.find((v) => v.id === e.va), b = s.vertices.find((v) => v.id === e.vb);
+        const span = Math.hypot(b.x - a.x, b.z - a.z), along = { x: (b.x - a.x) / span, z: (b.z - a.z) / span };
+        for (const h of s.hexes.filter((h) => a.hexes.includes(h.id) && b.hexes.includes(h.id) && LANDS.includes(h.terrain))) {
+          const c = centers[h.id], side = Math.sign((c.x - m.position.x) * along.z - (c.z - m.position.z) * along.x);
+          const line = (across, y) => [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25].map((t) => i.screenAt(m.position.x + along.x * t * span + along.z * side * across, m.position.y + y, m.position.z + along.z * t * span - along.x * side * across));
+          // Lines along the bar's half on this land and over its outline, at the top of the marks and at the ground.
+          out.push({ edge: e.id, land: h.terrain, lines: [line(0.04, 0.034), ...[0.1, 0.12].flatMap((d) => [line(d, 0.033), line(d, -0.035)])] });
+        }
+      }
+      return out;
+    }, { centers, LANDS });
+    const [shown, hidden] = [await capture(true), await capture(false)];
+    await capture(true);
+    writeFileSync(join(OUT, `every-land-${n}.png`), Buffer.from(shown, "base64"));
+    const read = await page.evaluate(async ({ shown, hidden, spots }) => {
+      const [on, off] = await Promise.all([shown, hidden].map(async (base64) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width; canvas.height = image.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        return (p) => [...ctx.getImageData(Math.round((p.x * image.width) / innerWidth), Math.round((p.y * image.height) / innerHeight), 1, 1).data].slice(0, 3);
+      }));
+      return spots.map(({ edge, land, lines }) => ({ edge, land, lines: lines.map((line) => [line.map(on), line.map(off)]) }));
+    }, { shown, hidden, spots });
+    const ratio = ([on, off]) => { const [a, b] = [on, off].map((xs) => median(xs.map(luminance))); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+    for (const land of LANDS) {
+      const rows = read.filter((r) => r.land === land).map((r) => ({ edge: r.edge, best: +Math.max(...r.lines.map(ratio)).toFixed(2) }));
+      check(`armed path ${color} on ${land}: every legal edge reaches 3:1`, rows.length > 0 && rows.every((r) => r.best >= 3), rows);
+    }
+  }
+  await browser.close();
+  browser = undefined;
+}
+
 let browser, browserVersion;
+const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 try {
   await vite.listen();
   const { createGame, worldOfHex } = await vite.ssrLoadModule("/src/lib/game/board.ts");
@@ -162,7 +262,7 @@ try {
       check(`${tag}: overhead and requested motion preference`, info.view === "overhead" && info.wasCalm === reduce);
       check(`${tag}: original edge pick targets`, JSON.stringify([...info.proxies].sort()) === JSON.stringify([...info.legal].sort()));
       check(`${tag}: original bar dimensions and seat fill`, info.bars.every(b => b.width === 0.16 && b.height === 0.07 && Math.abs(b.length - b.span * 0.72) < 1e-8 && `#${b.color}` === info.color));
-      check(`${tag}: outline only for ivory`, pale ? info.rim?.count === info.legal.length : info.rim === null, info.rim);
+      check(`${tag}: one dark, non-pickable outline group covers every legal path, for every seat`, info.rim?.count === info.legal.length && info.rim.geometries === 1 && !info.rim.pickable && `#${info.rim.color}` === (pale ? RIM.dark : "#1c120a"), info.rim);
       if (pale) {
         check(`${tag}: one dark non-pickable instanced group`, info.rim?.geometries === 1 && info.rim.instanced && !info.rim.pickable && `#${info.rim.color}` === RIM.dark);
         check(`${tag}: every bar has a wider, longer rim below its top`, info.bars.every(b => {
@@ -206,6 +306,13 @@ try {
       await page.touchscreen.tap(point.x, point.y);
       await page.waitForFunction(id => window.__emberisle.getState().pendingPlace?.kind === "edge" && window.__emberisle.getState().pendingPlace?.id === id, edgeId, { timeout: STEP_MS });
       check(`${tag}: touch selects the intended path before confirmation`, true);
+      // #3227: the tapped bar fills with the seat's colour and the rest stay white; a tapped ivory bar's outline also grows.
+      const tapped = await page.evaluate((id) => {
+        const i = window.__isle, bars = i.marks.children.filter((m) => m.userData.kind === "edge" && m.visible), rim = i.marks.children.find((m) => m.userData.kind === "edge-outlines");
+        const matrix = new i.camera.matrixWorld.constructor();
+        return bars.map((m, n) => { rim.getMatrixAt(n, matrix); const e = matrix.elements; return { picked: m.userData.id === id, fill: `#${m.material.emissive.getHexString()}`, grown: Math.hypot(e[0], e[1], e[2]) > 1.2 }; });
+      }, edgeId);
+      check(`${tag}: only the tapped path fills with the seat colour`, tapped.filter((b) => b.picked).length === 1 && tapped.every((b) => b.fill === (b.picked ? info.color : "#ffffff") && b.grown === (pale && b.picked)), tapped.filter((b) => b.picked));
       if (insets) {
         const chip = await page.getByTestId("place-chip").boundingBox();
         check(`${tag}: place chip is inside the safe area`, chip && chip.x >= insets.left && chip.y >= insets.top && chip.x + chip.width <= width - insets.right && chip.y + chip.height <= height - insets.bottom, chip);
@@ -227,6 +334,7 @@ try {
       throw error;
     } finally { await ctx.close(); await browser.close(); browser = undefined; }
   }
+  await everyLand(vite, fixtures.p0.state);
   check("zero console errors", errors.length === 0, errors);
   writeFileSync(join(OUT, "measurements.json"), JSON.stringify({ seed: 590, node: process.version, browser: browserVersion, sourceSHA256: createHash("sha256").update(readFileSync("src/lib/scene/isle-renderer.ts")).digest("hex"), sampling: "median linear-sRGB luminance of five fixed pixels 1 CSS pixel outside the projected bar silhouette and ground pixels 4 CSS pixels outside; WCAG ratio", records, failures: fails, errors }, null, 2));
   if (fails.length) { console.error(`legal-edge-prove: ${fails.length} failed checks`); process.exitCode = 1; }

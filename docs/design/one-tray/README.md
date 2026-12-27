@@ -107,7 +107,7 @@ What leaves the main screen, and where it goes:
 | An offer I can answer | Top line: "Tide: give 1 wood, get 1 brick", Give in red and Get in green. Row: No, Yes. Yes is primary. |
 | An offer I cannot pay | Top line: "Tide is looking for wood". Row: Dismiss. |
 | My offer is out | Top line: "You offer 2 wheat for 1 stone" and who has said no. Row: Cancel. |
-| Another seat's turn | No action row, or Fortune · N alone when I hold one. |
+| Another seat's turn | Upright phones: Build, Trade and End turn stay in place, greyed out, with Fortune · N live when I hold one, so the tray never changes height (#3016, owner's card 2026-12-25). Online, the clock and "more time" sit over that row. Elsewhere: no action row, or Fortune · N alone when I hold one. |
 | Watching | No hand, no action row. The top line says who is playing, with the Watching badge. |
 | Game over | The win line. No action row. |
 
