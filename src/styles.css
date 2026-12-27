@@ -490,8 +490,11 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-tray .hud-roll > div > [data-after-fortune] > svg { width: 20px; height: 20px; }
 .hud-tray .action-utilities button { min-width: 44px; gap: 8px; padding-inline: 12px; }
 .hud-tray .action-utilities button > svg { width: 16px; height: 16px; }
-.hud-tray .build-ready-mark { width: 16px; height: 16px; }
+/* #3228: just far enough in from both edges that the round mark is inside the button's rounded corner */
+.hud-tray .build-ready-mark { top: 1.25px; right: 1.25px; width: 16px; height: 16px; }
 .hud-tray .build-ready-mark > svg { width: 10px; height: 10px; }
+/* The smallest phone's Build button is so narrow that a 16 px mark moved in would touch its word */
+@media (max-height: 340px) { .hud-tray .build-ready-mark { top: 1.5px; right: 1.5px; width: 14px; height: 14px; } }
 .hud-tray [data-testid="fortunes-button"] { min-width: 44px; padding-inline: 12px; font-size: 14px; line-height: 20px; }
 /* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
    this seat only watches, or its result, takes the same room. */
@@ -981,6 +984,7 @@ input, select, textarea { border-color: var(--control-line); }
   @container hud-gap (min-height: max(100px, min(5rem, 120px) - 8px)) { .hud-gap-box:has(> [data-testid="banner"]) > .hand-early { visibility: hidden; } }
 }
 .hand-early .goods-card > * { color: #8b9895; }
+.hand-early .goods-card { --fill: #fbfdfc; }
 .hand-early .goods-icon { opacity: 0.6; }
 .tray-idle[data-fortunes] > span { flex: 1 1 auto; padding: 0 6px; }
 .hud-tray .tray-idle[data-fortunes] > button[data-testid="fortunes-button"] { flex: 1 0 auto; }

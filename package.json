@@ -263,6 +263,7 @@
     "hand-offer-prove": "node scripts/hand-offer-prove.mjs",
     "build-cost-preview-prove": "node --import ./server/register.mjs scripts/build-cost-preview-prove.mjs",
     "hand-hidden-prove": "node scripts/hand-hidden-prove.mjs",
+    "goods-one-color-prove": "node scripts/goods-one-color-prove.mjs",
     "hand-focus-ring-prove": "node scripts/hand-focus-ring-prove.mjs",
     "install-prove": "node scripts/install-prove.mjs",
     "first-game-coach-prove": "node scripts/first-game-coach-prove.mjs",
