@@ -267,6 +267,7 @@
     "translate-prove": "node scripts/translate-prove.mjs",
     "help-sheets-prove": "node scripts/help-sheets-prove.mjs",
     "backdrop-close-prove": "node scripts/backdrop-close-prove.mjs",
+    "sheet-motion-prove": "node scripts/sheet-motion-prove.mjs",
     "reflow-prove": "node scripts/reflow-prove.mjs",
     "rotate-prove": "node scripts/rotate-prove.mjs",
     "hole-prove": "node scripts/hole-prove.mjs",
