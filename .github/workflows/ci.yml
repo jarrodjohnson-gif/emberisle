@@ -1,7 +1,7 @@
 name: CI
 
 # Non-draft pull requests run the full suite; main pushes run build and server checks.
-# build, server and browser-a run on separate runners; browser-b has nineteen matrix legs after build's dist/:
+# build, server and browser-a run on separate runners; browser-b has nineteen matrix legs, on the dist/ that dependencies builds:
 # flows-a, flows-b, flows-c, flows-d, flows-e, presentation, presentation-2, presentation-3, presentation-4,
 # presentation-5, presentation-6, presentation-7, presentation-8, presentation-9, presentation-10,
 # presentation-11, scene-life, scene-water and scene-land.
@@ -146,20 +146,21 @@ jobs:
           node scripts/ci-legs.mjs --base "$(git merge-base "origin/$BASE_REF" HEAD || true)" | tee -a "$GITHUB_OUTPUT"
 
   dependencies:
-    needs: changes
+    # #3048: on a busy day a job waits 30 to 130 minutes for a runner, and each `needs` in a row adds one more wait. So this job
+    # starts beside `changes`, on docs-only PRs too, and builds the dist/ that browser-b reads. Everything else but the two
+    # result jobs starts after these two.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - if: needs.changes.outputs.docs_only != 'true'
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           sparse-checkout: |
             /*
             !/docs/**/*.png
             !/docs/**/*.jpg
           sparse-checkout-cone-mode: false
-      - if: needs.changes.outputs.docs_only != 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         id: node
         with:
           node-version: 22
@@ -167,31 +168,29 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             server/package-lock.json
-      - if: needs.changes.outputs.docs_only != 'true'
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         id: dependencies
         with:
           path: |
             node_modules
             server/node_modules
           key: installed-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'package-lock.json', 'server/package.json', 'server/package-lock.json') }}
-      - if: needs.changes.outputs.docs_only != 'true' && steps.dependencies.outputs.cache-hit != 'true'
+      - if: steps.dependencies.outputs.cache-hit != 'true'
         run: npm ci
-      - if: needs.changes.outputs.docs_only != 'true' && steps.dependencies.outputs.cache-hit != 'true'
+      - if: steps.dependencies.outputs.cache-hit != 'true'
         run: npm ci --prefix server
       # #2877: `playwright install --with-deps` fetches about 22 MB of fonts and libraries with apt, and a slow mirror
       # has made that take 16 minutes. This job saves those files and the browser jobs put them in apt's archive folder.
       # apt checks only the size of a file already there, not its hash. What makes this safe is that a cache saved by a PR
       # stays with that PR, so only runs on main write the copy other PRs read. It runs on main pushes for that reason.
       # A damaged cached file would be reused by the retry: raise v1 in all three cache keys to clear it.
-      - if: needs.changes.outputs.docs_only != 'true'
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         id: debs
         with:
           path: ~/playwright-debs
           key: playwright-debs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       # Nothing is saved unless the whole download worked: the folder is only made after it.
-      - if: needs.changes.outputs.docs_only != 'true' && steps.debs.outputs.cache-hit != 'true'
+      - if: steps.debs.outputs.cache-hit != 'true'
         timeout-minutes: 8
         continue-on-error: true
         run: |
@@ -201,6 +200,12 @@ jobs:
           mkdir ~/playwright-debs
           cp /var/cache/apt/archives/*.deb ~/playwright-debs/ || { rmdir ~/playwright-debs; exit 1; }
           ls -l ~/playwright-debs
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 1
 
   build:
     needs: [changes, dependencies]
@@ -240,12 +245,6 @@ jobs:
         run: npm run typecheck
       - if: needs.changes.outputs.docs_only != 'true'
         run: npm run build
-      - if: needs.changes.outputs.docs_only != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist/
-          retention-days: 1
       # #868: on a pull request, build the base commit the PR merges onto (main's tip) in a second worktree, so size-prove can
       # budget this PR's growth per chunk instead of one shared total. Pushes to main check the ceilings only.
       # The base is the checked-out merge commit's first parent: pull_request.base.sha can be an older main, which would
@@ -964,7 +963,7 @@ jobs:
           test "$result" = success
 
   browser-b:
-    needs: [changes, build]
+    needs: [changes, dependencies]
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1401,7 +1400,8 @@ jobs:
   # whose checks must each pass. Main pushes require build/server success and skipped browser jobs.
   # Every other run keeps always() and the explicit tests below.
   checks:
-    needs: [changes, dependencies, build, server, browser-a, browser-b]
+    # browser-a only repeats browser-a-suites' result under the name the ruleset requires. Reading the suites saves one wait (#3048).
+    needs: [changes, dependencies, build, server, browser-a-suites, browser-b]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     permissions:
       actions: write
@@ -1426,7 +1426,7 @@ jobs:
           consider '${{ needs.build.result }}'
           consider '${{ needs.server.result }}'
           if [ '${{ github.event_name }}' = 'pull_request' ]; then
-            consider '${{ needs.browser-a.result }}'
+            consider '${{ needs.browser-a-suites.result }}'
             consider '${{ needs.browser-b.result }}'
           fi
           if [ "$failed" = 0 ] && [ "$cancelled" = 1 ]; then
@@ -1439,7 +1439,7 @@ jobs:
           fi
       - if: always()
         run: |
-          echo 'dependencies=${{ needs.dependencies.result }} build=${{ needs.build.result }} server=${{ needs.server.result }} browser-a=${{ needs.browser-a.result }} browser-b=${{ needs.browser-b.result }}'
+          echo 'dependencies=${{ needs.dependencies.result }} build=${{ needs.build.result }} server=${{ needs.server.result }} browser-a=${{ needs.browser-a-suites.result }} browser-b=${{ needs.browser-b.result }}'
           failed=0
           consider() {
             case "$1" in
@@ -1450,7 +1450,7 @@ jobs:
           consider '${{ needs.build.result }}'
           consider '${{ needs.server.result }}'
           if [ '${{ github.event_name }}' = 'pull_request' ]; then
-            consider '${{ needs.browser-a.result }}'
+            consider '${{ needs.browser-a-suites.result }}'
             consider '${{ needs.browser-b.result }}'
           fi
           if [ "$failed" = 1 ]; then
@@ -1461,9 +1461,9 @@ jobs:
           test '${{ needs.build.result }}' = success
           test '${{ needs.server.result }}' = success
           if [ '${{ github.event_name }}' = 'pull_request' ]; then
-            test '${{ needs.browser-a.result }}' = success
+            test '${{ needs.browser-a-suites.result }}' = success
             test '${{ needs.browser-b.result }}' = success
           else
-            test '${{ needs.browser-a.result }}' = skipped
+            test '${{ needs.browser-a-suites.result }}' = skipped
             test '${{ needs.browser-b.result }}' = skipped
           fi
