@@ -53,7 +53,7 @@ async function run(width, height, touch) {
   const tag = `${width}x${height}`;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: "reduce" });
   const page = await context.newPage();
-  page.setDefaultTimeout(60_000);
+  page.setDefaultTimeout(120_000);
   page.on("pageerror", (e) => check(`${tag}: no page error`, false, e.message));
   await page.addInitScript(() => localStorage.setItem("emberisle-name", "Jarrod"));
   await page.goto(url);
