@@ -220,8 +220,9 @@ async function invite() {
   const page = await ctx.newPage();
   page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => errors.push(`invite: ${e}`));
-  // The 3D scene comes from another site and is not what this is about; the page has its own way without it.
-  await page.route("https://**", (r) => r.abort());
+  // The 3D scene is not what this is about, and the clock below would have it draw a minute of frames. The page has its own way
+  // without the library, wherever it is served from.
+  await page.route(/^https:|\/vendor\/three-/, (r) => r.abort());
   // 3 PM in New York: four hours to go, whenever this runs.
   await page.clock.install({ time: new Date("2026-12-27T20:00:00Z") });
   await page.addInitScript(translator);
