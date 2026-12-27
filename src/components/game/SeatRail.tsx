@@ -100,11 +100,12 @@ function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: 
       <span className="sr-only">reconnecting</span>
     </span>
   ) : null;
+  const vp = publicVP(state, p.id);
   const points = (
     <span data-testid="seat-vp" className={cn("shrink-0 tabular-nums", strip ? cn("text-xs text-zinc-700", state.phase === "rollOff" && "@max-[100px]:hidden") : "ml-auto text-[15px] font-bold leading-5")}>
-      {publicVP(state, p.id)}
-      {strip ? <span aria-hidden="true"> pts</span> : null}
-      <span className="sr-only"> points{hidden ? `, plus ${hidden} hidden` : ""}</span>
+      {vp}
+      {strip ? <span aria-hidden="true">{vp === 1 ? " pt" : " pts"}</span> : null}
+      <span className="sr-only">{vp === 1 ? " point" : " points"}{hidden ? `, plus ${hidden} hidden` : ""}</span>
       {hidden && !strip ? (
         <span aria-hidden="true" className="text-[13px] font-medium text-zinc-700">
           +{hidden}
