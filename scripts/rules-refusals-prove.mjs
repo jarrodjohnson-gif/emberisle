@@ -341,6 +341,7 @@ for (const seats of [4, 5, 6]) {
 
   // Path fortune.
   const roads = legalRoads(g, me, false);
+  assert.ok(roads.length >= 3 && seatOf(g, me).pathsLeft >= 3, "three open paths");
   const shut = g.edges.find((e) => !e.path && !roads.includes(e.id) && !sides(g, far(e, e.va)).some((x) => roads.includes(x.id)) && !sides(g, e.va).some((x) => roads.includes(x.id))).id;
   badFields(g, { type: "playRoad" }, "edgeIds", [
     undefined,
@@ -351,6 +352,7 @@ for (const seats of [4, 5, 6]) {
     { length: 1, 0: roads[0] },
     [],
     [roads[0], roads[1], roads[0]],
+    roads.slice(0, 3),
     ...NOT_IDS.map((x) => [x]),
     [laid],
     [shut],
@@ -449,6 +451,7 @@ for (const seats of [4, 5, 6]) {
       s.bank[r] = 1;
       p.resources[give] = 8;
     });
+    accepted(one, me, { type: "bankTrade", give, want: r }, where(`the last ${r} in the bank`));
     refused(one, me, { type: "bankTrade", give, want: r, count: 2 }, where(`one ${r} in the bank`), "Bank is empty.");
     refused(one, me, { type: "playPlenty", resources: [r, r] }, where(`plenty, one ${r}`));
   }
