@@ -495,6 +495,16 @@ for (const seats of [4, 5, 6]) {
     assert.deepEqual([theirs.winner, theirs.winReason.trigger], [them, "turnStart"], "the win comes with their turn");
   }
 
+  // The same moves do end the game when the points are the mover's own.
+  const winning = withMe((p, s) => {
+    p.hidden.vp = 10;
+    s.deck = ["vp"];
+  });
+  for (const type of ["buildPath", "buildOutpost", "buildStronghold", "buyCard", "playKnight", "playRoad"]) {
+    const after = accepted(winning, me, build[type], where(`${type} with the points`));
+    assert.deepEqual([after.phase, after.winner], ["over", me], `${type}: the mover wins`);
+  }
+
   // The public line of a move that pays or costs goods says who gained or spent what.
   const fed = accepted(g, me, PLAYS.plenty(), where("plenty line"));
   assert.equal(fed.log.at(-1), `${seatOf(g, me).name} plays Plenty — ${seatOf(g, me).name} gains 1 wheat, 1 stone.`);
