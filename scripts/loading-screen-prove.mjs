@@ -185,6 +185,9 @@ try {
     }
     const steps = [...new Set(seen)];
     check(steps.every((v, i) => i === 0 || v > steps[i - 1]) && steps.length >= 3, `${tag}: the bar fills forward in real steps`, steps);
+    // `steps` is a Set of the readings, so a bar that goes 40, 60, 40, 100 becomes 40, 60, 100 and passes the line above.
+    // Every reading, in the order it was taken, is no lower than the one before.
+    check(seen.every((v, i) => i === 0 || v >= seen[i - 1]), `${tag}: the bar never moves back between two readings`, seen);
     check((await start(page).getAttribute("aria-disabled")) === "false", `${tag}: at 100% Start opens`);
     check((await page.getByRole("status").textContent()) === "Ready when you are", `${tag}: the status line says it is ready`);
 

@@ -1,5 +1,7 @@
 # Hotseat Leave failure records (#1089 / #1092)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1089-hotseat-provenance).
+
 Builder: Codex-open-table-833, GPT-6.1 Sol. Current main `672a54f` merged normally
 at `7703b8f`. Cheap collector implementation `afaf9b1`; fresh independent clone
 `work/verify1092-cheap`, frozen root/server installs, Node 24.19.0 and Chromium/SwiftShader.
@@ -12,11 +14,11 @@ Leave assertion's failure emits or saves them.** This follows the desk's fresh r
 there is no per-sound or per-timer stack capture. The sole stack is for the native Leave
 click itself, as requested. No application code changes.
 
-[Exact diff against current main](source.diff): fs import line 9; collector lines 33–68;
+[Exact diff against current main](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1089-hotseat-provenance/source.diff): fs import line 9; collector lines 33–68;
 one audio record at line 74; failure capture/rethrow lines 383–398. The original assertion
 condition/message, 400 ms / 4000 ms quiet invocation/predicate, state wait, 2000 ms first-play
 wait, slice and every other original proof line remain in order. Only the import is
-extended and the assertion reindented. [Line audit](line-audit.py) and [loosen](loosen.log)
+extended and the assertion reindented. [Line audit](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1089-hotseat-provenance/line-audit.py) and [loosen](loosen.log)
 pass. No pending-queue guard, added wait, retry, clip filter or sound substitution is here.
 
 On failure the full record is written to `test-results/hotseat-leave-diagnostic.json`,
@@ -49,7 +51,7 @@ synthetic native timer/media boundary. It verifies stable wrapper reuse, unchang
 non-pump identity, delay/handle/receiver/argument delegation and native play return value.
 Two pump cycles plus one audio start perform exactly five clock reads and five trace
 pushes, with zero audio/pump stack fields. [Results](delegation.json) and the
-[reproduction harness](delegation.mjs) are retained. Native browser timing is not inferred
+[reproduction harness](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1089-hotseat-provenance/delegation.mjs) are retained. Native browser timing is not inferred
 from this synthetic control.
 
 Five passive capture listeners and the timer delegator still have overhead. The hook
