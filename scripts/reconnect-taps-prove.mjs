@@ -105,6 +105,11 @@ try {
     }, [code, pid]);
     await page.goto(`http://127.0.0.1:${port}/?host=ws://127.0.0.1:${relay.address().port}`);
     await page.waitForFunction((code) => window.__emberisle && (!code || window.__emberisle.getState().state), code);
+    // Every refusal as it is said: the next redial's "Reconnecting… (try 2)" may replace the line at any moment.
+    await page.evaluate(() => {
+      window.__said = [];
+      window.__emberisle.subscribe((s, was) => { if (s.errorSeq !== was.errorSeq) window.__said.push(s.error); });
+    });
     // Sound starts with the page's first real tap, so one goes in the corner of the sea.
     await page.mouse.click(1, 1);
     return page;
@@ -141,12 +146,12 @@ try {
   };
   // One tap: refused with the line, a new announcement and the error sound.
   const refused = async (page, what, tap) => {
-    const was = await page.evaluate(() => ({ seq: window.__emberisle.getState().errorSeq, cues: window.__errorCues }));
+    const was = await page.evaluate(() => ({ said: window.__said.length, cues: window.__errorCues }));
     await tap();
-    const said = await page.evaluate(() => { const s = window.__emberisle.getState(); return { error: s.error, seq: s.errorSeq }; });
+    const said = await page.evaluate((n) => window.__said.slice(n), was.said);
     // The sound queue starts a clip a moment after it is asked for, and never two at once.
     await page.waitForFunction((n) => window.__errorCues > n, was.cues, { timeout: 3000 }).catch(() => {});
-    assert.deepEqual({ what, ...said, cues: await page.evaluate(() => window.__errorCues) }, { what, error: REFUSED, seq: was.seq + 1, cues: was.cues + 1 }, `${what} is refused out loud`);
+    assert.deepEqual({ what, said, cues: await page.evaluate(() => window.__errorCues) }, { what, said: [REFUSED], cues: was.cues + 1 }, `${what} is refused out loud`);
   };
   // The host takes a dropped seat's Ready back by itself, so that is what the table looks like after a drop.
   const unready = (t) => ({ ...t, seats: t.seats.map((s) => (s.bot ? s : { ...s, ready: false })) });
