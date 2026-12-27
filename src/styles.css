@@ -356,7 +356,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 /* A good the hand is short of is a hollow chip: the good's symbol colour (--sym, hand-motion.css) on its edge and icon. */
 .build-row [data-have='false'] { background: var(--color-surface); color: var(--sym); box-shadow: inset 0 0 0 1.5px currentColor; }
 .build-row .build-why { flex: 1 1 8em; color: var(--color-muted); font-size: 13px; line-height: 20px; text-align: right; text-wrap: balance; }
-.build-pill { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: #e9f0ee; color: #1f3331; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.build-pill { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: #e9f0ee; box-shadow: inset 0 0 0 1.5px #1f3d3b; color: #1f3331; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
 .hud-actions > .action-utilities { flex: 1; }
 .hud-tray { gap: 10px; padding: 12px 14px 14px; border-radius: 22px; background: #fbfdfc; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .hud-tray .hud-actions { background: transparent; padding: 0; }
