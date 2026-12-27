@@ -1,4 +1,4 @@
-// #3346: a player leaves an online game, comes back, or a bot takes their seat. A real host and pages at 390x844:
+// #3346: a player leaves an online game, comes back, or a bot takes their seat. A real host, three pages at 390x844 and one at 1280x720:
 // - within 2 s the others see "Robin left. A bot plays their seat in 90 s." and the seconds count down on that seat's chip;
 // - a return in time says "Robin is back" and no bot plays; at the hand-over "A bot now plays for Robin" shows, and the count goes;
 // - a screen reader is given each line once, in its own region, and the host's own words are not read from the log as well;
@@ -59,8 +59,8 @@ try {
   await vite.listen();
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const errors = [];
-  const open = async (pid) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: shots ? 2 : 1 });
+  const open = async (pid, desk = false) => {
+    const context = await browser.newContext({ viewport: desk ? { width: 1280, height: 720 } : { width: 390, height: 844 }, hasTouch: !desk, isMobile: !desk, deviceScaleFactor: shots ? 2 : 1 });
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript(({ pid, code, draw }) => {
@@ -70,7 +70,7 @@ try {
       localStorage.setItem("emberisle-first-game-coach", '"done"');
       HTMLMediaElement.prototype.play = () => Promise.resolve();
       if (!draw) for (const m of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[m] = () => {};
-    }, { pid, code, draw: !!shots && pid === "p0" });
+    }, { pid, code, draw: !!shots && (desk || pid === "p0") });
     await page.goto(`http://127.0.0.1:${port}/?host=ws://127.0.0.1:${hostPort}`);
     await page.waitForFunction((pid) => window.__emberisle?.getState().state && window.__emberisle.getState().localId === pid, pid);
     return page;
@@ -105,7 +105,7 @@ try {
   const a = await open("p0");
   let robin = await open("p1");
   const wil = await open("p2");
-  const dune = await open("p3");
+  const dune = await open("p3", true);
   await a.waitForFunction(() => window.__emberisle.getState().seats.every((s) => !s.away));
   // The lines about these four coming in are over.
   await a.waitForFunction(() => !document.querySelector('[data-testid="seat-news"]') && document.querySelector('[data-testid="announce-seat"]') !== null, null, { timeout: 20000 }).catch(() => {});
@@ -123,6 +123,14 @@ try {
   const leftAt = await until(a, "banner", LEFT);
   check("the others see it within 2 s", !!leftAt && leftAt.at - gone < 2000, leftAt && { ms: leftAt.at - gone });
   await shot(a, "left-390x844");
+  await shot(dune, "left-1280x720");
+  const rail = await dune.evaluate(() => {
+    const card = document.querySelector('[data-testid="rail-p1"]').getBoundingClientRect();
+    const count = document.querySelector('[data-testid="rail-p1"] [data-testid="away-count"]');
+    const r = count?.getBoundingClientRect();
+    return { banner: document.querySelector('[data-testid="seat-news"]')?.textContent, count: count?.textContent, inside: !!r && r.width > 5 && r.left >= card.left && r.right <= card.right && r.bottom <= card.bottom };
+  });
+  check("the desktop rail shows both too", rail.banner === LEFT && /^\d\d s$/.test(rail.count) && rail.inside, rail);
   await a.waitForTimeout(3200);
   const counts = (await seen(a, "count")).map((n) => parseInt(n.v));
   check("the seconds count down on the chip, one at a time", counts[0] === 90 && counts.length >= 3 && counts.every((n, i) => n === 90 - i), counts);
