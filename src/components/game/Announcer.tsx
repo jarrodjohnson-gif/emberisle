@@ -5,7 +5,11 @@
 import { useEffect, useState } from "react";
 import { useBotNews } from "@/components/game/bot-news";
 import { offerLine } from "@/components/game/offer-line";
+import { useSeatNews } from "@/components/game/seat-away";
 import { useGame } from "@/lib/game/store";
+
+// The host's log lines for a seat that left, came back or went to a bot.
+const SEAT_LINE = / (lost connection|is back|is played by the bot until they return)\.$/;
 
 export function Announcer() {
   const turn = useGame((s) => {
@@ -22,12 +26,15 @@ export function Announcer() {
   const chatOpen = useGame((s) => s.chatOpen);
   const log = useBotNews(useGame((s) => s.gameLog));
   const online = useGame((s) => s.mode === "online");
+  // #3346: a player who left, came back or is now played by a bot is told here in the banner's words, not again from the log.
+  const seat = useSeatNews((s) => s.said);
   // #3385: online, a move's lines go in together, so every line since the last one said is said, not only the newest.
   const [said, setSaid] = useState({ log, text: log.at(-1)?.text ?? "" });
   if (said.log !== log) {
     const from = online && said.log.length ? log.lastIndexOf(said.log.at(-1)!) : -1;
     const fresh = from < 0 ? log.slice(-1) : log.slice(from + 1);
-    setSaid({ log, text: fresh.length || !log.length ? fresh.map((l) => l.text).join(" ") : said.text });
+    const lines = fresh.map((l) => l.text).filter((t) => seat === null || !SEAT_LINE.test(t));
+    setSaid({ log, text: fresh.length || !log.length ? lines.join(" ") : said.text });
   }
   const event = chatOpen ? "" : said.text;
   const error = useGame((s) => s.error);
@@ -44,6 +51,7 @@ export function Announcer() {
         {mounted ? turn : ""}
       </p>
       <p data-testid="announce-log" aria-live="polite" aria-atomic="true">{mounted ? event : ""}</p>
+      <p data-testid="announce-seat" aria-live="polite" aria-atomic="true">{seat}</p>
       <p data-testid="announce-trade" aria-live="polite" aria-atomic="true">{mounted ? trade : ""}</p>
       {/* Keyed by errorSeq: a repeat of the same error replaces the text node, so it is read again. */}
       <p data-testid="announce-error" role="alert">

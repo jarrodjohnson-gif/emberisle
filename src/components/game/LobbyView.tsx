@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { VictoryTargetSelect } from "@/components/game/VictoryTargetSelect";
 import { Button } from "@/components/ui/button";
 import { CopyFallback, useCopy } from "@/components/game/CopyText";
@@ -62,6 +62,15 @@ function OwnName({ seat }: { seat: Seat }) {
   );
 }
 
+// #3334: at 320x568 the code and the host's Numbers switch fill the header, and a second row would make the card scroll. The
+// host has no Invite there; a tap on the code still copies the link. A guest has no switch, so a guest keeps Invite.
+const SMALLEST = "(max-width: 340px) and (orientation: portrait)";
+const onSmallest = (changed: () => void) => {
+  const query = matchMedia(SMALLEST);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
+
 export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, HowTo, SeatName, prefetchRules, fitCode }: { Numbers: () => ReactNode; ConnectionStatus: typeof import("./ConnectionStatus").ConnectionStatus; ChatBox: typeof import("./Chat").ChatBox; SeatBubbles: typeof import("./Chat").SeatBubbles; HowTo: typeof import("./HowTo").HowTo; SeatName: (props: { seat?: Seat | undefined }) => ReactNode; prefetchRules: () => Promise<boolean>; fitCode: (el: HTMLElement, code: string) => void }) {
   const g = useGame();
   const { tableWayfarerMode: wayfarer, code, seats, seatId, isHost: storeHost, error, tableVictoryTarget: target, howTo, ttt, tableVariant: six } = g;
@@ -84,8 +93,25 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
   const missing = most - 1 - n;
   const canStart = isHost && missing <= 0 && n <= most && allReady;
   const status = missing > 0 ? `Need ${missing} more player${missing - 1 ? "s" : ""}` : allReady ? "All ready" : `${readyCount} of ${n} ready`;
-  const { state: copied, copy } = useCopy<"link">(code);
-  const fallback = <CopyFallback state={copied} label="Join link" />;
+  const smallest = useSyncExternalStore(onSmallest, () => matchMedia(SMALLEST).matches);
+  const { state: copied, copy } = useCopy<"link" | "invite">(code);
+  const invite = copied?.ok && copied.what == "invite";
+  const fallback = <CopyFallback state={copied} label="Join link" done={invite ? "Link copied" : undefined} />;
+  const joinLink = () => {
+    const host = new URLSearchParams(location.search).get("host");
+    return `${location.origin}${location.pathname}?code=${code}${host ? `&host=${encodeURIComponent(host)}` : ""}`;
+  };
+  // #3334: the share sheet where there is one, else a copy. Closing the sheet is not an error; a sheet that can't open copies.
+  // A quick second tap finds the first sheet still opening (InvalidStateError), so it does nothing.
+  const shared = useRef(0);
+  const share = () => {
+    const url = joinLink();
+    const copyIt = () => copy("invite", url, 2000);
+    if (!navigator.share) return copyIt();
+    const again = Date.now() - shared.current < 1000;
+    shared.current = Date.now();
+    navigator.share({ text: "Join my Emberisle table", url }).catch((e) => e?.name == "AbortError" || (again && e?.name == "InvalidStateError") || copyIt());
+  };
   const codeElement = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     // The host issues four-character codes. Preserve longer display fixtures unchanged.
@@ -115,13 +141,15 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
         <div className="lobby-cover lobby-layout-cover">
           <div className="lobby-header">
             {/* #1430: the code is the copy button. A tap copies the join link, and the code fades to a small "Copied" in place. */}
-            <button type="button" id="lobby-code" aria-labelledby="lobby-code lobby-code-text" className="lobby-code" data-copied={copied?.ok || undefined} aria-label={`Table code ${[...code].join(" ")}. Copy link`} onClick={() => {
-              const host = new URLSearchParams(location.search).get("host");
-              copy("link", `${location.origin}${location.pathname}?code=${code}${host ? `&host=${encodeURIComponent(host)}` : ""}`);
-            }}>
+            <button type="button" id="lobby-code" aria-labelledby="lobby-code lobby-code-text" className="lobby-code" data-copied={(copied?.ok && !invite) || undefined} aria-label={`Table code ${[...code].join(" ")}. Copy link`} onClick={() => copy("link", joinLink())}>
               <span ref={codeElement} id="lobby-code-text" data-testid="table-code" className="font-display">{code}</span>
               <span>Copied</span>
             </button>
+            {/* #3334: Jarrod's pick, 2026-12-27. "Link copied" shows in the button's own box, so nothing moves. */}
+            {!(smallest && isHost) && <Button variant="sea" className="lobby-invite" data-copied={invite || undefined} aria-label="Invite" onClick={share}>
+              <span>Invite</span>
+              <span>Link copied</span>
+            </Button>}
             {/* #1750, answer A: the caption sits here when code, caption and Numbers fit one row; else in the tab row. CSS picks one. */}
             <span className="lobby-head-rule">{rule}</span>
             <Numbers />
