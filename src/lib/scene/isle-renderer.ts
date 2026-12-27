@@ -642,7 +642,6 @@ export class IsleRenderer {
     if (v) this.clearPayers();
     if (v) this.rat.reset();
     if (this.lastState) this.syncAwards(this.lastState);
-    if (this.lastState) this.syncExtras(this.lastState);
     if (this.ssao) this.ssao.enabled = !v && !this.play();
     if (v || !this.keyboardShrunk) this.setView(v ? "free" : this.playView());
   }
@@ -1001,7 +1000,6 @@ export class IsleRenderer {
     if (landChanged || marksKey !== this.marksKey) this.buildMarks(state, highlights, interactive);
     this.marksKey = marksKey;
     this.syncAwards(state);
-    this.syncExtras(state);
     // #722: the same ids, placed on the board as it is now; a target that is gone drops out. Only while a cue is up.
     this.cues.resync(this.cueAt);
     if (landChanged) {
@@ -1192,7 +1190,6 @@ export class IsleRenderer {
     clearTimeout(this.keyboardSettle);
     this.awards?.dispose();
     this.extras?.dispose();
-    this.extras = null;
     this.awards = null;
     this.flights?.dispose();
     this.flights = null;
@@ -2815,26 +2812,15 @@ export class IsleRenderer {
 
   // #743: the banner and flag the canonical holders earn; none off the table (the title's demo island). The chunk loads the
   // first time a game has a holder; until then nothing is drawn. A failed fetch leaves the board unmarked, and the next
-  // state asks again.
+  // state asks again. The table extras are drawn from the same places, so they are synced here too.
   private syncAwards(state: GameState) {
+    this.syncExtras(state);
     const want = !this.titleMode && Boolean(state.longestRoad || state.largestArmy);
     if (!this.awards) {
       if (want) {
         awardModule.load().then((m) => {
           if (this.stopped || this.awards) return;
-          // Only the classes it uses: handing over the namespace would keep all of three in this chunk.
-          this.awards = new m.AwardMarkers({
-            BufferGeometry: THREE.BufferGeometry,
-            Float32BufferAttribute: THREE.Float32BufferAttribute,
-            Group: THREE.Group,
-            Mesh: THREE.Mesh,
-            Color: THREE.Color,
-            CylinderGeometry: THREE.CylinderGeometry,
-            MeshStandardMaterial: THREE.MeshStandardMaterial,
-            DoubleSide: THREE.DoubleSide,
-            Box3: THREE.Box3,
-            Vector3: THREE.Vector3,
-          });
+          this.awards = new m.AwardMarkers();
           this.scene.add(this.awards.group);
           if (this.lastState) this.syncAwards(this.lastState);
         }, () => {});
@@ -2856,7 +2842,7 @@ export class IsleRenderer {
     } else if (want) {
       extrasModule.load().then((m) => {
         if (this.stopped || this.extras) return;
-        this.extras = new m.ExtrasScene({ Group: THREE.Group, Mesh: THREE.Mesh, Color: THREE.Color, Vector2: THREE.Vector2, Float32BufferAttribute: THREE.Float32BufferAttribute, LatheGeometry: THREE.LatheGeometry, SphereGeometry: THREE.SphereGeometry, CylinderGeometry: THREE.CylinderGeometry, PlaneGeometry: THREE.PlaneGeometry, MeshStandardMaterial: THREE.MeshStandardMaterial, MeshBasicMaterial: THREE.MeshBasicMaterial, DoubleSide: THREE.DoubleSide });
+        this.extras = new m.ExtrasScene();
         this.scene.add(this.extras.group);
         if (this.lastState) this.syncExtras(this.lastState);
       }, () => {});
