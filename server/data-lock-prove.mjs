@@ -96,10 +96,18 @@ async function prove() {
     }
     return all;
   }
+  // Waits for two equal pictures 200 ms apart, and returns the second. The host writes a file as `.tmp` and renames it, so a
+  // name can be gone between the listing and the read: the folder is not quiet yet, and the wait goes on. Only here. The
+  // checks call picture() themselves, and there a file that goes away still fails.
   async function quiet(dir) {
     for (let last = null; ; await sleep(200)) {
-      const now = JSON.stringify(picture(dir));
-      if (now === last) return picture(dir);
+      let now = null;
+      try {
+        now = picture(dir);
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      if (now && JSON.stringify(now) === JSON.stringify(last)) return now;
       last = now;
     }
   }
