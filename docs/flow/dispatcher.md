@@ -71,7 +71,7 @@ A tick starts when a message is exactly `hourly tick` or exactly `tick`. Jarrod'
 5. **Find the PRs that need a chat.** Skip any PR that a chat covers. Take them in this order:
    1. a `signal:red` PR that carries `answered`. Jarrod has answered;
    2. a `signal:red` PR that carries `no-pictures`;
-   3. a `signal:yellow` PR updated in the last 7 days, with no update for 3 hours.
+   3. a `signal:yellow` PR updated in the last 7 days, with no update for 3 hours. Skip it when its `checks-short` is green and its newest review is clean at its head: it is finished and waits for its group ([merging.md](merging.md#short-run-then-a-group)). It stays yellow until then.
 
    A red PR that carries `on-desk` waits for him. Never start a chat for it.
 6. **Start work chats, up to the limit.**

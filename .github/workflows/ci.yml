@@ -1017,7 +1017,8 @@ jobs:
     needs: [changes, dependencies]
     if: needs.changes.outputs.mode == 'short'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Setup, the 12 minutes in which a proof may start, and the slowest single proof (15 minutes before #3048) with room to spare.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:

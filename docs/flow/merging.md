@@ -1,6 +1,6 @@
 # Merging
 
-The auto-merge workflow decides every merge. No chat decides one, except as [Direct merge by Claude](#direct-merge-by-claude) says. The map is [`../DESK.md`](../DESK.md).
+The auto-merge workflow decides every merge. No chat decides one, except as [Short run, then a group](#short-run-then-a-group) and [Direct merge by Claude](#direct-merge-by-claude) say. The map is [`../DESK.md`](../DESK.md).
 
 `.github/workflows/auto-merge.yml` squashes a PR at its checked head when all of these hold:
 
@@ -19,13 +19,21 @@ A full CI run uses about 25 to 35 machines, and only about 40 can run at once. S
 
 - **A short run ends in `checks-short`, and never merges.** The names the ruleset requires are missing from it, so GitHub refuses the merge. Every route on this page needs `checks` from a full run. `checks-short` never stands in for it.
 - **A reviewer may start on a green `checks-short`.** The reviewer still runs the proofs for the area the PR touches, in CI's font.
-- **The full run happens on a branch named `claude/group-<number>`.** The merge thread merges reviewed PRs into it, each at its reviewed head, and opens it as a PR. It lands with a merge commit when `checks` and `loosen` are green on the group.
+- **The full run happens on a branch named `claude/group-<number>`.** The merge thread merges reviewed PRs into it, each at its reviewed head, and opens it as a PR.
+- **The merge thread lands the group**, today the thread "Test finished PRs together", pinned to the group's head and with a merge commit, so each reviewed commit reaches main unchanged. It does so when all of these hold:
+  - `checks` and `loosen` are green on the group's head;
+  - every member is still at the head the group holds, with a clean review of that head by a model other than its builder's;
+  - no member has `needs-owner`, waits for an `owner-merge` it needs, or has a red `loosen`, except as [below](#a-red-loosen-the-owner-approved). A member that needs `owner-merge` or a direct merge alone needs it in a group too;
+  - the group's own commits are merges that git made by itself. If someone resolved a conflict by hand, a different model reviews the group's head first, and its clean review is on the group's PR;
+  - the two [repo switches](#the-repo-switches) allow it, as for a direct merge.
+
+  The group's PR needs no other review: the members have theirs. So `desk-gate` stays red on it, and it is not a required check.
 - **A clean PR never waits for company.** A group forms as soon as one PR is clean and no group is running. It may hold only that PR.
 - **A red group is split in halves, and each half runs again.** Don't argue about which PR did it. One re-run of a known flaky proof comes first. The half that is green lands, and the PR that is left goes back to its builder.
 
 ## Direct merge by Claude
 
-Jarrod's 2026-12-25 card answer ([`../DECISIONS.md`](../DECISIONS.md)): Claude may do the final merge step itself for a PR that changes test setup, size limits or rule files, when the PR is reviewed and green. Only the merge thread in his Claude project does it, today the thread "Test finished PRs together". Builders and reviewers never merge.
+Jarrod's 2026-12-25 card answer ([`../DECISIONS.md`](../DECISIONS.md)): Claude may do the final merge step itself for a PR that changes test setup, size limits or rule files, when the PR is reviewed and green. Only the merge thread in his Claude project does it, today the thread "Test finished PRs together". A group it lands is the other case ([above](#short-run-then-a-group)). Builders and reviewers never merge.
 
 The three kinds:
 

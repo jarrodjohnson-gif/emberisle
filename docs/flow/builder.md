@@ -103,7 +103,7 @@ Everything else still counts for one head: green `checks`, `owner-ok` and `owner
 
 ## Fork PRs
 
-CI does not run on a PR from a fork until Jarrod approves the run. If a fork PR has no `checks` run at its head:
+CI does not run on a PR from a fork until Jarrod approves the run. If a fork PR has neither a `checks` nor a `checks-short` run at its head:
 
 1. Add `needs-owner` to the PR.
 2. Post `Blocked: CI run needs approval`, with a link to the PR's checks page.
