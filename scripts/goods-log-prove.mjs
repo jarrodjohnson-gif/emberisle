@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 const port=Number(process.env.VITE_PORT||18534);
 const vite=await createServer({server:{host:'127.0.0.1',port,strictPort:true},logLevel:'error'});
 await vite.listen();
-const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({paintBoard: false, args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const errors=[];mkdirSync('test-results',{recursive:true});
 try {
  // Touch sizes carry the safe-area insets the real devices have (set the way scripts/win-sheet-prove.mjs does).
