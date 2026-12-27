@@ -60,7 +60,8 @@ try {
       }
       if (bad.size) tiles++;
     }
-    report(!tiles, `${kind}: ${tiles} of ${SEEDS} tiles draw something at opacity 0 (${faded / SEEDS} triangles a tile, radius up to ${worst.toFixed(2)})`);
+    console.log(`${tiles ? "FAIL" : "ok  "} ${kind}: ${tiles} of ${SEEDS} tiles draw something at opacity 0 (${faded / SEEDS} triangles a tile, radius up to ${worst.toFixed(2)})`);
+    if (tiles) process.exitCode = 1;
   }
 
   const all = (root, ref) => {
