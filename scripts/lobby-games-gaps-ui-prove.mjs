@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "./proof-browser.mjs";
+import { pauseHealthClock } from "./health-clock.mjs";
 import { hostPort as waitForHostPort } from "./proof-host-port.mjs";
 import { createServer } from "vite";
 
@@ -245,7 +246,7 @@ async function openTables(base) {
   ok("the toggle turns on and off, with its hint and picture");
 
   // From here the clock moves only when told to. Sockets are real, so each step is followed by a short real wait.
-  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await pauseHealthClock(page);
   await sleep(300);
   const step = async (ms) => {
     await page.clock.runFor(ms);
