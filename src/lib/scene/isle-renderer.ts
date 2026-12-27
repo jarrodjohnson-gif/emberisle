@@ -1179,6 +1179,7 @@ export class IsleRenderer {
     this.shore = null;
     this.liteMarkTex?.dispose();
     this.liteMarkTex = null;
+    this.freeSpent();
     this.renderer?.setAnimationLoop(null);
     this.controls?.dispose?.();
     this.orbit?.dispose?.();
@@ -2190,6 +2191,7 @@ export class IsleRenderer {
   // #3111: a phone took the graphics memory back. three rebuilds itself when the context returns and uploads everything again
   // on the next draw; until then the loop draws nothing (tick).
   private onContextLost = () => {
+    this.freeSpent();
     this.fence = null;
     this.releaseGpu();
     this.awaitContext();
@@ -2434,8 +2436,31 @@ export class IsleRenderer {
     this.dullFog(null);
   }
 
+  // #3177: a shader program goes with the last material that uses it, so a board cleared before the next is built took them
+  // all, and the next compiled the same ones again. The old board's materials wait here until the new board has drawn with them.
+  private spent = new Set<THREE.Material>();
+  private keepSpent() {
+    // The wayfarer walks on to the next board as he is.
+    this.living.remove(this.wayfarer);
+    for (const g of [this.land, this.living]) g.traverse((o) => {
+      for (const m of [(o as THREE.Mesh).material ?? []].flat()) {
+        if (m.userData["shared"]) continue;
+        m.dispose = () => {};
+        this.spent.add(m);
+      }
+    });
+  }
+  freeSpent() {
+    for (const m of this.spent) {
+      delete (m as { dispose?: () => void }).dispose;
+      m.dispose();
+    }
+    this.spent.clear();
+  }
+
   private buildLand(state: GameState) {
     const boardGen = ++this.boardGen;
+    this.keepSpent();
     this.setIsle(state);
     this.docksDirty = true;
     this.appearance?.dispose();

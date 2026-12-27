@@ -45,6 +45,7 @@ export interface AppearanceHost {
   readonly docks: Dock[];
   reportLand(): void;
   whenDrawn(done: () => void): void;
+  freeSpent(): void;
   swapShore(shore: Shore): void;
   terrainStats(): unknown;
   wake(): void;
@@ -74,6 +75,11 @@ let shoreFailed = false;
 // look requests; a shore that fails to load or build leaves the plain beach (said once a page).
 function shown(host: AppearanceHost, key: string, seed: string, first: boolean, alive: () => boolean) {
   host.whenDrawn(() => (boot.scenes = true));
+  // The board is whole. The last one's materials can go (#3177), unless a newer board is on its way and wants their programs.
+  const whole = () => host.whenDrawn(() => {
+    boot.shore = true;
+    if (alive()) host.freeSpent();
+  });
   if (HARBOR_JELLY && !host.lite && first) {
     void import("@/lib/scene/harbor-jelly").then(({ buildShore }) => {
       // A newer board (the generation) or a dispose drops this shore, even when the newer board has the same hexes.
@@ -82,8 +88,8 @@ function shown(host: AppearanceHost, key: string, seed: string, first: boolean, 
     }).catch((error: unknown) => {
       if (!shoreFailed) console.warn("The jelly shore did not load; the plain beach stays.", error);
       shoreFailed = true;
-    }).finally(() => host.whenDrawn(() => (boot.shore = true)));
-  } else host.whenDrawn(() => (boot.shore = true));
+    }).finally(whole);
+  } else whole();
   (window as unknown as { __terrain: unknown }).__terrain = host.terrainStats();
   host.wake();
   performance.mark("props-end");
