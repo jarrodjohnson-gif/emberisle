@@ -422,8 +422,9 @@ assert(offTurn > 0, "a bottle was opened on another seat's turn");
 assert(teamOf(end, end.winner).reduce((n, id) => n + totalVP(end, id), 0) >= TEAM_TARGET[10]);
 passed(`a whole online game with all five on: ${offTurn} bottles opened out of turn, ${passes} goods passed`);
 
+const seen = a.all.length;
 a.send({ type: "again" });
-const again = await a.next("state", (m) => m.game.phase !== "over" && m.game.extras?.champion);
+const again = await a.next("state", (m) => a.all.indexOf(m) >= seen && m.game.phase !== "over" && m.game.extras?.champion);
 const champ = again.game.players.find((p) => p.id === again.game.extras.champion);
 assert.equal(champ.name, end.players.find((p) => p.id === end.winner).name);
 const names = (g, id) => teamOf(g, id).map((x) => g.players.find((p) => p.id === x).name).sort();
