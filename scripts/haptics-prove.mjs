@@ -372,21 +372,29 @@ async function eventGuardsProof(page) {
     window.__buzz = []; window.__buzzTimes = [];
     sound.yourTurn(); sound.haptic(10);
     const muted = [...window.__buzz];
+    localStorage.setItem("emberisle-haptics", "0");
+    window.dispatchEvent(new StorageEvent("storage", { key: "emberisle-haptics" }));
+    window.__buzz = []; window.__buzzTimes = [];
+    sound.yourTurn(); sound.haptic(10);
+    const mutedOff = [...window.__buzz];
+    localStorage.removeItem("emberisle-haptics");
+    window.dispatchEvent(new StorageEvent("storage", { key: "emberisle-haptics" }));
     sound.setMuted(false);
     const vibrate = navigator.vibrate;
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: undefined });
     const unsupported = sound.hapticsAvailable();
     sound.haptic(10); sound.yourTurn();
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
-    return {fortune, watchedFortune, watchedWin, win, muted, unsupported};
+    return {fortune, watchedFortune, watchedWin, win, muted, mutedOff, unsupported};
   });
   assert.deepEqual(check.fortune, [10], "own fortune uses the acting seat before the turn advances");
   assert.deepEqual(check.watchedFortune, [], "watching a fortune stays quiet");
   assert.deepEqual(check.watchedWin, [], "watching a win stays quiet");
   assert.deepEqual(check.win, [20], "the winner receives the banner buzz");
-  assert.deepEqual(check.muted, [], "table mute preserves the previous haptic mute behavior");
+  assert.deepEqual(check.muted, [15, 10], "muting the sound leaves the buzzes on (#3349)");
+  assert.deepEqual(check.mutedOff, [], "the Haptics switch stills them, muted or not");
   assert.equal(check.unsupported, false, "missing navigator.vibrate is safely unsupported");
-  console.log("events: own fortune and win buzz; watcher, mute and missing-vibrate guards pass");
+  console.log("events: own fortune and win buzz; watcher, mute, switch and missing-vibrate guards pass");
 }
 
 // #3349: a 7, a robbery, a finished trade, an award and a loss. Each state comes from the real rules, so a changed log line
