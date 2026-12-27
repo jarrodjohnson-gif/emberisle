@@ -84,31 +84,28 @@ async function until(what, fn, ...args) {
 
 // Notes page errors and what each touch lands on. A navigation clears it, so it goes in after the page opens.
 const listen = () => {
-  window.__sim = { errors: [], down: null, clicked: null };
+  window.__sim = { errors: [], clicked: null };
   addEventListener("error", (e) => window.__sim.errors.push(String(e.message)));
   addEventListener("unhandledrejection", (e) => window.__sim.errors.push(String(e.reason)));
   const error = console.error;
   console.error = (...a) => (window.__sim.errors.push(a.join(" ")), error.apply(console, a));
-  addEventListener("pointerdown", (e) => (window.__sim.down = { x: e.clientX, y: e.clientY, type: e.pointerType }), true);
   addEventListener("click", (e) => (window.__sim.clicked = e.target), true);
 };
 
-// A real touch at a point of the page. safaridriver can land it off by the height of Safari's bars, so the first
-// touch measures the miss and every later one corrects for it.
-let off = { x: 0, y: 0 };
-async function touch(x, y) {
-  await run(() => (window.__sim.down = null));
-  await wd("POST", `${session}/actions`, {
-    actions: [{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions: [
-      { type: "pointerMove", duration: 0, x: Math.round(x - off.x), y: Math.round(y - off.y) },
-      { type: "pointerDown", button: 0 }, { type: "pause", duration: 60 }, { type: "pointerUp", button: 0 },
-    ] }],
-  });
-  await sleep(400);
-  return run(() => window.__sim.down);
-}
+// safaridriver cannot put a finger on a point of the page here: its pointer actions dropped the connection when tried.
+// So a tap on the 3D board is the two pointer events a finger makes, sent from script to what is at that point.
+const tapAt = (x, y) =>
+  run((x, y) => {
+    const el = document.elementFromPoint(x, y);
+    // A made-up pointer cannot be captured, and the camera controls try to.
+    const capture = Element.prototype.setPointerCapture;
+    Element.prototype.setPointerCapture = () => {};
+    for (const [type, buttons] of [["pointerdown", 1], ["pointerup", 0]])
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, buttons }));
+    Element.prototype.setPointerCapture = capture;
+  }, x, y);
 
-const taps = { touch: 0, script: [] };
+const presses = { driver: 0, script: [] };
 const find = (name) => {
   const named = (el) => (el.getAttribute("aria-label") ?? el.textContent).trim() === name;
   const shown = (el) => el.getBoundingClientRect().width > 0 && !el.disabled;
@@ -118,17 +115,18 @@ const find = (name) => {
 async function press(name) {
   const el = await until(`the control "${name}"`, find, name);
   assert.ok(el[ELEMENT], `"${name}" is no element`);
-  const at = await until(`"${name}" on screen and uncovered`, (el) => {
+  await until(`"${name}" on screen and uncovered`, (el) => {
     const r = el.getBoundingClientRect();
     const x = r.x + r.width / 2, y = r.y + r.height / 2;
     const hit = document.elementFromPoint(x, y);
     return r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && el.contains(hit) ? { x, y } : null;
   }, el);
   await run(() => (window.__sim.clicked = null));
-  await touch(at.x, at.y);
-  if (await run((el) => !el.isConnected || el.contains(window.__sim.clicked), el)) taps.touch++;
+  await wd("POST", `${session}/element/${el[ELEMENT]}/click`, {}).catch((e) => log(`WebDriver click on ${name}: ${e.message}`));
+  await sleep(400);
+  if (await run(() => !!window.__sim.clicked)) presses.driver++;
   else {
-    taps.script.push(name);
+    presses.script.push(name);
     await run((el) => el.click(), el);
   }
   log(`pressed ${name}`);
@@ -161,7 +159,7 @@ async function place() {
       const mid = { x: (i.left + innerWidth - i.right) / 2, y: (i.top + innerHeight - i.bottom) / 2 };
       return [...marks.vertices, ...marks.edges].map((id) => isle.screenOf(id)).sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y))[0];
     });
-    await touch(at.x, at.y);
+    await tapAt(at.x, at.y);
     await sleep(1500);
   }
   await press("place-chip");
@@ -243,11 +241,6 @@ try {
   await run(listen);
   await until("the loading screen's Start", find, "Start");
   picture("loading");
-  // Measure the miss on a spot with nothing to press.
-  const spot = { x: 30, y: 200 };
-  const down = await touch(spot.x, spot.y);
-  if (down) off = { x: down.x - spot.x, y: down.y - spot.y };
-  log(down ? `touch arrives as ${down.type}, off by ${off.x}, ${off.y} px` : "a driver touch never reached the page");
   await press("Start");
   await until("the title", find, "title-card");
   await sleep(1500);
@@ -294,14 +287,21 @@ try {
     await press("End turn");
     await moved(seq);
   }
-  log(`PASS: ${taps.touch} presses by touch, ${taps.script.length} by script ${JSON.stringify(taps.script)}`);
+  log(`PASS: ${presses.driver} buttons pressed by WebDriver, ${presses.script.length} by script ${JSON.stringify(presses.script)}`);
+  // Last, because it can take the driver down with it: does a driver finger work now? Only reported.
+  for (const pointerType of ["touch", "mouse"]) {
+    const finger = [{ type: "pointerMove", duration: 0, x: 30, y: 200 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }];
+    const got = await wd("POST", `${session}/actions`, { actions: [{ type: "pointer", id: pointerType, parameters: { pointerType }, actions: finger }] }, 30_000).then(() => "accepted", (e) => `${e.message} ${e.cause?.code ?? ""}`);
+    log(`WebDriver ${pointerType} actions: ${got}`);
+    if (driver.exitCode !== null || got !== "accepted") break;
+  }
 } catch (e) {
   console.error("FAIL", e);
   if (session) console.error("page errors:", await run(() => window.__sim?.errors).catch(() => "unreadable"));
   if (udid) try { picture("failure"); } catch {}
   code = 1;
 } finally {
-  if (session) await wd("DELETE", session).catch(() => {});
+  if (session) await wd("DELETE", session, undefined, 15_000).catch(() => {});
   driver?.kill("SIGKILL");
   host.kill("SIGKILL");
 }
