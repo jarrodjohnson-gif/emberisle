@@ -15,14 +15,16 @@ const LIBRARY = /three[^/]*\.js(\?|$)/;
 const ANSWER_MS = 2000;
 // The hash the page pinned while the library came from cdnjs: three.js r128, byte for byte.
 const R128 = "dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==";
-// Added after the library: keeps where the camera is in every frame the scene draws.
+// Added after the library: keeps where the camera is, and the canvas's opacity and fades, in every frame the scene draws.
 const WATCH_CAMERA = `
 ;(function () {
   var Camera = THREE.PerspectiveCamera;
   window.__shots = [];
+  window.__looks = [];
+  var canvas = document.getElementById("scene");
   THREE.PerspectiveCamera = function (a, b, c, d) {
     var cam = new Camera(a, b, c, d), look = cam.lookAt;
-    cam.lookAt = function () { window.__shots.push([cam.position.x, cam.position.y, cam.position.z]); return look.apply(cam, arguments); };
+    cam.lookAt = function () { window.__looks.push([getComputedStyle(canvas).opacity, canvas.getAnimations().map(function (a) { return a.effect.getTiming().duration; }).join()]); window.__shots.push([cam.position.x, cam.position.y, cam.position.z]); return look.apply(cam, arguments); };
     return cam;
   };
 })();`;
@@ -104,7 +106,7 @@ try {
     }
   });
 
-  await check("library late: the scene opens on the map, and the guest stays on the map step", async () => {
+  await check("library late: the scene fades in on the map, and the guest stays on the map step", async () => {
     const t = await open("held");
     try {
       await t.page.tap("#skip");
@@ -121,11 +123,34 @@ try {
       t.release();
       await t.page.waitForFunction(() => window.__shots?.length >= 3, null, { timeout: 20_000 });
       // The camera sways up to 0.25 where it rests. Any move between steps is far longer.
-      const { shots, left } = await t.page.evaluate(() => ({ shots: window.__shots, left: window.__left }));
+      const { shots, looks, left } = await t.page.evaluate(() => ({ shots: window.__shots, looks: window.__looks, left: window.__left }));
+      assert.deepEqual([looks[0][0], looks[1][1]], ["0", "450"], "a late scene must fade in over 450 ms from its first frame");
+      await t.page.waitForFunction(() => getComputedStyle(document.getElementById("scene")).opacity === "1", null, { timeout: 10_000 });
       const [x, y, z] = shots[0];
       assert.ok(y > 15 && z > 10 && Math.abs(x) < 0.3, `the first frame must show the map from above, camera at ${shots[0]}`);
       for (const s of shots) assert.ok(Math.hypot(s[0] - x, s[1] - y, s[2] - z) < 0.6, `the camera must not travel: ${shots[0]} to ${s}`);
       assert.equal(left, false, "the map step must stay on");
+      assert.deepEqual(t.seen.errors, []);
+    } finally {
+      await t.close();
+    }
+  });
+
+  await check("library just after a second tap: the scene opens from the question step, not the title", async () => {
+    const t = await open("held");
+    try {
+      await t.page.tap("#begin");
+      await has(t.page, "#p-hello:not(.on)");
+      // The camera's move to the question takes 2.8 s. The second tap comes after it would have ended.
+      await t.page.evaluate(() => (window.__begun = performance.now()));
+      await t.page.waitForSelector("#p-ask.on", { timeout: 10_000 });
+      await t.page.waitForFunction(() => performance.now() - window.__begun > 3200, null, { timeout: 10_000 });
+      await t.page.tap("#yes");
+      t.release();
+      await t.page.waitForFunction(() => window.__shots?.length > 0, null, { timeout: 20_000 });
+      // The title rests at z 62 and the question at z 37. From the question the camera only moves nearer.
+      const first = await t.page.evaluate(() => window.__shots[0]);
+      assert.ok(first[2] < 38, `the first frame must be at the question or past it, camera at ${first}`);
       assert.deepEqual(t.seen.errors, []);
     } finally {
       await t.close();

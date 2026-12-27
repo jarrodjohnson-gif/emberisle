@@ -263,7 +263,8 @@ form .actions { justify-content: flex-start; }
   var tw = null, queue = [];
   var easeInOut = function (k) { return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
   var easeOut = function (k) { return 1 - Math.pow(1 - k, 3); };
-  function run(steps) { queue = steps.slice(); nextTween(); }
+  // A new move starts from where the camera is now, even when no scene has been stepping it.
+  function run(steps) { var now = performance.now(); catchUp(now); stepTween(now); queue = steps.slice(); nextTween(); }
   function nextTween() {
     var s = queue.shift();
     if (!s) { tw = null; return; }
@@ -494,7 +495,7 @@ form .actions { justify-content: flex-start; }
   function wave(x, y, t) {
     return Math.sin(x * 0.18 + t * 0.9) * 0.22 + Math.sin(y * 0.23 - t * 0.7) * 0.18 + Math.sin((x + y) * 0.5 + t * 1.6) * 0.06;
   }
-  var tmp, cA, cB;
+  var tmp, cA, cB, fadeIn = false;
   function frame(now) {
     requestAnimationFrame(frame);
     stepTween(now);
@@ -540,6 +541,7 @@ form .actions { justify-content: flex-start; }
     var w = innerWidth, h = innerHeight;
     camera.setViewOffset(w, h, isWide() ? -w * 0.2 * S.day : 0, h * S.shift, w, h);
     renderer.render(scene, camera);
+    if (fadeIn) { fadeIn = false; $('scene').style.opacity = ''; $('scene').animate({ opacity: [0, 1] }, { duration: 450, easing: 'ease' }); }
   }
   function onResize() {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -549,7 +551,10 @@ form .actions { justify-content: flex-start; }
 
   // Deferred scripts run after this one, so the library is never here yet. If it never comes, the story goes on without a scene.
   $('three').addEventListener('load', function () {
-    try { catchUp(performance.now()); build(); } catch (e) { console.warn('3D scene unavailable', e); }
+    // A guest who has already seen the page without its scene gets a fade, like the veil's, not a flash.
+    var now = performance.now(); fadeIn = now - clock0 > 400;
+    if (fadeIn) $('scene').style.opacity = 0;
+    try { catchUp(now); build(); } catch (e) { console.warn('3D scene unavailable', e); }
   });
 
   /* ---------- flow: named beats, one easing and one duration per camera move ----------
