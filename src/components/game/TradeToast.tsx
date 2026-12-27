@@ -17,16 +17,13 @@ import { RESOURCES, RESOURCE_LABEL } from "@/lib/game/types";
 import type { Bag } from "@/lib/net/table";
 import { useTrayFocus } from "@/components/game/tray-focus";
 import { chunk, LazyBoundary } from "@/lib/lazy";
+import { offerLine } from "./offer-line";
 import "./trade-panel.css";
 
 const counterSheet = chunk(() => import("./CounterSheet"));
 const CounterSheet = counterSheet.pick((m) => m.CounterSheet);
 const bare = (name: string) => name.replace(/ \(bot\)$/, "");
 
-import { offerLine } from "./offer-line";
-export { offerLine } from "./offer-line";
-
-// "Pine said no", "Pine and Tide said no".
 // The ask closed the trade sheet and the Trade button gave way to Cancel: if focus fell to the page, Cancel takes it (#378).
 const takeFocus = (el: HTMLButtonElement | null) => {
   // The trade sheet hands focus back a few frames after the offer is up; Cancel takes it once focus has left the sheet.

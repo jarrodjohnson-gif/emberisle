@@ -25,7 +25,7 @@ const PLAYWRIGHT_EXEMPT = new Set(["loading-screen-prove.mjs", "registered-prove
 ### Exemptions
 - **`loading-screen-prove.mjs`:** Tests the production loading screen and must launch raw Chromium.
 - **`registered-prove.mjs`:** Contains inline unit test fixtures validating regex detection.
-- **Picture and asset scripts:** `make-icons.mjs`, `emote.mjs`, and `scripts/seat-gains-pictures.mjs` import Playwright directly. They are picture and asset generation scripts, not registered `-prove.mjs` scripts.
+- **Picture and asset scripts:** `make-icons.mjs`, `emote.mjs`, and `scripts/seat-gains-pictures.mjs` (since [removed](https://github.com/jarrodjohnson-gif/emberisle/blob/33da17ed6363440c3a3f10df4a228e9679b08a0f/scripts/seat-gains-pictures.mjs)) import Playwright directly. They are picture and asset generation scripts, not registered `-prove.mjs` scripts.
 
 ## Audit Findings Across Current Proof Suite
 

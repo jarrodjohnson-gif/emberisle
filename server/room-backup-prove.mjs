@@ -13,8 +13,15 @@
 //     (#2913). The whole backups and the saved room keep their bytes.
 //  8. Four boots with unchanged rooms make no new backup, so the older ones stay. A changed, an added or a removed room file
 //     makes one again.
+//  9. A redacted backup copied back by hand (#2997) holds `profileId: null`: the seat is served as a guest and no bad binding
+//     is logged. A binding that is not a UUID, and one UUID on two seats, are still logged and dropped.
+// 10. A finished game's redacted backup, copied back, still matches its recorded receipt. One whose outcome already differed
+//     from the receipt when the backup was redacted is still reported (#2997).
+// 11. A temp file left in a backup by a host killed while redacting it is gone after the next boot, with or without a deleted
+//     profile (#3061). One of a live process stays, one that cannot be removed is logged, and neither the leftovers nor the
+//     sweep makes a new backup.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +30,7 @@ import WebSocket from "ws";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { applyAction } from "../src/lib/game/rules.ts";
+import { DELETED_NAME, fingerprint } from "./profiles.mjs";
 
 const base = mkdtempSync(path.join(tmpdir(), "emberisle-backup-"));
 let host;
@@ -91,6 +99,52 @@ async function served(h, code) {
   ws.terminate();
 }
 const failures = (h) => h.log.split("\n").filter((l) => /backup/.test(l));
+const lines = (h, what) => h.log.split("\n").filter((l) => l.includes(what));
+
+// Rejoins seat p0 and returns the table's seat list, whatever the phase.
+async function seatsAt(h, code) {
+  const ws = new WebSocket(`ws://127.0.0.1:${h.port}`);
+  const seats = await new Promise((resolve, reject) => {
+    const late = setTimeout(() => reject(new Error(`table ${code} sent no seats`)), 5000);
+    let list;
+    let state;
+    ws.on("error", reject);
+    ws.on("open", () => ws.send(JSON.stringify({ type: "hello", code, secret: `${code}-p0` })));
+    ws.on("message", (raw) => {
+      const m = JSON.parse(String(raw));
+      if (m.type === "seats") list = m.seats;
+      if (m.type === "state") state = m;
+      if (list && state) { clearTimeout(late); resolve(list); }
+    });
+  });
+  ws.terminate();
+  return seats;
+}
+
+// A finished game recorded for a profile that has since been deleted: the room as it was saved, and a store holding the
+// receipt of `outcome` and the tombstone. `edit` changes the saved outcome after the receipt is taken.
+function finished(name, edit = () => {}) {
+  const d = folders(name);
+  const id = randomUUID();
+  seed(d.rooms, "BKHH", { seats: [{ profileId: id, name: "Doomed Dana" }] });
+  const file = path.join(d.rooms, "BKHH.json");
+  const room = JSON.parse(readFileSync(file, "utf8"));
+  room.game.phase = "over";
+  room.game.winner = "p0";
+  const gameId = randomUUID();
+  const at = Date.now();
+  const rows = room.seats.map((s) => ({ pid: s.pid, seat: s.id, profileId: s.profileId ?? null, name: s.name, color: s.color, kind: "human" }));
+  room.roster = { v: 1, gameId, startedAt: at - 60_000, policy: 1, eligible: true, players: rows };
+  const outcome = { v: 1, gameId, startedAt: at - 60_000, endedAt: at, policy: 1, eligible: true, victoryTarget: 10, winner: "p0", players: rows.map((r, i) => ({ ...r, points: i ? 4 : 10, won: !i, assisted: false })) };
+  const hash = fingerprint(outcome);
+  const stored = outcome.players.map((p) => (p.profileId ? { ...p, profileId: null, name: DELETED_NAME } : p));
+  mkdirSync(d.profiles, { recursive: true });
+  writeFileSync(path.join(d.profiles, "profiles.json"), JSON.stringify({ schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: { [id]: at }, devices: {}, unknownLogins: {}, receipts: { [gameId]: { fingerprint: hash, at } }, results: { [gameId]: { ...outcome, players: stored } }, records: {} }));
+  room.outcome = structuredClone(outcome);
+  edit(room.outcome);
+  writeFileSync(file, JSON.stringify(room));
+  return { d, file, id, hash };
+}
 
 try {
   // 1. The ring over four boots.
@@ -100,11 +154,16 @@ try {
     writeFileSync(path.join(d.rooms, "TORN.json"), `{"code":"TORN","boot":${n}`);
     seed(d.rooms, "GONE", { savedAt: 1 });
     writeFileSync(path.join(d.rooms, "KEPT.json.unsupported"), "not a room file");
+    // Planted once, so every run covers it. The other boots may find one the kill -9 below left.
+    if (n === 3) writeFileSync(path.join(d.rooms, "BKAA.json.tmp"), "cut off");
     const before = files(d.rooms);
     delete before["KEPT.json.unsupported"];
+    // A kill -9 while the host writes the table leaves this temp file. It is not a room, so the backup must not hold it (#3137).
+    delete before["BKAA.json.tmp"];
     const older = whole(d);
     const h = await boot(d);
     assert.equal(existsSync(path.join(d.rooms, "GONE.json")), false, "load() deleted the expired room, so the copy came first");
+    assert.equal(existsSync(path.join(d.rooms, "BKAA.json.tmp")), false, `boot ${n}: a cut-off save is gone from the rooms`);
     assert.deepEqual(files(path.join(d.bak, String(n))), before, `boot ${n}: the newest backup is the rooms as they were, byte for byte`);
     const want = [1, 2, 3, 4].filter((k) => k <= n && k > n - 3).map(String);
     assert.deepEqual(ring(d), want, `boot ${n}: backups ${want}`);
@@ -246,6 +305,99 @@ try {
     await kill9();
   }
   console.log("crash loop: 4 boots with unchanged rooms kept backups 1 2 3; a changed, an added and a removed room file each made a new one");
+
+  // 9. Step 6's first backup, redacted there, copied back by hand.
+  const back = path.join(p.rooms, "BKCC.json");
+  copyFileSync(path.join(p.bak, "1", "BKCC.json"), back);
+  assert.strictEqual(JSON.parse(readFileSync(back, "utf8")).seats[0].profileId, null, "the restored file holds profileId null");
+  h = await boot(p);
+  let seats = await seatsAt(h, "BKCC");
+  assert.deepEqual(lines(h, "bad profile binding"), [], "a null binding is not a bad one");
+  assert(!("profile" in seats[0]), "the seat is a guest");
+  await kill9();
+  // Controls: these are still refused.
+  const bad = folders("badbinding");
+  const twice = randomUUID();
+  seed(bad.rooms, "BKII", { seats: [{ profileId: "not-a-uuid" }] });
+  seed(bad.rooms, "BKJJ", { seats: [{ profileId: twice }, { profileId: twice }] });
+  h = await boot(bad);
+  seats = await seatsAt(h, "BKII");
+  assert(!("profile" in seats[0]), "a binding that is not a UUID is dropped");
+  seats = await seatsAt(h, "BKJJ");
+  assert.equal(seats[0].profile.profileId, twice, "the first seat keeps the binding");
+  assert(!("profile" in seats[1]), "the second seat loses the duplicate");
+  assert.deepEqual(lines(h, "bad profile binding").sort(), ["BKII", "BKJJ"].map((c) => `bad profile binding in room file: ${c}.json`), "one line each");
+  await kill9();
+  console.log("redacted restore: a null binding is served as a guest with no log line; a non-UUID and a duplicate are still logged and dropped");
+
+  // 10. A finished game. The first boot backs the room up and then redacts that backup.
+  const differs = "differs from its recorded receipt";
+  for (const [name, edit, want] of [["finished", undefined, 0], ["different", (o) => { o.players[1].points = 5; }, 1]]) {
+    const f = finished(name, edit);
+    h = await boot(f.d);
+    await kill9();
+    copyFileSync(path.join(f.d.bak, "1", "BKHH.json"), f.file);
+    const restored = readFileSync(f.file, "utf8");
+    const room = JSON.parse(restored);
+    assert(!restored.includes(f.id), `${name}: the backup is redacted`);
+    assert.strictEqual(room.seats[0].profileId, null, `${name}: the restored file holds profileId null`);
+    assert.strictEqual(room.outcome.players[0].profileId, null, `${name}: so does its outcome`);
+    h = await boot(f.d);
+    seats = await seatsAt(h, "BKHH");
+    assert(!("profile" in seats[0]), `${name}: the seat is a guest`);
+    assert.equal(lines(h, differs).length, want, `${name}: receipt mismatch lines: ${h.log}`);
+    assert.deepEqual(lines(h, "bad profile binding"), []);
+    if (!want) assert.equal(room.outcome.fingerprint, f.hash, "the backup carries the recorded fingerprint");
+    else assert.notEqual(room.outcome.fingerprint, f.hash, "a different outcome gets its own fingerprint");
+    await kill9();
+  }
+  console.log("finished restore: the redacted backup matches its receipt; a different outcome is still reported");
+
+  // 11. Leftover temp files, named as writeDurable() names them.
+  const t = folders("tempfile");
+  const goneId = randomUUID();
+  const doomed = { seats: [{ profileId: goneId, name: "Doomed Dana" }] };
+  seed(t.rooms, "BKLL", { shape: 3 });
+  for (const n of ["1", "2"]) mkdirSync(path.join(t.bak, n), { recursive: true });
+  seed(path.join(t.bak, "1"), "BKLL", { shape: 3, ...doomed });
+  copyFileSync(path.join(t.rooms, "BKLL.json"), path.join(t.bak, "2", "BKLL.json"));
+  const old = readFileSync(path.join(t.bak, "1", "BKLL.json"));
+  const same = files(path.join(t.bak, "2"))["BKLL.json"];
+  const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const leave = (n, pid) => {
+    const file = path.join(t.bak, n, `.BKLL.json.${pid}.abcdefabcdef.tmp`);
+    writeFileSync(file, old);
+    return file;
+  };
+  // No profile is deleted yet.
+  let orphans = [leave("1", dead), leave("2", dead)];
+  h = await boot(t);
+  for (const file of orphans) assert.equal(existsSync(file), false, `no deleted profile: ${path.relative(t.bak, file)} is gone`);
+  assert.deepEqual(ring(t), ["1", "2"], "a leftover in the newest backup makes no new backup");
+  assert.deepEqual(readFileSync(path.join(t.bak, "1", "BKLL.json")), old, "the sweep leaves the backup itself alone");
+  await kill9();
+  // The profile is deleted. This proof's own process stands in for a live writer.
+  mkdirSync(t.profiles, { recursive: true });
+  writeFileSync(path.join(t.profiles, "profiles.json"), JSON.stringify({ schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: { [goneId]: Date.now() }, devices: {}, unknownLogins: {} }));
+  orphans = [leave("1", dead), leave("2", dead)];
+  const live = leave("2", process.pid);
+  const stuck = path.join(t.bak, "1", `.BKLL.json.${dead}.000000000000.tmp`);
+  mkdirSync(stuck); // a folder, so removing it as a file fails, for root too
+  h = await boot(t);
+  for (const file of orphans) assert.equal(existsSync(file), false, `deleted profile: ${path.relative(t.bak, file)} is gone`);
+  const text = readFileSync(path.join(t.bak, "1", "BKLL.json"), "utf8");
+  assert(!text.includes(goneId) && !text.includes("Doomed Dana"), "the backup itself is clean");
+  assert.deepEqual(readFileSync(live), old, "a live process's temp file stays as it is");
+  assert.equal(lines(h, `cannot remove orphan ${path.basename(stuck)}`).length, 1, `one line logged: ${h.log}`);
+  await served(h, "BKLL");
+  await kill9();
+  rmSync(stuck, { recursive: true });
+  // The boot after the sweep, with the live process's file still there.
+  h = await boot(t);
+  assert.deepEqual(ring(t), ["1", "2"], "unchanged rooms make no new backup after the sweep");
+  assert.equal(files(path.join(t.bak, "2"))["BKLL.json"], same, "the newest backup keeps its bytes");
+  await kill9();
+  console.log("leftover temp files: gone from both backups, a live process's kept, a stuck one logged, no new backup made");
 
   console.log("room-backup prove ok");
   process.exit(0);

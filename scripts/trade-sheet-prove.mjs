@@ -25,6 +25,7 @@ const ALL_VIEWS = [
   { tag: "320x568", width: 320, height: 568, touch: true },
   { tag: "844x390", width: 844, height: 390, touch: true },
   { tag: "568x320", width: 568, height: 320, touch: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "667x375", width: 667, height: 375, touch: true, insets: { top: 0, right: 44, bottom: 21, left: 44 } },
   // The iPhone Duo's inner display upright: #2010 takes the sheet to 640 px, so it spans the 626 px screen (#2632).
   { tag: "626x890", width: 626, height: 890, touch: true },
   { tag: "1280x720", width: 1280, height: 720, touch: false },

@@ -37,7 +37,9 @@ const CEILINGS = [
   // credential at Host or Join signs the device out; measured 2,312 B.
   // #2050: raised from 2,325 B to 2,400 B under Jarrod's size delegation (2026-11-30), PR #2063: a dial or rejoin hello
   // with no answer is cut after 10 s; measured 2,374 B (main 2,319 B).
-  { name: "table", gzipBytes: 2400 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
+  // 2026-12-27: raised from 2,400 B to 2,600 B, Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10). Main
+  // measured 2,398 to 2,402 B: the hash in its `index-<hash>.js` import moves the gzip size, so any PR could go red at random.
+  { name: "table", gzipBytes: 2600 }, // #1366, 2026-11-07: back to 2,200 B after the trim in PR #1373
   // #542: optional phone motor/preferences/menu, loaded before the first interactive tap; measured 1.09 kB.
   { name: "haptics", gzipBytes: 1200 },
   // #1283: raised from 125,200 B to 127,000 B per owner decision 2026-11-03.
@@ -106,7 +108,8 @@ const CEILINGS = [
   // #833: title open-table list; measured ~1.1 kB after extract from index.
   { name: "OpenTables", gzipBytes: 1300 },
   // #833: the existing closed title settings body loads separately; new chunk only.
-  { name: "WayfarerOptions", gzipBytes: 500 },
+  // #3154, 2026-12-27: 500 B to 580 B, the "Wayfarer moves" heading (measured 523 B; main was 489 B). Claude Opus 5.6, under Jarrod's size delegation (2026-11-28).
+  { name: "WayfarerOptions", gzipBytes: 580 },
   // #832: the online-only timer ballot loads separately (2026-10-20; measured 1.20 kB).
   // #2259: wrapping ask link and its last-30-s button classes, ~1.41 kB (2026-12-16, Claude under the size delegation).
   { name: "TurnExtensionVote", gzipBytes: 1500 },
@@ -202,6 +205,9 @@ const CEILINGS = [
   // measured 1,445 B gzip after merging main. New chunk only; the dispatcher set this ceiling (about 10% over) under
   // Jarrod's size delegation ("you have full control over game size", 2026-11-30), PR #1872 answer 7630455788.
   { name: "practice-counter", gzipBytes: 1600 },
+  // #3099, 2026-12-26: the saved practice game (src/lib/game/practice-save.ts), loaded as a practice game starts or a page opens
+  // with a save; measured 1,197 B gzip. New chunk only; Claude's call under Jarrod's size delegation (2026-11-30).
+  { name: "practice-save", gzipBytes: 1320 },
   // #1762, 2026-12-12: the counter sheet (CounterSheet.tsx), loaded with the first counter offer; measured 1,730 B; dispatcher's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "CounterSheet", gzipBytes: 1900 },
   // #2993, 2026-12-25: the Table menu's open panel, fetched as the table starts, to leave room in index (130,684 B to

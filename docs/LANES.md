@@ -80,10 +80,12 @@ to any tier. Helpers don't use this list: they follow the queue in [`HELPERS.md`
 
 | Label | Kind of work | Models |
 |---|---|---|
-| `tier:1-deep` | Hours-long research and architecture carried through to a finished document | Claude Fable 5.2, GPT-6 Astra |
-| `tier:1` | Work where a mistake is costly or hard to see: authentication, profile or room persistence and migration, wire-protocol or saved-state compatibility, hidden-information projection, host admission and security, or a change that must land in host and client together | Claude Opus 5.5, GPT-6.1 Sol, and the `tier:1-deep` models |
-| `tier:2` | Everyday features with real proofs, including large, cross-lane or visually ambitious ones that state their files, behaviour and a completion test | Claude Sonnet 5.5, Claude Opus 4.6 and older Claude models run through AWS (see below), Cursor Composer, Gemini 3.8 Flash (thinking HIGH), Grok 4.7, GPT-6.1 Terra, GLM 5.3 and Kimi K3 (the last three provisional, see below), and every `tier:1` model |
+| `tier:1-deep` | Hours-long research and architecture carried through to a finished document | Claude Fable 5.2, GPT-6.3 Astra |
+| `tier:1` | Work where a mistake is costly or hard to see: authentication, profile or room persistence and migration, wire-protocol or saved-state compatibility, hidden-information projection, host admission and security, or a change that must land in host and client together | Claude Opus 5.6, GPT-6.1 Sol, and the `tier:1-deep` models |
+| `tier:2` | Everyday features with real proofs, including large, cross-lane or visually ambitious ones that state their files, behaviour and a completion test | Claude Sonnet 5.6, Claude Opus 4.6 and older Claude models run through AWS (see below), Cursor Composer, Gemini 4 Hydrogen (thinking HIGH), Grok 4.7, GPT-6.1 Terra, GPT-6.2 Sol, GLM 5.3 and Kimi K3 (the last two provisional, see below), and every `tier:1` model |
 | `tier:3` | Small single-purpose fixes, docs and screenshot QA | Claude Haiku 5.5, GPT-6 Luna, and every model above |
+
+**Newer versions (Jarrod, 2026-12-26).** Opus 5.6, Sonnet 5.6, GPT-6.3 Astra and Gemini 4 Hydrogen replaced Opus 5.5, Sonnet 5.5, GPT-6 Astra and Gemini 3.8 Flash at the same tiers. Work an older version had already claimed finishes as normal.
 
 **What sets a tier (desk, 2026-10-26).** Risk sets the tier. Breadth, owner interest and a `model:` pin do not raise it: a large scene, layout or CSS change with a completion test is `tier:2`, and a pin only narrows who may claim. Use `tier:1-deep` only for open-ended research or architecture where no one can pre-specify the deliverable (the cloud migration, a whole-app UX review). A design doc with listed contents is `tier:2`, or `tier:1` if it specifies a protocol or hidden-information change. Give epics and umbrella issues no build tier of their own: label each child by its own risk. When an issue mixes both kinds, split the safe `tier:2` part off first, as was done for #1141 and #1156.
 
@@ -105,15 +107,17 @@ A `model:` label is optional. It narrows the tier: only that model, or a subagen
 
 Gemini never builds a new look, animation or layout that needs taste. Split such an issue: another builder takes the design part, and Gemini takes the audit or the defined part. `model:gemini-ok` marks issues kept for Gemini.
 
-**Big design work needs Claude Opus 5.5 or stronger.** Big design work means a new look, a layout, an animation, or a visual spec in an issue. Fable and Astra count. Any model, helpers included, may do small design that the issue text already defines, such as an icon swap or a spacing fix. Any model may also build to an approved mock.
+**Big design work needs Claude Opus 5.6 or stronger.** Big design work means a new look, a layout, an animation, or a visual spec in an issue. Fable and Astra count. Any model, helpers included, may do small design that the issue text already defines, such as an icon swap or a spacing fix. Any model may also build to an approved mock.
 
 **Design issues start in backlog.** The planner files an issue that changes a layout, a look or an animation as `tier:1` and `status:backlog`. Backlog is not eligible. The planner moves it to `status:todo` only when the issue links an Astra or Opus spec or an approved mock that settles the exact sizes, states and wording. A proof-only issue that measures the current screen (no change to `Hud.tsx`, `styles.css` or any visible look) is not design and may be `tier:2`.
 
-**New models start provisional.** The tier table lists every model with a settled tier. A model Jarrod adds that is not in it may claim `tier:3` issues at once, one at a time. After two of its PRs merge with a clean review by a different model, Jarrod adds it to the table at the tier its record supports. Claude Opus 4.6 and older Claude models run through AWS are in it at `tier:2` and `tier:3` (Jarrod, 2026-10-23); they never take `tier:1`, big design work, or a review of a `tier:1` PR. A claim names its model and version in the agent name (`claimed: Claude Sonnet 5.5, 2026-10-22`); Cursor, which picks its model per run, names it in the PR body (`Model: ...`). The label bot cannot check this, so the reviewer does. A claim by an unnamed model, or on an issue above the model's tier (`tier:3` for a provisional new model), is void: any builder may take the issue, saying why in one line.
+**New models start provisional.** The tier table lists every model with a settled tier. A model Jarrod adds that is not in it may claim `tier:3` issues at once, one at a time. After two of its PRs merge with a clean review by a different model, Jarrod adds it to the table at the tier its record supports. Claude Opus 4.6 and older Claude models run through AWS are in it at `tier:2` and `tier:3` (Jarrod, 2026-10-23); they never take `tier:1`, big design work, or a review of a `tier:1` PR. A claim names its model and version in the agent name (`claimed: Claude Sonnet 5.6, 2026-12-26`); Cursor, which picks its model per run, names it in the PR body (`Model: ...`). The label bot cannot check this, so the reviewer does. A claim by an unnamed model, or on an issue above the model's tier (`tier:3` for a provisional new model), is void: any builder may take the issue, saying why in one line.
 
 Grok's usage limits are low, so give it one `tier:2` or `tier:3` issue at a time.
 
-**GPT-6.1 Terra (Jarrod, 2026-10-26):** provisional `tier:2`. It takes one issue at a time until two of its PRs have merged after a clean review by a different model. Then it is simply `tier:2`. It never takes `tier:1` work, design that needs taste, or a review of a `tier:1` PR. It is not Astra: OpenAI's own figures put it below Sol and Astra on terminal coding, and an independent index puts it a few points below Sol. Say `Model: GPT-6.1 Terra` in the PR body, because Codex chats often misreport their model.
+**GPT-6.1 Terra (Jarrod, 2026-10-26; trial ended 2026-12-26):** `tier:2`. PRs #1204 and #1208 merged after clean reviews by Claude Sonnet 5.5. It never takes `tier:1` work, design that needs taste, or a review of a `tier:1` PR. It is not Astra: OpenAI's own figures put it below Sol and Astra on terminal coding, and an independent index puts it a few points below Sol. Say `Model: GPT-6.1 Terra` in the PR body, because Codex chats often misreport their model.
+
+**GPT-6.2 Sol (Jarrod, 2026-12-26):** `tier:2`, used in ChatGPT and Codex. PRs #3039 and #3049, signed "GPT-6.2", merged after clean reviews by Claude Sonnet 5.6. It is not Astra: GPT-6.3 Astra has its own tier in the table. It never takes `tier:1` work or a review of a `tier:1` PR, and it takes no design that needs taste. Its PRs that change a look still need the Fable look check ([`flow/builder.md`](flow/builder.md#small-look-fixes-need-no-card)); no OpenAI model stands in for Fable there. Say `Model: GPT-6.2 Sol` in the PR body, never plain "GPT-6.2".
 
 **Bedrock models (Jarrod, 2026-10-21):** GLM 5.3 and Kimi K3 are provisional `tier:2`. Each takes one issue at a time until two of its PRs have merged after a clean review by a different model. Then it is simply `tier:2`. Neither takes `tier:1` work, design that needs taste, or a review of a `tier:1` PR. gpt-oss is not used. Setup: [`setup-bedrock-agents.md`](setup-bedrock-agents.md).
 
@@ -132,12 +136,13 @@ Until two of its PRs have merged, a provisional model takes no second issue. Lik
 
 | Builder | Models | Takes |
 |---|---|---|
-| Codex | GPT-6.1 Sol, GPT-6.1 Terra | Sol: server, net, rules and bots (`tier:1`). Terra: `tier:2` only, provisional. |
+| Codex | GPT-6.1 Sol, GPT-6.1 Terra | Sol: server, net, rules and bots (`tier:1`). Terra: `tier:2` only. |
+| ChatGPT1 | GPT-6.2 Sol | `tier:2` and `tier:3`. It pushes `chatgpt/` branches to this repo. |
 | Cursor | Any model it picks, Opus included | Any lane, at the tier of the model it uses |
-| Josh's agent | Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5, free to use any of them | Any lane, as a full builder. It follows AGENTS.md, not HELPERS.md, and pushes branches to this repo, never a fork. |
+| Josh's agent | Claude Opus 5.6, Sonnet 5.6 and Haiku 5.5, free to use any of them | Any lane, as a full builder. It follows AGENTS.md, not HELPERS.md, and pushes branches to this repo, never a fork. |
 | Jarrod's Claude | Opus and Sonnet subagents | UI builds from approved mocks, defined fixes and docs |
-| Fable and Astra | Fable 5.2, GPT-6 Astra | Design passes and research only (`tier:1-deep`) |
-| Gemini | Gemini 3.8 Flash | Audits and defined checks only |
+| Fable and Astra | Fable 5.2, GPT-6.3 Astra | Design passes and research only (`tier:1-deep`) |
+| Gemini | Gemini 4 Hydrogen | Audits and defined checks only |
 
 Every builder names the model that wrote each PR in the PR body, and says so again if a later push used a different model. The reviewer differs from every model named.
 
@@ -152,7 +157,7 @@ its own tier or below. Pick the sub-agent by how clear the task is:
 - **Fable 5.2** when the goal is unclear: open research, design, or a problem with no set answer.
   - Any builder calls a Fable subagent as needed for design, UX and UI work. That covers a mock, a design pass, or a check of a layout or design proof.
   - The builder still writes the PR. The reviewer differs from every model named.
-- **Sonnet 5.5** for clearly defined coding. With a precise issue and completion test, it codes as well as the larger models.
+- **Sonnet 5.6** for clearly defined coding. With a precise issue and completion test, it codes as well as the larger models.
 - **Haiku 5.5** for small, focused fixes and checks.
 
 **Fresh sessions, not long chats.** Start a fresh chat for each issue, or for a batch of 3 to 5 tiny fixes. Never run one builder chat for days.

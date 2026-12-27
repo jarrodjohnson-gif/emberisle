@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { savedSeat, useGame } from "@/lib/game/store";
+import { leavePractice, savedSeat, useGame } from "@/lib/game/store";
 
 type Props = { children: ReactNode; code: string; synced: number };
 
@@ -17,6 +17,8 @@ class RecoveryBoundary extends Component<Props> {
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack);
+    // #3099: Reload opens the title, which offers a saved practice game, instead of drawing the same game again at once.
+    leavePractice();
   }
 
   override componentDidUpdate(previous: Props) {
