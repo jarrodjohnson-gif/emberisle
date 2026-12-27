@@ -14,6 +14,7 @@ The issue column lists numbers named in each script's opening comment.
 | `design-shots.mjs` | `node scripts/design-shots.mjs` | Writes screenshots and `metrics.json` under `SHOTS_OUT`, defaulting to `test-results/design/`; needs the app on port 8080. | No | None |
 | `desk-board.mjs` | `node scripts/desk-board.mjs [--dry-run]` | Updates the #916 board and posts bounded #699 notifications; requires the workflow environment. | No: its workflow was retired in #1862; `classify`, `reviewOf` and `rest` now live in `pr-signal.mjs` | #1180 |
 | `desk-gate.mjs` | `node scripts/desk-gate.mjs` | Posts the head's `desk-gate` status from review footers; requires the workflow environment. | Yes: `desk-gate.yml` | None |
+| `desk-gate-carry.mjs` | `node scripts/desk-gate-carry.mjs <PR> [--dry-run]` | Posts the clean review again at a PR's new head when only main was merged in and the PR is unchanged; otherwise says why it needs a new review. Needs a full clone and `gh`. | No: run by hand; tested by `desk-gate-carry-prove` | #3076 |
 | `duo-layout-options.mjs` | Imported by `duo-layout-options-prove.mjs`; no standalone command. | Holds CSS layout options for the folded iPhone Duo. The proof injects them at run time. Nothing ships. | Yes: `ci.yml` (`npm run duo-layout-options-prove`) | #1829 |
 | `emberisle-up.sh` | `bash scripts/emberisle-up.sh` | Updates main, starts the host and tunnel, and writes state and logs under `~/.emberisle-up/`. | No | None |
 | `emote.mjs` | `node scripts/emote.mjs <input image> <name>   ->   src/assets/emotes/<name>.webp` | Crops a reaction image and writes a transparent, square 128px WebP. | No | #120 |
@@ -34,6 +35,7 @@ The issue column lists numbers named in each script's opening comment.
 | `next-up.mjs` | `node scripts/next-up.mjs` | Updates the labelled GitHub queue issue body; requires the workflow environment. | Yes: `next-up.yml` | #858 |
 | `night.mjs` | `node scripts/night.mjs` | Builds `dist/`, starts the rules host, and prints the join line. | Yes: `night-prove` (`npm run night-prove`) | #87, #321 |
 | `orphan-check.mjs` | `npm run orphan-check` | Terminates two proofs and checks for leftover host processes; writes no report. | No, deliberately | #242 |
+| `proof-font-prove.mjs` | `npm run proof-font-prove` | Measures the game's font stacks against DejaVu Sans, the font CI draws with. `PROOF_FONT=system` makes any proof use this machine's own font. | Yes: `ci.yml` (`npm run proof-font-prove`) | #3063 |
 | `proof-host-port-prove.mjs` | `npm run proof-host-port-prove` | Tests that host startup failures reject cleanly before browser launch. | Yes: `ci.yml` (`npm run proof-host-port-prove`) | #1556 |
 | `seat-gains-pictures.mjs` | `OUT=<dir> node --import ./server/register.mjs scripts/seat-gains-pictures.mjs` | Writes real-board pictures of public goods cues under `OUT`. | No | #827 |
 | `seat-tray-prove.mjs` | `npm run seat-tray-prove` | Verifies one-tray seats without boxes, 44px targets, and contrast across viewports. | Yes: `ci.yml` (`npm run seat-tray-prove`) | #1544 |
