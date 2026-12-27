@@ -7,7 +7,7 @@
 // hexDist is the max of |x| and the two projections at ±60 degrees, so the boundary is one value, the apothem.
 // A corner's Euclidean radius is larger than that apothem by 2/SQ3.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { coastOf, dirAt, hexDist, smooth } from "../src/lib/scene/terrain-classic.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { HEX_SIZE, hexToWorld, hexesInRadius } from "../src/lib/game/hex.ts";
@@ -123,6 +123,7 @@ const writtenBody = "  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));\n 
 const terrainSmooth = new Function("a", "b", "x", writtenBody);
 const jellyBody = smoothBody(jellySrc, "hex-jelly.ts");
 assert.equal(writtenBody, classicBody);
+assert.ok(!existsSync(new URL("../src/lib/scene/terrain.ts", import.meta.url)), "the unused terrain.ts, a third copy of smooth, stays removed");
 assert.equal(jellyBody, classicBody);
 const jellySmooth = new Function("a", "b", "x", jellyBody);
 
