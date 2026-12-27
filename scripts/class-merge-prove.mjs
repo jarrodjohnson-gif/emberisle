@@ -13,12 +13,16 @@ import { twMerge } from "tailwind-merge";
 const { mergeClasses } = await import("../src/lib/class-merge.ts");
 const { cn } = await import("../src/lib/utils.ts");
 
-// Any word in the source may be a class, so none is missed: a word that is not one stays as it is in both tables.
+// Any word in the source may be a class, so none is missed: a word that is not one stays as it is in both tables. Quotes end a
+// word, except inside a class's own brackets, as in content-['x'] or data-[state='open']:flex.
+const BRACKET = String.raw`\[(?:[^\[\]\s]|\[[^\[\]\s]*\])*\]`;
+const QUOTED = new RegExp(String.raw`[-!*@\w:/.()&>]*(?:${BRACKET}[-!*@\w:/.()&>]*)+`, "g");
+const wordsIn = (text) => [...text.split(/[\s"'`]+/), ...(text.match(QUOTED) ?? [])].filter((w) => /^[-!*@\[\w][^\s${}]*$/.test(w));
+for (const c of ["before:content-['']", "content-['x']", 'content-["x"]', "font-['Inter']", "data-[state='open']:flex", "[&_a[href='x']]:p-1", "bg-[url('/a.png')]", "h-[12px]!", "px-3"])
+  for (const line of [`<p className="a ${c}">`, `cn('${c}', b)`, "`b " + c + "`"]) assert.ok(wordsIn(line).includes(c), `${c} is read from ${line}`);
+
 const words = new Set();
-for (const f of readdirSync("src", { recursive: true })) {
-  if (!/\.tsx?$/.test(f)) continue;
-  for (const w of readFileSync(`src/${f}`, "utf8").split(/[\s"'`]+/)) if (/^[-!*@\[\w][^\s${}]*$/.test(w)) words.add(w);
-}
+for (const f of readdirSync("src", { recursive: true })) if (/\.tsx?$/.test(f)) for (const w of wordsIn(readFileSync(`src/${f}`, "utf8"))) words.add(w);
 // A table knows a class when it drops a repeat of it. A word only one table knows is in the list, and its pairs then differ.
 const known = [...words].filter((w) => twMerge(`${w} ${w}`) === w || mergeClasses(`${w} ${w}`) === w);
 
