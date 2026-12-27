@@ -1612,6 +1612,8 @@ jobs:
         run: npm run context-loss-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run high-contrast-prove
       # #3289: about 2.5 minutes here.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
         run: npm run sharp-island-prove
