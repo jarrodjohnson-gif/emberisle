@@ -106,6 +106,10 @@ const SLAB_GEO = new THREE.CylinderGeometry(HEX_SIZE * 0.98, HEX_SIZE * 0.98, BL
 const PICK_MAT = new THREE.MeshBasicMaterial({ visible: false });
 PICK_MAT.userData["shared"] = true;
 const _slab = new THREE.Matrix4();
+const _edgeMat = new THREE.Matrix4();
+const _edgePos = new THREE.Vector3();
+const _edgeRot = new THREE.Quaternion();
+const _edgeScale = new THREE.Vector3();
 const _slabColor = new THREE.Color();
 // #2121: fog, in the palette's own colours: the pale aqua sky for the slab and white puffs, both lit by a glow of the sky. `lit` halves
 // the slab's own colour so the warm key light cannot tan it. An instance's colour is a grey: 1, or `dull` under the wayfarer.
@@ -137,6 +141,10 @@ const HOME_HALO = { radius: 0.35, tube: 0.04, outline: 0.025 } as const;
 const WARM_GLOW = 0xffd27a;
 // The legal-corner rings and discs glow plain white (#830, owner q848-glow-v2: "Keep it white"); the dark outline carries the contrast.
 const RING_GLOW = 0xffffff;
+// #3227: a legal path is the corner ring's twin, a white bar tinted by the seat inside a dark outline, drawn over trees and
+// mountains. A tapped one fills with the seat's colour. Ivory keeps the wider outline Jarrod picked (#590), and as its two
+// fills are close, a tapped ivory bar's outline grows by `picked`. `extra` is added to the bar's length.
+const EDGE_OUTLINE = { w: 0.24, extra: 0.08, color: VERTEX_RING.outlineColor, picked: 1.4 } as const;
 
 // The two views in play (docs/design/camera-light.md). Overhead: a frustum and a look-at point from the fit to the HUD hole,
 // and the eye on an orbit around that point, ORBIT_RADIUS out. Diorama (the default, #597): a perspective eye on an orbit
@@ -731,7 +739,21 @@ export class IsleRenderer {
       const m = o as THREE.Mesh;
       const mat = m.material as THREE.MeshStandardMaterial | undefined;
       if (m.userData?.["id"] && mat && "emissiveIntensity" in mat) mat.emissiveIntensity = m.userData["id"] === p?.id ? 1.4 : (m.userData["baseGlow"] as number);
+      if (m.userData?.["kind"] === "edge" && mat && "emissive" in mat) this.pickEdgeMark(m, mat, m.userData["id"] === p?.id);
     }
+  }
+
+  private pickEdgeMark(bar: THREE.Object3D, mat: THREE.MeshStandardMaterial, picked: boolean) {
+    if (picked) mat.emissive.copy(mat.color);
+    else mat.emissive.set(RING_GLOW);
+    mat.emissiveIntensity = bar.userData["baseGlow"] as number;
+    const { outlines, slot } = bar.userData as { outlines?: THREE.InstancedMesh; slot: number };
+    if (!outlines) return;
+    outlines.getMatrixAt(slot, _edgeMat);
+    _edgeMat.decompose(_edgePos, _edgeRot, _edgeScale);
+    _edgeScale.x = picked ? EDGE_OUTLINE.picked : 1;
+    outlines.setMatrixAt(slot, _edgeMat.compose(_edgePos, _edgeRot, _edgeScale));
+    outlines.instanceMatrix.needsUpdate = true;
   }
 
   // Glow the hexes that paid: each warms and fades back, once, while its scene does the roll payoff's jelly squash and
@@ -2583,9 +2605,7 @@ export class IsleRenderer {
     const tops = hexTops(state);
     // Marks show only for the seat to act, so that seat's colour is the one every mark wears.
     const seat = new THREE.Color(state.players.find((p) => p.id === state.current)?.color ?? "#fff6e8");
-    // The glow leans toward cream so a dark seat (Pine) still reads on forest at the pulse trough; the hue stays the seat's.
-    const glow = seat.clone().lerp(new THREE.Color(0xfff6e8), 0.35);
-    // The corner rings glow plain white (#830); the path bars keep the seat glow above.
+    // The corner rings (#830) and the path bars (#3227) glow plain white over the seat's colour.
     const ringGlow = new THREE.Color(RING_GLOW);
 
     const legalVertices = state.vertices.filter((v) => vset.has(v.id));
@@ -2663,11 +2683,17 @@ export class IsleRenderer {
       this.marks.add(pick);
       this.pickables.push(pick);
     }
-    // Ivory path bars need a dark rim on pale ground; keep it outside the pickable set, like the corner outlines.
-    const edgeOutlines = seat.getHex() === 0xf3ecd9 && eset.size
-      ? new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.068, 1), new THREE.MeshBasicMaterial({ color: RIM.dark }), eset.size)
+    // Path bars wear a dark outline so they read on every land; keep it outside the pickable set, like the corner outlines.
+    const ivory = seat.getHex() === 0xf3ecd9;
+    const edgeOutlines = eset.size
+      ? new THREE.InstancedMesh(
+          new THREE.BoxGeometry(ivory ? 0.32 : EDGE_OUTLINE.w, 0.068, 1),
+          new THREE.MeshBasicMaterial({ color: ivory ? RIM.dark : EDGE_OUTLINE.color, depthTest: false }),
+          eset.size,
+        )
       : null;
     if (edgeOutlines) {
+      edgeOutlines.renderOrder = 98;
       edgeOutlines.userData = { kind: "edge-outlines" };
       this.marks.add(edgeOutlines);
     }
@@ -2679,16 +2705,17 @@ export class IsleRenderer {
       const span = Math.hypot(b.x - a.x, b.z - a.z);
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(0.16, 0.07, span * 0.72),
-        new THREE.MeshStandardMaterial({ color: seat, emissive: glow, emissiveIntensity: 0.45 }),
+        new THREE.MeshStandardMaterial({ color: seat, emissive: ringGlow, emissiveIntensity: 0.45, depthTest: false }),
       );
+      m.renderOrder = 100;
       m.position.set((a.x + b.x) / 2, edgeTop(tops, a, b) + 0.035, (a.z + b.z) / 2);
       m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-      m.userData = { kind: "edge", id: e.id, baseGlow: 0.45 };
+      m.userData = { kind: "edge", id: e.id, baseGlow: 0.45, slot: edgeInstance, ...(ivory && edgeOutlines ? { outlines: edgeOutlines } : {}) };
       this.marks.add(m);
       if (edgeOutlines) {
         dummy.position.set(m.position.x, m.position.y - 0.001, m.position.z);
         dummy.rotation.copy(m.rotation);
-        dummy.scale.set(1, 1, span * 0.8);
+        dummy.scale.set(1, 1, ivory ? span * 0.8 : span * 0.72 + EDGE_OUTLINE.extra);
         dummy.updateMatrix();
         edgeOutlines.setMatrixAt(edgeInstance++, dummy.matrix);
       }
