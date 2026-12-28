@@ -428,7 +428,7 @@ export function Hud() {
   // #3226: on your roll the stamp and "Roll the dice" say it is your turn, so the line drops "Jarrod's turn.": "Bot passed for Pine;
   // Jarrod's turn." is "Bot passed for Pine.", and with no other news it is quiet. The Game log and screen readers keep the sentence.
   const last = events.at(-1)?.text;
-  const myTurn = yours && seen.phase === "roll" ? `${me.name}'s turn.` : null;
+  const myTurn = mode !== "hotseat" && seen.phase === "roll" && seen.current === actor ? `${me.name}'s turn.` : null;
   const newest = myTurn && last?.endsWith(`; ${myTurn}`) ? `${last.slice(0, -myTurn.length - 2)}.` : last;
   // #3236: as your turn starts, the line sums up what your hand gained and lost since your last turn, until the next event. A turn
   // the page saw no end of (the clock played it all) leaves an older hand, which is not used.

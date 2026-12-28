@@ -3,7 +3,7 @@
 // store, and the bots play for real, with your hand topped up on a bot's turn so that a gain and a loss are sure:
 // - the line's words are the real difference between the hand your turn left and the hand you have;
 // - every good in sight is whole, with its word or the icon in the hand, and only a line with no room for five drops any, for a "…"; the tray stands where it stands with the usual line;
-// - the Game log is unchanged, and your roll takes the line's place once the dice have landed;
+// - the Game log is unchanged, and your roll takes the line's place once the dice have landed, not before, also on a 7 that makes another seat discard;
 // - with no change in the hand, and on your first turn, also after Play again, the line is not there.
 // Run: npm run while-you-waited-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
@@ -48,6 +48,37 @@ const read = (page) => page.evaluate(() => {
     tray: [tray.top, tray.bottom].map(Math.round), phase: g.state.phase, hand: { ...g.state.players.find((p) => p.id === g.localId).resources },
   };
 });
+
+// Your roll, and what the line said while its dice were in the air: as the HUD draws again then, on each frame, and in the moment
+// the dice land, before anything is drawn for it. That last one never misses, however slow the machine.
+async function throwDice(page, dice) {
+  // An earlier roll still on the screen would end this one's flight.
+  await page.locator(".roll-moment").waitFor({ state: "detached" });
+  return page.evaluate(async (dice) => {
+    const { useMomentUp } = await import("/src/components/game/Dice.tsx");
+    const g = window.__emberisle;
+    const line = () => document.querySelector('[data-testid="log-line"]').textContent;
+    const flying = () => !!useMomentUp.getState().before;
+    const was = line(), said = [];
+    const stop = useMomentUp.subscribe((s, p) => { if (p.before && !s.before) said.push(line()); });
+    const thrown = [...(dice ?? [])];
+    if (dice) crypto.getRandomValues = (a) => (a.fill(thrown.shift() - 1), a);
+    g.getState().dispatch({ type: "roll" });
+    delete crypto.getRandomValues;
+    // Queued before the landing's own timer, so it always comes first.
+    await new Promise((r) => setTimeout(r, 0));
+    said.push(flying() ? line() : "the dice were never in the air");
+    // The HUD draws again in mid-air, as a chat line or a reaction makes it.
+    g.setState({ gameLog: [...g.getState().gameLog] });
+    while (flying()) {
+      await new Promise((r) => setTimeout(r, 0));
+      if (flying()) said.push(line());
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+    stop();
+    return { was, said, phase: g.getState().state.phase };
+  }, dice);
+}
 
 async function run(width, height, touch) {
   const tag = `${width}x${height}`;
@@ -164,27 +195,32 @@ async function run(width, height, touch) {
   // #3234: with motion on, your own dice are in the air for a moment, and the line says the same until they land.
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await settle(page);
-  const air = await page.evaluate(async () => {
-    const { useMomentUp } = await import("/src/components/game/Dice.tsx");
-    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const line = () => document.querySelector('[data-testid="log-line"]').textContent;
-    const was = line(), said = [];
-    window.__emberisle.getState().dispatch({ type: "roll" });
-    await frame();
-    // The HUD draws again in mid-air, as a chat line or a reaction makes it.
-    if (useMomentUp.getState().before) window.__emberisle.setState({ gameLog: [...window.__emberisle.getState().gameLog] });
-    while (useMomentUp.getState().before) {
-      await new Promise((r) => setTimeout(r, 0));
-      if (useMomentUp.getState().before) said.push(line());
-      await frame();
-    }
-    return { was, said };
-  });
+  const air = await throwDice(page);
   check(`${tag}: the line stays the same while your dice are in the air`, air.was === `${LEAD}+2 wood` && air.said.length > 0 && air.said.every((t) => t === air.was), air);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await settle(page);
   const rolled = await read(page);
   check(`${tag}: your roll takes its place`, !rolled.line.includes(LEAD.trim()) && rolled.phase !== "roll", rolled);
+
+  // A 7 that makes another seat discard: the table waits for that seat at once, and the line still says the same in mid-air.
+  const next = (change) => page.evaluate((change) => {
+    const g = window.__emberisle;
+    const st = structuredClone(g.getState().state);
+    for (const p of st.players) p.id === g.getState().localId ? Object.assign(p.resources, change.hand) : p.resources.ore = 9;
+    Object.assign(st, { phase: change.phase, current: g.getState().localId, dice: [1, 1], discardNeeded: {}, rolls: st.rolls + change.rolls, seq: st.seq + 1 });
+    g.setState({ state: st, gameLog: [...g.getState().gameLog, { text: "Bot passed for Pine; Jarrod's turn.", at: Date.now() }] });
+  }, change);
+  await next({ phase: "main", hand: was, rolls: 1 });
+  await settle(page);
+  await next({ phase: "roll", hand: { ...was, timber: was.timber + 2 }, rolls: 0 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await settle(page);
+  const seven = await throwDice(page, [3, 4]);
+  check(`${tag}: the line stays the same in mid-air when another seat must discard`, seven.phase === "discard" && seven.was === `${LEAD}+2 wood` && seven.said.length > 0 && seven.said.every((t) => t === seven.was), seven);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await settle(page);
+  const landed = await read(page);
+  check(`${tag}: a 7 takes its place once the dice have landed`, landed.line === "Jarrod rolled 7!", landed);
 
   // A new game under the same Hud, as Play again deals it: its first turn says nothing of the old game's hand.
   if (width === 390) {
