@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
-import { ChevronLeft, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { BookOpen, ChevronLeft, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FogChoice, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, tableMenuPanel, WayfarerOptions } from "@/components/game/chunks";
 import { Hud } from "@/components/game/Hud";
@@ -285,8 +285,9 @@ function Title({ arrive }: { arrive: boolean }) {
       {shortCode ? "Enter the 4-letter code." : error}
     </p>
   ) : null;
-  const howToButton = (className: string) => (
+  const howToButton = (className: string, icon?: ReactNode) => (
     <Button variant="ghost" className={className} onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
+      {icon}
       How to play
     </Button>
   );
@@ -308,10 +309,12 @@ function Title({ arrive }: { arrive: boolean }) {
         {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
       </Button>
   );
+  // The front page's quiet row, like the Table menu's (docs/design/calm-screens.md): the book lines up with Play's left edge, and the
+  // speaker with its right edge. Each button's press area runs 0.5rem past its icon, into the card's 16 px padding.
   const tools = (
-    <div className="flex items-center justify-center">
-      {howToButton("px-3")}
-      {soundButton()}
+    <div className="mt-1 flex items-center justify-between">
+      {howToButton("-ml-2 gap-[12px] px-2 font-medium", <BookOpen className="size-4.5 shrink-0 text-muted" />)}
+      {soundButton("-mr-2 justify-end pr-2 text-muted [&>svg]:size-4.5")}
     </div>
   );
 

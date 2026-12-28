@@ -4,6 +4,7 @@
 // never a lone swatch. When the header wraps, Table sounds still ends on the card's inner edge. Sideways the card is two columns: Table sounds ends on the left column's inner edge. At 100% the header and the
 // colours are still one row each, as before. Game options stays closed in the first pass: its selects are #2167's proof (options-select-fit-prove).
 // #2493 with #1352: sideways and upright, at 100%, 150% and 200%, a signed-in chip sits below Back and sound, Join stays whole, and Tab follows the reading order.
+// docs/design/calm-screens.md: the front page's How to play and sound row lines up with Play, at every size and text size.
 // Run: npm run title-card-fit-prove. Port from VITE_PORT, default any free port.
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -155,6 +156,42 @@ try {
         }
         console.log(`ok   ${tag} below the header, Join whole, Tab ${stops.map((s) => s.name).join(" > ")}`);
       }
+      await context.close();
+    }
+  }
+  // docs/design/calm-screens.md: the front page's quiet row. The book starts on Play's left edge and the speaker ends on its right
+  // edge, both buttons keep 44 px and at least 8 px between them, and nothing leaves the card. The iPhone sizes, the Duo and a desktop.
+  for (const [width, height] of [[320, 568], [390, 844], [440, 956], [568, 320], [844, 390], [626, 890], [890, 626], [1440, 900]]) {
+    for (const scale of [1, 1.5, 2]) {
+      const tag = `${width}x${height}@${scale * 100}% front`;
+      const touch = width < 1000;
+      const context = await browser.newContext({ viewport: { width, height }, isMobile: touch, hasTouch: touch, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      page.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
+      await page.addInitScript(() => { window.__emberisleSkipIntro = "front"; });
+      await page.goto(url);
+      await page.getByTestId("front-play").waitFor();
+      await page.evaluate((s) => { document.documentElement.style.fontSize = 16 * s + "px"; }, scale);
+      const m = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="title-card"]');
+        const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, height: r.height }; };
+        const how = [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "How to play");
+        const sound = card.querySelector('[data-testid="sound-toggle"]');
+        return {
+          play: box(card.querySelector('[data-testid="front-play"]')), how: box(how), sound: box(sound),
+          book: how.querySelector("svg") && box(how.querySelector("svg")), speaker: box(sound.querySelector("svg")),
+          card: box(card), scroll: card.scrollWidth, client: card.clientWidth,
+        };
+      });
+      const check = (ok, what) => {
+        console.log(`${ok ? "ok  " : "FAIL"} ${tag} ${what}`);
+        if (!ok) failures.push(`${tag} ${what}`);
+      };
+      check(m.book && Math.abs(m.book.left - m.play.left) <= 1, `the book starts at ${m.book?.left}, Play at ${m.play.left}`);
+      check(Math.abs(m.speaker.right - m.play.right) <= 1, `the speaker ends at ${m.speaker.right}, Play at ${m.play.right}`);
+      check([m.how, m.sound].every((b) => b.width >= 44 && b.height >= 44), `How to play ${m.how.width}x${m.how.height} and Table sounds ${m.sound.width}x${m.sound.height}, want 44 or more`);
+      check(m.sound.left - m.how.right >= 8, `${m.sound.left - m.how.right} px between the two buttons, want 8 or more`);
+      check(m.how.left >= m.card.left && m.sound.right <= m.card.right && m.scroll <= m.client, `both buttons on the card, scrollWidth ${m.scroll} <= ${m.client}`);
       await context.close();
     }
   }
