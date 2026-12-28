@@ -1,5 +1,6 @@
 // #3331 (docs/design/sheets-home.md, "Motion"): the sheets share one open and one close. On an iPhone upright (390x844) and
-// sideways (844x390), by touch, for Build, Trade, Fortunes, Costs, How to play, Game log, a seat's sheet and a counter-offer:
+// sideways (844x390), by touch, for Build, Trade, Fortunes, Costs, How to play, Game log, a seat's sheet, the Table menu
+// and a counter-offer:
 // 1. 60 ms in, the sheet is part way: opacity between 0 and 1, and up to 16 px low. Its backdrop fades and never moves.
 // 2. By 220 ms the motion is over, and 400 ms after it came the sheet is at rest and stays there.
 // 3. Close takes the sheet off the page at once. A copy sinks and fades for 150 ms, takes no press and no focus, looks the same, and
@@ -8,10 +9,12 @@
 // 5. Focus is inside the sheet within one frame, and back outside it when the close starts.
 // 6. A sheet opened during a close, the same one included, stands alone at once, and its backdrop does not flash the island.
 // 7. A sheet closed while it still rises sinks from where it is.
+// 8. Sound takes the Table menu's place without a second rise, and sinks as the menu does.
 // The moments inside a motion are read by setting the animation's own clock, so a slow machine reads the same values.
 // Run: npm run sheet-motion-prove   (-- --engine webkit: the same in Safari's engine; -- --size 390x844: one size)
 import assert from "node:assert/strict";
 import { chromium, webkit } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -97,9 +100,11 @@ const tools = () => {
   const drawn = (root) =>
     [root, ...root.querySelectorAll("*")].map((el) => {
       const s = getComputedStyle(el);
-      return [el.localName, el.offsetWidth, el.offsetHeight, s.fontSize, s.fontWeight, s.color, s.backgroundColor, s.boxShadow, s.borderRadius, s.display, s.visibility].join(" ");
+      return [el.localName, el.offsetWidth, el.offsetHeight, s.fontSize, s.fontWeight, s.color, s.backgroundColor, s.boxShadow, s.borderRadius, s.display, s.visibility, el.value ?? ""].join(" ");
     });
   const differs = (was, now) => now.flatMap((n, i) => (n === was[i] ? [] : [`${was[i]} became ${n}`])).slice(0, 4);
+  // The Table menu has no Close of its own: its button closes it.
+  const closeOf = (sheet) => sheet.querySelector('button[aria-label="Close"]') ?? document.querySelector('button[aria-controls="table-menu"]');
   const copies = () => [...document.querySelectorAll("[data-sheet-leaving]")];
   // What `then` returns in the moment `sheet` leaves the page, before any frame is drawn.
   const leaves = (sheet, then) =>
@@ -129,6 +134,18 @@ const tools = () => {
           const rest = { ...look(sheet, wash), moving: motions(sheet, wash).length, box: sheet.getBoundingClientRect().top };
           await wait(60);
           done({ ...open, hasWash: !!wash, focus, rest, still: sheet.getBoundingClientRect().top === rest.box });
+        });
+        see.observe(document, { childList: true, subtree: true });
+      });
+    },
+    // Resolves as Sound is put in the menu's panel, with what moves then.
+    watchSound(sel) {
+      window.__sound = new Promise((done) => {
+        const panel = document.querySelector(sel);
+        const see = new MutationObserver(() => {
+          if (!panel.querySelector('[data-testid="sound-back"]')) return;
+          see.disconnect();
+          done({ same: panel.isConnected, moving: motions(panel, null).length, copies: copies().length });
         });
         see.observe(document, { childList: true, subtree: true });
       });
@@ -186,7 +203,7 @@ const tools = () => {
         next.click();
         return sinking;
       });
-      first.querySelector('button[aria-label="Close"]').click();
+      closeOf(first).click();
       const out = { sinking: await left, changed, ...(await came) };
       await wait(400);
       return { ...out, later: copies().length + document.querySelectorAll(nextSel).length };
@@ -211,7 +228,7 @@ const tools = () => {
         const copy = copies()[0];
         return copy && read(wash ? copy.firstElementChild : copy, wash && copy, 150);
       });
-      sheet.querySelector('button[aria-label="Close"]').click();
+      closeOf(sheet).click();
       const close = await left;
       await wait(400);
       return { open, close, after: copies().length };
@@ -220,6 +237,7 @@ const tools = () => {
   window.__sheets = T;
 };
 
+const MENU = '[data-testid="table-menu"]', MENU_BUTTON = 'button[aria-controls="table-menu"]';
 const BUILD = '[data-testid="build-list"]', BUILD_BUTTON = '[data-testid="build-open"]';
 
 async function run(v, still) {
@@ -238,10 +256,10 @@ async function run(v, still) {
   // The game fetches the sheets while it is idle. Wait for that here, so each tap opens its sheet as it does in a game.
   await page.evaluate(async () => {
     const c = await import("/src/components/game/chunks.ts");
-    await Promise.all([c.sheets, c.buildList, c.playerMenu, c.tradeToast, c.waitedGoods].map((chunk) => chunk.prefetch()));
+    await Promise.all([c.sheets, c.buildList, c.playerMenu, c.tradeToast, c.waitedGoods, c.tableMenuPanel, c.soundSheet].map((chunk) => chunk.prefetch()));
   });
 
-  const menu = page.locator('button[aria-controls="table-menu"]');
+  const menu = page.locator(MENU_BUTTON);
   const row = (name) => async () => {
     await menu.tap();
     return page.locator("#table-menu").getByRole("button", { name, exact: true });
@@ -255,8 +273,13 @@ async function run(v, still) {
     ["How to play", '[aria-labelledby="howto-title"] > div', row("How to play")],
     ["Game log", '[data-testid="game-log"]', row("Game log")],
     ["Seat", '[data-testid="player-menu"]', async () => page.locator("header button").filter({ hasText: "Tide" }).first()],
+    ["Table menu", MENU, on(MENU_BUTTON), MENU_BUTTON],
     ["Counter", '[data-testid="counter-panel"]', on('[data-testid="trade-counter"]'), '[data-testid="trade-counter"]'],
   ];
+  const shut = async (sel) => {
+    const own = page.locator(sel).getByRole("button", { name: "Close", exact: true });
+    await ((await own.count()) ? own : menu).tap();
+  };
   for (const [name, sel, opener, again] of SHEETS) {
     const say = `${tag}: ${name}`;
     if (name === "Counter") await page.evaluate(askTable);
@@ -280,7 +303,7 @@ async function run(v, still) {
     }
 
     await page.evaluate((s) => window.__sheets.watchClose(s), sel);
-    await page.locator(sel).getByRole("button", { name: "Close", exact: true }).tap();
+    await shut(sel);
     const left = await page.evaluate(() => window.__left);
     assert.equal(left.gone, true, `${say}: Close takes the sheet off the page at once`);
     assert.equal(left.focusOut, true, `${say}: focus leaves with the sheet, not ${left.focus}`);
@@ -307,7 +330,7 @@ async function run(v, still) {
     assert.deepEqual([two.sinking, two.copies, two.sheets, two.later], [still ? 0 : 1, 0, 1, 1], `${say}: a sheet opened during the close stands alone: ${JSON.stringify(two)}`);
     assert.deepEqual(two.changed, [], `${say}: at 200% text the copy looks like the sheet`);
     if (!still && two.wash && came.hasWash) assert.equal(two.start.wash, 1, `${say}: the next backdrop is there at once`);
-    await page.locator(next[1]).getByRole("button", { name: "Close", exact: true }).tap();
+    await shut(next[1]);
     await page.locator(next[1]).waitFor({ state: "detached" });
 
     await page.waitForFunction(() => !document.querySelector("[data-sheet-leaving]"));
@@ -318,6 +341,19 @@ async function run(v, still) {
     }
     console.log(`ok   ${say}${still ? "" : `: 60 ms in, opacity ${came.mid.seen.toFixed(2)} and ${came.mid.low.toFixed(1)} px low`}`);
   }
+
+  const say = `${tag}: Sound`;
+  await menu.tap();
+  await sheetAtRest(page.locator(MENU));
+  await page.evaluate((s) => window.__sheets.watchSound(s), MENU);
+  await page.getByTestId("sound-entry").tap();
+  assert.deepEqual(await page.evaluate(() => window.__sound), { same: true, moving: 0, copies: 0 }, `${say}: takes the menu's place without moving`);
+  await page.evaluate((s) => window.__sheets.watchClose(s), MENU);
+  await shut(MENU);
+  const left = await page.evaluate(() => window.__left);
+  assert.deepEqual([left.gone, left.copies, left.changed ?? [], left.after], [true, still ? 0 : 1, [], 0], `${say}: sinks and is gone: ${JSON.stringify(left)}`);
+  assert.equal(left.focusOut, true, `${say}: focus leaves with it, not ${left.focus}`);
+  console.log(`ok   ${say}`);
   await ctx.close();
 }
 
