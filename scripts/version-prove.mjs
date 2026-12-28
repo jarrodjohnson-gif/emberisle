@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "../server/node_modules/ws/wrapper.mjs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { PROTO } from "../src/lib/net/proto.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -154,6 +155,8 @@ try {
     const stamp = await line.locator("time").getAttribute("datetime");
     assert.ok(Number.isFinite(Date.parse(stamp)), "semantic build timestamp is valid");
     assert.ok(bundle.includes(stamp), "timestamp is compiled into this build, not generated at runtime");
+    // Scrolled into view, the line's foot meets the menu's foot exactly. While the menu still rises, rounding can put it a hair past.
+    await sheetAtRest(line);
     const fits = await line.evaluate((el) => {
       el.scrollIntoView({ block: "nearest" });
       const r = el.getBoundingClientRect(), menu = el.closest('[role="dialog"]');
