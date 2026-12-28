@@ -1,14 +1,16 @@
-// #3228 (design law 14: one name, one colour, one place): the tray's goods are the colour of their cost chips in the Build list, and the
-// Build button's tick is inside the button. A practice game's own turn at 390x844, 844x390 and 568x320:
+// #3228 (design law 14: one name, one colour, one place): the tray's goods are the colour of their cost chips in the Build list, and
+// #3332 a ready Build button is filled, with its word inside it. A practice game's own turn at 390x844, 844x390 and 568x320:
 // - the largest filled shape of each tray symbol has exactly the background colour of that good's cost chip;
 // - that symbol's outline colour, or the fill where there is no outline, is at least 3:1 on the tray, as a light fill alone is not;
 // - the counts stay ink, not the good's colour;
-// - the round tick lies whole inside the Build button, its rounded corner included, and off the button's word.
+// - the ready Build button is filled and End turn is not; its word is whole inside it, and at least 7:1 on the fill;
+// - calm-tray.mjs: the one filled button is Build or End turn, in every state of the tray.
 // Run: npm run goods-one-color-prove [-- <folder for screenshots>].
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
+import { calmTray } from "./calm-tray.mjs";
 
 const SHOTS = process.argv[2] ?? "test-results/goods-one-color";
 mkdirSync(SHOTS, { recursive: true });
@@ -50,7 +52,7 @@ async function size(width, height) {
     for (const i of [2, 20]) spots[i].building = { playerId: me.id, kind: "outpost" };
     g.setState({ state: st, buildMode: "none", pendingPlace: null, banner: null, error: null, offer: null, synced: g.getState().synced + 1, gameLog: [{ text: "Dune goes first.", at: Date.now() }] });
   });
-  await page.locator("[data-testid='build-open'] .build-ready-mark").waitFor();
+  await page.locator("[data-testid='build-open'][data-build='ready']").waitFor();
   await page.waitForFunction(() => !document.querySelector("[data-rising]") && document.querySelectorAll(".goods-tray .goods-card").length === 5);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const tray = await page.evaluate(() => {
@@ -65,15 +67,20 @@ async function size(width, height) {
       const { fill, stroke } = getComputedStyle(body);
       return [r, { fill: rgb(fill), edge: rgb(clear(stroke) ? fill : stroke), ground: ground(card), count: rgb(getComputedStyle(card.querySelector(".goods-count")).color) }];
     }));
-    const button = document.querySelector("[data-testid='build-open']"), b = button.getBoundingClientRect(), m = button.querySelector(".build-ready-mark").getBoundingClientRect();
-    const r = m.width / 2, corner = parseFloat(getComputedStyle(button).borderTopRightRadius);
+    const button = document.querySelector("[data-testid='build-open']"), b = button.getBoundingClientRect(), corner = parseFloat(getComputedStyle(button).borderTopRightRadius);
     const words = document.createRange();
     words.selectNodeContents([...button.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()));
     const word = words.getBoundingClientRect();
-    const x = b.right - (m.left + r), y = m.top + r - b.top; // the tick's centre, from the button's right and top edges
+    const x = b.right - word.right, y = word.top - b.top; // the word's top right corner, from the button's right and top edges
+    const end = [...document.querySelectorAll("[data-hud-stack] button")].find((el) => el.textContent.trim() === "End turn");
     return {
       goods,
-      tick: { off: m.left >= word.right || m.bottom <= word.top + 4, r, x, y, corner, box: m.left >= b.left && m.right <= b.right && m.top >= b.top && m.bottom <= b.bottom, round: x >= corner || y >= corner || Math.hypot(corner - x, corner - y) + r <= corner + 0.1 },
+      build: {
+        fill: rgb(getComputedStyle(button).backgroundColor), ink: rgb(getComputedStyle(button).color), end: rgb(getComputedStyle(end).backgroundColor),
+        inside: word.left >= b.left && word.right <= b.right && word.top >= b.top && word.bottom <= b.bottom,
+        offCorner: x >= corner || y >= corner || Math.hypot(corner - x, corner - y) <= corner + 0.1,
+        marks: button.childElementCount,
+      },
     };
   });
   await page.screenshot({ path: path.join(SHOTS, `${at}-tray.png`) });
@@ -95,14 +102,15 @@ async function size(width, height) {
     check(`${at} ${r}: the symbol's edge is at least 3:1 on the tray`, contrast(good.edge, good.ground) >= 3, { edge: good.edge, ground: good.ground, contrast: contrast(good.edge, good.ground) });
     check(`${at} ${r}: the count is ink, at least 7:1 on the tray`, contrast(good.count, good.ground) >= 7 && good.count.join() === tray.goods.timber.count.join(), good);
   }
-  check(`${at}: the tick is inside the Build button's box`, tray.tick.box, tray.tick);
-  check(`${at}: the tick is inside the button's rounded corner`, tray.tick.box && tray.tick.round, tray.tick);
-  check(`${at}: the tick is off the word`, tray.tick.off, tray.tick);
+  check(`${at}: the ready Build button is filled, and End turn is not`, light(tray.build.fill) < 0.05 && light(tray.build.end) > 0.7, tray.build);
+  check(`${at}: Build's word is inside the button and off its rounded corner`, tray.build.inside && tray.build.offCorner, tray.build);
+  check(`${at}: Build's word is at least 7:1 on the button, with no mark over it`, contrast(tray.build.ink, tray.build.fill) >= 7 && tray.build.marks === 0, tray.build);
   await context.close();
 }
 
 try {
   await Promise.all([size(390, 844), size(844, 390), size(568, 320)]);
+  await calmTray({ browser, url, shots: SHOTS, check });
 } catch (e) {
   check("the proof ran to its end", false, String(e));
 }

@@ -104,17 +104,9 @@ function hudRollChip(lines: { text: string }[], mine: string) {
   const roll = /^(.+) rolled (1[0-2]|[2-9])!$/.exec(lines[i]?.text ?? "");
   if (!roll) return null;
   const sum = +roll[2]!;
-  return { name: roll[1]!, sum, own: mine !== "" && roll[1] === mine, hot: sum === 6 || sum === 8 };
+  return { name: roll[1]!, sum, own: mine !== "" && roll[1] === mine };
 }
 
-
-// A build the hand can pay for with a legal spot waiting: a small warm dot on the button's corner (docs/design/polish.md: no glows).
-// #606: the corner check badge on a Ready chip (the chip's own fill and outline are in styles.css).
-const READY_DOT = (
-  <span aria-hidden className="build-ready-mark absolute right-0 top-0 flex size-4 items-center justify-center rounded-full ">
-    <svg viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5.4 4.1 7.5 8 3" /></svg>
-  </span>
-);
 
 // A sideways column scrolled away from its foot brings Cancel and Place back into view. Stable, so it runs when the row mounts.
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
@@ -377,6 +369,7 @@ export function Hud() {
   // #491: in the column End turn is its own row pinned to the bottom of the scroller on a solid ground, so it never scrolls out of reach.
   const pinEnd = column && state.phase === "main" && mine && !armedNow;
   // A watcher's `me` has no `resources` online (docs/design/spectator.md) and buys nothing, so it is checked first.
+  // #3332: the one filled button is Build while something can be bought and placed, and End turn once nothing can (law 8).
   const canBuy = !spectator && PRICES.some((k) => buildStatus(state, me, k).ready);
 
   // #3016 (Jarrod's card 2026-12-25, A): from the first roll to the win the upright tray keeps one height. When this seat has
@@ -413,7 +406,7 @@ export function Hud() {
     <div className={cn("flex *:self-center", column ? "end-footer sticky z-10 justify-between gap-1 rounded-control bg-surface p-1" : "tray-end ml-auto gap-2")}>
       {/* The 260 px column has room for End turn and the dice only with the faces shrunk (styles.css; they are not targets). */}
       {column ? <div className="[&>div]:gap-1">{dice}</div> : null}
-      <Button size="sm" variant="primary" className={cn(phone && "h-11", column && "flex-1")} onClick={() => dispatch({ type: "endTurn" })}>
+      <Button size="sm" variant={canBuy ? "secondary" : "primary"} className={cn(phone && "h-11", column && "flex-1")} onClick={() => dispatch({ type: "endTurn" })}>
         End turn
       </Button>
     </div>
@@ -443,10 +436,10 @@ export function Hud() {
       className={cn("tray-event min-w-0 shrink truncate text-[13px] leading-5", told && "invisible")}
     >
       {rollChip ? (
-        <span className={rollChip.own ? "text-gain" : undefined}>
-          <span data-testid="log-roll-name" className={rollChip.own ? "font-bold" : undefined}>{rollChip.name}</span>
+        <span>
+          <span data-testid="log-roll-name">{rollChip.name}</span>
           <span> rolled </span>
-          <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
+          <span data-testid="log-roll-sum">{rollChip.sum}</span>
           !
         </span>
       ) : waited.length ? (
@@ -687,7 +680,7 @@ export function Hud() {
                   <Button
                     ref={buildButton}
                     size="sm"
-                    variant="secondary"
+                    variant={canBuy ? "primary" : "secondary"}
                     data-testid="build-open"
                     data-build={canBuy ? "ready" : "short"}
                     aria-expanded={buildOpen}
@@ -695,7 +688,7 @@ export function Hud() {
                     onAnimationEnd={(e) => e.animationName === "build-ready" && setPulse([])}
                     onClick={() => setBuildOpen(true)}
                   >
-                    Build{canBuy ? READY_DOT : null}
+                    Build
                   </Button>
                   <TradeButton />
                   {fortunes}
