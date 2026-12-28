@@ -187,6 +187,8 @@ async function open(viewport, { reduced = false, touch = false, on = browser } =
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
   await page.addInitScript(recorders);
+  // Sideways a first-game tip takes the event line's place in the column (#3342). This proof reads that line, so its tips are over.
+  await page.addInitScript(() => localStorage.setItem("emberisle-first-game-coach", '"done"'));
   await page.goto(`http://127.0.0.1:${PORT}/`);
   return page;
 }

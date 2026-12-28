@@ -1600,6 +1600,9 @@ jobs:
         run: npm run waves-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run splash-prove
+      # #3528: the lamps' soft glow.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run lamp-glow-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run polish-tokens-prove
       # #3163: under a minute.
@@ -1749,6 +1752,9 @@ jobs:
         run: npm run upright-table-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run upright-table-small-prove
+      # #3330: about 40 s here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
+        run: npm run press-answer-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
         run: npm run lobby-large-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'

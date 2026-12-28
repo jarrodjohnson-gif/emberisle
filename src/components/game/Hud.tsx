@@ -129,7 +129,7 @@ function LossesFailed({ message, onRetry }: { message: string; onRetry: () => vo
       <button
         type="button"
         onClick={onRetry}
-        className="min-h-11 whitespace-nowrap rounded-[10px] bg-zinc-900 px-3 py-1 font-medium text-white hover:bg-zinc-800"
+        className="min-h-11 whitespace-nowrap rounded-[10px] bg-zinc-900 px-3 py-1 font-medium text-white"
       >
         Try again
       </button>
@@ -459,6 +459,19 @@ export function Hud() {
       ) : newest}
     </p>
   );
+  // #3342: in the sideways column a tip never lies over the island. The opening tips take the column's empty middle (.hud-gap); once
+  // the hand fills that, a tip takes the news line's place under the title, except from "While you waited" (#3236), which says it once.
+  // A tip that floats over the island fades out while a build or Fortune is armed: on a 320 px phone Skip tips stood next to legal
+  // spots and took their taps. It keeps its place, so nothing moves and a screen reader isn't told it again when it comes back.
+  const tipInTitle = column && !/^setup/.test(state.phase);
+  const tip = (
+    <LazyBoundary failed={null}>
+      <FirstGameCoach
+        hidden={bannerShown || (tipInTitle && waited.length > 0)}
+        className={cn(!tipInTitle && "absolute inset-x-0", !tipInTitle && (column ? beside : "bottom-full mb-2"), !tipInTitle && buildMode !== "none" && "opacity-0 [&_button]:invisible")}
+      />
+    </LazyBoundary>
+  );
   const floaters = (
     <>
       {bannerShown ? (
@@ -475,12 +488,7 @@ export function Hud() {
           {banner}
         </p>
       ) : null}
-      <LazyBoundary failed={null}>
-        <FirstGameCoach
-          hidden={bannerShown}
-          className={cn("absolute inset-x-0", column ? beside : "bottom-full mb-2")}
-        />
-      </LazyBoundary>
+      {tipInTitle ? null : tip}
     </>
   );
 
@@ -491,7 +499,7 @@ export function Hud() {
           sheet rises over the z-20 chat dock (it reaches the header on a sideways phone). Online, Open chat (#899: the one chat button)
           sits in this row too, left of the menu, so it never moves with the turn and never reaches the board. A watcher's badge stays out here,
           a chip and not a button, so a watcher always sees why it has no controls (docs/design/spectator.md). */}
-      <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[#table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
+      <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[.table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
         <div ref={headRow} className={cn("pointer-events-auto flex items-center justify-end gap-1", headOver && cn("w-[260px] max-w-[42vw]", right && "ml-auto"))} data-head={headOver ? "column" : undefined}>
           {strip ? <SeatStrip actor={actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
           {phone ? null : <div ref={setTimerHeader} className="mx-2 min-w-0 flex-1 empty:hidden" />}
@@ -509,7 +517,6 @@ export function Hud() {
               </LazyBoundary>
             </div>
           ) : null}
-          <span data-coach-skip-slot className="shrink-0 empty:hidden" />
           <TableMenu />
         </div>
       </header>
@@ -593,6 +600,7 @@ export function Hud() {
             <div className="tray-top flex shrink-0 items-center justify-between gap-3">
               {instruction}
               {phone || spectator || tradeVisible ? null : numbers}
+              {tipInTitle ? tip : null}
               {lineAlone ? <div className="tray-event-room">{eventLine}</div> : eventLine}
               {clock("top")}
               {/* Slice C: an open offer is the top line and, for a seat that can answer or cancel, the action row (styles.css). */}

@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import { boot, chunk } from "@/lib/lazy";
 import { hashStr } from "@/lib/utils";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
+import type { LampGlow } from "@/lib/scene/lamp-glow";
 import type { LandAppearance, LandHex, LandLook, VisibilityContext } from "@/lib/scene/land-appearance";
 
 // #759, desk answer A on #1341 (2026-11-12): the land look's build-and-swap, moved out of the island renderer's chunk so the
@@ -28,6 +29,7 @@ export interface AppearanceHost {
   readonly robberTarget: THREE.Vector3;
   slabs: (THREE.InstancedMesh & { material: THREE.Material }) | null;
   appearance: LandAppearance | null;
+  lamps: LampGlow | null;
   landState: { displayed: LandLook | null; loading: boolean; error: string | null };
   readonly lastState: { hexes: { id: string; terrain: string }[]; robberHex: string | null } | null;
   readonly caps: Map<string, { emissiveIntensity: number }>;
@@ -70,6 +72,8 @@ const HARBOR_JELLY = (() => {
 })();
 const shoreModule = chunk(() => import("@/lib/scene/harbor-jelly"));
 let shoreFailed = false;
+// The lamps' soft glow (lamp-glow.ts), only on a full board: the lite one has no lamps. Without its file the island is as good.
+const glowModule = chunk(() => import("@/lib/scene/lamp-glow"), /\/lamp-glow-[\w-]+\.js$/);
 
 // A look has swapped in. The first one on a board brings the shore, which follows the canonical board, independently from
 // look requests; a shore that fails to load or build leaves the plain beach (said once a page).
@@ -93,6 +97,10 @@ function shown(host: AppearanceHost, seed: string, harbor: ReturnType<typeof sho
       shoreFailed = true;
     }).finally(whole);
   } else whole();
+  if (!host.lite && !host.lamps) void glowModule.load().then(({ LampGlow }) => {
+    host.lamps ??= new LampGlow(host as never);
+    host.wake();
+  }).catch(() => {});
   (window as unknown as { __terrain: unknown }).__terrain = host.terrainStats();
   host.wake();
   performance.mark("props-end");
