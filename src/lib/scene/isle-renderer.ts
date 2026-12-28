@@ -63,7 +63,7 @@ import { OceanLife } from "@/lib/scene/ocean-life";
 import { makeBruno, SCALE as BRUNO_SCALE, type Bruno } from "@/lib/scene/bruno";
 import { RatRun, type RatScene } from "@/lib/scene/rat-robbery";
 import type { PublicRobbery } from "@/lib/game/robbery";
-import { makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
+import { freePieceShapes, makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
 import { CAUSTIC_GLSL, PAPER, SPLASH, addSplashRings, makeCrystalSea, makeFloorProps, makeSeaFloor, makeSplashes, makeSwell, makeWash, nearestCoast, type SeaUniforms, type WaterPath, type WaterStatus } from "@/lib/scene/crystal-water";
 import { Wobble } from "@/lib/scene/wobble";
 import { haptics, play, touchHex } from "@/lib/sound";
@@ -428,7 +428,12 @@ export class IsleRenderer {
   // holds the main thread; the loading screen's steps finish after that frame, so Start never opens onto it.
   // appearance-controller calls this through AppearanceHost; the grow cast hides that read.
   private afterDraw: (() => void)[] = [];
+  // #3382: something has changed since the last drawn frame. Every change calls wake, or reduced motion would not show it.
+  private stale = true;
+  // That frame can hold the page for a second, so behind the sky it first leaves the loading bar two frames to show its last step.
+  private hold = 0;
   whenDrawn(done: () => void) {
+    this.hold = 2;
     this.afterDraw.push(done);
     this.wake();
   }
@@ -487,6 +492,8 @@ export class IsleRenderer {
     // `?fps` on the page's address: a small overlay of the frame's cost (frame interval, the draw's CPU time, the GPU's lag
     // behind it by fence), draw calls and triangles, for reading numbers off a phone.
     if (new URLSearchParams(location.search).has("fps")) this.fps = makeFps(this.renderer);
+    // #3178: three starts anew after a loss but leaves its listeners on what it had sent; the shapes outlive a loss, so take them off.
+    canvas.addEventListener("webglcontextlost", freePieceShapes);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1243,11 +1250,13 @@ export class IsleRenderer {
     this.oceanLife?.dispose?.();
     this.bruno?.dispose?.();
     this.under?.dispose?.();
+    freePieceShapes();
     this.share?.dispose();
     this.renderer?.dispose?.();
   }
 
   private wake = () => {
+    this.stale = true;
     this.busyUntil = performance.now() + 1000;
   };
 
@@ -1864,7 +1873,11 @@ export class IsleRenderer {
     this.ratScene.state = this.lastState;
     this.ratScene.still = !this.walk;
     const ratting = this.rat.busy && this.rat.step(now, this.ratScene);
-    const busy = ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active || this.ripple.active;
+    // #3382: the loading screen's sky hides the island until the push lifts the camera: there only a change draws, once, and it
+    // waits as long as it must (a hidden page, a busy GPU).
+    const covered = boot.intro && !boot.lift;
+    if (covered && (!this.stale || this.hold-- > 0)) return;
+    const busy = covered || ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active || this.ripple.active;
     const gap = calm ? (busy ? 0 : Infinity) : this.titleMode ? (boot.lift ? 0 : 1000 / 30) : this.walk || pulsing || busy ? 0 : 1000 / 12;
     if (now - this.lastFrame < gap - 2) return;
     // Camera constraints and glides are input state: process them even when the next draw waits on the GPU.
@@ -2193,6 +2206,7 @@ export class IsleRenderer {
       }
     }
     this.renders += 1;
+    this.stale = false;
     boot.drawn = true;
     for (const done of this.afterDraw.splice(0)) done();
     this.updateDockPositions();
@@ -2206,7 +2220,8 @@ export class IsleRenderer {
     // #3289: the crystal stage also decides the sharpness, so it waits for the island's scenes: the stand-in slabs draw
     // far quicker than the land a game is played on.
     const standIn = p?.stage === "crystal" && this.landState.displayed !== this.landState.requested && !this.landState.error;
-    if (!p || p.stage !== this.waterPath || !this.lastState || !settled || standIn || ++p.frames <= warm) return;
+    // #3491: nor, with no saved choice, while the Table menu is open. Its Water row switches to the other choice, so the sea must not change under a tap.
+    if (!p || p.stage !== this.waterPath || !this.lastState || !settled || standIn || (!this.choice && document.getElementById("table-menu")) || ++p.frames <= warm) return;
     const gl = this.renderer.getContext();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     p.ms += performance.now() - t0;
@@ -3187,7 +3202,7 @@ function disposeGroup(g: THREE.Group) {
     c.traverse((o) => {
       if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
       const m = o as THREE.Mesh;
-      m.geometry?.dispose?.();
+      if (!m.geometry?.userData["shared"]) m.geometry?.dispose?.();
       const mat = m.material;
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else if (mat && !(mat as THREE.Material).userData?.["shared"]) mat.dispose?.();

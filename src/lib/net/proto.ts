@@ -15,4 +15,4 @@ export const JOIN_CODE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/;
 // `fog` says this page can take veiled hexes; a host refuses a page without it at a fog table (#2120).
 // `feed` asks for the host's bot event feed on each state, so online bot lines play in host order (#725).
 export const TABLE_CAPS = ["expanded", "counter", "fog", "feed"];
-export const TABLE_EVENTS = ["seats", "rolled", "chat", "react", "tradeOffer", "tradeCounter", "tradeCounterClosed", "tradeDeclined", "tradeClosed", "ttt", "profileError", "tableProfileCard"];
+export const TABLE_EVENTS = ["seats", "rolled", "chat", "react", "tradeOffer", "tradeCounter", "tradeCounterClosed", "tradeDeclined", "tradeClosed", "ttt", "profileError", "tableProfileCard", "tableClosed"];

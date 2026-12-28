@@ -140,14 +140,35 @@ await part("menu", {}, async ({ page, menu, button, set, frames, focus, heardBac
     }
     await rows();
     same(await count("side-toggle"), 0, "a wide screen has no Side row");
-    // Each look row marks its picked choice, and pressing the other moves the mark and the setting.
-    for (const [id, a, b] of [["water", "Crystal", "Simple"], ["view", "Diorama", "Overhead"], ["board", "Jelly", "Classic"]]) {
+    // #3491: with no saved water, the graphics check waits while the menu is open, so the Water row can't change under a tap.
+    const check = (on) => page.evaluate(async (on) => {
+      const isle = window.__isle;
+      if (on) Object.assign(isle, { choice: null, probed: null, probe: { stage: "simple", frames: 0, ms: 0 } }), isle.applyWater();
+      const from = isle.renders;
+      for (let i = 0; i < 400 && isle.probe && (isle.renders - from < 30 || performance.now() - isle.lastPointer < 1500); i++) isle.wake(), await new Promise((r) => setTimeout(r, 20));
+      return { frames: isle.probe?.frames ?? "done", drawn: isle.renders - from >= 5 };
+    }, on);
+    same(await check(true), { frames: 0, drawn: true }, "the graphics check waits while the Table menu is open");
+    await page.keyboard.press("Escape");
+    await gone(menu);
+    const after = await check(false);
+    same(after.frames !== 0, true, "the graphics check goes on once the menu is closed");
+    await rows();
+    // Each look row shows its picked choice and says both (#3491), and a press swaps them. A saved Crystal comes first: with none, the
+    // graphics check may still be choosing the water, and could swap the row under the press.
+    await page.evaluate(() => window.__emberisle.getState().setWaterChoice("crystal"));
+    await page.waitForFunction(() => window.__emberisle.getState().water?.source === "saved");
+    for (const [id, title, a, b] of [["water", "Water", "Crystal", "Simple"], ["view", "View", "Diorama", "Overhead"], ["board", "Board", "Jelly", "Classic"]]) {
       const group = page.getByTestId(`${id}-toggle`);
-      const marked = () => group.locator("[aria-pressed=true]").allTextContents();
-      for (const pick of [a, b, a]) {
-        await group.getByRole("button", { name: pick, exact: true }).click();
-        await frames();
-        same(await marked(), [pick], `${id}: ${pick} is the one marked after a press`);
+      const row = group.getByRole("button");
+      const shown = async () => [(await row.allTextContents()).map((t) => t.trim()), await row.evaluateAll((all) => all.map((el) => el.getAttribute("aria-label")))];
+      // Each row starts on its first choice, which is checked before any press.
+      for (const [step, [pick, other]] of [[a, b], [b, a], [a, b]].entries()) {
+        if (step > 0) {
+          await group.getByRole("button", { name: `${title}: ${other}. Switch to ${pick}.`, exact: true }).click();
+          await frames();
+        }
+        same(await shown(), [[`${title} ${pick}`], [`${title}: ${pick}. Switch to ${other}.`]], `${id}: ${pick} is the one shown and said`);
       }
     }
     await page.evaluate(() => window.__emberisle.setState({ boardFail: { text: "Jelly did not load.", retry: () => (window.__retried = true) } }));
@@ -734,11 +755,11 @@ await part("phone", { width: 700, height: 360, touch: true }, async ({ page, row
     const side = page.getByTestId("side-toggle");
     const picks = [];
     for (const name of ["Right", "Left"]) {
-      await side.getByRole("button", { name }).tap();
+      await side.getByRole("button", { name: `Switch to ${name}` }).tap();
       await frames();
-      picks.push(...(await side.locator("[aria-pressed=true]").allTextContents()), await page.evaluate(() => window.__emberisle.getState().controlsSide));
+      picks.push(...(await side.getByRole("button").allTextContents()).map((t) => t.trim()), await page.evaluate(() => window.__emberisle.getState().controlsSide));
     }
-    same(picks, ["Right", "right", "Left", "left"], "Side puts the controls on the side that is pressed, and marks it");
+    same(picks, ["Side Right", "right", "Side Left", "left"], "Side puts the controls on the side it names, and shows it");
     await page.setViewportSize({ width: 360, height: 700 });
     await goes(side, "an upright phone has no Side row");
   });

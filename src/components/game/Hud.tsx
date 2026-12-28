@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, WaitedGoods, waitedGoods, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
+import { useBotNews } from "@/components/game/bot-news";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
 import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
@@ -204,6 +205,19 @@ export function Hud() {
   useEffect(() => {
     if (won) void winList.prefetch();
   }, [won]);
+  // #3249: a sheets chunk that stalls never fails, so 4 s after the win (as WinScreen gives its list) the winner line gets
+  // the same way out as a failed one. The chunk landing or failing ends it: the win screen or SheetsFailed takes over.
+  const [sheetsLate, setSheetsLate] = useState(false);
+  useEffect(() => {
+    if (!won) return;
+    const timer = window.setTimeout(() => setSheetsLate(true), 4000);
+    const stop = () => {
+      clearTimeout(timer);
+      setSheetsLate(false);
+    };
+    void sheets.prefetch().then(stop);
+    return stop;
+  }, [won]);
   // #423: the fortune tray is open until a fortune is played, it is closed, the phase moves (a roll with the tray up) or the
   // turn moves on (hotseat: to the next seat); it never comes back on its own.
   const [fortunesOpen, setFortunesOpen] = useState(false);
@@ -221,7 +235,9 @@ export function Hud() {
   // A roll is newer than a trade's outcome line ("Nobody took it."), so the outcome gives the top line back at once.
   const rolled = state?.dice?.join();
   useEffect(() => {
-    if (useGame.getState().tradeOutcome) useGame.setState({ tradeOutcome: null, tradeTaker: null });
+    // #3445: a practice bot's turn can end as its ask is answered; the answer stays up until the next roll or its own time.
+    const s = useGame.getState();
+    if (s.tradeOutcome && (rolled || s.mode !== "ai")) useGame.setState({ tradeOutcome: null, tradeTaker: null });
   }, [rolled]);
   const buildButton = useRef<HTMLButtonElement>(null);
   const fortunesButton = useRef<HTMLButtonElement>(null);
@@ -273,7 +289,8 @@ export function Hud() {
 
   // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
   const before = useMomentUp((s) => s.before);
-  const events = before?.gameLog ?? gameLog;
+  const news = useBotNews(gameLog);
+  const events = before?.gameLog ?? news;
   // #3236: the game as this seat's last turn left it (a turn only ends from the main phase), for its hand. It lives in the page, so
   // after a reload in between nothing is claimed. A game with no roll yet is a new one: the Hud stays through Play again, so the old
   // game goes. While the dice are in the air the line still says what it said, so the new turn waits (#3234).
@@ -411,7 +428,7 @@ export function Hud() {
   // #3226: on your roll the stamp and "Roll the dice" say it is your turn, so the line drops "Jarrod's turn.": "Bot passed for Pine;
   // Jarrod's turn." is "Bot passed for Pine.", and with no other news it is quiet. The Game log and screen readers keep the sentence.
   const last = events.at(-1)?.text;
-  const myTurn = yours && seen.phase === "roll" ? `${me.name}'s turn.` : null;
+  const myTurn = mode !== "hotseat" && seen.phase === "roll" && seen.current === actor ? `${me.name}'s turn.` : null;
   const newest = myTurn && last?.endsWith(`; ${myTurn}`) ? `${last.slice(0, -myTurn.length - 2)}.` : last;
   // #3236: as your turn starts, the line sums up what your hand gained and lost since your last turn, until the next event. A turn
   // the page saw no end of (the clock played it all) leaves an older hand, which is not used.
@@ -490,9 +507,13 @@ export function Hud() {
             </span>
           ) : null}
           {mode === "online" && !portrait ? (
-            <LazyBoundary failed={null} retryKey={String(chatOpen)}>
-              <ChatControls />
-            </LazyBoundary>
+            // The button's room stays while its file loads and while the chat is open (it is not drawn then), so the row, and the
+            // board with it, never changes place (#3481).
+            <div data-chat-slot className="size-11 shrink-0">
+              <LazyBoundary failed={null} retryKey={String(chatOpen)}>
+                <ChatControls />
+              </LazyBoundary>
+            </div>
           ) : null}
           <TableMenu />
         </div>
@@ -596,7 +617,7 @@ export function Hud() {
             {winner || (error && !steady) ? (
               <p className="rounded-[16px] border border-white/50 bg-glass px-3 py-2 text-sm text-zinc-900 backdrop-blur-md">
                 {winner ? <span id="hud-winner">{`${winner.name} wins with ${totalVP(state, winner.id)} points.`}</span> : null}
-                {winner && sheetsLost === sheetsKey ? <WinFailed /> : null}
+                {winner && (sheetsLate || sheetsLost === sheetsKey) ? <WinFailed /> : null}
                 {errorLine}
               </p>
             ) : null}
