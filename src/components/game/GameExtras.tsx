@@ -1,6 +1,7 @@
 // The table extras' own UI (docs/design/extras.md), part of the options chunk: the switches in Game options, what is on in the lobby and
 // in How to play, and the line in the tray that says where each one stands. The title loads it with Game options.
 import { useState } from "react";
+import { BottleWine, Flag, Flame, Handshake, Swords } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMomentUp } from "@/components/game/Dice";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
@@ -20,31 +21,34 @@ export const EXTRA_TEXT: [Extra, string, string][] = [
   ["rivals", "Rivalries", "Online. Tap a friend's name in the lobby to see who leads. You both need a profile."],
 ];
 
-// Game options: five switches, all off until pressed.
+const EXTRA_ICON = { volcano: Flame, teams: Handshake, bottle: BottleWine, flag: Flag, rivals: Swords };
+
+// Game options: five switches, all off until pressed, in the calm rows of its other settings (OptionRow.tsx).
 export function ExtrasOptions() {
   const on = useGame((s) => s.extrasChoice);
   return (
-    <fieldset data-testid="extras-options" className="mt-2 border-t border-border pt-2">
-      <legend className="sr-only">Extras</legend>
-      <p aria-hidden="true" className="py-1 text-sm font-semibold">Extras</p>
-      {EXTRA_TEXT.map(([extra, name, rule]) => (
-        <label key={extra} className="extras-option">
-          <input
-            type="checkbox"
-            role="switch"
-            data-testid={`extra-${extra}`}
-            aria-label={name}
-            aria-describedby={`extra-${extra}-help`}
-            checked={on.includes(extra)}
-            onChange={(e) => useGame.setState({ extrasChoice: e.target.checked ? [...on, extra] : on.filter((x) => x !== extra) })}
-          />
-          <span className="min-w-0 flex-1">
+    <fieldset data-testid="extras-options" className="option-group min-w-0">
+      <legend className="option-legend">Extras</legend>
+      {EXTRA_TEXT.map(([extra, name, rule]) => {
+        const Icon = EXTRA_ICON[extra];
+        return (
+          <label key={extra} className="extras-option">
+            <input
+              type="checkbox"
+              role="switch"
+              data-testid={`extra-${extra}`}
+              aria-label={name}
+              aria-describedby={`extra-${extra}-help`}
+              checked={on.includes(extra)}
+              onChange={(e) => useGame.setState({ extrasChoice: e.target.checked ? [...on, extra] : on.filter((x) => x !== extra) })}
+            />
+            <Icon />
             {name}
-            <span id={`extra-${extra}-help`} className="block text-xs text-muted">{rule}</span>
-          </span>
-          <span className="extras-switch" aria-hidden="true" />
-        </label>
-      ))}
+            <span className="extras-switch" aria-hidden="true" />
+            <span id={`extra-${extra}-help`} className="extras-rule">{rule}</span>
+          </label>
+        );
+      })}
     </fieldset>
   );
 }

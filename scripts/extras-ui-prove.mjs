@@ -112,6 +112,21 @@ try {
     assert(size.height >= 44 && size.width >= 44, `${x}: ${size.width}x${size.height} px`);
     await box.check();
   }
+  // #3491's rows: at every width and text size each name keeps clear of its switch, and nothing runs past the row.
+  for (const [w, h, text] of [[320, 568, 200], [320, 568, 100], [1280, 720, 100], [390, 844, 200], [390, 844, 150]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.evaluate((t) => { document.documentElement.style.fontSize = `${t}%`; }, text);
+    await p.waitForTimeout(200);
+    const bad = await p.locator(".extras-option").evaluateAll((rows) => rows.filter((row) => {
+      const range = document.createRange();
+      range.selectNode([...row.childNodes].find((n) => n.nodeType === 3));
+      const name = range.getBoundingClientRect();
+      const rule = row.querySelector(".extras-rule");
+      return !name.width || name.left < row.querySelector("svg").getBoundingClientRect().right || name.right > row.querySelector(".extras-switch").getBoundingClientRect().left - 4 || name.bottom > rule.getBoundingClientRect().top + 1 || row.scrollWidth > row.clientWidth;
+    }).map((row) => row.textContent.slice(0, 20)));
+    assert.deepEqual(bad, [], `${w}x${h} at ${text}%: each extra's name is clear of its icon, switch and rule`);
+  }
+  await p.evaluate(() => { document.documentElement.style.fontSize = ""; });
   await p.getByTestId("extra-rivals").uncheck();
   await p.getByTestId("extra-volcano").scrollIntoViewIfNeeded();
   await shot(p, "options");

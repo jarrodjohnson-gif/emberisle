@@ -806,6 +806,21 @@ for (const [file, text] of [["auto-merge.yml", workflow], ["desk-gate.yml", gate
 }
 console.log(`ok   desk-gate starts for the ${GATE_EVENTS.filter((e) => e[2]).length} events it can act on and for none of the other ${GATE_EVENTS.filter((e) => !e[2]).length}`);
 
+// #3048: GitHub says null while it works out whether a PR merges cleanly. The script asks again, and stops at an answer or after a minute.
+for (const [name, answers, reads, end] of [
+  ["an answer at once", [true], 1, true], ["an answer on the third look", [null, null, true], 3, true], ["a conflict found late", [null, false], 2, false],
+  ["no answer at all", [null], 12, null], ["an answer on the last look", [...Array(11).fill(null), true], 12, true],
+]) {
+  let read = 0, waits = 0;
+  const pr = await real.answered(async () => ({ state: "open", mergeable: answers[Math.min(read++, answers.length - 1)] }), async () => { waits++; });
+  assert.deepEqual([pr.mergeable, read, waits], [end, reads, reads - 1], name);
+}
+let closedReads = 0;
+await real.answered(async () => { closedReads++; return { state: "closed", mergeable: null }; }, async () => {});
+assert.equal(closedReads, 1, "a closed PR never gets an answer, so it is read once");
+assert.match(readFileSync(new URL("./auto-merge-eligible.mjs", import.meta.url), "utf8"), /const pr = await answered\(\(\) => get\(`\/pulls\/\$\{number\}`\)\);/, "main() waits for the answer");
+console.log("ok   the check waits for GitHub to say whether the PR merges cleanly, a minute at most");
+
 // #1914: loosenedLines() reads the `loosen` job's log, so the words it matches must still be what loosen-prove and the job print.
 const loosenSrc = readFileSync(new URL("./loosen-prove.mjs", import.meta.url), "utf8");
 for (const words of [

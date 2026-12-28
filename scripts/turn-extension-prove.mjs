@@ -182,8 +182,17 @@ try {
       const ask = await b.getByTestId("turn-extension-ask").evaluate((el) => { const r = el.getBoundingClientRect(); return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, width: r.width, height: r.height, bottom: r.bottom, innerHeight }; });
       const label = `${width}x${height} ${scale * 100}%`;
       console.log(`ask ${label}: ${JSON.stringify(ask)}`);
-      // 320x568 at 200% is off screen (#2257), so only its width fit is asserted there.
       if (scale > 1) assert(ask.scrollWidth <= ask.clientWidth && ask.width >= 44 && ask.height >= 44, `${label}: ask link is not cut: ${JSON.stringify(ask)}`);
+      // At every size and text size, 100% too: whole, a full target, on screen, and under nothing (the tray scrolls and could hide it).
+      // Read in one go, once the layout has turned with the screen: a turn replaces the link, and a link on its way out measures 0.
+      await b.waitForFunction(() => document.querySelector(".hud-stack")?.classList.contains("hud-col") == innerWidth > innerHeight);
+      const seen = await b.evaluate(() => {
+        const el = document.querySelector('[data-testid="turn-extension-ask"]');
+        const r = el.getBoundingClientRect();
+        const points = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4], [r.x + r.width / 2, r.y + r.height / 2]];
+        return { cut: el.scrollWidth > el.clientWidth, width: r.width, height: r.height, left: r.left, top: r.top, right: r.right, bottom: r.bottom, innerWidth, innerHeight, hit: points.filter(([x, y]) => el.contains(document.elementFromPoint(x, y))).length };
+      });
+      assert(!seen.cut && seen.width >= 44 && seen.height >= 44 && seen.left >= 0 && seen.top >= 0 && seen.right <= seen.innerWidth && seen.bottom <= seen.innerHeight && seen.hit === 5, `${label}: the quiet link is whole and on screen: ${JSON.stringify(seen)}`);
     }
   }
   await b.evaluate(() => { document.documentElement.style.fontSize = ""; window.__shift = 0; });

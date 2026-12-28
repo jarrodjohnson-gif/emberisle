@@ -1,7 +1,7 @@
 // #2993: what the Table menu shows while it is open. TableMenu.tsx keeps the button, the open, asking and Sound state and
 // their keys and timers; this draws the rows and loads as its own chunk, fetched as the table starts, to leave room in index.
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { ArrowLeftRight, BookOpen, Box, Bug, Copy, Eye, Hammer, History, LogOut, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Box, Bug, Copy, Eye, Hammer, Hexagon, History, LogOut, PanelLeft, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SoundSheet } from "@/components/game/chunks";
 import { CopyFallback } from "@/components/game/CopyFallback";
@@ -13,8 +13,10 @@ import { LazyBoundary } from "@/lib/lazy";
 import { bugReportUrl } from "@/lib/bug-report";
 import { useViewport } from "@/lib/viewport";
 
-const ROW = "h-11 w-full justify-start px-3 text-body";
-const ICON = "size-4 shrink-0 text-muted";
+// #3491, Jarrod's pick 2026-12-27: calm rows. One icon, the name, and a grey value on the right; a thin line between groups.
+const ROW = "h-11 w-full justify-start gap-3 px-3 text-body font-medium";
+const ICON = "size-4.5 shrink-0 text-muted";
+const GROUP = "mt-0.5 border-t border-border/60 pt-0.5";
 
 type Copying = ReturnType<typeof useCopy<"code" | "log">>;
 type Props = {
@@ -85,7 +87,7 @@ export function TableMenuPanel({ sheet, trigger, stayRef, leaveRef, asking, soun
           <SoundSheet onBack={back} onClose={() => close(true)} />
         </LazyBoundary>
       ) : null}
-      <p hidden={sound} className="flex items-center gap-2 px-3 py-1 text-caption text-muted">
+      <p hidden={sound} className="flex items-center gap-2 px-3 py-0.5 text-caption text-muted">
         <span>Turn {Math.max(1, state.turn)}</span>
         {watching > 0 ? (
           <span data-testid="watching-count" aria-label={`${watching} watching`} className="ml-auto flex items-center gap-1 tabular-nums">
@@ -146,59 +148,53 @@ export function TableMenuPanel({ sheet, trigger, stayRef, leaveRef, asking, soun
           >
             <History className={ICON} /> Game log
           </Button>
+          {/* The settings rows keep 4 px between them (owner, q1503-menu-fit D). */}
+          <div className={`${GROUP} flex flex-col gap-1`}>
           {/* #669: one row for every sound setting; the levels live in the Sound panel. */}
           <Button variant="ghost" className={ROW} data-testid="sound-entry" onClick={() => { reset(); setSound(true); }}>
             {muted ? <VolumeX className={ICON} /> : <Volume2 className={ICON} />}
             Sound
-            <span className="ml-auto flex items-center gap-1 text-caption text-muted">
+            <span className="menu-value">
               {muted ? "Off" : `${Math.round(master * 100)}%`}
-              <span aria-hidden="true" className="text-body">›</span>
+              <span aria-hidden="true" className="text-[15px]">›</span>
             </span>
           </Button>
           {haptics.row}
-          {/* Owner q1503-menu-gap D: Water and View are one grid. A label column as wide as the wider label, then two equal
-              choice columns, so Crystal sits over Diorama and Simple over Overhead with the same edges. Each row is a subgrid
-              with the px-3 inset of the other rows and py-1 (8 px between the rows' boxes). The inset lives on the wrapper,
-              and each row cancels it with -mx-3 and puts it back as padding: a subgrid's own padding would otherwise be
-              added to the edge columns and make the second choice column narrower than the first. */}
-          <div className="grid grid-cols-[max-content_minmax(0,1fr)_minmax(0,1fr)] gap-x-1 px-3">
-          {/* One row shape for the three local choices. Water: the sea's look, remembered over the GPU probe (docs/design/crystal-water.md).
-              View (#597): the tilted diorama or the overhead board; unchosen, the renderer's default for the screen's shape. Board
-              (#760): Jelly or Classic land; a load failure says so under the row, with Retry. #1501: the label sits under the icon so
-              the choices share the row and stay inside the panel at phone width; text stays 15 px, each choice at least 44 px.
-              Owner q1503-menu-fit D: py-1 leaves an 8 px gap between the rows' choice boxes.
-              #2165: a panel narrower than its 16rem (large text on a small phone) stacks them; see styles.css. */}
+          {/* The local two-choice settings: a tap switches to the other choice, and the island behind the menu changes at once.
+              Water: the sea's look, remembered over the GPU probe (docs/design/crystal-water.md). View (#597): the tilted diorama or
+              the overhead board; unchosen, the renderer's default for the screen's shape. Board (#760): Jelly or Classic land; a load
+              failure says so under the row, with Retry. The spoken name has both choices, since only the current one shows. */}
           {([
             ["Water", Waves, water, setWaterChoice, [["crystal", "Crystal"], ["simple", "Simple"]]],
             ["View", Box, view, setViewChoice, [["diorama", "Diorama"], ["overhead", "Overhead"]]],
-            ["Board", Eye, boardLook, setBoardLook, [["jelly", "Jelly"], ["classic", "Classic"]]],
-            // Owner 2026-12-01 ("Buttons should be on right side"): the sideways column's side. "Side", not "Buttons": a wider label squeezes Overhead past the 844x390 menu (button-system-prove).
-            ...(phone && !portrait ? [["Side", ArrowLeftRight, side, setSide, [["left", "Left"], ["right", "Right"]]] as const] : []),
-          ] as const).map(([name, Icon, now, choose, choices]) => (
-            <div key={name} role="group" aria-label={name} data-testid={`${name.toLowerCase()}-toggle`} className="-mx-3 grid grid-cols-subgrid col-span-3 items-center px-3 py-1 text-body">
-              <span className="flex flex-col items-center leading-none">
-                <Icon className={ICON} />
-                {name}
-              </span>
-              <span className="contents">
-                {choices.map(([value, label]) => (
-                  <Button key={value} size="sm" variant={now === value ? "default" : "ghost"} aria-pressed={now === value} className="min-w-11 px-1.5" onClick={() => (choose as (v: string) => void)(value)}>
-                    {label}
-                  </Button>
-                ))}
-              </span>
-              {name === "Board" && boardFail && (
-                <>
-                  <span role="alert" className="col-span-2 mt-2 text-caption text-danger">{boardFail.text}</span>
-                  <Button size="sm" variant="ghost" className="mt-2 min-w-11 px-1.5" onClick={boardFail.retry}>Retry</Button>
-                </>
-              )}
-            </div>
-          ))}
+            ["Board", Hexagon, boardLook, setBoardLook, [["jelly", "Jelly"], ["classic", "Classic"]]],
+            // Owner 2026-12-01 ("Buttons should be on right side"): the sideways column's side.
+            ...(phone && !portrait ? [["Side", PanelLeft, side, setSide, [["left", "Left"], ["right", "Right"]]] as const] : []),
+          ] as const).map(([name, Icon, now, choose, choices]) => {
+            const [picked, other] = now === choices[0][0] ? choices : [choices[1], choices[0]];
+            return (
+              <div key={name} role="group" aria-label={name} data-testid={`${name.toLowerCase()}-toggle`}>
+                <Button variant="ghost" className={ROW} aria-label={`${name}: ${picked[1]}. Switch to ${other[1]}.`} onClick={() => (choose as (v: string) => void)(other[0])}>
+                  <Icon className={ICON} /> {name}{" "}
+                  <span className="menu-value">
+                    {picked[1]}
+                    <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+                  </span>
+                </Button>
+                {name === "Board" && boardFail && (
+                  <div className="flex flex-wrap items-center gap-x-2 pt-2 pl-3">
+                    <span role="alert" className="text-caption text-danger">{boardFail.text}</span>
+                    <Button size="sm" variant="ghost" className="ml-auto" onClick={boardFail.retry}>Retry</Button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
           </div>
+          <div className={GROUP}>
           {mode === "online" && code ? (
             <Button variant="ghost" className={ROW} onClick={() => copy("code", code)}>
-              <Copy className={ICON} /> {copied?.ok && copied.what === "code" ? "Copied" : `Copy code ${code}`}
+              <Copy className={ICON} /> {copied?.ok && copied.what === "code" ? "Copied" : <>Copy code <span className="menu-value tracking-wider">{code}</span></>}
             </Button>
           ) : null}
           {/* #899: the whole game log on the clipboard (or in a field to copy by hand), moved here from the online chat dock. */}
@@ -217,9 +213,13 @@ export function TableMenuPanel({ sheet, trigger, stayRef, leaveRef, asking, soun
           >
             <Bug className={ICON} /> Report a bug
           </Button>
-          <Button ref={leaveRef} variant="ghost" className={ROW} onClick={confirm ? () => setAsking(true) : goTitle}>
-            <LogOut className={ICON} /> Leave table
+          </div>
+          {/* Red here because it ends your game; the waiting room's Leave table costs nothing and stays in ink. */}
+          <div className={GROUP}>
+          <Button ref={leaveRef} variant="ghost" className={`${ROW} text-danger`} onClick={confirm ? () => setAsking(true) : goTitle}>
+            <LogOut className="size-4.5 shrink-0" /> Leave table
           </Button>
+          </div>
         </>
       )}
       {/* Outside the question's branch: the field focuses itself when it mounts, and must not take the focus back from
