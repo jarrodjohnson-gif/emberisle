@@ -7,6 +7,8 @@
 // 4. Build, Costs and Fortunes show the hand's five counts under the title, and the others do not. The row is left out only
 //    where the sheet would scroll with it. Build, Trade, the counter-offer and Costs never scroll at these sizes.
 // 5. A tap outside closes the sheet and changes nothing else: on the island, on another player's seat and on the menu button.
+// 6. In Trade and the counter-offer every Get word stays inside its token's outline, picked or not. (CI's DejaVu Sans is
+//    wider than a phone's font: in Inter the same words have 3 px or more to spare.)
 // Run: npm run sheet-look-prove   (-- --engine webkit: the same in Safari's engine; -- --size 390x844: one size of the three)
 import assert from "node:assert/strict";
 import { chromium, webkit } from "./proof-browser.mjs";
@@ -87,6 +89,19 @@ const look = (sel) => {
     scrolls: scrolls.map((el) => el.dataset.testid ?? el.className ?? el.tagName),
   };
 };
+// The room between each Get word and the inside of its token's outline, with the token as it is and as picked (2 px outline).
+const getWords = () => [...document.querySelectorAll(".trade-side-want")].flatMap((token) => {
+  const word = [...token.querySelector(".trade-add").childNodes].find((n) => n.textContent.trim() && n.nodeName.toLowerCase() !== "svg");
+  const was = token.hasAttribute("data-selected"), range = document.createRange();
+  range.selectNodeContents(word);
+  const rooms = [false, true].map((picked) => {
+    token.toggleAttribute("data-selected", picked);
+    const t = token.getBoundingClientRect(), w = range.getBoundingClientRect(), line = picked ? 2 : 1;
+    return { word: word.textContent, picked, width: w.width, room: Math.min(w.left - t.left, t.right - w.right) - line };
+  });
+  token.toggleAttribute("data-selected", was);
+  return rooms;
+});
 const world = () => {
   const s = window.__emberisle.getState();
   return JSON.stringify({ state: s.state, buildMode: s.buildMode, menuFor: s.menuFor, tradeOpen: s.tradeOpen, offer: s.offer, chatOpen: s.chatOpen, acts: window.__acts, sheets: document.querySelectorAll('[role="dialog"], [data-testid="player-menu"]').length });
@@ -137,6 +152,12 @@ try {
         for (const [good, , b] of m.goods) assert.ok(b.top >= m.titleBox.bottom && b.left >= m.box.left && b.right <= m.box.right && b.bottom <= m.box.bottom, `${at}: ${good} is whole, under the title ${JSON.stringify(b)}`);
       } else assert.equal(m.goods, null, `${at}: no goods row`);
       if (s.whole) assert.deepEqual(m.scrolls, [], `${at}: the sheet does not scroll`);
+
+      if (/Trade|Counter/.test(s.name)) {
+        const words = await page.evaluate(getWords);
+        assert.ok(words.length === 10 && words.every((w) => w.width > 10), `${at}: the five Get words, picked and not ${JSON.stringify(words)}`);
+        for (const w of words) assert.ok(w.room >= 0, `${at}: "${w.word}"${w.picked ? ", picked," : ""} stays inside its outline, room ${w.room} px`);
+      }
 
       const spots = await page.evaluate(() => {
         const mid = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
