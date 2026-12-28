@@ -204,6 +204,7 @@
     "lobby-tictactoe-prove": "node scripts/lobby-tictactoe-prove.mjs",
     "title-chunks-prove": "node scripts/title-chunks-prove.mjs",
     "loading-screen-prove": "node scripts/loading-screen-prove.mjs",
+    "hidden-draws-prove": "node scripts/hidden-draws-prove.mjs",
     "first-load-prove": "node scripts/first-load-prove.mjs",
     "open-host-prove": "node scripts/open-host-prove.mjs",
     "hosting-card-prove": "node scripts/hosting-card-prove.mjs",
