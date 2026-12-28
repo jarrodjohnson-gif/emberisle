@@ -1392,6 +1392,16 @@ try {
         return inside ? true : null;
       }, null, { timeout: 5000 }).then(() => true, () => false);
       if (!stripInHeader) bad("touch emulation did not put the seat strip inside the header");
+      // #3530: the page redraws for a new size a moment later, and on a slow machine the old layout can hold still long enough
+      // to be measured. One frame, so the resize has been told to the page; then upright means the upright header and no
+      // column, sideways the column and not that header (Hud.tsx, `upright` and `column`).
+      await t.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+      const redrawn = await t.page.waitForFunction(({ width, height }) => {
+        const upright = Boolean(document.querySelector("header.upright-table"));
+        const column = Boolean(document.querySelector(".hud-col"));
+        return innerWidth === width && innerHeight === height && upright === height > width && column === width > height;
+      }, { width: size.width, height: size.height }, { timeout: 15_000 }).then(() => true, () => false);
+      if (!redrawn) bad("the page did not redraw for this size");
       if (ownTurn) await roll.waitFor({ state: "visible" });
       else if (await roll.count()) dockFailures.push(`${tag}: Roll is showing on another seat's turn`);
       const m = await dockLayout(t);
