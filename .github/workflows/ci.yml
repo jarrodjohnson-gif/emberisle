@@ -1715,6 +1715,9 @@ jobs:
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
+      # #3314: about 2 minutes. Here, not beside chat-prove: flows-b has the least room and scene-land the most.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run chat-rows-prove
       # #3171: about 1 minute.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run column-before-roll-prove
