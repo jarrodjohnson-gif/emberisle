@@ -48,6 +48,7 @@ try {
   const walk = await page.evaluate(async () => {
     const { chooseBotAction } = await import("/src/lib/game/ai.ts");
     const { applyAction, legalRoads } = await import("/src/lib/game/rules.ts");
+    const { holder } = await import("/src/lib/game/store.ts");
     const isle = window.__isle;
     const game = window.__emberisle;
     let builds = 0;
@@ -75,7 +76,8 @@ try {
       build.call(isle, isle.lastState, isle.lastHi, isle.lastInteractive);
       return kept === window.__marks();
     };
-    const show = (state, buildMode) => game.setState({ state, buildMode, roadPicks: [], banner: null, offer: null });
+    // The seat to act has the device, so no "Pass to" cover (#3262) holds its spots back.
+    const show = (state, buildMode) => game.setState({ state, seen: holder(state), buildMode, roadPicks: [], banner: null, offer: null });
     let state = game.getState().state;
     const wrong = [];
     const kinds = {};
