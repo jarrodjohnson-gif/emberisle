@@ -576,10 +576,10 @@ try {
     await page.getByTestId("add-bot").first().click();
     await page.waitForFunction(() => window.__emberisle.getState().seats.length === 4);
     await page.evaluate(() => document.fonts.ready);
-    for (const label of [`Table code ${[...code].join(" ")}. Copy link ${code}`, "How to play", "Ready", "Leave table"]) {
+    for (const label of [`Table code ${[...code].join(" ")}. Copy link ${code}`, "Invite", "How to play", "Ready", "Leave table"]) {
       assert.equal(await page.getByRole("button", { name: label, exact: true }).count(), 1, label);
     }
-    for (const gone of ["Copy", "Copy link", "Invite"]) assert.equal(await page.getByRole("button", { name: gone, exact: true }).count(), 0, `${gone} is gone`);
+    for (const gone of ["Copy", "Copy link"]) assert.equal(await page.getByRole("button", { name: gone, exact: true }).count(), 0, `${gone} is gone`);
     assert.equal(await page.getByTestId("lobby-chat").getByRole("tab").count(), 2);
     assert.equal(await page.getByRole("tablist", { name: "Lobby" }).getByRole("tab").count(), 2);
     assert.equal(await page.getByTestId("emoji-row").locator("button").count(), 6);

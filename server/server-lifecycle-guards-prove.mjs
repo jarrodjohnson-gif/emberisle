@@ -228,7 +228,9 @@ const waitFor = async (done, what) => {
 await check("Flush write failure cleans up temp file and keeps dirty", async () => {
   const d = makeDirs();
   const SAVE = 500;
-  const host = startHost(d, { SAVE_MS: String(SAVE) });
+  // A failed save's next try comes later each time, and the log says it once a minute (#3059; save-prove checks both). Here every
+  // try is SAVE apart and logged, so six tries fit in the wait and each one is seen.
+  const host = startHost(d, { SAVE_MS: String(SAVE), SAVE_RETRY_MAX_MS: String(SAVE), SAVE_LOG_MS: "0" });
   const port = await host.port;
   try {
     const c = await connect(port, { type: "hello", name: "Host" });

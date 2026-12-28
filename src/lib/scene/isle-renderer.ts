@@ -48,7 +48,7 @@ import { LandingRipple } from "@/lib/scene/landing-ripple";
 import { PendingGhost, type GhostSpot } from "@/lib/scene/pending-ghost";
 import { BotCues, footprint, type CueTarget } from "@/lib/scene/bot-cues";
 import { boot, chunk } from "@/lib/lazy";
-import { LIGHT, PAINT, RIM } from "@/lib/scene/palette";
+import { LIGHT, PAINT, RIM, TOKEN_EDGE } from "@/lib/scene/palette";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim, TILE_Y } from "@/lib/scene/jelly-dims";
 export { ROBBER_HEX_DIM, robberHexDim };
 import type { JellyBoard, JellyStats } from "@/lib/scene/jelly-board";
@@ -2206,7 +2206,8 @@ export class IsleRenderer {
     // #3289: the crystal stage also decides the sharpness, so it waits for the island's scenes: the stand-in slabs draw
     // far quicker than the land a game is played on.
     const standIn = p?.stage === "crystal" && this.landState.displayed !== this.landState.requested && !this.landState.error;
-    if (!p || p.stage !== this.waterPath || !this.lastState || !settled || standIn || ++p.frames <= warm) return;
+    // #3491: nor, with no saved choice, while the Table menu is open. Its Water row switches to the other choice, so the sea must not change under a tap.
+    if (!p || p.stage !== this.waterPath || !this.lastState || !settled || standIn || (!this.choice && document.getElementById("table-menu")) || ++p.frames <= warm) return;
     const gl = this.renderer.getContext();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     p.ms += performance.now() - t0;
@@ -3368,7 +3369,7 @@ export function numberToken(n: number) {
   const hot = n === 6 || n === 8;
   // A cream face on a thin disc whose edge (a ring round the face, and its side) is caramel-dark, or red for 6 and 8: the
   // edge is the contrast on the light caps, the face on the dark ones (docs/design/tokens.md).
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(TOKEN_R, TOKEN_R, TOKEN_H, 40), new THREE.MeshStandardMaterial({ color: hot ? 0xb3261e : 0x6b3f22, roughness: 0.6 }));
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(TOKEN_R, TOKEN_R, TOKEN_H, 40), new THREE.MeshStandardMaterial({ color: hot ? TOKEN_EDGE.hot : TOKEN_EDGE.plain, roughness: 0.6 }));
   disc.castShadow = true;
   g.add(disc);
   const c = document.createElement("canvas");

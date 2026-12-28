@@ -1,7 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
+import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, WaitedGoods, waitedGoods, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
@@ -15,7 +15,7 @@ import { TradeButton } from "@/components/game/TradeButton";
 import { buildStatus, type Price } from "@/components/game/BuildCost";
 import { useEscapeDisarm } from "@/components/game/escape-disarm";
 import { useMenuCancel } from "@/components/game/menu-cancel";
-import { COST, RESOURCES, type BuildMode } from "@/lib/game/types";
+import { COST, RESOURCES, type BuildMode, type GameState } from "@/lib/game/types";
 import { playable, totalVP } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
 import { useGame } from "@/lib/game/store";
@@ -190,7 +190,7 @@ export function Hud() {
   const [headRow, headOver] = useHeadOverColumn(column, state?.players.length ?? 0);
   const [lossesRetry, setLossesRetry] = useState(0);
   useEffect(() => {
-    const cancelSheets = preloadOnIdle(() => (void buildList.prefetch(), void playerMenu.prefetch(), sheets.prefetch()));
+    const cancelSheets = preloadOnIdle(() => (void buildList.prefetch(), void playerMenu.prefetch(), void waitedGoods.prefetch(), sheets.prefetch()));
     const cancelToast = preloadOnIdle(tradeToast.prefetch);
     const cancelLosses = preloadOnIdle(losses.prefetch);
     return () => {
@@ -274,9 +274,19 @@ export function Hud() {
   // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
   const before = useMomentUp((s) => s.before);
   const events = before?.gameLog ?? gameLog;
+  // #3236: the game as this seat's last turn left it (a turn only ends from the main phase), for its hand. It lives in the page, so
+  // after a reload in between nothing is claimed. A game with no roll yet is a new one: the Hud stays through Play again, so the old
+  // game goes. While the dice are in the air the line still says what it said, so the new turn waits (#3234).
+  const left = useRef<GameState | null>(null);
+  useEffect(() => {
+    if (before || !state || spectator) return;
+    if (!state.rolls) left.current = null;
+    else if (state.phase === "main" && state.current === localId) left.current = state;
+  }, [state, localId, spectator, before]);
 
   if (!state || !me) return null;
   const seen = before?.state ?? state;
+  const seenMe = seen.players.find((p) => p.id === me.id) ?? me;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
   const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
@@ -403,7 +413,11 @@ export function Hud() {
   const last = events.at(-1)?.text;
   const myTurn = yours && seen.phase === "roll" ? `${me.name}'s turn.` : null;
   const newest = myTurn && last?.endsWith(`; ${myTurn}`) ? `${last.slice(0, -myTurn.length - 2)}.` : last;
-  const told = !rollChip && !!newest && (newest === myTurn || (bannerShown && banner.includes(newest)));
+  // #3236: as your turn starts, the line sums up what your hand gained and lost since your last turn, until the next event. A turn
+  // the page saw no end of (the clock played it all) leaves an older hand, which is not used.
+  const was = left.current && seen.turn - left.current.turn < 2 && last?.endsWith(myTurn ?? "\n") ? left.current.players.find((p) => p.id === me.id) : null;
+  const waited = was ? RESOURCES.map((good) => ({ good, n: seenMe.resources[good] - was.resources[good] })).filter((c) => c.n) : [];
+  const told = !waited.length && !rollChip && !!newest && (newest === myTurn || (bannerShown && banner.includes(newest)));
   // The newest event: quiet text on the right of the tray's top line (in the column, under the title).
   const eventLine = (
     <p
@@ -411,6 +425,7 @@ export function Hud() {
       data-testid="log-line"
       data-roll={rollChip ? rollChip.sum : undefined}
       data-own={rollChip?.own ? "true" : undefined}
+      data-waited={waited.length ? "" : undefined}
       className={cn("tray-event min-w-0 shrink truncate text-[13px] leading-5", told && "invisible")}
     >
       {rollChip ? (
@@ -420,6 +435,10 @@ export function Hud() {
           <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
           !
         </span>
+      ) : waited.length ? (
+        <LazyBoundary failed={newest}>
+          <WaitedGoods change={waited} />
+        </LazyBoundary>
       ) : newest}
     </p>
   );
@@ -465,9 +484,13 @@ export function Hud() {
             </span>
           ) : null}
           {mode === "online" && !portrait ? (
-            <LazyBoundary failed={null} retryKey={String(chatOpen)}>
-              <ChatControls />
-            </LazyBoundary>
+            // The button's room stays while its file loads and while the chat is open (it is not drawn then), so the row, and the
+            // board with it, never changes place (#3481).
+            <div data-chat-slot className="size-11 shrink-0">
+              <LazyBoundary failed={null} retryKey={String(chatOpen)}>
+                <ChatControls />
+              </LazyBoundary>
+            </div>
           ) : null}
           <span data-coach-skip-slot className="shrink-0 empty:hidden" />
           <TableMenu />
@@ -576,7 +599,7 @@ export function Hud() {
               </p>
             ) : null}
 
-            {spectator ? null : <HandDock me={seen.players.find((p) => p.id === me.id) ?? me} phase={state.phase} early={early} />}
+            {spectator ? null : <HandDock me={seenMe} phase={state.phase} early={early} />}
 
             {discarder ? (
               <LazyBoundary

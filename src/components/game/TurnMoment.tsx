@@ -9,6 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { useMomentUp } from "@/components/game/Dice";
+import { SeatNews } from "@/components/game/SeatNews";
 import { useStage } from "@/components/game/stage";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/lib/game/store";
@@ -26,7 +27,17 @@ function moveKey(s: GameState, me: string) {
   return null;
 }
 
+// #3346: a line about a player who left shares this place, and waits for this moment to go.
 export function TurnMoment() {
+  return (
+    <>
+      <TurnStamp />
+      <SeatNews />
+    </>
+  );
+}
+
+function TurnStamp() {
   const state = useGame((s) => s.state);
   const mode = useGame((s) => s.mode);
   const localId = useGame((s) => s.localId);
