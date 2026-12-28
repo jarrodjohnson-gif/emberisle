@@ -233,6 +233,19 @@ async function tabs(page, tag) {
   assert.ok(look[0].bar.includes(look[0].ink) && look[0].barAt === "50% 100% / calc(100% - 14px) 2px", `${tag}: the picked tab has a 2 px ink line along its foot, as wide as its words (${look[0].bar}, ${look[0].barAt})`);
   assert.ok(look[1].ink !== look[0].ink && look[1].bar === "none", `${tag}: the other tab is quieter and has no line`);
 
+  // #3330: a held tab darkens, and the picked one keeps its line under the wash.
+  const held = [];
+  for (const tab of [table, games]) {
+    await tab.hover();
+    await page.mouse.down();
+    await page.waitForFunction((el) => Number(getComputedStyle(el).getPropertyValue("--press")) === 0.12, await tab.elementHandle());
+    held.push(await tab.evaluate((el) => ({ wash: getComputedStyle(el).boxShadow, bar: getComputedStyle(el).backgroundImage })));
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+  assert.ok(held.every((t) => /^rgba\(0, 0, 0, 0\.12\) .*inset$/.test(t.wash)), `${tag}: a held tab darkens ${JSON.stringify(held)}`);
+  assert.ok(held[0].bar === look[0].bar && held[1].bar === "none", `${tag}: the line stays under the picked tab while it is held ${JSON.stringify(held)}`);
+
   const picked = () => list.evaluate((el) => [...el.children].map((t) => t.getAttribute("aria-selected") === "true" && document.activeElement === t && t.tabIndex === 0));
   await table.focus();
   await page.keyboard.press("ArrowRight");
