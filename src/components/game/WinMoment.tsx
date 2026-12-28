@@ -109,7 +109,7 @@ export function WinMoment({ onDone }: { onDone: () => void }) {
   const points = `${totalVP(state, winner.id)} points`;
   const earned = winner.tally?.earned;
   return (
-    <button ref={root} type="button" data-testid="win-moment" data-beat={beat} className="win-moment" aria-label={`${winner.name} wins, ${points}. Tap for scores`} onClick={onDone}>
+    <button ref={root} type="button" data-testid="win-moment" data-press="none" data-beat={beat} className="win-moment" aria-label={`${winner.name} wins, ${points}. Tap for scores`} onClick={onDone}>
       {beat > 1
         ? state.vertices.map((v) => (v.building?.playerId === winner.id ? <span key={v.id} data-testid="win-ring" data-at={v.id} className="win-moment-ring" style={{ borderColor: winner.color }} /> : null))
         : null}

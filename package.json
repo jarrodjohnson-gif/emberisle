@@ -338,6 +338,7 @@
     "event-line-prove": "node scripts/event-line-prove.mjs",
     "gap-log-text-prove": "node scripts/gap-log-text-prove.mjs",
     "hand-text-prove": "node scripts/hand-text-prove.mjs",
+    "press-answer-prove": "node --import ./server/register.mjs scripts/press-answer-prove.mjs",
     "column-before-roll-prove": "node scripts/column-before-roll-prove.mjs",
     "steady-tray-prove": "node --import ./server/register.mjs scripts/steady-tray-prove.mjs",
     "tray-prove": "node --import ./server/register.mjs scripts/tray-prove.mjs",
