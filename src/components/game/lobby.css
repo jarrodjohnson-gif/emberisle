@@ -172,7 +172,7 @@
 .lobby-layout .lobby-summary [role="radio"] { border-color: transparent; background: transparent; color: var(--muted); text-decoration: none; }
 .lobby-layout .lobby-summary [role="radio"][aria-checked="true"] { background: var(--calm); color: var(--ink); }
 .lobby-action-buttons > * { flex: 1 1 0; padding: 0 11px; }
-.lobby-layout .lobby-action-buttons > button:first-child { border-color: transparent; background: var(--calm); }
+.lobby-layout .lobby-action-buttons > .lobby-quiet { background: var(--calm); }
 .lobby-action-buttons > button:last-child { flex: 0 0 auto; white-space: nowrap; }
 .lobby-layout .lobby-action-buttons > button:not(:last-child) { font-size: 1.0625rem; line-height: 1.375rem; }
 @media (min-width: 701px) {
@@ -512,7 +512,7 @@ html .lobby-layout:not(.lg) .lobby-header { height: auto; min-height: 44px; row-
    At 100% it took the same line only on short landscape screens (#1709 C) and was cut elsewhere ("as today", answer A); since
    #2215 it takes that line on upright phones too, so it is cut nowhere. */
 @container style(--lobby-big: 1) {
-  html .lobby-layout-cover:not(:has(> .ly)) > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; }
+  html .lobby-layout-cover:not(:has(> .ly)) > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; padding-left: 8px; }
 }
 /* #2215, look check (Fable 5.2, issue comment 7669520406): on an upright phone the tab row can leave the caption less room
    than its widest line (17 px of 85 at 320x568). At 100% text too, the caption then takes its own line 4 px under the tabs,
@@ -524,6 +524,7 @@ html .lobby-layout:not(.lg) .lobby-header { height: auto; min-height: 44px; row-
     html .lobby-layout .lobby-layout-cover > .lobby-rules { flex-wrap: wrap; height: auto; min-height: 44px; row-gap: 4px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > button:not([role="tab"]) { margin-right: 4px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status { flex: 1 0 min-content; height: auto; min-height: 0; padding-left: 0; }
+    html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > [data-testid="lobby-caption"] { padding-left: 8px; }
     /* The connection status shares the caption's line, 8 px after it, as #1709 C has. */
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status:has(> [data-testid="connection-status"]) { flex-direction: row; align-items: baseline; justify-content: flex-start; column-gap: 8px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > * { flex: 0 1 auto; }
@@ -572,6 +573,7 @@ html .lobby-layout:not(.lg) .lobby-header { height: auto; min-height: 44px; row-
   @container not style(--lobby-big: 1) {
     html .lobby-layout .lobby-layout-cover > .lobby-rules { flex-wrap: wrap; height: auto; min-height: 44px; row-gap: 4px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status { flex: 1 0 100%; height: auto; min-height: 0; padding-left: 0; }
+    html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > [data-testid="lobby-caption"] { padding-left: 8px; }
     /* The connection status shares the caption's line, so the line stays 18 px; only when both can't fit does each give up width. */
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status:has(> [data-testid="connection-status"]) { flex-direction: row; align-items: baseline; justify-content: flex-start; column-gap: 8px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > * { flex: 0 1 auto; }
@@ -780,6 +782,12 @@ html .lobby-layout { --lobby-huge: sign(1rem - 27px); }
   html .lobby-layout .lobby-player > .lobby-name, html .lobby-layout .lobby-player > .lobby-name > button { font-size: 0.8125rem; }
 }
 
+/* docs/design/calm-screens.md: the code's and the first tab's words start on the seats' left edge. Their press areas run 8 px past it,
+   into the card's padding. That can be the card's very edge, so their focus rings sit inside. */
+html .lobby-layout .lobby-header, html .lobby-layout .lobby-rules { margin-left: -8px; }
+html .lobby-layout .lobby-layout-cover .lobby-code, html .lobby-layout .lobby-rules > .lm > button:first-child { padding-inline: 7px; }
+html .lobby-layout .lobby-code:focus-visible, html .lobby-layout .lm > button:first-child:focus-visible { outline-offset: -2px; }
+
 /* docs/design/calm-screens.md, Jarrod's pick 2026-12-28: on a screen over 740 px tall, up to four seats are rows of one list: dot,
    name, status, action. Shorter screens, 340 px phones and five or six seats keep two columns, or the chat has no room.
    At 100% text; larger text has its own layout above. */
@@ -791,12 +799,13 @@ html .lobby-layout.rows .lobby-layout-cover .lobby-summary > .lobby-rule-status 
 }
 @media (min-width: 341px) and (min-height: 741px) {
   @container not style(--lobby-big: 1) {
-    html .lobby-layout.rows .lobby-layout-cover > .lobby-rules { flex-wrap: nowrap; margin-left: -9px; background: linear-gradient(var(--calm-line), var(--calm-line)) right bottom / calc(100% - 9px) 1px no-repeat; }
+    html .lobby-layout.rows .lobby-layout-cover > .lobby-rules { flex-wrap: nowrap; background: linear-gradient(var(--calm-line), var(--calm-line)) right bottom / calc(100% - 8px) 1px no-repeat; }
     html .lobby-layout.rows .lobby-layout-cover > .lobby-actions > .lobby-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 0 8px; }
     html .lobby-layout.rows .lobby-summary > [data-testid="victory-target"] { grid-area: 1 / 2 / 3 / 3; }
-    html .lobby-layout.rows .lobby-layout-cover .lobby-summary > .lobby-rule-status { flex-wrap: nowrap; }
+    html .lobby-layout.rows .lobby-layout-cover .lobby-summary > .lobby-rule-status > [data-testid="lobby-caption"] { flex: none; white-space: nowrap; }
     html .lobby-layout.rows .lobby-summary > .lobby-rule-status > [data-testid="connection-status"] { flex: none; }
-    html .lobby-layout.rows .lobby-players { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 52px; gap: 0; --hang: min(12px, var(--pad)); margin-right: calc(-1 * var(--hang)); padding-right: var(--hang); }
+    /* 8 px is left between press areas above and below the list, and the rest goes to the chat. */
+    html .lobby-layout.rows .lobby-players { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 52px; gap: 0; margin-top: -3px; --hang: min(12px, var(--pad)); margin-right: calc(-1 * var(--hang)); padding-right: var(--hang); }
     html .lobby-layout.rows .lobby-players > .lobby-player { grid-template: 51px / 12px minmax(0, 1fr) auto auto; column-gap: 12px; padding: 0; border-width: 0 0 1px; border-bottom-color: var(--calm-line); border-radius: 0; background: transparent; --seat-pad: 0px; --seat-row: 44px; }
     html .lobby-layout.rows .lobby-players > .lobby-player:last-child { border-bottom-color: transparent; }
     html .lobby-layout.rows .lobby-players > .lobby-player > .lobby-name { grid-area: 1 / 2; align-self: center; height: 44px; font-weight: 500; }
@@ -807,14 +816,13 @@ html .lobby-layout.rows .lobby-layout-cover .lobby-summary > .lobby-rule-status 
     /* A bare button's words and icon line up with the rows; its press area runs past them, into the card's padding. */
     html .lobby-layout.rows .lobby-players > .lobby-player > [data-testid="add-bot"] { margin-right: calc(-1 * var(--hang)); padding: 0 var(--hang); }
     html .lobby-layout.rows .lobby-players > .lobby-player > [data-testid="remove-bot"] { margin-right: calc(-1 * var(--hang)); }
-    html .lobby-layout.rows .lobby-header { margin-left: -9px; }
     html .lobby-layout.rows .lobby-code { gap: 8px; }
     html .lobby-layout.rows .lobby-copy { display: block; }
     html .lobby-layout.rows .lm button:last-child { width: auto; white-space: nowrap; }
     html .lobby-layout.rows .lm button:last-child span { max-width: none; }
     html .lobby-layout.rows [data-testid="rename-seat"] { text-decoration: none; }
     html .lobby-layout.rows [data-testid="rename-seat"]::after { content: ""; display: inline-block; width: 14px; height: 14px; margin-left: 8px; vertical-align: -2px; background: var(--muted); -webkit-mask: var(--pencil) center / contain no-repeat; mask: var(--pencil) center / contain no-repeat; }
-    html .lobby-layout.rows .lobby-chat-panel { padding: 4px 0; border-width: 1px 0 0; }
+    html .lobby-layout.rows .lobby-chat-panel { margin-top: -8px; padding: 4px 0; border-width: 1px 0 0; }
     html .lobby-layout.rows .lobby-players > .lobby-player > .lobby-bubble { grid-area: 1 / 4; }
   }
 }

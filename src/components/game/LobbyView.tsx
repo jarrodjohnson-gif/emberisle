@@ -208,7 +208,8 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
               <VictoryTargetSelect value={target} onChange={(isHost && g.setVictoryTarget) as typeof g.setVictoryTarget | undefined} />
             </div>
             <div className="lobby-action-buttons">
-              <Button variant="outline" onClick={() => g.setReady(!ready)}>{ready ? "Cancel ready" : "Ready"}</Button>
+              {/* One filled button, the next step: Ready until you are, then Start for the host (docs/design/calm-screens.md). */}
+              <Button variant={ready ? "ghost" : "primary"} className={ready ? "lobby-quiet" : undefined} onClick={() => g.setReady(!ready)}>{ready ? "Cancel ready" : "Ready"}</Button>
               {isHost && (!six || canStart) && <Button variant="primary" disabled={!canStart} aria-describedby="lobby-status" onClick={() => { pick(false); g.startTable(); }}>Start</Button>}
               <Button variant="ghost" onClick={g.goTitle}>Leave table</Button>
             </div>
