@@ -84,6 +84,22 @@ const until = async (cond, what, ms = 15_000) => {
   }
 };
 
+// #3525: what a page did (navigations, chunk failures and the session's list, self-reloads), printed if the proof fails.
+const steps = [];
+const t0 = Date.now();
+const trail = async (page, name) => {
+  const note = (text) => steps.push(`${Date.now() - t0} ${name} ${text}`);
+  page.on("framenavigated", (f) => f === page.mainFrame() && note(`navigated ${f.url().replace(/^.*?\/\/[^/]+/, "")}`));
+  page.on("request", (q) => (q.isNavigationRequest() || q.method() === "HEAD" || /\/assets\//.test(q.url())) && note(`${q.method()} ${q.url().replace(/^.*?\/\/[^/]+/, "")}`));
+  page.on("console", (m) => m.text().startsWith("trail: ") && note(m.text().slice(7)));
+  await page.addInitScript(() => {
+    const list = () => sessionStorage.getItem("emberisle-chunk-reloaded");
+    console.debug(`trail: document starts, list ${list()}`);
+    addEventListener("vite:preloadError", (e) => console.debug(`trail: preloadError ${e.payload} list ${list()}`));
+    addEventListener("beforeunload", () => console.debug(`trail: leaving list ${list()} screen ${window.__emberisle?.getState().screen}`));
+  });
+};
+
 // A page whose requests for one chunk fail while `broken` is true. `loads` counts page loads (the reload under test),
 // `blocked` the chunk requests refused. Page errors other than the chunk's own failure count against the page.
 // `reloaded` seeds the session with chunk URLs it already reloaded for, so the title stays put when one is refused; `seat`
@@ -91,6 +107,7 @@ const until = async (cond, what, ms = 15_000) => {
 async function tab(name, chunk, query = "", { reloaded = [], seat, viewport = { width: 1280, height: 720 }, hold = false } = {}) {
   const page = await browser.newPage({ viewport });
   const t = { page, loads: 0, blocked: 0, broken: !hold, held: hold ? [] : null, here: 0, errors: [] };
+  await trail(page, name);
   if (reloaded.length) await page.addInitScript((urls) => sessionStorage.setItem("emberisle-chunk-reloaded", JSON.stringify(urls)), reloaded);
   if (seat) await page.addInitScript((s) => localStorage.setItem("emberisle-seat", JSON.stringify(s)), seat);
   page.on("load", () => t.loads++);
@@ -694,6 +711,7 @@ try {
   if (host.exitCode === null && host.signalCode === null) await Promise.race([once(host, "exit"), new Promise((r) => setTimeout(r, 3000).unref())]);
 }
 if (fails.length) {
+  console.log(`the last steps of each page (#3525):\n${steps.slice(-120).join("\n")}`);
   console.log(`chunk-fail prove: ${fails.length} failed`);
   process.exit(1);
 }
