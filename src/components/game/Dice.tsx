@@ -57,7 +57,7 @@ function Tumbler({ value, air }: { value: number; air: boolean }) {
 // (#721, BotMoment.tsx) waits. `before`: the person's own dice are in the air (#3234), and this is the game as it was before the
 // roll, which the goods, the numbers, the logs and the island go on showing until the dice land.
 type Game = ReturnType<typeof useGame.getState>;
-export const useMomentUp = create<{ up: boolean; turn?: boolean; before?: Game | undefined }>(() => ({ up: false }));
+export const useMomentUp = create<{ up: boolean; turn?: boolean; news?: boolean; before?: Game | undefined }>(() => ({ up: false }));
 
 const land = () => useMomentUp.setState({ before: undefined });
 

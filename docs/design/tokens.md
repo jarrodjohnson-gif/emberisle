@@ -43,8 +43,9 @@ across at 43 px per unit; at 1920×1080 the same token is 20 px and 3.5 px, and 
 **#599 (the owner: one size across the full game, smaller, lower, on a flat pad, so the terrain reads first).** The token is
 now `CylinderGeometry(TOKEN_R 0.26, 0.26, TOKEN_H 0.05, 40)` with a `CircleGeometry(TOKEN_FACE 0.245, 40)` face, the
 same size in every view and at every zoom: `poseTokens` no longer grows or shrinks it (scale is always 1). The rim is
-caramel `#6b3f22` (from `#1c1916`; `#b3261e` for 6 and 8 as before), which keeps the better-of-two contrast at least
-3.81:1 on every cap. The pips are r 14 at a 32 px pitch (check 6 reads runs of 27-29 px). The ground under it is a flat
+caramel `#6b3f22` (from `#1c1916`; `#861a15` for 6 and 8, a step darker than their `#b3261e`
+numeral, 2026-12-27, Fable decision 26). The better of edge and face is at least 3:1 against the ground drawn round the token,
+on every kind of land, on a desktop and on a phone from above (check 5). The pips are r 14 at a 32 px pitch (check 6 reads runs of 27-29 px). The ground under it is a flat
 pad `PAD_R` 0.33 across its radius, painted a paler trodden tone (`terrain.ts`); the relief may rise from there. At
 1280x720 the smallest numeral is 15.3 px and pip 2.62 px; at 960x600 12.0 px and 2.06 px; the largest disc 26.8 % of its
 hex. The tables and notes below are the #239/#597 history; where they give 0.34, 0.29, 1.25x or 38 %, read the above.
@@ -186,11 +187,18 @@ practice board after "Play versus the isle" is the second sample):
 3. **Token geometry.** For every token (the `land` children with `userData.token = n`, which `buildLand`
    sets), the cylinder's `geometry.parameters.radiusTop` is 0.34 and the label circle's radius is 0.29;
    `position.y − topOf(terrain)` is 0.04.
-4. **Rim rule.** Tokens with `n` of 6 or 8 have a cylinder material colour equal to `#b3261e`; every other
-   has `#1c1916`. (Compare `material.color.getHexString()`.)
-5. **Contrast.** Arithmetic on the hex values: `max(contrast(#f4ead6, cap), contrast(#1c1916, cap)) ≥ 3.0`
-   for each of the six `PAINT` caps (lowest today: ore, 3.89), `contrast(#b3261e, #f4ead6) ≥ 4.5`
-   (6.1 today), `contrast(#1c1916, #f4ead6) ≥ 7` (16 today).
+4. **Rim rule.** Tokens with `n` of 6 or 8 have a cylinder material colour equal to `#861a15`; every other
+   has `#6b3f22`. (Compare `material.color.getHexString()`.)
+5. **Contrast.** Measured on the drawn board (Fable decision 26, 2026-12-27; it was arithmetic on fixed hex
+   values), at 1280x720 in the diorama and 390x844 from above, for a red and a black token on every kind of
+   land: `max(contrast(edge, ground), contrast(face, ground)) ≥ 3.0`. It is taken at 72 angles round the token,
+   each against the ground just outside it there, since a mountain can shade half of it. The middle result is ≥
+   3.0 and so are at least two thirds of them. An angle where scenery or the token itself hides the edge or the
+   ground does not count, and a token needs at least 16 that do. The face is the median of its plain middle, and
+   the edge the median over the angles of the darkest pixel across its width. On the desktop the same holds with
+   the edge as it is at each angle, so an edge that is dark on one side only fails; on a phone, where the edge
+   is one blurred pixel wide, half an edge gone already fails the first reading. On the token's canvas, red ink
+   on the face is ≥ 4.5 and dark ink ≥ 7.
 6. **Pips on the canvas.** In the browser, for a token with `n` = 5, read its label's
    `material.map.image` (the canvas) with `getImageData(0, 196, 256, 1)` and count the runs of dark pixels
    (luma under 128) along that row: exactly four, each 19–21 px long (23-25 since #597's r 12 pips). This catches the pitch and the radius

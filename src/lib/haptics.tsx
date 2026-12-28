@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HAPTIC_MS } from "@/lib/haptic-durations";
-import { haptics, unlocked, isMuted, play, type SoundName } from "@/lib/sound";
+import { haptics, unlocked, play, type SoundName } from "@/lib/sound";
 import { newLog, useGame } from "@/lib/game/store";
 import type { GameState } from "@/lib/game/types";
 
@@ -38,8 +38,9 @@ if (typeof window != "undefined") {
   });
 }
 
+// #3349: the Haptics switch alone decides. Muting the sound leaves the buzzes on.
 function vibrate(pattern: number | readonly number[]) {
-  if (unlocked && !isMuted() && on && available()) {
+  if (unlocked && on && available()) {
     try { navigator.vibrate(pattern as number | number[]); } catch { /* an embedding may forbid vibration */ }
   }
 }
@@ -99,9 +100,9 @@ function Row() {
   const enabled = useSyncExternalStore(subscribe, isHapticsOn, () => false);
   if (!available()) return null;
   return (
-    <Button variant="ghost" className="h-11 w-full justify-start px-3 text-body" data-testid="haptics-toggle" aria-pressed={enabled} silent onClick={() => { setHaptics(!enabled); play("ui_click"); }}>
-      <Smartphone className="size-4 shrink-0 text-muted" />
-      Haptics {enabled ? "on" : "off"}
+    <Button variant="ghost" className="h-11 w-full justify-start gap-3 px-3 text-body font-medium" data-testid="haptics-toggle" aria-pressed={enabled} silent onClick={() => { setHaptics(!enabled); play("ui_click"); }}>
+      <Smartphone className="size-4.5 shrink-0 text-muted" />
+      Haptics <span className="menu-value capitalize">{enabled ? "on" : "off"}</span>
     </Button>
   );
 }

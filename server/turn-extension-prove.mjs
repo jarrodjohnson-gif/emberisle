@@ -133,7 +133,14 @@ async function answer(c, voteId, yes) {
 async function result(c, outcome) {
   await until(() => extension(c).result?.outcome === outcome && !extension(c).vote, `${outcome} vote`);
 }
+// A seat's messages arrive in the order the host sent them, so once its ping is answered it has everything sent before that.
+async function caughtUp(c) {
+  const pong = once(c.ws, "pong");
+  c.ws.ping();
+  await pong;
+}
 async function rejected(c, msg, extra = {}) {
+  await caughtUp(c); // another seat may have the newest state already
   const errors = c.errors.length;
   const before = structuredClone({ deadline: c.state.turnDeadline, seq: c.state.game.seq, extension: extension(c) });
   c.send(msg, extra);

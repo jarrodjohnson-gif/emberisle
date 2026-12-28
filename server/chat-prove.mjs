@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
+import { connectTable } from "../src/lib/net/table.ts";
 import { allow, cleanText, loadEmotes, remember } from "./chat.mjs";
 
 // 1. Unit tests -------------------------------------------------------------
@@ -249,6 +250,38 @@ async function freshTable(names) {
   ember.send({ type: "chat", text: "still here" });
   await tide.next("chat");
   console.log("an over-limit frame closes only that socket; the table carries on");
+}
+
+// #3057: a line typed while the page is reconnecting reaches the table, once and in order, for the sender too.
+{
+  const seat = (first) => {
+    const c = { heard: [], welcomes: 0 };
+    const seen = new Promise((res) => (c.seen = res));
+    c.t = connectTable(`ws://127.0.0.1:${port}`, {
+      welcome: (w) => { c.welcomes++; c.seen(w); },
+      chat: (l) => c.heard.push(l.text),
+    }, WebSocket);
+    first(c.t);
+    return seen.then((w) => Object.assign(c, { code: w.code }));
+  };
+  const until = async (ok, what) => {
+    for (const end = Date.now() + 5000; !ok(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() > end) fail(what, { ann: ann.heard, bea: bea.heard });
+  };
+  const ann = await seat((t) => t.open({ name: "Ann" }));
+  const bea = await seat((t) => t.join(ann.code, { name: "Bea" }));
+  ann.t.say("one");
+  await until(() => ann.heard.length === 1 && bea.heard.length === 1, "the first line");
+  ann.t.drop();
+  ann.t.say("typed while reconnecting");
+  await until(() => ann.welcomes === 2, "Ann sits back down");
+  ann.t.say("three");
+  await until(() => ann.heard.includes("three") && bea.heard.includes("three"), "the last line");
+  await new Promise((r) => setTimeout(r, 300)); // a second copy would come right behind
+  assert.deepEqual(ann.heard, ["one", "typed while reconnecting", "three"], "Ann hears all three lines once, in order");
+  assert.deepEqual(bea.heard, ["one", "typed while reconnecting", "three"], "Bea hears all three lines once, in order");
+  ann.t.close();
+  bea.t.close();
+  console.log("chat typed while reconnecting reaches both players once, in order");
 }
 
 host.kill("SIGKILL");

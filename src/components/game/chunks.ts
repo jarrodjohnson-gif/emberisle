@@ -10,6 +10,7 @@ import { useGame } from "@/lib/game/store";
 
 export const online = chunk(() => import("@/components/game/online"));
 export const Lobby = online.pick((m) => m.Lobby);
+export const HostingCard = online.pick((m) => m.HostingCard);
 export const ChatControls = online.pick((m) => m.ChatControls);
 export const ChatDock = online.pick((m) => m.ChatDock);
 export const SeatBubbles = online.pick((m) => m.SeatBubbles);
@@ -66,6 +67,9 @@ export const PlayerMenu = playerMenu.pick((m) => m.PlayerMenu);
 // #748: the win screen's compact list on touch and narrow screens; the win screen fetches it on phones as the table starts.
 export const winList = chunk(() => import("@/components/game/WinList"));
 export const WinList = winList.pick((m) => m.WinList);
+// #3236: the "While you waited" words; the HUD fetches them on idle, long before a second turn can show them.
+export const waitedGoods = chunk(() => import("@/components/game/WaitedGoods"));
+export const WaitedGoods = waitedGoods.pick((m) => m.WaitedGoods);
 // #1452 and #1453: the results screen's awards and dice strip; the win screen fetches it as the table starts.
 export const resultsStory = chunk(() => import("@/components/game/ResultsStory"));
 export const Award = resultsStory.pick((m) => m.Award);
@@ -88,6 +92,8 @@ export const LoadingScreen = loadingScreen.pick((m) => m.LoadingScreen);
 
 export const moments = chunk(() => import("@/components/game/moments"));
 export const TurnMoment = moments.pick((m) => m.TurnMoment);
+// #3346: the line for a player who leaves, comes back or is played by a bot, and the seconds on their chip.
+export const AwayCount = moments.pick((m) => m.AwayCount);
 export const MyNumbers = moments.pick((m) => m.MyNumbers);
 export const FirstGameCoach = moments.pick((m) => m.FirstGameCoach);
 export const GapRoom = moments.pick((m) => m.GapRoom);

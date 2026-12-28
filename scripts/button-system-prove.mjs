@@ -1,7 +1,7 @@
 // #1418: one button type and one keyboard focus colour (owner, #1298: option A and option A; design in docs/design/button-audit).
 // At 430x932, 390x844, 375x812, 820x1180, 844x390 and 1280x720, on the title, a played lobby, a main-phase table, an
 // incoming offer, the trade window, the fortune tray, the table menu and the results:
-// - every Button is 15 px / 22 px, weight 600, but two that keep their own type, as the design packet drew them: the lobby
+// - every Button is 15 px / 22 px, weight 600 (500 on the Table menu's rows, Jarrod's pick, #3491), but two that keep their own type, as the design packet drew them: the lobby
 //   (its accepted scale, decision 7 of #1274) and the trade window's 12 px need pills (seat-needs.css);
 // - no Button label outside the lobby wraps onto a second line or clips (the title's Pass and play / Host a table row is the tight one, #2493),
 //   and every such Button is at least 44 x 44;
@@ -70,6 +70,7 @@ const measure = () => {
     return {
       label: (b.getAttribute("aria-label") || b.textContent.trim() || b.tagName).slice(0, 40),
       testid: b.dataset.testid ?? "",
+      row: !!b.closest("#table-menu"),
       primitive: b.classList.contains("duration-(--duration-press)"),
       need: b.classList.contains("need-toggle"),
       lobby: !!b.closest(".lobby-layout"),
@@ -187,7 +188,7 @@ try {
         if (b.wraps.length) problems.push(`${at}: wraps (${b.wraps.join(" | ")})`);
         if (b.clips.length) problems.push(`${at}: clips (${b.clips.join(" | ")})`);
         if (b.w < 44 || b.h < 44) problems.push(`${at}: ${b.w}x${b.h}, under 44 x 44`);
-        if (!b.need &&!PENDING_TYPE.has(b.testid) && b.font.join(" ") !== "15px 22px 600") problems.push(`${at}: type ${b.font.join(" ")}, not 15px 22px 600`);
+        if (!b.need &&!PENDING_TYPE.has(b.testid) && b.font.join(" ") !== `15px 22px ${b.row ? 500 : 600}`) problems.push(`${at}: type ${b.font.join(" ")}, not 15px 22px ${b.row ? 500 : 600}`);
       }
       for (const f of focus) {
         if (PENDING_FOCUS.has(f.testid)) continue;
@@ -303,5 +304,5 @@ if (report) {
 } else {
   assert.deepEqual(problems, [], `button-system: ${problems.length} problems\n${problems.join("\n")}`);
   assert.deepEqual(errors, [], "zero console errors");
-  console.log("button-system-prove: 15/22/600 on every Button, no wrapped or clipped label, ink focus on every button and tab, at six sizes");
+  console.log("button-system-prove: 15/22/600 on every Button (500 in the Table menu), no wrapped or clipped label, ink focus on every button and tab, at six sizes");
 }
