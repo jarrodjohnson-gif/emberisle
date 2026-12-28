@@ -11,7 +11,7 @@ import type { PlayerState } from "@/lib/game/types";
 import { fortuneBreakdown } from "@/lib/game/fortunes";
 import { cards, hiddenCount, publicVP, publicScoreBreakdown, roadLength } from "@/lib/game/rules";
 import { useBackdropClose } from "@/lib/backdrop-close";
-import { useGame } from "@/lib/game/store";
+import { covered, holder, useGame } from "@/lib/game/store";
 import { washMotion } from "@/lib/sheet-motion";
 import { cn } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
@@ -44,8 +44,8 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   const setTradeOpen = useGame((s) => s.setTradeOpen);
   const root = useRef<HTMLDivElement>(null);
 
-  const actor = mode === "hotseat" ? state.current : localId;
-  const own = !spectator && p.id === actor;
+  const actor = mode === "hotseat" ? holder(state) : localId;
+  const own = !useGame(covered) && !spectator && p.id === actor;
   const online = mode === "online" && !spectator;
   const myMain = state.phase === "main" && state.current === actor;
   const close = () => openMenu(null);

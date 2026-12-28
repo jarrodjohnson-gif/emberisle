@@ -13,10 +13,16 @@ const STRIP_SPAN = 0.6; // of the edge's length
 // #1893, owner answer B: about 1.5 times the #743 width, so the face reads at phone size.
 const STRIP_W = 0.085;
 export const STRIP_LIFT = 0.045; // above the resting path's top
-// #1893, owner answer B: the flag is about 1.5 times the #743 size.
-export const POLE_H = 0.18;
-export const PENNANT_W = 0.15;
-const PENNANT_H = 0.09;
+// #3469: the flag was a sliver from the overhead view (the pennant stood upright, seen edge on) and too small for its rims to
+// show. It is now about 2.5 times as wide and 3.1 times as high as at #1893 (about 8 times the area), and tipped back toward
+// the sky, so the view from above sees its face, also with the board turned round.
+export const POLE_H = 0.3;
+export const PENNANT_W = 0.38;
+const PENNANT_H = 0.28;
+const PENNANT_TILT = (70 * Math.PI) / 180;
+// Its dark edge and cream band, each about a pixel or more on a phone: one of the two is 3:1 against any seat's stronghold.
+const PENNANT_EDGE = 0.026;
+const PENNANT_BAND = 0.035;
 // #1893, owner answer B: the banner's face contrasts with the path under it, cream (RIM.light) on a dark seat and dark
 // (RIM.dark) on a pale one. The seat shows in a band around the face, inside the pieces' dark rim, so every seat reads.
 const EDGE = RIM.dark;
@@ -130,20 +136,33 @@ export function buildAwards(plan: AwardPlan, anchors: AwardAnchors, material: TH
     const v = anchors.at(plan.army.vertex);
     const roof = anchors.top(`v:${plan.army.vertex}`);
     if (v && roof !== undefined) {
-      const pole = new T.CylinderGeometry(0.009, 0.009, POLE_H, 6);
-      pole.translate(0, POLE_H / 2, 0);
+      const mast = POLE_H - PENNANT_H / 2; // the pennant's middle height
+      // The pole stops there, so it never crosses the tipped-back pennant's face.
+      const pole = new T.CylinderGeometry(0.009, 0.009, mast, 6);
+      pole.translate(0, mast / 2, 0);
       const pc = pole.getAttribute("position").count;
       const dark = new T.Color(EDGE);
       pole.setAttribute("color", new T.Float32BufferAttribute(Array.from({ length: pc }, () => [dark.r, dark.g, dark.b]).flat(), 3));
-      // The pennant stands in the XY plane, flying toward +x: a dark edge, a cream band and the seat's face, on each side, so
-      // it shows whose it is and still parts from a stronghold of the same colour.
-      const tri = (inset: number): P[] => [[inset, POLE_H - inset], [inset, POLE_H - PENNANT_H + inset], [PENNANT_W - inset * 2, POLE_H - PENNANT_H / 2]];
+      // The pennant flies from the pole's top toward the island's middle (a flag flying outward left the screen on a phone):
+      // a dark edge, a cream band and the seat's face, on each side, so it shows whose it is and still parts from a
+      // stronghold of the same colour. Each ring is the triangle shrunk about its incentre, so it is one width on all three
+      // sides.
+      const slant = Math.hypot(PENNANT_W, PENNANT_H / 2);
+      const radius = (PENNANT_W * PENNANT_H) / (PENNANT_H + 2 * slant);
+      const side = v.x > 0 ? -1 : 1;
+      const tri = (inset: number): P[] => {
+        const k = 1 - inset / radius;
+        return [[0, PENNANT_H / 2], [0, -PENNANT_H / 2], [PENNANT_W, 0]].map(([x, y]) => [side * (radius + (x! - radius) * k), mast + y! * k]);
+      };
       const seat = plan.army.color;
       const pennant = flat([
         { tris: [tri(0)], color: EDGE, z: 0 },
-        ...[0.001, -0.001].map((z) => ({ tris: [tri(0.005)], color: FACE, z })),
-        ...[0.0015, -0.0015].map((z) => ({ tris: [tri(0.005 + BAND * 2)], color: seat, z })),
+        ...[0.001, -0.001].map((z) => ({ tris: [tri(PENNANT_EDGE)], color: FACE, z })),
+        ...[0.0015, -0.0015].map((z) => ({ tris: [tri(PENNANT_EDGE + PENNANT_BAND)], color: seat, z })),
       ]);
+      pennant.translate(0, -mast, 0);
+      pennant.rotateX(-PENNANT_TILT);
+      pennant.translate(0, mast, 0);
       for (const g of [pole, pennant]) {
         const m = new T.Mesh(g, material);
         m.position.set(v.x, roof, v.z);

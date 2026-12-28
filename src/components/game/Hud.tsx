@@ -9,6 +9,7 @@ import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
 import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
 import { HandDock, HandEarly, handUp } from "@/components/game/Hand";
+import { PassCover } from "@/components/game/PassCover";
 import { PlaceChip } from "@/components/game/PlaceChip";
 import { SheetsFailed } from "@/components/game/SheetsFailed";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -19,7 +20,7 @@ import { useMenuCancel } from "@/components/game/menu-cancel";
 import { COST, RESOURCES, type BuildMode, type GameState } from "@/lib/game/types";
 import { playable, totalVP } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
-import { useGame } from "@/lib/game/store";
+import { covered, holder, useGame } from "@/lib/game/store";
 import { LazyBoundary, preloadOnIdle } from "@/lib/lazy";
 import { useViewport } from "@/lib/viewport";
 import { TALL_COLUMN } from "@/lib/tall-column";
@@ -241,7 +242,10 @@ export function Hud() {
   }, [rolled]);
   const buildButton = useRef<HTMLButtonElement>(null);
   const fortunesButton = useRef<HTMLButtonElement>(null);
-  const turnKey = state ? `${state.turn}|${state.current}|${state.phase}` : "";
+  // #3262: in pass and play the tray, the seat cards and the menu are those of the seat that has the device, also while it discards on
+  // another seat's 7: the roller's hand, fortunes and hidden points are not its to see.
+  const actor = mode === "hotseat" ? (state ? holder(state) : "") : localId;
+  const turnKey = state ? `${state.turn}|${state.current}|${state.phase}|${actor}` : "";
   useEffect(() => {
     setFortunesOpen(false);
     setBuildOpen(false);
@@ -254,7 +258,6 @@ export function Hud() {
     if (!el) return;
     if (glowed.current === cueKey) el.dataset["done"] = "1";
   }, [cueKey]);
-  const actor = mode === "hotseat" ? (state?.current ?? "") : localId;
   const me = state ? (state.players.find((p) => p.id === actor) ?? state.players[0]!) : null;
   // #776: My fortunes leaves with the last held fortune; when that drops focus to the page, End turn takes it.
   const heldNow = state && me && !spectator ? Object.values(me.hidden).reduce((n, c) => n + c, 0) : 0;
@@ -287,6 +290,7 @@ export function Hud() {
     return () => clearTimeout(t);
   }, [readyKey]);
 
+  const hold = useGame(covered);
   // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
   const before = useMomentUp((s) => s.before);
   const news = useBotNews(gameLog);
@@ -307,15 +311,8 @@ export function Hud() {
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
   const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
-  // Hotseat has no bots: the first seat still owing a discard takes the bar, whoever rolled the 7.
-  const discarder =
-    state.phase !== "discard"
-      ? null
-      : mode === "hotseat"
-        ? (state.players.find((p) => (state.discardNeeded[p.id] ?? 0) > 0)?.id ?? null)
-        : (state.discardNeeded[actor] ?? 0) > 0
-          ? actor
-          : null;
+  // In pass and play the first seat still owing a discard has the device (holder), whoever rolled the 7.
+  const discarder = state.phase === "discard" && (state.discardNeeded[actor] ?? 0) > 0 ? actor : null;
   // #776: "Play fortune · N" or "Fortunes · N" opens the tray of held cards. It shows only while a fortune is held or armed, so a fresh hand has no
   // such button; the deck count lives on the Fortune buy tile.
   const deckLeft = state.deckLeft ?? state.deck.length;
@@ -501,7 +498,7 @@ export function Hud() {
           a chip and not a button, so a watcher always sees why it has no controls (docs/design/spectator.md). */}
       <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[.table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
         <div ref={headRow} className={cn("pointer-events-auto flex items-center justify-end gap-1", headOver && cn("w-[260px] max-w-[42vw]", right && "ml-auto"))} data-head={headOver ? "column" : undefined}>
-          {strip ? <SeatStrip actor={actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
+          {strip ? <SeatStrip actor={hold ? "" : actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
           {phone ? null : <div ref={setTimerHeader} className="mx-2 min-w-0 flex-1 empty:hidden" />}
           {spectator && !(phone && portrait) ? (
             <span data-testid="watching-badge" className="flex h-11 items-center rounded-chip bg-glass px-3 text-caption text-fg backdrop-blur-md">
@@ -542,7 +539,7 @@ export function Hud() {
         </LazyBoundary>
       ) : null}
 
-      {strip ? null : <SeatRail actor={actor} />}
+      {strip ? null : <SeatRail actor={hold ? "" : actor} />}
 
       {/* #488: the dock comes from the online chunk the lobby already loaded, so it is in the HUD's first frame (tabs-prove).
           A watcher or a rejoin can still be loading it; if that fails the table stands without a dock, and it tries again
@@ -584,6 +581,7 @@ export function Hud() {
           <div
             ref={stackRef}
             data-hud-stack
+            data-covered={hold || undefined}
             data-phase={state.phase}
             className={cn(
               "hud-stack pointer-events-auto flex flex-col gap-1 overflow-y-auto overscroll-contain",
@@ -595,6 +593,7 @@ export function Hud() {
                 : portrait ? "max-h-[calc(100dvh-min(16rem,3rem+208px))]" : "max-h-[calc(100dvh-13rem)]",
             )}
           >
+            {hold ? <PassCover key={subject} player={subjectPlayer} /> : null}
             {/* #1539: a picked spot is confirmed in the action row (Cancel and Place); PlaceChip keeps Enter and Esc. */}
             <PlaceChip />
             {/* #1539: the tray's top line. The status is on the left; the newest event (the roll, or the last log line) is quiet
@@ -737,7 +736,7 @@ export function Hud() {
           {column && fortunes && fortunesOpen ? (
             <div data-testid="fortune-tray-backdrop" aria-hidden className="hand-in pointer-events-auto absolute inset-0 z-10 rounded-b-[16px] bg-bg" />
           ) : null}
-          {moreBelow ? (
+          {moreBelow && !hold ? (
             <div
               data-testid="hud-more-below"
               aria-hidden
@@ -765,7 +764,6 @@ export function Hud() {
         <TradePanel />
         {howTo ? <HowTo onClose={() => setHowTo(false)} /> : null}
         {costs ? <CostCard onClose={() => setCosts(false)} /> : null}
-        
         <WinScreen />
         <ChromeLanded />
       </LazyBoundary>
