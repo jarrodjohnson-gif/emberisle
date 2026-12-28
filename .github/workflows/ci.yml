@@ -991,6 +991,8 @@ jobs:
         run: npm run trade-bank-online-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run slow-tap-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a1'
+        run: npm run silent-tap-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
         run: npm run reconnect-taps-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'a2'
@@ -1489,6 +1491,9 @@ jobs:
         run: npm run first-load-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
+      # #3238: about 1 min. scene-land took 14 to 19 min on three green runs of 2026-12-27.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run bot-reactions-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run piece-upload-prove
       # #3177: a new board uses the last board's shader programs.
@@ -1713,6 +1718,9 @@ jobs:
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
+      # #3314: about 2 minutes. Here, not beside chat-prove: flows-b has the least room and scene-land the most.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run chat-rows-prove
       # #3171: about 1 minute.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run column-before-roll-prove
