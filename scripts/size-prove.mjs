@@ -254,6 +254,9 @@ const CEILINGS = [
   // #3180, 2026-12-27: puts the hexes a fog reveal uncovers on the board that is up, loaded with a fog table; measured 2,331 B.
   // New chunk only; proposed (about 10% over), Claude in the project dispatch thread sets this ceiling.
   { name: "jelly-reveal", gzipBytes: 2600 },
+  // #3528, 2026-12-28: the lamps' soft glow (src/lib/scene/lamp-glow.ts), loaded as a full board's scenes show; measured 2,013 B.
+  // New chunk only (about 10% over), under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "lamp-glow", gzipBytes: 2250 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
