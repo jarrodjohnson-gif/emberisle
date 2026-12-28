@@ -9,6 +9,8 @@
 //   switched-off one is dashed, and Tab puts a 3 px outline round the focused one;
 // - the dice's pips and the sliding switches' knobs show, and only the track of a switch that is on is filled;
 // - words outside the goods tiles are in one of the theme's own colours.
+// #3246: beside the seat strip (956x440 with a mouse), at 100% and 200% text, the countdown's dot is painted level with the middle of
+// the name after it (within 1 px), and round.
 // With the setting off (390x844), no dot has the new ring and no button the new edge. Zero console errors.
 // `--pictures <dir>` writes a PNG per screen; `--sizes` and `--themes dark,light,off` narrow the run.
 // Run: npm run high-contrast-prove
@@ -265,6 +267,68 @@ try {
     await page.getByTestId("win-screen").waitFor();
     await page.getByTestId("win-table-wrap").locator("span.rounded-full").nth(3).waitFor();
     await check("results", { seats: 4 });
+    await context.close();
+  }
+
+  // #3246: in a short mouse window the countdown sits beside the seat strip, as a flex row.
+  {
+    const context = await browser.newContext({ viewport: { width: 956, height: 440 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(`956x440: ${e}`));
+    page.on("console", (m) => { if (m.type() === "error") errors.push(`956x440: ${m.text()}`); });
+    await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active", colorScheme: "dark" });
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.__emberisle);
+    await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
+    await page.waitForFunction(() => window.__emberisle.getState().state);
+    for (const theme of (THEMES ?? ["dark", "light"]).filter((t) => t !== "off")) for (const text of [100, 200]) {
+      const tag = `956x440-${theme} countdown beside the strip, ${text}% text`;
+      await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active", colorScheme: theme });
+      await page.evaluate(async (text) => {
+        document.documentElement.style.fontSize = `${text}%`;
+        const game = window.__emberisle;
+        const { createGame } = await import("/src/lib/game/board.ts");
+        // A long name leaves the dot no room to spare.
+        const st = createGame({ seed: 20261107, humans: [{ name: "Jarrod" }, { name: "Bartholomew" }, { name: "Mira" }, { name: "Finn" }], bots: 0 });
+        st.phase = "main";
+        st.dice = [3, 5];
+        st.current = st.players[1].id;
+        st.seq = game.getState().state.seq + 1;
+        game.setState({ state: st, localId: st.players[0].id, mode: "online", banner: null, clockSkew: 0, turnTimer: { player: st.current, deadline: Date.now() + 40000, at: Date.now() } });
+      }, text);
+      const chip = page.locator('.hud-header > div:has(> [data-testid="seat-strip"]) [data-testid="turn-countdown"]');
+      await chip.waitFor();
+      await settled(page);
+      if (pictures) await page.screenshot({ path: `${pictures}/956x440-${theme}-countdown-${text}.png`, timeout: 120000 });
+      const at = await chip.evaluate((p) => {
+        const name = document.createRange();
+        name.selectNodeContents(p.querySelector("[data-clock-name]"));
+        const line = name.getClientRects()[0];
+        const box = p.getBoundingClientRect();
+        return { clip: { x: box.x, y: box.y, width: line.x - box.x, height: box.height }, middle: line.y + line.height / 2 - box.y, seat: p.style.getPropertyValue("--seat") };
+      });
+      const shot = (await page.screenshot({ clip: at.clip, timeout: 120000 })).toString("base64");
+      // The dot has no box to ask for, so its middle comes from the rows painted in the seat's colour.
+      const dot = await page.evaluate(async ([shot, seat, height]) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${shot}`;
+        await img.decode();
+        const ctx = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height + 1 }).getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        ctx.fillStyle = seat;
+        ctx.fillRect(0, img.height, 1, 1);
+        const want = ctx.getImageData(0, img.height, 1, 1).data;
+        const { data } = ctx.getImageData(0, 0, img.width, img.height);
+        const rows = [], cols = [];
+        for (let i = 0; i < data.length; i += 4) if ([0, 1, 2].every((c) => Math.abs(data[i + c] - want[c]) < 5)) { rows.push(Math.floor(i / 4 / img.width)); cols.push((i / 4) % img.width); }
+        const px = height / img.height;
+        return rows.length ? { middle: ((rows[0] + rows.at(-1) + 1) / 2) * px, high: (rows.at(-1) - rows[0] + 1) * px, wide: (Math.max(...cols) - Math.min(...cols) + 1) * px } : null;
+      }, [shot, at.seat, at.clip.height]);
+      if (!dot) { problems.push(`${tag}: no dot in the seat's colour`); continue; }
+      if (Math.abs(dot.middle - at.middle) > 1) problems.push(`${tag}: the dot's middle is ${(dot.middle - at.middle).toFixed(1)} px from the middle of its line`);
+      if (dot.wide !== dot.high) problems.push(`${tag}: the dot is ${dot.wide} px wide and ${dot.high} px high, not round`);
+      console.log(`${tag}: dot ${dot.middle.toFixed(1)} px down and ${dot.wide}x${dot.high} px, its line's middle ${at.middle.toFixed(1)} px`);
+    }
     await context.close();
   }
   assert.deepEqual(problems, [], `high-contrast: ${problems.length} problems`);

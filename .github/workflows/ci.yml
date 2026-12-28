@@ -440,6 +440,9 @@ jobs:
         run: npm run registered-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run land-layout-prove
+      # #3383: about 12 s, Node only. On the lighter leg.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run island-build-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run fog-props-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
@@ -535,6 +538,8 @@ jobs:
         run: npm run award-plan-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run trade-counter-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run table-faults-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run emberisle-up-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
@@ -1376,6 +1381,8 @@ jobs:
         run: npm run sound-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run your-turn-cue-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run bot-turn-end-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run music-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
@@ -1475,6 +1482,8 @@ jobs:
         run: npm run first-load-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run piece-upload-prove
       # #3177: a new board uses the last board's shader programs.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run board-programs-prove
@@ -1552,6 +1561,8 @@ jobs:
         run: npm run title-chunks-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run loading-screen-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
+        run: npm run hidden-draws-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run open-host-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
@@ -1611,6 +1622,8 @@ jobs:
         run: npm run win-list-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run results-story-ui-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
+        run: npm run one-name-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run win-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
@@ -1625,6 +1638,8 @@ jobs:
         run: npm run lobby-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run lobby-code-copy-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+        run: npm run hosting-card-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run lobby-profile-card-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
@@ -1694,6 +1709,9 @@ jobs:
       # #3111: the board after the browser takes its graphics memory back.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run context-loss-prove
+      # #3202: a pass and play game survives a reload, and never shows more than was on screen. About 2 minutes.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run pass-and-play-save-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'

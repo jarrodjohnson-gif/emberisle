@@ -57,7 +57,10 @@ export class FrameShare {
     // One mesh with no area, first among the scene's children and first in the see-through list. The shadow pass reaches
     // it before any caster, and the under pass reaches it when the solid things are drawn: the two moments to copy.
     const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, colorWrite: false, fog: false });
-    const geometry = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(9, 3));
+    // #3480: with normals, as every caster has. three keys a program by them but does not look again when only they differ, so
+    // without them this mesh got a depth program of its own, and only in a frame that drew it right after a batched caster.
+    const zero = new THREE.Float32BufferAttribute(9, 3);
+    const geometry = new THREE.BufferGeometry().setAttribute("position", zero).setAttribute("normal", zero);
     const hook = (this.hook = new THREE.Mesh(geometry, material));
     hook.name = "frame-share";
     hook.frustumCulled = false;
