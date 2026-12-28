@@ -22,6 +22,8 @@
   "haptics": 1090,
   "OpenTables": 700,
   "WayfarerOptions": 350,
+  "OptionRow": 290,
+  "smartphone": 200,
   "table": 2000,
   "sound-extra": 203,
   "trade-sound": 468,
