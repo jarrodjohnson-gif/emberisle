@@ -45,7 +45,7 @@ const read = (page) => page.evaluate(() => {
     fit: line.dataset.fit, goods: goods.length,
     whole: goods.length > 0 && goods.every((g) => inside(g) && (inside(g.querySelector(".waited-word")) || inside(g.querySelector("svg")))),
     dots: inside(line.querySelector(".waited-more") ?? document.head),
-    tip: document.querySelector('[data-testid="first-game-coach"] p')?.textContent ?? "", skip: !!document.querySelector("[data-coach-skip-slot] button"),
+    tip: document.querySelector('[data-testid="first-game-coach"] p')?.textContent ?? "", skipTips: !!document.querySelector("[data-coach-skip-slot] button"),
     dock: Math.round(document.querySelector('[data-testid="hand-dock"]').getBoundingClientRect().top),
     tray: [tray.top, tray.bottom].map(Math.round), phase: g.state.phase, hand: { ...g.state.players.find((p) => p.id === g.localId).resources },
   };
@@ -162,8 +162,8 @@ async function run(width, height, touch) {
 
   // Sideways the first-game tip and this line share one place (#3342): the line has it first, and the tip comes once it goes.
   if (width === 844) {
-    check(`${tag}: no tip and no Skip tips while the line is up`, [back, three, five].every((s) => !s.tip && !s.skip), { back, three, five });
-    check(`${tag}: once the line goes, the win tip and its Skip stand there`, same.tip.startsWith("Tip · First to ") && same.skip && !same.seen, same);
+    check(`${tag}: no tip and no Skip tips while the line is up`, [back, three, five].every((s) => !s.tip && !s.skipTips), { back, three, five });
+    check(`${tag}: once the line goes, the win tip and its Skip stand there`, same.tip.startsWith("Tip · First to ") && same.skipTips && !same.seen, same);
     check(`${tag}: the hand below stays where it is as they swap`, [back, three, five].every((s) => s.dock === same.dock), [back.dock, three.dock, five.dock, same.dock]);
   }
 
@@ -192,7 +192,7 @@ async function run(width, height, touch) {
   await settle(page);
   const rolled = await read(page);
   check(`${tag}: your roll takes its place`, !rolled.line.includes(LEAD.trim()) && rolled.phase !== "roll", rolled);
-  if (width === 844 && rolled.phase === "main") check(`${tag}: and the next tip comes with it`, rolled.tip.startsWith("Tip · ") && rolled.skip, rolled);
+  if (width === 844 && rolled.phase === "main") check(`${tag}: and the next tip comes with it`, rolled.tip.startsWith("Tip · ") && rolled.skipTips, rolled);
 
   // A new game under the same Hud, as Play again deals it: its first turn says nothing of the old game's hand.
   if (width === 390) {
