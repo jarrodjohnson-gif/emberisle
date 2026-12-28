@@ -107,7 +107,7 @@ const differences = () => {
     if (rail) {
       same(`${p.name} points`, points?.split("+")[0], `${publicVP(g, p.id)}`);
       same(`${p.name} hand`, text(seat?.querySelector('[data-testid="seat-goods"]')), `${cards(p)} card${cards(p) === 1 ? "" : "s"}`);
-    } else same(`${p.name} points`, points, `${publicVP(g, p.id)} pts`);
+    } else same(`${p.name} points`, points, `${publicVP(g, p.id)} ${publicVP(g, p.id) === 1 ? "pt" : "pts"}`);
     if (p.id !== localId) continue;
     for (const [r, n] of Object.entries(p.resources)) {
       const count = document.querySelector(`[data-testid="resource-${r}"] [data-testid="hand-count"]`);

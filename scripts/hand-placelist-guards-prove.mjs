@@ -113,6 +113,8 @@ try {
     );
 
   // 2. PlaceChip: a pending placement is kept (setup phase, so a vertex placement can be pending)
+  // The island's file loads by itself and its first sync clears a pending pick, so wait for it before staging one.
+  await page.waitForFunction(() => window.__isle);
   await page.evaluate(() => {
     const s = window.__emberisle;
     const cur = s.getState().state;

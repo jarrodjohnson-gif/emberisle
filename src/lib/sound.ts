@@ -225,7 +225,7 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
     }
     gains.set(clip, [volume, category]);
     clip.currentTime = 0;
-    clip.volume = gain;
+    setLevel(clip, gain);
     if (token !== undefined) {
       owner!.clip = clip;
       clip.addEventListener("ended", () => finish(token), { once: true });
@@ -371,12 +371,13 @@ export function yourTurn() {
 
 // The two long background files, the music and the sea (#3176). A download that runs flat out on a slow line leaves every move
 // and chat line waiting behind it, so there they come quietly, below. On any other line they come as they always did.
-// The line is judged by the big files this page has just downloaded: slow if none of them made 150 bytes a ms. On a later
-// visit they come from the browser's cache and say nothing, so the page's own round trip to the host decides: over 200 ms.
+// The line is judged by the big files this page has just downloaded: slow if none of them made 100 bytes a ms, the wait
+// for the first byte included (a fast line with a 200 ms round trip makes about 140). On a later visit they come from the
+// browser's cache and say nothing, so the page's own round trip to the host decides: over 200 ms.
 export function slowLine() {
   const big = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((e) => e.transferSize > 5e4);
   const [page] = performance.getEntriesByType("navigation") as PerformanceResourceTiming[];
-  return big.length ? big.every((e) => e.transferSize / e.duration < 150) : page && page.responseStart - page.requestStart > 200;
+  return big.every((e) => e.transferSize / e.duration < 100) && (big.length > 0 || page?.responseStart! - page?.requestStart! > 200);
 }
 
 // On a slow line a file comes after the board is drawn, one file at a time, while music is on: a small piece, then a rest as
@@ -394,10 +395,11 @@ export const fetchQuietly = (file: string) =>
       if (audible("music") && boot.scenes) try {
         const res = await fetch(`${import.meta.env.BASE_URL}audio/${file}`, { headers: { range: `bytes=${at}-${at + 24575}` }, cache: at ? "force-cache" : "default" });
         const part = await res.blob();
+        // Asked again only while the host is away (a 5xx). A short piece, a whole file (200) or a refusal (a 404, or a 416 past
+        // the end) ends it, so what waits behind this file gets its turn.
+        more = part.size === 24576 || res.status > 499;
         if (res.ok) {
-          got = new Blob([got, part], part); // the piece names the type
-          // Shorter: the last piece. Longer: a host that sends no pieces has sent the whole file.
-          more = part.size === 24576;
+          got = new Blob([res.status === 206 ? got : "", part], part); // the piece names the type
           rest = Date.now() - from;
         }
       } catch {
@@ -411,7 +413,7 @@ export const fetchQuietly = (file: string) =>
 // start, after the first gesture, never before, and is not part of any JS chunk. It plays while the screen wants it (the
 // title, the lobby and play, not the end screen), unless muted or switched off; it dips under the stings.
 const MUSIC_FILE = "old_tower_inn_loop.mp3";
-// Not a constant: music that comes late, on a slow line, starts at 0 and rises to this (syncMusic).
+// Not a constant: music that comes late, on a slow line, starts near 0 and rises to this (syncMusic).
 export let BG_VOLUME = 0.12;
 const BG_DUCK = 0.3;
 const DUCKERS: ReadonlySet<SoundName> = new Set<SoundName>(["game_start", "match_point", "game_lose", "end_music"]);
@@ -460,9 +462,9 @@ function duckMusic() {
   let ducked = false;
   for (const n of DUCKERS) {
     const c = clips.get(n);
-    if (c && !c.paused && !c.ended && c.volume > 0) ducked = true;
+    if (c && !c.paused && !c.ended && levels.get(c)! > 0) ducked = true;
   }
-  bg.volume = BG_VOLUME * (ducked ? BG_DUCK : 1) * categoryGain("music");
+  setLevel(bg, BG_VOLUME * (ducked ? BG_DUCK : 1) * categoryGain("music"));
 }
 
 const musicDue = () => bgWanted && bgOn && unlocked && !muted && !!categoryGain("music") && !hidden();
@@ -511,7 +513,9 @@ function syncMusic() {
       // was told so starts by itself once it has its file.
       if (slowLine()) {
         bg = new Audio();
-        BG_VOLUME = 0;
+        // Not 0: Safari lets a silent play() through outside a gesture without unlocking the element, and then pauses it when the
+        // file comes. A play() it can hear is refused there, and tried again as the press ends (below).
+        BG_VOLUME = 0.005;
         // It may come in the middle of a turn, so it fades in: a small step at each tick of its own clock, about 6 s in all.
         bg.ontimeupdate = () => { BG_VOLUME = Math.min(0.12, BG_VOLUME + 0.005); duckMusic(); };
         void fetchQuietly(MUSIC_FILE).then((file) => { bg!.src = URL.createObjectURL(file); });
@@ -529,7 +533,7 @@ function syncMusic() {
 function syncVolumes() {
   for (const clip of clips.values()) {
     const [volume, category] = gains.get(clip)!;
-    clip.volume = muted || (category === "music" && !bgOn) ? 0 : volume * categoryGain(category);
+    setLevel(clip, muted || (category === "music" && !bgOn) ? 0 : volume * categoryGain(category));
   }
 }
 // A silenced category ends its long clip for good, and silenced music drops a waiting end music, so turning it back up
@@ -571,4 +575,22 @@ export function touchHex(terrain: string) {
   if (now - touchedAt < TOUCH_GAP_MS) return;
   touchedAt = now;
   play(clip);
+}
+
+// #3156: iPhones and iPads ignore `volume`, so there sound-gain.ts sets the level through Web Audio too. `levels` holds what
+// was asked for, because the element can't be read back there.
+const levels = new WeakMap<HTMLAudioElement, number>();
+let gain: typeof import("./sound-gain") | undefined;
+function setLevel(clip: HTMLAudioElement, level: number) {
+  levels.set(clip, level);
+  clip.volume = level;
+  gain?.setGain(clip, level);
+}
+// Found by trying it. WebKit shows the written value at first and puts the old one back in a later task, so look after a wait.
+const probe = typeof window === "undefined" ? undefined : window.document?.createElement?.("audio");
+if (probe) {
+  probe.volume = 0.5;
+  setTimeout(() => {
+    if (probe.volume !== 0.5) void import("./sound-gain").then((m) => { gain = m; m.start(() => { syncVolumes(); duckMusic(); }); }, () => {});
+  }, 100);
 }
