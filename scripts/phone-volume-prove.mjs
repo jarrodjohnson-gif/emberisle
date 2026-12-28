@@ -166,9 +166,10 @@ async function open(how, { press = true, slowChunk = false } = {}) {
   // What a failed look says besides the level: a clip that never started, ran out, or has no sound yet all measure null.
   const state = (file) => page.evaluate((f) => { const a = window.__audios.find((x) => x.src.endsWith(f)); return a ? `paused ${a.paused}, ended ${a.ended}, at ${a.currentTime.toFixed(2)} of ${a.duration} s, ready ${a.readyState}` : "never asked to play"; }, file);
   let last;
-  const heard = (file, want, what) =>
+  const look = (file, want, what) =>
     until(async () => { last = await level(file); return last !== null && Math.abs(last - want) <= Math.max(0.0005, want * 0.03); }, `${what}: ${file} at ${want}`)
-      .catch(async (e) => { throw new Error(`${e.message}, heard ${last} (${await state(file)})`); });
+      .catch((e) => { throw new Error(`${e.message}, heard ${last}`); });
+  const heard = (file, want, what) => look(file, want, what).catch(async (e) => { throw new Error(`${e.message} (${await state(file)})`); });
   const S = (fn, ...a) => page.evaluate(([f, x]) => window.S[f](...x), [fn, a]);
   const M = (fn, ...a) => page.evaluate(([f, x]) => window.M[f](...x), [fn, a]);
   // Plays a clip again and again until its level is measured: some are shorter than the wait between two looks.
