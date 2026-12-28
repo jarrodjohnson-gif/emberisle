@@ -296,8 +296,10 @@ type CounterClose = { tradeId: string; counterId: string; by: string; why: "no" 
 // earlier one. A failed load says so, and the next press asks again (chunk retries the file).
 const expanded = chunk(() => import("./expanded"));
 // The table extras' rules (extras.ts) load the same way, only when one is on, and bring expanded.ts with them. A rematch gives the finished game and `was`
-// (addExtras).
-const extras = chunk(() => import("./extras"));
+// (addExtras). The tray's line comes with them, so the tray has its full height from its first frame. Without the line the game
+// still starts, and the tray asks for it again each turn.
+export const extrasRow = chunk(() => import("@/components/game/ExtrasRow"));
+const extras = chunk(() => Promise.all([import("./extras"), extrasRow.prefetch()]).then(([m]) => m));
 export const rulesFor = (big: unknown, on: unknown) => (on ? extras : big ? expanded : null);
 let deals = 0;
 // What the page says when a part of the game could not be fetched.

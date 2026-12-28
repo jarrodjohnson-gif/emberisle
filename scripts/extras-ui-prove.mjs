@@ -178,6 +178,47 @@ try {
   await toggle();
   for (const x of EXTRAS) assert.equal(await p.getByTestId(`extra-${x}`).isChecked(), false, `${x} is off again`);
   await p.context().close();
+  // The tray has the extras' line from its first frame, however slow its file is: a new game, and pass and play after a reload.
+  // Without the file the game still starts, and the line comes on a later turn.
+  for (const [how, start] of [["a new game", (e) => e.startAi()], ["pass and play", (e) => e.startHotseat(4)]]) {
+    const q = await open(390, 844);
+    await q.context().route(/ExtrasRow\.tsx/, async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });
+    await q.addInitScript(() => {
+      const look = () => {
+        const tray = document.querySelector(".hud-tray");
+        if (tray) window.__first ??= !!tray.querySelector(".extras-row");
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await q.reload();
+    await q.waitForFunction(() => !!window.__emberisle);
+    await q.evaluate(`window.__emberisle.setState({ extrasChoice: ["volcano", "teams", "bottle"] }); (${start})(window.__emberisle.getState())`);
+    await q.waitForFunction(() => window.__first !== undefined);
+    assert.equal(await q.evaluate(() => window.__first), true, `${how}: the line is there on the tray's first frame`);
+    await q.waitForFunction(() => sessionStorage.getItem("emberisle-practice"));
+    const on = await get(q, (s) => s.state.extras);
+    await q.reload();
+    await q.waitForFunction(() => window.__first !== undefined);
+    assert.equal(await q.evaluate(() => window.__first), true, `${how}, reloaded: the line is there on the tray's first frame`);
+    assert.deepEqual((await get(q, (s) => s.state.extras)).teams, on.teams, `${how}: a reload keeps the pairs`);
+    assert.deepEqual((await get(q, (s) => s.state.extras)).on, on.on, `${how}: a reload keeps the extras`);
+    await q.context().close();
+  }
+  {
+    const q = await open(390, 844);
+    let fail = true;
+    await q.context().route(/ExtrasRow\.tsx/, (route) => (fail ? route.abort() : route.continue()));
+    await q.evaluate(() => { window.__emberisle.setState({ extrasChoice: ["teams"], runBots: () => {} }); window.__emberisle.getState().startAi(); });
+    await q.locator(".hud-tray").waitFor();
+    await q.waitForTimeout(1500);
+    assert.equal(await q.getByTestId("extras-row").count(), 0);
+    fail = false;
+    await q.evaluate(() => { const { state } = window.__emberisle.getState(); window.__emberisle.setState({ state: { ...state, turn: state.turn + 1 } }); });
+    await q.getByTestId("extras-row").waitFor();
+    await q.context().close();
+  }
+  ok("the tray's line is there from the first frame, also after a reload; if its file fails, it comes on a later turn");
   ok("five switches, each its own, off by default; a pair wins together; Play again flies the flag");
 
   // The tray's line.

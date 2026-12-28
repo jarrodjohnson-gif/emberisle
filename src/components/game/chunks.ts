@@ -6,7 +6,7 @@
 // are a third, asked for when the table first renders them, long before the first good arrives.
 import { useEffect } from "react";
 import { chunk } from "@/lib/lazy";
-import { useGame } from "@/lib/game/store";
+import { extrasRow, useGame } from "@/lib/game/store";
 
 export const online = chunk(() => import("@/components/game/online"));
 export const Lobby = online.pick((m) => m.Lobby);
@@ -52,12 +52,12 @@ export const CostCard = sheets.pick((m) => m.CostCard);
 export const FortuneTray = sheets.pick((m) => m.FortuneTray);
 export const HowTo = sheets.pick((m) => m.HowTo);
 // #1609: everything in the title's Game options loads as it opens. The extras' words ride with it. Their line in the tray is
-// a chunk of its own, for a game with an extra on.
+// a chunk of its own, for a game with an extra on; it loads with that game's rules (store.ts).
 export const options = chunk(() => import("@/components/game/options"));
 export const GameOptions = options.pick((m) => m.GameOptions);
 export const ExtrasNote = options.pick((m) => m.ExtrasNote);
 export const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick((m) => m.WayfarerOptions);
-export const ExtrasRow = chunk(() => import("@/components/game/ExtrasRow")).pick((m) => m.ExtrasRow);
+export const ExtrasRow = extrasRow.pick((m) => m.ExtrasRow);
 export const TradePanel = sheets.pick((m) => m.TradePanel);
 export const WinScreen = sheets.pick((m) => m.WinScreen);
 // #1539: the Build list opens from the tray's Build button; fetched on idle with the sheets.
