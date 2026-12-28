@@ -214,6 +214,7 @@ npm run rotate-prove         # rotating phone or resizing window refits island t
 npm run save-prove           # room saves are coalesced and asynchronous against real host; valid JSON at every instant, flush on SIGTERM/SIGINT
 npm run setup-sentence-prove # who places first is said once: while the banner says it, the tray line below keeps its room and stays quiet
 npm run seat-rail-prove      # each seat is one line with the points as the number; box ≤ 44 px tall, points largest text, responsive strip and rail
+npm run bot-reactions-prove  # a bot's two-word line under its own seat for 1.5 s, clear of the island and tray; a bot's turn is no longer with it
 npm run seat-names-column-prove # sideways tablet and opened Duo: four whole seat names in two rows over the column, the menu button and island where they were; online, nothing moves as the chat button loads or the chat opens
 npm run size-prove           # built JS chunks stay inside a gzip size budget (run after npm run build)
 npm run size-delta-prove     # the growth check on fixture sizes (no build)

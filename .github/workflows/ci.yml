@@ -1491,6 +1491,9 @@ jobs:
         run: npm run first-load-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run game-cycle-memory-prove
+      # #3238: about 1 min. scene-land took 14 to 19 min on three green runs of 2026-12-27.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run bot-reactions-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run piece-upload-prove
       # #3177: a new board uses the last board's shader programs.
