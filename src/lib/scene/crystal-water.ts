@@ -348,6 +348,10 @@ const lin = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, 
  */
 export type SeaUniforms = { uTime: Uniform; uMotion: Uniform; uFade: { value: THREE.Vector2 } } & SplashUniforms;
 
+// The reflection of what stands in the water: how much longer than true it is, the tallest height it looks for, and the lowest
+// that counts (a pier's deck is at 0.1).
+const MIRROR = { stretch: 1.7, tall: 0.45, over: 0.075 };
+
 /**
  * The sea surface: Gerstner swell, chop and breakers over a refraction of the scene beneath it. The renderer draws the scene
  * without the sea into `uUnder` (colour and depth) each frame; the surface samples it through its ripple normal, absorbs it by
@@ -384,8 +388,8 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       uSky: { value: lin(0.9, 1.15, 1.15) },
       uSunDir: { value: new THREE.Vector3(8, 16, 6).normalize() },
       uPaper: { value: PAPER },
+      // The piers' and boats' reflection: 1, or 0 for a proof's picture without it.
       uMirror: { value: 1 },
-      uTune: { value: new THREE.Vector4(2.4, 0.62, 0.05, 0.55) },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -424,6 +428,10 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
     // Refraction: the scene below, shifted along the surface slope, never picking up something in front of the water.
     // Absorb the floor by the path length; the water's own colour rises with depth, pale over sand, teal over the deep.
     // Fresnel sky and the sun's glint.
+    // The piers and boats, mirrored: the reflected ray is followed through the under pass's own depth, so nothing is drawn
+    // twice. Where it meets something that stands over the water, the colours behind that edge are laid out upside down. The
+    // beach is too low to count: its reflection was only a brown smear. Something far in front of the water (`up`), like a tree
+    // on the near shore with the sea behind it, is not mirrored there.
     // A fine, sparse sparkle: the glint only where the surface faces the sun and a fine noise peaks, on the crests.
     // Breakers, only where this wave is breaking: a solid lip behind the crest, then broad lace that drifts shoreward
     // with the water and dissolves.
@@ -450,7 +458,6 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       uniform vec3 uSunDir;
       uniform vec3 uPaper;
       uniform float uMirror;
-      uniform vec4 uTune;
       uniform mat4 projectionMatrix;
       varying float vCoast;
       varying vec2 vRest;
@@ -490,25 +497,31 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         float F = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
         c = mix(c, uSky, 0.02 + 0.55 * F);
 
-        if (uMirror > 0.0 && vCoast < 1.7) {
-          float K = mix(1.0, uTune.x, smoothstep(0.75, 0.93, V.y));
-          vec3 R = vec3(-V.x, V.y / K, -V.z);
-          vec2 bend = 0.5 * (N.xz + 0.09 * vec2(sin(vWorld.z * 38.0 + 5.0 * sin(vWorld.x * 3.0) + uTime * 1.3 * uMotion), 0.0));
-          float tmax = uTune.y * K / V.y, dt = tmax / 14.0;
-          for (float i = 0.5; i < 14.0; i += 1.0) {
-            float t = i * dt;
-            vec3 at = vec3(vWorld.x, 0.0, vWorld.z) + R * t;
-            at.xz += bend * min(t, 0.35) * 0.6;
-            vec4 v = viewMatrix * vec4(at, 1.0), q = projectionMatrix * v;
-            vec2 suv = q.xy / q.w * 0.5 + 0.5;
-            float up = sceneZ(suv) - v.z;
-            if (up > 0.0 && at.y + up * V.y > uTune.z + 0.08) {
-              vec3 img = texture2D(uUnder, suv).rgb;
-              img = mix(img, img * vec3(0.55, 1.0, 1.05), 0.6);
-              float k = uTune.w * (1.0 - 0.75 * smoothstep(0.2, 1.0, i / 14.0)) * smoothstep(0.0, 0.05, d0);
-              c = mix(c, img, uMirror * k);
-              break;
-            }
+        if (uMirror > 0.0 && vCoast < 1.5 && d0 > 0.08) {
+          vec3 R = vec3(-V.x, V.y / ${f(MIRROR.stretch)}, -V.z);
+          float wob = sin(dot(vWorld.xz, normalize(V.xz + 1e-5)) * 30.0 + 3.0 * sin(dot(vWorld.xz, vec2(2.3, 1.1))) - uTime * 1.1 * uMotion);
+          vec3 bend = vec3(0.4 * N.x, 0.0, 0.4 * N.z) + 0.03 * wob * vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]);
+          float tmax = ${f(MIRROR.tall)} / R.y, lo = 0.0, hit = 0.0;
+          vec2 at = uv;
+          for (float i = 1.0; i <= 12.0; i += 1.0) {
+            float t = hit > 0.0 ? 0.5 * (lo + hit) : tmax * pow(i / 9.0, 1.5);
+            if (t > tmax || (hit > 0.0 && hit - lo < 0.02)) break;
+            vec3 w = vec3(vWorld.x, 0.0, vWorld.z) + R * t + bend * min(t, 0.6);
+            vec4 v = viewMatrix * vec4(w, 1.0), q = projectionMatrix * v;
+            vec2 e = q.xy / q.w * 0.5 + 0.5;
+            float up = sceneZ(e) - v.z;
+            if (up > 0.0 && up < t + 0.3 && w.y + up * V.y > ${f(MIRROR.over)}) {
+              hit = t;
+              at = e;
+            } else lo = t;
+          }
+          if (hit > 0.0) {
+            vec2 deep = at + (at - uv) * 0.9 + vec2(0.01 * wob * projectionMatrix[0][0], 0.0);
+            if (sceneZ(deep) > sceneZ(at) - 0.08) at = deep;
+            vec3 img = texture2D(uUnder, at).rgb;
+            img = max(mix(vec3(dot(img, vec3(0.2126, 0.7152, 0.0722))), img, 1.45), 0.0) * vec3(0.9, 1.04, 1.06) + vec3(0.0, 0.05, 0.06);
+            float far = hit / tmax;
+            c = mix(c, img, uMirror * (1.0 - smoothstep(0.12, 0.5, far)) * (0.88 + 0.12 * wob * smoothstep(0.02, 0.2, far)) * smoothstep(0.08, 0.3, d0));
           }
         }
 
