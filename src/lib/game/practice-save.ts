@@ -4,7 +4,7 @@
 // and never reaches the table. Pass and play shows the hand of the seat that moves, and that seat is part of the state, so a
 // restored game shows the hand that was on screen and no other.
 import { losses } from "@/components/game/chunks";
-import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, expanded, setBotAsked, useGame, type GameLogLine } from "./store";
+import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, expanded, leavePractice, setBotAsked, useGame, type GameLogLine } from "./store";
 import { RESOURCES, type GameState } from "./types";
 
 // Raise this when a saved game from an older build could no longer be played on.
@@ -116,9 +116,21 @@ export async function resume(live: () => boolean, auto?: boolean) {
   // roller's hand while another seat discards (styles.css), so the bar comes first, or that hand would show until it is here.
   // Another tab may play on meanwhile.
   if (save) {
-    await (save.state.variant && expanded.load());
-    await (shared(save.state) && losses.load());
-    save = read();
+    // After a file that failed to load, the title reloads itself once (lazy.ts reloadOnStaleChunk). With this tab marked, a press
+    // on Continue game outlives that reload: the new page goes on to the game.
+    try {
+      sessionStorage.setItem(PRACTICE_TAB, `${save.state.seed}`);
+    } catch {
+      // storage can be blocked, and then the title never reloads itself
+    }
+    try {
+      await (save.state.variant && expanded.load());
+      await (shared(save.state) && losses.load());
+      save = read();
+    } finally {
+      // No game came of it, or not this one: a game dealt meanwhile keeps its own mark.
+      if (!practising(useGame.getState())) leavePractice();
+    }
   }
   if (!save) {
     if (live()) useGame.setState({ restoring: false });
@@ -166,10 +178,10 @@ useGame.subscribe((s, p) => {
   // Over or left. What another tab saved since stays.
   try {
     if (ours()) remove();
-    sessionStorage.removeItem(PRACTICE_TAB);
   } catch {
     // storage can be blocked
   }
+  leavePractice();
   marked = undefined;
 });
 // The log and a bot's declined ask can change without the game changing.

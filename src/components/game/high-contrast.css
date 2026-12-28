@@ -7,9 +7,10 @@
      no more of the colour is covered, nothing moves, and a scrolling list never cuts it off. */
   .seat-mark, .trade-need-dot { forced-color-adjust: none; border-color: CanvasText; outline: 1.5px solid CanvasText; outline-offset: -1.5px; }
   .trade-need-dot { outline-width: 1px; outline-offset: -1px; }
-  /* The turn line and the countdown show another seat's colour as a left edge, which is forced too: a dot before the text instead. */
+  /* The turn line and the countdown show another seat's colour as a left edge, which is forced too: a dot before the text instead.
+     `align-self`: beside the seat strip the countdown is a flex row, which put the dot at its top; `flex-shrink`: and squeezed it into an oval at large text (#3246). */
   :is(.turn-instruction, [data-testid="turn-countdown"])[style*="--seat"]::before {
-    content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; vertical-align: 1px;
+    content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; vertical-align: 1px; align-self: center; flex-shrink: 0;
     forced-color-adjust: none; background: var(--seat); box-shadow: 0 0 0 1px CanvasText !important;
   }
 

@@ -7,6 +7,8 @@ const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, stric
 let browser;
 try {
   await vite.listen();
+  // #3318: the dev server drops a connection that has idled about 6 s, and a route.fetch that reuses it just then reads ECONNRESET.
+  // Each route.fetch below asks again on a new connection when that happens (maxRetries covers only that reset).
   browser = await chromium.launch();
   const fast = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await fast.newPage();
@@ -16,7 +18,7 @@ try {
   });
   await page.route("**/haptics.tsx*", async route => {
     await new Promise(resolve => setTimeout(resolve, 80));
-    const response = await route.fetch();
+    const response = await route.fetch({ maxRetries: 2 });
     const headers = response.headers();
     delete headers["content-length"];
     await route.fulfill({ response, headers, body: `${await response.text()}\nwindow.__hapticsReady = true;` });
@@ -57,7 +59,7 @@ try {
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: ms => { window.__buzzes.push(ms); return true; } });
   });
   await late.route("**/src/main.tsx*", async route => {
-    const response = await route.fetch();
+    const response = await route.fetch({ maxRetries: 2 });
     const source = await response.text();
     assert(source.includes("useGame.getState().rejoinTable()") && source.includes("createRoot(document.getElementById"), "bootstrap instrumentation targets exist");
     const body = source.replace("useGame.getState().rejoinTable()", "(window.__rejoins++, useGame.getState().rejoinTable())")
@@ -72,7 +74,7 @@ try {
   await late.route("**/haptics.tsx*", async route => {
     requestedLate();
     await heldLate;
-    const response = await route.fetch();
+    const response = await route.fetch({ maxRetries: 2 });
     const headers = response.headers(); delete headers["content-length"];
     await route.fulfill({ response, headers, body: `${await response.text()}\nwindow.__registrations++;` });
   });

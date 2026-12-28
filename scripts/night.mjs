@@ -4,7 +4,6 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "vite";
 import { HELD_EXIT, heldBy, heldLine, portFree } from "../server/data-lock.mjs";
 import { readTunnel, tunnelPort } from "./named-tunnel.mjs";
 
@@ -112,7 +111,9 @@ if (isMain && process.argv.includes("--print")) {
   // Call Vite's build() in-process (as scripts/tabs-prove.mjs does with createServer): no shell,
   // works the same on Windows, macOS, and Linux, and a build error throws with a readable message
   // instead of spawning "npm", which is npm.cmd on Windows and needs shell: true to find.
-  try {
+  // --built: emberisle-up.sh has built this commit already, while the old host was still serving (#3384).
+  if (!process.argv.includes("--built")) try {
+    const { build } = await import("vite");
     await build({ root: fileURLToPath(new URL("../", import.meta.url)) });
   } catch (err) {
     console.error("Build failed:", err.message ?? err);

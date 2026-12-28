@@ -19,6 +19,8 @@ import type { GameState } from "@/lib/game/types";
 const MOMENT_MS = 1800;
 // Online and practice: the longest it stays up if nobody presses anything.
 const STAY_MS = 8000;
+// #3445: in practice the last bot's turn ends as its last move lands, so the moment leaves that move the centre this long.
+const AFTER_BOT_MS = 700;
 
 // One id per roll turn of this seat.
 function moveKey(s: GameState, me: string) {
@@ -53,6 +55,14 @@ function TurnStamp() {
   const [baseline, setBaseline] = useState(synced);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [clear, setClear] = useState<string | null>(null);
+  const free = mode !== "ai" || clear === due;
+  useEffect(() => {
+    if (!due || mode !== "ai") return;
+    const t = setTimeout(() => setClear(due), AFTER_BOT_MS);
+    return () => clearTimeout(t);
+  }, [due, mode]);
+
   if (baseline !== synced) {
     // A welcome's first state (a rejoin after a drop) is a new baseline: no moment for it, and none still waiting or up.
     setBaseline(synced);
@@ -66,14 +76,14 @@ function TurnStamp() {
     }
     // The turn moved on, or the seat rolled, before the centre was free: the moment is no longer news.
     if (due && due !== key) setDue(null);
-    if (due && !rolling && !up) {
+    if (due && free && !rolling && !up) {
       setUp(due);
       setDue(null);
     }
   }
 
   // #721: a bot line gives way, before paint, while this moment is up or due.
-  const holds = !!(up || due);
+  const holds = !!(up || (due && free));
   useLayoutEffect(() => {
     useMomentUp.setState({ turn: holds });
     return () => useMomentUp.setState({ turn: false });

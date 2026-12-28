@@ -482,6 +482,10 @@ stage = "play to the win";
 await play(() => h1.state.phase === "over");
 await until(() => [w0, w1, w2, w3].every((w) => w.states.at(-1).game.phase === "over"), "the end at every watcher");
 const firstGame = w1.states.at(-1).feed.gameId;
+// #3318: when the bots finish the game while Ember is away, the rejoin sends the end a second time, and the host sends to the
+// watchers after the seats. A pong comes behind everything already sent on its socket, so no watcher still has that copy on the
+// way when the rematch is marked.
+await Promise.all([w0, w1, w2, w3].map((w) => new Promise((r) => (w.ws.once("pong", r), w.ws.ping()))));
 
 stage = "rematch";
 const marks = { h1: h1.sessions.at(-1).length, w1: w1.states.length, w2: w2.states.length };

@@ -3,6 +3,8 @@
 //   compiled 35 to 38, in one long freeze), and draw no error;
 // - nothing piles up: games 1 and 2, dealt again after all of that, read the programs, geometries and textures they read
 //   the first time, and look the same to the pixel;
+// - whatever draws a shadow has normals. three builds a second depth program for a shape without them, but only when it is
+//   drawn right after a batched one, so the count above would depend on the order of the draws (#3480);
 // - a graphics context lost while the old board's materials wait, and given back, leaves the same board and the same counts;
 // - a renderer disposed while they wait lets go of every one.
 // A program's compile is counted at linkProgram. The sea's visitors keep a clock of their own, so they stay hidden.
@@ -98,6 +100,12 @@ const helpers = () => {
       }
       return { compiled, ...JSON.parse(was) };
     },
+    // The shapes in the shadow pass, and those of them without normals. The frame-share mesh casts only inside a frame.
+    casters: () => {
+      const all = [];
+      window.__isle.scene.traverse((o) => o.isMesh && (o.castShadow || o.name === "frame-share") && all.push(o));
+      return { all: all.length, hook: all.some((o) => o.name === "frame-share"), bare: all.filter((o) => !o.geometry.attributes.normal).map((o) => o.name || o.type) };
+    },
     links: () => links,
     // Deals a new game, or shows game `again` as it was dealt.
     game: (again) => {
@@ -181,16 +189,25 @@ try {
   const first = await page.evaluate(() => window.__boards.whole(0));
   console.log(`    the title's board: ${JSON.stringify(first)}`);
   assert.ok(first.compiled > MOST, "the first board compiles its programs, so the count works");
+  const dressed = async (name) => {
+    const c = await page.evaluate(() => window.__boards.casters());
+    assert.ok(c.hook && c.all > 5, `${name}: the shadow pass was read: ${JSON.stringify(c)}`);
+    assert.deepEqual(c.bare, [], `${name}: every shape in the shadow pass has normals`);
+  };
+  await dressed("the title's board");
   const dealt = [], looks = [];
   for (let game = 1; game <= GAMES; game++) {
     const r = await change(`game ${game}`, "game");
     few(`game ${game}`, r);
+    await dressed(`game ${game}`);
     dealt.push(counts(r));
     looks.push(await keep());
   }
   few("fog down", await change("fog down", "veil", true));
   few("a fog reveal", await change("a fog reveal", "veil", false));
   few("back to the title", await change("back to the title", "title"));
+  await dressed("back to the title");
+  console.log("ok  every shape in the shadow pass has normals, so none gets a depth program of its own");
   console.log(`ok  each new board after the first compiles at most ${MOST} programs`);
 
   await change("a game after the title", "game");
