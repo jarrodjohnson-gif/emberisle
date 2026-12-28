@@ -1,6 +1,7 @@
 // Untrusted input: bad messages, card-minting discards, oversized pictures, a player who leaves mid-game, and the two
 // caps around watchers: SPECTATOR_MAX=0 turns watching off, and watchers never count toward ROOM_MAX (#349).
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readdirSync, rmSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -324,6 +325,44 @@ for (const x of [...mates, ...watchers, fifth]) x.ws.close();
 for (const x of four) x.ws.close();
 small3.removeAllListeners("exit");
 small3.kill("SIGKILL");
+
+// Blank or malformed limits use their normal defaults (#3446).
+{
+  const dir = mkdtempSync(path.join(tmpdir(), "emberisle-limit-defaults-"));
+  const defaults = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+    cwd: new URL(".", import.meta.url),
+    env: {
+      ...process.env, PORT: "0", ROOMS_DIR: dir, RESULTS_DIR: `${dir}/results`, PROFILES_DIR: `${dir}/profiles`,
+      ROOM_MAX: "  ", ACT_CAP: "", ACT_RATE: "bad",
+    },
+  });
+  process.on("exit", () => {
+    defaults.kill("SIGKILL");
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const defaultsPort = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("limit defaults host startup timeout")), 10000);
+    defaults.stdout.on("data", (d) => {
+      const m = String(d).match(/listening (\d+)/);
+      if (m) { clearTimeout(timer); resolve(Number(m[1])); }
+    });
+    defaults.once("exit", (code) => { clearTimeout(timer); reject(new Error(`limit defaults host exited ${code}`)); });
+  });
+  const owner = client(defaultsPort);
+  await owner.open;
+  owner.send({ type: "hello", name: "Limits" });
+  await owner.next("welcome");
+  for (let i = 0; i < 60; i++) owner.send({ type: "ready", value: i % 2 === 0 });
+  owner.send({ type: "chat", text: "ready check done" });
+  await owner.next("chat");
+  if (!owner.inbox.some((m) => m.type === "seats" && m.seats[0].ready) ||
+      !owner.inbox.some((m) => m.type === "error" && m.message === "Slow down.")) fail("default room and action limits");
+  owner.ws.close();
+  const exited = once(defaults, "exit");
+  defaults.kill("SIGKILL");
+  await exited;
+  console.log("blank or malformed numeric limits: a table opens and ready actions are accepted within the limit");
+}
 
 host.removeAllListeners("exit");
 host.kill("SIGKILL");
