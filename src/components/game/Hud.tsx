@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, WaitedGoods, waitedGoods, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
+import { useBotNews } from "@/components/game/bot-news";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
 import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
@@ -221,7 +222,9 @@ export function Hud() {
   // A roll is newer than a trade's outcome line ("Nobody took it."), so the outcome gives the top line back at once.
   const rolled = state?.dice?.join();
   useEffect(() => {
-    if (useGame.getState().tradeOutcome) useGame.setState({ tradeOutcome: null, tradeTaker: null });
+    // #3445: a practice bot's turn can end as its ask is answered; the answer stays up until the next roll or its own time.
+    const s = useGame.getState();
+    if (s.tradeOutcome && (rolled || s.mode !== "ai")) useGame.setState({ tradeOutcome: null, tradeTaker: null });
   }, [rolled]);
   const buildButton = useRef<HTMLButtonElement>(null);
   const fortunesButton = useRef<HTMLButtonElement>(null);
@@ -273,7 +276,8 @@ export function Hud() {
 
   // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
   const before = useMomentUp((s) => s.before);
-  const events = before?.gameLog ?? gameLog;
+  const news = useBotNews(gameLog);
+  const events = before?.gameLog ?? news;
   // #3236: the game as this seat's last turn left it (a turn only ends from the main phase), for its hand. It lives in the page, so
   // after a reload in between nothing is claimed. A game with no roll yet is a new one: the Hud stays through Play again, so the old
   // game goes. While the dice are in the air the line still says what it said, so the new turn waits (#3234).

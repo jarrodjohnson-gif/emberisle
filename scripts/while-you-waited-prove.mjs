@@ -119,6 +119,8 @@ async function run(width, height, touch) {
     g.setState({ state: st });
   });
   await myRoll();
+  // #3445: the last bot's move keeps the line for the usual pause first.
+  await page.locator('[data-testid="log-line"][data-waited]').waitFor({ timeout: 5_000 }).catch(() => {});
   await settle(page);
   const back = await read(page);
   await page.screenshot({ path: path.join(SHOTS, `${tag}-waited.png`) });
@@ -194,6 +196,8 @@ async function run(width, height, touch) {
     });
     await setUp();
     await page.evaluate(() => { const g = window.__emberisle; g.setState({ gameLog: [...g.getState().gameLog, { text: "Bot passed for Pine; Jarrod's turn.", at: Date.now() }] }); });
+    // #3445: read once that line has taken its turn on the tray, not while the one before it is still held.
+    await page.getByTestId("log-line").filter({ hasText: "Bot passed for Pine" }).waitFor({ timeout: 3_000 }).catch(() => {});
     await settle(page);
     const again = await read(page);
     check(`${tag}: after Play again your first turn has no such line`, again.phase === "roll" && !again.line.includes(LEAD.trim()), again);
