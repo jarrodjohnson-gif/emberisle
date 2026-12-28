@@ -211,6 +211,7 @@ try {
       await press(menuButton);
       const row = page.getByTestId("log-entry");
       await row.waitFor();
+      await sheetAtRest(row);
       const box = await row.boundingBox();
       check(box.height >= 44 && box.width >= 44, `${tag}: the Game log row is ${box.width}x${box.height}, under 44 px`);
       check((await row.textContent()).trim() === "Game log", `${tag}: the row reads "${(await row.textContent()).trim()}"`);

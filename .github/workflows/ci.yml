@@ -1749,6 +1749,9 @@ jobs:
         run: npm run upright-table-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run upright-table-small-prove
+      # #3330: about 40 s here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
+        run: npm run press-answer-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-8'
         run: npm run lobby-large-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'

@@ -126,6 +126,19 @@ if (typeof window !== "undefined") {
   };
   window.addEventListener("pointerdown", unlock, { once: true, capture: true, passive: true });
   window.addEventListener("keydown", unlock, { once: true, capture: true, passive: true });
+  // #3330: every button clicks as it goes down, or on Enter and Space. `data-press` changes that: "back" plays ui_back, and
+  // "silent" and "none" are for a button whose own action plays a sound. A refused press stays quiet here, and the trade
+  // tokens play their own click (TradeResource.tsx).
+  const press = (e: PointerEvent | KeyboardEvent) => {
+    // No `closest`: the press landed on the document or window itself, or a proof sent a bare event.
+    const b = (e?.target as Element | null)?.closest?.<HTMLElement>("button, summary, [role='button']");
+    if (!b || ("key" in e ? e.repeat || (e.key !== "Enter" && e.key !== " ") : e.button)) return;
+    if (b.matches(":disabled, [aria-disabled='true'], [data-press='silent'], [data-press='none'], .trade-add, .trade-remove")) return;
+    play(b.dataset.press ? "ui_back" : "ui_click");
+  };
+  // After `unlock`, so the first press of the visit is heard too.
+  window.addEventListener("pointerdown", press, { capture: true, passive: true });
+  window.addEventListener("keydown", press, { capture: true, passive: true });
 }
 // Hidden: another tab or app is in front, or the screen is off (#3114). A test page may have no document.
 const hidden = () => !!window.document?.hidden;

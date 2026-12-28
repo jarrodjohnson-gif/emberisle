@@ -1,6 +1,6 @@
 // #2993: what the Table menu shows while it is open. TableMenu.tsx keeps the button, the open, asking and Sound state and
 // their keys and timers; this draws the rows and loads as its own chunk, fetched as the table starts, to leave room in index.
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { ArrowLeftRight, BookOpen, Box, Bug, Copy, Eye, Hammer, Hexagon, History, LogOut, PanelLeft, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SoundSheet } from "@/components/game/chunks";
@@ -9,6 +9,7 @@ import { useGame } from "@/lib/game/store";
 import { haptics, useMuted } from "@/lib/sound";
 import { useSoundMix } from "@/lib/sound-settings";
 import { LazyBoundary } from "@/lib/lazy";
+import { sheetMotion } from "@/lib/sheet-motion";
 import { bugReportUrl } from "@/lib/bug-report";
 import { useViewport } from "@/lib/viewport";
 
@@ -63,6 +64,9 @@ export function TableMenuPanel({ sheet, trigger, stayRef, leaveRef, asking, soun
   const master = useSoundMix().master;
   const gameLog = useGame((s) => s.gameLog);
 
+  // #3331: Sound takes the menu's place in this same panel, so going there and back does not move it.
+  useLayoutEffect(() => sheetMotion(sheet.current!), []);
+
   // Focus on the first row as the panel appears.
   useEffect(() => {
     sheet.current?.querySelector<HTMLElement>("button")?.focus();
@@ -75,7 +79,7 @@ export function TableMenuPanel({ sheet, trigger, stayRef, leaveRef, asking, soun
       role="dialog"
       aria-label={sound ? "Sound" : "Table menu"}
       data-testid="table-menu"
-      className={`absolute right-0 top-full z-20 mt-2 flex max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col ${sound ? "ss" : "@container w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-sheet bg-surface p-2 shadow-[0_8px_32px_rgb(28_25_21_/_0.18)]"}`}
+      className={`table-menu absolute right-0 top-full z-20 mt-2 flex max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col ${sound ? "ss" : "@container w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-sheet bg-surface p-2 shadow-[0_8px_32px_rgb(28_25_21_/_0.18)]"}`}
       onBlur={(e) => {
         const to = e.relatedTarget as Node | null;
         if (to && !sheet.current?.contains(to) && !trigger.current?.contains(to)) close(false);

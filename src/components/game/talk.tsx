@@ -7,7 +7,6 @@ import { create } from "zustand";
 import { useGame } from "@/lib/game/store";
 import { chunk } from "@/lib/lazy";
 import type { Reaction } from "@/lib/net/table";
-import { play } from "@/lib/sound";
 export { useMutedSeats } from "@/lib/use-muted-seats";
 import { cn } from "@/lib/utils";
 
@@ -42,7 +41,7 @@ const SOUND_REST = 3000;
 export const LIFE = { react: 2000, sound: 3000, chat: 4000 } as const;
 const TAB_KEY = "emberisle-chat-tab";
 export const CONTROL =
-  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control bg-glass text-zinc-700 transition-transform duration-75 active:scale-[0.97] disabled:cursor-default disabled:opacity-50";
+  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control bg-glass text-zinc-700 disabled:cursor-default disabled:opacity-50";
 
 export type ChatTab = "chat" | "sounds";
 
@@ -162,7 +161,6 @@ export function EmojiRow({ keys, dense }: { keys?: boolean | undefined; dense?: 
           aria-keyshortcuts={keys ? String(index + 1) : undefined}
           disabled={cooling}
           className={cn(CONTROL, "w-full text-2xl", dense && "h-8 text-xl")}
-          onPointerDown={() => play("ui_click")}
           onClick={() => sendReaction(emoji)}
         >
           <span aria-hidden="true">{emoji}</span>

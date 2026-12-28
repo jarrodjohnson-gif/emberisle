@@ -60,7 +60,32 @@ body {
 /* iOS Safari zooms the page on a quick double tap; a fast second tap on Roll or Place must press it, not zoom. Pinch zoom stays. */
 @layer base {
   button, a, label, input, select, [role="button"] { touch-action: manipulation; }
+  /* Zero specificity: a button with a transition of its own keeps it. */
+  :where(button, summary, [role="button"]) { transition: translate var(--duration-press) ease-out, --press var(--duration-press) ease-out; }
 }
+
+/* #3330: one answer to a press for every button. It sinks 1 px and a black wash (--press) darkens its fill, never its words;
+   a mouse over it darkens it half as much. A dark fill needs a stronger wash to show it. `!important` keeps the wash over
+   the `background` shorthands that paint the tray's and the sheets' buttons. `translate` leaves `transform` to the cues.
+   A refused press shows nothing, except a Build row's, which answers with the error sound. */
+@property --press { syntax: "<number>"; inherits: false; initial-value: 0; }
+:is(button, summary, [role="button"]):not(:disabled, [data-press="none"], [aria-disabled="true"]:not(.build-row)) {
+  background-image: linear-gradient(rgb(0 0 0 / var(--press)) 0 0) !important;
+  &:is(.bg-fg, .bg-sea-ink, .bg-accent-ink, .bg-zinc-900, .loading-start) { --deep-fill: 3; }
+  @media (hover: hover) { &:hover { --press: calc(0.06 * var(--deep-fill, 1)); } }
+  &:active { --press: calc(0.12 * var(--deep-fill, 1)); translate: 0 1px; }
+  &.build-row { background-image: none !important; } /* its ::before draws the wash */
+}
+/* A good has no fill of its own and its words reach the edge, so the wash runs 2 px past it, and the dividers beside it step
+   aside: one drawn along the wash made its rounded side look cut. */
+.hud-tray .goods-card:is(:hover, :active) { box-shadow: 0 0 0 2px rgb(0 0 0 / var(--press)); }
+.hand-resource-card-slot:has(> .goods-card:is(:hover, :active))::before, .hand-resource-card-slot:has(> .goods-card:is(:hover, :active)) + *::before { opacity: 0; }
+/* The grey zeros of an empty hand keep 4.5:1 on the wash. */
+.goods-empty:is(:hover, :active) > :is(.goods-count, .goods-label) { color: #4c5a57; }
+/* A drag across the table's controls selects none of their words. The chat and the log stay selectable. */
+button, summary, .hud-tray, .seat-card, .tray-sheet, .trade-composer { -webkit-user-select: none; user-select: none; }
+.game-log ol, .game-log ul, [data-testid="chat-log"] { -webkit-user-select: text; user-select: text; }
+@media (prefers-reduced-motion: reduce) { button, summary, [role="button"] { translate: none !important; } }
 
 /* A resource card's +N/-N holds briefly, then fades out over about a second (#170). */
 /* The turn banner fades in over 200 ms when the seat on turn changes (docs/design/mobile-hud.md). */
@@ -252,7 +277,6 @@ body {
 .seat-card { color: #1f3331; }
 .seat-card [class*='text-zinc-700'] { color: #334744; }
 .seat-card.seat-turn { background: #fbfdfc; box-shadow: 0 2px 10px rgb(14 60 66 / 0.18); }
-@media (hover: hover) { .seat-card:not(.seat-turn) button:hover { background: rgb(251 253 252 / 0.45); } }
 /* #2984: the room the island keeps clear of the seats is declared in px (mobile-fit.ts, playHole), so the seats stop growing
    with the text before they reach it: a rail seat at 4/3 of its 100% size (256 px wide, its counts 16 px), and the strip's row at
    44 px with its points at 16 px. At 100% nothing changes. */
@@ -401,7 +425,12 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 }
 /* #3294: a row is its name and price, then the Place pill or the reason it is blocked at the right end. Either one drops
    under the price when large text leaves no room beside it. */
-.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 56px; padding: 6px 0; border-top: 1px solid #e3eae7; text-align: left; }
+/* #3330: its press wash is a layer behind the words that reaches 8 px past them with round corners, so the row and its pill
+   stay where they are. A border image reaches out without counting as content that is cut off. The list makes room for it, and the line between two rows is the list's. */
+.build-list > ul { margin-inline: -8px; padding-inline: 8px; }
+.build-list li { border-top: 1px solid #e3eae7; }
+.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; position: relative; isolation: isolate; width: 100%; min-height: 55px; padding: 6px 0; text-align: left; }
+.build-row::before { content: ""; position: absolute; z-index: -1; inset: 0; clip-path: inset(0 -8px round 8px); --press: inherit; border-image: linear-gradient(rgb(0 0 0 / var(--press)) 0 0) fill 0 / 0 / 0 8px; }
 .build-row[aria-disabled='true'] { cursor: not-allowed; }
 .build-row[aria-disabled='true'] b { color: var(--color-muted); }
 /* A good the hand is short of is a hollow chip: the good's symbol colour (--sym, hand-motion.css) on its edge and icon. */
@@ -942,7 +971,7 @@ input, select, textarea { border-color: var(--control-line); }
    out what is inside. White cards on the mist ground, one ink fill for "on", 44 px targets, 8 px gaps. Phone upright is the default;
    phone sideways is landscape up to 480 px tall; desktop is 1000 px wide and up. */
 .ss { display: flex; flex-direction: column; gap: 8px; padding: 8px; box-sizing: border-box; width: min(366px, calc(100vw - 1.5rem)); background: var(--ground); color: var(--ink); border-radius: var(--radius-sheet); box-shadow: var(--shadow-sheet); font-size: var(--text-body); line-height: var(--text-body--line-height); font-weight: var(--text-body--font-weight); }
-:root:not([data-controls="right"]) [data-head="column"] #table-menu.ss { right: auto; left: calc(100% - min(260px, 42vw)); }
+:root:not([data-controls="right"]) [data-head="column"] .table-menu.ss { right: auto; left: calc(100% - min(260px, 42vw)); }
 .ss *, .ss *::before, .ss *::after { box-sizing: border-box; }
 .ss button { cursor: pointer; }
 .ss button:focus-visible, .ss input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -950,7 +979,6 @@ input, select, textarea { border-color: var(--control-line); }
 .ss-head { display: flex; align-items: center; gap: 8px; min-height: 44px; flex: none; }
 .ss-head h2 { margin: 0 auto 0 0; font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: 600; letter-spacing: -0.01em; }
 .ss-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--radius-control); }
-.ss-icon:hover { background: var(--paper); }
 .ss-body { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .ss-card { background: var(--paper); border-radius: var(--radius-chip); padding: 8px; display: flex; flex-direction: column; gap: 4px; flex: none; }
 .ss-card h3 { margin: 0; padding: 0 4px; font-size: var(--text-body); line-height: 20px; font-weight: 600; }

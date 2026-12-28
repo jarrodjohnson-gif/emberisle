@@ -26,7 +26,7 @@ function focusChat() {
 }
 
 // shrink-0: a capped sheet scrolls, so a row never squeezes under 44 px.
-const ROW = "flex h-11 w-full shrink-0 cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-sm text-zinc-900 hover:bg-white/70";
+const ROW = "flex h-11 w-full shrink-0 cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-sm text-zinc-900";
 
 // `sheet` is the phone's bottom sheet: it names the seat at the top, since it sits away from its chip, and has a 44 px Close
 // for touch. The desktop rail's menu sits under its card, which already says it. Its value is the padding of the box that scrolls
