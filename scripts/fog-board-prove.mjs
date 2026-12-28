@@ -340,8 +340,7 @@ try {
   {
     const seat = await client({ name: "Ember", fog: "on", caps: ["expanded", "counter", "fog"] });
     assert.equal(seat.fog, "on", "a fog table opens");
-    // 740 px tall is the tallest screen whose caption sits beside the tabs; taller ones are read below (docs/design/calm-screens.md).
-    const context = await browser.newContext({ viewport: { width: 440, height: 740 }, deviceScaleFactor: 2, hasTouch: true, reducedMotion: "reduce" });
+    const context = await browser.newContext({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 2, hasTouch: true, reducedMotion: "reduce" });
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(`lobby: ${e.message}`));
     await page.goto(`${url()}&code=${seat.code}`);
@@ -349,7 +348,7 @@ try {
     await page.getByTestId("lobby-card").waitFor();
     await page.waitForFunction(() => /Fog\son/.test(document.body.innerText));
     await page.waitForTimeout(500);
-    const caps = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lobby-caption"], .lobby-head-rule')].filter((el) => el.offsetParent !== null).map((el) => {
+    const read = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="lobby-caption"], .lobby-head-rule')].filter((el) => el.offsetParent !== null).map((el) => {
       // The words as laid out: the text of each line, from the range of every character.
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), lines = [];
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -363,8 +362,15 @@ try {
       }
       return { text: el.innerText.replace(/\u00a0/g, " "), lines: lines.map((l) => l.text.replace(/\u00a0/g, " ").trim()), cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 };
     }));
-    check("the lobby caption is shown", caps.length === 1, JSON.stringify(caps));
+    let caps = await read();
+    check("the lobby caption reads whole at 440x956", caps.length === 1 && !caps[0].cut && /Wayfarer on/.test(caps[0].text) && /Fog on/.test(caps[0].text) && !caps[0].text.includes("\u2026"), JSON.stringify(caps));
+    await page.screenshot({ path: path.join(shots, `lobby-caption-440x956-${tag}.png`) });
+    // 740 px tall is the tallest screen whose caption sits beside the tabs, where it breaks (docs/design/calm-screens.md).
+    await page.setViewportSize({ width: 440, height: 740 });
+    await page.waitForFunction(() => !document.querySelector(".lobby-layout.rows"));
+    caps = await read();
     check("the lobby caption reads whole at 440x740", caps.length === 1 && !caps[0].cut && /Wayfarer on/.test(caps[0].text) && /Fog on/.test(caps[0].text) && !caps[0].text.includes("\u2026"), JSON.stringify(caps));
+    check("the lobby caption is shown", caps.length === 1, JSON.stringify(caps));
     check("the caption breaks at the dot: Wayfarer on \u00b7 over Fog on", caps.length === 1 && caps[0].lines.length === 2 && caps[0].lines[0].endsWith("\u00b7") && caps[0].lines[1] === "Fog on", JSON.stringify(caps[0]?.lines));
     await page.screenshot({ path: path.join(shots, `lobby-caption-440x740-${tag}.png`) });
     // The break must not depend on the font: widen and narrow every glyph and the break is still after the dot.
@@ -451,7 +457,8 @@ try {
         const want = fog === "on" ? [["Wayfarer on \u00b7 Fog on"], ["Wayfarer on \u00b7", "Fog on"]] : [["Wayfarer on"]];
         check(`${at}: the lobby caption reads whole, uncut`, m.shown === 1 && m.cut === 0 && !m.text.includes("\u2026") && want.some((x) => JSON.stringify(m.lines) === JSON.stringify(x)), JSON.stringify(m));
         if (h > 740) check(`${at}: the caption is one line under the ready count, flush with it and clear of Win at`, m.shown === 1 && m.lines.length === 1 && Math.abs(m.foot.left) <= 0.5 && m.foot.below >= 0 && m.foot.below <= 4 && m.foot.clear && m.place.height === 18, JSON.stringify({ place: m.place, foot: m.foot }));
-        else check(`${at}: the caption has its own line, flush with the Table tab and 4 px under the tabs`, m.shown === 1 && m.place.own && Math.abs(m.place.left) <= 0.5 && Math.abs(m.place.below - 4) <= 0.5 && m.place.height === 18, JSON.stringify(m.place));
+        else
+          check(`${at}: the caption has its own line, flush with the Table tab and 4 px under the tabs`, m.shown === 1 && m.place.own && Math.abs(m.place.left) <= 0.5 && Math.abs(m.place.below - 4) <= 0.5 && m.place.height === 18, JSON.stringify(m.place));
         check(`${at}: every visible lobby control is at least 44x44 px and inside the safe rect`, m.shown === 1 && !m.small.length && !m.outside.length, JSON.stringify({ small: m.small, outside: m.outside }));
         // Play games at 320x568 under a 20 px status bar: main already scrolls the card 8 px there (its games row keeps a 218 px floor
         // for an open game). The caption's line takes its 22 px from that floor, so the scroll stays main's 8 px and grows no further.

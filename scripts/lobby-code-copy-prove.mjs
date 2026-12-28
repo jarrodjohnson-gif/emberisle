@@ -339,15 +339,19 @@ try {
   assert.deepEqual(fade, [["opacity", "0.2s"], ["opacity", "0.2s"]], "motion on: the code and \"Copied\" cross-fade over 200 ms");
   // The tap starts a real opacity transition on the code, its icon and "Copied", read the moment "Copied" is set (frame timing in headless
   // Chromium is too coarse to sample a 200 ms fade).
-  const running = await moving.locator(".lobby-code").evaluate((button) => new Promise((resolve) => {
+  const faded = await moving.locator(".lobby-code").evaluate((button) => new Promise((resolve) => {
     new MutationObserver((_, observer) => {
       if (!button.hasAttribute("data-copied")) return;
       observer.disconnect();
-      resolve([...button.children].map((span) => { getComputedStyle(span).opacity; return span.getAnimations().map((a) => [a.transitionProperty, a.effect.getTiming().duration]); }));
+      const fades = (el) => { getComputedStyle(el).opacity; return el.getAnimations().map((a) => [a.transitionProperty, a.effect.getTiming().duration]); };
+      resolve({ words: [...button.querySelectorAll(":scope > span")].map(fades), icon: fades(button.querySelector(":scope > .lobby-copy")) });
     }).observe(button, { attributes: true });
     button.click();
   }));
-  assert.deepEqual(running, [[["opacity", 200]], [["opacity", 200]], [["opacity", 200]]], `motion on: the code, its copy icon and "Copied" each start a 200 ms opacity fade ${JSON.stringify(running)}`);
+  // The copy icon, the one <i> between them, fades with the code.
+  assert.deepEqual(faded.icon, [["opacity", 200]], `motion on: the copy icon starts the same fade ${JSON.stringify(faded)}`);
+  const running = faded.words;
+  assert.deepEqual(running, [[["opacity", 200]], [["opacity", 200]]], `motion on: the code and "Copied" each start a 200 ms opacity fade ${JSON.stringify(running)}`);
   await moving.waitForFunction(() => [...document.querySelector(".lobby-code").children].every((s) => s.getAnimations().length === 0));
   assert.deepEqual(await moving.locator(".lobby-code > span").evaluateAll((spans) => spans.map((s) => getComputedStyle(s).opacity)), ["0", "1"], "motion on: the fade ends on \"Copied\"");
   await moving.context().close();
