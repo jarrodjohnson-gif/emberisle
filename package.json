@@ -204,6 +204,7 @@
     "lobby-prove": "node scripts/lobby-prove.mjs",
     "lobby-wait-box-prove": "node scripts/lobby-wait-box-prove.mjs",
     "lobby-tictactoe-prove": "node scripts/lobby-tictactoe-prove.mjs",
+    "lobby-games-gaps-ui-prove": "node --import ./server/register.mjs scripts/lobby-games-gaps-ui-prove.mjs",
     "title-chunks-prove": "node scripts/title-chunks-prove.mjs",
     "loading-screen-prove": "node scripts/loading-screen-prove.mjs",
     "hidden-draws-prove": "node scripts/hidden-draws-prove.mjs",
