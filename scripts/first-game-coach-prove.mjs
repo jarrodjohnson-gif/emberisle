@@ -234,13 +234,11 @@ try {
     });
     assert.ok(holeUnchanged, "pointer-transparent coach text leaves board insets unchanged");
   }
-  // Skip sits inside the tip (#3342), so the keyboard reaches it from the menu going forward, and leaves it the same way back.
+  // Skip sits inside the tip (#3342), one press after the menu, and one press back.
   await page.getByRole("button", { name: "Table menu", exact: true }).focus();
-  const skipFocused = () => page.getByRole("button", { name: "Skip tips" }).evaluate((el) => el === document.activeElement);
-  let tabs = 0;
-  while (tabs < 80 && !(await skipFocused())) { await page.keyboard.press("Tab"); tabs++; }
+  await page.keyboard.press("Tab");
   assert.ok(await page.getByRole("button", { name: "Skip tips" }).evaluate((el) => el === document.activeElement), "keyboard Tab reaches Skip from the menu");
-  for (let i = 0; i < tabs; i++) await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
   assert.ok(await page.getByRole("button", { name: "Table menu", exact: true }).evaluate((el) => el === document.activeElement), "keyboard Shift+Tab goes back from Skip to the menu");
   mkdirSync("test-results", { recursive: true });
   await page.screenshot({ path: "test-results/first-game-coach-setup-390.png" });
