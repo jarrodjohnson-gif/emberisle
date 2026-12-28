@@ -142,7 +142,7 @@ const open = async (browser, view) => {
   return page;
 };
 
-const browser = await chromium.launch({ paintBoard: false });
+const browser = await chromium.launch({ paintBoard: "switch" });
 try {
   await Promise.all(VIEWS.map(async (view) => {
     const page = await open(browser, view);
@@ -157,6 +157,9 @@ try {
     await table(page, "main", ++seq);
     const tray = page.locator(".hud-tray");
     await tray.getByTestId("build-open").waitFor({ timeout: 20000 });
+    // The island is drawn behind the seats, then stands still: painting it on through every press takes four times as long.
+    await page.waitForFunction(() => window.__isle?.landReady && window.__isle.renders > 0, null, { timeout: 60000 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => { window.__paintBoard = false; done(); }))));
     await answers(page, view, "Build", tray.getByTestId("build-open"));
     await answers(page, view, "Trade", tray.getByRole("button", { name: "Trade", exact: true }));
     await answers(page, view, "Fortune", tray.getByTestId("fortunes-button"));
