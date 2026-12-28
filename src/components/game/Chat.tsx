@@ -184,11 +184,7 @@ const LogRow = memo(function LogRow({ line, mine }: { line: GameLogLine; mine: s
 // row keeps its key and its place. Keyed by position, each row took the next line's text.
 const logKeys = new WeakMap<GameLogLine, number>();
 let logSeq = 0;
-function logKey(line: GameLogLine) {
-  let key = logKeys.get(line);
-  if (!key) logKeys.set(line, (key = ++logSeq));
-  return key;
-}
+const logKey = (line: GameLogLine) => logKeys.get(line) ?? (logKeys.set(line, ++logSeq), logSeq);
 
 // The panel: the two tabs, then the Chat tab (the log, the six emoji and the input) or the Sounds & stickers tab.
 // `onEscape` is the dock's minimize; `actions` are the dock's Mute and Minimize, in the tab row.
@@ -217,8 +213,8 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
   // Reflow at either dimension can scroll the log before its resize observer repins it.
   const pinnedSize = useRef({ width: 0, height: 0 });
   const withLog = game;
-  // The mute hook hands back a new set at every draw. Seat ids have no line break in them.
-  const mutedKey = [...muted].join("\n");
+  // The mute hook hands back a new set at every draw, so the list below goes by what is in it.
+  const mutedKey = [...muted].join();
 
   useEffect(() => {
     const el = log.current;
@@ -251,10 +247,9 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
   // this component's too) leaves it and every row alone.
   type Row = { at: number; node: ReactNode } | { at: number; react: ReactLine; count: number };
   const rowsShown = useMemo(() => {
-    const hidden = new Set(mutedKey ? mutedKey.split("\n") : []);
     const lines: Row[] = [];
-    for (const line of chat) if (!hidden.has(line.seat)) lines.push({ at: line.at, node: <Line key={`c${line.id}`} line={line} me={me} /> });
-    for (const line of reactLog) if (!hidden.has(line.seat)) lines.push({ at: line.at, react: line, count: 1 });
+    for (const line of chat) if (!muted.has(line.seat)) lines.push({ at: line.at, node: <Line key={`c${line.id}`} line={line} me={me} /> });
+    for (const line of reactLog) if (!muted.has(line.seat)) lines.push({ at: line.at, react: line, count: 1 });
     if (withLog) for (const line of gameLog) lines.push({ at: line.at, node: <LogRow key={`g${logKey(line)}`} line={line} mine={mine} /> });
     lines.sort((x, y) => x.at - y.at);
     const shown: Row[] = [];
