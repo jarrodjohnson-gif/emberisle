@@ -125,7 +125,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
           // #2841: when the name can't fit beside Close (large text on a small phone), it takes its own line under Close
           // (wrap-reverse) and wraps there, so it is never cut. Close, its gaps and padding are in px: large text must not grow them.
           <div className="flex shrink-0 flex-wrap-reverse items-center justify-between gap-x-2">
-            <p data-testid="menu-seat" className="flex min-w-0 max-w-full flex-auto items-center gap-[8px] px-[8px] text-sm font-medium text-zinc-900">
+            <p data-testid="menu-seat" className="menu-seat flex min-w-0 max-w-full flex-auto items-center gap-[8px] px-[8px] text-sm font-medium text-zinc-900">
               <SeatDot color={p.color} className="size-3" />
               <SeatNo n={p.seat} />
               <span className="min-w-0 break-words">{p.name}</span>

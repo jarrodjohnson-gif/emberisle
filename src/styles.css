@@ -277,8 +277,8 @@ body:has([data-head="column"] .seat-card:nth-child(4)) div:has(> .hud-col) { hei
    so nothing here reaches a classic table. The number takes the name's type; every seat dot gets the 1 px #1c1915 outline. */
 .seat-no { flex-shrink: 0; font-size: 13px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
 aside .seat-no { font-size: 15px; line-height: 20px; }
-[data-testid='menu-seat'] .seat-no { font-size: 14px; line-height: 20px; }
-body:has(.seat-no) :is(.seat-dot, [data-testid='menu-seat'] > :first-child) { box-shadow: inset 0 0 0 1px #1c1915; }
+.menu-seat .seat-no { font-size: 14px; line-height: 20px; }
+body:has(.seat-no) :is(.seat-dot, .menu-seat > :first-child) { box-shadow: inset 0 0 0 1px #1c1915; }
 /* A numbered strip cell too narrow for its short name keeps as many whole letters as fit: each letter is a flex item, one
    that does not fit wraps to a second line, and the one-line box hides that line. Measured by the browser, so it holds
    for any font (six seats on a 390 px phone show two letters in Inter, fewer in a wider font). */
@@ -813,7 +813,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .win-dice polyline { fill: none; stroke: var(--color-fg); stroke-opacity: 0.28; stroke-width: 1.5; stroke-dasharray: 3 3; }
 .win-dice text { font-size: 12px; fill: var(--color-muted); text-anchor: middle; }
 /* #2397: over 160% text the Fortunes title stops at 32 px, or a wide font pushes Close out of a sideways tray (13 px in DejaVu Sans). */
-#fortune-title { font-size: min(1.25rem, 32px); }
+.fortune-title { font-size: min(1.25rem, 32px); }
 /* #3292: in the 260 px sideways column five 44 px goods chips and their gaps take 236 px, 20 more than a row's inside, so stone ran past
    the row and was cut. The rows go 6 px nearer the tray's edges and the chips use the row's side padding, up to 6 px from its edges. */
 .fortune-column { scrollbar-width: thin; }

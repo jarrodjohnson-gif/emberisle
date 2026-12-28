@@ -132,7 +132,7 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
       className={cn("pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex max-w-md flex-col gap-2 overflow-y-auto rounded-[24px] bg-surface p-[12px] shadow-[0_8px_32px_rgb(28_25_21/0.18)]", className)}
     >
       <div className="flex items-center justify-between gap-[12px] pl-1">
-        <h2 id="fortune-title" className="text-title">
+        <h2 id="fortune-title" className="fortune-title text-title">
           Fortunes
         </h2>
         <Button variant="ghost" className="size-[44px] min-w-[44px] p-0" onClick={onClose} aria-label="Close" back>

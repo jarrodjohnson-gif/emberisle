@@ -2,8 +2,8 @@
 // sideways (844x390), by touch, for Build, Trade, Fortunes, Costs, How to play, Game log, a seat's sheet and a counter-offer:
 // 1. 60 ms in, the sheet is part way: opacity between 0 and 1, and up to 16 px low. Its backdrop fades and never moves.
 // 2. By 220 ms the motion is over, and 400 ms after it came the sheet is at rest and stays there.
-// 3. Close takes the sheet off the page at once. A copy sinks and fades for 150 ms, takes no press and no focus, and carries no
-//    id, role, label or test id. 400 ms after Close nothing of it is left.
+// 3. Close takes the sheet off the page at once. A copy sinks and fades for 150 ms, takes no press and no focus, looks the same, and
+//    carries no id, role, label or test id. 400 ms after Close nothing of it is left.
 // 4. With reduced motion the sheet is at rest in its first frame, and Close leaves nothing behind.
 // 5. Focus is inside the sheet within one frame, and back outside it when the close starts.
 // 6. A sheet opened during a close, the same one included, stands alone at once, and its backdrop does not flash the island.
@@ -29,10 +29,11 @@ const browser = await (ENGINE === "webkit" ? webkit.launch() : chromium.launch({
 const errors = [];
 let code = 0;
 
-// An online table on your turn, with goods and Fortunes to spend. The seats are people, so no bot moves under the proof.
+// An online table on your turn, with goods and Fortunes to spend. The seats are people, so no bot moves under the proof, and
+// there are five, so each one shows its number.
 const table = async () => {
-  const { createGame } = await import("/src/lib/game/board.ts");
-  const st = createGame({ seed: 20261227, humans: ["Ember", "Tide", "Pine"].map((name) => ({ name })), bots: 0 });
+  const { createAnyGame } = await import("/src/lib/game/expanded.ts");
+  const st = createAnyGame({ seed: 20261227, humans: ["Ember", "Tide", "Pine", "Dune", "Moss"].map((name) => ({ name })), bots: 0 });
   st.players.forEach((p) => {
     p.resources = { timber: 4, clay: 3, wool: 3, grain: 2, ore: 2 };
     p.hidden = { knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 0 };
@@ -92,6 +93,13 @@ const tools = () => {
     }
     return out;
   };
+  // How each part of a sheet is drawn, to compare the copy with the sheet it stands for.
+  const drawn = (root) =>
+    [root, ...root.querySelectorAll("*")].map((el) => {
+      const s = getComputedStyle(el);
+      return [el.localName, el.offsetWidth, el.offsetHeight, s.fontSize, s.fontWeight, s.color, s.backgroundColor, s.boxShadow, s.borderRadius, s.display, s.visibility].join(" ");
+    });
+  const differs = (was, now) => now.flatMap((n, i) => (n === was[i] ? [] : [`${was[i]} became ${n}`])).slice(0, 4);
   const copies = () => [...document.querySelectorAll("[data-sheet-leaving]")];
   // What `then` returns in the moment `sheet` leaves the page, before any frame is drawn.
   const leaves = (sheet, then) =>
@@ -129,6 +137,7 @@ const tools = () => {
     watchClose(sel) {
       window.__left = new Promise((done) => {
         const sheet = document.querySelector(sel), wash = washOf(sheet), r = sheet.getBoundingClientRect();
+        const was = drawn(wash ?? sheet);
         const see = new MutationObserver(async () => {
           if (sheet.isConnected) return;
           see.disconnect();
@@ -137,6 +146,7 @@ const tools = () => {
             const inner = wash ? copy.firstElementChild : copy;
             out.motion = read(inner, wash && copy, 150);
             out.names = [copy, ...copy.querySelectorAll("*")].flatMap((el) => ["id", "role", "data-testid", "aria-labelledby"].filter((n) => el.hasAttribute(n)));
+            out.changed = differs(was, drawn(copy));
             out.inert = copy.inert && copy.ariaHidden === "true";
             const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             out.pressed = copy.contains(under);
@@ -155,6 +165,10 @@ const tools = () => {
     async reopen(sel, openSel, nextSel) {
       const next = document.querySelector(openSel);
       const first = document.querySelector(sel);
+      // At 200% text, where a sheet's own type rules show, the copy still looks like the sheet.
+      document.documentElement.style.fontSize = "200%";
+      const was = drawn(washOf(first) ?? first);
+      let changed = [];
       const came = new Promise((done) => {
         const see = new MutationObserver(() => {
           const sheet = document.querySelector(nextSel);
@@ -167,11 +181,13 @@ const tools = () => {
       });
       const left = leaves(first, () => {
         const sinking = copies().length;
+        if (sinking) changed = differs(was, drawn(copies()[0]));
+        document.documentElement.style.fontSize = "";
         next.click();
         return sinking;
       });
       first.querySelector('button[aria-label="Close"]').click();
-      const out = { sinking: await left, ...(await came) };
+      const out = { sinking: await left, changed, ...(await came) };
       await wait(400);
       return { ...out, later: copies().length + document.querySelectorAll(nextSel).length };
     },
@@ -269,6 +285,7 @@ async function run(v, still) {
       assert.ok(end.seen < 0.001 && end.low > 15.99, `${say}: unseen and 16 px low by 150 ms: ${JSON.stringify(end)}`);
       assert.ok(times.every((t) => t === 150) && props.sort().join() === "opacity,transform", `${say}: closes in 150 ms on opacity and transform: ${times} ${props}`);
       assert.equal(mid.washMoves, false, `${say}: the backdrop fades out in place`);
+      assert.deepEqual(left.changed, [], `${say}: the copy looks like the sheet`);
       assert.deepEqual([left.names, left.inert, left.pressed], [[], true, false], `${say}: the copy has no names and takes nothing: ${JSON.stringify(left)}`);
     }
 
@@ -279,6 +296,7 @@ async function run(v, still) {
     await page.locator(sel).waitFor();
     const two = await page.evaluate(([s, o, n]) => window.__sheets.reopen(s, o, n), [sel, ...next]);
     assert.deepEqual([two.sinking, two.copies, two.sheets, two.later], [still ? 0 : 1, 0, 1, 1], `${say}: a sheet opened during the close stands alone: ${JSON.stringify(two)}`);
+    assert.deepEqual(two.changed, [], `${say}: at 200% text the copy looks like the sheet`);
     if (!still && two.wash && came.hasWash) assert.equal(two.start.wash, 1, `${say}: the next backdrop is there at once`);
     await page.locator(next[1]).getByRole("button", { name: "Close", exact: true }).tap();
     await page.locator(next[1]).waitFor({ state: "detached" });
