@@ -13,6 +13,7 @@ import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { useGame } from "@/lib/game/store";
 import { COST, RESOURCES, type GameState, type PlayerState } from "@/lib/game/types";
+import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -43,8 +44,8 @@ export function BuildList({ state, me, opener, onClose }: { state: GameState; me
   }, []);
   const deckLeft = state.deckLeft ?? state.deck.length;
   return (
-    <div className="build-wash absolute inset-0 z-30 flex items-end justify-center" {...backdrop}>
-      <div ref={root} role="dialog" aria-modal="true" aria-labelledby="build-title" data-testid="build-list" className="tray-sheet flex max-h-[80dvh] w-full max-w-[520px] portrait:max-w-[640px] flex-col">
+    <div ref={washMotion} className="build-wash absolute inset-0 z-30 flex items-end justify-center" {...backdrop}>
+      <div ref={root} role="dialog" aria-modal="true" aria-labelledby="build-title" data-testid="build-list" className="build-list tray-sheet flex max-h-[80dvh] w-full max-w-[520px] portrait:max-w-[640px] flex-col">
         <div className="flex shrink-0 items-center justify-between gap-3">
           <h2 id="build-title" className="text-[20px] font-bold leading-7">Build</h2>
           <Button variant="ghost" className="-mr-[12px] size-11 p-0" onClick={onClose} aria-label="Close" back>

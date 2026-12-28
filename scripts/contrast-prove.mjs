@@ -9,7 +9,7 @@
 // #513: the win headline (dark text, seat colour as a dot) for each seat colour as winner, same text-transparent sampling.
 // #1419: How to play and Costs on the grey-green wash: each sheet is opaque, and its title, body, rows and win line read >= 4.5:1.
 // #1608: the six colours of a five or six seat table: the win headline for each as winner, and each seat dot's edge (3:1).
-// #2293: the first-game coach's chipless "Skip tips" on the sea at 390x844, 844x390 and 1280x720, same text-transparent sampling.
+// #2293: the first-game coach's chipless "Skip tips" on its tip at 390x844, 844x390 and 1280x720, same text-transparent sampling.
 // Run: npm run contrast-prove
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -269,7 +269,8 @@ try {
     await pg.screenshot({ path: `test-results/contrast-prove-${tag}.png` });
     await pg.close();
   }
-  // #2293: the first-game coach's "Skip tips" has no chip: its 12 px text sits on the sea in the header's skip slot.
+  // #2293: the first-game coach's "Skip tips" is a word on the tip's own ground (#3342). Its 44 px target covers
+  // the tip's lines around it, so the sample is the word's own box.
   for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]) {
     const tag = `${viewport.width}x${viewport.height}`;
     const pg = await openPage({ viewport });
@@ -291,8 +292,13 @@ try {
       g.setState({ state: st, banner: null });
     });
     await pg.locator('[data-testid="first-game-coach"][data-step="3"]').waitFor();
-    await pg.locator("[data-coach-skip-slot] button", { hasText: "Skip tips" }).evaluate((node) => { node.dataset.testid = "coach-skip"; });
-    sampled.push(...(await sample(pg, "coach-skip", `${tag} first-game coach Skip tips on the sea`)));
+    await pg.locator("[data-coach-skip-slot] button", { hasText: "Skip tips" }).evaluate((node) => {
+      const word = document.createElement("span");
+      word.dataset.testid = "coach-skip";
+      word.append(...node.childNodes);
+      node.append(word);
+    });
+    sampled.push(...(await sample(pg, "coach-skip", `${tag} first-game coach Skip tips on the tip`)));
     await pg.close();
   }
   // #513: the win headline on the sheet, for every seat colour as the winner, sampled with its text made transparent.

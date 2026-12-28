@@ -6,10 +6,11 @@
 // - after a handoff the leaver may open a new one, and the new host may not;
 // - a guest seat's tag, a finished game and a table with nobody connected never block;
 // - junk tags are ignored, and a tag never sits anyone down;
-// - a signed-in profile is refused on a fresh device with no tags, and is not blocked by another profile's table.
+// - a signed-in profile is refused on a fresh device with no tags, and is not blocked by another profile's table;
+// - #3333: the refusal names the table only to its own host, and only the host seat's secret closes it, for everyone.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
@@ -299,5 +300,74 @@ check("the host of a finished game rejoins it and is still its host", fw.type ==
 const finNew = await client();
 finNew.send({ type: "hello", name: "Fin", hostTags: [fw.hostTag] });
 check("a finished game does not block its connected host", (await finNew.reply()).type === "welcome");
+
+// --- #3333: a host who left a running game is told which table is theirs, and may close it --------------------------------
+// Two running games, restored from room files: LEFT's host is a guest, KEEP's is signed in as Ember. A guest stays at each.
+host.kill("SIGKILL");
+await new Promise((r) => host.once("exit", r));
+const [HOST, GUEST, BOT] = [seats.indexOf(finSeat), seats.indexOf(gilSeat), seats.findIndex((x) => x.bot)];
+const running = { ...game, phase: "main", winner: null };
+for (const [code, profileId] of [["LEFT", undefined], ["KEEP", EMBER.id]]) {
+  const held = seats.map((x, i) => ({ ...x, secret: `${code}-secret-${i}`, ...(profileId && i === HOST ? { profileId } : {}) }));
+  writeFileSync(path.join(ROOMS_DIR, `${code}.json`), JSON.stringify({ code, host: finSeat.id, next: 3, visibility: "private", chat: [], chatSeq: 0, game: running, seats: held, shape: 2, savedAt: Date.now() }));
+}
+port = await boot();
+const sit = async (code, i) => {
+  const c = await client();
+  c.send({ type: "hello", code, secret: `${code}-secret-${i}` });
+  return { c, m: await c.reply() };
+};
+const ask = async (msg) => {
+  const c = await client();
+  c.send(msg);
+  const m = await c.next((x) => ["welcome", "error", "tableClosed", "seats"].includes(x.type), "an answer");
+  await c.drop();
+  return m;
+};
+const create = (extra) => ask({ type: "hello", name: "Again", ...extra });
+const says = (m, code) => JSON.stringify(m).includes(code);
+for (const code of ["LEFT", "KEEP"]) {
+  const h = await sit(code, HOST);
+  check(`${code}: its host sits down`, h.m.type === "welcome" && h.m.host === true, h.m);
+  const g = await sit(code, GUEST);
+  check(`${code}: a guest sits down`, g.m.type === "welcome" && g.m.host === false, g.m);
+  // Leave in a game is a drop: the host seat is held.
+  h.c.send({ type: "leave" });
+  await h.c.drop();
+  await g.c.next((m) => m.type === "seats" && m.seats.some((x) => x.id === h.m.you && x.away), "the host is away");
+  const tag = h.m.hostTag;
+  const mine = await create(code === "LEFT" ? { hostTags: [tag] } : { credential: EMBER.credential });
+  check(`${code}: the refusal names the host's own table`, mine.type === "error" && mine.message === REFUSED && mine.table === code, mine);
+  if (code === "KEEP") {
+    const tide = await create({ credential: TIDE.credential, hostTags: [tag] });
+    check("KEEP: another profile on the host's browser is refused and hears no code", tide.message === REFUSED && !says(tide, code), tide);
+    const out = await create({ hostTags: [tag] });
+    check("KEEP: nor does that browser once signed out", out.message === REFUSED && !says(out, code), out);
+  }
+  const other = await create({ credential: TIDE.credential, hostTags: [g.m.hostTag] });
+  check(`${code}: a guest seat's tag names no table, and opens one`, other.type === "welcome" && !says(other, code), other);
+
+  for (const [why, extra] of [["no secret", {}], ["a wrong secret", { secret: "x" }], ["the host tag", { secret: tag }], ["a guest's secret", { secret: `${code}-secret-${GUEST}` }], ["the bot's secret", { secret: `${code}-secret-${BOT}` }], ["the host's profile", { credential: EMBER.credential }]]) {
+    const m = await ask({ type: "closeTable", code, ...extra });
+    check(`${code}: closeTable with ${why} is refused`, m.type === "error" && m.message === "Only the host can close the table.", m);
+  }
+  const back = await sit(code, HOST);
+  check(`${code}: it is still open, and the seat secret brings the host back as host`, back.m.type === "welcome" && back.m.host === true && back.m.you === h.m.you, back.m);
+  back.c.send({ type: "leave" });
+  await back.c.drop();
+
+  const gone = new Promise((r) => g.c.ws.once("close", r));
+  const closed = await ask({ type: "closeTable", code, secret: `${code}-secret-${HOST}` });
+  check(`${code}: the host seat's secret closes it`, closed.type === "tableClosed", closed);
+  await g.c.next((m) => m.type === "error" && m.message === "The table closed.", "the guest hears that the table closed");
+  await Promise.race([gone, wait(5000).then(() => fail(`${code}: the guest's socket stayed open`))]);
+  check(`${code}: the guest hears it and is let go`, true);
+  const after = await sit(code, GUEST);
+  check(`${code}: nobody can rejoin it`, after.m.type === "error" && after.m.message === "No table with that code", after.m);
+  for (const until = Date.now() + 5000; existsSync(path.join(ROOMS_DIR, `${code}.json`)); await wait(20)) if (Date.now() > until) fail(`${code}: its room file stayed`);
+  check(`${code}: closing it twice is fine`, (await ask({ type: "closeTable", code, secret: `${code}-secret-${HOST}` })).type === "tableClosed");
+  const next = await create(code === "LEFT" ? { hostTags: [tag] } : { credential: EMBER.credential });
+  check(`${code}: its host may open a new table at once`, next.type === "welcome", next);
+}
 console.log(`host-player-prove: ${passed} checks passed`);
 process.exit(0);

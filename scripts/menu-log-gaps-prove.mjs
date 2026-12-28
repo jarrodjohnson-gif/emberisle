@@ -140,14 +140,35 @@ await part("menu", {}, async ({ page, menu, button, set, frames, focus, heardBac
     }
     await rows();
     same(await count("side-toggle"), 0, "a wide screen has no Side row");
-    // Each look row marks its picked choice, and pressing the other moves the mark and the setting.
-    for (const [id, a, b] of [["water", "Crystal", "Simple"], ["view", "Diorama", "Overhead"], ["board", "Jelly", "Classic"]]) {
+    // #3491: with no saved water, the graphics check waits while the menu is open, so the Water row can't change under a tap.
+    const check = (on) => page.evaluate(async (on) => {
+      const isle = window.__isle;
+      if (on) Object.assign(isle, { choice: null, probed: null, probe: { stage: "simple", frames: 0, ms: 0 } }), isle.applyWater();
+      const from = isle.renders;
+      for (let i = 0; i < 400 && isle.probe && (isle.renders - from < 30 || performance.now() - isle.lastPointer < 1500); i++) isle.wake(), await new Promise((r) => setTimeout(r, 20));
+      return { frames: isle.probe?.frames ?? "done", drawn: isle.renders - from >= 5 };
+    }, on);
+    same(await check(true), { frames: 0, drawn: true }, "the graphics check waits while the Table menu is open");
+    await page.keyboard.press("Escape");
+    await gone(menu);
+    const after = await check(false);
+    same(after.frames !== 0, true, "the graphics check goes on once the menu is closed");
+    await rows();
+    // Each look row shows its picked choice and says both (#3491), and a press swaps them. A saved Crystal comes first: with none, the
+    // graphics check may still be choosing the water, and could swap the row under the press.
+    await page.evaluate(() => window.__emberisle.getState().setWaterChoice("crystal"));
+    await page.waitForFunction(() => window.__emberisle.getState().water?.source === "saved");
+    for (const [id, title, a, b] of [["water", "Water", "Crystal", "Simple"], ["view", "View", "Diorama", "Overhead"], ["board", "Board", "Jelly", "Classic"]]) {
       const group = page.getByTestId(`${id}-toggle`);
-      const marked = () => group.locator("[aria-pressed=true]").allTextContents();
-      for (const pick of [a, b, a]) {
-        await group.getByRole("button", { name: pick, exact: true }).click();
-        await frames();
-        same(await marked(), [pick], `${id}: ${pick} is the one marked after a press`);
+      const row = group.getByRole("button");
+      const shown = async () => [(await row.allTextContents()).map((t) => t.trim()), await row.evaluateAll((all) => all.map((el) => el.getAttribute("aria-label")))];
+      // Each row starts on its first choice, which is checked before any press.
+      for (const [step, [pick, other]] of [[a, b], [b, a], [a, b]].entries()) {
+        if (step > 0) {
+          await group.getByRole("button", { name: `${title}: ${other}. Switch to ${pick}.`, exact: true }).click();
+          await frames();
+        }
+        same(await shown(), [[`${title} ${pick}`], [`${title}: ${pick}. Switch to ${other}.`]], `${id}: ${pick} is the one shown and said`);
       }
     }
     await page.evaluate(() => window.__emberisle.setState({ boardFail: { text: "Jelly did not load.", retry: () => (window.__retried = true) } }));
@@ -507,14 +528,17 @@ await part("discard", {}, async ({ page, set, frames, focus, piece }) => {
 await part("tips", {}, async ({ page, frames, piece }) => {
   const KEY = "emberisle-first-game-coach";
   const TIP = {
-    first: "Tip 1 of 3 · Place both opening outposts. Hover or tap a glowing corner to compare its pips.",
-    second: "Tip 1 of 3 · Lay your path, then place the second outpost. Compare pips before you Place.",
-    roll: "Tip 2 of 3 · You gain goods when your numbers roll",
-    path: "Tip 3 of 3 · Build a path first. Costs are in the menu.",
-    outpost: "Tip 3 of 3 · Now place an outpost at a connected corner. Costs are in the menu.",
-    build: "Tip 3 of 3 · Build when you have goods and a legal spot. Costs are in the menu.",
-    move: "Tip 3 of 3 · Move the wayfarer, then pick who to take from.",
-    pick: "Tip 3 of 3 · Pick who to take from.",
+    first: "Tip · Place an outpost. Hexes with a 6 or an 8 pay most often.",
+    firstPath: "Tip · Place a path from your outpost. Drag the island to turn it.",
+    second: "Tip · Place your second outpost. Its hexes each pay 1 good now.",
+    roll: "Tip · Roll. Anyone's roll pays you if it's one of your numbers.",
+    path: "Tip · You can afford a path. Open Build.",
+    outpost: "Tip · You can afford an outpost. Open Build.",
+    goal: "Tip · First to 10 points wins. An outpost is 1, a stronghold 2.",
+    short: "Tip · Short of goods? Open Trade, or end your turn.",
+    corner: "Tip · No free corner yet. Build another path to reach one.",
+    move: "Tip · On a 7, move the wayfarer: block a hex, take 1 good.",
+    pick: "Tip · Pick who to take 1 good from.",
   };
   // One board for every case: each seat's first outpost and path, plus this seat's next path and the corner it opens.
   await page.evaluate(async () => {
@@ -581,10 +605,10 @@ await part("tips", {}, async ({ page, frames, piece }) => {
     await join(null, { phase: "setupSettle", homes: 0, rolls: 0 });
     await says(TIP.first, "a first game starts on the outpost tip");
     await to({ phase: "setupRoad", rolls: 0 });
-    await says(TIP.second, "one outpost down, the tip is for the path and the second one");
+    await says(TIP.firstPath, "one outpost down, the tip is for its path");
     same(await saved(), "", "the first outpost does not finish the setup tip");
     await to({ phase: "setupSettle", rolls: 0 });
-    await says(TIP.second, "the tip stays for the second outpost");
+    await says(TIP.second, "the path down, the tip is for the second outpost");
     await to({ phase: "setupRoad", homes: 2, rolls: 0 });
     await says(null, "the second outpost ends the setup tip at once");
     same(await saved(), "setup", "the setup tip is saved as done");
@@ -599,19 +623,31 @@ await part("tips", {}, async ({ page, frames, piece }) => {
     await to({ phase: "main", rolls: 2 });
     await says(TIP.path, "after the roll, the tip is for a path");
     same(await saved(), "setup,roll", "the roll tip is saved as done");
-    await to({ phase: "roll", rolls: 2 });
-    await says(null, "the roll tip does not come back on the next turn");
+    await to({ phase: "roll", rolls: 2 }, { banner: "Ember builds a path." });
+    await says(null, "news on the next turn's roll keeps the win tip away");
+    await to({ phase: "main", rolls: 3 });
+    await says(TIP.goal, "so it comes after that roll");
+    await to({ phase: "roll", by: "bot", rolls: 3 });
+    await to({ phase: "roll", rolls: 3 });
+    await says(null, "and once seen there, it does not come again");
+    await join({ setup: true, roll: true }, { phase: "roll", rolls: 3 });
+    await says(TIP.goal, "with no news, the roll says how to win");
+    await to({ phase: "roll", rolls: 3, victoryTarget: 7 });
+    await says(TIP.goal.replace("10", "7"), "with the table's own number");
+    await to({ phase: "main", rolls: 4 });
+    await to({ phase: "roll", rolls: 4 });
+    await says(null, "neither roll tip comes back on the turn after");
   });
 
   await piece("building", async () => {
     await join({ setup: true, roll: true }, {});
     await says(TIP.path, "a reload keeps the place in the tips");
-    for (const [table, why] of [[{ me: { goods: 0 } }, "too few goods"], [{ me: { pathsLeft: 0 } }, "no paths left"], [{ noRoom: true, homes: 0 }, "no edge to build on"]]) {
+    for (const [table, why, want] of [[{ me: { goods: 0 } }, "too few goods", TIP.short], [{ me: { pathsLeft: 0 } }, "no paths left", null], [{ noRoom: true, homes: 0 }, "no edge to build on", null]]) {
       await to(table);
-      await says(TIP.build, `with ${why}, the tip does not say to build a path now`);
+      await says(want, `with ${why}, the tip does not say to build a path now`);
     }
     await join({ setup: true, roll: true }, { path: true, me: { pathsLeft: 0 } });
-    await says(TIP.build, "an open corner alone does not bring the outpost tip before a path is built");
+    await says(null, "an open corner alone does not bring the outpost tip before a path is built");
     await join({ setup: true, roll: true }, {});
     await to({ home: true, path: true, by: "bot" });
     await to({ path: true, homes: 2, me: { pathsLeft: 0 } });
@@ -623,9 +659,9 @@ await part("tips", {}, async ({ page, frames, piece }) => {
     await to({ path: true });
     await says(TIP.outpost, "a path built, the tip is for an outpost");
     same(await saved(), "setup,roll,path", "the path is saved");
-    for (const [table, why] of [[{ path: true, me: { goods: 0 } }, "too few goods"], [{ path: true, me: { outpostsLeft: 0 } }, "no outposts left"], [{}, "no open corner"]]) {
+    for (const [table, why, want] of [[{ path: true, me: { goods: 0 } }, "too few goods", TIP.short], [{ path: true, me: { outpostsLeft: 0 } }, "no outposts left", null], [{}, "no open corner", TIP.corner]]) {
       await to(table);
-      await says(TIP.build, `with ${why}, the tip does not say to place an outpost now`);
+      await says(want, `with ${why}, the tip does not say to place an outpost now`);
     }
     await to({ path: true });
     await to({ path: true, home: true });
@@ -719,11 +755,11 @@ await part("phone", { width: 700, height: 360, touch: true }, async ({ page, row
     const side = page.getByTestId("side-toggle");
     const picks = [];
     for (const name of ["Right", "Left"]) {
-      await side.getByRole("button", { name }).tap();
+      await side.getByRole("button", { name: `Switch to ${name}` }).tap();
       await frames();
-      picks.push(...(await side.locator("[aria-pressed=true]").allTextContents()), await page.evaluate(() => window.__emberisle.getState().controlsSide));
+      picks.push(...(await side.getByRole("button").allTextContents()).map((t) => t.trim()), await page.evaluate(() => window.__emberisle.getState().controlsSide));
     }
-    same(picks, ["Right", "right", "Left", "left"], "Side puts the controls on the side that is pressed, and marks it");
+    same(picks, ["Side Right", "right", "Side Left", "left"], "Side puts the controls on the side it names, and shows it");
     await page.setViewportSize({ width: 360, height: 700 });
     await goes(side, "an upright phone has no Side row");
   });

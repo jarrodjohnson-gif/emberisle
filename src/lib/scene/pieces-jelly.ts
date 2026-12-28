@@ -33,18 +33,24 @@ const rbox = (w: number, h: number, d: number, r: number, hex: string | THREE.Co
 const disc = (r: number, h: number, hex: string | THREE.Color, y = 0, seg = 28) => col(new THREE.CylinderGeometry(r, r * 1.03, h, seg).translate(0, y + h / 2, 0), hex);
 
 // #3048: the board rebuilds every piece on every move, and shaping one is slow. So each different piece is shaped once and
-// its meshes share it. The board disposes what it clears; a disposed shape uploads again when the next mesh draws.
+// its meshes share it. #3178: disposeGroup leaves a shape on the graphics card, so a move sends only what is new.
 const shapes = new Map<string, THREE.BufferGeometry>();
 function mesh(key: string, build: () => THREE.BufferGeometry[], k = K) {
   let shape = shapes.get(key);
   if (!shape) {
     const parts = build();
     shapes.set(key, (shape = mergeGeometries(parts).scale(k, k, k)));
+    shape.userData["shared"] = true;
     for (const p of parts) p.dispose();
   }
   const m = new THREE.Mesh(shape, JELLY_PIECE_MAT);
   m.castShadow = true;
   return m;
+}
+// Takes every shape off the graphics card, and three's dispose listeners (which hold their renderer) off every shape. The points
+// stay: a renderer that is still up, or the next one, sends a shape again when it draws it.
+export function freePieceShapes() {
+  for (const shape of shapes.values()) shape.dispose();
 }
 // Walls in the seat's own colour, roofs and tops a touch deeper, so the seat dominates in both views.
 const deep = (seat: string) => new THREE.Color(seat).multiplyScalar(0.82);

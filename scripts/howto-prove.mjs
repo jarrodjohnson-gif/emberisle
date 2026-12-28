@@ -14,6 +14,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const PORT = Number(process.env.VITE_PORT) || 8104;
@@ -55,6 +56,7 @@ try {
     await open.click();
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await dialog.waitFor();
+    await sheetAtRest(dialog);
     assert.match(await dialog.innerText(), /Win at 10 points/, `${c.name}: default target in title help`);
     await dialog.getByRole("button", { name: "Close" }).click();
     await dialog.waitFor({ state: "detached" });
@@ -63,6 +65,7 @@ try {
     await page.getByRole("button", { name: "Table menu" }).click();
     await page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "How to play" }).click();
     await dialog.waitFor();
+    await sheetAtRest(dialog);
     assert.match(await dialog.innerText(), /Win at 7 points/, `${c.name}: selected target in table help`);
     assert.match(await dialog.innerText(), /The wayfarer is off here, so nothing is blocked or taken/, `${c.name}: fixed Off rule in table help`);
     assert.match(await dialog.innerText(), /largest army \(3 or more Wayfarers played\)/, `${c.name}: useful Off fortunes in help`);
@@ -282,12 +285,14 @@ try {
       await open.scrollIntoViewIfNeeded();
       await (size.touch ? open.tap() : open.click());
       await dialog.waitFor();
+      await sheetAtRest(dialog);
       const titleLay = await checkSetup(page, dialog, `${tag} title`, size.touch, { target: 10, wayfarer: wayfarerRules("on") });
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       assert.ok(await open.evaluate((el) => document.activeElement === el), `${tag}: Escape returns the focus to the title's How to play`);
       await (size.touch ? open.tap() : open.click());
       await dialog.waitFor();
+      await sheetAtRest(dialog);
       await (size.touch ? dialog.getByRole("button", { name: "Close" }).tap() : dialog.getByRole("button", { name: "Close" }).click());
       await dialog.waitFor({ state: "detached" });
       assert.ok(await open.evaluate((el) => document.activeElement === el), `${tag}: Close returns the focus to the title's How to play`);
@@ -297,6 +302,7 @@ try {
       await (size.touch ? menu.tap() : menu.click());
       await (size.touch ? page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "How to play" }).tap() : page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "How to play" }).click());
       await dialog.waitFor();
+      await sheetAtRest(dialog);
       await checkSetup(page, dialog, `${tag} table`, size.touch, { target: 7, wayfarer: wayfarerRules("off") });
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
@@ -306,6 +312,7 @@ try {
       await (size.touch ? menu.tap() : menu.click());
       await (size.touch ? page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "How to play" }).tap() : page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "How to play" }).click());
       await dialog.waitFor();
+      await sheetAtRest(dialog);
       await checkSetup(page, dialog, `${tag} table on`, size.touch, { target: 10, wayfarer: wayfarerRules("on") });
       await (size.touch ? dialog.getByRole("button", { name: "Close" }).tap() : dialog.getByRole("button", { name: "Close" }).click());
       await dialog.waitFor({ state: "detached" });
@@ -405,10 +412,12 @@ try {
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await page.getByRole("button", { name: "How to play" }).click();
     await dialog.waitFor();
+    await sheetAtRest(dialog);
     await dialog.getByRole("button", { name: "Close" }).click();
     await dialog.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "How to play" }).click();
     await dialog.waitFor();
+    await sheetAtRest(dialog);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     assert.deepEqual(await plays(4), ["click_001.wav", "back_001.wav", "click_001.wav", "back_001.wav"], "open, Close, open, Escape");
@@ -416,6 +425,7 @@ try {
     await page.getByRole("button", { name: "How to play" }).focus();
     await page.keyboard.press("Enter");
     await dialog.waitFor();
+    await sheetAtRest(dialog);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     assert.deepEqual((await plays(6)).slice(4), ["click_001.wav", "back_001.wav"], "Enter on How to play, Escape");
@@ -425,10 +435,12 @@ try {
     const before = (await plays()).length;
     await page.getByRole("button", { name: "How to play" }).click();
     await dialog.waitFor();
+    await sheetAtRest(dialog);
     await dialog.getByRole("button", { name: "Close" }).click();
     await dialog.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "How to play" }).click();
     await dialog.waitFor();
+    await sheetAtRest(dialog);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     assert.equal((await plays()).length, before, "muted: nothing plays");

@@ -8,6 +8,10 @@
 //  3. Another program holds the port and stays: one FAIL line, nothing saved, and the program is left alone.
 //  4. A normal start; a second run leaves that host alone; an update replaces it.
 //  5. A new host that dies at its start: one FAIL line, nothing saved.
+//  6. #3384: while an update builds, the old host serves the old page. A second run at the same time waits, and builds nothing.
+//  7. A build that fails half way: one FAIL line, and the old host and its page stay. The next good version replaces them.
+//  8. An old host that does not stop: one FAIL line, and it keeps its own page.
+//  9. The real night.mjs with --built starts the real host without a build.
 // Run: npm run emberisle-up-prove
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -43,6 +47,7 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 const version = readFileSync(new URL("../VERSION", import.meta.url), "utf8");
 if (version === "broken") throw new Error("this version cannot start");
+if (version === "stubborn") process.exit = () => {}; // told to stop, it plays on
 http.createServer((req, res) => res.end(version + " " + process.pid)).listen(Number(process.env.PORT), () => console.log("host listening " + process.env.PORT));
 process.on("SIGTERM", () => process.exit(143));
 `;
@@ -55,6 +60,17 @@ process.on("SIGTERM", () => host.kill("SIGTERM"));
 `;
 const STUBS = {
   npm: `#!/bin/sh
+[ "$*" = "run night -- --built" ] && echo night >> "$SANDBOX/no-second-build" && exec "${process.execPath}" scripts/night.mjs
+if [ "$1 $2" = "run build" ]; then
+  out=dist
+  [ "$4" = --outDir ] && out="$5"
+  mkdir -p "$out"
+  echo half > "$out/index.html"
+  echo build >> "$SANDBOX/builds"
+  while [ -f "$SANDBOX/hold-build" ]; do sleep 0.1; done
+  [ "$(cat VERSION)" = unbuildable ] && exit 1
+  exec cp VERSION "$out/index.html"
+fi
 [ "$1 $2" = "run night" ] && exec "${process.execPath}" scripts/night.mjs
 mkdir -p node_modules server/node_modules
 `,
@@ -110,6 +126,9 @@ async function sandbox(name) {
     port, release,
     state: path.join(home, ".emberisle-up"),
     pids: () => readdirSync(path.join(dir, "pids")).map(Number),
+    dir,
+    page: () => readFileSync(path.join(checkout, "dist", "index.html"), "utf8"),
+    builds: () => (existsSync(path.join(dir, "builds")) ? readFileSync(path.join(dir, "builds"), "utf8").split("\n").length - 1 : 0),
     saved: () => (existsSync(path.join(box.state, "host-sha")) ? readFileSync(path.join(box.state, "host-sha"), "utf8") : null),
     // "<version> <pid>" of whatever serves the port now.
     serving: async () => (await (await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(3000) })).text()).split(" "),
@@ -122,13 +141,14 @@ async function sandbox(name) {
         p.once("exit", (code) => reject(new Error(`${name}: ${args.at(-1)} exited ${code}`)));
       });
     },
-    // The one line the script prints, read when it exits: the host it leaves running keeps going.
+    // The one line the script prints, read once its output has ended ("close"): "exit" can come before the line has arrived
+    // (#3529). The host it leaves running writes to its own log, so it does not hold this output open; if it did, this says so.
     up: () => new Promise((resolve, reject) => {
       const p = spawn("bash", ["scripts/emberisle-up.sh"], { cwd: checkout, env, stdio: ["ignore", "pipe", "inherit"] });
       let out = "";
       p.stdout.on("data", (d) => (out += d));
-      const limit = setTimeout(() => { p.kill("SIGKILL"); reject(new Error(`${name}: no answer in 60 s: ${out}`)); }, 60_000);
-      p.once("exit", (code) => { clearTimeout(limit); setImmediate(() => resolve({ code, out: out.trim() })); });
+      const limit = setTimeout(() => { p.kill("SIGKILL"); reject(new Error(`${name}: ${p.exitCode === null ? "no answer" : "it ended, but its output is still open"} in 60 s: ${out}`)); }, 60_000);
+      p.once("close", (code) => { clearTimeout(limit); resolve({ code, out: out.trim() }); });
     }),
   };
   sandboxes.push(box);
@@ -188,7 +208,93 @@ async function newHostDies() {
   assert.equal(box.saved(), null);
 }
 
+async function until(what, done) {
+  for (const end = Date.now() + 30_000; !done(); await new Promise((r) => setTimeout(r, 50))) assert.ok(Date.now() < end, `not within 30 s: ${what}`);
+}
+
+async function buildsWhileServing() {
+  const box = await sandbox("while-serving");
+  assert.deepEqual(await box.up(), SUCCESS);
+  const old = await box.serving();
+  const sha = box.release("new");
+  const hold = path.join(box.dir, "hold-build");
+  writeFileSync(hold, "");
+  const runs = [box.up()];
+  await until("the second build starts", () => box.builds() === 2);
+  runs.push(box.up());
+  await until("the second run is waiting", () => readdirSync(box.state).filter((f) => f.startsWith("run-pid.")).length === 2);
+  assert.deepEqual(await box.serving(), old, "during the build the old host serves");
+  assert.equal(box.page(), "old", "during the build its page is whole");
+  rmSync(hold);
+  assert.deepEqual(await Promise.all(runs), [SUCCESS, SUCCESS]);
+  assert.equal((await box.serving())[0], "new");
+  assert.equal(box.page(), "new", "the new host has the new page");
+  assert.equal(box.saved(), sha);
+  assert.equal(box.builds(), 2, "the run that waited built nothing");
+  assert.equal(readFileSync(path.join(box.dir, "no-second-build"), "utf8"), "night\nnight\n", "night is told not to build again");
+  assert.ok(!existsSync(path.join(box.state, "run-pid")), "the next run need not wait");
+}
+
+async function buildFails() {
+  const box = await sandbox("build-fails");
+  const first = box.release("unbuildable");
+  let r = await box.up();
+  assert.equal(r.code, 1);
+  assert.match(r.out, /^FAIL build failed [^\n]*no host is running$/);
+  const good = box.release("good");
+  assert.deepEqual(await box.up(), SUCCESS);
+  const serving = await box.serving();
+  assert.notEqual(box.release("unbuildable"), first);
+  r = await box.up();
+  assert.equal(r.code, 1);
+  assert.match(r.out, /^FAIL build failed [^\n]*the old version is still running$/);
+  assert.deepEqual(await box.serving(), serving, "the old host and its tables are left alone");
+  assert.equal(box.page(), "good", "and so is its page");
+  assert.equal(box.saved(), good, "the broken commit is not saved as running");
+  box.release("fixed");
+  assert.deepEqual(await box.up(), SUCCESS);
+  assert.equal((await box.serving())[0], "fixed");
+  assert.equal(box.page(), "fixed");
+}
+
+async function hostWillNotStop() {
+  const box = await sandbox("will-not-stop");
+  box.release("stubborn");
+  assert.deepEqual(await box.up(), SUCCESS);
+  const serving = await box.serving();
+  box.release("new");
+  const { code, out } = await box.up();
+  assert.equal(code, 1);
+  assert.match(out, new RegExp(`^FAIL [^\\n]*port ${box.port}[^\\n]*$`));
+  assert.deepEqual(await box.serving(), serving);
+  assert.equal(box.page(), "stubborn", "the host that still runs keeps its own page");
+  assert.equal(box.saved(), null);
+}
+
+async function nightBuilt() {
+  const dir = path.join(root, "night-built");
+  mkdirSync(path.join(dir, "dist"), { recursive: true });
+  writeFileSync(path.join(dir, "dist", "index.html"), "<head></head>built before");
+  const port = await freePort();
+  const own = Object.fromEntries(["ROOMS_DIR", "RESULTS_DIR", "PROFILES_DIR"].map((name) => [name, path.join(dir, name)]));
+  const night = spawn(process.execPath, ["scripts/night.mjs", "--built"], { cwd: repo, env: { ...process.env, ...own, EMBERISLE_TUNNEL_DIR: path.join(dir, "no-tunnel"), DIST: path.join(dir, "dist"), PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  let exited = false;
+  for (const s of [night.stdout, night.stderr]) s.on("data", (d) => (out += d));
+  night.once("exit", () => (exited = true));
+  try {
+    await until("the host listens", () => out.includes(`host listening ${port}`) || exited);
+    assert.ok(!exited, out);
+    assert.ok(!/vite|building/i.test(out), `night built again:\n${out}`);
+    assert.match(await (await fetch(`http://127.0.0.1:${port}/`)).text(), /built before/);
+  } finally {
+    night.kill("SIGTERM"); // night stops its host and then ends
+    await until("night ends", () => exited);
+  }
+}
+
 const scenarios = { "stray old host": () => strayHost("stray", false), "stray old host, wrong saved commit": () => strayHost("poisoned", true), "port held by another program": portTaken, "start, second run, update": normal, "new host that cannot start": newHostDies };
+Object.assign(scenarios, { "old host serves during the build, two runs at once": buildsWhileServing, "build that fails": buildFails, "old host that will not stop": hostWillNotStop, "night --built": nightBuilt });
 const results = await Promise.allSettled(Object.values(scenarios).map((run) => run()));
 results.forEach((r, i) => console.log(r.status === "fulfilled" ? `ok   ${Object.keys(scenarios)[i]}` : `FAIL ${Object.keys(scenarios)[i]}: ${r.reason.message}`));
 if (results.some((r) => r.status === "rejected")) process.exit(1);

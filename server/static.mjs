@@ -5,6 +5,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
+import { isHashed, previousDir } from "./keep-build.mjs";
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -69,11 +70,12 @@ const hasTag = (header, etag) => header !== undefined && header.split(",").some(
 
 const printOf = (s) => [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(":");
 
-// Answers GET and HEAD from `dir`. At most `keepBytes` of answers stay in memory, the least recently used go first, and one
+// Answers GET and HEAD from `dir`, and a hashed file it no longer has from the build before it (#3088). At most `keepBytes` of answers stay in memory, the least recently used go first, and one
 // file may take a quarter of that: a bigger one is read each time, and only its ETag is kept.
 export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 } = {}) {
   const index = path.join(dir, "index.html");
   const assets = path.join(dir, "assets") + path.sep;
+  const earlier = path.join(previousDir(dir), "assets") + path.sep;
   const kept = new Map(); // encoding + file -> { print, etag, encoding, size, body }, least recently used first
   const loading = new Map(); // the same key + print -> a promise, so that friends arriving together share one read
   let bytes = 0;
@@ -158,9 +160,15 @@ export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 
     const text = TEXT.has(ext);
     const head = req.method === "HEAD";
     const known = (a) => hasTag(req.headers["if-none-match"], a.etag);
+    const find = (at) => load(at, text ? pickEncoding(req.headers["accept-encoding"]) : null, (hit) => head || known(hit));
     let a;
     try {
-      a = await load(file, text ? pickEncoding(req.headers["accept-encoding"]) : null, (hit) => head || known(hit));
+      a = await find(file).catch((e) => {
+        // Only a plain hashed name: the same name is the same bytes in either build.
+        const name = file.startsWith(assets) ? file.slice(assets.length) : "";
+        if (!isHashed(name)) throw e;
+        return find(earlier + name);
+      });
     } catch {
       if (raw === "/") {
         res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });

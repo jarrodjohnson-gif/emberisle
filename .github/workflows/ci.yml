@@ -440,6 +440,9 @@ jobs:
         run: npm run registered-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run land-layout-prove
+      # #3383: about 12 s, Node only. On the lighter leg.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run island-build-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
         run: npm run fog-props-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
@@ -535,6 +538,8 @@ jobs:
         run: npm run award-plan-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run trade-counter-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run table-faults-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run emberisle-up-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'main'
@@ -666,6 +671,7 @@ jobs:
             run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
             run_named game-night-prove 90 npm run game-night-prove || status=$?
             run_named backlog-prove 120 npm run backlog-prove || status=$?
+            run_named keep-build-prove 60 npm run keep-build-prove || status=$?
             run_named timer-guard-prove 120 npm run timer-guard-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
@@ -851,6 +857,9 @@ jobs:
           path: dist/
       - if: needs.changes.outputs.browser != 'false'
         run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run webkit-prove
+      # #3331: the sheets' open and close in Safari's engine too.
+      - if: needs.changes.outputs.browser != 'false'
+        run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run sheet-motion-prove -- --engine webkit
       - if: failure() && needs.changes.outputs.browser != 'false'
         uses: actions/upload-artifact@v4
         with:
@@ -1322,6 +1331,9 @@ jobs:
         run: npm run served-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run chunk-fail-prove
+      # #3088: builds the game twice itself, about 10 seconds here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run update-open-page-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run restore-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
@@ -1376,8 +1388,12 @@ jobs:
         run: npm run sound-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run your-turn-cue-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
+        run: npm run bot-turn-end-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-15'
         run: npm run music-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
+        run: npm run phone-volume-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-13'
         run: npm run ambience-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-e'
@@ -1476,6 +1492,8 @@ jobs:
       # #3238: about 1 min. scene-land took 14 to 19 min on three green runs of 2026-12-27.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run bot-reactions-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run piece-upload-prove
       # #3177: a new board uses the last board's shader programs.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run board-programs-prove
@@ -1533,6 +1551,8 @@ jobs:
         run: npm run howto-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run help-sheets-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
+        run: npm run sheet-motion-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run backdrop-close-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
@@ -1553,6 +1573,8 @@ jobs:
         run: npm run title-chunks-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
         run: npm run loading-screen-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-d'
+        run: npm run hidden-draws-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run open-host-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
@@ -1612,6 +1634,8 @@ jobs:
         run: npm run win-list-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
         run: npm run results-story-ui-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-17'
+        run: npm run one-name-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run win-sheet-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
@@ -1626,6 +1650,8 @@ jobs:
         run: npm run lobby-text-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
         run: npm run lobby-code-copy-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation'
+        run: npm run hosting-card-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run lobby-profile-card-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-a'
@@ -1695,6 +1721,9 @@ jobs:
       # #3111: the board after the browser takes its graphics memory back.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run context-loss-prove
+      # #3202: a pass and play game survives a reload, and never shows more than was on screen. About 2 minutes.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run pass-and-play-save-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
