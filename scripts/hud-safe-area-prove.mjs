@@ -290,7 +290,8 @@ async function centred(p, moment, sel) {
   const want = m.w > m.h && m.h > 440
     ? RIGHT ? m.w / 2 + shift : Math.max(m.w / 2, Math.min(m.w / 2 + 136 + (insets.left - insets.right) / 2, m.w - m.width / 2 - 12 - insets.right))
     : m.h > m.w ? (Math.max(16, insets.left) + m.w - Math.max(16, insets.right)) / 2 : m.w / 2;
-  check(`${tag} ${moment}: the sheet centres on the island's hole as far as the screen allows`, Math.abs(m.mid - want) <= 1 && (m.w > m.h || Math.abs(m.tray - want) <= 1), { mid: Math.round(m.mid), tray: Math.round(m.tray), want: Math.round(want) });
+  check(`${tag} ${moment}: the sheet centres on the island's hole as far as the screen allows`, Math.abs(m.mid - want) <= 1, { mid: Math.round(m.mid), want: Math.round(want) });
+  if (m.h > m.w) check(`${tag} ${moment}: upright the tray has the same centre`, Math.abs(m.tray - want) <= 1, { tray: Math.round(m.tray), want: Math.round(want) });
 }
 
 // A full hand and every fortune held, the column scrolled to its top: the primary action stays reachable (#491).
