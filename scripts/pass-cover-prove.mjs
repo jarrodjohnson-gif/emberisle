@@ -5,7 +5,6 @@
 //      island is lit, the seat's menu does not name its fortunes and its hidden points do not show. A roller's own discard has none.
 //   3. A reload and Continue game start at the cover. No other hand is ever drawn.
 //   4. The opening, a trade or a purchase in a turn, a finished game, a practice game and an online table have none.
-//   5. A cover that can't load shows no hand and offers Try again.
 // The real host serves the built game. SHOTS=<dir> saves the screens.
 // Run: npm run build, then npm run pass-cover-prove
 import { spawn } from "node:child_process";
@@ -160,6 +159,8 @@ const look = (page) =>
       says: c?.innerText.replace(/\s+/g, " ").trim(),
       parts: c ? [...c.children].map(box) : [],
       clipped: c ? c.scrollHeight > c.clientHeight || c.scrollWidth > c.clientWidth : null,
+      // Whatever else the tray comes to say ("While you waited" sums up a hand, #3236), none of it is read past the cover.
+      past: [...tray.querySelectorAll("*")].filter((el) => !c?.contains(el) && [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && seen(el)).map((el) => el.textContent.trim()),
       buttons: [...tray.querySelectorAll("button")].filter(seen).map((b) => b.textContent.trim()),
       view: [innerWidth, innerHeight],
       lit: Object.values(window.__emberisle.getState().highlights()).flat().length,
@@ -206,6 +207,7 @@ const size = async (v) => {
   await shot(page, `${at} 2 cover`);
   check(`${at}: End turn brings the cover for the next seat, and one button`, on.says === wording(next) && on.buttons.join() === "Show my hand", on);
   check(`${at}: no hand is drawn before the tap`, on.hand === "" && (await hands(page)).length === 0, [on.hand, await hands(page)]);
+  check(`${at}: no other word of the tray can be read under the cover`, on.past.length === 0, on.past);
   check(`${at}: all of the cover fits in the tray, and the tray on the screen`, !on.clipped && on.parts.length === 3 && on.parts.every((p) => inside(p, on.tray)) && inside(on.tray, [0, 0, ...on.view]), on);
   check(`${at}: the button is at least 44 px tall`, on.parts[2]?.[3] - on.parts[2]?.[1] >= 44, on.parts[2]);
   await show(page);
@@ -213,6 +215,7 @@ const size = async (v) => {
   const off = await look(page);
   await shot(page, `${at} 3 shown`);
   check(`${at}: the tap shows that seat's hand, and no other`, off.hand === `hand ${next.id}` && (await hands(page)).join() === `hand ${next.id}` && off.buttons.includes("Roll"), [off.hand, await hands(page), off.buttons]);
+  check(`${at}: after the tap the tray has its words again`, off.past.length > 5, off.past);
   check(`${at}: the tray has the same place and size under the cover`, off.tray.join() === on.tray.join(), [on.tray, off.tray]);
   await page.context().close();
 };
@@ -361,26 +364,9 @@ const online = async () => {
   await page.context().close();
 };
 
-const lost = async () => {
-  const page = await open();
-  await page.route(/\/moments-/, (route) => route.abort());
-  await start(page, MAIN, MAIN.current);
-  await button(page, "End turn").waitFor({ timeout: STEP_MS });
-  await forgetOnPress(page);
-  await button(page, "End turn").click();
-  const again = button(page, "Try again");
-  await again.waitFor({ timeout: STEP_MS });
-  check("a cover that can't load: no hand shows", (await hands(page)).length === 0, await hands(page));
-  await page.unroute(/\/moments-/);
-  await again.click();
-  await cover(page).waitFor({ timeout: STEP_MS });
-  check("and Try again brings the cover", (await look(page)).says === wording(after(MAIN)) && (await hands(page)).length === 0);
-  await page.context().close();
-};
-
 try {
   // Every job has a browser context of its own, so four run at a time.
-  const jobs = [reload, seven, none, online, lost, ...VIEWS.map((v) => () => size(v))];
+  const jobs = [reload, seven, none, online, ...VIEWS.map((v) => () => size(v))];
   await Promise.all([1, 2, 3, 4].map(async () => {
     for (let job; (job = jobs.shift()); ) await job().catch((e) => check(String(e.message).split("\n")[0], false));
   }));

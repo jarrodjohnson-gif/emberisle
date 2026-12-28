@@ -372,21 +372,160 @@ async function eventGuardsProof(page) {
     window.__buzz = []; window.__buzzTimes = [];
     sound.yourTurn(); sound.haptic(10);
     const muted = [...window.__buzz];
+    localStorage.setItem("emberisle-haptics", "0");
+    window.dispatchEvent(new StorageEvent("storage", { key: "emberisle-haptics" }));
+    window.__buzz = []; window.__buzzTimes = [];
+    sound.yourTurn(); sound.haptic(10);
+    const mutedOff = [...window.__buzz];
+    localStorage.removeItem("emberisle-haptics");
+    window.dispatchEvent(new StorageEvent("storage", { key: "emberisle-haptics" }));
     sound.setMuted(false);
     const vibrate = navigator.vibrate;
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: undefined });
     const unsupported = sound.hapticsAvailable();
     sound.haptic(10); sound.yourTurn();
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
-    return {fortune, watchedFortune, watchedWin, win, muted, unsupported};
+    return {fortune, watchedFortune, watchedWin, win, muted, mutedOff, unsupported};
   });
   assert.deepEqual(check.fortune, [10], "own fortune uses the acting seat before the turn advances");
   assert.deepEqual(check.watchedFortune, [], "watching a fortune stays quiet");
   assert.deepEqual(check.watchedWin, [], "watching a win stays quiet");
   assert.deepEqual(check.win, [20], "the winner receives the banner buzz");
-  assert.deepEqual(check.muted, [], "table mute preserves the previous haptic mute behavior");
+  assert.deepEqual(check.muted, [15, 10], "muting the sound leaves the buzzes on (#3349)");
+  assert.deepEqual(check.mutedOff, [], "the Haptics switch stills them, muted or not");
   assert.equal(check.unsupported, false, "missing navigator.vibrate is safely unsupported");
-  console.log("events: own fortune and win buzz; watcher, mute and missing-vibrate guards pass");
+  console.log("events: own fortune and win buzz; watcher, mute, switch and missing-vibrate guards pass");
+}
+
+// #3349: a 7, a robbery, a finished trade, an award and a loss. Each state comes from the real rules, so a changed log line
+// fails here, and each goes through `hear` as this seat, another seat, a watcher and a shared phone.
+async function newEventsProof(page) {
+  await toPractice(page);
+  const got = await page.evaluate(async () => {
+    const g = window.__emberisle;
+    g.setState({ runBots: () => {} });
+    const { hear } = await import("/src/lib/game/store.ts");
+    const { applyAction } = await import("/src/lib/game/rules.ts");
+    const { cards } = await import("/src/lib/game/rules.ts");
+    const me = g.getState().localId;
+    const [a, b] = g.getState().state.players.filter((p) => p.id !== me).map((p) => p.id);
+    const table = (edit) => {
+      const s = structuredClone(g.getState().state);
+      for (const v of s.vertices) v.building = undefined;
+      for (const e of s.edges) e.path = undefined;
+      for (const p of s.players) for (const r in p.resources) p.resources[r] = 0;
+      Object.assign(s, { phase: "main", current: me, dice: [1, 2], trade: null, discardNeeded: {}, playedCard: false, longestRoad: null, largestArmy: null, winner: null });
+      edit?.(s);
+      return s;
+    };
+    const seat = (s, id) => s.players.find((p) => p.id === id);
+    const act = (s, actor, action) => {
+      const r = applyAction(s, actor, action);
+      if (r.error) throw new Error(`${action.type}: ${r.error}`);
+      return r.state;
+    };
+    const real = crypto.getRandomValues.bind(crypto);
+    const roll = (s, faces) => {
+      const queue = faces.map((n) => n - 1);
+      crypto.getRandomValues = (buf) => (queue.length ? ((buf[0] = queue.shift()), buf) : real(buf));
+      try { return act(s, s.current, { type: "roll" }); } finally { crypto.getRandomValues = real; }
+    };
+    const out = {};
+    const feel = (name, before, after) => {
+      const as = (id, mode) => {
+        window.__buzz = [];
+        hear(before, after, id, mode);
+        return window.__buzz.slice();
+      };
+      out[name] = { me: as(me, "online"), a: as(a, "online"), b: as(b, "online"), watcher: as("", "online"), hotseat: as(me, "hotseat") };
+    };
+    const rolling = (current, edit) => table((s) => { Object.assign(s, { phase: "roll", dice: null, current }); edit?.(s); });
+
+    let s = rolling(me);
+    feel("seven", s, roll(s, [3, 4]));
+    s = rolling(me);
+    feel("six", s, roll(s, [3, 3]));
+    s = rolling(a, (t) => { seat(t, me).resources.wool = 9; });
+    feel("sevenDiscard", s, roll(s, [3, 4]));
+
+    s = table((t) => {
+      t.phase = "robber"; t.current = a;
+      const h = t.hexes.find((x) => x.id !== t.robberHex && x.terrain !== "waste");
+      t.vertices.find((v) => v.hexes.includes(h.id)).building = { playerId: me, kind: "outpost" };
+      seat(t, me).resources.ore = 2;
+      window.__target = h.id;
+    });
+    const robbed = act(s, a, { type: "moveRobber", hexId: window.__target, stealFrom: me });
+    if (cards(seat(robbed, me)) !== 1) throw new Error("the robbery took no card");
+    feel("robbed", s, robbed);
+    // One online state can carry the robbery and the turn coming round: the turn buzz must not cut the robbery off.
+    feel("robbedThenTurn", s, { ...robbed, current: me, phase: "roll", dice: null });
+
+    s = table((t) => { seat(t, me).resources.ore = 1; seat(t, a).resources.wool = 1; });
+    const offered = act(s, me, { type: "offerTrade", to: a, give: { ore: 1 }, want: { wool: 1 } });
+    feel("tradeOffered", s, offered);
+    feel("tradeDone", offered, act(offered, a, { type: "respondTrade", accept: true }));
+    feel("tradeDeclined", offered, act(offered, a, { type: "respondTrade", accept: false }));
+
+    s = table((t) => { seat(t, me).resources.ore = 4; });
+    feel("bankTrade", s, act(s, me, { type: "bankTrade", give: "ore", want: "wool" }));
+
+    // The third wayfarer: its own card buzz (10) must not cut the award's off.
+    s = table((t) => { t.current = me; seat(t, me).knightsPlayed = 2; seat(t, me).hidden.knight = 1; seat(t, me).boughtThisTurn.knight = 0; });
+    const army = act(s, me, { type: "playKnight", hexId: s.hexes.find((h) => h.id !== s.robberHex).id, stealFrom: null });
+    if (army.largestArmy !== me) throw new Error("the third wayfarer took no award");
+    feel("army", s, army);
+    const held = structuredClone(army);
+    held.log.push("Nothing much.");
+    feel("armyHeld", army, held);
+    const path = structuredClone(s);
+    path.longestRoad = a;
+    feel("pathTheirs", s, path);
+    const lost = structuredClone(path);
+    lost.longestRoad = null;
+    feel("pathLost", path, lost);
+
+    const over = structuredClone(s);
+    Object.assign(over, { phase: "over", winner: a });
+    feel("loss", s, over);
+    const rematch = structuredClone(s);
+    rematch.largestArmy = me;
+    feel("rematch", over, rematch);
+
+    // The Haptics switch stills the new events too.
+    localStorage.setItem("emberisle-haptics", "0");
+    window.dispatchEvent(new StorageEvent("storage", { key: "emberisle-haptics" }));
+    feel("off", s, army);
+    localStorage.removeItem("emberisle-haptics");
+    window.dispatchEvent(new StorageEvent("storage", { key: "emberisle-haptics" }));
+    return out;
+  });
+  const none = [], seven = [[15, 60, 15]], robbed = [30], trade = [12], award = [18], loss = [25], win = [20];
+  const want = {
+    // name: this seat, the first bot's seat (the thief, the other trader, the winner), the second bot's seat, a watcher, a shared phone
+    seven: [seven, none, none, none, seven],
+    six: [none, none, none, none, none],
+    sevenDiscard: [seven, seven, none, none, seven], // `a` rolled it, this seat discards
+    robbed: [robbed, none, none, none, none],
+    robbedThenTurn: [robbed, none, none, none, none],
+    tradeOffered: [none, none, none, none, none], // the offer's own buzz comes from the offer frame
+    tradeDone: [trade, trade, none, none, none],
+    tradeDeclined: [none, none, none, none, none],
+    bankTrade: [none, none, none, none, none], // your own tap, answered on the sheet
+    army: [award, none, none, none, award],
+    armyHeld: [none, none, none, none, none],
+    pathTheirs: [none, award, none, none, award],
+    pathLost: [none, none, none, none, none],
+    loss: [loss, win, loss, none, win],
+    rematch: [none, none, none, none, none],
+    off: [none, none, none, none, none],
+  };
+  assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort(), "every new event was tried");
+  for (const [name, [mine, a, b, watcher, hotseat]] of Object.entries(want)) {
+    // A turn that comes round to a seat has its own buzz, for that seat only; none of these states but robbedThenTurn has one.
+    assert.deepEqual(got[name], { me: mine, a, b, watcher, hotseat }, `${name}: one buzz, for the right seat only`);
+  }
+  console.log("new events: a 7, a robbery, a finished trade, an award and a loss buzz once each, for the right seat; a watcher feels none");
 }
 
 async function tradeFramesProof(page) {
@@ -602,6 +741,11 @@ try {
   {
     const page = await openPage({ coarse: true });
     await eventGuardsProof(page);
+    await page.close();
+  }
+  {
+    const page = await openPage({ coarse: true });
+    await newEventsProof(page);
     await page.close();
   }
   {

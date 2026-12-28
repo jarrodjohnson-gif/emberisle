@@ -4,7 +4,7 @@
 import type { GameState, PlayerState, Resource } from "@/lib/game/types";
 
 // The award titles name the goods as the README lists them.
-const LABEL: Record<Resource, string> = { timber: "Wood", clay: "Brick", wool: "Wool", grain: "Grain", ore: "Ore" };
+const LABEL: Record<Resource, string> = { timber: "Wood", clay: "Brick", wool: "Sheep", grain: "Wheat", ore: "Stone" };
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
 
 function topGood(p: PlayerState): Resource {
@@ -22,8 +22,8 @@ export const AWARDS: Rule[] = [
   ["Trade broker", 2, (p) => p.tally?.tableTrades ?? 0, "# with the table", "trade"],
   ["", 8, (p) => p.tally?.earned[topGood(p)] ?? 0, "# from rolls"],
   ["Light fingers", 3, (p) => p.tally?.stole ?? 0, "stole #", "good"],
-  ["Harbour regular", 4, (p) => p.tally?.bankTrades ?? 0, "# at the bank and docks", "trade"],
-  ["Road crew", 8, (p) => 15 - p.pathsLeft, "built #", "path"],
+  ["Dock regular", 4, (p) => p.tally?.bankTrades ?? 0, "# at the bank and docks", "trade"],
+  ["Path crew", 8, (p) => 15 - p.pathsLeft, "built #", "path"],
 ];
 
 function award([title, , count, fact, noun]: Rule, p: PlayerState) {

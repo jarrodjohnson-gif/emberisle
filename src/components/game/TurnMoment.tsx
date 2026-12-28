@@ -9,6 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { useMomentUp } from "@/components/game/Dice";
+import { SeatNews } from "@/components/game/SeatNews";
 import { useStage } from "@/components/game/stage";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/lib/game/store";
@@ -18,6 +19,8 @@ import type { GameState } from "@/lib/game/types";
 const MOMENT_MS = 1800;
 // Online and practice: the longest it stays up if nobody presses anything.
 const STAY_MS = 8000;
+// #3445: in practice the last bot's turn ends as its last move lands, so the moment leaves that move the centre this long.
+const AFTER_BOT_MS = 700;
 
 // One id per roll turn of this seat.
 function moveKey(s: GameState, me: string) {
@@ -26,7 +29,17 @@ function moveKey(s: GameState, me: string) {
   return null;
 }
 
+// #3346: a line about a player who left shares this place, and waits for this moment to go.
 export function TurnMoment() {
+  return (
+    <>
+      <TurnStamp />
+      <SeatNews />
+    </>
+  );
+}
+
+function TurnStamp() {
   const state = useGame((s) => s.state);
   const mode = useGame((s) => s.mode);
   const localId = useGame((s) => s.localId);
@@ -42,6 +55,14 @@ export function TurnMoment() {
   const [baseline, setBaseline] = useState(synced);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [clear, setClear] = useState<string | null>(null);
+  const free = mode !== "ai" || clear === due;
+  useEffect(() => {
+    if (!due || mode !== "ai") return;
+    const t = setTimeout(() => setClear(due), AFTER_BOT_MS);
+    return () => clearTimeout(t);
+  }, [due, mode]);
+
   if (baseline !== synced) {
     // A welcome's first state (a rejoin after a drop) is a new baseline: no moment for it, and none still waiting or up.
     setBaseline(synced);
@@ -55,14 +76,14 @@ export function TurnMoment() {
     }
     // The turn moved on, or the seat rolled, before the centre was free: the moment is no longer news.
     if (due && due !== key) setDue(null);
-    if (due && !rolling && !up) {
+    if (due && free && !rolling && !up) {
       setUp(due);
       setDue(null);
     }
   }
 
   // #721: a bot line gives way, before paint, while this moment is up or due.
-  const holds = !!(up || due);
+  const holds = !!(up || (due && free));
   useLayoutEffect(() => {
     useMomentUp.setState({ turn: holds });
     return () => useMomentUp.setState({ turn: false });

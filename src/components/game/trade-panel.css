@@ -55,6 +55,9 @@
 /* The extra right padding above stops short of the sentence, so it keeps its old right edge (the Bank button's). */
 .trade-composer-scroll .trade-sentence { margin-right: calc(max(16px, env(safe-area-inset-right)) - env(safe-area-inset-right) - max(8px, max(16px, env(safe-area-inset-right)) - env(safe-area-inset-right))); }
 .trade-sentence { margin-top: 18px; text-align: center; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+/* #3329: what the Bank button takes, under the offer. Its row is always kept, so nothing moves under the finger when the words come. */
+.trade-bank-line { min-height: 20px; text-align: center; font-size: 14px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.trade-bank-line:first-of-type { margin-top: 18px; }
 .trade-give-text { color: var(--give); }
 .trade-get-text { color: var(--get); }
 .trade-empty { color: #52625f; font-size: 14px; font-weight: 400; }
@@ -89,4 +92,16 @@
   .trade-label { margin-bottom: 10px; }
   .trade-sentence { margin-top: 10px; }
   .trade-composer-footer { padding-top: 8px; padding-bottom: 8px; }
+}
+/* #3329: a sideways phone has no row to spare, so the bank's words go in the header, between the title and Close.
+   At 340 px and under the offer sentence is there too (#2631): it takes the upper line.
+   At 200% text Close grows under these boxes, so they let taps through. */
+@media (max-height: 480px) {
+  [data-testid="trade-panel"] { position: relative; }
+  .trade-composer-scroll > .trade-bank-line { position: absolute; top: 0; left: calc(max(16px, env(safe-area-inset-left)) + 72px); right: calc(max(8px, env(safe-area-inset-right)) + 56px); height: 44px; margin-top: 0; align-content: center; pointer-events: none; }
+}
+@media (max-height: 340px) {
+  [data-testid="trade-panel"] .trade-sentence { pointer-events: none; }
+  [data-testid="trade-panel"] .trade-sentence:has(+ .trade-bank-line:not(:empty)) { height: 24px; }
+  .trade-composer-scroll > .trade-sentence + .trade-bank-line { top: 23px; height: 20px; }
 }

@@ -44,6 +44,12 @@
 .lobby-code > span:last-child { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; opacity: 0; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 600; color: var(--gain); }
 .lobby-code[data-copied] > [data-testid="table-code"] { opacity: 0; }
 .lobby-code[data-copied] > span:last-child { opacity: 1; }
+/* #3334: Invite, beside the code. "Link copied" is two short lines in the same box. */
+.lobby-layout .lobby-invite { position: relative; padding: 0 11px; }
+.lobby-invite > span { transition: opacity 200ms ease; }
+.lobby-invite > span:last-child { position: absolute; inset: 0 8px; display: grid; place-items: center; opacity: 0; font-size: 0.8125rem; line-height: 1rem; }
+.lobby-invite[data-copied] > span { opacity: 0; }
+.lobby-invite[data-copied] > span:last-child { opacity: 1; }
 .lobby-code:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* #1156, owner answer B: Numbers, right of the code. The host's is a sliding switch (design: Fable 5.2 on PR #1866): grey
    for Official spiral, sea for Random; the thumb slides 16 px. Guests read the same two lines with no track. */
@@ -64,7 +70,7 @@
   .lobby-switch, .lobby-switch::after { transition: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lobby-code > span { transition: none; }
+  .lobby-code > span, .lobby-invite > span { transition: none; }
 }
 .lobby-rules > * { flex: 1 1 0; }
 .lobby-rules > .lm, .lobby-rules > button { flex: 0 0 auto; }
@@ -143,7 +149,7 @@
 .lobby-chat-panel [role="tablist"], .lobby-chat-panel [role="tabpanel"] > div:last-child,
 .lobby-chat-panel [role="tabpanel"] > div:has(> button[data-emote]) { gap: 8px; }
 .lobby-chat-panel [data-testid="chat-log"] { flex-basis: 0 !important; }
-.lobby-chat-panel [data-testid="chat-log"] > li { font-size: 1.0625rem; line-height: 1.375rem; }
+.lobby-chat-panel [data-testid="chat-log"] li { font-size: 1.0625rem; line-height: 1.375rem; }
 .lobby-chat-panel [data-testid="emoji-row"] { gap: 8px; justify-content: space-between; }
 .lobby-chat-panel [data-testid="emoji-row"] button, .lobby-chat-panel [role="tab"] { background: transparent; }
 .lobby-chat-panel [data-testid="emoji-row"] button { font-size: 1.5rem; font-weight: 400; }
@@ -252,7 +258,7 @@
 @media (max-width: 600px) and (orientation: portrait) {
   .lobby-name, .lobby-name > button, .lobby-name > input[data-testid="rename-input"] { font-size: 0.875rem; }
   .lobby-summary > p, .lobby-layout .lobby-action-buttons > button:not(:last-child) { font-size: 0.875rem; line-height: 1.25rem; }
-  .lobby-chat-panel [data-testid="chat-log"] > li { font-size: 0.875rem; line-height: 1.1875rem; }
+  .lobby-chat-panel [data-testid="chat-log"] li { font-size: 0.875rem; line-height: 1.1875rem; }
   .lobby-layout input { font-size: 1rem !important; }
   .lobby-layout .lobby-player:has(> [data-testid="add-bot"]) > button { padding: 0 10px; font-size: 0.8125rem; line-height: 1rem; }
 }
@@ -484,15 +490,16 @@ html .lobby-chat-panel [role="tab"] { height: auto; flex-shrink: 1; min-width: 0
 /* #1750, owner answer A (Fable 5.2 for Jarrod, 2026-11-27): code, "Wayfarer on" and Numbers share the header row where all
    three fit. Where they don't, the caption stays in the tab row, and Numbers takes a second header row instead of being
    hidden. The header and the tab row are the same width, so one width, in rem, decides both; it is the widest supported
-   code ("WWWW") with the caption and the host's switch, so a real code never squeezes them. */
+   code ("WWWW") with Invite (#3334), the caption and the host's switch, so a real code never squeezes them. */
 html .lobby-header, html .lobby-rules { container-type: inline-size; }
 html .lobby-header { container-name: lobby-head; }
 html .lobby-rules { container-name: lobby-rules; }
 .lobby-head-rule { display: none; flex: 0 0 auto; white-space: nowrap; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 700; color: #1d5f64; } /* as in the tab row */
-@container lobby-head (min-width: 25rem) { .lobby-head-rule { display: block; } }
-@container lobby-rules (min-width: 25rem) { .lobby-rule-status > [data-testid="lobby-caption"] { display: none; } }
-/* On the Table tab the header grows to a second row for Numbers; the clip stays only on Play games, which keeps today's rows. */
-html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-height: 44px; row-gap: 8px; clip-path: none; }
+@container lobby-head (min-width: 30rem) { .lobby-head-rule { display: block; } }
+@container lobby-rules (min-width: 30rem) { .lobby-rule-status > [data-testid="lobby-caption"] { display: none; } }
+/* The header grows to a second row for Numbers. Upright, the clip stays only while a game is open, which needs the room (#3334:
+   Invite makes the second row common on small phones, so the list of games shows it too; its rows are further down). */
+html .lobby-layout:not(.lg) .lobby-header { height: auto; min-height: 44px; row-gap: 8px; clip-path: none; }
 /* Above the default text size the tab row may wrap, so a caption that can't fit beside the tabs takes its own line, uncut.
    At 100% it took the same line only on short landscape screens (#1709 C) and was cut elsewhere ("as today", answer A); since
    #2215 it takes that line on upright phones too, so it is cut nowhere. */
@@ -524,6 +531,22 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
 @media (max-width: 360px) and (orientation: portrait) {
   @container not style(--lobby-big: 1) {
     html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: 44px max-content var(--seats-h, 96px) minmax(196px, 1fr) 96px; }
+  }
+}
+/* #3334: on a phone the code, Invite and Numbers give up side room to share one row, 8 px apart. The 8 px inside Numbers hangs
+   past the row, so the switch lines up with the seats. At 390x844 in DejaVu, the widest font, about 1 code in 1,000 ("WWWW") still
+   wraps Numbers to its second row. */
+@media (max-width: 439px) and (orientation: portrait), (min-width: 701px) and (max-height: 600px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout .lobby-code, html .lobby-layout .lobby-invite { padding: 0 8px; }
+    html .lobby-code > [data-testid="table-code"] { letter-spacing: 0; }
+    html .lobby-layout .lobby-header > .lobby-numbers { gap: 4px; margin-right: -8px; }
+  }
+}
+/* #3334: upright, the list of games gives the header's second row its height. An open game (.lg) keeps the rows above. */
+@media (orientation: portrait) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout:not(.lg) .lobby-layout-cover:has(> .ly) { grid-template-rows: max-content max-content 0 minmax(min-content, 1fr) 96px; }
   }
 }
 /* At 320x568 the chat log is down to one line and the card is still 8 px short under a 20 px status bar. The chat card's top and

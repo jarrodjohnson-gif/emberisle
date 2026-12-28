@@ -158,6 +158,11 @@ async function run({ width, height, touch, insets }) {
   const focused = (page) => page.evaluate(() => document.activeElement?.getAttribute("data-testid"));
   const lines = async (page) => (await card(page).innerText()).split("\n").map((s) => s.trim()).filter(Boolean);
   const hole = (page) => page.evaluate(() => JSON.stringify(window.__isle?.insets?.() ?? null));
+  // What the chrome leaves of the island right now: a card laid out beside the canvas, not over the page, would take some.
+  const live = async (page) => {
+    await page.waitForFunction(() => !!window.__isle);
+    return page.evaluate(() => JSON.stringify(window.__isle.liveInsets()));
+  };
 
   // Ember hosts. Tide (a guest), then Pine join, and Ember adds a bot. Coral hosts a second table.
   const ember = await open("Ember", P.Ember);
@@ -205,6 +210,7 @@ async function run({ width, height, touch, insets }) {
   await ember.page.waitForFunction((id) => window.__emberisle.getState().seats.find((s) => s.id === id)?.ready === true, sTide.id);
   const readyBefore = await state(ember.page, (s) => JSON.stringify(s.seats.map((x) => x.ready)));
   const holeBefore = await hole(t);
+  const liveBefore = await live(t);
   tide.wire.holding = true;
   await nameButton(t, sEmber.id).click();
   await card(t).waitFor();
@@ -258,6 +264,7 @@ async function run({ width, height, touch, insets }) {
   }
   assert.equal(await state(ember.page, (s) => JSON.stringify(s.seats.map((x) => x.ready))), readyBefore, `${at}: readiness is unchanged with the card open`);
   assert.equal(await hole(t), holeBefore, `${at}: the board hole is unchanged with the card open`);
+  assert.equal(await live(t), liveBefore, `${at}: the card takes nothing from the room the lobby leaves the island`);
   await shot(t, "card-catchphrase");
   await t.keyboard.press("Escape");
   await card(t).waitFor({ state: "detached" });

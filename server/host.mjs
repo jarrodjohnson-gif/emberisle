@@ -148,6 +148,10 @@ const ROOMS = path.resolve(process.env.ROOMS_DIR ?? fileURLToPath(new URL("./roo
 // the disk is slower than SAVE_MS, of the write before it too). These writes are not synced to the disk itself, so a power
 // cut can lose more. A new table's first write still waits SAVE_MS. The proofs shorten it through env.
 const SAVE_MS = envMs("SAVE_MS", 250);
+// #3059: a table whose write failed is tried again after SAVE_MS, then twice as long each time up to this, until one lands.
+const SAVE_RETRY_MAX_MS = envMs("SAVE_RETRY_MAX_MS", 10_000);
+// A table that still cannot be saved gets one log line in this long.
+const SAVE_LOG_MS = envMs("SAVE_LOG_MS", 60 * 1000);
 const ROOM_TTL = 24 * 60 * 60 * 1000;
 // Stamped on every saved room. Shape 3 (#1610) adds the five and six seat game: `game.variant` and the paired-turn fields
 // `primary`, `role` and `activation`. load() reads a shape-2 room as classic, unchanged, and rewrites it as shape 3 once it
@@ -492,10 +496,31 @@ function save(room) {
 }
 
 // The next write goes out SAVE_MS after the last one began, or right after the current step if that has already passed (#3050).
+// After a failed write it waits out `retryMs` instead (#3059); a change made meanwhile goes with that try.
 function scheduleFlush(room) {
   const now = performance.now();
   room.wroteAt ??= now;
-  room.saveTimer = roomTimer(room, "save", null, () => flush(room), Math.max(0, room.wroteAt + SAVE_MS - now));
+  room.saveTimer = roomTimer(room, "save", null, () => flush(room), Math.max(0, room.wroteAt + Math.max(SAVE_MS, room.unsaved?.retryMs ?? 0) - now));
+}
+
+// A write of this table failed (#3059). The log gets one line when that starts and one every SAVE_LOG_MS while it lasts, with
+// the table and the error code only. A table that fails, works and fails again inside SAVE_LOG_MS adds no line of its own.
+function saveFailed(room, err) {
+  const now = performance.now();
+  const bad = (room.unsaved ??= { tries: 0, retryMs: 0, said: false });
+  bad.tries++;
+  bad.retryMs = Math.min(bad.retryMs * 2 || Math.max(SAVE_MS, 1), SAVE_RETRY_MAX_MS);
+  room.wroteAt = now; // the wait starts now, not when the failed write began
+  if (now - (room.saveSaidAt ?? -Infinity) < SAVE_LOG_MS) return;
+  room.saveSaidAt = now;
+  bad.said = true;
+  const code = err?.code ?? err?.name ?? "unknown error";
+  console.error(bad.tries === 1 ? `save failed: table ${room.code} (${code}); trying again until it works` : `save failed: table ${room.code} still not saved after ${bad.tries} tries (${code})`);
+}
+
+function saveWorked(room) {
+  if (room.unsaved?.said) console.log(`save works again: table ${room.code}, after ${room.unsaved.tries} failed tries`);
+  room.unsaved = null;
 }
 
 // `over` replaces fields for a room about to be: start and rematch write their new game before putting it in place (#889).
@@ -531,7 +556,9 @@ function snapshot(room, over = {}) {
 
 // One write at a time per room: changes that land mid-write set `dirty` again and the next write follows.
 // Write then rename, so a crash mid-write never leaves half a room behind.
-// `room.saving` is the write in flight, if any; commitRoom shares it, so the two never race on one room file.
+// `room.saving` is the write in flight, if any; commitRoom shares it, so the two never race on one room file. It is cleared as
+// soon as it settles: a caller that waits in `while (room.saving) await room.saving` spins on a settled promise and stops the
+// whole host (#3143). So a write's own cleanup is part of the promise.
 async function flush(room) {
   room.saveTimer = null;
   // A durable commit is in flight: it reschedules this write when it is done.
@@ -541,20 +568,25 @@ async function flush(room) {
   const tmp = `${file}.tmp`;
   const began = (room.wroteAt = performance.now());
   const run = (async () => {
-    const json = snapshot(room);
-    await mkdir(ROOMS, { recursive: true });
-    await writeFile(tmp, json);
-    await rename(tmp, file);
+    try {
+      const json = snapshot(room);
+      await mkdir(ROOMS, { recursive: true });
+      await writeFile(tmp, json);
+      await rename(tmp, file);
+    } catch (err) {
+      await rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
   })();
   room.saving = run;
   try {
     await run;
     metrics.save.add(performance.now() - began);
+    saveWorked(room);
   } catch (err) {
     room.dirty = true;
-    room.wroteAt = performance.now(); // a failed write is tried again after a full SAVE_MS, not at once
-    await rm(tmp, { force: true }).catch(() => {});
-    console.error("save failed:", err);
+    metrics.counters.saveFailures++;
+    if (!room.dropped) saveFailed(room, err);
   }
   room.saving = null;
   // The table closed while the write was in flight: the rename may have landed after unsave(), so remove it again.
@@ -582,9 +614,15 @@ async function commitRoom(room, label, over) {
   try {
     await run;
     metrics.save.add(performance.now() - began);
+    saveWorked(room);
   } catch (err) {
-    if (!over) room.dirty = true;
-    room.wroteAt = performance.now();
+    metrics.counters.saveFailures++;
+    // A new game that could not be written is refused and its caller logs that; the table itself has no change to retry.
+    if (over) room.wroteAt = performance.now();
+    else {
+      room.dirty = true;
+      if (!room.dropped) saveFailed(room, err);
+    }
     throw err;
   } finally {
     room.saving = null;
@@ -594,6 +632,7 @@ async function commitRoom(room, label, over) {
 }
 
 // Synchronous, for the end of the process: every room with a change not yet on disk (or a write in flight) is written now.
+// A room that cannot be written, or whose temp file cannot be removed either, never keeps the others from being saved (#3059).
 function flushAll() {
   for (const room of rooms.values()) {
     if (!room.dirty && !room.saving) continue;
@@ -607,8 +646,10 @@ function flushAll() {
       writeFileSync(tmp, snapshot(room));
       renameSync(tmp, file);
     } catch (err) {
-      rmSync(tmp, { force: true });
-      console.error("save failed:", err);
+      console.error(`save failed: table ${room.code} (${err?.code ?? err?.name ?? "unknown error"}); its newest changes are lost, the host is stopping`);
+      try {
+        rmSync(tmp, { force: true });
+      } catch {}
     }
   }
 }
@@ -1383,6 +1424,7 @@ function freshAction(ws, room, msg) {
       type: "state", you: ws.seat.pid, game: viewFor(room.game, ws.seat.pid, revealedFor(room)),
       legal: legalFor(room.game, ws.seat.pid), actionStamp: stamp,
       turnExtension: extensions(room).state(), turnDeadline: soonest?.turnDeadline ?? null, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(),
+      result: resultOf(room), outcome: playbackOf(room),
     }));
     return false;
   }
@@ -1536,7 +1578,9 @@ function route(req, res) {
   if (req.method === "GET" && url.pathname === "/metrics" && fromThisMachine(req)) {
     const seated = [...rooms.values()].reduce((n, room) => n + room.seats.filter((s) => !s.bot).length, 0);
     const watchers = [...rooms.values()].reduce((n, room) => n + room.watchers.size, 0);
-    const body = JSON.stringify(metrics.read({ rooms: rooms.size, seated, watchers, sockets: wss.clients.size }));
+    // Tables whose newest change is not on disk: waiting for its write, in one, or failing (#3059).
+    const unsaved = [...rooms.values()].filter((room) => room.dirty || room.saving).length;
+    const body = JSON.stringify(metrics.read({ rooms: rooms.size, seated, watchers, sockets: wss.clients.size, unsaved }));
     res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body), "cache-control": "no-store" });
     res.end(body);
     return;
@@ -1600,15 +1644,32 @@ const hostTag = (secret) => createHash("sha256").update(`host-tag:${secret}`).di
 
 // One live table per host player (#944): a player who holds the host seat of a table whose game is not over, with
 // someone connected, can't open another. The player is the verified profile, or the tags this browser was given here.
+// The result is null, or the refusal. It names the table (#3333) only to the profile that hosts it, or, when its host has no
+// profile, to the browser that holds the host seat's tag, so another profile on the same browser learns no code.
 function hostingAlready(profileId, tags) {
   const mine = new Set(Array.isArray(tags) ? tags.slice(0, 8).filter((t) => typeof t === "string") : []);
-  if (!profileId && !mine.size) return false;
+  if (!profileId && !mine.size) return null;
   for (const room of rooms.values()) {
     if (room.game?.phase === "over" || !room.seats.some((s) => s.ws)) continue;
     const host = room.seats.find((s) => s.id === room.host);
-    if (host && ((profileId && host.profileId === profileId) || mine.has(hostTag(host.secret)))) return true;
+    if (!host || !((profileId && host.profileId === profileId) || mine.has(hostTag(host.secret)))) continue;
+    return { type: "error", message: "You're already hosting a table.", ...((host.profileId ?? profileId) === profileId ? { table: room.code } : {}) };
   }
-  return false;
+  return null;
+}
+
+// closeTable {code, secret}, from a socket with no seat (#3333): a host who left ends the table for everyone. The host
+// seat's secret is the only way in, as for a rejoin: a profile or a host tag alone closes nothing.
+function closeTable(ws, msg) {
+  const room = rooms.get(String(msg.code || "").toUpperCase());
+  if (room) {
+    const seat = room.seats.find((s) => !s.bot && s.secret === msg.secret);
+    if (!seat || seat.id !== room.host) return send(ws, { type: "error", message: "Only the host can close the table." });
+    // A game is being written to disk: it is in place or refused in a moment (#889).
+    if (room.busy) return send(ws, { type: "error", message: "The table has updated. Please try again." });
+    dropRoom(room);
+  }
+  send(ws, { type: "tableClosed" });
 }
 
 function openTable(ws, msg) {
@@ -1622,7 +1683,8 @@ function openTable(ws, msg) {
   // An optional profile, verified before the table opens; a refusal opens nothing (#764).
   const profile = seatCredential(profiles, ws, msg, () => false);
   if (profile?.code) return send(ws, { type: "error", ...profile });
-  if (hostingAlready(profile?.profileId, msg.hostTags)) return send(ws, { type: "error", message: "You're already hosting a table." });
+  const hosting = hostingAlready(profile?.profileId, msg.hostTags);
+  if (hosting) return send(ws, hosting);
   const now = Date.now();
   const mine = ws.ipKey ? ipBucket(ws.ipKey, now) : null;
   if (mine && !allow(mine, now, OPEN_IP_CAP, 1000 / OPEN_IP_MS)) return send(ws, { type: "error", message: "You have opened several tables lately. Try again in a minute." });
@@ -2028,7 +2090,9 @@ function releaseHeld(room, offer) {
   while (offer.heldYes.length) {
     if (room.offer !== offer) return;
     const pid = offer.heldYes[0];
-    if (room.game.players.find((p) => p.id === pid)?.kind === "bot") respond(room, pid, true);
+    const bot = room.game.players.find((p) => p.id === pid)?.kind === "bot";
+    // The bot may have lost the goods while its Yes was held. Then it is a No: the table hears it and the offer can close.
+    if (bot && respond(room, pid, true) && room.offer === offer) respond(room, pid, false);
     offer.heldYes.shift();
   }
 }
@@ -2375,7 +2439,8 @@ function handle(ws, raw) {
     const ok = allow(ws.bucket, Date.now());
     if (msg.type === "list") return ok ? send(ws, { type: "openTables", tables: getOpenTables() }) : undefined;
     if (msg.type === "peek") return ok ? peek(ws, msg) : undefined;
-    if (!ok && (msg.type === "create" || msg.type === "join" || msg.type === "hello")) return send(ws, { type: "error", message: "Slow down." });
+    if (msg.type === "closeTable" && ok) return closeTable(ws, msg);
+    if (!ok && (msg.type === "closeTable" || msg.type === "create" || msg.type === "join" || msg.type === "hello")) return send(ws, { type: "error", message: "Slow down." });
     // G2: a hello on a protocol newer than this host, or on a version that is not a whole number, is refused before it opens,
     // takes or watches a table. No proto counts as 0 (a page from before G2) and is still let in for now.
     const proto = msg.proto ?? 0;
@@ -2658,13 +2723,16 @@ function takeOver(room, seat) {
   // Assistance is marked for the outcome and never cleared by a rejoin; the frozen roster keeps the seat human (#889).
   room.assisted = [...new Set([...(room.assisted ?? []), seat.pid])];
   room.game = { ...room.game, players: room.game.players.map((x) => (x === p ? { ...x, kind: "bot", name: `${x.name} (bot)` } : x)) };
-  if (room.offer) {
-    const offer = room.offer;
+  const offer = room.offer;
+  if (offer) {
     for (const counter of [...offer.counters.values()]) if (counter.by === seat.pid) counterClosed(room, offer, counter, "gone");
   }
   seat.needs = undefined;
   say(room, `${seat.name} is played by the bot until they return.`);
   publish(room);
+  // The seat was a person's when the offer opened, so no bot timer answers for it. The bot says No here, as it does to every
+  // offer while it stands in, or the offer would wait for this seat for good (#3200).
+  if (offer && room.offer === offer) respond(room, seat.pid, false);
   // With nobody connected, the bots wait too: a rejoin runs them.
   if (!room.seats.some((s) => s.ws)) return;
   const seen = room.game.log;
