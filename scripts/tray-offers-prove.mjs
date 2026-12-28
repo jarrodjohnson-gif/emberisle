@@ -21,6 +21,7 @@
 // docs/proofs/1546/ for 430x932, 390x844, 844x390 and 1280x720. Run: npm run tray-offers-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
@@ -500,6 +501,7 @@ try {
       const counterButton = page.getByTestId("trade-counter");
       await press(counterButton);
       await page.getByTestId("counter-panel").waitFor();
+      await sheetAtRest(page.getByTestId("counter-panel"));
       await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
       await settle();
       at = `${tag} counter sheet`;
@@ -528,6 +530,7 @@ try {
       // Again, from the start: give 1 wheat in place of 1 wood, and send.
       await press(counterButton);
       await page.getByTestId("counter-panel").waitFor();
+      await sheetAtRest(page.getByTestId("counter-panel"));
       await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
       check((await sheet()).give.join() === "−1 timber", `${at}: the sheet did not start again from the offer`);
       await press(page.getByTestId("trade-minus-give-timber"));
@@ -604,6 +607,7 @@ try {
       await shot("counter-offer-short");
       await press(page.getByTestId("trade-counter"));
       await page.getByTestId("counter-panel").waitFor();
+      await sheetAtRest(page.getByTestId("counter-panel"));
       await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
       await press(page.getByTestId("counter-panel").getByRole("button", { name: "More Brick to want" }));
       await settle();
