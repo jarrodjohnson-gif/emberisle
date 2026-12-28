@@ -210,6 +210,10 @@ try {
         if (upright) {
           assert.ok(m.box.l === edges.l && m.box.r === edges.r && m.tray.l === edges.l && m.tray.r === edges.r, `${tag} ${label}: the sheet has the tray's left and right edges ${JSON.stringify([m.box, m.tray, edges])}`);
           assert.ok(m.box.t >= m.stripBottom + 7.5 && m.under >= 0 && m.under <= 1, `${tag} ${label}: the sheet's top edge ${m.box.t} is 8 px or more under the seats, which end at ${m.stripBottom}, and the sheet is no taller than what is in it (${m.under} px over)`);
+          // Half the screen still bounds every card but these, which the design lets grow past it.
+          const tall = tag === "320x568" || (label === "own seat online" && tag !== "820x1180") || (label === "own seat" && ["390x844", "375x812", "466x678"].includes(tag)) || (label === "opponent online" && ["375x812", "466x678"].includes(tag));
+          if (!tall)
+          assert.ok(m.box.t >= m.vh / 2, `${tag} ${label}: the sheet's top edge ${m.box.t} is in the bottom half of ${m.vh}`);
         } else {
           // #2195: 320 px, or the room left of the screen's middle when that is less (667x375, 568x320).
           const edge = Math.max(12, insets.left);
