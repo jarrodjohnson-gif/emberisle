@@ -440,6 +440,17 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-actions > .action-utilities { flex: 1; }
 .hud-tray { gap: 10px; padding: 12px 14px 14px; border-radius: 22px; background: #fbfdfc; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .hud-tray .hud-actions { background: transparent; padding: 0; }
+/* #3262: the "Pass to" cover (PassCover.tsx) fills the tray; the rows under it keep their room and are neither drawn, read out
+   nor pressed. */
+.hud-tray[data-covered] { position: relative; overflow: hidden; }
+.hud-tray[data-covered]:not(.hud-col) { min-height: 140px; }
+.hud-tray[data-covered] > :not(.pass-cover) { visibility: hidden; }
+.pass-cover { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 8px; padding: 10px 14px; overflow-y: auto; border-radius: inherit; background: inherit; text-align: center; }
+.pass-cover > p { max-width: 100%; color: var(--color-muted); font-size: 15px; line-height: 1.25rem; overflow-wrap: break-word; }
+.pass-cover > p:first-child { display: flex; align-items: center; gap: 8px; color: inherit; font-size: min(1.25rem, 24px); line-height: 1.3; font-weight: 600; }
+.pass-cover > p > span:first-child { width: 14px; height: 14px; }
+.pass-cover > p > span + span { min-width: 0; }
+.pass-cover > button { flex-shrink: 0; width: 100%; max-width: 280px; height: 48px; margin-top: 2px; }
 .hud-tray .action-utilities { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 /* four buttons (a fortune is held) share the row by their words, not in equal columns, so none wraps on a 375 px phone */
 .hud-tray .action-utilities[data-fortunes] { display: flex; flex-wrap: nowrap; }

@@ -15,6 +15,9 @@
 // #3099: a practice game is saved, and a page opened again in the same tab goes back to it. Every page load here starts without a
 // saved one, as it did before, so a proof that starts practice games view after view still opens on the title each time.
 // launch({ saved: true }) keeps the save (practice-save-prove).
+// #3262: in pass and play the next seat taps "Show my hand" on a cover before its hand shows. A page here taps it the moment it
+// comes, before it is ever drawn, so a proof about the table meets the table. launch({ cover: true }) leaves it to the proof
+// (pass-cover-prove).
 // #3063: on a Linux machine that draws system-ui in Inter, text is drawn in DejaVu Sans, as CI does. It is wider, so text that
 // fits in Inter was cut off in CI. PROOF_FONT=system keeps the machine's own font.
 import { execFileSync } from "node:child_process";
@@ -40,6 +43,14 @@ const dropSave = () => {
   } catch {
     // a page without storage has no save
   }
+};
+
+const tapCover = () => {
+  new MutationObserver(() => {
+    const show = document.querySelector('[data-testid="pass-cover"] button');
+    // Only where the game means it: a cover on a practice or online table stays up, for the proof that meets it to fail on.
+    if (show && window.__emberisle?.getState().mode === "hotseat") show.click();
+  }).observe(document, { childList: true, subtree: true });
 };
 
 const CI_FONTS = fileURLToPath(new URL("./fixtures/ci-fonts.conf", import.meta.url));
@@ -84,7 +95,7 @@ const skipPaint = (on) => {
   }
 };
 
-async function launch({ front, saved, paintBoard = true, ...options } = {}) {
+async function launch({ front, saved, cover, paintBoard = true, ...options } = {}) {
   if (typeof paintBoard !== "boolean" && paintBoard !== "switch") throw new Error(`paintBoard must be true, false or "switch", not ${paintBoard}`);
   const skipIntro = front ? skipLoad : skipPast;
   const browser = await real.launch({
@@ -100,6 +111,7 @@ async function launch({ front, saved, paintBoard = true, ...options } = {}) {
     await ctx.addInitScript(skipIntro);
     if (paintBoard !== true) await ctx.addInitScript(skipPaint, paintBoard === "switch");
     if (!saved) await ctx.addInitScript(dropSave);
+    if (!cover) await ctx.addInitScript(tapCover);
     return ctx;
   };
   browser.newPage = async (o) => {
@@ -107,6 +119,7 @@ async function launch({ front, saved, paintBoard = true, ...options } = {}) {
     await page.context().addInitScript(skipIntro);
     if (paintBoard !== true) await page.context().addInitScript(skipPaint, paintBoard === "switch");
     if (!saved) await page.context().addInitScript(dropSave);
+    if (!cover) await page.context().addInitScript(tapCover);
     return page;
   };
   return browser;
