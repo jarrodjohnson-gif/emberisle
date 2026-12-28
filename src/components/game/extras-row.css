@@ -1,0 +1,91 @@
+/* The table extras' line in the tray (docs/design/extras.md). A table where a button can come has it 44 px tall all game, so the
+   tray keeps one height while the buttons come and go. */
+.extras-row { display: flex; align-items: center; flex-shrink: 0; gap: 8px; font-size: 13px; line-height: 20px; }
+.extras-tall { height: 44px; }
+.extras-facts { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-height: 44px; overflow: hidden; }
+.extras-do { display: flex; flex: none; gap: 8px; }
+.extras-do > button { height: 44px; min-width: 44px; padding-inline: 12px; white-space: nowrap; font-size: 14px; }
+.extras-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 8px; }
+.extras-goods { display: flex; gap: 4px; }
+.extras-short { display: none; }
+/* A picker shows how many you hold only where it takes the hand's place. Beside the hand, a 3 reads as "take 3". */
+.extras-held { display: none; }
+/* The upright phone: the facts on two lines beside the buttons, in short words. A picker takes the place of the line and the hand
+   together (44 + 10 + HAND px), so the island never moves; each good shows how many you hold. */
+.hud-steady .extras-long { display: none; }
+.hud-steady .extras-short { display: inline; }
+.hud-steady > .extras-row .extras-facts { column-gap: 10px; }
+.hud-steady .extras-do > button { padding-inline: 10px; }
+.hud-steady:has(> .extras-row) { max-height: calc(100dvh - 256px); }
+.hud-steady:has(> .extras-pick) > [data-testid="hand-dock"] { display: none; }
+.hud-steady > .extras-pick { height: 140px; align-content: center; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; font-size: 14px; }
+.hud-steady .extras-goods { grid-area: 2 / 1 / auto / span 2; }
+.hud-steady .extras-held { display: inline; }
+@media (max-width: 359px) {
+  .hud-steady > .extras-row { font-size: 12px; }
+  .hud-steady > .extras-row .extras-facts { column-gap: 8px; }
+  .hud-steady .extras-do { gap: 4px; }
+  .hud-steady .extras-do > button { padding-inline: 6px; }
+}
+/* An open offer lays the tray out in rows (styles.css): the line keeps its own, between the offer and the hand. */
+.hud-tray:has(.trade-answers) > .extras-row { grid-area: 2 / 1 / auto / -1; }
+.hud-tray:has(> .extras-row):has(.trade-answers) > [data-testid="hand-dock"] { grid-row: 3; }
+.hud-tray:has(> .extras-row) .trade-dock:has(.trade-answers) { grid-row: 1 / span 4; }
+.hud-tray:has(> .extras-row) .trade-answers { grid-row: 4; }
+.hud-steady:has(.trade-answers) > .extras-pick { grid-row: 2 / span 2; }
+.hud-col:has(> .extras-row):has(.trade-answers) { grid-template-rows: auto auto auto 1fr auto; }
+.hud-col:has(> .extras-row) .trade-dock:has(.trade-answers) { grid-row: 1 / span 5; }
+.hud-col:has(> .extras-row) .trade-answers { grid-row: 5; }
+.hud-col:has(.trade-answers) > .extras-row > .extras-do, .hud-col:has(> .extras-pick):has(.trade-answers) > [data-testid="hand-dock"] { display: none; }
+.hud-col:has(.trade-answers) > .extras-pick .extras-held { display: inline; }
+/* The computer's tray is as tall as its tallest turn all game (!important: while an offer is open, scroll-fade.ts writes a lower
+   floor on the tray itself): a held fortune stands beside the hand on every turn, and the line
+   gives a discard the room its second row needs (no button shows then). */
+@media (orientation: landscape) and (min-width: 768px) and (pointer: fine) {
+  .hud-tray:has(> .extras-row):has(> [data-testid="hand-dock"], > .discard-pick) { min-height: min(max(176px, 154px + 1.25rem), 100dvh - 208px) !important; }
+  .hud-tray:has(> .extras-tall, > .extras-pick):has(> [data-testid="hand-dock"], > .discard-pick) { min-height: min(200px, 100dvh - 208px) !important; }
+  .hud-tray:has(> .extras-row) > .tray-extra { grid-column: 2; }
+  .hud-tray:has(> .extras-row) .trade-dock:has(.trade-answers) { grid-row: 1 / span 3; }
+  .hud-tray:has(> .extras-row) .trade-answers { grid-row: 3; }
+  .hud-tray:has(> .extras-row) > .tray-extra > button { height: 48px; }
+  .hud-tray[data-phase="discard"]:has(> .discard-pick) > .extras-tall { height: 24px; }
+}
+/* The sideways phone's column is short, and its action row must stay above End turn. There the line takes the place of the newest
+   event and of your numbers, in one row of short words, its buttons stand beside the title, and picking a good puts the action
+   row away until it is done. */
+.hud-col > .extras-row { font-size: 12px; }
+.hud-col > .extras-tall { flex-wrap: wrap; height: auto; }
+.hud-col > .extras-row > .extras-facts { flex-basis: 100%; gap: 4px 8px; }
+.hud-col .extras-do { flex: 1; }
+.hud-col .extras-do > button { flex: 1 1 0; min-width: fit-content; }
+.hud-col > .extras-pick { grid-template-columns: minmax(0, 1fr) auto; }
+.hud-col .extras-goods { grid-area: 2 / 1 / auto / span 2; }
+@media (max-height: 480px) {
+  .hud-col:has(> .extras-row) { position: relative; min-height: 100%; }
+  .hud-col:has(> .extras-row) > .tray-top, .hud-col:has(> .extras-row) .turn-instruction { min-height: 20px; }
+  .hud-col:has(> .extras-row) > .tray-top > .tray-event, .hud-col:has(> .extras-row) > .tray-numbers { display: none; }
+  .hud-col:has(> .extras-row > .extras-do) > .tray-top { min-height: 38px; padding-right: 80px; }
+  .hud-col:has(> .extras-row > .extras-do > :nth-child(2)) > .tray-top { padding-right: 140px; }
+  .hud-col > .extras-row > .extras-do { position: absolute; top: 4px; right: 10px; gap: 4px; }
+  .hud-col > .extras-row .extras-long, .hud-col > .extras-row :nth-child(1 of [data-testid="extras-team"]) > .extras-goal, .hud-col > .extras-row [data-testid="extras-rich"] { display: none; }
+  .hud-col > .extras-row .extras-short { display: inline; }
+  .hud-col > .extras-row .extras-count { display: none; }
+  .hud-col:has(> .extras-pick) > :is(.hud-actions, .tray-extra) { display: none; }
+  .hud-col:has(> .extras-row) > .tray-extra, .hud-col:has(> .extras-row) > .tray-extra > div { flex-wrap: nowrap; gap: 6px; }
+  .hud-col:has(> .extras-row) > .tray-extra > button { height: 44px; padding-inline: 12px; }
+}
+/* The shortest sideways phone gives a few pixels from each row, so Build, Trade and Fortune stay above End turn at 200% text. */
+@media (max-height: 340px) {
+  .hud-col:has(> .extras-pick) > [data-testid="hand-dock"] { display: none; }
+  .hud-col > .extras-pick .extras-held { display: inline; }
+  .hud-col:has(> .extras-row > .extras-do) > .tray-top { min-height: 34px; }
+  .hud-col > .extras-row { line-height: 16px; }
+  .hud-col > .extras-row > .extras-do { top: 2px; }
+  .hud-col > .extras-row .extras-goal { display: none; }
+  .hud-col:has(> .extras-row) > [data-testid="hand-dock"] > .goods-tray { padding-top: 10px; }
+  .hud-col:has(> .extras-row) > .hud-actions { margin-top: -12px; }
+}
+@media (max-width: 389px) { .hud-steady .extras-count { display: none; } }
+@media (max-width: 359px) { .hud-steady > .extras-row :nth-child(1 of [data-testid="extras-team"]) > .extras-goal { display: none; } }
+@media (max-height: 480px) { .hud-col > .extras-row .extras-goal { display: none; } }
+@media (max-height: 340px) { .hud-col:has(> .extras-row) .goods-tab { top: -12px; } }

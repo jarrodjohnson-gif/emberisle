@@ -69,7 +69,8 @@
   "TableMenuPanel": 3772,
   "eye": 220,
   "extras": 1900,
-  "options": 3300,
+  "options": 2760,
+  "ExtrasRow": 1560,
   "extras-scene": 2190,
   "CopyFallback": 497,
   "jelly-reveal": 2331

@@ -250,10 +250,11 @@ const CEILINGS = [
   // #2993: the lucide Eye icon the panel shares with the profile forms, split out by the bundler; measured 220 B. New chunk only.
   { name: "eye", gzipBytes: 260 },
   // The table extras (docs/design/extras.md), 2026-12-26: new chunks only, each ceiling its first measure plus about 10%; proposed, for
-  // the project team to set. extras holds the rules, options the title's Game options (moved out of sheets), the switches and the tray line, extras-scene the volcano, flag
+  // the project team to set. extras holds the rules, options the title's Game options (moved out of sheets), the switches and what the lobby and How to play say, ExtrasRow the tray line, extras-scene the volcano, flag
   // and bottles; a game with every extra off loads neither extras nor extras-scene.
   { name: "extras", gzipBytes: 2000 },
-  { name: "options", gzipBytes: 3600 },
+  { name: "options", gzipBytes: 3050 },
+  { name: "ExtrasRow", gzipBytes: 1750 },
   { name: "extras-scene", gzipBytes: 2400 },
   // The copy fallback the lobby and the table menu share, moved out of the index chunk to keep it under its limit. New chunk only.
   { name: "CopyFallback", gzipBytes: 600 },

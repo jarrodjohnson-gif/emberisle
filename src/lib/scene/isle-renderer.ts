@@ -728,7 +728,7 @@ export class IsleRenderer {
     const { phone } = readViewport();
     const hole = playHole(c.clientWidth, c.clientHeight, phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, matchMedia(RAIL_WIDE).matches);
     // The table extras' line makes the tray taller, but not the sideways column: one line of facts, or 44 px where a button can
-    // come, with its gap (on a computer also the 8 px that keep an offer the same height, game-extras.css). extras-ui-prove holds it to the live tray.
+    // come, with its gap (on a computer also the 8 px that keep an offer the same height, extras-row.css). extras-ui-prove holds it to the live tray.
     const on = this.lastState?.extras?.on;
     if (on && (!phone || c.clientHeight > c.clientWidth)) {
       const gap = phone ? 10 : 16;

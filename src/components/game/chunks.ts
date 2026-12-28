@@ -50,11 +50,12 @@ export const sheets = chunk(() => import("@/components/game/sheets"));
 export const CostCard = sheets.pick((m) => m.CostCard);
 export const FortuneTray = sheets.pick((m) => m.FortuneTray);
 export const HowTo = sheets.pick((m) => m.HowTo);
-// #1609: everything in the title's Game options loads as it opens. The table extras' own parts ride with it; in a game, only one
-// with an extra on loads them.
+// #1609: everything in the title's Game options loads as it opens. The extras' words ride with it. Their line in the tray is
+// a chunk of its own, for a game with an extra on.
 export const options = chunk(() => import("@/components/game/options"));
 export const GameOptions = options.pick((m) => m.GameOptions);
-export const ExtrasRow = options.pick((m) => m.ExtrasRow);
+export const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick((m) => m.WayfarerOptions);
+export const ExtrasRow = chunk(() => import("@/components/game/ExtrasRow")).pick((m) => m.ExtrasRow);
 export const TradePanel = sheets.pick((m) => m.TradePanel);
 export const WinScreen = sheets.pick((m) => m.WinScreen);
 // #1539: the Build list opens from the tray's Build button; fetched on idle with the sheets.

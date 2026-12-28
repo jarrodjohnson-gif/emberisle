@@ -1,10 +1,8 @@
 import { CloudFog, Hash, Users } from "lucide-react";
 import { ExtrasOptions } from "@/components/game/GameExtras";
 import { OptionRow } from "@/components/game/OptionRow";
-import { chunk } from "@/lib/lazy";
+import { WayfarerOptions } from "@/components/game/chunks";
 import { useGame } from "@/lib/game/store";
-
-const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick((m) => m.WayfarerOptions);
 
 // The title's Game options.
 export function GameOptions() {
