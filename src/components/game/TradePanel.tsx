@@ -7,6 +7,7 @@ import { useFocusTrap } from "@/lib/focus-trap";
 import { harborRate } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES, RESOURCE_LABEL, type Resource } from "@/lib/game/types";
+import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import { bagText } from "@/lib/game/trade";
 import { chunk, LazyBoundary } from "@/lib/lazy";
@@ -113,14 +114,14 @@ export function TradePanel() {
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/15" {...backdrop}>
+    <div ref={washMotion} className="absolute inset-0 z-30 flex items-end justify-center bg-black/15" {...backdrop}>
       <section
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby="trade-title"
         data-testid="trade-panel"
-        className="trade-composer"
+        className="trade-composer trade-panel"
       >
         <div className="trade-composer-header">
           <h2 id="trade-title" className="trade-title">Trade</h2>
@@ -135,7 +136,7 @@ export function TradePanel() {
           {(["give", "want"] as const).map((side) => {
             const bag = side === "give" ? give : want;
             return (
-              <section key={side} className="trade-half" data-testid={`trade-${side}-row`} aria-labelledby={`trade-${side}-title`}>
+              <section key={side} className={`trade-half trade-${side}-row`} data-testid={`trade-${side}-row`} aria-labelledby={`trade-${side}-title`}>
                 <div className="trade-label">
                   <h3 id={`trade-${side}-title`}>{side === "give" ? "Give" : "Get"}</h3>
                   {side === "want" ? <p>dots show who is asking for it</p> : null}

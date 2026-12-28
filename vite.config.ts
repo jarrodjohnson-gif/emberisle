@@ -7,6 +7,9 @@ import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
 // Plain JS plugin. The build throws if a Three shader key it blanks has moved.
 // @ts-expect-error scripts/trim-island-shaders.mjs has no declaration file.
 import { trimIslandShaders } from "./scripts/trim-island-shaders.mjs";
+// #3088: keeps the build this one replaces, for pages still open on it.
+// @ts-expect-error server/keep-build.mjs has no declaration file.
+import { keepPreviousBuild } from "./server/keep-build.mjs";
 
 // #543: the island is dynamic-imported, so the browser learns its file only once the index has run. The built page names it
 // up front instead (the island sits behind every screen), and, for a reload with a held seat, the online chunk too: they
@@ -101,7 +104,7 @@ function minigames(): Plugin {
 
 export default defineConfig({
   // #1877: drop built-in Three shader programs the island never compiles. See scripts/trim-island-shaders.mjs.
-  plugins: [react(), tailwindcss(), preloadChunks(), minigames(), trimIslandShaders()],
+  plugins: [react(), tailwindcss(), preloadChunks(), minigames(), trimIslandShaders(), keepPreviousBuild()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   define: {
     __BUILD_SHA__: JSON.stringify(buildSha()),

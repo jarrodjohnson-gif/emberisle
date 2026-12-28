@@ -20,7 +20,7 @@ import { useMenuCancel } from "@/components/game/menu-cancel";
 import { COST, RESOURCES, type BuildMode, type GameState } from "@/lib/game/types";
 import { playable, totalVP } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
-import { covered, useGame } from "@/lib/game/store";
+import { covered, holder, useGame } from "@/lib/game/store";
 import { LazyBoundary, preloadOnIdle } from "@/lib/lazy";
 import { useViewport } from "@/lib/viewport";
 import { TALL_COLUMN } from "@/lib/tall-column";
@@ -242,7 +242,10 @@ export function Hud() {
   }, [rolled]);
   const buildButton = useRef<HTMLButtonElement>(null);
   const fortunesButton = useRef<HTMLButtonElement>(null);
-  const turnKey = state ? `${state.turn}|${state.current}|${state.phase}` : "";
+  // #3262: in pass and play the tray, the seat cards and the menu are those of the seat that has the device, also while it discards on
+  // another seat's 7: the roller's hand, fortunes and hidden points are not its to see.
+  const actor = mode === "hotseat" ? (state ? holder(state) : "") : localId;
+  const turnKey = state ? `${state.turn}|${state.current}|${state.phase}|${actor}` : "";
   useEffect(() => {
     setFortunesOpen(false);
     setBuildOpen(false);
@@ -255,7 +258,6 @@ export function Hud() {
     if (!el) return;
     if (glowed.current === cueKey) el.dataset["done"] = "1";
   }, [cueKey]);
-  const actor = mode === "hotseat" ? (state?.current ?? "") : localId;
   const me = state ? (state.players.find((p) => p.id === actor) ?? state.players[0]!) : null;
   // #776: My fortunes leaves with the last held fortune; when that drops focus to the page, End turn takes it.
   const heldNow = state && me && !spectator ? Object.values(me.hidden).reduce((n, c) => n + c, 0) : 0;
@@ -309,15 +311,8 @@ export function Hud() {
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
   const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
-  // Hotseat has no bots: the first seat still owing a discard takes the bar, whoever rolled the 7.
-  const discarder =
-    state.phase !== "discard"
-      ? null
-      : mode === "hotseat"
-        ? (state.players.find((p) => (state.discardNeeded[p.id] ?? 0) > 0)?.id ?? null)
-        : (state.discardNeeded[actor] ?? 0) > 0
-          ? actor
-          : null;
+  // In pass and play the first seat still owing a discard has the device (holder), whoever rolled the 7.
+  const discarder = state.phase === "discard" && (state.discardNeeded[actor] ?? 0) > 0 ? actor : null;
   // #776: "Play fortune · N" or "Fortunes · N" opens the tray of held cards. It shows only while a fortune is held or armed, so a fresh hand has no
   // such button; the deck count lives on the Fortune buy tile.
   const deckLeft = state.deckLeft ?? state.deck.length;

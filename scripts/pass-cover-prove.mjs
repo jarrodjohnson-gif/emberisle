@@ -3,6 +3,8 @@
 //      tap, the second tap of a double tap opens nothing, all of the cover fits, and the tray keeps the size it has after the tap.
 //   2. Every change of hands has one: each discard on another seat's turn, then back to the roller. Under it no place on the
 //      island is lit, the seat's menu does not name its fortunes and its hidden points do not show. A roller's own discard has none.
+//      While another seat discards, on a phone and a wide screen, the cards, the menus and the Fortune tray are that seat's: the
+//      roller's fortunes, hidden points and own total can be read nowhere.
 //   3. A reload and Continue game start at the cover. No other hand is ever drawn.
 //   4. The opening, a trade or a purchase in a turn, a finished game, a practice game and an online table have none.
 // The real host serves the built game. SHOTS=<dir> saves the screens.
@@ -76,6 +78,8 @@ const MAIN = find((g) => g.phase === "main" && g.turn > 16 && apart(g) && Object
 // The next seat holds a hidden point too, which only its own view may count.
 after(MAIN).hidden.vp += 1;
 const SEVEN = find((g) => g.phase === "discard" && owing(g).length > 1 && !owing(g).includes(g.current) && apart(g));
+// Both hold fortunes and hidden points, and not as many: the roller five, the first seat to discard two.
+for (const [id, knight, vp] of [[SEVEN.current, 3, 2], [owing(SEVEN)[0], 1, 1]]) Object.assign(seat(SEVEN, id).hidden, { knight, road: 0, plenty: 0, monopoly: 0, vp });
 const OWN = find((g) => g.phase === "discard" && owing(g).length === 1 && owing(g)[0] === g.current);
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -220,6 +224,38 @@ const size = async (v) => {
   await page.context().close();
 };
 
+// What a seat's card and menu tell of what only that seat may know.
+async function facts(page, id) {
+  const card = page.locator(`[data-menu-trigger="${id}"]`);
+  await card.click();
+  const menu = await page.getByTestId("player-menu").innerText();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("player-menu").waitFor({ state: "detached", timeout: STEP_MS });
+  const line = await card.textContent();
+  return { fortunes: /Your fortunes/.test(menu), total: /Your total/.test(menu), points: /plus \d hidden|\+\d/.test(line), you: /· you/.test(line) };
+}
+
+const others = async (v) => {
+  const at = `a 7 at ${v.width}x${v.height}`;
+  const page = await open(v);
+  const [first] = owing(SEVEN);
+  await start(page, SEVEN, SEVEN.current);
+  await cover(page).waitFor({ timeout: STEP_MS });
+  const told = (f) => Object.keys(f).filter((k) => f[k]).join();
+  check(`${at}: under the cover no seat's card or menu tells what is private`, !told(await facts(page, SEVEN.current)) && !told(await facts(page, first)));
+  await show(page);
+  await page.getByTestId("discard-pick").waitFor({ timeout: STEP_MS });
+  const roller = await facts(page, SEVEN.current);
+  check(`${at}: while another seat discards, the roller's card and menu tell nothing private`, !told(roller), roller);
+  const own = await facts(page, first);
+  // Only the wide screen's cards have room for "· you".
+  check(`${at}: the seat that discards has its own`, own.fortunes && own.total && own.points && own.you === !!v.desk, own);
+  const fortunes = await page.getByTestId("fortunes-button").allTextContents();
+  check(`${at}: the Fortune button counts the discarding seat's, not the roller's`, fortunes.join() === "Fortune · 2", fortunes);
+  await shot(page, `${at} another seat discards`);
+  await page.context().close();
+};
+
 const seven = async () => {
   const page = await open({ width: 1280, height: 720, desk: true });
   const [first, second] = owing(SEVEN);
@@ -255,16 +291,10 @@ const seven = async () => {
   await put(page, MAIN, MAIN.current);
   await button(page, "End turn").click();
   await cover(page).waitFor({ timeout: STEP_MS });
-  const facts = async () => {
-    await page.locator(`[data-menu-trigger="${next.id}"]`).click();
-    const menu = await page.getByTestId("player-menu").innerText();
-    await page.keyboard.press("Escape");
-    return { fortunes: /Your fortunes/.test(menu), points: /plus \d hidden|\+\d/.test(await page.locator(`[data-menu-trigger="${next.id}"]`).textContent()) };
-  };
-  const under = await facts();
+  const under = await facts(page, next.id);
   check("under the cover the seat's menu and card tell no more than another seat's", !under.fortunes && !under.points, under);
   await show(page);
-  const own = await facts();
+  const own = await facts(page, next.id);
   check("after the tap they show its own fortunes and hidden points", own.fortunes && own.points, own);
   await page.context().close();
 };
@@ -366,7 +396,7 @@ const online = async () => {
 
 try {
   // Every job has a browser context of its own, so four run at a time.
-  const jobs = [reload, seven, none, online, ...VIEWS.map((v) => () => size(v))];
+  const jobs = [reload, seven, () => others(VIEWS[0]), () => others(VIEWS[8]), none, online, ...VIEWS.map((v) => () => size(v))];
   await Promise.all([1, 2, 3, 4].map(async () => {
     for (let job; (job = jobs.shift()); ) await job().catch((e) => check(String(e.message).split("\n")[0], false));
   }));

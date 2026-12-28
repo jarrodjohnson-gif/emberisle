@@ -671,6 +671,7 @@ jobs:
             run_named proto-fuzz-prove 120 npm run proto-fuzz-prove || status=$?
             run_named game-night-prove 90 npm run game-night-prove || status=$?
             run_named backlog-prove 120 npm run backlog-prove || status=$?
+            run_named keep-build-prove 60 npm run keep-build-prove || status=$?
             run_named timer-guard-prove 120 npm run timer-guard-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
@@ -856,6 +857,9 @@ jobs:
           path: dist/
       - if: needs.changes.outputs.browser != 'false'
         run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run webkit-prove
+      # #3331: the sheets' open and close in Safari's engine too.
+      - if: needs.changes.outputs.browser != 'false'
+        run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run sheet-motion-prove -- --engine webkit
       - if: failure() && needs.changes.outputs.browser != 'false'
         uses: actions/upload-artifact@v4
         with:
@@ -1327,6 +1331,9 @@ jobs:
         run: npm run served-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run chunk-fail-prove
+      # #3088: builds the game twice itself, about 10 seconds here.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run update-open-page-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
         run: npm run restore-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-14'
@@ -1541,6 +1548,8 @@ jobs:
         run: npm run howto-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run help-sheets-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
+        run: npm run sheet-motion-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run backdrop-close-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
