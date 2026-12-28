@@ -240,6 +240,10 @@ try {
   assert.ok(await page.getByRole("button", { name: "Skip tips" }).evaluate((el) => el === document.activeElement), "keyboard Tab reaches Skip from the menu");
   await page.keyboard.press("Shift+Tab");
   assert.ok(await page.getByRole("button", { name: "Table menu", exact: true }).evaluate((el) => el === document.activeElement), "keyboard Shift+Tab goes back from Skip to the menu");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert.ok(!(await page.getByRole("button", { name: "Skip tips" }).evaluate((el) => el === document.activeElement)), "keyboard Tab goes on past Skip");
+  await page.getByRole("button", { name: "Table menu", exact: true }).focus();
   mkdirSync("test-results", { recursive: true });
   await page.screenshot({ path: "test-results/first-game-coach-setup-390.png" });
   const firstCorner = await page.evaluate(() => {
