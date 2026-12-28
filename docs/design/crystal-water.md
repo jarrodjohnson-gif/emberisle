@@ -28,10 +28,11 @@ the key light's shadow map is drawn once for both passes). The surface shader th
 4. adds a Fresnel sky (0.02 + 0.55 F) so far water picks up the pale sky, a fine sun glint (power 900) and sparse sparkle
    flecks on the crests that face the sun, then the breaker foam.
 
-Between the sky and the glint, the piers and the moored boats reflect (#3538, Jarrod's pick, 2026-12-28). The shader follows the
-reflected ray through the under pass's depth, at most 14 lookups, so nothing is drawn twice. The reflection is 2.6 times longer
-than true, or it would hide under the decks in the overhead view. It fades to nothing toward its far end, leaves the posts'
-own underwater fade clear, and leaves out the beach. It is off on the title and in the lobby, where it broke up into stripes.
+Between the sky and the glint, the piers and the moored boats reflect (#3538, Jarrod's pick, 2026-12-28). The shader follows
+the reflected ray through the under pass's depth, at most 14 lookups, and only within 1 unit of a pier's outer end (`uPier`),
+so nothing is drawn twice and the open coast costs nothing. The reflection is 2.6 times longer than true, or it would hide
+under the decks in the overhead view. It fades to nothing toward its far end, leaves the posts' own underwater fade clear,
+and leaves out the beach. It is off on the title and in the lobby, where it broke up into stripes.
 
 Read back at 1280x720 in play with the waves at rest: shallows about [193-200,227-228,217-218] against the near-white aqua
 `#cdf1ec` [205,241,236]; deep about [135,210,211], a light blue-green, lighter than the `#4ab9b5` ceiling. A passing breaker

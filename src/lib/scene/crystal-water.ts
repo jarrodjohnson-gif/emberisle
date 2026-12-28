@@ -346,11 +346,14 @@ const lin = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, 
  * Uniforms the renderer drives: the clock, motion (0 under reduced motion), the radius band where the sea meets the paper, and
  * the splashes with their own clock (it runs under reduced motion too, so the foam patch fades).
  */
-export type SeaUniforms = { uTime: Uniform; uMotion: Uniform; uMirror: Uniform; uFade: { value: THREE.Vector2 } } & SplashUniforms;
+export type SeaUniforms = { uTime: Uniform; uMotion: Uniform; uMirror: Uniform; uPier: { value: THREE.Vector2[] }; uFade: { value: THREE.Vector2 } } & SplashUniforms;
 
 // The reflection of what stands in the water: how much longer than true it is, the tallest height it looks for, and the lowest
 // that counts (a pier's deck is at 0.1).
 const MIRROR = { stretch: 2.6, tall: 0.36, over: 0.075 };
+// Only this near a pier's outer end is anything looked for: the lookups are the whole cost of the reflection.
+const PIER_REACH = 1;
+export const PIERS = 9;
 
 /**
  * The sea surface: Gerstner swell, chop and breakers over a refraction of the scene beneath it. The renderer draws the scene
@@ -404,6 +407,8 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       varying vec3 vWaveN;
       varying vec3 vWorld;
       varying vec3 vView;
+      varying float vPier;
+      uniform vec2 uPier[${PIERS}];
       ${WAVE_GLSL}
       ${SPLASH_GLSL}
       void main() {
@@ -416,6 +421,8 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         vRest = position.xz;
         vec4 world = modelMatrix * vec4(p, 1.0);
         vWorld = world.xyz;
+        vPier = 9.0;
+        for (int i = 0; i < ${PIERS}; i ++) vPier = min(vPier, distance(vWorld.xz, uPier[i]));
         vec4 view = viewMatrix * world;
         vView = view.xyz;
         gl_Position = projectionMatrix * view;
@@ -459,6 +466,7 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       uniform vec3 uSunDir;
       uniform vec3 uPaper;
       uniform float uMirror;
+      varying float vPier;
       uniform mat4 projectionMatrix;
       varying float vCoast;
       varying vec2 vRest;
@@ -499,7 +507,7 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         float F = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
         c = mix(c, uSky, 0.02 + 0.55 * F);
 
-        if (uMirror > 0.0 && vCoast < 1.5 && d0 > 0.08) {
+        if (uMirror > 0.0 && vPier < ${f(PIER_REACH)} && vCoast < 1.5 && d0 > 0.08) {
           vec3 R = vec3(-V.x, V.y / ${f(MIRROR.stretch)}, -V.z);
           float wob = sin(dot(vWorld.xz, normalize(V.xz + 1e-5)) * 30.0 + 3.0 * sin(dot(vWorld.xz, vec2(2.3, 1.1))) - uTime * 1.1 * uMotion);
           vec3 bend = vec3(0.4 * N.x, 0.0, 0.4 * N.z) + 0.03 * wob * vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]);
