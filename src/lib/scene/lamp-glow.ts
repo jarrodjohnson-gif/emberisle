@@ -147,6 +147,18 @@ export class LampGlow {
     });
   }
 
+  private drop() {
+    this.mesh?.removeFromParent();
+    this.mesh?.geometry.dispose();
+    this.mesh?.dispose();
+    this.mesh = null;
+  }
+
+  dispose() {
+    this.drop();
+    this.mat.dispose();
+  }
+
   private gather(kinds: Kinds["kinds"]) {
     const { scene, shore, wayfarer, tokens } = this.host;
     const spots: Spot[] = (this.spots = []);
@@ -165,11 +177,7 @@ export class LampGlow {
     }
     for (const at of (shore?.group.userData["lamps"] ?? []) as THREE.Vector3[]) spots.push({ at, lamp: HARBOR });
     lit(wayfarer, (o, lamp) => spots.push({ at: new THREE.Vector3(), lamp, walks: o }));
-    if (this.mesh) {
-      scene.remove(this.mesh);
-      this.mesh.geometry.dispose();
-      this.mesh.dispose();
-    }
+    this.drop();
     const geo = new THREE.PlaneGeometry(1, 1);
     const lamps = new THREE.InstancedBufferAttribute(new Float32Array(spots.length * 4), 4);
     geo.setAttribute("aLamp", lamps);

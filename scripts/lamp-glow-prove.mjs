@@ -4,7 +4,9 @@
 // - it is out while a legal spot pulses and while a paying hex glows, and comes back after;
 // - the blocked hex has none, and the wayfarer's lantern is the dimmest;
 // - it holds still: the clock does not change it, and with reduced motion it is on or off, never between;
-// - a new board has one glow of its own, and the Classic look and the lite board have none.
+// - a new board has one glow of its own, and the Classic look and the lite board have none;
+// - a hex under fog has none, and gets it when the fog lifts, on the board that is up;
+// - a closed table frees the glow's shape and material.
 // Run: npm run lamp-glow-prove. Port from VITE_PORT, default 8294.
 import assert from "node:assert/strict";
 import { chromium } from "./proof-browser.mjs";
@@ -202,6 +204,49 @@ try {
     });
     assert.deepEqual([next.n, next.count, next.own], [1, next.spots, true], "a new board has one glow, over its own lamps");
     console.log(`ok   none in the Classic look; a new board has its own (${was} lamps, then ${next.spots})`);
+
+    // Fog over the ore hexes takes their lanterns; lifting it joins those hexes to the same board, and their glow with them.
+    const fog = (on) => page.evaluate((veiled) => {
+      const G = window.__emberisle, s = G.getState().state;
+      G.setState({ state: { ...s, hexes: s.hexes.map((h) => (h.terrain !== "ore" ? h : { ...h, veiled: veiled || undefined })) } });
+      window.__isle.wake();
+    }, on);
+    const onOre = () => page.evaluate(() => {
+      const i = window.__isle, ore = i.lastState.hexes.filter((h) => h.terrain === "ore").map((h) => i.appearance.byHex.get(h.id)?.h);
+      return { ore: ore.length, lit: ore.filter((h) => h && i.lamps.spots.some((s) => s.hex === h)).length, spots: i.lamps.spots.length, same: i.appearance === window.__fogged };
+    });
+    // Every open hex's land stands and the harbour is in, and a few frames have been drawn since.
+    const landed = async (veiled) => {
+      await page.waitForFunction((v) => {
+        const i = window.__isle, s = i.lastState;
+        return s.hexes.every((h) => h.terrain !== "ore" || !!h.veiled === v) && i.shore && i.landReady && !i.slabs && s.hexes.every((h) => h.veiled || Number.isFinite(i.jellyBoard.groundAt(h.id, 0, 0)));
+      }, veiled, { timeout: 60_000 });
+      await page.evaluate(() => { window.__from = window.__isle.renders; });
+      await page.waitForFunction(() => { const i = window.__isle; i.wake(); return i.renders > window.__from + 3; }, null, { timeout: 30_000 });
+    };
+    const clear = await onOre();
+    assert.ok(clear.ore > 0 && clear.lit === clear.ore, `every ore hex has its lantern's glow (${clear.lit} of ${clear.ore})`);
+    await fog(true);
+    await landed(true);
+    const hid = await onOre();
+    assert.equal(hid.lit, 0, `no glow on an ore hex under fog (${hid.lit})`);
+    await page.evaluate(() => { window.__fogged = window.__isle.appearance; });
+    await fog(false);
+    await landed(false);
+    const back = await onOre();
+    assert.equal(back.same, true, "the fog lifts on the board that is up, not on a new one");
+    assert.deepEqual([back.lit, back.spots], [clear.ore, clear.spots], `the glow comes with the hexes the fog uncovers (${back.lit} of ${clear.ore})`);
+    console.log(`ok   fog hides the glow of ${clear.ore} ore hexes (${hid.spots} lamps), and lifting it brings them back (${back.spots})`);
+
+    // Closing the table.
+    const freed = await page.evaluate(() => {
+      const i = window.__isle, mesh = i.lamps.mesh, seen = [];
+      for (const [name, o] of [["shape", mesh.geometry], ["material", mesh.material], ["mesh", mesh]]) o.addEventListener("dispose", () => seen.push(name));
+      i.dispose();
+      return seen.sort();
+    });
+    assert.deepEqual(freed, ["material", "mesh", "shape"], "a closed table frees the glow");
+    console.log("ok   a closed table frees the glow's shape and material");
     await page.context().close();
   }
 

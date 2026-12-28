@@ -1221,6 +1221,8 @@ export class IsleRenderer {
     this.appearance = null;
     this.shore?.dispose();
     this.shore = null;
+    this.lamps?.dispose();
+    this.lamps = null;
     this.liteMarkTex?.dispose();
     this.liteMarkTex = null;
     this.freeSpent();
