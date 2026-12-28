@@ -244,7 +244,11 @@ async function prove(p, moment, { island = true } = {}) {
     const hit = [];
     for (const el of document.querySelectorAll('[data-testid="banner"], [data-testid="first-game-coach"]')) {
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-      const b = el.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      // A tip in the sideways column scrolls with it (#3342): only what the column shows of it can sit on a seat.
+      const col = el.closest(".hud-col")?.getBoundingClientRect() ?? r;
+      const b = { left: r.left, right: r.right, top: Math.max(r.top, col.top), bottom: Math.min(r.bottom, col.bottom) };
+      if (b.bottom <= b.top) continue;
       if (seats.some((s) => b.left < s.right - 0.5 && b.right > s.left + 0.5 && b.top < s.bottom - 0.5 && b.bottom > s.top + 0.5)) hit.push(`${el.dataset.testid}@${b.left | 0},${b.top | 0}-${b.right | 0},${b.bottom | 0}`);
     }
     return hit;

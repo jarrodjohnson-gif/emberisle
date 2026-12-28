@@ -508,6 +508,19 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col { --tip-short: sign(31.5rem + max(0.75rem, env(safe-area-inset-left)) + max(0.75rem, env(safe-area-inset-right)) - 100vw); }
 @container style(--tip-short: 1) { .hud-gap-box > [data-testid='first-game-coach'] { display: none; } }
 @container hud-gap (min-height: max(100px, 5rem - 8px)) { .hud-gap-box > [data-testid='first-game-coach'] { display: block; } }
+/* #3342: once the hand is up a tip takes the news line's two rows under the title, in the same fixed px, so the column keeps its size.
+   Skip tips stands at the title's right end. */
+.hud-col > .tray-top:has(> [data-testid='first-game-coach']) { position: relative; }
+.hud-col > .tray-top:has(> [data-testid='first-game-coach']) > .tray-event { display: none; }
+.hud-col > .tray-top:has(> [data-testid='first-game-coach']) > .turn-instruction { min-height: 20px; margin-right: 60px; }
+.tray-top > [data-testid='first-game-coach'] { min-height: 40px; padding: 0; border: 0; background: none; font-size: 14px; line-height: 20px; }
+.hud-col > .tray-top:has(> [data-testid='first-game-coach']) > .turn-instruction-move { align-self: flex-start; margin-right: 64px; padding-inline: 5px; font-size: 14px; white-space: nowrap; }
+.tray-top > [data-testid='first-game-coach'] p > span { font-size: 12px; }
+.tray-top > [data-testid='first-game-coach'] button { position: absolute; top: -10px; right: 0; min-width: 44px; min-height: 44px; margin: 0; font-size: 12px; }
+/* A tip that floats over the island stops growing at 150% text, or on a small phone it would reach up over the seats. */
+:not(.hud-gap-box, .tray-top) > [data-testid='first-game-coach'] { font-size: min(0.875rem, 21px); line-height: min(1.25rem, 30px); }
+:not(.hud-gap-box, .tray-top) > [data-testid='first-game-coach'] :is(p > span, button) { font-size: min(0.75rem, 18px); }
+:not(.hud-gap-box, .tray-top) > [data-testid='first-game-coach'] button { min-height: max(44px, min(2.75rem, 66px)); }
 @media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }

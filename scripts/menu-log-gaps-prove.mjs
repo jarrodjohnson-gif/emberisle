@@ -528,14 +528,17 @@ await part("discard", {}, async ({ page, set, frames, focus, piece }) => {
 await part("tips", {}, async ({ page, frames, piece }) => {
   const KEY = "emberisle-first-game-coach";
   const TIP = {
-    first: "Tip 1 of 3 · Place both opening outposts. Hover or tap a glowing corner to compare its pips.",
-    second: "Tip 1 of 3 · Lay your path, then place the second outpost. Compare pips before you Place.",
-    roll: "Tip 2 of 3 · You gain goods when your numbers roll",
-    path: "Tip 3 of 3 · Build a path first. Costs are in the menu.",
-    outpost: "Tip 3 of 3 · Now place an outpost at a connected corner. Costs are in the menu.",
-    build: "Tip 3 of 3 · Build when you have goods and a legal spot. Costs are in the menu.",
-    move: "Tip 3 of 3 · Move the wayfarer, then pick who to take from.",
-    pick: "Tip 3 of 3 · Pick who to take from.",
+    first: "Tip · Place an outpost. Hexes with a 6 or an 8 pay most often.",
+    firstPath: "Tip · Place a path from your outpost. Drag the island to turn it.",
+    second: "Tip · Place your second outpost. Its hexes each pay 1 good now.",
+    roll: "Tip · Roll. Anyone's roll pays you if it's one of your numbers.",
+    path: "Tip · You can afford a path. Open Build.",
+    outpost: "Tip · You can afford an outpost. Open Build.",
+    goal: "Tip · First to 10 points wins. An outpost is 1, a stronghold 2.",
+    short: "Tip · Short of goods? Open Trade, or end your turn.",
+    corner: "Tip · No free corner yet. Build another path to reach one.",
+    move: "Tip · On a 7, move the wayfarer: block a hex, take 1 good.",
+    pick: "Tip · Pick who to take 1 good from.",
   };
   // One board for every case: each seat's first outpost and path, plus this seat's next path and the corner it opens.
   await page.evaluate(async () => {
@@ -602,10 +605,10 @@ await part("tips", {}, async ({ page, frames, piece }) => {
     await join(null, { phase: "setupSettle", homes: 0, rolls: 0 });
     await says(TIP.first, "a first game starts on the outpost tip");
     await to({ phase: "setupRoad", rolls: 0 });
-    await says(TIP.second, "one outpost down, the tip is for the path and the second one");
+    await says(TIP.firstPath, "one outpost down, the tip is for its path");
     same(await saved(), "", "the first outpost does not finish the setup tip");
     await to({ phase: "setupSettle", rolls: 0 });
-    await says(TIP.second, "the tip stays for the second outpost");
+    await says(TIP.second, "the path down, the tip is for the second outpost");
     await to({ phase: "setupRoad", homes: 2, rolls: 0 });
     await says(null, "the second outpost ends the setup tip at once");
     same(await saved(), "setup", "the setup tip is saved as done");
@@ -620,19 +623,31 @@ await part("tips", {}, async ({ page, frames, piece }) => {
     await to({ phase: "main", rolls: 2 });
     await says(TIP.path, "after the roll, the tip is for a path");
     same(await saved(), "setup,roll", "the roll tip is saved as done");
-    await to({ phase: "roll", rolls: 2 });
-    await says(null, "the roll tip does not come back on the next turn");
+    await to({ phase: "roll", rolls: 2 }, { banner: "Ember builds a path." });
+    await says(null, "news on the next turn's roll keeps the win tip away");
+    await to({ phase: "main", rolls: 3 });
+    await says(TIP.goal, "so it comes after that roll");
+    await to({ phase: "roll", by: "bot", rolls: 3 });
+    await to({ phase: "roll", rolls: 3 });
+    await says(null, "and once seen there, it does not come again");
+    await join({ setup: true, roll: true }, { phase: "roll", rolls: 3 });
+    await says(TIP.goal, "with no news, the roll says how to win");
+    await to({ phase: "roll", rolls: 3, victoryTarget: 7 });
+    await says(TIP.goal.replace("10", "7"), "with the table's own number");
+    await to({ phase: "main", rolls: 4 });
+    await to({ phase: "roll", rolls: 4 });
+    await says(null, "neither roll tip comes back on the turn after");
   });
 
   await piece("building", async () => {
     await join({ setup: true, roll: true }, {});
     await says(TIP.path, "a reload keeps the place in the tips");
-    for (const [table, why] of [[{ me: { goods: 0 } }, "too few goods"], [{ me: { pathsLeft: 0 } }, "no paths left"], [{ noRoom: true, homes: 0 }, "no edge to build on"]]) {
+    for (const [table, why, want] of [[{ me: { goods: 0 } }, "too few goods", TIP.short], [{ me: { pathsLeft: 0 } }, "no paths left", null], [{ noRoom: true, homes: 0 }, "no edge to build on", null]]) {
       await to(table);
-      await says(TIP.build, `with ${why}, the tip does not say to build a path now`);
+      await says(want, `with ${why}, the tip does not say to build a path now`);
     }
     await join({ setup: true, roll: true }, { path: true, me: { pathsLeft: 0 } });
-    await says(TIP.build, "an open corner alone does not bring the outpost tip before a path is built");
+    await says(null, "an open corner alone does not bring the outpost tip before a path is built");
     await join({ setup: true, roll: true }, {});
     await to({ home: true, path: true, by: "bot" });
     await to({ path: true, homes: 2, me: { pathsLeft: 0 } });
@@ -644,9 +659,9 @@ await part("tips", {}, async ({ page, frames, piece }) => {
     await to({ path: true });
     await says(TIP.outpost, "a path built, the tip is for an outpost");
     same(await saved(), "setup,roll,path", "the path is saved");
-    for (const [table, why] of [[{ path: true, me: { goods: 0 } }, "too few goods"], [{ path: true, me: { outpostsLeft: 0 } }, "no outposts left"], [{}, "no open corner"]]) {
+    for (const [table, why, want] of [[{ path: true, me: { goods: 0 } }, "too few goods", TIP.short], [{ path: true, me: { outpostsLeft: 0 } }, "no outposts left", null], [{}, "no open corner", TIP.corner]]) {
       await to(table);
-      await says(TIP.build, `with ${why}, the tip does not say to place an outpost now`);
+      await says(want, `with ${why}, the tip does not say to place an outpost now`);
     }
     await to({ path: true });
     await to({ path: true, home: true });

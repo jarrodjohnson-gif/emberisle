@@ -1,7 +1,8 @@
 // #3113: the game in WebKit, the engine of Safari and of every browser on an iPhone. Every other browser proof runs in
 // Chromium. The built page, served by server/host.mjs as on game night, on Playwright's iPhone 17 Pro Max (440 px wide, touch):
 // 1. A fresh visit: the loading screen fills, Start opens the title, Play with bots starts a practice game.
-// 2. Practice: two outposts and two paths by tapping the board and Place, then three turns with Roll and End turn.
+// 2. Practice: two outposts and two paths by tapping the board and Place, then three turns with Roll and End turn. Each piece has its
+//    first-game tip in words, with Skip tips in reach, and sideways (step 4) the tip lies over no hex (#3342).
 // 3. How to play, Costs, Game log, Sound, Build and Trade each open on the screen, and Close takes the tap.
 // 4. The phone turns sideways and back, and the game carries on.
 // 5. Online: one phone hosts, a second joins by its code, a bot takes the third seat. The two trade 1 for 1, a chat line
@@ -233,6 +234,19 @@ async function turnPhone(p, to, tag) {
   await painted(p, tag);
 }
 
+// The first-game tip in these words, inside the screen, over no hex when `clear`, and its Skip takes a tap (which it is not given).
+async function tip(p, step, words, clear) {
+  const card = p.page.getByTestId("first-game-coach").filter({ hasText: words });
+  await card.waitFor();
+  await takesTap(p, `Skip tips, ${step}`, card.getByRole("button", { name: "Skip tips" }));
+  const over = await card.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return window.__isle.cueBoxes(window.__emberisle.getState().state.hexes.map((h) => h.id)).filter((b) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top).length;
+  });
+  if (clear) assert.equal(over, 0, `${p.name}, ${step}: the tip lies over ${over} hexes`);
+  ok(`${p.name}: ${step}, tip "${(await card.locator("p").innerText()).trim()}"`);
+}
+
 async function practice() {
   // 1 and 2. A practice game from a fresh visit. (Chromium's pages from proof-browser skip the loading screen.)
   const a = await phone("Solo", ENGINE === "webkit" ? { intro: true } : {});
@@ -247,7 +261,11 @@ async function practice() {
     await waiting(a);
     const g = await game(a);
     if (g.phase === "roll") break;
-    if (g.phase.startsWith("setup")) placed++;
+    if (g.phase.startsWith("setup")) {
+      // The opening's tips end with the second outpost, so its path has none.
+      if (placed < 3) await tip(a, `piece ${placed + 1}`, g.phase === "setupRoad" ? "Place a path from your outpost. Drag the island to turn it." : placed ? "Place your second outpost." : "Place an outpost. Hexes with a 6 or an 8 pay most often.");
+      placed++;
+    }
     await play(a);
   }
   assert.equal(placed, 4, "two outposts and two paths");
@@ -286,6 +304,7 @@ async function practice() {
 
   // 4. Sideways and back.
   await turnPhone(a, SIDEWAYS, "sideways");
+  await tip(a, "sideways", "Tip ·", true);
   await turnPhone(a, PHONE.viewport, "upright again");
   const { seq } = await game(a);
   await tap(a, "End turn");

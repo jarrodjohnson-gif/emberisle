@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef } from "react";
 
 // The HUD that can reach into the island's hole: the top chrome, the phone seat strip and the bottom stack (on a short
-// phone it can rise past the middle, and the hole then runs under it); softer, the status line floating over the board,
-// which takes no taps and leaves on its own, so a moment may sit over it when nothing else gives it room.
-const HARD = 'header, [data-testid="seat-strip"], [data-hud-stack]';
-const SOFT = '[data-testid="banner"]';
+// phone it can rise past the middle, and the hole then runs under it), and Skip tips in a first-game tip; softer, the status line floating over the board,
+// and that tip's words, which take no taps and leave on their own, so a moment may sit over it when nothing else gives it room.
+const HARD = 'header, [data-testid="seat-strip"], [data-hud-stack], [data-coach-skip-slot] button';
+const SOFT = '[data-testid="banner"], [data-testid="first-game-coach"]';
 const GAP = 8;
 
 type Band = [number, number];
