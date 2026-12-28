@@ -283,6 +283,9 @@ try {
         const isle = window.__isle, r0 = isle.renders;
         await new Promise((res) => { const p = () => { if (isle.renders > r0 + 1) return res(); isle.wake(); requestAnimationFrame(p); }; p(); });
       });
+      // #3318: the fish swim through the shallows, and reduced motion freezes them where they are, so one can lie on the sample point
+      // (seed 489800233 does it). This reads the water, so the fish are out of the frame.
+      await page.evaluate(() => { window.__isle.oceanLife.fish.visible = false; });
       // #2804: wait for the shallow patch itself to hold still, not just for two frames: the sea's motion uniform is 0, and the 9 px mean
       // reads the same on four frames in a row (10 s ceiling), so a frame drawn before reduced motion reached the sea cannot be the sample.
       {
@@ -311,6 +314,12 @@ try {
       check("1280x720 crystal: deep water is a light blue-green, no darker or more saturated than #4ab9b5", dg > dr * 1.3 && db > dr * 1.3 && dr >= 74 && dg >= 185 && db >= 181, { deep: rgb(deep.mean) });
       check("1280x720 crystal: the shallow band is near-white aqua #cdf1ec (within 20/255), lighter than the deep", near(shore.mean, [205, 241, 236]) && lum(shore.mean) > lum(deep.mean) + 0.04, { shore: rgb(shore.mean), deep: rgb(deep.mean) });
     }
+    // #3318: the water is read, so the fish come back, and a frame with them is drawn before the picture.
+    await page.evaluate(async () => {
+      const isle = window.__isle, r0 = isle.renders;
+      isle.oceanLife.fish.visible = true;
+      await new Promise((res) => { const p = () => { if (isle.renders > r0) return res(); isle.wake(); requestAnimationFrame(p); }; p(); });
+    });
     await saveCrystalDiagnostic(page, spots, crystalSamples);
     await page.screenshot({ path: "test-results/board-look-crystal-1280x720.png" });
     await page.emulateMedia({ reducedMotion: "no-preference" });

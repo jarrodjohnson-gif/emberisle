@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { VictoryTargetSelect } from "@/components/game/VictoryTargetSelect";
 import { Button } from "@/components/ui/button";
+import { ExtrasNote } from "@/components/game/chunks";
 import { CopyFallback } from "@/components/game/CopyFallback";
 import { useCopy } from "@/components/game/CopyText";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
@@ -72,7 +73,7 @@ const onSmallest = (changed: () => void) => {
   return () => query.removeEventListener("change", changed);
 };
 
-export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, HowTo, SeatName, prefetchRules, fitCode, ExtrasNote }: { Numbers: () => ReactNode; ConnectionStatus: typeof import("./ConnectionStatus").ConnectionStatus; ChatBox: typeof import("./Chat").ChatBox; SeatBubbles: typeof import("./Chat").SeatBubbles; HowTo: typeof import("./HowTo").HowTo; SeatName: (props: { seat?: Seat | undefined }) => ReactNode; prefetchRules: () => Promise<boolean>; fitCode: (el: HTMLElement, code: string) => void; ExtrasNote: () => ReactNode }) {
+export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, HowTo, SeatName, prefetchRules, fitCode }: { Numbers: () => ReactNode; ConnectionStatus: typeof import("./ConnectionStatus").ConnectionStatus; ChatBox: typeof import("./Chat").ChatBox; SeatBubbles: typeof import("./Chat").SeatBubbles; HowTo: typeof import("./HowTo").HowTo; SeatName: (props: { seat?: Seat | undefined }) => ReactNode; prefetchRules: () => Promise<boolean>; fitCode: (el: HTMLElement, code: string) => void }) {
   const g = useGame();
   const { tableWayfarerMode: wayfarer, code, seats, seatId, isHost: storeHost, error, tableVictoryTarget: target, howTo, ttt, tableVariant: six } = g;
   // #2120: a fog table says so beside the wayfarer, for the host and every guest.
@@ -193,7 +194,7 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
           </div>
           </>
           )}
-          <ExtrasNote />
+          {g.tableExtras[0] && <LazyBoundary failed={null}><ExtrasNote /></LazyBoundary>}
           <div data-testid="lobby-actions" className="lobby-actions">
             <div className="lobby-summary">
               <p id="lobby-status" data-testid="lobby-status" aria-live="polite">{error ?? status}</p>

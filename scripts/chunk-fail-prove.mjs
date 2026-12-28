@@ -9,6 +9,8 @@
 // dev (.tsx) URLs as well as built ones. Game over with the sheets chunk gone for good (a deploy mid-game): the HUD's
 // winner line gets the way out; practice's Back to menu reaches the title, and a seated player's Reload rejoins the saved
 // seat into the finished table, where the win screen loads from the fresh chunk.
+// #3249: the same chunk stalls at the win, neither arriving nor failing: the winner line gets the same way out 4 s after the
+// win, a chunk that lands later still opens the win screen, and one that lands in time never shows the button.
 // #3135: chunks failed because the page is being left start no reload; a leave called off, or Back, still gets the one
 // reload; and a file the browser does not name gets its own.
 // Run npm run build first.
@@ -86,9 +88,9 @@ const until = async (cond, what, ms = 15_000) => {
 // `blocked` the chunk requests refused. Page errors other than the chunk's own failure count against the page.
 // `reloaded` seeds the session with chunk URLs it already reloaded for, so the title stays put when one is refused; `seat`
 // is a saved seat the page rejoins on load.
-async function tab(name, chunk, query = "", { reloaded = [], seat, viewport = { width: 1280, height: 720 } } = {}) {
+async function tab(name, chunk, query = "", { reloaded = [], seat, viewport = { width: 1280, height: 720 }, hold = false } = {}) {
   const page = await browser.newPage({ viewport });
-  const t = { page, loads: 0, blocked: 0, broken: true, here: 0, errors: [] };
+  const t = { page, loads: 0, blocked: 0, broken: !hold, held: hold ? [] : null, here: 0, errors: [] };
   if (reloaded.length) await page.addInitScript((urls) => sessionStorage.setItem("emberisle-chunk-reloaded", JSON.stringify(urls)), reloaded);
   if (seat) await page.addInitScript((s) => localStorage.setItem("emberisle-seat", JSON.stringify(s)), seat);
   page.on("load", () => t.loads++);
@@ -104,6 +106,7 @@ async function tab(name, chunk, query = "", { reloaded = [], seat, viewport = { 
     t.errors.push(`${name}: ${text}`);
   });
   await page.route(new RegExp(`/assets/${chunk}-[A-Za-z0-9_-]{8}\\.js`), (route) => {
+    if (t.held) return void t.held.push(route); // #3249: neither answered nor refused, until release()
     if (!t.broken) return route.continue();
     t.blocked++;
     t.here++;
@@ -426,6 +429,75 @@ try {
   check("game over (online): Reload for the results rejoins into the finished table and the win screen shows the results", results.headline === "Sage wins" && results.rows === 3 && results.fallback === 0 && i.loads === 2, { ...results, loads: i.loads });
   check("game over (online): no other page errors", i.errors.length === 0, i.errors);
   await i.page.close();
+
+  // --- 9b. (#3249) The chunk stalls: asked for on the title, and still not answered as the game ends.
+  const release = (t) => {
+    const routes = t.held;
+    t.held = null;
+    return Promise.all(routes.map((route) => route.continue()));
+  };
+  const mounts = (page) =>
+    page.evaluate(() => {
+      window.__wonAt = performance.now();
+      window.__mounts = [];
+      new MutationObserver(() => {
+        const on = Boolean(document.querySelector('[data-testid="win-failed"]'));
+        if (on !== (window.__mounts.length % 2 === 1)) window.__mounts.push(Math.round(performance.now() - window.__wonAt));
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+  const practice = async (name, viewport) => {
+    const t = await tab(name, "sheets", "", { hold: true, viewport });
+    await title(t.page);
+    await until(() => t.held.length > 0, "the title asking for the sheets chunk");
+    await t.page.getByRole("button", { name: "Play with bots", exact: true }).click();
+    await t.page.waitForFunction(() => window.__emberisle?.getState().screen === "play", null, { timeout: 15_000 });
+    await t.page.waitForSelector("header", { timeout: 15_000 });
+    await mounts(t.page);
+    return t;
+  };
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 568, height: 320 }]) {
+    const size = `${viewport.width}x${viewport.height}`;
+    const k = await practice("Yew", viewport);
+    const kName = await over(k.page);
+    await k.page.getByTestId("win-failed").waitFor({ timeout: 15_000 });
+    const kShown = await shown(k.page);
+    const [kAt] = await k.page.evaluate(() => window.__mounts);
+    check(`${size} game over (stalled): 4 s after the win the winner line gets a focused Back to menu`, kShown.line.startsWith(`${kName} wins with`) && kShown.button === "Back to menu" && kShown.focused && kShown.inView && kShown.dialogs === 0 && kAt >= 3900 && k.loads === 1, { ...kShown, at: kAt, loads: k.loads });
+    await k.page.screenshot({ path: `test-results/win-stalled-${size}.png` });
+    await release(k);
+    await k.page.getByTestId("win-screen").waitFor({ timeout: 15_000 });
+    await k.page.getByTestId("win-failed").waitFor({ state: "detached", timeout: 15_000 });
+    const kLate = await k.page.evaluate(() => ({ headline: document.querySelector('[data-testid="win-headline"]')?.textContent, focusInside: Boolean(document.querySelector('[data-testid="win-screen"]')?.contains(document.activeElement)) }));
+    check(`${size} game over (stalled, then lands): the win screen opens with focus and the button goes`, kLate.headline === `${kName} wins` && kLate.focusInside, kLate);
+    check(`${size} game over (stalled): no page errors`, k.errors.length === 0, k.errors);
+    await k.page.close();
+  }
+
+  // Slow but inside the 4 s: nothing new shows.
+  const soon = await practice("Lime", { width: 390, height: 844 });
+  await over(soon.page);
+  await sleep(1500);
+  await release(soon);
+  await soon.page.getByTestId("win-screen").waitFor({ timeout: 15_000 });
+  await sleep(4000);
+  const soonMounts = await soon.page.evaluate(() => window.__mounts);
+  check("game over (slow, lands in time): the win screen opens and the way-out button never mounts", soonMounts.length === 0 && (await soon.page.getByTestId("win-screen").isVisible()), { mounts: soonMounts });
+  await soon.page.close();
+
+  // Online: the saved seat rejoins the finished table with the chunk stalled, and Reload brings the results.
+  const o = await tab("Elm", "sheets", "", { hold: true, seat: FINISHED, viewport: { width: 390, height: 844 } });
+  const oButton = o.page.getByTestId("win-failed");
+  await oButton.waitFor({ timeout: 20_000 });
+  const oShown = await shown(o.page);
+  check("game over (online, stalled): the winner line gets a focused Reload inside the viewport", oShown.line.startsWith("Sage wins with") && oShown.button === "Reload for the results" && oShown.focused && oShown.inView && oShown.dialogs === 0, oShown);
+  o.held = null; // the connection is back: the reloaded page's own request is answered
+  await oButton.click();
+  await until(() => o.loads >= 2, "the page reloading on Reload for the results");
+  await o.page.getByTestId("win-screen").waitFor({ timeout: 15_000 });
+  const oRows = await o.page.getByTestId("win-row").count();
+  check("game over (online, stalled): Reload for the results opens the win screen", oRows === 3 && (await o.page.getByTestId("win-headline").textContent()) === "Sage wins", { rows: oRows });
+  check("game over (online, stalled): no page errors", o.errors.length === 0, o.errors);
+  await o.page.close();
 
   // --- 10. (#2993) The Table menu's panel chunk fails: the table stands, a press opens nothing and leaves the button to
   // press again, and once the route recovers the next press opens the menu.

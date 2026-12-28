@@ -10,6 +10,7 @@ import { useGame } from "@/lib/game/store";
 
 export const online = chunk(() => import("@/components/game/online"));
 export const Lobby = online.pick((m) => m.Lobby);
+export const HostingCard = online.pick((m) => m.HostingCard);
 export const ChatControls = online.pick((m) => m.ChatControls);
 export const ChatDock = online.pick((m) => m.ChatDock);
 export const SeatBubbles = online.pick((m) => m.SeatBubbles);
@@ -54,6 +55,7 @@ export const HowTo = sheets.pick((m) => m.HowTo);
 // a chunk of its own, for a game with an extra on.
 export const options = chunk(() => import("@/components/game/options"));
 export const GameOptions = options.pick((m) => m.GameOptions);
+export const ExtrasNote = options.pick((m) => m.ExtrasNote);
 export const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick((m) => m.WayfarerOptions);
 export const ExtrasRow = chunk(() => import("@/components/game/ExtrasRow")).pick((m) => m.ExtrasRow);
 export const TradePanel = sheets.pick((m) => m.TradePanel);
