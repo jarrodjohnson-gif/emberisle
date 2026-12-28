@@ -763,10 +763,13 @@ try {
     {
       await roll(page, 6);
       const first = await page.evaluate(() => window.__isle.flights.last);
+      await page.evaluate(() => { window.__first = window.__isle.flights.last; }); // the batch itself, to read how it ends
       await roll(page, 6);
       await flightEnd(page);
       const out = await page.evaluate(() => ({ last: window.__isle.flights.last, ids: new Set(window.__frames.flatMap((f) => f.goods.map((g) => g.id))).size }));
       ok(first !== out.last && out.last.end === "landed" && out.ids <= 24, `${L}: a newer roll replaces the waiting batch; one batch lands (${out.ids} goods)`);
+      const ended = await page.evaluate(() => window.__first.end);
+      ok(first.end === "waiting" && ended === "replaced" && out.last.key !== first.key, `${L}: the first batch still waited, the newer roll ended it, and the one that lands is the newer roll's (${first.key} "${first.end}", then "${ended}"; ${out.last.key} "${out.last.end}")`);
     }
     // A repeated snapshot (same rolls) and a jump of several rolls make no batch.
     {
