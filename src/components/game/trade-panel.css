@@ -76,8 +76,8 @@
   /* The 51 px tokens here: a "-3" badge in DejaVu is 34 px wide and its left edge falls just short of the token's middle (the proof's top-right check). */
   .trade-badge { padding: 0 4px; }
 }
-/* #3428: the upright sheet is 32 px narrower there: 4 px gaps keep the tokens 48 px, with a smaller badge and the dots nearer the edge. */
-@media (max-width: 359px) and (orientation: portrait) { .trade-resource-grid { gap: 4px; } .trade-need-dots { right: 4px; } .trade-badge { min-width: 24px; padding: 0 2px; font-size: 12px; } }
+/* #3428: the upright sheet is 32 px narrower there and its tokens 45 px, so the badge is smaller and the dots stand nearer the edge. */
+@media (max-width: 359px) and (orientation: portrait) { .trade-need-dots { right: 3px; } .trade-badge { min-width: 24px; padding: 0 2px; font-size: 12px; } }
 /* #1762: the counter sheet's footer is Send counter across the width, and its reason line always keeps 20 px. */
 .counter-footer { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
 .counter-why { min-height: 20px; color: #52625f; font-size: 13px; line-height: 20px; text-align: center; }
