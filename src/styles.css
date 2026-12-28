@@ -741,6 +741,17 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   84% { opacity: 1; animation-timing-function: var(--ease-in); }
   100% { opacity: 0; }
 }
+/* #3238: a bot's two-word reaction at its own seat (BotReaction.tsx): a small white bubble in the seat strip's type, on
+   screen for 1.5 s, 200 ms in and 200 ms out. Reduced motion has no animation (the global rule): it appears and goes. */
+.bot-react { position: fixed; z-index: 20; display: flex; align-items: center; gap: 6px; margin: 0; padding: 5px 10px; border: 1px solid #cbd3d3; border-radius: var(--radius-chip); background: #fff; box-shadow: var(--shadow-control); color: var(--ink); font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; pointer-events: none; animation: bot-react 1500ms linear both; }
+.seat-card[data-reacting] > button > * { visibility: hidden; }
+.bot-react[data-on-seat] { box-sizing: border-box; justify-content: center; padding: 2px 4px; border-radius: 14px; white-space: normal; text-align: center; }
+@keyframes bot-react {
+  0% { opacity: 0; animation-timing-function: var(--ease-out); }
+  13.33% { opacity: 1; }
+  86.67% { opacity: 1; animation-timing-function: var(--ease-in); }
+  100% { opacity: 0; }
+}
 /* #3346: a line about a player who left stays up 4 s (SeatNews.tsx, NEWS_MS); reduced motion shows it steady. It is two
    sentences, so it is smaller than a bot's line and covers less of the island. */
 .seat-news { font-size: 1rem; line-height: 1.375rem; letter-spacing: 0; animation: turn-stay-in var(--duration-base) var(--ease-out) both, seat-news-out 160ms var(--ease-in) 3840ms forwards; }

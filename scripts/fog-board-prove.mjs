@@ -119,7 +119,7 @@ try {
   for (const r of [room, rob, mid]) writeFileSync(path.join(dir, `${r.code}.json`), JSON.stringify(r));
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL("../server/", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR: dir, PROFILES_DIR: path.join(dir, "profiles"), RESULTS_DIR: path.join(dir, "results"), SAVE_MS: "20", GRACE_MS: "600000", HOLD_MS: "600000", LOBBY_HOLD_MS: "600000", TURN_MS: "600000", ACT_CAP: "1000", ACT_RATE: "1000" },
+    env: { ...process.env, PORT: "0", OPEN_CAP: "100", ROOMS_DIR: dir, PROFILES_DIR: path.join(dir, "profiles"), RESULTS_DIR: path.join(dir, "results"), SAVE_MS: "20", GRACE_MS: "600000", HOLD_MS: "600000", LOBBY_HOLD_MS: "600000", TURN_MS: "600000", ACT_CAP: "1000", ACT_RATE: "1000" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   hostPort = await waitForHostPort(host);
@@ -348,7 +348,7 @@ try {
     await page.getByTestId("lobby-card").waitFor();
     await page.waitForFunction(() => /Fog\son/.test(document.body.innerText));
     await page.waitForTimeout(500);
-    const caps = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lobby-caption"], .lobby-head-rule')].filter((el) => el.offsetParent !== null).map((el) => {
+    const read = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="lobby-caption"], .lobby-head-rule')].filter((el) => el.offsetParent !== null).map((el) => {
       // The words as laid out: the text of each line, from the range of every character.
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), lines = [];
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -362,10 +362,17 @@ try {
       }
       return { text: el.innerText.replace(/\u00a0/g, " "), lines: lines.map((l) => l.text.replace(/\u00a0/g, " ").trim()), cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 };
     }));
-    check("the lobby caption is shown", caps.length === 1, JSON.stringify(caps));
+    let caps = await read();
     check("the lobby caption reads whole at 440x956", caps.length === 1 && !caps[0].cut && /Wayfarer on/.test(caps[0].text) && /Fog on/.test(caps[0].text) && !caps[0].text.includes("\u2026"), JSON.stringify(caps));
-    check("the caption breaks at the dot: Wayfarer on \u00b7 over Fog on", caps.length === 1 && caps[0].lines.length === 2 && caps[0].lines[0].endsWith("\u00b7") && caps[0].lines[1] === "Fog on", JSON.stringify(caps[0]?.lines));
     await page.screenshot({ path: path.join(shots, `lobby-caption-440x956-${tag}.png`) });
+    // 740 px tall is the tallest screen whose caption sits beside the tabs, where it breaks (docs/design/calm-screens.md).
+    await page.setViewportSize({ width: 440, height: 740 });
+    await page.waitForFunction(() => !document.querySelector(".lobby-layout.rows"));
+    caps = await read();
+    check("the lobby caption reads whole at 440x740", caps.length === 1 && !caps[0].cut && /Wayfarer on/.test(caps[0].text) && /Fog on/.test(caps[0].text) && !caps[0].text.includes("\u2026"), JSON.stringify(caps));
+    check("the lobby caption is shown", caps.length === 1, JSON.stringify(caps));
+    check("the caption breaks at the dot: Wayfarer on \u00b7 over Fog on", caps.length === 1 && caps[0].lines.length === 2 && caps[0].lines[0].endsWith("\u00b7") && caps[0].lines[1] === "Fog on", JSON.stringify(caps[0]?.lines));
+    await page.screenshot({ path: path.join(shots, `lobby-caption-440x740-${tag}.png`) });
     // The break must not depend on the font: widen and narrow every glyph and the break is still after the dot.
     for (const spacing of ["-0.5px", "0.3px", "0.6px", "1px"]) {
       const lines = await page.evaluate((ls) => {
@@ -392,7 +399,7 @@ try {
   // #2215: on upright phones under 440 px the tab row left the caption 17-67 px for an 85 px line, and the row's clip cut it.
   // A fog table's caption and a plain table's ("Wayfarer on") read whole on both tabs at each size, with the insets of that phone,
   // on a line of their own; the card does not scroll, and every visible lobby control stays at least 44x44 px and in the safe rect.
-  for (const [w, h, insets] of [[320, 568, { top: 20, right: 0, bottom: 0, left: 0 }], [375, 667, { top: 20, right: 0, bottom: 0, left: 0 }], [390, 844, { top: 47, right: 0, bottom: 34, left: 0 }]]) {
+  for (const [w, h, insets] of [[320, 568, { top: 20, right: 0, bottom: 0, left: 0 }], [375, 667, { top: 20, right: 0, bottom: 0, left: 0 }], [390, 740, { top: 47, right: 0, bottom: 34, left: 0 }], [390, 844, { top: 47, right: 0, bottom: 34, left: 0 }], [440, 956, { top: 62, right: 0, bottom: 34, left: 0 }]]) {
     for (const fog of ["on", "off"]) {
       const seat = await client({ name: "Ember", ...(fog === "on" ? { fog } : {}), caps: ["expanded", "counter", "fog"] });
       const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, reducedMotion: "reduce" });
@@ -438,7 +445,10 @@ try {
         const c = el[0].getBoundingClientRect(), tab = document.querySelector('.lm [role="tab"]').getBoundingClientRect(), cover = document.querySelector(".lobby-layout-cover");
         const log = document.querySelector('[data-testid="chat-log"]');
         const place = { own: c.top >= tab.bottom, left: +(c.left - tab.left).toFixed(1), below: +(c.top - tab.bottom).toFixed(1), height: Math.round(c.height) };
-        return { shown: 1, text: el[0].innerText.replace(/\u00a0/g, " "), lines: lines.map((l) => l.text.replace(/\u00a0/g, " ").trim()), cut, small, outside, place, scroll: cover.scrollHeight - cover.clientHeight, log: log && log.clientHeight };
+        // Over 740 px tall it sits under the ready count, flush with it (docs/design/calm-screens.md).
+        const ready = document.querySelector("#lobby-status").getBoundingClientRect(), win = document.querySelector('[data-testid="victory-target"]').getBoundingClientRect();
+        const foot = { left: +(c.left - ready.left).toFixed(1), below: +(c.top - ready.bottom).toFixed(1), clear: win.left - c.right >= 8 };
+        return { shown: 1, text: el[0].innerText.replace(/\u00a0/g, " "), lines: lines.map((l) => l.text.replace(/\u00a0/g, " ").trim()), cut, small, outside, place, foot, scroll: cover.scrollHeight - cover.clientHeight, log: log && log.clientHeight };
       }, insets);
       for (const tab of ["Table", "Play games"]) {
         if (tab === "Play games") { await page.getByRole("tab", { name: "Play games", exact: true }).click(); await page.locator(".lobby-layout .ly").waitFor(); await page.waitForTimeout(500); }
@@ -446,7 +456,25 @@ try {
         // On a line of its own a fog caption fits on one line; beside the tabs it breaks at the dot, as at 440x956.
         const want = fog === "on" ? [["Wayfarer on \u00b7 Fog on"], ["Wayfarer on \u00b7", "Fog on"]] : [["Wayfarer on"]];
         check(`${at}: the lobby caption reads whole, uncut`, m.shown === 1 && m.cut === 0 && !m.text.includes("\u2026") && want.some((x) => JSON.stringify(m.lines) === JSON.stringify(x)), JSON.stringify(m));
-        check(`${at}: the caption has its own line, flush with the Table tab and 4 px under the tabs`, m.shown === 1 && m.place.own && Math.abs(m.place.left) <= 0.5 && Math.abs(m.place.below - 4) <= 0.5 && m.place.height === 18, JSON.stringify(m.place));
+        // A dropped link adds its status there. The caption stays whole on one line, and the status goes beside it or under it.
+        if (h > 740) {
+          await page.evaluate(() => window.__emberisle.setState({ connectionHealth: { status: "Reconnecting", rtt: null } }));
+          await page.getByTestId("connection-status").waitFor();
+          for (const [rw, rh] of [[341, 741], [360, 780], [w, h]]) {
+            await page.setViewportSize({ width: rw, height: rh });
+            await page.waitForTimeout(100);
+            const r = await read(), s = await page.evaluate(() => {
+              const box = (q) => document.querySelector(q).getBoundingClientRect(), c = box('[data-testid="lobby-caption"]'), t = box('[data-testid="connection-status"]'), v = box('[data-testid="victory-target"]'), b = box(".lobby-action-buttons");
+              return { apart: t.left >= c.right + 7.5 || t.top >= c.bottom - 0.5, clear: v.left - Math.max(c.right, t.right) >= 8, above: b.top - t.bottom >= 0 };
+            });
+            check(`${at}, Reconnecting at ${rw}x${rh}: the caption is whole on one line, and the status is clear of it, of Win at and of the buttons`, r.shown === 1 && r.cut === 0 && r.lines.length === 1 && s.apart && s.clear && s.above, JSON.stringify({ lines: r.lines, cut: r.cut, ...s }));
+          }
+          await page.evaluate(() => window.__emberisle.setState({ connectionHealth: { status: "Reachable", rtt: 20 } }));
+          await page.getByTestId("connection-status").waitFor({ state: "detached" });
+        }
+        if (h > 740) check(`${at}: the caption is one line under the ready count, flush with it and clear of Win at`, m.shown === 1 && m.lines.length === 1 && Math.abs(m.foot.left) <= 0.5 && Math.abs(m.foot.below - 3) <= 0.5 && m.foot.clear && m.place.height === 18, JSON.stringify({ place: m.place, foot: m.foot }));
+        else
+          check(`${at}: the caption has its own line, flush with the Table tab and 4 px under the tabs`, m.shown === 1 && m.place.own && Math.abs(m.place.left) <= 0.5 && Math.abs(m.place.below - 4) <= 0.5 && m.place.height === 18, JSON.stringify(m.place));
         check(`${at}: every visible lobby control is at least 44x44 px and inside the safe rect`, m.shown === 1 && !m.small.length && !m.outside.length, JSON.stringify({ small: m.small, outside: m.outside }));
         // Play games at 320x568 under a 20 px status bar: main already scrolls the card 8 px there (its games row keeps a 218 px floor
         // for an open game). The caption's line takes its 22 px from that floor, so the scroll stays main's 8 px and grows no further.

@@ -1,6 +1,6 @@
 // The table chat dock and the shared chat box. Design: docs/design/chat.md, and Chat C (#899, docs/design/chat-c/README.md):
 // one chat button opens one panel with two tabs, Chat (the log, the six emoji, the composer) and Sounds & stickers.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
 import { MessageSquare, Volume2, VolumeX } from "lucide-react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { EmojiRow, Emote, setTab, SoundsTab, useMutedSeats, useTalk, type ChatTab, type ReactLine } from "@/components/game/talk";
@@ -52,7 +52,9 @@ function useMyName() {
   return useGame((s) => (s.spectator ? "" : (s.seats.find((x) => x.id === s.seatId)?.name ?? s.name)));
 }
 
-function Line({ line, me }: { line: ChatLine; me: string }) {
+// #3314: the three kinds of row are memo components. The stores keep a line's object for as long as the line lives, so a row
+// whose line did not change is not drawn again when another line arrives.
+const Line = memo(function Line({ line, me }: { line: ChatLine; me: string }) {
   // A soundboard tap is a light line: the speaker mark and the chip's label, not the "🔊" text the host sends.
   if (line.sound) {
     return (
@@ -73,10 +75,10 @@ function Line({ line, me }: { line: ChatLine; me: string }) {
       {me ? <Mention text={line.text} name={me} /> : line.text}
     </li>
   );
-}
+});
 
 // An emote or sticker as a light log line; repeats in a row from the same seat read "×n", as the seat bubble does.
-function ReactRow({ line, count }: { line: ReactLine; count: number }) {
+const ReactRow = memo(function ReactRow({ line, count }: { line: ReactLine; count: number }) {
   return (
     <li data-testid="react-line" data-emote={line.emote} className="flex items-center text-sm leading-snug text-zinc-700">
       <SeatDot color={line.color} className="mr-1 size-2" />
@@ -85,7 +87,7 @@ function ReactRow({ line, count }: { line: ReactLine; count: number }) {
       {count > 1 ? <span className="ml-1 text-caption font-semibold tabular-nums">×{count}</span> : null}
     </li>
   );
-}
+});
 
 const TABS: [ChatTab, string, typeof MessageSquare][] = [
   ["chat", "Chat", MessageSquare],
@@ -158,7 +160,7 @@ const ROLL_LINE = /^(.+) rolled (1[0-2]|[2-9])!$/;
 // and your own roll in green with the name bold, so it does not rest on colour alone. Only the online table lists the log (the dock),
 // and a watcher has no seat, so no roll is its own. `mine` is this seat's player name ("" for a watcher), worked out once by the
 // list that renders the rows, so no row subscribes to the store.
-function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
+const LogRow = memo(function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
   const roll = ROLL_LINE.exec(line.text);
   if (roll) {
     const own = mine !== "" && roll[1] === mine;
@@ -175,7 +177,14 @@ function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
       {line.text}
     </li>
   );
-}
+});
+
+// #3314: a game line has no id, so its row is keyed by a number given to its object the first time the list sees it. The
+// store keeps that object while the line is in the log (appendLog), so when the oldest line drops off a full log, every other
+// row keeps its key and its place. Keyed by position, each row took the next line's text.
+const logKeys = new WeakMap<GameLogLine, number>();
+let logSeq = 0;
+const logKey = (line: GameLogLine) => logKeys.get(line) ?? (logKeys.set(line, ++logSeq), logSeq);
 
 // The panel: the two tabs, then the Chat tab (the log, the six emoji and the input) or the Sounds & stickers tab.
 // `onEscape` is the dock's minimize; `actions` are the dock's Mute and Minimize, in the tab row.
@@ -204,7 +213,8 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
   // Reflow at either dimension can scroll the log before its resize observer repins it.
   const pinnedSize = useRef({ width: 0, height: 0 });
   const withLog = game;
-  const visibleChat = chat.filter((line) => !muted.has(line.seat));
+  // The mute hook hands back a new set at every draw, so the list below goes by what is in it.
+  const mutedKey = [...muted].join();
 
   useEffect(() => {
     const el = log.current;
@@ -233,17 +243,23 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
 
   // Chat, reaction and game lines in the order this browser saw them (every `at` stamp is its own clock, store.ts). The
   // sort is stable, so each kind keeps its own order when stamps tie. Reactions in a row from one seat fold into one "×n" line.
+  // #3314: the list is worked out again only when a line, the mute list or a name changes, so a typed letter (the draft is
+  // this component's too) leaves it and every row alone.
   type Row = { at: number; node: ReactNode } | { at: number; react: ReactLine; count: number };
-  const lines: Row[] = visibleChat.map((line) => ({ at: line.at, node: <Line key={`c${line.id}`} line={line} me={me} /> }));
-  for (const line of reactLog) if (!muted.has(line.seat)) lines.push({ at: line.at, react: line, count: 1 });
-  if (withLog) for (const [i, line] of gameLog.entries()) lines.push({ at: line.at, node: <LogRow key={`g${i}`} line={line} mine={mine} /> });
-  lines.sort((x, y) => x.at - y.at);
-  const rowsShown: Row[] = [];
-  for (const row of lines) {
-    const prev = rowsShown.at(-1);
-    if ("react" in row && prev && "react" in prev && prev.react.seat === row.react.seat && prev.react.emote === row.react.emote) prev.count++;
-    else rowsShown.push(row);
-  }
+  const rowsShown = useMemo(() => {
+    const lines: Row[] = [];
+    for (const line of chat) if (!muted.has(line.seat)) lines.push({ at: line.at, node: <Line key={`c${line.id}`} line={line} me={me} /> });
+    for (const line of reactLog) if (!muted.has(line.seat)) lines.push({ at: line.at, react: line, count: 1 });
+    if (withLog) for (const line of gameLog) lines.push({ at: line.at, node: <LogRow key={`g${logKey(line)}`} line={line} mine={mine} /> });
+    lines.sort((x, y) => x.at - y.at);
+    const shown: Row[] = [];
+    for (const row of lines) {
+      const prev = shown.at(-1);
+      if ("react" in row && prev && "react" in prev && prev.react.seat === row.react.seat && prev.react.emote === row.react.emote) prev.count++;
+      else shown.push(row);
+    }
+    return shown;
+  }, [chat, reactLog, gameLog, withLog, mutedKey, me, mine]);
 
   // #736 (P4A): Escape anywhere in the panel closes the panel (the dock's `onEscape`) and does nothing else: an armed build stays
   // armed (escape-disarm.ts stands aside for this panel), and no layer behind it hears the key. In the lobby, which has no

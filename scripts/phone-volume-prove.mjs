@@ -147,18 +147,20 @@ async function open(how, { press = true, slowChunk = false } = {}) {
   if (slowChunk) {
     const gate = new Promise((r) => { release = r; });
     await page.route("**/sound-gain.ts*", async (route) => { await gate; await route.continue(); });
-    // The chunk is in place once it listens for presses; its listener is the one that calls wake().
-    await page.addInitScript(() => {
-      const listen = window.addEventListener;
-      window.addEventListener = function (type, fn, how) { if (type === "touchend" && String(fn).includes("wake")) window.__gainLoaded = true; return listen.call(window, type, fn, how); };
-    });
   }
+  // The chunk is in place once it listens for presses; its listener is the one that calls wake().
+  await page.addInitScript(() => {
+    const listen = window.addEventListener;
+    window.addEventListener = function (type, fn, how) { if (type === "touchend" && String(fn).includes("wake")) window.__gainLoaded = true; return listen.call(window, type, fn, how); };
+  });
   await page.addInitScript(setup, how);
   if (how.audio === "none") await page.addInitScript(() => { window.__level = (f) => { const a = window.__audios.find((x) => x.src.endsWith(f)); return !a || a.paused ? null : a.muted ? 0 : window.__realVolume(a); }; });
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(async () => { window.S = await import("/src/lib/sound.ts"); window.M = await import("/src/lib/sound-settings.ts"); });
   await sleep(400); // the page's own look at `volume` waits 100 ms
+  // #3543: a press starts the context only when the chunk is there to hear it. On a slow machine it can take longer than the wait above.
+  if (how.lock && how.audio !== "none" && !slowChunk) await page.waitForFunction(() => window.__gainLoaded, undefined, { timeout: 10_000 });
   if (press) await page.keyboard.press("Shift");
   const level = (file) => page.evaluate((f) => window.__level(f), file);
   // #3534: a clip that a step measures more than once repeats until the step stops it, so a slow machine can't look after its end.
