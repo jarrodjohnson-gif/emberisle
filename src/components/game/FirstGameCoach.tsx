@@ -10,7 +10,7 @@ type Progress = {
   actor: string;
   setup: boolean;
   roll: boolean;
-  goal?: boolean; // Seen at the second roll. A place saved before #3342 has none.
+  goal?: boolean; // The win tip, due at the second roll: false once that roll passed without it, true once seen.
   path: boolean;
   outpost: boolean;
   seven: boolean;
@@ -60,10 +60,11 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
           // Both opening outposts finish the setup lesson; the first alone keeps the tip up.
           if (before.phase === "setupSettle" && homes(next, p.actor) > homes(before, p.actor) && homes(next, p.actor) >= 2) p.setup = true;
           if (before.phase === "roll" && (next.rolls ?? 0) > (before.rolls ?? 0)) {
-            // A turn whose own news kept the tip away leaves it for the next one.
-            if (goalShown.current) p.goal = true;
+            // Where "While you waited" kept the win tip away, it comes after the roll.
+            if (p.roll && !p.goal) p.goal = goalShown.current;
             p.roll = true;
           }
+          if (before.phase === "main" && next.current !== p.actor && p.goal === false) p.goal = goalShown.current;
           if (before.phase === "main") {
             if (paths(next, p.actor) > paths(before, p.actor)) p.path = true;
             if (p.path && homes(next, p.actor) > homes(before, p.actor)) p.outpost = true;
@@ -98,7 +99,7 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
     text = homes(state, me.id) === 0 ? "Place an outpost. Hexes with a 6 or an 8 pay most often."
       : state.phase === "setupRoad" ? "Place a path from your outpost. Drag the island to turn it."
       : "Place your second outpost. Its hexes each pay 1 good now.";
-  } else if (state.phase === "roll" && !(progress.roll && progress.goal)) {
+  } else if ((state.phase === "roll" && !(progress.roll && progress.goal)) || (state.phase === "main" && progress.goal === false)) {
     step = 2;
     text = progress.roll ? `First to ${state.victoryTarget ?? 10} points wins. An outpost is 1, a stronghold 2.` : "Roll. Anyone's roll pays you if it's one of your numbers.";
   } else if (!progress.seven && state.phase === "robber" && state.wayfarerMode !== "off" && state.dice?.reduce((a, b) => a + b, 0) === 7) {

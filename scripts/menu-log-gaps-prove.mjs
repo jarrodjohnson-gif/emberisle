@@ -603,10 +603,14 @@ await part("tips", {}, async ({ page, frames, piece }) => {
     await says(TIP.path, "after the roll, the tip is for a path");
     same(await saved(), "setup,roll", "the roll tip is saved as done");
     await to({ phase: "roll", rolls: 2 }, { banner: "Ember builds a path." });
-    await says(null, "a message on the next turn keeps the win tip away");
-    await to({ phase: "main", rolls: 3 }, { banner: "Ember builds a path." });
+    await says(null, "news on the next turn's roll keeps the win tip away");
+    await to({ phase: "main", rolls: 3 });
+    await says(TIP.goal, "so it comes after that roll");
+    await to({ phase: "roll", by: "bot", rolls: 3 });
     await to({ phase: "roll", rolls: 3 });
-    await says(TIP.goal, "so the turn after it says how to win");
+    await says(null, "and once seen there, it does not come again");
+    await join({ setup: true, roll: true }, { phase: "roll", rolls: 3 });
+    await says(TIP.goal, "with no news, the roll says how to win");
     await to({ phase: "roll", rolls: 3, victoryTarget: 7 });
     await says(TIP.goal.replace("10", "7"), "with the table's own number");
     await to({ phase: "main", rolls: 4 });
