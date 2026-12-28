@@ -76,7 +76,7 @@
   /* The 51 px tokens here: a "-3" badge in DejaVu is 34 px wide and its left edge falls just short of the token's middle (the proof's top-right check). */
   .trade-badge { padding: 0 4px; }
 }
-/* #3428: the upright sheet is 32 px narrower there and its tokens 45 px, so the badge is smaller and the dots stand nearer the edge. */
+/* #3428: the upright sheet is 32 px narrower there, so the badge is smaller and the dots stand nearer the edge. */
 @media (max-width: 359px) and (orientation: portrait) { .trade-need-dots { right: 3px; } .trade-badge { min-width: 24px; padding: 0 2px; font-size: 12px; } }
 /* #1762: the counter sheet's footer is Send counter across the width, and its reason line always keeps 20 px. */
 .counter-footer { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
@@ -96,6 +96,14 @@
   .trade-composer-footer { padding-left: 16px; padding-right: 16px; }
   .trade-composer-scroll { margin: 0; padding-left: 16px; padding-right: 16px; }
   .trade-composer-scroll .trade-sentence { margin-right: 0; }
+}
+/* #3428: on a 320 px phone the sheet's sides are 12 px, which makes the tokens 46 px, and the Get words are 12 px, so even a picked "Wheat" stays
+   3 px clear of its outline. */
+@media (max-width: 359px) and (orientation: portrait) {
+  .trade-composer-header, .trade-composer-scroll, .trade-composer-footer { padding-left: 12px; }
+  .trade-composer-scroll, .trade-composer-footer { padding-right: 12px; }
+  .trade-side-want .trade-add { font-size: 12px; letter-spacing: -0.03em; }
+  .trade-side-want[data-selected] .trade-add { font-weight: 600; }
 }
 @media (max-height: 480px) {
   .trade-composer-header { padding-top: 0; }
