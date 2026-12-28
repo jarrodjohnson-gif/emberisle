@@ -555,7 +555,7 @@ export class IsleRenderer {
     this.scene.add(this.opaqueSea);
     this.scene.add(this.oceanLife.group, this.oceanLife.fish);
 
-    this.sea = { uTime: this.water.uniforms["uTime"]!, uMotion: this.motion, uFade: { value: new THREE.Vector2(11, 22) }, ...this.splash.uniforms };
+    this.sea = { uTime: this.water.uniforms["uTime"]!, uMotion: this.motion, uMirror: { value: 1 }, uFade: { value: new THREE.Vector2(11, 22) }, ...this.splash.uniforms };
     this.water.uniforms["uFade"] = this.sea.uFade;
     addSplashRings(this.water, this.sea);
     // The crystal sea refracts a half-float copy of the scene.
@@ -649,6 +649,8 @@ export class IsleRenderer {
   setTitleMode(v: boolean) {
     if (v !== this.titleMode) this.onCameraChange();
     this.titleMode = v;
+    // So near the water the piers' reflection breaks up into stripes.
+    this.sea.uMirror.value = v ? 0 : 1;
     if (v) this.clearPayers();
     if (v) this.rat.reset();
     if (this.lastState) this.syncAwards(this.lastState);

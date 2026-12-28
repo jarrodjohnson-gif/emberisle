@@ -346,11 +346,11 @@ const lin = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, 
  * Uniforms the renderer drives: the clock, motion (0 under reduced motion), the radius band where the sea meets the paper, and
  * the splashes with their own clock (it runs under reduced motion too, so the foam patch fades).
  */
-export type SeaUniforms = { uTime: Uniform; uMotion: Uniform; uFade: { value: THREE.Vector2 } } & SplashUniforms;
+export type SeaUniforms = { uTime: Uniform; uMotion: Uniform; uMirror: Uniform; uFade: { value: THREE.Vector2 } } & SplashUniforms;
 
 // The reflection of what stands in the water: how much longer than true it is, the tallest height it looks for, and the lowest
 // that counts (a pier's deck is at 0.1).
-const MIRROR = { stretch: 1.7, tall: 0.45, over: 0.075 };
+const MIRROR = { stretch: 2.6, tall: 0.36, over: 0.075 };
 
 /**
  * The sea surface: Gerstner swell, chop and breakers over a refraction of the scene beneath it. The renderer draws the scene
@@ -388,8 +388,6 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       uSky: { value: lin(0.9, 1.15, 1.15) },
       uSunDir: { value: new THREE.Vector3(8, 16, 6).normalize() },
       uPaper: { value: PAPER },
-      // The piers' and boats' reflection: 1, or 0 for a proof's picture without it.
-      uMirror: { value: 1 },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -487,7 +485,10 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         float d0 = max(vView.z - sceneZ(uv), 0.0);
         vec2 ruv = uv + (viewMatrix * vec4(N, 0.0)).xy * 0.02 * min(d0, 1.0);
         float d = vView.z - sceneZ(ruv);
-        if (d < 0.0) { ruv = uv; d = d0; }
+        // Bent light shows only what is under the water. Without the second test a deck or a hull above it showed again below its
+        // own edge, in hard pieces that came and went with the swell.
+        float bent = (ruv.y - uv.y) * 2.0 / projectionMatrix[1][1] * (isOrthographic ? 1.0 : -vView.z);
+        if (d < 0.0 || uMirror > 0.0 && vWorld.y + bent * viewMatrix[1][1] - d * V.y > 0.02) { ruv = uv; d = d0; }
         vec3 under = texture2D(uUnder, ruv).rgb;
 
         vec3 c = under * exp(-uSigma * d) * mix(vec3(1.0), uTint, smoothstep(0.0, 0.3, d));
@@ -501,17 +502,18 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
           vec3 R = vec3(-V.x, V.y / ${f(MIRROR.stretch)}, -V.z);
           float wob = sin(dot(vWorld.xz, normalize(V.xz + 1e-5)) * 30.0 + 3.0 * sin(dot(vWorld.xz, vec2(2.3, 1.1))) - uTime * 1.1 * uMotion);
           vec3 bend = vec3(0.4 * N.x, 0.0, 0.4 * N.z) + 0.03 * wob * vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]);
-          float tmax = ${f(MIRROR.tall)} / R.y, lo = 0.0, hit = 0.0;
+          float tmax = ${f(MIRROR.tall)} / R.y, lo = 0.0, hit = 0.0, top = 1.0;
           vec2 at = uv;
-          for (float i = 1.0; i <= 12.0; i += 1.0) {
-            float t = hit > 0.0 ? 0.5 * (lo + hit) : tmax * pow(i / 9.0, 1.5);
+          for (float i = 1.0; i <= 14.0; i += 1.0) {
+            float t = hit > 0.0 ? 0.5 * (lo + hit) : tmax * pow(i / 11.0, 2.0);
             if (t > tmax || (hit > 0.0 && hit - lo < 0.02)) break;
-            vec3 w = vec3(vWorld.x, 0.0, vWorld.z) + R * t + bend * min(t, 0.6);
+            vec3 w = vWorld + R * t + bend * min(t, 0.6);
             vec4 v = viewMatrix * vec4(w, 1.0), q = projectionMatrix * v;
             vec2 e = q.xy / q.w * 0.5 + 0.5;
             float up = sceneZ(e) - v.z;
             if (up > 0.0 && up < t + 0.3 && w.y + up * V.y > ${f(MIRROR.over)}) {
               hit = t;
+              top = w.y + up * V.y;
               at = e;
             } else lo = t;
           }
@@ -521,7 +523,7 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
             vec3 img = texture2D(uUnder, at).rgb;
             img = max(mix(vec3(dot(img, vec3(0.2126, 0.7152, 0.0722))), img, 1.45), 0.0) * vec3(0.9, 1.04, 1.06) + vec3(0.0, 0.05, 0.06);
             float far = hit / tmax;
-            c = mix(c, img, uMirror * (1.0 - smoothstep(0.12, 0.5, far)) * (0.88 + 0.12 * wob * smoothstep(0.02, 0.2, far)) * smoothstep(0.08, 0.3, d0));
+            c = mix(c, img, uMirror * (1.0 - smoothstep(0.15, 0.85, R.y * hit / max(top - vWorld.y, 0.02))) * smoothstep(0.3, 0.55, d0 * V.y / max(vDepth, 0.05)) * (0.88 + 0.12 * wob * smoothstep(0.02, 0.2, far)) * smoothstep(0.08, 0.3, d0));
           }
         }
 
