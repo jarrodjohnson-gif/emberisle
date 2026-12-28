@@ -17,14 +17,16 @@ mkdirSync(SHOTS, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
 const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: !!process.argv[2], args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 let failed = 0;
 const check = (what, ok, saw) => {
   if (!ok) failed++;
   console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok || saw === undefined ? "" : ` ${JSON.stringify(saw)}`}`);
 };
 const TURN = "Jarrod's turn.";
-// The page's clock is held once the stamp is up (below), so two frames are 34 ms of it.
+const STILL_MS = 60_000;
+const STAMP_BY_MS = 90_000;
+// The page's clock is held (below), so two frames are 34 ms of it.
 const frames = (page) => page.clock.runFor(34);
 
 // What the line says to the eye: "" when it is hidden.
@@ -50,20 +52,37 @@ async function run(width, height, touch) {
   await page.goto(url);
   await page.waitForFunction(() => window.__emberisle);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
-  // My roll-off die and my four setup picks go through the store; the bots take their own turns.
-  await page.waitForFunction(() => {
+  await page.waitForFunction(() => window.__emberisle.getState().state);
+  // From here the page's clock only moves when this proof moves it, so no wait depends on how fast the machine is, and the stamp,
+  // which leaves by itself after 8 s, is still up for every read below.
+  await pauseHealthClock(page);
+  // My roll-off die and my four setup picks go through the store; the bots take their own turns. My outposts wait for the
+  // first-game tip: it is in the stamp's chunk, and a stamp that loads as late as your roll takes that roll for old news and never shows.
+  const play = () => page.evaluate(() => {
     const g = window.__emberisle.getState();
     const s = g.state;
-    if (!s) return false;
-    if (s.current !== g.localId) return false;
-    if (s.phase === "rollOff") g.dispatch({ type: "roll" });
-    else if (s.phase === "setupSettle") g.dispatch({ type: "setupSettle", vertexId: g.highlights().vertices[0] });
-    else if (s.phase === "setupRoad") g.dispatch({ type: "setupRoad", edgeId: g.highlights().edges[0] });
-    return s.phase === "roll" && !!document.querySelector('[data-testid="turn-moment"]');
-  }, null, { polling: 100 });
-  // The stamp leaves by itself after 8 s, and a slow machine took longer than that over the reads below (CI job 161055640134). From
-  // here the clock only moves when `frames` moves it, so the stamp is up for all of them.
-  await pauseHealthClock(page);
+    const tip = !!document.querySelector('[data-testid="first-game-coach"]');
+    const mine = s.current === g.localId;
+    if (mine) {
+      if (s.phase === "rollOff") g.dispatch({ type: "roll" });
+      else if (s.phase === "setupSettle" && tip) g.dispatch({ type: "setupSettle", vertexId: g.highlights().vertices[0] });
+      else if (s.phase === "setupRoad") g.dispatch({ type: "setupRoad", edgeId: g.highlights().edges[0] });
+    }
+    return { loading: mine && s.phase === "setupSettle" && !tip, up: s.phase === "roll" && mine && !!document.querySelector('[data-testid="turn-moment"]'), at: `${s.phase} ${s.current} turn ${s.turn} move ${s.seq}` };
+  });
+  // The stamp has STAMP_BY_MS of the page's own time to come, which a slow machine does not use up. The wait for the chunk is real
+  // time, so it is not counted there: it ends when the game has stood still for STILL_MS.
+  let moved = Date.now(), last = "", played = 0;
+  for (;;) {
+    const { up, at, loading } = await play();
+    if (up) break;
+    if (at !== last) [moved, last] = [Date.now(), at];
+    if (Date.now() - moved > STILL_MS) throw new Error(`${tag}: the game stands still before your first "Your turn" stamp (${at})`);
+    if (played >= STAMP_BY_MS) throw new Error(`${tag}: no first "Your turn" stamp in ${STAMP_BY_MS / 1000} s of the page's time (${at})`);
+    if (!loading) played += 100;
+    await page.clock.fastForward(100);
+  }
+  await page.clock.fastForward(5000); // it stays up: it leaves after 8 s
   // The seat that places first rolls first and its log ends with a placement, not a turn, so the turn comes round here by the log
   // line a bot's pass writes. The stamp is the page's own, from the real first roll.
   const say = async (text) => {
@@ -76,6 +95,8 @@ async function run(width, height, touch) {
   check(`${tag}: the stamp and the tip are up on your first roll`, passed.stamp && passed.tip === "2" && passed.phase === "roll" && passed.last.endsWith(TURN), passed);
   check(`${tag}: the line does not say it is your turn`, !/turn/.test(passed.says), passed);
   check(`${tag}: the line keeps the rest of its news`, passed.says === "Bot passed for Pine.", passed);
+  const stamps = await page.getByTestId("turn-moment").count();
+  check(`${tag}: one stamp says it`, stamps === 1, stamps);
 
   await say(TURN);
   const alone = await read(page);
