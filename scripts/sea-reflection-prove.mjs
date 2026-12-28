@@ -2,6 +2,8 @@
 // the full Hex Jelly scenes. Pictures are read back pixel by pixel, the reflection on against off:
 // - in the overhead and the diorama view it shows, only beside the piers and boats, and never on the beach or the open sea;
 // - it adds no draw: it reads the picture and the depth the sea already has;
+// - the sea's visitors come and go on a clock of their own, so they are left out of that; a whale put there on purpose loses
+//   most of the pale second copy the bent light drew below it, and nothing changes but beside it, the piers and the boats;
 // - every pier is looked at, on the six player island too, which has the most;
 // - it is off on the title, where it would break up into stripes, on at the table, and off again back on the title.
 // Run: npm run sea-reflection-prove. Port from VITE_PORT, default 8297.
@@ -37,10 +39,20 @@ const setUp = (page) => page.evaluate(() => {
 });
 
 // The held board with the reflection and without it, in this view.
-const compare = (page) => page.evaluate(([reach, SEEN]) => {
+const compare = (page, whale = false) => page.evaluate(([reach, SEEN, whale]) => {
   const i = window.__isle, r = i.renderer, gl = r.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
   r.setAnimationLoop(null);
   i.probe = null;
+  const life = i.oceanLife;
+  life.group.visible = whale;
+  if (whale) {
+    // Behind the island, halfway through its visit.
+    life.reset("sea-reflection");
+    life.begin("whale", { angle: -Math.PI / 2 - 0.4, arc: 0.32, direction: 1 });
+    life.active.age = life.active.duration / 2;
+    life.pose(life.active);
+    life.group.updateMatrixWorld(true);
+  }
   const shot = (on) => {
     i.sea.uMirror.value = on;
     r.info.autoReset = false;
@@ -65,18 +77,25 @@ const compare = (page) => page.evaluate(([reach, SEEN]) => {
     }
   };
   i.shore.group.traverse((o) => { if (o.name === "harbors") add(o); else if (o.userData.rest) o.traverse(add); });
-  let lit = 0, noise = 0, far = 0, at = null;
+  const ashore = spots.length;
+  if (whale) life.creatures.whale.root.traverse(add);
+  let lit = 0, noise = 0, far = 0, at = null, by = 0, copy = 0;
   for (let k = 0; k < on.px.length; k += 4) {
     if (again.px[k] !== off.px[k]) noise++;
     if (Math.max(Math.abs(on.px[k] - off.px[k]), Math.abs(on.px[k + 1] - off.px[k + 1]), Math.abs(on.px[k + 2] - off.px[k + 2])) < SEEN) continue;
     lit++;
     const x = (k / 4) % W + 0.5, y = Math.floor(k / 4 / W) + 0.5;
-    const d = spots.reduce((m, l) => Math.min(m, Math.hypot(x - l.x, y - l.y) / l.unit), Infinity);
+    let d = Infinity, whose = 0;
+    spots.forEach((l, n) => { const to = Math.hypot(x - l.x, y - l.y) / l.unit; if (to < d) { d = to; whose = n; } });
+    // Beside the whale: its copy is paler than the sea, so losing it makes the pixel darker.
+    if (whose >= ashore) { by++; if (on.px[k] < off.px[k]) copy++; }
     if (d > far) { far = d; at = [Math.round(x), Math.round(H - y)]; }
   }
+  life.reset("sea-reflection");
+  life.group.visible = true;
   r.setAnimationLoop(i.tick);
-  return { view: i.view, lit, noise, far, at, spots: spots.length, near: far <= reach, more: on.calls - off.calls };
-}, [REACH, SEEN]);
+  return { by, copy, view: i.view, lit, noise, far, at, spots: spots.length, near: far <= reach, more: on.calls - off.calls };
+}, [REACH, SEEN, whale]);
 // The table's own view switch.
 const look = async (page, view) => {
   await page.evaluate((v) => window.__emberisle.getState().setViewChoice(v), view);
@@ -112,6 +131,11 @@ try {
       console.log(`ok   ${name} ${view}: ${c.lit} pixels change, at most ${c.far.toFixed(2)} units from one, and no draw is added`);
     }
     if (name === "upright") {
+      const w = await compare(page, true);
+      assert.equal(w.noise, 0, "whale: a held board draws the same picture twice");
+      assert.ok(w.near, `whale: only beside it, the piers and the boats (${w.far.toFixed(2)} units from one at ${w.at}, at most ${REACH})`);
+      assert.ok(w.copy > 100 && w.copy > 0.9 * w.by, `whale: its pale second copy fades (${w.copy} of ${w.by} changed pixels beside it)`);
+      console.log(`ok   whale: its second copy fades in ${w.copy} pixels, and nothing changes more than ${w.far.toFixed(2)} units from it, a pier or a boat`);
       await page.evaluate(() => { window.__was = window.__isle.shore; window.__emberisle.getState().startHotseat(6); });
       await page.waitForFunction(() => { const i = window.__isle; return i.shore && i.shore !== window.__was && i.landReady; }, null, { timeout: 60_000 });
       const six = await page.evaluate(() => {
