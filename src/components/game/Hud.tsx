@@ -442,6 +442,17 @@ export function Hud() {
       ) : newest}
     </p>
   );
+  // #3342: in the sideways column a tip never lies over the island. The opening tips take the column's empty middle (.hud-gap); once
+  // the hand fills that, a tip takes the news line's place under the title.
+  const tipInTitle = column && !/^setup/.test(state.phase);
+  const tip = (
+    <LazyBoundary failed={null}>
+      <FirstGameCoach
+        hidden={bannerShown}
+        className={cn(!tipInTitle && "absolute inset-x-0", !tipInTitle && (column ? beside : "bottom-full mb-2"))}
+      />
+    </LazyBoundary>
+  );
   const floaters = (
     <>
       {bannerShown ? (
@@ -458,12 +469,7 @@ export function Hud() {
           {banner}
         </p>
       ) : null}
-      <LazyBoundary failed={null}>
-        <FirstGameCoach
-          hidden={bannerShown}
-          className={cn("absolute inset-x-0", column ? beside : "bottom-full mb-2")}
-        />
-      </LazyBoundary>
+      {tipInTitle ? null : tip}
     </>
   );
 
@@ -488,7 +494,6 @@ export function Hud() {
               <ChatControls />
             </LazyBoundary>
           ) : null}
-          <span data-coach-skip-slot className="shrink-0 empty:hidden" />
           <TableMenu />
         </div>
       </header>
@@ -572,6 +577,7 @@ export function Hud() {
             <div className="tray-top flex shrink-0 items-center justify-between gap-3">
               {instruction}
               {phone || spectator || tradeVisible ? null : numbers}
+              {tipInTitle ? tip : null}
               {lineAlone ? <div className="tray-event-room">{eventLine}</div> : eventLine}
               {clock("top")}
               {/* Slice C: an open offer is the top line and, for a seat that can answer or cancel, the action row (styles.css). */}

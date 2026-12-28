@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useGame } from "@/lib/game/store";
 import { legalRoads, legalSettle } from "@/lib/game/rules";
 import { COST, RESOURCES, type GameState } from "@/lib/game/types";
@@ -11,6 +10,7 @@ type Progress = {
   actor: string;
   setup: boolean;
   roll: boolean;
+  goal?: boolean; // Seen at the second roll. A place saved before #3342 has none.
   path: boolean;
   outpost: boolean;
   seven: boolean;
@@ -30,7 +30,8 @@ const paths = (s: GameState, id: string) => s.edges.filter((e) => e.path === id)
 const homes = (s: GameState, id: string) => s.vertices.filter((v) => v.building?.playerId === id).length;
 
 // One browser's first practice table, including reconnects. Progress records real placements, never an armed button.
-// Setup tip (#546) covers both opening outposts with live pip hints; it is not a fourth coach step.
+// #3342: the tips come as the game needs them, and a seven may come at any time or never, so they carry no count. `data-step` is
+// the lesson a tip belongs to: 1 the opening (#546, with the live number hints), 2 the rolls, 3 building, trading and the seven.
 export function FirstGameCoach({ className, hidden }: { className?: string; hidden?: boolean }) {
   const state = useGame((s) => s.state);
   const mode = useGame((s) => s.mode);
@@ -38,17 +39,6 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
   const pendingSteal = useGame((s) => s.pendingSteal);
   const [progress, setProgress] = useState<Saved>(read);
   const skipped = useRef(false);
-  const [skipSlot, setSkipSlot] = useState<Element | null>(null);
-  useEffect(() => { setSkipSlot(document.querySelector("[data-coach-skip-slot]")); }, []);
-  // #2174: styles.css hides the card when large text leaves it no room; Skip, in the header, goes and comes back with it.
-  const [card, setCard] = useState<HTMLElement | null>(null);
-  const [shown, setShown] = useState(true);
-  useEffect(() => {
-    if (!card) return;
-    const observer = new ResizeObserver(() => setShown(card.getClientRects().length > 0));
-    observer.observe(card);
-    return () => observer.disconnect();
-  }, [card]);
   useEffect(() => {
     let previous: GameState | null = null;
     let saved = read();
@@ -68,7 +58,10 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
         if (before && before.current === p.actor) {
           // Both opening outposts finish the setup lesson; the first alone keeps the tip up.
           if (before.phase === "setupSettle" && homes(next, p.actor) > homes(before, p.actor) && homes(next, p.actor) >= 2) p.setup = true;
-          if (before.phase === "roll" && (next.rolls ?? 0) > (before.rolls ?? 0)) p.roll = true;
+          if (before.phase === "roll" && (next.rolls ?? 0) > (before.rolls ?? 0)) {
+            if (p.roll) p.goal = true;
+            p.roll = true;
+          }
           if (before.phase === "main") {
             if (paths(next, p.actor) > paths(before, p.actor)) p.path = true;
             if (p.path && homes(next, p.actor) > homes(before, p.actor)) p.outpost = true;
@@ -94,36 +87,34 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
   if (mode !== "ai" || !state || spectator || !progress || progress === "done" || progress.game !== signature(state) || state.current !== progress.actor) return null;
   const me = state.players.find((p) => p.id === progress.actor);
   if (!me?.resources) return null;
-  const ready = (kind: "path" | "outpost") =>
-    RESOURCES.every((r) => me.resources[r] >= (COST[kind][r] ?? 0)) &&
-    (kind === "path" ? me.pathsLeft > 0 && legalRoads(state, me.id, false).length > 0 : me.outpostsLeft > 0 && legalSettle(state, me.id, false).length > 0);
+  const affords = (kind: "path" | "outpost") => RESOURCES.every((r) => me.resources[r] >= (COST[kind][r] ?? 0));
   let step = 3;
   let text = "";
   const setupPhase = state.phase === "setupSettle" || state.phase === "setupRoad";
   if (!progress.setup && setupPhase) {
     step = 1;
-    text = homes(state, me.id) === 0
-      ? "Place both opening outposts. Hover or tap a glowing corner to compare its pips."
-      : "Lay your path, then place the second outpost. Compare pips before you Place.";
-  } else if (!progress.roll && state.phase === "roll") {
+    text = homes(state, me.id) === 0 ? "Place an outpost. Hexes with a 6 or an 8 pay most often."
+      : state.phase === "setupRoad" ? "Place a path from your outpost. Drag the island to turn it."
+      : "Place your second outpost. Its hexes each pay 1 good now.";
+  } else if (state.phase === "roll" && !(progress.roll && progress.goal)) {
     step = 2;
-    text = "You gain goods when your numbers roll";
+    text = progress.roll ? `First to ${state.victoryTarget ?? 10} points wins. An outpost is 1, a stronghold 2.` : "Roll. Anyone's roll pays you if it's one of your numbers.";
   } else if (!progress.seven && state.phase === "robber" && state.wayfarerMode !== "off" && state.dice?.reduce((a, b) => a + b, 0) === 7) {
-    text = pendingSteal ? "Pick who to take from." : "Move the wayfarer, then pick who to take from.";
+    text = pendingSteal ? "Pick who to take 1 good from." : "On a 7, move the wayfarer: block a hex, take 1 good.";
   } else if (state.phase === "main" && !progress.outpost) {
-    text = !progress.path && ready("path") ? "Build a path first. Costs are in the menu."
-      : progress.path && ready("outpost") ? "Now place an outpost at a connected corner. Costs are in the menu."
-      : "Build when you have goods and a legal spot. Costs are in the menu.";
+    // The next build is a path, then an outpost: short of its goods, ready to build it, or out of corners for it.
+    if (!affords(progress.path ? "outpost" : "path")) text = "Short of goods? Open Trade, or end your turn.";
+    else if (!progress.path) text = me.pathsLeft > 0 && legalRoads(state, me.id, false).length ? "You can afford a path. Open Build." : "";
+    else if (me.outpostsLeft > 0) text = legalSettle(state, me.id, false).length ? "You can afford an outpost. Open Build." : "No free corner yet. Build another path to reach one.";
   }
   if (!text || hidden) return null;
   return (
-    <div ref={setCard} data-testid="first-game-coach" data-step={step} data-steps="3" data-setup-lesson={step === 1 ? "pips" : undefined} className={cn("pointer-events-none rounded-control border border-accent/40 bg-surface px-3 py-1 text-sm text-fg", className)}>
-      <p role="status"><span className="text-xs text-muted">Tip {step} of 3 · </span>{text}</p>
-      {/* Only pointer-transparent text floats over the island. Skip shares the header's existing reserved footprint. */}
-      {skipSlot && shown ? createPortal(
-        <button type="button" className="pointer-events-auto min-h-11 w-11 shrink-0 text-xs text-fg underline" onClick={() => { skipped.current = true; save("done"); setProgress("done"); }}>Skip tips</button>,
-        skipSlot,
-      ) : null}
+    <div data-testid="first-game-coach" data-board-overlay data-step={step} data-steps="3" data-setup-lesson={step === 1 ? "pips" : undefined} className={cn("pointer-events-none rounded-control border border-accent/40 bg-surface px-3 py-1 text-sm text-fg", className)}>
+      <p role="status" className="inline"><span className="text-xs text-muted">Tip · </span>{text}</p>{" "}
+      {/* The tip lets taps through to the island; only Skip takes them. Its 44 px target reaches past its line, so it adds no height. */}
+      <span data-coach-skip-slot>
+        <button type="button" className="pointer-events-auto -my-3 inline-flex min-h-11 min-w-11 items-center whitespace-nowrap text-xs font-semibold text-accent" onClick={() => { skipped.current = true; save("done"); setProgress("done"); }}>Skip tips</button>
+      </span>
     </div>
   );
 }
