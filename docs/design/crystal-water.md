@@ -19,7 +19,7 @@ so the sea read grass-green and nearly opaque and the floor props did not show. 
 sea (and its edge strip) into a half-float target with a depth texture each crystal frame (`drawUnder` in `isle-renderer.ts`;
 the key light's shadow map is drawn once for both passes). The surface shader then:
 
-1. samples that colour through the surface normal (offset 0.04 x the path, never picking up anything in front of the water);
+1. samples that colour through the surface normal (offset 0.04 x the path, never picking up anything in front of the water, nor, at the table, anything standing above it);
 2. takes the real path length through the water from the depth buffer and absorbs the floor by it, per channel, from the
    pale attenuation colour `#6fd6cf` reached over 2 units, then multiplies it by a cool in-scatter tint (0.6, 2.1, 3.0),
    ramped in over the first 0.3 units: a multiplier, so the floor keeps its contrast while warm sand reads near-white aqua;
@@ -27,6 +27,11 @@ the key light's shadow map is drawn once for both passes). The surface shader th
    deep linear (0.04, 0.5, 0.5), pre-tonemap values tuned by read-back;
 4. adds a Fresnel sky (0.02 + 0.55 F) so far water picks up the pale sky, a fine sun glint (power 900) and sparse sparkle
    flecks on the crests that face the sun, then the breaker foam.
+
+Between the sky and the glint, the piers and the moored boats reflect (#3538, Jarrod's pick, 2026-12-28). The shader follows the
+reflected ray through the under pass's depth, at most 14 lookups, so nothing is drawn twice. The reflection is 2.6 times longer
+than true, or it would hide under the decks in the overhead view. It fades to nothing toward its far end, leaves the posts'
+own underwater fade clear, and leaves out the beach. It is off on the title and in the lobby, where it broke up into stripes.
 
 Read back at 1280x720 in play with the waves at rest: shallows about [193-200,227-228,217-218] against the near-white aqua
 `#cdf1ec` [205,241,236]; deep about [135,210,211], a light blue-green, lighter than the `#4ab9b5` ceiling. A passing breaker

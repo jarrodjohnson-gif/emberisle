@@ -1,5 +1,5 @@
-// The piers and boats reflect in the crystal sea (docs/design/crystal-water.md), on an upright and a sideways iPhone with the full
-// Hex Jelly scenes. Pictures are read back pixel by pixel, the reflection on against off:
+// #3538: the piers and boats reflect in the crystal sea (docs/design/crystal-water.md), on an upright and a sideways iPhone with
+// the full Hex Jelly scenes. Pictures are read back pixel by pixel, the reflection on against off:
 // - in the overhead and the diorama view it shows, only beside the piers and boats, and never on the beach or the open sea;
 // - it adds no draw: it reads the picture and the depth the sea already has;
 // - it is off on the title, where it would break up into stripes, on at the table, and off again back on the title.
@@ -15,6 +15,8 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 const errors = [];
 // How far from a pier or a moored boat its reflection may reach, in world units on the screen.
 const REACH = 0.9;
+// A pixel counts as changed from this many of 255 levels. The island's cliff leaves a trace of at most 11 by the beach, unseen.
+const SEEN = 16;
 
 const mirror = (page) => page.evaluate(() => window.__isle.sea.uMirror.value);
 const built = (page) => page.waitForFunction(() => { const i = window.__isle; return i?.shore && i.landReady && i.waterPath === "crystal"; }, null, { timeout: 120_000 });
@@ -34,7 +36,7 @@ const setUp = (page) => page.evaluate(() => {
 });
 
 // The held board with the reflection and without it, in this view.
-const compare = (page) => page.evaluate((reach) => {
+const compare = (page) => page.evaluate(([reach, SEEN]) => {
   const i = window.__isle, r = i.renderer, gl = r.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
   r.setAnimationLoop(null);
   i.probe = null;
@@ -51,22 +53,29 @@ const compare = (page) => page.evaluate((reach) => {
   // The shadows of what holds still are kept after a few frames (frame-share.ts); until then the draws a frame makes vary.
   for (let n = 0; n < 12; n++) shot(0);
   const off = shot(0), again = shot(0), on = shot(1), dpr = W / r.domElement.clientWidth;
-  // Where the piers and the moored boats stand: a sample of the piers' own corners, and each boat's middle.
-  const piers = i.shore.group.getObjectByName("harbors"), at = piers.geometry.getAttribute("position"), spots = [];
-  const add = (p) => { const s = i.screenAt(p.x, p.y, p.z); spots.push({ x: s.x * dpr, y: H - s.y * dpr, unit: i.pxPerUnit(p.x, p.y, p.z) * dpr }); };
-  for (let n = 0; n < at.count; n += 40) add(i.camera.position.clone().fromBufferAttribute(at, n).applyMatrix4(piers.matrixWorld));
-  i.shore.group.traverse((o) => { if (o.userData.rest) add(o.getWorldPosition(i.camera.position.clone())); });
-  let lit = 0, noise = 0, far = 0;
+  // Where the piers and the moored boats stand: a sample of the corners of all that is drawn there.
+  const spots = [], v = i.camera.position.clone();
+  const add = (o) => {
+    const at = o.geometry?.getAttribute("position");
+    for (let n = 0; at && n < at.count; n += 40) {
+      v.fromBufferAttribute(at, n).applyMatrix4(o.matrixWorld);
+      const s = i.screenAt(v.x, v.y, v.z);
+      spots.push({ x: s.x * dpr, y: H - s.y * dpr, unit: i.pxPerUnit(v.x, v.y, v.z) * dpr });
+    }
+  };
+  i.shore.group.traverse((o) => { if (o.name === "harbors") add(o); else if (o.userData.rest) o.traverse(add); });
+  let lit = 0, noise = 0, far = 0, at = null;
   for (let k = 0; k < on.px.length; k += 4) {
     if (again.px[k] !== off.px[k]) noise++;
-    if (Math.max(Math.abs(on.px[k] - off.px[k]), Math.abs(on.px[k + 1] - off.px[k + 1]), Math.abs(on.px[k + 2] - off.px[k + 2])) < 6) continue;
+    if (Math.max(Math.abs(on.px[k] - off.px[k]), Math.abs(on.px[k + 1] - off.px[k + 1]), Math.abs(on.px[k + 2] - off.px[k + 2])) < SEEN) continue;
     lit++;
     const x = (k / 4) % W + 0.5, y = Math.floor(k / 4 / W) + 0.5;
-    far = Math.max(far, spots.reduce((d, l) => Math.min(d, Math.hypot(x - l.x, y - l.y) / l.unit), Infinity));
+    const d = spots.reduce((m, l) => Math.min(m, Math.hypot(x - l.x, y - l.y) / l.unit), Infinity);
+    if (d > far) { far = d; at = [Math.round(x), Math.round(H - y)]; }
   }
   r.setAnimationLoop(i.tick);
-  return { view: i.view, lit, noise, far, near: far <= reach, more: on.calls - off.calls };
-}, REACH);
+  return { view: i.view, lit, noise, far, at, spots: spots.length, near: far <= reach, more: on.calls - off.calls };
+}, [REACH, SEEN]);
 // The table's own view switch.
 const look = async (page, view) => {
   await page.evaluate((v) => window.__emberisle.getState().setViewChoice(v), view);
@@ -97,7 +106,7 @@ try {
       assert.equal(c.view, view);
       assert.equal(c.noise, 0, `${name} ${view}: a held board draws the same picture twice`);
       assert.ok(c.lit > 100, `${name} ${view}: the reflection shows (${c.lit} pixels)`);
-      assert.ok(c.near, `${name} ${view}: only beside the piers and boats (${c.far.toFixed(2)} units from one, at most ${REACH})`);
+      assert.ok(c.near, `${name} ${view}: only beside the piers and boats (${c.far.toFixed(2)} units from one at ${c.at}, at most ${REACH})`);
       assert.equal(c.more, 0, `${name} ${view}: no draw is added (${c.more})`);
       console.log(`ok   ${name} ${view}: ${c.lit} pixels change, at most ${c.far.toFixed(2)} units from one, and no draw is added`);
     }

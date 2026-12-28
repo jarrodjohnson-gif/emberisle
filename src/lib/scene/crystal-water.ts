@@ -426,10 +426,13 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
     // Refraction: the scene below, shifted along the surface slope, never picking up something in front of the water.
     // Absorb the floor by the path length; the water's own colour rises with depth, pale over sand, teal over the deep.
     // Fresnel sky and the sun's glint.
+    // Bent light shows only what is under the water (`bent`): without that test a deck or a hull above it showed again below its
+    // own edge, in hard pieces that came and went with the swell.
     // The piers and boats, mirrored: the reflected ray is followed through the under pass's own depth, so nothing is drawn
-    // twice. Where it meets something that stands over the water, the colours behind that edge are laid out upside down. The
-    // beach is too low to count: its reflection was only a brown smear. Something far in front of the water (`up`), like a tree
-    // on the near shore with the sea behind it, is not mirrored there.
+    // twice. Where it meets something that stands over the water, the colours behind that edge are laid out upside down, fading
+    // to nothing by the top of what is mirrored (`top`). The beach is too low to count: its reflection was only a brown smear.
+    // Something far in front of the water (`up`), like a tree on the near shore with the sea behind it, is not mirrored there,
+    // and a post under the water keeps its own fade.
     // A fine, sparse sparkle: the glint only where the surface faces the sun and a fine noise peaks, on the crests.
     // Breakers, only where this wave is breaking: a solid lip behind the crest, then broad lace that drifts shoreward
     // with the water and dissolves.
@@ -485,8 +488,6 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         float d0 = max(vView.z - sceneZ(uv), 0.0);
         vec2 ruv = uv + (viewMatrix * vec4(N, 0.0)).xy * 0.02 * min(d0, 1.0);
         float d = vView.z - sceneZ(ruv);
-        // Bent light shows only what is under the water. Without the second test a deck or a hull above it showed again below its
-        // own edge, in hard pieces that came and went with the swell.
         float bent = (ruv.y - uv.y) * 2.0 / projectionMatrix[1][1] * (isOrthographic ? 1.0 : -vView.z);
         if (d < 0.0 || uMirror > 0.0 && vWorld.y + bent * viewMatrix[1][1] - d * V.y > 0.02) { ruv = uv; d = d0; }
         vec3 under = texture2D(uUnder, ruv).rgb;
@@ -522,8 +523,7 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
             if (sceneZ(deep) > sceneZ(at) - 0.08) at = deep;
             vec3 img = texture2D(uUnder, at).rgb;
             img = max(mix(vec3(dot(img, vec3(0.2126, 0.7152, 0.0722))), img, 1.45), 0.0) * vec3(0.9, 1.04, 1.06) + vec3(0.0, 0.05, 0.06);
-            float far = hit / tmax;
-            c = mix(c, img, uMirror * (1.0 - smoothstep(0.15, 0.85, R.y * hit / max(top - vWorld.y, 0.02))) * smoothstep(0.3, 0.55, d0 * V.y / max(vDepth, 0.05)) * (0.88 + 0.12 * wob * smoothstep(0.02, 0.2, far)) * smoothstep(0.08, 0.3, d0));
+            c = mix(c, img, uMirror * (1.0 - smoothstep(0.15, 0.85, R.y * hit / max(top - vWorld.y, 0.02))) * smoothstep(0.3, 0.55, d0 * V.y / max(vDepth, 0.05)) * (0.88 + 0.12 * wob) * smoothstep(0.08, 0.3, d0));
           }
         }
 
