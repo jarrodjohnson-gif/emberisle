@@ -74,6 +74,7 @@ body {
   &:is(.bg-fg, .bg-sea-ink, .bg-accent-ink, .bg-zinc-900, .loading-start) { --deep-fill: 3; }
   @media (hover: hover) { &:hover { --press: calc(0.06 * var(--deep-fill, 1)); } }
   &:active { --press: calc(0.12 * var(--deep-fill, 1)); translate: 0 1px; }
+  &.build-row { background-image: none !important; } /* its ::before draws the wash */
 }
 /* A good has no fill of its own and its words reach the edge, so the wash runs 2 px past it, and the dividers beside it step
    aside: one drawn along the wash made its rounded side look cut. */
@@ -424,10 +425,12 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 }
 /* #3294: a row is its name and price, then the Place pill or the reason it is blocked at the right end. Either one drops
    under the price when large text leaves no room beside it. */
-/* #3330: its pressed fill reaches 8 px past the words with round corners, so the line between two rows is the list's. */
-[data-testid="build-list"] > ul { margin-inline: -8px; padding-inline: 8px; }
-[data-testid="build-list"] li { border-top: 1px solid #e3eae7; }
-.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: calc(100% + 16px); min-height: 55px; margin-inline: -8px; padding: 6px 8px; border-radius: 8px; text-align: left; }
+/* #3330: its press wash is a layer behind the words that reaches 8 px past them with round corners, so the row and its pill
+   stay where they are. A border image reaches out without counting as content that is cut off. The list makes room for it, and the line between two rows is the list's. */
+.build-list > ul { margin-inline: -8px; padding-inline: 8px; }
+.build-list li { border-top: 1px solid #e3eae7; }
+.build-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; position: relative; isolation: isolate; width: 100%; min-height: 55px; padding: 6px 0; text-align: left; }
+.build-row::before { content: ""; position: absolute; z-index: -1; inset: 0; clip-path: inset(0 -8px round 8px); --press: inherit; border-image: linear-gradient(rgb(0 0 0 / var(--press)) 0 0) fill 0 / 0 / 0 8px; }
 .build-row[aria-disabled='true'] { cursor: not-allowed; }
 .build-row[aria-disabled='true'] b { color: var(--color-muted); }
 /* A good the hand is short of is a hollow chip: the good's symbol colour (--sym, hand-motion.css) on its edge and icon. */
