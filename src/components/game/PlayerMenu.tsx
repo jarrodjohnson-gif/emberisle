@@ -10,8 +10,9 @@ import { seatAway } from "@/components/game/seat-away";
 import type { PlayerState } from "@/lib/game/types";
 import { fortuneBreakdown } from "@/lib/game/fortunes";
 import { cards, hiddenCount, publicVP, publicScoreBreakdown, roadLength } from "@/lib/game/rules";
+import { useBackdropClose } from "@/lib/backdrop-close";
 import { useGame } from "@/lib/game/store";
-import { sheetMotion } from "@/lib/sheet-motion";
+import { washMotion } from "@/lib/sheet-motion";
 import { cn } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import { SheetBody } from "@/lib/scroll-fade";
@@ -42,7 +43,6 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   const setChatDraft = useGame((s) => s.setChatDraft);
   const setTradeOpen = useGame((s) => s.setTradeOpen);
   const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => (sheet ? sheetMotion(root.current!) : undefined), [!sheet]);
 
   const actor = mode === "hotseat" ? state.current : localId;
   const own = !spectator && p.id === actor;
@@ -63,6 +63,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
     window.visualViewport?.addEventListener("resize", fit);
     return () => { window.removeEventListener("resize", fit); window.visualViewport?.removeEventListener("resize", fit); };
   }, [p.id, className, sheet]);
+  const backdrop = useBackdropClose(() => { close(); trigger()?.focus(); });
   // The card or chip that opened this menu; the trade rows hand it on as the panel's opener since the row itself is gone by then (#378).
   const trigger = () => document.querySelector<HTMLElement>(`[data-menu-trigger="${p.id}"]`);
 
@@ -72,8 +73,9 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
     // sheet does not scroll to it and opens on its name and Close.
     (root.current?.querySelector<HTMLElement>("button:not([data-menu-close])") ?? root.current?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: !!sheet });
     const onDown = (e: PointerEvent) => {
+      // The sheet's backdrop closes it (#3428).
       const t = e.target as Node | null;
-      if (root.current?.contains(t) || trigger?.contains(t)) return;
+      if (sheet || root.current?.contains(t) || trigger?.contains(t)) return;
       openMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -112,7 +114,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   }), !sheet]);
   if (seatAway(seats, p)) facts.push(["Connection", "Away"]);
 
-  return (
+  const card = (
     <div
       ref={root}
       id={`player-menu-${p.id}`}
@@ -125,14 +127,14 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
           // #2841: when the name can't fit beside Close (large text on a small phone), it takes its own line under Close
           // (wrap-reverse) and wraps there, so it is never cut. Close, its gaps and padding are in px: large text must not grow them.
           <div className="flex shrink-0 flex-wrap-reverse items-center justify-between gap-x-2">
-            <p data-testid="menu-seat" className="menu-seat flex min-w-0 max-w-full flex-auto items-center gap-[8px] px-[8px] text-sm font-medium text-zinc-900">
+            <p data-testid="menu-seat" className="menu-seat flex min-w-0 max-w-full flex-1 basis-36 items-center gap-[8px] px-[8px] text-title text-zinc-900">
               <SeatDot color={p.color} className="size-3" />
               <SeatNo n={p.seat} />
               <span className="min-w-0 break-words">{p.name}</span>
             </p>
             <Button
               variant="ghost"
-              className="ml-auto size-[44px] p-0"
+              className="-mr-[4px] ml-auto size-[44px] p-0"
               aria-label="Close"
               data-menu-close
               back
@@ -142,7 +144,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
               }}
             >
               {/* lucide's X, drawn here: importing it would pull the lazy sheets' shared `x` chunk into index. */}
-              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12" />
               </svg>
             </Button>
@@ -226,4 +228,5 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
       </SheetBody>
     </div>
   );
+  return sheet ? <div ref={washMotion} className="sheet-wash absolute inset-0 z-30 flex" {...backdrop}>{card}</div> : card;
 }

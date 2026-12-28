@@ -12,7 +12,6 @@ import { COST } from "@/lib/game/types";
 import { useMoreBelow } from "@/lib/scroll-fade";
 import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
-import { useViewport } from "@/lib/viewport";
 
 // Fetched with this chunk, so the sheet opens whole and does not grow a moment later.
 void setupReference.prefetch();
@@ -20,7 +19,6 @@ void setupReference.prefetch();
 // A modal dialog: focus goes to Close on open and back to whatever opened it on close; Escape and a tap on the backdrop
 // close it (see useEscapeDisarm for the order).
 export function HowTo({ onClose }: { onClose: () => void }) {
-  const phone = useViewport().phone;
   const mode = useGame(s => s.state ? s.state.wayfarerMode ?? "on" : s.screen === "lobby" ? s.tableWayfarerMode : "on");
   const target = useGame(s => s.state ? victoryTarget(s.state) : s.screen === "lobby" ? s.tableVictoryTarget : 10);
   const [scroller, more] = useMoreBelow();
@@ -46,15 +44,15 @@ export function HowTo({ onClose }: { onClose: () => void }) {
       aria-modal="true"
       aria-labelledby="howto-title"
       ref={dialogRef}
-      className="help-wash absolute inset-0 z-30 flex items-end justify-center sm:items-center"
+      className="sheet-wash help-wash absolute inset-0 z-30 flex items-end justify-center sm:items-center"
       {...backdrop}
     >
-      {/* #3343: up to 90 % of the height, so an upright phone shows all of it, and there it starts below the seat strip. */}
-      <div className="flex max-h-[min(90dvh,100%)] w-full max-w-md flex-col rounded-sheet bg-surface shadow-[var(--shadow-sheet)] max-sm:portrait:max-h-[min(90dvh,100%-3rem)]">
+      {/* #3343: up to 90 % of the height; upright it stops under the seat strip (styles.css, .sheet-wash). */}
+      <div className="flex max-h-[min(90dvh,100%)] w-full max-w-md flex-col sheet-card">
         <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-1 pt-4">
           <h2 id="howto-title" className="text-title">How to play</h2>
-          <Button variant="ghost" size="icon" className={phone ? "size-11" : undefined} onClick={onClose} aria-label="Close" back>
-            <X className="size-4" />
+          <Button variant="ghost" className="-mr-[12px] size-11 p-0" onClick={onClose} aria-label="Close" back>
+            <X className="size-5" />
           </Button>
         </div>
         {/* Focusable so the keyboard can scroll it; Close stays above the scroll. #3142: the rules are the one part a page translator

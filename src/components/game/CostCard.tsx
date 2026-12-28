@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PRICE_NAME, priceLabel, type Price } from "@/components/game/BuildCost";
 import { CostChips } from "@/components/game/CostChips";
+import { GoodsRow } from "@/components/game/GoodsRow";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { victoryTarget } from "@/lib/game/rules";
@@ -30,6 +31,7 @@ const WORTH: [string, number][] = [
 
 export function CostCard({ onClose }: { onClose: () => void }) {
   const target = useGame((s) => victoryTarget(s.state ?? {}));
+  const me = useGame((s) => (s.spectator ? undefined : s.state?.players.find((p) => p.id === (s.mode === "hotseat" ? s.state!.current : s.localId))));
   const root = useRef<HTMLDivElement>(null);
   useFocusTrap(root, true, undefined, useGame.getState().costsOpener);
   const backdrop = useBackdropClose(onClose);
@@ -44,14 +46,14 @@ export function CostCard({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
   return (
-    <div ref={washMotion} className="help-wash absolute inset-0 z-30 flex items-end justify-center sm:items-center" {...backdrop}>
+    <div ref={washMotion} className="sheet-wash help-wash absolute inset-0 z-30 flex items-end justify-center sm:items-center" {...backdrop}>
       <div
         ref={root}
         role="dialog"
         aria-modal="true"
         aria-labelledby="costs-title"
         data-testid="cost-card"
-        className="flex max-h-[80dvh] w-full max-w-md flex-col overflow-hidden rounded-sheet bg-surface shadow-[var(--shadow-sheet)]"
+        className="flex max-h-[80dvh] w-full max-w-md flex-col overflow-hidden sheet-card"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-1 pt-4">
           <h2 id="costs-title" className="text-title">
@@ -59,14 +61,15 @@ export function CostCard({ onClose }: { onClose: () => void }) {
           </h2>
           <Button
             variant="ghost"
-            className="size-11 p-0"
+            className="-mr-[12px] size-11 p-0"
             onClick={onClose}
             aria-label="Close"
             back
           >
-            <X className="size-4" />
+            <X className="size-5" />
           </Button>
         </div>
+        <GoodsRow me={me} />
         {/* Two columns from 640 px wide, so a sideways phone's 312 px holds it without scrolling. Only this body scrolls; the
             title row with Close and the win line stay put. Focusable so the keyboard can scroll it. */}
         <div

@@ -2,16 +2,18 @@
 // bottom stack when the Fortunes button is pressed (docs/design/polish.md: one thing at a time, hide complexity until asked).
 // Plenty and Monopoly pick their goods here with resource chips; the wayfarer and the path fortune arm a pick on the board.
 // Playing closes the tray. Names come from src/lib/game/fortunes.ts, the same set the seat menu's breakdown uses.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GoodsRow } from "@/components/game/GoodsRow";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
+import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { FORTUNES, WAYFARER_EFFECT } from "@/lib/game/fortunes";
 import { legalRoads, playable, wayfarerMode } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES, RESOURCE_LABEL, type DevKind, type PlayerState, type Resource } from "@/lib/game/types";
-import { sheetMotion } from "@/lib/sheet-motion";
+import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -55,34 +57,25 @@ function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; pic
   );
 }
 
-export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerState | undefined; opener: HTMLElement | null; onClose: () => void; className?: string }) {
+export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerState | undefined; opener: HTMLElement | null; onClose: () => void; className?: string | undefined }) {
   const state = useGame((s) => s.state)!;
   const { dispatch, setBuildMode } = useGame.getState();
   const root = useRef<HTMLElement>(null);
   const [plenty, setPlenty] = useState<Resource[]>([]);
   const [monopoly, setMonopoly] = useState<Resource | null>(null);
 
-  // #378: focus lands on Close, Tab cycles inside, and goes back to the Fortunes button on close. Esc or a press outside closes.
+  // #378: focus lands on Close, Tab cycles inside, and goes back to the Fortunes button on close. Esc or a tap on the backdrop closes.
   useFocusTrap(root, true, undefined, opener);
-  useLayoutEffect(() => sheetMotion(root.current!), []);
+  const backdrop = useBackdropClose(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       play("ui_back");
       onClose();
     };
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Node | null;
-      if (root.current?.contains(t) || opener?.contains(t)) return;
-      onClose();
-    };
     window.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDown);
-    };
-  }, [onClose, opener]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   // A pick the bank empties while the tray is open is dropped, so Play waits for two the bank can still pay (#412).
   const bank = state.bank;
@@ -123,32 +116,34 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
   };
 
   return (
+    <div ref={washMotion} className="sheet-wash fortune-wash absolute inset-0 z-30 flex" {...backdrop}>
     <section
       ref={root}
       role="dialog"
       aria-modal="true"
       aria-labelledby="fortune-title"
       data-testid="fortune-tray"
-      className={cn("pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex max-w-md flex-col gap-2 overflow-y-auto rounded-[24px] bg-surface p-[12px] shadow-[0_8px_32px_rgb(28_25_21/0.18)]", className)}
+      className={cn("sheet-card flex max-h-full w-full max-w-md flex-col gap-2 p-[16px]", className)}
     >
-      <div className="flex items-center justify-between gap-[12px] pl-1">
+      <div className="flex items-center shrink-0 justify-between gap-[12px]">
         <h2 id="fortune-title" className="fortune-title text-title">
           Fortunes
         </h2>
-        <Button variant="ghost" className="size-[44px] min-w-[44px] p-0" onClick={onClose} aria-label="Close" back>
-          <X className="size-4" />
+        <Button variant="ghost" className="-mr-[12px] size-[44px] min-w-[44px] p-0" onClick={onClose} aria-label="Close" back>
+          <X className="size-5" />
         </Button>
       </div>
-      <p data-testid="fortune-deck-count" data-deck-left={deckLeft} className="px-1 text-caption text-muted">{deckLeft} left in deck</p>
-      {me && !rows.length ? <p className="px-1 text-body text-muted">None held</p> : null}
-      <ul className="flex flex-col gap-1">
+      <GoodsRow me={me} />
+      <p data-testid="fortune-deck-count" data-deck-left={deckLeft} className="shrink-0 text-caption text-muted">{deckLeft} left in deck</p>
+      {me && !rows.length ? <p className="text-body text-muted">None held</p> : null}
+      <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto">
         {rows.map(({ kind, name, effect }) => {
           const why = kind === "vp" ? null : blocked(kind);
           const open = why === null;
           // Plenty waits for two picks and Monopoly for one; the others play on the press.
           const ready = kind === "plenty" ? picks.length === 2 : kind === "monopoly" ? monopoly !== null : true;
           return (
-            <li key={kind} data-testid={`fortune-row-${kind}`} className="flex flex-col gap-2 rounded-[12px] bg-raised p-[8px] pl-[12px] ring-1 ring-inset ring-black/10">
+            <li key={kind} data-testid={`fortune-row-${kind}`} className="flex shrink-0 flex-col gap-2 rounded-[12px] bg-raised p-[8px] pl-[12px] ring-1 ring-inset ring-black/10">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="min-w-0 grow basis-24">
                   <p className="text-body">
@@ -201,5 +196,6 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
         })}
       </ul>
     </section>
+    </div>
   );
 }

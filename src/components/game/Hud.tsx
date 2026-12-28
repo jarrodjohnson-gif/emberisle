@@ -527,17 +527,16 @@ export function Hud() {
           {mode === "online" ? <LazyBoundary failed={null} retryKey={String(chatOpen)}><ChatControls /></LazyBoundary> : null}
         </div>
       ) : null}
-      {/* #1420: a bottom sheet, so the trade rows sit under the thumb. Upright it spans the screen and its top edge stays in
-          the bottom half; sideways it is 320 px (less on a short phone, so it stays in its half) on the column's side (left, or right with Buttons: Right), over the dock column and clear of the island. */}
+      {/* #1420: a bottom sheet, so the trade rows sit under the thumb. Upright it takes the tray's place (styles.css, .sheet-wash); sideways it is 320 px (less on a short phone, so it stays in its half) on the column's side (left, or right with Buttons: Right), over the dock column and clear of the island. */}
       {strip && menuPlayer ? (
         <LazyBoundary failed={<TrayFailed close={() => openMenu(null)} />}>
           <PlayerMenu
             player={menuPlayer}
-            sheet={portrait ? "pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "p-4 pb-0"}
+            sheet={portrait ? "px-2 pt-4" : "p-4 pb-0"}
             className={cn(
               // The bottom room is a border, not padding: the box that scrolls ends above it, so rows never pass under the home bar.
-              "absolute bottom-0 z-30 overflow-hidden rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))] border-b-surface shadow-[var(--shadow-sheet)]",
-              portrait ? "inset-x-0 max-h-[50dvh] border-x-0" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh]", right ? "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-right))))]" : "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-left))))]"),
+              "overflow-hidden border-b-surface shadow-[var(--shadow-sheet)]",
+              portrait ? "border-0 border-b-[1rem]" : cn("absolute bottom-0 rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))]", right ? "right-safe" : "left-safe", "max-h-[70dvh]", right ? "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-right))))]" : "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-left))))]"),
             )}
           />
         </LazyBoundary>
@@ -731,27 +730,9 @@ export function Hud() {
             {phone && !spectator && !upright && !tradeVisible ? <div className="tray-numbers flex h-[20px] shrink-0 items-center gap-1">{numbers}</div> : null}
             {pinEnd ? endRow : null}
           </div>
-          {/* #423: the tray rises over the stack from its bottom edge and may cover the island, like a sheet, but never the
-              header or the portrait seat strip; it is inside the sheets chunk, which the table prefetched on idle (#488). */}
-          {/* #511: in the column the tray's round top corners must not show the banner or the stack, so the column clears behind it. */}
+          {/* #511: in the column the Fortunes sheet's round top corners must not show the banner or the stack, so the column clears behind it. */}
           {column && fortunes && fortunesOpen ? (
             <div data-testid="fortune-tray-backdrop" aria-hidden className="hand-in pointer-events-auto absolute inset-0 z-10 rounded-b-[16px] bg-bg" />
-          ) : null}
-          {fortunes && fortunesOpen ? (
-            <LazyBoundary failed={<TrayFailed close={() => setFortunesOpen(false)} />}>
-              <FortuneTray
-                me={spectator ? undefined : me}
-                opener={fortunesButton.current}
-                onClose={() => setFortunesOpen(false)}
-                className={
-                  column
-                    ? "fortune-column max-h-full"
-                    : portrait
-                      ? "max-h-[calc(100dvh-7.25rem-env(safe-area-inset-top)-max(0.75rem,env(safe-area-inset-bottom)))]"
-                      : "max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-max(0.75rem,env(safe-area-inset-bottom)))]"
-                }
-              />
-            </LazyBoundary>
           ) : null}
           {moreBelow ? (
             <div
@@ -769,6 +750,12 @@ export function Hud() {
       {buildOpen && state.phase === "main" && mine && !spectator ? (
         <LazyBoundary failed={<TrayFailed close={() => setBuildOpen(false)} />}>
           <BuildList state={state} me={me} opener={buildButton.current} onClose={() => setBuildOpen(false)} />
+        </LazyBoundary>
+      ) : null}
+      {/* #423: the Fortunes sheet is inside the sheets chunk, which the table prefetched on idle (#488). */}
+      {fortunes && fortunesOpen ? (
+        <LazyBoundary failed={<TrayFailed close={() => setFortunesOpen(false)} />}>
+          <FortuneTray me={spectator ? undefined : me} opener={fortunesButton.current} onClose={() => setFortunesOpen(false)} className={column ? "fortune-column" : undefined} />
         </LazyBoundary>
       ) : null}
       <LazyBoundary failed={<SheetsFailed sheetsKey={sheetsKey} onLost={setSheetsLost} />} retryKey={sheetsKey}>

@@ -199,7 +199,7 @@ button, summary, .hud-tray, .seat-card, .tray-sheet, .trade-composer { -webkit-u
 
   --radius-control: 8px;
   --radius-chip: 12px;
-  --radius-sheet: 20px;
+  --radius-sheet: 22px;
 
   /* Resource fills are the terrain caps' base colours (src/lib/scene/palette.ts PAINT); `-on` is text on that fill, ≥ 4.5:1. */
   --color-timber: #2f6a4f;
@@ -409,8 +409,40 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .upright-table .goods-tray { padding-left: 0; padding-right: 0; }
 .build-ready-mark { background: #25784a; color: #fff; }
 /* #1539 one tray (docs/design/one-tray): the Build list is a sheet that rises from the tray; only its rows and pills are boxes */
-.build-wash { background: rgba(20, 50, 54, 0.28); }
-.tray-sheet { gap: 8px; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: #fbfdfc; color: #1f3331; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
+/* #3428 (docs/design/sheets-home.md): every sheet at the table has this one backdrop, the tray's surface and its 22 px corners. */
+.sheet-wash { --color-surface: #fbfdfc; background: rgba(20, 50, 54, 0.28); }
+.table-menu { --color-surface: #fbfdfc; }
+.sheet-card { border-radius: var(--radius-sheet); background: var(--color-surface); box-shadow: var(--shadow-sheet); }
+/* The five counts under the title, on upright screens only: elsewhere the hand stays in view (GoodsRow.tsx). */
+.goods-row { display: none; }
+/* Upright, a sheet takes the tray's own left, right and bottom edges (Hud.tsx: the wrapper's gutters, .upright-table, 720 px) and
+   grows up from there, as tall as its content. It stops 8 px under the seats and the menu, and then its body scrolls. */
+@media (orientation: portrait) {
+  .sheet-wash { --side: 0.75rem; align-items: flex-end; justify-content: center; padding: calc(max(0.75rem, env(safe-area-inset-top)) + 52px) max(var(--side), env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }
+  .sheet-wash > :first-child { position: relative; box-sizing: border-box; width: 100%; max-width: 720px; max-height: 100%; margin: 0; border-radius: var(--radius-sheet); box-shadow: var(--shadow-sheet); }
+  .sheet-wash > .tray-sheet { padding: 16px; }
+  .goods-row:not([hidden]) { display: grid; flex-shrink: 0; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sheet-card > .goods-row { margin-inline: 16px; }
+}
+@media (orientation: portrait) and ((pointer: coarse) or (max-width: 767px)) { .sheet-wash { --side: 16px; } }
+.goods-row > * { display: flex; min-width: 0; flex-direction: column; align-items: center; }
+.goods-row > * + * { border-left: 1px solid #e3eae7; }
+.goods-row svg { width: 18px; height: 18px; color: var(--sym); }
+.goods-row > .goods-wool { --fleece: var(--fill); }
+.goods-row > .goods-grain > svg > path:last-child { fill: var(--fill); stroke: currentColor; stroke-width: 1.3; }
+.goods-row b { font: 700 24px/26px var(--font-numeral); font-variant-numeric: tabular-nums; }
+.goods-row span { max-width: 100%; overflow: hidden; color: var(--color-muted); font-size: 12px; line-height: 16px; }
+/* Sideways and on a desktop the Fortunes sheet keeps its place over the tray, or in the column. */
+@media (orientation: landscape) {
+  .fortune-wash { align-items: flex-end; padding: calc(5rem + env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left), 50% - 360px); }
+  .fortune-wash:has(> .fortune-column) { padding-top: calc(max(0.75rem, env(safe-area-inset-top)) + 56px); padding-bottom: max(12px, env(safe-area-inset-bottom)); padding-left: max(0.75rem, env(safe-area-inset-left)); }
+  /* With four seats over the column (#2030) the seats take a second row. */
+  body:has([data-head="column"] .seat-card:nth-child(4)) .fortune-wash:has(> .fortune-column) { padding-top: calc(max(0.75rem, env(safe-area-inset-top)) + 104px); }
+  /* The player card is short sideways, so at large text the name stops at 28 px. */
+  .menu-seat { font-size: min(1.25rem, 28px); line-height: 1.3; }
+  :root[data-controls="right"] .fortune-wash:has(> .fortune-column) { justify-content: flex-end; }
+}
+.tray-sheet { gap: 8px; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: #fbfdfc; color: #1f3331; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 /* #2014: sideways, where the HUD is the 260 px column (useViewport: phone and not upright), the Build list, the game log and
    the trade sheet centre on the island's hole (284 px from the column's side, 12 from the other; this rule is the left column) instead of the screen, so they stop
    cutting across the column. Each moves at most until it is 12 px short of the right inset, like the hole (50% is half its own width), so a narrow phone
@@ -434,7 +466,7 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .build-row[aria-disabled='true'] { cursor: not-allowed; }
 .build-row[aria-disabled='true'] b { color: var(--color-muted); }
 /* A good the hand is short of is a hollow chip: the good's symbol colour (--sym, hand-motion.css) on its edge and icon. */
-.build-row [data-have='false'] { background: var(--color-surface); color: var(--sym); box-shadow: inset 0 0 0 1.5px currentColor; }
+.build-row [data-have='false'] { background: #fff; color: var(--sym); box-shadow: inset 0 0 0 1.5px currentColor; }
 .build-row .build-why { flex: 1 1 8em; color: var(--color-muted); font-size: 13px; line-height: 20px; text-align: right; text-wrap: balance; }
 .build-pill { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: #e9f0ee; box-shadow: inset 0 0 0 1.5px #1f3d3b; color: #1f3331; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
 .hud-actions > .action-utilities { flex: 1; }
@@ -550,7 +582,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 :not(.hud-gap-box, .tray-top) > [data-testid='first-game-coach'] { font-size: min(0.875rem, 21px); line-height: min(1.25rem, 30px); }
 :not(.hud-gap-box, .tray-top) > [data-testid='first-game-coach'] :is(p > span, button) { font-size: min(0.75rem, 18px); }
 :not(.hud-gap-box, .tray-top) > [data-testid='first-game-coach'] button { min-height: max(44px, min(2.75rem, 66px)); }
-@media (min-width: 768px) and (pointer: fine) { .tray-sheet { margin-bottom: 16px; border-radius: 22px; } }
+@media (min-width: 768px) and (pointer: fine) and (orientation: landscape) { .sheet-wash > .tray-sheet { margin-bottom: 16px; border-radius: var(--radius-sheet); } }
+@media (min-width: 768px) and (pointer: fine) { .win-sheet { margin-bottom: 16px; border-radius: var(--radius-sheet); } }
 .action-utilities button, .hud-stack > .sticky button { background: var(--table-raised); color: var(--table-ink); border: 1px solid var(--table-line); }
 .action-utilities button.bg-fg { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .action-utilities .sticky, .action-utilities > div { background: transparent; }
@@ -860,7 +893,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .fortune-title { font-size: min(1.25rem, 32px); }
 /* #3292: in the 260 px sideways column five 44 px goods chips and their gaps take 236 px, 20 more than a row's inside, so stone ran past
    the row and was cut. The rows go 6 px nearer the tray's edges and the chips use the row's side padding, up to 6 px from its edges. */
-.fortune-column { scrollbar-width: thin; }
+.fortune-column { width: 260px; max-width: 46vw; padding: 12px; }
+.fortune-column > ul { scrollbar-width: thin; }
 .fortune-column > ul { margin-inline: -6px; }
 .fortune-column .fortune-chips { margin-inline: -12px -8px; padding-inline: clamp(0px, (100% - 216px) / 2, 6px); }
 /* #2397: the strip's viewBox scales with the sheet; under 351 px wide 12 px drew under 11. */
@@ -968,9 +1002,9 @@ input, select, textarea { border-color: var(--control-line); }
 .menu-value { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: min(var(--text-caption), 15px); line-height: 22px; font-weight: 500; color: var(--color-muted); }
 
 /* #669 Sound sheet, option A (docs/design/sound-sheet-1276). It takes the Table menu's place: TableMenu positions it, this lays
-   out what is inside. White cards on the mist ground, one ink fill for "on", 44 px targets, 8 px gaps. Phone upright is the default;
+   out what is inside. White cards on the sheets' one surface, one ink fill for "on", 44 px targets, 8 px gaps. Phone upright is the default;
    phone sideways is landscape up to 480 px tall; desktop is 1000 px wide and up. */
-.ss { display: flex; flex-direction: column; gap: 8px; padding: 8px; box-sizing: border-box; width: min(366px, calc(100vw - 1.5rem)); background: var(--ground); color: var(--ink); border-radius: var(--radius-sheet); box-shadow: var(--shadow-sheet); font-size: var(--text-body); line-height: var(--text-body--line-height); font-weight: var(--text-body--font-weight); }
+.ss { display: flex; flex-direction: column; gap: 8px; padding: 8px; box-sizing: border-box; width: min(366px, calc(100vw - 1.5rem)); background: var(--color-surface); color: var(--ink); border-radius: var(--radius-sheet); box-shadow: var(--shadow-sheet); font-size: var(--text-body); line-height: var(--text-body--line-height); font-weight: var(--text-body--font-weight); }
 :root:not([data-controls="right"]) [data-head="column"] .table-menu.ss { right: auto; left: calc(100% - min(260px, 42vw)); }
 .ss *, .ss *::before, .ss *::after { box-sizing: border-box; }
 .ss button { cursor: pointer; }
@@ -1024,11 +1058,11 @@ input, select, textarea { border-color: var(--control-line); }
 @media (min-width: 1000px) and (min-height: 481px) { .ss { width: 360px; } }
 @media (prefers-reduced-motion: reduce) { .ss-switch span, .ss-switch span::after { transition: none; } }
 
-/* #1419 help sheets, option A (docs/design/help-sheets-1274): How to play and Costs share one backdrop, a soft grey-green
-   wash (mist at 70 %, no blur). Its padding is the approved gutter: 16 px on phones, 24 px from 1024 px wide, or the safe-area
+/* #1419 help sheets, option A (docs/design/help-sheets-1274): How to play and Costs. Sideways and on a desktop
+   the backdrop's padding is the approved gutter: 16 px on phones, 24 px from 1024 px wide, or the safe-area
    inset where that is more. The body scrolls under a fixed title row with a thin scrollbar, so overflow shows. */
-.help-wash { --gutter: 16px; background: color-mix(in srgb, var(--ground) 70%, transparent); padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(var(--gutter), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left)); }
-@media (min-width: 1024px) { .help-wash { --gutter: 24px; } }
+@media (orientation: landscape) { .help-wash { --gutter: 16px; padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(var(--gutter), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left)); } }
+@media (min-width: 1024px) and (orientation: landscape) { .help-wash { --gutter: 24px; } }
 .help-scroll { scrollbar-width: thin; scrollbar-color: var(--control-line) transparent; }
 /* #3343: while How to play has more below, its last line's height fades out, so no line is cut in half. */
 .help-scroll[data-more] { --fade: linear-gradient(to bottom, #000 calc(100% - 1lh - 4px), transparent); mask-image: var(--fade); -webkit-mask-image: var(--fade); }

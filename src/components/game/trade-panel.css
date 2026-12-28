@@ -1,14 +1,12 @@
 /* #1537: the trade sheet rises from the bottom: Give and Get tokens, the offer in one sentence, Ask the table and one Bank button. */
 .trade-composer { --give: #b3261e; --give-bg: #fdecea; --get: #1e7a46; --get-bg: #e4f4ea; }
-.trade-composer { display: flex; flex-direction: column; width: 100%; max-width: 520px; max-height: calc(100dvh - 12px - env(safe-area-inset-top)); overflow: hidden; padding-bottom: env(safe-area-inset-bottom); border-radius: 22px 22px 0 0; background: #fbfdfc; color: #1f3331; box-shadow: 0 -6px 24px rgb(24 51 45 / 0.16); }
-/* #2010: an upright screen wider than 520 px (the iPhone Duo's inner display, 626 px) takes the sheet to 640 px, so no tray shows beside it. */
-@media (orientation: portrait) { .trade-composer { max-width: 640px; } }
+.trade-composer { display: flex; flex-direction: column; width: 100%; max-width: 520px; max-height: calc(100dvh - 12px - env(safe-area-inset-top)); overflow: hidden; padding-bottom: env(safe-area-inset-bottom); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: #fbfdfc; color: #1f3331; box-shadow: 0 -6px 24px rgb(24 51 45 / 0.16); }
 .trade-composer-header, .trade-composer-scroll, .trade-composer-footer { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 /* #2801: at least 8 px at the right, so the last column's badge (it hangs 6 px past its token) stays whole beside a 44 px inset. */
 /* #1994: the focusable scroll area stops at a side inset (its content already did), so no tab stop sits under the camera. */
 .trade-composer-scroll { margin: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); padding-left: calc(max(16px, env(safe-area-inset-left)) - env(safe-area-inset-left)); padding-right: max(8px, calc(max(16px, env(safe-area-inset-right)) - env(safe-area-inset-right))); }
-.trade-composer-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; padding-right: max(8px, env(safe-area-inset-right)); }
-.trade-title { font-size: 24px; line-height: 28px; font-weight: 750; }
+.trade-composer-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; padding-right: max(4px, env(safe-area-inset-right)); }
+.trade-title { font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: 600; letter-spacing: var(--text-title--letter-spacing); }
 .trade-composer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 4px; padding-bottom: 4px; }
 .trade-composer-scroll:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .trade-half + .trade-half { margin-top: 14px; }
@@ -68,13 +66,18 @@
 /* #3229: the bank button has the same fill on and off, so the line is what says it can be pressed. */
 .trade-composer-footer > .trade-bank:enabled { box-shadow: inset 0 0 0 1px var(--control-line); }
 .trade-bank:first-child { grid-column: 1 / -1; }
+/* #3428: upright the sheet is 32 px narrower than the screen, so on a phone up to 430 px wide the bank button's label ("Wheat dock 2:1", 132 px at 15 px
+   DejaVu Bold) is 14 px with 2 px sides. */
+@media (orientation: portrait) and (max-width: 430px) { .trade-composer-footer > .trade-bank { padding: 0 2px; font-size: 14px; } }
 /* #2718: at 320 px the 5/12 bank button is 117 px wide and its widest label ("Timber dock 2:1", 137 px at 15 px DejaVu Bold) does not fit.
    Under 360 px the label takes the 12 px floor (110 px) and 2 px side padding; the 7:5 footer and the 48 px button stay. */
 @media (max-width: 359px) {
-  .trade-composer-footer > .trade-bank { padding: 0 2px; font-size: 12px; }
+  .trade-composer-footer > .trade-bank { padding: 0 2px; font-size: 12px; letter-spacing: -0.02em; }
   /* The 51 px tokens here: a "-3" badge in DejaVu is 34 px wide and its left edge falls just short of the token's middle (the proof's top-right check). */
   .trade-badge { padding: 0 4px; }
 }
+/* #3428: the upright sheet is 32 px narrower there: 4 px gaps keep the tokens 48 px, with a smaller badge and the dots nearer the edge. */
+@media (max-width: 359px) and (orientation: portrait) { .trade-resource-grid { gap: 4px; } .trade-need-dots { right: 4px; } .trade-badge { min-width: 24px; padding: 0 2px; font-size: 12px; } }
 /* #1762: the counter sheet's footer is Send counter across the width, and its reason line always keeps 20 px. */
 .counter-footer { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
 .counter-why { min-height: 20px; color: #52625f; font-size: 13px; line-height: 20px; text-align: center; }
@@ -83,8 +86,16 @@
   .counter-sentence { min-height: 48px; }
 }
 /* Desktop: the sheet floats 16 px above the bottom edge with all four corners round. */
-@media (min-width: 768px) and (pointer: fine) {
-  .trade-composer { max-height: calc(100dvh - 28px - env(safe-area-inset-top)); margin-bottom: 16px; border-radius: 22px; }
+@media (min-width: 768px) and (pointer: fine) and (orientation: landscape) {
+  .trade-composer { max-height: calc(100dvh - 28px - env(safe-area-inset-top)); margin-bottom: 16px; border-radius: var(--radius-sheet); }
+}
+/* #3428: upright, the backdrop keeps the sheet inside the safe area (styles.css), so the sheet itself adds no inset. */
+@media (orientation: portrait) {
+  .trade-composer { padding-bottom: 0; }
+  .trade-composer-header { padding: 16px 4px 0 16px; }
+  .trade-composer-footer { padding-left: 16px; padding-right: 16px; }
+  .trade-composer-scroll { margin: 0; padding-left: 16px; padding-right: 16px; }
+  .trade-composer-scroll .trade-sentence { margin-right: 0; }
 }
 @media (max-height: 480px) {
   .trade-composer-header { padding-top: 0; }
