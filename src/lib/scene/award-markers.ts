@@ -14,11 +14,12 @@ const STRIP_SPAN = 0.6; // of the edge's length
 const STRIP_W = 0.085;
 export const STRIP_LIFT = 0.045; // above the resting path's top
 // #3469: the flag was a sliver from the overhead view (the pennant stood upright, seen edge on) and too small for its rims to
-// show. It is now about 2.5 times the #1893 size and tipped back toward the sky, so the view from above sees its face.
+// show. It is now about 2.5 times as wide and 3.1 times as high as at #1893 (about 8 times the area), and tipped back toward
+// the sky, so the view from above sees its face, also with the board turned round.
 export const POLE_H = 0.3;
 export const PENNANT_W = 0.38;
 const PENNANT_H = 0.28;
-const PENNANT_TILT = (55 * Math.PI) / 180;
+const PENNANT_TILT = (70 * Math.PI) / 180;
 // Its dark edge and cream band, each about a pixel or more on a phone: one of the two is 3:1 against any seat's stronghold.
 const PENNANT_EDGE = 0.026;
 const PENNANT_BAND = 0.035;
@@ -142,9 +143,10 @@ export function buildAwards(plan: AwardPlan, anchors: AwardAnchors, material: TH
       const pc = pole.getAttribute("position").count;
       const dark = new T.Color(EDGE);
       pole.setAttribute("color", new T.Float32BufferAttribute(Array.from({ length: pc }, () => [dark.r, dark.g, dark.b]).flat(), 3));
-      // The pennant flies from the pole's top toward the island's middle (a flag flying outward left the screen on a phone): a dark edge, a cream band and the seat's face, on each side, so it
-      // shows whose it is and still parts from a stronghold of the same colour. Each ring is the triangle shrunk about its
-      // incentre, so it is one width on all three sides.
+      // The pennant flies from the pole's top toward the island's middle (a flag flying outward left the screen on a phone):
+      // a dark edge, a cream band and the seat's face, on each side, so it shows whose it is and still parts from a
+      // stronghold of the same colour. Each ring is the triangle shrunk about its incentre, so it is one width on all three
+      // sides.
       const slant = Math.hypot(PENNANT_W, PENNANT_H / 2);
       const radius = (PENNANT_W * PENNANT_H) / (PENNANT_H + 2 * slant);
       const side = v.x > 0 ? -1 : 1;

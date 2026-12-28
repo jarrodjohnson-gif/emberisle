@@ -134,8 +134,8 @@ If the new holder lacks a stronghold, only the old flag disappears.
 Use one short pole and one pennant above the selected stronghold's resting roof.
 Resolve the roof from the current stronghold geometry bounds.
 Place the pole at the vertex centre, starting at the roof's upper surface.
-Pole height is at most 0.3 world units, pennant width 0.38 and height 0.28 (#3469: about 2.5 times the #1893 size, which was too small for its rims to show on a phone).
-Tip the pennant back 55 degrees from upright, about its own middle, so the overhead view sees its face and not its edge.
+Pole height is at most 0.3 world units, pennant width 0.38 and height 0.28 (#3469: about 2.5 times as wide and 3.1 times as high as the #1893 size, about 8 times the area; the old one was too small for its rims to show on a phone).
+Tip the pennant back 70 degrees from upright, about its own middle, so the overhead view sees its face and not its edge, also with the board turned round.
 Use a triangular pennant: seat-coloured face, a cream band (0.035) around it and a dark edge (0.026), each one width on all three sides.
 Fly it along world X toward the island's middle (#3469: a flag this size flying outward left a phone's screen on the edge corners), independent of camera and wind.
 Suppress the flag while that stronghold lands, using `v:<id>`.

@@ -1,8 +1,10 @@
 // #3469: the largest-army flag stands out from the stronghold it flies on, in the default view of a 390x844 phone. For every
-// seat colour, classic and 5-6 seats, the rendered frame with the flag is compared with the same frame without it:
+// seat colour, the rendered frame with the flag is compared with the same frame without it:
 // - the pennant covers enough of the screen to be seen (not a sliver seen edge on);
 // - along its edge where the stronghold is behind it, the flag's rim is 3:1 against the stronghold;
+// - turned to any side, at 390x844 and 1280x720, the pennant still faces the eye enough to be seen;
 // - it stays inside the board's hole (so it is shown) on every land corner, there and at 844x390, 320x568 and 1280x720.
+// All seven colours are put on the one four-seat island.
 // Screenshots go to test-results/army-flag-<colour>.png. Run: npm run army-flag-prove
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -20,6 +22,7 @@ const COLOURS = ["#e23d2e", "#2d6ee8", "#f3ecd9", "#8a4fd3", "#dd6b20", "#216d3c
 const MIN_AREA = 60; // CSS px² inside the pennant's outline on screen
 const MIN_EDGE = 12; // outline points (device px) with the stronghold behind them
 const MIN_SHARE = 0.9; // of those, at 3:1
+const MIN_TURNED = 30; // CSS px² inside the outline with the board turned to any side
 
 const errors = [];
 let code = 0;
@@ -108,6 +111,31 @@ async function frames(page, vertex) {
   return out;
 }
 
+// The pennant's area on screen at eight turns of the board, a player's drag round it, ending back where it began.
+const turned = (page) =>
+  page.evaluate(async () => {
+    const isle = window.__isle;
+    const flag = isle.awards.group.children[1];
+    const orbit = isle.orbit;
+    const eye = orbit.object;
+    const out = [];
+    for (let turn = 1; turn <= 8; turn++) {
+      eye.position.sub(orbit.target).applyAxisAngle(eye.up, Math.PI / 4).add(orbit.target);
+      orbit.update();
+      isle.wake();
+      await new Promise((done) => setTimeout(done, 300));
+      const r = isle.renderer.domElement.getBoundingClientRect();
+      flag.updateMatrixWorld();
+      const [a, b, c] = [0, 1, 2].map((i) => {
+        const v = flag.position.clone().fromBufferAttribute(flag.geometry.getAttribute("position"), i).applyMatrix4(flag.matrixWorld).project(isle.cam());
+        return [((v.x + 1) / 2) * r.width, ((1 - v.y) / 2) * r.height];
+      });
+      const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+      out.push({ degrees: turn * 45, area: Math.round(area), at: eye.position.toArray().map((n) => Math.round(n * 10) / 10) });
+    }
+    return out;
+  });
+
 // In the page: the pennant's outline on screen (its geometry's first triangle, the outer one), its area, and its contrast
 // with the stronghold along the parts of that outline the stronghold is behind.
 const measure = (page, shots) =>
@@ -179,6 +207,18 @@ try {
     console.log(`${colour}: ${m.area.toFixed(0)} px², ${m.edge} edge points on the stronghold, ${(m.share * 100).toFixed(0)}% at 3:1, ${(m.drawn * 100).toFixed(0)}% drawn`);
   }
   await phone.ctx.close();
+  for (const [w, h] of [[390, 844], [1280, 720]]) {
+    const { ctx, page } = await open(w, h);
+    const [first] = await corners(page);
+    await push(page, first, COLOURS[0]);
+    await ready(page, first);
+    const sides = await turned(page);
+    console.log(`${w}x${h} turned: ${sides.map((t) => `${t.degrees}°=${t.area}px²`).join(" ")}`);
+    console.log(JSON.stringify(sides.map((t) => t.at)));
+    assert.equal(new Set(sides.map((t) => String(t.at))).size, 8, `${w}x${h}: the board did not turn`);
+    assert.deepEqual(sides.filter((t) => t.area < MIN_TURNED), [], `${w}x${h}: the flag is lost with the board turned`);
+    await ctx.close();
+  }
   const poor = results.filter((m) => m.area < MIN_AREA || m.edge < MIN_EDGE || m.share < MIN_SHARE);
   assert.deepEqual(poor, [], `the flag does not stand out: ${JSON.stringify(poor)}`);
 
