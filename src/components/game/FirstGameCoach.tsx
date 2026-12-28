@@ -113,7 +113,7 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
       <p role="status" className="inline"><span className="text-xs text-muted">Tip · </span>{text}</p>{" "}
       {/* The tip lets taps through to the island; only Skip takes them. Its 44 px target reaches past its line, so it adds no height. */}
       <span data-coach-skip-slot>
-        <button type="button" className="pointer-events-auto -my-3 inline-flex min-h-11 min-w-11 items-center whitespace-nowrap text-xs font-semibold text-accent" onClick={() => { skipped.current = true; save("done"); setProgress("done"); }}>Skip tips</button>
+        <button type="button" className="pointer-events-auto -mt-3 -mb-3 inline-flex min-h-11 min-w-11 items-center whitespace-nowrap text-xs font-semibold text-accent" onClick={() => { skipped.current = true; save("done"); setProgress("done"); }}>Skip tips</button>
       </span>
     </div>
   );
