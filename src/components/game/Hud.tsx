@@ -443,12 +443,12 @@ export function Hud() {
     </p>
   );
   // #3342: in the sideways column a tip never lies over the island. The opening tips take the column's empty middle (.hud-gap); once
-  // the hand fills that, a tip takes the news line's place under the title.
+  // the hand fills that, a tip takes the news line's place under the title, except from "While you waited" (#3236), which says it once.
   const tipInTitle = column && !/^setup/.test(state.phase);
   const tip = (
     <LazyBoundary failed={null}>
       <FirstGameCoach
-        hidden={bannerShown}
+        hidden={bannerShown || (tipInTitle && waited.length > 0)}
         className={cn(!tipInTitle && "absolute inset-x-0", !tipInTitle && (column ? beside : "bottom-full mb-2"))}
       />
     </LazyBoundary>

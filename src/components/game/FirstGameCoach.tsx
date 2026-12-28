@@ -39,6 +39,7 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
   const pendingSteal = useGame((s) => s.pendingSteal);
   const [progress, setProgress] = useState<Saved>(read);
   const skipped = useRef(false);
+  const goalShown = useRef(false);
   useEffect(() => {
     let previous: GameState | null = null;
     let saved = read();
@@ -59,7 +60,8 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
           // Both opening outposts finish the setup lesson; the first alone keeps the tip up.
           if (before.phase === "setupSettle" && homes(next, p.actor) > homes(before, p.actor) && homes(next, p.actor) >= 2) p.setup = true;
           if (before.phase === "roll" && (next.rolls ?? 0) > (before.rolls ?? 0)) {
-            if (p.roll) p.goal = true;
+            // A turn whose own news kept the tip away leaves it for the next one.
+            if (goalShown.current) p.goal = true;
             p.roll = true;
           }
           if (before.phase === "main") {
@@ -108,6 +110,7 @@ export function FirstGameCoach({ className, hidden }: { className?: string; hidd
     else if (me.outpostsLeft > 0) text = legalSettle(state, me.id, false).length ? "You can afford an outpost. Open Build." : "No free corner yet. Build another path to reach one.";
   }
   if (!text || hidden) return null;
+  if (step === 2 && progress.roll) goalShown.current = true;
   return (
     <div data-testid="first-game-coach" data-board-overlay data-step={step} data-steps="3" data-setup-lesson={step === 1 ? "pips" : undefined} className={cn("pointer-events-none rounded-control border border-accent/40 bg-surface px-3 py-1 text-sm text-fg", className)}>
       <p role="status" className="inline"><span className="text-xs text-muted">Tip · </span>{text}</p>{" "}
