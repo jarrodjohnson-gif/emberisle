@@ -456,8 +456,16 @@ try {
     await awayPage.evaluate((f) => { window.__audios.find((x) => x.src.endsWith(f)).__refuse = false; }, TRACK);
     await awayPage.keyboard.press("Shift");
     await until(() => live(TRACK), "the next press starts it", 3000);
+    // A clip plays before its play event arrives (up to 100 ms before, on a slow page), and the count goes by the events.
+    await until(async () => (await clip(TRACK)).starts > refused.starts, "that start is counted", 3000);
     await awayPage.keyboard.press("Shift");
     await awayPage.mouse.click(8, 8);
+    // A clip's events arrive in order: once this one is here, so is the play event of any start the two presses made.
+    await awayPage.evaluate((f) => new Promise((done) => {
+      const a = window.__audios.find((x) => x.src.endsWith(f));
+      a.addEventListener("ratechange", done, { once: true });
+      a.defaultPlaybackRate = a.defaultPlaybackRate === 1 ? 1.01 : 1; // changes no sound: it is read only when a clip loads
+    }), TRACK);
     assert.equal((await clip(TRACK)).starts, refused.starts + 1, "later presses do not start it again");
   });
   for (const [name, role] of LONG) await away(`${name}: paused while hidden, goes on after, and a cut one stays silent`, async () => {

@@ -609,7 +609,7 @@ try {
       // drag; the choice is remembered across a reload; Diorama switches back.
       const choose = async (name) => {
         await page.getByRole("button", { name: "Table menu" }).click();
-        await page.getByTestId("view-toggle").getByRole("button", { name, exact: true }).click();
+        await page.getByTestId("view-toggle").getByRole("button", { name: `Switch to ${name}` }).click();
         await page.keyboard.press("Escape");
       };
       await choose("Overhead");

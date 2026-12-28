@@ -2206,7 +2206,8 @@ export class IsleRenderer {
     // #3289: the crystal stage also decides the sharpness, so it waits for the island's scenes: the stand-in slabs draw
     // far quicker than the land a game is played on.
     const standIn = p?.stage === "crystal" && this.landState.displayed !== this.landState.requested && !this.landState.error;
-    if (!p || p.stage !== this.waterPath || !this.lastState || !settled || standIn || ++p.frames <= warm) return;
+    // #3491: nor, with no saved choice, while the Table menu is open. Its Water row switches to the other choice, so the sea must not change under a tap.
+    if (!p || p.stage !== this.waterPath || !this.lastState || !settled || standIn || (!this.choice && document.getElementById("table-menu")) || ++p.frames <= warm) return;
     const gl = this.renderer.getContext();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     p.ms += performance.now() - t0;
