@@ -74,6 +74,17 @@ const instrument = ([stub, hostUrl, code, secret]) => {
     const i = window.__isle;
     return !!(i?.landReady && i.shore && !i.slabs && s?.hexes.every((h) => h.veiled || Number.isFinite(i.jellyBoard.groundAt(h.id, 0, 0))));
   };
+  // Holds a build at its next breath (a 0 ms timer, jelly-reveal.ts and jelly-board.ts) until __release().
+  window.__release = () => {};
+  window.__hold = () => {
+    window.__release();
+    const real = window.setTimeout, queued = [];
+    window.setTimeout = (f, ms, ...rest) => (ms ? real(f, ms, ...rest) : (queued.push([f, rest]), 0));
+    window.__release = () => {
+      window.setTimeout = real;
+      for (const [f, rest] of queued.splice(0)) real(f, 0, ...rest);
+    };
+  };
   // Each frame drawn between __watch() and the finished board: the board there before still shows, and slabs stand on the new hexes alone.
   window.__watch = () => {
     const i = window.__isle, board = i.jellyBoard, shore = i.shore;
@@ -225,14 +236,24 @@ try {
   for (let n = 0; n < 14; n++) {
     await a.evaluate(() => window.__watch());
     if (seen.length !== 3 || held) await b.evaluate(() => window.__watch());
+    // p1's build of the first path is held open for the second, so a late look can't miss it (#3520).
+    if (seen.length === 1) await b.evaluate(() => window.__hold());
     const lifted = await build();
+    if (!lifted) await b.evaluate(() => window.__release());
     if (lifted === null) break;
     if (!lifted) { await a.evaluate(() => window.__seen()); await b.evaluate(() => window.__seen()); continue; }
     if (seen.length === 1) {
       // A second path at once, while p1 still builds the hexes of the first.
-      const busy = await b.waitForFunction(() => window.__isle.slabs, null, { polling: 5, timeout: 30000 }).then(() => true, () => false);
+      const first = await b.waitForFunction(() => {
+        const i = window.__isle;
+        return i.slabs && i.lastState.hexes.filter((h) => !h.veiled && Number.isNaN(i.jellyBoard.groundAt(h.id, 0, 0))).map((h) => h.id);
+      }, null, { polling: 5, timeout: 30000 }).then((ids) => ids.jsonValue(), () => null);
       let more = 0;
       while (more === 0) more = await build();
+      // The second path's state is on p1's page too, and the first one's hexes are still bare there.
+      await b.waitForFunction((n) => window.__emberisle.getState().state.hexes.filter((h) => h.veiled).length === n, await veiledIn(a), { polling: 5, timeout: 30000 });
+      const busy = !!first && await b.evaluate((ids) => ids.every((id) => Number.isNaN(window.__isle.jellyBoard.groundAt(id, 0, 0))), first);
+      await b.evaluate(() => window.__release());
       check("a second reveal reached the host during the first one's build", busy && more > 0, `${more} more`);
     }
     await finished(a);
