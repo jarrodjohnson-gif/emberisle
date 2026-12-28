@@ -20,7 +20,7 @@ export const mergeClasses = createTailwindMerge(() => ({
   classGroups: {
     ...one("top", "right", "bottom", "left", "p", "px", "py", "pt", "pr", "pb", "pl", "mx", "mt", "mr", "mb", "ml"),
     ...one("w", "h", "size", "min-w", "min-h", "max-h", "gap", "gap-x", "gap-y", "space-y", "basis", "z", "opacity", "scale", "rotate", "duration"),
-    ...one("inset", "inset-x", "scroll-py", "scroll-pb"),
+    ...one("inset", "inset-x", "scroll-py", "scroll-pb", "scroll-mb"),
     "max-w": [{ "max-w": [wide] }],
     display: ["hidden", "flex", "block", "inline-flex", "inline-block", "inline", "table", "grid", "contents"],
     sr: ["sr-only", "not-sr-only"],

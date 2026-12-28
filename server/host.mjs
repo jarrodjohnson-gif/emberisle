@@ -1637,15 +1637,32 @@ const hostTag = (secret) => createHash("sha256").update(`host-tag:${secret}`).di
 
 // One live table per host player (#944): a player who holds the host seat of a table whose game is not over, with
 // someone connected, can't open another. The player is the verified profile, or the tags this browser was given here.
+// The result is null, or the refusal. It names the table (#3333) only to the profile that hosts it, or, when its host has no
+// profile, to the browser that holds the host seat's tag, so another profile on the same browser learns no code.
 function hostingAlready(profileId, tags) {
   const mine = new Set(Array.isArray(tags) ? tags.slice(0, 8).filter((t) => typeof t === "string") : []);
-  if (!profileId && !mine.size) return false;
+  if (!profileId && !mine.size) return null;
   for (const room of rooms.values()) {
     if (room.game?.phase === "over" || !room.seats.some((s) => s.ws)) continue;
     const host = room.seats.find((s) => s.id === room.host);
-    if (host && ((profileId && host.profileId === profileId) || mine.has(hostTag(host.secret)))) return true;
+    if (!host || !((profileId && host.profileId === profileId) || mine.has(hostTag(host.secret)))) continue;
+    return { type: "error", message: "You're already hosting a table.", ...((host.profileId ?? profileId) === profileId ? { table: room.code } : {}) };
   }
-  return false;
+  return null;
+}
+
+// closeTable {code, secret}, from a socket with no seat (#3333): a host who left ends the table for everyone. The host
+// seat's secret is the only way in, as for a rejoin: a profile or a host tag alone closes nothing.
+function closeTable(ws, msg) {
+  const room = rooms.get(String(msg.code || "").toUpperCase());
+  if (room) {
+    const seat = room.seats.find((s) => !s.bot && s.secret === msg.secret);
+    if (!seat || seat.id !== room.host) return send(ws, { type: "error", message: "Only the host can close the table." });
+    // A game is being written to disk: it is in place or refused in a moment (#889).
+    if (room.busy) return send(ws, { type: "error", message: "The table has updated. Please try again." });
+    dropRoom(room);
+  }
+  send(ws, { type: "tableClosed" });
 }
 
 function openTable(ws, msg) {
@@ -1659,7 +1676,8 @@ function openTable(ws, msg) {
   // An optional profile, verified before the table opens; a refusal opens nothing (#764).
   const profile = seatCredential(profiles, ws, msg, () => false);
   if (profile?.code) return send(ws, { type: "error", ...profile });
-  if (hostingAlready(profile?.profileId, msg.hostTags)) return send(ws, { type: "error", message: "You're already hosting a table." });
+  const hosting = hostingAlready(profile?.profileId, msg.hostTags);
+  if (hosting) return send(ws, hosting);
   const now = Date.now();
   const mine = ws.ipKey ? ipBucket(ws.ipKey, now) : null;
   if (mine && !allow(mine, now, OPEN_IP_CAP, 1000 / OPEN_IP_MS)) return send(ws, { type: "error", message: "You have opened several tables lately. Try again in a minute." });
@@ -2412,7 +2430,8 @@ function handle(ws, raw) {
     const ok = allow(ws.bucket, Date.now());
     if (msg.type === "list") return ok ? send(ws, { type: "openTables", tables: getOpenTables() }) : undefined;
     if (msg.type === "peek") return ok ? peek(ws, msg) : undefined;
-    if (!ok && (msg.type === "create" || msg.type === "join" || msg.type === "hello")) return send(ws, { type: "error", message: "Slow down." });
+    if (msg.type === "closeTable" && ok) return closeTable(ws, msg);
+    if (!ok && (msg.type === "closeTable" || msg.type === "create" || msg.type === "join" || msg.type === "hello")) return send(ws, { type: "error", message: "Slow down." });
     // G2: a hello on a protocol newer than this host, or on a version that is not a whole number, is refused before it opens,
     // takes or watches a table. No proto counts as 0 (a page from before G2) and is still let in for now.
     const proto = msg.proto ?? 0;
