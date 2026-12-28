@@ -377,6 +377,27 @@ try {
     await page.context().close();
   };
 
+  // 3c. The title reloads itself once after a file failed to load (lazy.ts). A press on Continue game that is still loading as it
+  // does goes on to the game all the same.
+  const reloadUnderPress = async () => {
+    const page = await open();
+    await start(page, CASES["before a roll"]);
+    const before = await view(page);
+    await page.route(/\/losses-/, (route) => route.abort());
+    await page.reload();
+    await button(page, "Continue game").waitFor({ timeout: STEP_MS });
+    // The press's own try gets no answer before the reload.
+    await page.unroute(/\/losses-/);
+    await page.route(/\/losses-[^?]*\?retry=/, () => {});
+    const itself = page.waitForEvent("load", { timeout: STEP_MS }).then(() => true, () => false);
+    await page.evaluate(() => (window.__pressed = true));
+    await button(page, "Continue game").tap({ timeout: STEP_MS });
+    const reloaded = (await itself) && !(await page.evaluate(() => window.__pressed));
+    const up = await inPlay(page);
+    check("the title's own reload does not lose a press on Continue game", reloaded && up && same(await view(page), before), { reloaded, up });
+    await page.context().close();
+  };
+
   // 4. One save, the newest of either kind.
   const newest = async () => {
     const page = await open();
@@ -407,7 +428,7 @@ try {
   };
 
   // Every job has a browser context of its own, so four run at a time.
-  const jobs = [once, unclear, slowBar, newest, ...Object.entries(CASES).map((c) => () => moment(c))];
+  const jobs = [once, unclear, slowBar, reloadUnderPress, newest, ...Object.entries(CASES).map((c) => () => moment(c))];
   await Promise.all([1, 2, 3, 4].map(async () => {
     for (let job; (job = jobs.shift()); ) await job().catch((e) => check(String(e.message).split("\n")[0], false));
   }));
