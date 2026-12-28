@@ -1,14 +1,16 @@
 import { cn } from "@/lib/utils";
+import "./high-contrast.css";
 
 // #1297: a thin dark ring (--control-line) on every seat dot so pale seats like Dune show on white. It is inset, so the
 // box never changes. A transparent dot (the lobby's empty seat) gets none, so it never draws a hollow circle.
+// #3149: `seat-mark` keeps the colour, inside a ring in the text colour, when the system forces its own colours (high-contrast.css).
 // #1608: on a five or six seat table the seats' dots take the design's 1 px #1c1915 outline instead (styles.css).
 export function SeatDot({ color, className }: { color: string; className?: string }) {
   const bg = color || "transparent";
   return (
     <span
       aria-hidden="true"
-      className={cn("inline-block shrink-0 rounded-full", bg !== "transparent" && "[box-shadow:inset_0_0_0_1.5px_var(--control-line)]", className)}
+      className={cn("inline-block shrink-0 rounded-full", bg !== "transparent" && "seat-mark [box-shadow:inset_0_0_0_1.5px_var(--control-line)]", className)}
       style={{ background: bg }}
     />
   );

@@ -813,6 +813,9 @@ async function modes(page, tag) {
   await open(page);
   assert.equal(await panelFor(page).getByRole("tab").count(), 0, `${tag}: hotseat has no route tabs`);
   assert.equal(await panelFor(page).locator(".trade-instructions").count(), 0, `${tag}: hotseat help sentence is removed`);
+  // Every word on the panel, the counts left out: a help sentence under any other class would be one more line.
+  const words = (await panelFor(page).innerText()).split("\n").map((line) => line.trim()).filter((line) => line && !/^\d+$/.test(line));
+  assert.deepEqual(words, ["Trade", "Trade goods", "Give", ...Array(5).fill("Have"), "Get", "Wood", "Brick", "Sheep", "Wheat", "Stone", "One kind each", "Pick one kind to give and one to get."], `${tag}: hotseat shows its labels and the one hint, no other sentence`);
   assert.equal(await panelFor(page).locator("#trade-bank-quote").textContent(), "Pick one kind to give and one to get.", `${tag}: hotseat quote guides one-kind bank exchange`);
   assert.equal(await askFor(page).count(), 0, `${tag}: hotseat has no player offer action`);
   assert.equal(await panelFor(page).getByTestId("trade-player-preview").count(), 0, `${tag}: hotseat has no player quote`);
@@ -890,6 +893,7 @@ async function lazyRecovery() {
 
 try {
   browser = await chromium.launch({
+    paintBoard: false,
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   for (const view of DUO ? DUO_VIEWS : VIEWS) {

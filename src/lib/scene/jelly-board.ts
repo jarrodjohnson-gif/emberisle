@@ -3,7 +3,7 @@ import type { CreateLook } from "@/lib/scene/appearance-controller";
 import * as THREE from "three";
 import { hashStr } from "@/lib/utils";
 import { type Terrain } from "@/lib/game/types";
-import { rng32, setBoardDetail, tileSteps, type Tile } from "@/lib/scene/hex-jelly";
+import { numberRows, rng32, setBoardDetail, tileSteps, type Tile } from "@/lib/scene/hex-jelly";
 import { BLOCK_H, ROBBER_HEX_DIM, robberHexDim, setRobberHexDim as setDim } from "@/lib/scene/jelly-dims";
 
 // The jelly board (#599, docs/design/hex-jelly-prompt.md): the six Hex Jelly scenes on the game board.
@@ -38,14 +38,14 @@ export type JellyHex = { id: string; terrain: Terrain; x: number; z: number; y: 
 export type JellyStats = LandStats & { lite: boolean; drawCalls: number; triangles: number; kinds: number; batches: number; bakes: number; sprites: number };
 export type OcclusionHit = { point: { x: number; y: number; z: number }; kind: Terrain; seed: number };
 
-type Batch = {
+export type Batch = {
   mesh: THREE.BatchedMesh;
   // Each source geometry, prepared for this batch, and its id in it.
   geos: Map<THREE.BufferGeometry, number>;
   tris: Map<number, number>;
   rgba: boolean;
 };
-type Hx = {
+export type Hx = {
   id: string;
   T: THREE.Matrix4;
   rot: number;
@@ -66,7 +66,7 @@ type Hx = {
   // Its slot in the per-hex uniforms the baked meshes read.
   slot: number;
 };
-type Leaf = {
+export type Leaf = {
   o: THREE.Mesh;
   n: number;
   moves: boolean;
@@ -74,14 +74,20 @@ type Leaf = {
   // The placed thing it belongs to (the ripple squashes it in turn) and that thing's delay, or the crowd's per instance.
   top: THREE.Object3D | null;
   delay: Float32Array | null;
+  // Where the last sample left it and that thing: a baked source stands there on every hex, whenever the hex comes (#3180).
+  at: THREE.Matrix4;
+  topAt: THREE.Matrix4 | null;
   // Baked into a static mesh (drawn by the per-hex uniforms), or drawn as batch instances: ids[h * n + j].
   baked: boolean;
+  // Its material's key: bakes and batches with the same key draw as one.
+  key: string;
   batch: Batch | null;
   ids: Int32Array;
   base: THREE.Color[];
 };
-type SpriteLeaf = { o: THREE.Sprite; sb: SpriteBatch; first: number };
-type Kind = { kind: Terrain; tile: Tile; hexes: Hx[]; leaves: Leaf[]; sprites: SpriteLeaf[] };
+export type SpriteLeaf = { o: THREE.Sprite; sb: SpriteBatch; first: number };
+// `born` is the board's age when the kind joined it (#3180: a fog reveal), so its story starts then.
+export type Kind = { kind: Terrain; tile: Tile; hexes: Hx[]; leaves: Leaf[]; sprites: SpriteLeaf[]; born: number };
 
 const _m = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
@@ -140,43 +146,38 @@ const ownUniforms = (m: THREE.Material) => Object.values(m.userData).some((v) =>
 // reads, so this is most of a frame on a software GPU.
 const CREASE = Math.cos((50 * Math.PI) / 180);
 const INDEXED = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
-function indexed(geo: THREE.BufferGeometry) {
+export function indexed(geo: THREE.BufferGeometry) {
   if (geo.index) return geo;
   const hit = INDEXED.get(geo);
   if (hit) return hit;
-  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
-  const n = pos.count;
-  const faces = n / 3;
-  const fn = new Float32Array(faces * 3);
+  const out = weld(geo);
+  INDEXED.set(geo, out);
+  return out;
+}
+
+// "Exactly" is to 5e-6 for the position and to 1e-3 for the rest.
+function weld(geo: THREE.BufferGeometry) {
+  const p = geo.getAttribute("position").array;
+  const n = p.length / 3;
+  const fn = new Float32Array(n); // each face's normal
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  for (let f = 0; f < faces; f++) {
-    a.fromBufferAttribute(pos, f * 3);
-    b.fromBufferAttribute(pos, f * 3 + 1);
-    c.fromBufferAttribute(pos, f * 3 + 2);
-    c.sub(b).cross(a.sub(b)).normalize();
-    fn[f * 3] = c.x;
-    fn[f * 3 + 1] = c.y;
-    fn[f * 3 + 2] = c.z;
+  for (let f = 0; f < n; f += 3) {
+    b.fromArray(p, f * 3 + 3);
+    c.fromArray(p, f * 3 + 6).sub(b).cross(a.fromArray(p, f * 3).sub(b)).normalize().toArray(fn, f);
   }
-  const q = (v: number) => Math.round(v * 2e5);
-  const at = new Map<string, number[]>();
-  const keys: string[] = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const k = `${q(pos.getX(i))},${q(pos.getY(i))},${q(pos.getZ(i))}`;
-    keys[i] = k;
-    let l = at.get(k);
-    if (!l) at.set(k, (l = []));
-    l.push(i);
-  }
+  // The corners at each place, in order: the place's first, then each one's next (-1 at the end).
+  const { id: place, first: head } = numberRows(Float64Array.from(p, (v) => Math.round(v * 2e5)), 3);
+  const next = new Int32Array(n).fill(-1);
+  const last = Int32Array.from(head);
+  for (let i = 0; i < n; i++) if (last[place[i]!] !== i) last[place[i]!] = next[last[place[i]!]!] = i;
   const nor = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    const f = Math.floor(i / 3);
-    const [fx, fy, fz] = [fn[f * 3]!, fn[f * 3 + 1]!, fn[f * 3 + 2]!];
-    let [x, y, z] = [0, 0, 0];
-    for (const j of at.get(keys[i]!)!) {
-      const g = Math.floor(j / 3);
-      const [gx, gy, gz] = [fn[g * 3]!, fn[g * 3 + 1]!, fn[g * 3 + 2]!];
-      if (gx * fx + gy * fy + gz * fz < CREASE) continue;
+    const f = i - (i % 3);
+    let x = 0, y = 0, z = 0;
+    for (let j = head[place[i]!]!; j >= 0; j = next[j]!) {
+      const g = j - (j % 3);
+      const gx = fn[g]!, gy = fn[g + 1]!, gz = fn[g + 2]!;
+      if (gx * fn[f]! + gy * fn[f + 1]! + gz * fn[f + 2]! < CREASE) continue;
       x += gx;
       y += gy;
       z += gz;
@@ -186,44 +187,33 @@ function indexed(geo: THREE.BufferGeometry) {
     nor[i * 3 + 1] = y / l;
     nor[i * 3 + 2] = z / l;
   }
-  // Share the corners that now match.
-  const names = Object.keys(geo.attributes).filter((k) => k !== "normal");
-  const attrs = names.map((k) => geo.getAttribute(k) as THREE.BufferAttribute);
-  const seen = new Map<string, number>();
-  const remap: number[] = [];
-  const index: number[] = [];
-  const qn = (v: number) => Math.round(v * 1e3);
-  for (let i = 0; i < n; i++) {
-    let k = `${keys[i]}|${qn(nor[i * 3]!)},${qn(nor[i * 3 + 1]!)},${qn(nor[i * 3 + 2]!)}`;
-    for (const at of attrs) if (at !== pos) for (let c = 0; c < at.itemSize; c++) k += `,${qn(at.getComponent(i, c))}`;
-    let v = seen.get(k);
-    if (v === undefined) {
-      v = remap.length;
-      seen.set(k, v);
-      remap.push(i);
-    }
-    index.push(v);
+  // Share the corners that now match: one row a corner, its place and then every other attribute.
+  const names = [...Object.keys(geo.attributes).filter((k) => k !== "normal"), "normal"];
+  const from = names.map((k): [ArrayLike<number>, number] => (k === "normal" ? [nor, 3] : [geo.getAttribute(k).array, geo.getAttribute(k).itemSize]));
+  const w = from.reduce((sum, [, k]) => sum + k, -2); // the place stands for the position's three
+  const rows = new Float64Array(n * w);
+  let at = 0;
+  for (const [src, k] of from) {
+    if (src === p) for (let i = 0; i < n; i++) rows[i * w + at] = place[i]!;
+    else for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) rows[i * w + at + c] = Math.round(src[i * k + c]! * 1e3);
+    at += src === p ? 1 : k;
   }
+  const { id, first } = numberRows(rows, w);
   const out = new THREE.BufferGeometry();
-  names.forEach((name, j) => {
-    const src = attrs[j]!;
-    const arr = new Float32Array(remap.length * src.itemSize);
-    remap.forEach((i, r) => {
-      for (let c = 0; c < src.itemSize; c++) arr[r * src.itemSize + c] = src.getComponent(i, c);
+  from.forEach(([src, k], j) => {
+    const to = new Float32Array(first.length * k);
+    first.forEach((i, r) => {
+      for (let c = 0; c < k; c++) to[r * k + c] = src[i * k + c]!;
     });
-    out.setAttribute(name, new THREE.BufferAttribute(arr, src.itemSize));
+    out.setAttribute(names[j]!, new THREE.BufferAttribute(to, k));
   });
-  const na = new Float32Array(remap.length * 3);
-  remap.forEach((i, r) => na.set(nor.subarray(i * 3, i * 3 + 3), r * 3));
-  out.setAttribute("normal", new THREE.BufferAttribute(na, 3));
-  out.setIndex(remap.length > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));
-  INDEXED.set(geo, out);
+  out.setIndex(new THREE.BufferAttribute(first.length > 65535 ? id : new Uint16Array(id), 1));
   return out;
 }
 
 // A source geometry made ready for a batch: the batch's attributes exactly (position, normal, colour as RGB or RGBA,
 // and uv or aCrack where its material reads them).
-function prepare(geo: THREE.BufferGeometry, attrs: string[], rgba: boolean, readsColor: boolean) {
+export function prepare(geo: THREE.BufferGeometry, attrs: string[], rgba: boolean, readsColor: boolean) {
   const g = new THREE.BufferGeometry();
   const pos = geo.getAttribute("position") as THREE.BufferAttribute;
   const n = pos.count;
@@ -306,7 +296,7 @@ function hexPatch(m: THREE.Material, u: HexU) {
 
 // The camera-facing quads: each instance's matrix places and sizes it (the sprite's world matrix), its colour and alpha are
 // its own.
-class SpriteBatch {
+export class SpriteBatch {
   mesh: THREE.InstancedMesh;
   color: THREE.InstancedBufferAttribute;
   count = 0;
@@ -355,6 +345,11 @@ class SpriteBatch {
   }
 }
 
+export const hexAt = (h: JellyHex, turn: number, slot = 0): Hx => {
+  const rot = (turn * Math.PI) / 3;
+  return { id: h.id, T: new THREE.Matrix4().makeRotationY(rot).setPosition(h.x, h.y, h.z), rot, rollAt: -Infinity, tapAt: -Infinity, dull: 0, dullTo: 0, M: new THREE.Matrix4(), fx: new THREE.Color(1, 1, 1), roll: -1, dirty: true, wasActive: false, glow: 0, glowWas: 0, slot };
+};
+
 export class JellyBoard implements LandAppearance {
   private holdAge = () => false;
   readonly group = new THREE.Group();
@@ -370,6 +365,7 @@ export class JellyBoard implements LandAppearance {
   };
   private sprites: SpriteBatch[] = [];
   private byHex = new Map<string, { k: Kind; h: Hx }>();
+  private slot0 = 0;
   private t = 0;
   private t0: number | undefined;
 
@@ -378,10 +374,15 @@ export class JellyBoard implements LandAppearance {
   }
 
   // Build the scenes for these hexes, one per kind from its seed, and batch them; deterministic for the same hexes and seeds.
+  // `into` is the board these hexes will join (#3180, jelly-reveal.ts): they take its uniforms, in slots after its own.
   // `pause` runs between kinds (a scene takes about a tenth of a second to build), so no one task holds the page for long; it
   // answers false when the board is no longer wanted, and the build stops there.
-  static async create(hexes: JellyHex[], seedOf: (kind: Terrain) => number, pause: () => Promise<boolean>, lite = false, holdAge = () => false) {
+  static async create(hexes: JellyHex[], seedOf: (kind: Terrain) => number, pause: () => Promise<boolean>, lite = false, holdAge = () => false, into?: JellyBoard) {
     const b = new JellyBoard();
+    if (into) {
+      b.hexU = into.hexU;
+      b.slot0 = into.byHex.size;
+    }
     b.holdAge = holdAge;
     b.lite = lite;
     try {
@@ -424,12 +425,7 @@ export class JellyBoard implements LandAppearance {
       const ha = tile.layout.hillAt;
       const pool = [0, 1, 2, 3, 4, 5].filter(s => Math.sin(ha + s * Math.PI / 3) < -0.25);
       const rots = turnsOf(seedOf(kind), kindHexes.map((h) => h.id), pool, r);
-      const hx = kindHexes.map((h, i): Hx => {
-        const angle = rots[i]! * Math.PI / 3;
-        const T = new THREE.Matrix4().makeRotationY(angle).setPosition(h.x, h.y, h.z);
-        return { id: h.id, T, rot: angle, rollAt: -Infinity, tapAt: -Infinity, dull: 0, dullTo: 0, M: new THREE.Matrix4(), fx: new THREE.Color(1, 1, 1), roll: -1, dirty: true, wasActive: false, glow: 0, glowWas: 0, slot: 0 };
-      });
-      b.kinds.push({ kind, tile, hexes: hx, leaves: [], sprites: [] });
+      b.kinds.push({ kind, tile, hexes: kindHexes.map((h, i) => hexAt(h, rots[i]!)), leaves: [], sprites: [], born: 0 });
       if (!(await pause())) {
         b.dispose();
         return null;
@@ -454,11 +450,11 @@ export class JellyBoard implements LandAppearance {
     }
     for (const k of b.kinds)
       for (const h of k.hexes) {
-        h.slot = b.byHex.size;
+        h.slot = b.slot0 + b.byHex.size;
         b.byHex.set(h.id, { k, h });
         b.hexU.uHexA.value[h.slot]?.set(h.T.elements[12]!, h.T.elements[14]!, -1, 0);
       }
-    b.hexU.uBaseY.value = hexes[0]?.y ?? 0;
+    b.hexU.uBaseY.value = hexes[0]?.y ?? b.hexU.uBaseY.value;
     if (!(await b.batch(pause))) {
       b.dispose();
       return null;
@@ -532,7 +528,7 @@ export class JellyBoard implements LandAppearance {
     // Per source: its base colour per instance (the material's colour unless its own, times the instance's colour), the
     // placed thing it belongs to and the ripple's delay (the studio's own rule: a placed thing by its distance from the
     // centre, a crowd instance by its own).
-    const leafOf = (p: Plan): Omit<Leaf, "batch" | "ids"> => {
+    const leafOf = (p: Plan): Omit<Leaf, "batch" | "ids" | "key"> => {
       const im = p.o as THREE.InstancedMesh;
       const n = im.isInstancedMesh ? im.count : 1;
       const mc = p.own ? new THREE.Color(1, 1, 1) : ((p.o.material as THREE.MeshStandardMaterial).color?.clone() ?? new THREE.Color(1, 1, 1));
@@ -558,11 +554,11 @@ export class JellyBoard implements LandAppearance {
         if (top.userData["loose"] || d < 0.3) top = null;
         else delay = Float32Array.of((d - 0.3) * 0.5);
       }
-      return { o: p.o, n, moves: p.moves, alpha: p.alpha, top, delay, base, baked: false };
+      return { o: p.o, n, moves: p.moves, alpha: p.alpha, top, delay, at: p.o.matrixWorld.clone(), topAt: top?.matrixWorld.clone() ?? null, base, baked: false };
     };
 
     // The static: baked, per material, into one mesh over every hex.
-    const bakes = new Map<string, { plans: Plan[]; leaves: Omit<Leaf, "batch" | "ids">[] }>();
+    const bakes = new Map<string, { plans: Plan[]; leaves: Omit<Leaf, "batch" | "ids" | "key">[] }>();
     // The ground last, within a bake and across them: the things on it draw first, so the depth test drops the ground they
     // cover before it is shaded (on a software GPU a frame is mostly its shading).
     const ground = (p: Plan) => p.o === p.k.tile.group.children[0] || p.o === p.k.tile.group.children[1];
@@ -587,7 +583,7 @@ export class JellyBoard implements LandAppearance {
       // A bake of ground alone (the cracked tops, the strata) draws after the others.
       if (e.plans.every(ground) && !(mesh.material as THREE.Material).transparent) mesh.renderOrder = 1;
       this.group.add(mesh);
-      e.plans.forEach((p, i) => p.k.leaves.push({ ...e.leaves[i]!, baked: true, batch: null, ids: new Int32Array(0) }));
+      e.plans.forEach((p, i) => p.k.leaves.push({ ...e.leaves[i]!, baked: true, key: p.key, batch: null, ids: new Int32Array(0) }));
       if (!(await breathe())) return false;
     }
 
@@ -645,7 +641,7 @@ export class JellyBoard implements LandAppearance {
       const L = leafOf(p);
       const ids = new Int32Array(L.n * p.k.hexes.length);
       for (let i = 0; i < ids.length; i++) ids[i] = b.mesh.addInstance(gid);
-      p.k.leaves.push({ ...L, batch: b, ids });
+      p.k.leaves.push({ ...L, key: p.key, batch: b, ids });
     }
     // Shared materials go white once every source's colour is read; the batches colour each instance, the bakes each corner.
     for (const p of plans) if (!p.own) (p.o.material as THREE.MeshStandardMaterial).color?.setRGB(1, 1, 1);
@@ -675,7 +671,7 @@ export class JellyBoard implements LandAppearance {
 
   // Bake static sources (one material's) into one mesh over every hex of their kind: each corner in world space, with its
   // colour, its hex's slot and the pivot and delay its thing squashes by in a roll.
-  private async bake(plans: { k: Kind; o: THREE.Mesh; own: boolean; attrs: string[]; cast: boolean; plain: boolean }[], leaves: Omit<Leaf, "batch" | "ids">[], breathe: () => Promise<boolean>) {
+  private async bake(plans: { k: Kind; o: THREE.Mesh; key: string; own: boolean; attrs: string[]; cast: boolean; plain: boolean }[], leaves: Omit<Leaf, "batch" | "ids" | "key">[], breathe: () => Promise<boolean>) {
     const p0 = plans[0]!;
     const src = p0.o.material as THREE.MeshStandardMaterial;
     const mat = p0.own ? src : copyMaterial(src);
@@ -702,7 +698,6 @@ export class JellyBoard implements LandAppearance {
     let i0 = 0;
     const W = new THREE.Matrix4();
     const NM = new THREE.Matrix3();
-    const v = new THREE.Vector3();
     const piv = new THREE.Vector3();
     for (let li = 0; li < plans.length; li++) {
       if (!(await breathe())) return null;
@@ -717,11 +712,13 @@ export class JellyBoard implements LandAppearance {
       const reads = !!(p.o.material as THREE.Material & { vertexColors: boolean }).vertexColors;
       const col = reads ? (g.getAttribute("color") as THREE.BufferAttribute | undefined) : undefined;
       const idx = g.index!;
+      // The arrays themselves: this loop runs for every corner of the board (#3383).
+      const pa = pos.array, na = nor.array, ca = col?.array, ck = col?.itemSize ?? 3, ia = idx.array, count = pos.count;
       const ex = X.map((x) => g.getAttribute(x.a) as THREE.BufferAttribute | undefined);
       const im = p.o as THREE.InstancedMesh;
       for (const h of p.k.hexes)
         for (let j = 0; j < L.n; j++) {
-          W.copy(h.T).multiply(p.o.matrixWorld);
+          W.copy(h.T).multiply(L.at);
           if (im.isInstancedMesh) {
             W.multiply(im.getMatrixAt(j, _m2));
             if (g.boundingSphere!.radius * W.getMaxScaleOnAxis() < SPECK) continue;
@@ -731,28 +728,35 @@ export class JellyBoard implements LandAppearance {
           if (im.isInstancedMesh && L.delay) {
             delay = L.delay[j]!;
             piv.setFromMatrixPosition(W);
-          } else if (L.top && L.delay) {
+          } else if (L.topAt && L.delay) {
             delay = L.delay[0]!;
-            piv.setFromMatrixPosition(_m.copy(h.T).multiply(L.top.matrixWorld));
+            piv.setFromMatrixPosition(_m.copy(h.T).multiply(L.topAt));
           }
           const base = L.base[j]!;
-          for (let k = 0; k < pos.count; k++) {
-            const o = v0 + k;
-            v.fromBufferAttribute(pos, k).applyMatrix4(W).toArray(P, o * 3);
-            v.fromBufferAttribute(nor, k).applyMatrix3(NM).normalize().toArray(N, o * 3);
-            C[o * 3] = base.r * (col ? col.getX(k) : 1);
-            C[o * 3 + 1] = base.g * (col ? col.getY(k) : 1);
-            C[o * 3 + 2] = base.b * (col ? col.getZ(k) : 1);
+          const e = W.elements, m = NM.elements;
+          for (let k = 0; k < count; k++) {
+            const o = v0 + k, o3 = o * 3, k3 = k * 3;
+            const x = pa[k3]!, y = pa[k3 + 1]!, z = pa[k3 + 2]!;
+            P[o3] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!;
+            P[o3 + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!;
+            P[o3 + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!;
+            const u = na[k3]!, v = na[k3 + 1]!, w = na[k3 + 2]!;
+            const nx = m[0]! * u + m[3]! * v + m[6]! * w, ny = m[1]! * u + m[4]! * v + m[7]! * w, nz = m[2]! * u + m[5]! * v + m[8]! * w;
+            const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+            N[o3] = nx * l;
+            N[o3 + 1] = ny * l;
+            N[o3 + 2] = nz * l;
+            C[o3] = base.r * (ca ? ca[k * ck]! : 1);
+            C[o3 + 1] = base.g * (ca ? ca[k * ck + 1]! : 1);
+            C[o3 + 2] = base.b * (ca ? ca[k * ck + 2]! : 1);
             H[o] = h.slot;
             V[o * 4] = piv.x;
             V[o * 4 + 1] = piv.y;
             V[o * 4 + 2] = piv.z;
             V[o * 4 + 3] = delay;
-            X.forEach((x, xi) => {
-              for (let c = 0; c < x.k; c++) x.arr[o * x.k + c] = ex[xi]?.getComponent(k, c) ?? 0;
-            });
           }
-          for (let k = 0; k < idx.count; k++) I[i0 + k] = idx.getX(k) + v0;
+          X.forEach((x, xi) => ex[xi] && x.arr.set(ex[xi]!.array, v0 * x.k));
+          for (let k = 0; k < ia.length; k++) I[i0 + k] = ia[k]! + v0;
           v0 += pos.count;
           i0 += idx.count;
         }
@@ -773,6 +777,7 @@ export class JellyBoard implements LandAppearance {
     mesh.receiveShadow = plans.some((p) => p.o.receiveShadow);
     mesh.renderOrder = p0.o.renderOrder;
     mesh.userData["tris"] = i0 / 3;
+    mesh.userData["key"] = p0.key;
     this.bakes.push(mesh);
     return mesh;
   }
@@ -828,6 +833,7 @@ export class JellyBoard implements LandAppearance {
   // Proofs: put every board story at this age (seconds) and rewrite every instance.
   setAge(seconds: number) {
     this.t0 = 0;
+    for (const k of this.kinds) k.born = 0;
     this.update(Math.max(0, seconds), true, false, false);
   }
 
@@ -841,7 +847,7 @@ export class JellyBoard implements LandAppearance {
     // the renderer's clock or finish the story before anyone sits down.
     if (!all && !snap && !holdAge) this.t0 ??= t;
     for (const k of this.kinds) {
-      k.tile.env.age = holdAge || this.t0 === undefined ? 0 : t - this.t0;
+      k.tile.env.age = holdAge || this.t0 === undefined ? 0 : t - this.t0 - k.born;
       k.tile.update(t);
       k.tile.group.updateMatrixWorld(true);
       // The hex level: its squash (the roll's jelly wobble, a tap's smaller one) and its colour (flash, dulling).
@@ -1106,7 +1112,7 @@ export class JellyBoard implements LandAppearance {
 // more hex of a kind; the hexes already dealt keep their turn, and the new one takes the least used, so the deal stays even
 // (hex-variety-prove) and no other hex's props swing round. A new seed (a new deal) starts clean; a few seeds are kept.
 const dealt = new Map<number, Map<string, number>>();
-function turnsOf(seed: number, ids: string[], pool: number[], r: () => number) {
+export function turnsOf(seed: number, ids: string[], pool: number[], r: () => number) {
   let held = dealt.get(seed);
   if (!held) {
     // First time for this deal: dealt evenly, in a seeded shuffle.

@@ -2,7 +2,7 @@
 // lobby-text-prove does. A practice game against three bots, the Table menu open:
 // - at 320x568, 375x667 and 390x844, every size: the panel's left >= 0 and right <= innerWidth, it does not scroll
 //   sideways, and every row's text, icon and choice sits inside the panel's sides;
-// - at 100% the panel is 256 px wide here and at 852x393, and each Water/View/Board label sits beside its two choices.
+// - at 100% the panel is 256 px wide here and at 852x393, and at every size a row's name and its value share one line (#3491).
 // #2654 adds the Duo (890x626, 626x890, 678x466, 466x678) and 568x320 with safe-area insets, every size, every check.
 // Run: npm run table-menu-text-prove. Screenshots to test-results/table-menu-text-*.png.
 import assert from "node:assert/strict";
@@ -27,7 +27,7 @@ const cases = [
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
 const url = `http://127.0.0.1:${vite.httpServer.address().port}/`;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 mkdirSync("test-results", { recursive: true });
 const errors = [];
 const failures = [];
@@ -54,16 +54,18 @@ const measure = (page) =>
     const menu = document.getElementById("table-menu");
     const b = menu.getBoundingClientRect();
     const inner = { l: b.left + menu.clientLeft, r: b.left + menu.clientLeft + menu.clientWidth };
-    // Every leaf a player reads or taps: the row buttons' icons and words, the choice buttons, the Water/View/Board labels.
-    const pastSides = [...menu.querySelectorAll("button, button > svg, [role=group] > span:first-child")]
+    // Every leaf a player reads or taps: the row buttons' icons and words, and the values at their right.
+    const pastSides = [...menu.querySelectorAll("button, button > svg, .menu-value")]
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
       .filter(({ el, r }) => r.left < inner.l - 0.5 || r.right > inner.r + 0.5 || (el.tagName === "BUTTON" && el.scrollWidth > el.clientWidth))
       .map(({ el, r }) => `${(el.getAttribute("aria-label") ?? el.textContent).trim() || el.tagName}@${Math.round(r.left)}..${Math.round(r.right)}`);
-    // A label sits beside its choices when it ends left of the first choice and the two share a vertical centre.
-    const beside = [...menu.querySelectorAll("[role=group]")].every((g) => {
-      const label = g.firstElementChild.getBoundingClientRect();
-      const choice = g.querySelector("button").getBoundingClientRect();
-      return label.right <= choice.left && Math.abs(label.top + label.height / 2 - (choice.top + choice.height / 2)) < 1;
+    // A name sits beside its value when it ends left of the value and the two share a vertical centre: Water, View and Board, and Sound.
+    const values = [...menu.querySelectorAll(".menu-value")];
+    const beside = values.length >= 4 && menu.querySelectorAll("[role=group] .menu-value").length >= 3 && values.every((el) => {
+      const range = document.createRange();
+      range.selectNodeContents([...el.parentElement.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()));
+      const name = range.getBoundingClientRect(), value = el.getBoundingClientRect();
+      return name.right <= value.left && Math.abs(name.top + name.height / 2 - (value.top + value.height / 2)) < 1;
     });
     return { beside, vw: innerWidth, l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), sideways: menu.scrollWidth - menu.clientWidth, pastSides };
   });
@@ -92,8 +94,9 @@ try {
       check(m.w === 256, `${tag}: panel is 256 px wide at 100% (${m.w})`);
       check(m.beside, `${tag}: at 100% each Water/View/Board label sits beside its choices`);
     }
+    check(m.beside, `${tag}: each Sound/Water/View/Board name sits beside its value`);
     await page.screenshot({ path: `test-results/table-menu-text-${width}x${height}-${scale * 100}.png` });
-    console.log(`${tag}: panel ${m.l}..${m.r} (${m.w} px) of ${m.vw}, sideways ${m.sideways}, past the sides: ${m.pastSides.length ? m.pastSides.join(" | ") : "none"}, labels ${m.beside ? "beside" : "above"} their choices`);
+    console.log(`${tag}: panel ${m.l}..${m.r} (${m.w} px) of ${m.vw}, sideways ${m.sideways}, past the sides: ${m.pastSides.length ? m.pastSides.join(" | ") : "none"}, names ${m.beside ? "beside" : "not beside"} their values`);
     await context.close();
   }
   check(errors.length === 0, `page errors: ${errors.join(" | ")}`);

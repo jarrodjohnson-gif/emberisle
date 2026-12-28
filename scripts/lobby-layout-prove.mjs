@@ -436,7 +436,7 @@ async function supportedCodeFits(page, label) {
   try {
     for (const value of [code, "APWG", "WWWW", "MMMM"]) {
       await page.locator(".lobby-code:not([data-copied])").waitFor();
-      await page.getByRole("button", { name: /^Table code .+\. Copy link$/ }).waitFor();
+      await page.getByRole("button", { name: /^Table code .+\. Copy link [A-Z0-9]+$/ }).waitFor();
       await page.locator(".lobby-header button").first().focus();
       await page.evaluate(value => { window.__codeFocus = document.activeElement; window.__emberisle.setState({ code: value }); }, value);
       await page.waitForFunction(value => document.querySelector('[data-testid="table-code"]').textContent === value, value);
@@ -465,7 +465,7 @@ async function supportedCodeFits(page, label) {
     await page.setViewportSize(viewport);
     await page.evaluate(value => window.__emberisle.setState({ code: value }), code);
     await page.locator(".lobby-code:not([data-copied])").waitFor();
-    await page.getByRole("button", { name: /^Table code .+\. Copy link$/ }).waitFor();
+    await page.getByRole("button", { name: /^Table code .+\. Copy link [A-Z0-9]+$/ }).waitFor();
   }
   console.log(`${label}: valid codes fully visible; code/Copied, 44px targets, 8px padding, focus and responsive fits passed`);
 }
@@ -544,6 +544,7 @@ try {
   await vite.listen();
   url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
   browser = await chromium.launch({
+    paintBoard: !process.env.CI, // Its pictures are always saved, to docs/proofs/1103 by default; CI throws them away.
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   for (const [width, height, minimum] of [[390, 844, .49], [844, 390, .39], [1280, 720, .40]]) {
@@ -575,10 +576,10 @@ try {
     await page.getByTestId("add-bot").first().click();
     await page.waitForFunction(() => window.__emberisle.getState().seats.length === 4);
     await page.evaluate(() => document.fonts.ready);
-    for (const label of [`Table code ${[...code].join(" ")}. Copy link`, "How to play", "Ready", "Leave table"]) {
+    for (const label of [`Table code ${[...code].join(" ")}. Copy link ${code}`, "Invite", "How to play", "Ready", "Leave table"]) {
       assert.equal(await page.getByRole("button", { name: label, exact: true }).count(), 1, label);
     }
-    for (const gone of ["Copy", "Copy link", "Invite"]) assert.equal(await page.getByRole("button", { name: gone, exact: true }).count(), 0, `${gone} is gone`);
+    for (const gone of ["Copy", "Copy link"]) assert.equal(await page.getByRole("button", { name: gone, exact: true }).count(), 0, `${gone} is gone`);
     assert.equal(await page.getByTestId("lobby-chat").getByRole("tab").count(), 2);
     assert.equal(await page.getByRole("tablist", { name: "Lobby" }).getByRole("tab").count(), 2);
     assert.equal(await page.getByTestId("emoji-row").locator("button").count(), 6);
@@ -637,7 +638,7 @@ try {
       }
     }
     await page.locator(".lobby-code:not([data-copied])").waitFor();
-    await page.getByRole("button", { name: `Table code ${[...code].join(" ")}. Copy link`, exact: true }).click();
+    await page.getByRole("button", { name: `Table code ${[...code].join(" ")}. Copy link ${code}`, exact: true }).click();
     await page.waitForFunction(code => window.__copies.at(-1).includes(`?code=${code}`), code);
     await page.waitForFunction(() => window.__copies.some(s => s.includes("?code=")));
     await page.evaluate(() => Object.defineProperty(navigator, "share", { configurable: true, value: async data => { window.__invitation = data; } }));

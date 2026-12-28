@@ -53,6 +53,7 @@ mkdirSync("test-results", { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
+  paintBoard: false,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];
@@ -93,94 +94,59 @@ try {
       return bad;
     });
     check(outside.length === 0, `${v.tag}: every control sits inside the menu`, JSON.stringify(outside));
-    // #1501 review: Water and View keep the same left and right inset as the other rows (How to play is the reference):
-    // the icon-and-label column starts where the other rows' icons start, and the last choice ends a row inset short of
-    // the panel's edge. Their two choices still share one line, each at least 44x44.
-    const inset = await menu.evaluate((el) => {
+    // #3491 (Jarrod's pick, 2026-12-27) with #1501 and q1503-menu-fit/-gap: Water, View and Board are one-button rows like the rest.
+    // Each button has How to play's box and padding, its icon starts in the same column, its name starts in the same column as the
+    // other names, its value ends a row inset short of the edge, name and value share one line, and it is at least 44x44.
+    const look = await menu.evaluate((el) => {
+      const r = (n) => Math.round(n * 10) / 10;
+      const words = (node) => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+      const nameOf = (b) => words([...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()));
       const ref = [...el.querySelectorAll("button")].find((b) => b.textContent.trim() === "How to play");
-      const refBox = ref.getBoundingClientRect();
-      const refStyle = getComputedStyle(ref);
+      const refBox = ref.getBoundingClientRect(), refStyle = getComputedStyle(ref);
       const refIcon = ref.querySelector("svg").getBoundingClientRect();
-      return ["water-toggle", "view-toggle"].map((id) => {
-        const row = el.querySelector(`[data-testid="${id}"]`);
-        const box = row.getBoundingClientRect();
-        const style = getComputedStyle(row);
-        const label = row.firstElementChild.getBoundingClientRect();
-        const choices = [...row.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
-        const last = choices.at(-1);
+      return ["water-toggle", "view-toggle", "board-toggle"].map((id) => {
+        const buttons = [...el.querySelectorAll(`[data-testid="${id}"] button`)];
+        const [button] = buttons, box = button.getBoundingClientRect(), style = getComputedStyle(button);
+        const icon = button.querySelector("svg").getBoundingClientRect(), name = nameOf(button), value = button.querySelector(".menu-value").getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + 2);
         return {
           id,
-          padLeft: style.paddingLeft,
-          padRight: style.paddingRight,
-          refPadLeft: refStyle.paddingLeft,
-          refPadRight: refStyle.paddingRight,
-          rowLeft: Math.round((box.left - refBox.left) * 10) / 10,
-          rowRight: Math.round((box.right - refBox.right) * 10) / 10,
-          labelLeft: Math.round((label.left - refIcon.left) * 10) / 10,
-          rightGap: Math.round((refBox.right - last.right) * 10) / 10,
-          oneLine: choices.length === 2 && Math.abs(choices[0].top - choices[1].top) < 1,
-          minWidth: Math.round(Math.min(...choices.map((c) => c.width)) * 10) / 10,
-          minHeight: Math.round(Math.min(...choices.map((c) => c.height)) * 10) / 10,
+          buttons: buttons.length,
+          pads: [style.paddingLeft, style.paddingRight].join() === [refStyle.paddingLeft, refStyle.paddingRight].join(),
+          rowLeft: r(box.left - refBox.left),
+          rowRight: r(box.right - refBox.right),
+          iconLeft: r(icon.left - refIcon.left),
+          iconWidth: r(icon.width - refIcon.width),
+          nameLeft: r(name.left - nameOf(ref).left),
+          valueRight: r(box.right - parseFloat(style.paddingRight) - value.right),
+          nameToValue: r(value.left - name.right),
+          centres: r(name.top + name.height / 2 - (value.top + value.height / 2)),
+          width: r(box.width),
+          height: r(box.height),
+          top: r(box.top),
+          bottom: r(box.bottom),
+          ownEdge: !hit || !el.contains(hit) || button.contains(hit),
+          clipped: button.scrollWidth > button.clientWidth,
         };
       });
     });
-    for (const r of inset) {
-      const pad = parseFloat(r.refPadRight);
+    for (const r of look) {
       const ok =
-        r.padLeft === r.refPadLeft &&
-        r.padRight === r.refPadRight &&
-        Math.abs(r.rowLeft) <= 1 &&
-        Math.abs(r.rowRight) <= 1 &&
-        Math.abs(r.labelLeft) <= 1 &&
-        r.rightGap >= pad - 1 &&
-        r.oneLine &&
-        r.minWidth >= 44 &&
-        r.minHeight >= 44;
-      check(ok, `${v.tag}: ${r.id} keeps the other rows' inset and its choices share the row`, JSON.stringify(r));
+        r.buttons === 1 &&
+        r.pads &&
+        [r.rowLeft, r.rowRight, r.iconLeft, r.iconWidth, r.nameLeft, r.valueRight].every((d) => Math.abs(d) <= 0.5) &&
+        r.nameToValue >= 8 &&
+        Math.abs(r.centres) <= 1 &&
+        !r.clipped &&
+        r.width >= 44 &&
+        r.height >= 44;
+      check(ok, `${v.tag}: ${r.id} is one row in the other rows' columns, its name and value on one line`, JSON.stringify(r));
     }
-    // Owner q1503-menu-fit D: the Water row's choice boxes and the View row's never touch or overlap; a gap of at least
-    // 4 px stays between them (bottom of every Water choice to the top of every View choice).
-    const between = await menu.evaluate((el) => {
-      const boxes = (id) => [...el.querySelectorAll(`[data-testid="${id}"] button`)].map((b) => b.getBoundingClientRect());
-      const water = boxes("water-toggle"), view = boxes("view-toggle");
-      const gap = Math.min(...view.map((b) => b.top)) - Math.max(...water.map((b) => b.bottom));
-      return { gap: Math.round(gap * 10) / 10, water: water.length, view: view.length };
-    });
-    check(between.water === 2 && between.view === 2 && between.gap >= 4, `${v.tag}: the Water and View choice boxes keep a gap of at least 4 px`, JSON.stringify(between));
-    // Owner q1503-menu-gap D: Water and View are one aligned grid. Crystal over Diorama and Simple over Overhead share
-    // the same left edge and width (within 0.5 px), and every box is at least 44x44.
-    const grid = await menu.evaluate((el) => {
-      const boxes = (id) => [...el.querySelectorAll(`[data-testid="${id}"] button`)].map((b) => b.getBoundingClientRect());
-      const water = boxes("water-toggle"), view = boxes("view-toggle");
-      const r = (n) => Math.round(n * 10) / 10;
-      return {
-        count: [water.length, view.length],
-        left: water.map((b, i) => r(b.left - view[i].left)),
-        width: water.map((b, i) => r(b.width - view[i].width)),
-        min: r(Math.min(...[...water, ...view].flatMap((b) => [b.width, b.height]))),
-      };
-    });
-    check(
-      grid.count[0] === 2 && grid.count[1] === 2 && grid.left.every((d) => Math.abs(d) <= 0.5) && grid.width.every((d) => Math.abs(d) <= 0.5) && grid.min >= 44,
-      `${v.tag}: Water and View boxes share left edges and widths column by column`,
-      JSON.stringify(grid),
-    );
-    // The two choice columns are the same width too (Crystal = Simple, Diorama = Overhead, within 0.5 px), and every
-    // choice label stays inside its own box.
-    const columns = await menu.evaluate((el) => {
-      const r = (n) => Math.round(n * 10) / 10;
-      return ["water-toggle", "view-toggle"].map((id) => {
-        const bs = [...el.querySelectorAll(`[data-testid="${id}"] button`)];
-        const inside = bs.every((b) => {
-          const box = b.getBoundingClientRect(), range = document.createRange();
-          range.selectNodeContents(b);
-          const t = range.getBoundingClientRect();
-          return t.left >= box.left - 0.5 && t.right <= box.right + 0.5;
-        });
-        return { id, diff: r(bs[0].getBoundingClientRect().width - bs[1].getBoundingClientRect().width), inside };
-      });
-    });
-    check(columns.every((c) => Math.abs(c.diff) <= 0.5 && c.inside), `${v.tag}: the two choice columns are the same width and each label fits its box`, JSON.stringify(columns));
+    const [waterRow, viewRow, boardRow] = look;
+    // Owner q1503-menu-fit D: a gap of at least 4 px stays between the Water, View and Board rows' buttons.
+    const between = [viewRow.top - waterRow.bottom, boardRow.top - viewRow.bottom].map((n) => Math.round(n * 10) / 10);
+    check(look.every((r) => r.buttons === 1 && r.ownEdge) && between.every((gap) => gap >= 4), `${v.tag}: the Water, View and Board rows keep a gap of at least 4 px, and each takes a press at its own top edge`, JSON.stringify({ between, look }));
+    check(look.every((r) => r.height === waterRow.height && r.width === waterRow.width), `${v.tag}: the Water, View and Board rows are the same size`, JSON.stringify(look));
     await ctx.close();
   }
   for (const v of VIEWS) {
@@ -228,25 +194,31 @@ try {
     const allRows = await menu.getByRole("button").allTextContents();
     // Owner 2026-12-01 (#2016): a sideways phone's menu also has the Side row (Left, Right), checked on its own below.
     const sideways = !!v.touch && v.width > v.height;
-    const rows = allRows.filter(text => text.trim() !== "Haptics on").filter((text, i, all) => !(sideways && all[i - 1]?.trim() === "Classic" && text.trim() === "Left") && !(sideways && all[i - 2]?.trim() === "Classic" && text.trim() === "Right"));
+    const rows = allRows.filter((text) => text.trim() !== "Haptics on" && !(sideways && text.trim() === "Side Left"));
+    // #3491: a look row shows its name and the choice in use, and its spoken name says both choices.
+    const now = await page.evaluate(() => { const s = window.__emberisle.getState(); return { water: s.water?.path ?? "crystal", view: s.playView }; });
+    const [waterNow, waterOther] = now.water === "crystal" ? ["Crystal", "Simple"] : ["Simple", "Crystal"];
+    const [viewNow, viewOther] = now.view === "diorama" ? ["Diorama", "Overhead"] : ["Overhead", "Diorama"];
     const expected = [
       "How to play",
       "Costs",
       "Game log",
       "Sound100%›",
       ...(hasHaptics ? ["Haptics on"] : []),
-      "Crystal",
-      "Simple",
-      "Diorama",
-      "Overhead",
-      "Jelly",
-      "Classic",
-      ...(sideways ? ["Left", "Right"] : []),
+      `Water ${waterNow}`,
+      `View ${viewNow}`,
+      "Board Jelly",
+      ...(sideways ? ["Side Left"] : []),
       "Report a bug",
       "Leave table",
     ];
-    assert.deepEqual(rows.map((t) => t.trim()), ["How to play", "Costs", "Game log", "Sound100%›", "Crystal", "Simple", "Diorama", "Overhead", "Jelly", "Classic", "Report a bug", "Leave table"], `${v.tag}: menu rows`);
+    assert.deepEqual(rows.map((t) => t.trim()), ["How to play", "Costs", "Game log", "Sound100%›", `Water ${waterNow}`, `View ${viewNow}`, "Board Jelly", "Report a bug", "Leave table"], `${v.tag}: menu rows`);
     assert.deepEqual(allRows.map((t) => t.trim()), expected, `${v.tag}: complete menu including haptics`);
+    assert.deepEqual(
+      await menu.locator("[role=group] button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))),
+      [`Water: ${waterNow}. Switch to ${waterOther}.`, `View: ${viewNow}. Switch to ${viewOther}.`, "Board: Jelly. Switch to Classic.", ...(sideways ? ["Side: Left. Switch to Right."] : [])],
+      `${v.tag}: each look row says its choice and the other one`,
+    );
     assert.equal(await menu.getByTestId("side-toggle").count(), sideways ? 1 : 0, `${v.tag}: the Side row (Left, Right) only on a sideways phone`);
     assert.match(await menu.textContent(), /Turn 1/, `${v.tag}: the turn number moved into the menu`);
     assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), "How to play", `${v.tag}: focus moves to the first row`);
@@ -373,8 +345,11 @@ try {
     const confirmBox = page.getByTestId("leave-confirm");
     // The question folds itself away after 5 s, and a click needs the Stay button still over two animation frames. On
     // software GL the GPU probe's measured frames (crystal-water.md) and a view's first glide are the slowest the island
-    // draws, so the sequence starts once the probe has reported and the camera is at rest.
+    // draws, so the sequence starts once the probe has reported and the camera is at rest. The probe waits while the menu is open (#3491).
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
     await page.waitForFunction(() => window.__emberisle.getState().water && !window.__isle.probe && !window.__isle.glide && !window.__isle.refitDue, null, { timeout: 60_000 });
+    await trigger.click();
     await menu.getByRole("button", { name: "Leave table" }).click();
     await confirmBox.waitFor();
     assert.match(await confirmBox.textContent(), /Leave the table\? Your seat goes to the bot\./, `${v.tag}: the question`);
@@ -425,13 +400,16 @@ try {
       // Water: each chip switches the sea in place, as a saved choice, and the last one is still chosen after a reload.
       const water = () => page.evaluate(() => ({ ...window.__emberisle.water, saved: localStorage.getItem("emberisle-water") }));
       await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
-      for (const [chip, path] of [["Crystal", "crystal"], ["Simple", "simple"]]) {
+      // A saved Crystal first: with none, the graphics check may still be choosing the water, and could swap the row under the press.
+      await page.evaluate(() => window.__emberisle.getState().setWaterChoice("crystal"));
+      await page.waitForFunction(() => window.__emberisle.water?.source === "saved");
+      for (const [chip, path] of [["Simple", "simple"], ["Crystal", "crystal"], ["Simple", "simple"]]) {
         await trigger.click();
-        await menu.getByRole("button", { name: chip }).click();
+        await menu.getByRole("button", { name: `Switch to ${chip}` }).click();
         await page.waitForFunction((p) => window.__emberisle.water?.path === p && window.__isle.waterPath === p, path);
         const w = await water();
         assert.ok(w.source === "saved" && w.saved === path, `${v.tag}: Water ${chip} is the saved choice: ${JSON.stringify(w)}`);
-        assert.equal(await menu.getByRole("button", { name: chip }).getAttribute("aria-pressed"), "true", `${v.tag}: ${chip} shows pressed`);
+        assert.equal((await menu.getByTestId("water-toggle").textContent()).trim(), `Water ${chip}`, `${v.tag}: the Water row shows ${chip}, and only that`);
         await page.keyboard.press("Escape");
       }
       await page.reload();

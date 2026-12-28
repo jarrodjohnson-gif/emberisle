@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { boot } from "@/lib/lazy";
+import { boot, chunk } from "@/lib/lazy";
 import { hashStr } from "@/lib/utils";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { LandAppearance, LandHex, LandLook, VisibilityContext } from "@/lib/scene/land-appearance";
@@ -40,19 +40,18 @@ export interface AppearanceHost {
   cam(): THREE.Camera;
   poseTokens(): void;
   robberSpot(hex: never): void;
-  readonly lastLand: string | null;
   readonly coast: unknown;
   readonly docks: Dock[];
   reportLand(): void;
   whenDrawn(done: () => void): void;
+  freeSpent(): void;
   swapShore(shore: Shore): void;
   terrainStats(): unknown;
   wake(): void;
 }
 
 export type GrowRequest = {
-  key: string;
-  // #2126: the seed for props and shore (land-seed.ts); it holds across a fog reveal, which changes `key`.
+  // #2126: the seed for props and shore (land-seed.ts); it holds across a fog reveal.
   seed: string;
   hexes: readonly LandHex[];
   look: LandLook;
@@ -60,7 +59,8 @@ export type GrowRequest = {
 };
 
 // The jelly shore (docs/design/harbor-jelly-prompt.md; the owner signed it off 2026-10-16) on every full board; ?harbor=0 or
-// emberisle-harbor = "plain" in storage keeps the plain beach and docks. Its own chunk, loaded once the hexes have swapped in.
+// emberisle-harbor = "plain" in storage keeps the plain beach and docks. Its own chunk, loaded while the hexes
+// are built (#3382), so both can show in one frame.
 const HARBOR_JELLY = (() => {
   try {
     return new URLSearchParams(location.search).get("harbor") !== "0" && localStorage.getItem("emberisle-harbor") !== "plain";
@@ -68,22 +68,31 @@ const HARBOR_JELLY = (() => {
     return true;
   }
 })();
+const shoreModule = chunk(() => import("@/lib/scene/harbor-jelly"));
 let shoreFailed = false;
 
 // A look has swapped in. The first one on a board brings the shore, which follows the canonical board, independently from
 // look requests; a shore that fails to load or build leaves the plain beach (said once a page).
-function shown(host: AppearanceHost, key: string, seed: string, first: boolean, alive: () => boolean) {
-  host.whenDrawn(() => (boot.scenes = true));
-  if (HARBOR_JELLY && !host.lite && first) {
-    void import("@/lib/scene/harbor-jelly").then(({ buildShore }) => {
-      // A newer board (the generation) or a dispose drops this shore, even when the newer board has the same hexes.
-      if (!alive() || host.lastLand !== key) return;
+function shown(host: AppearanceHost, seed: string, harbor: ReturnType<typeof shoreModule.load> | null, alive: () => boolean) {
+  // The bar shows this step before the frame that draws the board, which can hold the page; Start waits for the shore's, after it.
+  boot.scenes = true;
+  // The board is whole. The last one's materials can go (#3177), unless a newer board is on its way and wants their programs.
+  const whole = () => host.whenDrawn(() => {
+    boot.shore = true;
+    if (alive()) host.freeSpent();
+  });
+  if (harbor) {
+    // The line may be back since the early load failed: one more try.
+    void harbor.catch(() => shoreModule.load()).then(({ buildShore }) => {
+      // A newer board (the generation) or a dispose drops this shore, even when the newer board has the same hexes. A fog
+      // reveal keeps the board (#3180), and so its shore.
+      if (!alive()) return;
       host.swapShore(buildShore(host.coast as never, host.docks, hashStr(`${seed}|shore`)));
     }).catch((error: unknown) => {
       if (!shoreFailed) console.warn("The jelly shore did not load; the plain beach stays.", error);
       shoreFailed = true;
-    }).finally(() => host.whenDrawn(() => (boot.shore = true)));
-  } else host.whenDrawn(() => (boot.shore = true));
+    }).finally(whole);
+  } else whole();
   (window as unknown as { __terrain: unknown }).__terrain = host.terrainStats();
   host.wake();
   performance.mark("props-end");
@@ -98,7 +107,7 @@ const visibility = (host: AppearanceHost): VisibilityContext => ({
 });
 
 // The renderer's current signals, given to a look before it shows: token pose and visibility, the wayfarer's hex, the glows.
-function prepare(host: AppearanceHost, appearance: LandAppearance) {
+export function prepare(host: AppearanceHost, appearance: LandAppearance) {
   host.poseTokens();
   appearance.setVisibilityContext(visibility(host));
   const hex = host.lastState?.hexes.find((h) => h.id === host.lastState?.robberHex);
@@ -108,33 +117,38 @@ function prepare(host: AppearanceHost, appearance: LandAppearance) {
   return hex;
 }
 
+// Compiles a group's shaders before it shows, not in the first frame that draws it; without parallel compile that would only
+// move the same stall earlier, so there it is skipped. Compiled in place, into the composer's own target.
+export async function compile(host: AppearanceHost, group: THREE.Group) {
+  if (!host.renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  host.living.add(group);
+  const was = host.renderer.getRenderTarget();
+  let done: Promise<unknown>;
+  try {
+    host.renderer.setRenderTarget(host.composer.readBuffer);
+    done = host.renderer.compileAsync(host.scene, host.cam());
+  } finally {
+    host.renderer.setRenderTarget(was);
+    host.living.remove(group);
+  }
+  await done;
+}
+
 export type CreateLook = (hexes: readonly LandHex[], key: string, pause: () => Promise<boolean>, lite: boolean, holdAge: () => boolean) => Promise<LandAppearance | null> | LandAppearance | null;
 
 // Builds the look, compiles its shaders where the browser can do it in parallel, and swaps it in whole. Rejects (after
 // disposing its own candidate) if the build fails; the renderer then retries.
-export async function growWith(create: CreateLook, host: AppearanceHost, { key, seed, hexes, look, alive }: GrowRequest) {
+export async function growWith(create: CreateLook, host: AppearanceHost, { seed, hexes, look, alive }: GrowRequest) {
   const pause = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(alive()), 0));
   let candidate: LandAppearance | null = null;
+  const harbor = HARBOR_JELLY && !host.lite && !host.appearance ? shoreModule.load() : null;
+  harbor?.catch(() => {});
   try {
     candidate = await create(hexes, seed, pause, host.lite, () => host.titleMode);
     if (!candidate) return;
     if (!alive()) return candidate.dispose();
     prepare(host, candidate);
-    // Its shaders compile before it swaps in, not in the first frame that draws it; without parallel compile that would only
-    // move the same stall earlier, so there it is skipped. Compiled in place, into the composer's own target.
-    if (host.renderer.extensions.has("KHR_parallel_shader_compile")) {
-      host.living.add(candidate.group);
-      const was = host.renderer.getRenderTarget();
-      let done: Promise<unknown>;
-      try {
-        host.renderer.setRenderTarget(host.composer.readBuffer);
-        done = host.renderer.compileAsync(host.scene, host.cam());
-      } finally {
-        host.renderer.setRenderTarget(was);
-        host.living.remove(candidate.group);
-      }
-      await done;
-    }
+    await compile(host, candidate.group);
     if (!alive()) return candidate.dispose();
     // Visibility and game signals may have changed while shaders compiled.
     const hex = prepare(host, candidate);
@@ -158,7 +172,7 @@ export async function growWith(create: CreateLook, host: AppearanceHost, { key, 
       if (!host.walk) host.wayfarer.position.copy(host.robberTarget);
     }
     host.reportLand();
-    shown(host, key, seed, !previous, alive);
+    shown(host, seed, previous ? null : harbor, alive);
   } catch (error) {
     if (candidate && candidate !== host.appearance) candidate.dispose();
     throw error;

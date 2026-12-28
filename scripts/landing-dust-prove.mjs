@@ -56,13 +56,24 @@ const SAMPLE = `(key) => {
   const l = isle.landings.find((x) => x.obj.userData.key === key);
   if (!l) return null;
   const pose = (t) => ({ t, y: l.obj.position.y, restY: l.restY, s: [l.obj.scale.x, l.obj.scale.y, l.obj.scale.z] });
+  const puffs = [{ t: 0, n: isle.dust?.puffCount ?? 0 }];
   const out = [pose(0)];
   for (let t = 10; t <= 400; t += 10) {
     isle.stepLandings(l.start + t, false);
     out.push(pose(t));
+    puffs.push({ t, n: isle.dust?.puffCount ?? 0 });
   }
+  out.push({ ...out.at(-1), puffs });
   return out;
 }`;
+
+// The dust of a fresh landing, read at every step of its fall: none up to 10 ms before `landMs`, and there by 10 ms after.
+function puffAtLanding(samples, landMs, label) {
+  const { puffs } = samples.at(-1);
+  const early = puffs.filter((p) => p.t < landMs && p.n !== puffs[0].n);
+  assert.equal(early.length, 0, `${label}: a puff ${early[0]?.t} ms into the fall, before it lands at ${landMs} ms`);
+  assert.ok(puffs.find((p) => p.t === landMs + 10).n > puffs[0].n, `${label}: the puff comes as it lands, at ${landMs} ms`);
+}
 
 async function runMotionSuite(page, label) {
   const before = await page.evaluate(() => {
@@ -111,6 +122,8 @@ async function runMotionSuite(page, label) {
     return { puffs: (isle.dust?.puffCount ?? 0) - dustBefore };
   });
   assert.equal(preLandPuffs.puffs, 0, `${label} outpost: zero puffs before LAND_MS`);
+  // By then the samples above have stepped past the landing, so that reads a landing that is over. The puffs counted on the way there:
+  puffAtLanding(outpost.samples, 280, `${label} outpost`);
 
   // Impact at LAND_MS=280.
   const atLand = outpost.samples.find((s) => s.t === 280);
@@ -210,6 +223,7 @@ async function runMotionSuite(page, label) {
     return { puffs: (isle.dust?.puffCount ?? 0) - dustBefore };
   });
   assert.equal(pathPreLand.puffs, 0, `${label} path: zero puffs before LAND_MS`);
+  puffAtLanding(path.samples, 220, `${label} path`);
 
   // Path dust and sound.
   const dustAfterPath = await page.evaluate(() => {

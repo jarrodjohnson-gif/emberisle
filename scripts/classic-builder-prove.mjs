@@ -618,6 +618,20 @@ async function proofInPage() {
     list.forEach((p, i) => { p.updateMatrix(); for (let k = 0; k < 16; k++) if (o.instanceMatrix.array[i * 16 + k] !== Math.fround(p.matrix.elements[k])) synced = false; });
   });
   check("9 the shrink is already in the instances when setVisibilityContext returns", synced && shrunk < fullSize);
+  // The walk above pairs a kind's proxies with its mesh by count, so it passes over the peaks: the plain and the snowy ones are two
+  // meshes, and both kinds of proxy are named "peak". A proxy has the geometry of the mesh that draws it, so pair them by that.
+  const peakProxies = [];
+  FULL.group.traverse((o) => o.isMesh && !o.visible && o.userData.prop === "peak" && peakProxies.push(o));
+  let peaksRead = 0;
+  let peaksOff = 0;
+  FULL.group.traverse((o) => {
+    if (!o.isInstancedMesh || !o.name.startsWith("props-peak")) return;
+    const list = peakProxies.filter((p) => p.geometry === o.geometry);
+    if (list.length !== o.count) peaksOff++;
+    list.forEach((p, i) => { peaksRead++; if (p.matrix.compose(p.position, p.quaternion, p.scale).elements.some((v, k) => o.instanceMatrix.array[i * 16 + k] !== Math.fround(v))) peaksOff++; });
+  });
+  const peaksShrunk = peakProxies.filter((p) => p.scale.y < p.userData.base.y).length;
+  check("9 the peaks' shrink is in their instances too, plain and snowy", peaksRead > 0 && peaksRead === peakProxies.length && peaksOff === 0 && peaksShrunk > 0, `${peaksRead} of ${peakProxies.length} peaks compared, ${peaksShrunk} shrunk, ${peaksOff} not in step`);
   // The snapshot is copied: changing the caller's data afterwards changes nothing.
   const mine = view((20 * Math.PI) / 180);
   FULL.setVisibilityContext(mine);

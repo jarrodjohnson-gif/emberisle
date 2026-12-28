@@ -11,8 +11,10 @@ import type { PlayerState } from "@/lib/game/types";
 import { fortuneBreakdown } from "@/lib/game/fortunes";
 import { cards, hiddenCount, publicVP, publicScoreBreakdown, roadLength } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
+import { sheetMotion } from "@/lib/sheet-motion";
 import { cn } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
+import { SheetBody } from "@/lib/scroll-fade";
 
 const MenuNeeds = chunk(() => import("@/components/game/SeatNeeds")).pick(module => module.MenuNeeds);
 
@@ -27,8 +29,9 @@ function focusChat() {
 const ROW = "flex h-11 w-full shrink-0 cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-sm text-zinc-900 hover:bg-white/70";
 
 // `sheet` is the phone's bottom sheet: it names the seat at the top, since it sits away from its chip, and has a 44 px Close
-// for touch. The desktop rail's menu sits under its card, which already says it.
-export function PlayerMenu({ player: p, className, sheet }: { player: PlayerState; className?: string; sheet?: boolean }) {
+// for touch. The desktop rail's menu sits under its card, which already says it. Its value is the padding of the box that scrolls
+// inside the sheet (#3160).
+export function PlayerMenu({ player: p, className, sheet }: { player: PlayerState; className?: string; sheet?: string }) {
   const state = useGame((s) => s.state)!;
   const spectator = useGame((s) => s.spectator);
   const mode = useGame((s) => s.mode);
@@ -39,6 +42,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   const setChatDraft = useGame((s) => s.setChatDraft);
   const setTradeOpen = useGame((s) => s.setTradeOpen);
   const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (sheet ? sheetMotion(root.current!) : undefined), [!sheet]);
 
   const actor = mode === "hotseat" ? state.current : localId;
   const own = !spectator && p.id === actor;
@@ -64,8 +68,9 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
 
   useEffect(() => {
     const trigger = document.querySelector<HTMLElement>(`[data-menu-trigger="${p.id}"]`);
-    // The first row takes focus; a watcher's sheet has only Close.
-    (root.current?.querySelector<HTMLElement>("button:not([data-menu-close])") ?? root.current?.querySelector<HTMLElement>("button"))?.focus();
+    // The first row takes focus; a watcher's sheet has only Close. #3160: that row can sit below a full sheet's fold, so the
+    // sheet does not scroll to it and opens on its name and Close.
+    (root.current?.querySelector<HTMLElement>("button:not([data-menu-close])") ?? root.current?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: !!sheet });
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node | null;
       if (root.current?.contains(t) || trigger?.contains(t)) return;
@@ -83,7 +88,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [p.id, openMenu]);
+  }, [p.id, openMenu, sheet]);
 
   // #443: your own fortunes by kind and a dropped seat's state are facts here, one tap from the seat line.
   const facts: [string, ReactNode, boolean?][] = [
@@ -113,110 +118,112 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
       id={`player-menu-${p.id}`}
       data-testid="player-menu"
       aria-label={`${p.name}'s actions`}
-      className={cn("@container flex flex-col gap-1 overflow-y-auto overscroll-contain rounded-sheet border border-border bg-surface p-2", className)}
+      className={cn("flex flex-col rounded-sheet border border-border bg-surface", !sheet && "@container gap-1 overflow-y-auto overscroll-contain p-2", className)}
     >
-      {sheet ? (
-        // #2841: when the name can't fit beside Close (large text on a small phone), it takes its own line under Close
-        // (wrap-reverse) and wraps there, so it is never cut. Close, its gaps and padding are in px: large text must not grow them.
-        <div className="flex shrink-0 flex-wrap-reverse items-center justify-between gap-x-2">
-          <p data-testid="menu-seat" className="flex min-w-0 max-w-full flex-auto items-center gap-[8px] px-[8px] text-sm font-medium text-zinc-900">
-            <SeatDot color={p.color} className="size-3" />
-            <SeatNo n={p.seat} />
-            <span className="min-w-0 break-words">{p.name}</span>
-          </p>
-          <Button
-            variant="ghost"
-            className="ml-auto size-[44px] p-0"
-            aria-label="Close"
-            data-menu-close
-            back
+      <SheetBody pad={sheet}>
+        {sheet ? (
+          // #2841: when the name can't fit beside Close (large text on a small phone), it takes its own line under Close
+          // (wrap-reverse) and wraps there, so it is never cut. Close, its gaps and padding are in px: large text must not grow them.
+          <div className="flex shrink-0 flex-wrap-reverse items-center justify-between gap-x-2">
+            <p data-testid="menu-seat" className="menu-seat flex min-w-0 max-w-full flex-auto items-center gap-[8px] px-[8px] text-sm font-medium text-zinc-900">
+              <SeatDot color={p.color} className="size-3" />
+              <SeatNo n={p.seat} />
+              <span className="min-w-0 break-words">{p.name}</span>
+            </p>
+            <Button
+              variant="ghost"
+              className="ml-auto size-[44px] p-0"
+              aria-label="Close"
+              data-menu-close
+              back
+              onClick={() => {
+                close();
+                trigger()?.focus();
+              }}
+            >
+              {/* lucide's X, drawn here: importing it would pull the lazy sheets' shared `x` chunk into index. */}
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </Button>
+          </div>
+        ) : null}
+        <LazyBoundary failed={null}><MenuNeeds player={p.id} /></LazyBoundary>
+        {/* #2170: a sheet narrower than 12rem (large text on a small phone) stacks each value under its label, so no fact runs off the side;
+            more room above each label than under it keeps each label with its value. */}
+        <dl data-testid="menu-facts" className={cn("grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-2 py-1 text-xs text-zinc-600", sheet && "@max-[12rem]:grid-cols-1")}>
+          {facts.map(([label, n, below], i) => (
+            <div key={label} className="contents">
+              <dt className={cn("whitespace-nowrap", sheet && "@max-[12rem]:whitespace-normal", sheet && i > 0 && "@max-[12rem]:mt-2")}>{label}</dt>
+              <dd className={cn("tabular-nums text-right text-zinc-900", below && "col-span-2")}>{n}</dd>
+            </div>
+          ))}
+        </dl>
+        <dl data-testid="score-breakdown" aria-label={`${p.name}'s public score`} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 rounded-control bg-surface px-2 py-2 text-xs text-muted">
+          {Object.entries(parts).map(([kind, points]) => (
+            <div key={kind} className="contents" data-component={kind} data-points={points}>
+              <dt>{labels[kind as keyof typeof labels]}</dt><dd className="text-right tabular-nums text-fg">{points}</dd>
+            </div>
+          ))}
+          {own || reveal ? <>
+            <dt>{reveal ? "Point fortunes" : "Your point fortunes"}</dt><dd data-testid="private-points" className="text-right tabular-nums text-fg">{p.hidden.vp}</dd>
+            <dt>{reveal ? "Final total" : "Your total"}</dt><dd data-testid="private-total" className="text-right font-medium tabular-nums text-fg">{publicVP(state, p.id) + p.hidden.vp}</dd>
+          </> : null}
+        </dl>
+        {/* The ledger's last line, the same for every seat and viewer, so it never signals a held point card. */}
+        <p data-testid="hidden-point-hint" className="-mt-1 px-2 pb-1 text-xs text-muted">Hidden fortunes may add points.</p>
+        {own && myMain ? (
+          <button
+            type="button"
+            className={ROW}
             onClick={() => {
+              setTradeOpen(true, trigger());
               close();
-              trigger()?.focus();
             }}
           >
-            {/* lucide's X, drawn here: importing it would pull the lazy sheets' shared `x` chunk into index. */}
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </Button>
-        </div>
-      ) : null}
-      <LazyBoundary failed={null}><MenuNeeds player={p.id} /></LazyBoundary>
-      {/* #2170: a sheet narrower than 12rem (large text on a small phone) stacks each value under its label, so no fact runs off the side;
-          more room above each label than under it keeps each label with its value. */}
-      <dl data-testid="menu-facts" className={cn("grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-2 py-1 text-xs text-zinc-600", sheet && "@max-[12rem]:grid-cols-1")}>
-        {facts.map(([label, n, below], i) => (
-          <div key={label} className="contents">
-            <dt className={cn("whitespace-nowrap", sheet && "@max-[12rem]:whitespace-normal", sheet && i > 0 && "@max-[12rem]:mt-2")}>{label}</dt>
-            <dd className={cn("tabular-nums text-right text-zinc-900", below && "col-span-2")}>{n}</dd>
-          </div>
-        ))}
-      </dl>
-      <dl data-testid="score-breakdown" aria-label={`${p.name}'s public score`} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 rounded-control bg-surface px-2 py-2 text-xs text-muted">
-        {Object.entries(parts).map(([kind, points]) => (
-          <div key={kind} className="contents" data-component={kind} data-points={points}>
-            <dt>{labels[kind as keyof typeof labels]}</dt><dd className="text-right tabular-nums text-fg">{points}</dd>
-          </div>
-        ))}
-        {own || reveal ? <>
-          <dt>{reveal ? "Point fortunes" : "Your point fortunes"}</dt><dd data-testid="private-points" className="text-right tabular-nums text-fg">{p.hidden.vp}</dd>
-          <dt>{reveal ? "Final total" : "Your total"}</dt><dd data-testid="private-total" className="text-right font-medium tabular-nums text-fg">{publicVP(state, p.id) + p.hidden.vp}</dd>
-        </> : null}
-      </dl>
-      {/* The ledger's last line, the same for every seat and viewer, so it never signals a held point card. */}
-      <p data-testid="hidden-point-hint" className="-mt-1 px-2 pb-1 text-xs text-muted">Hidden fortunes may add points.</p>
-      {own && myMain ? (
-        <button
-          type="button"
-          className={ROW}
-          onClick={() => {
-            setTradeOpen(true, trigger());
-            close();
-          }}
-        >
-          <Landmark className="size-4 shrink-0 text-zinc-600" /> Trade…
-        </button>
-      ) : null}
-      {!own && online && myMain && state.role !== "partner" ? (
-        <button
-          type="button"
-          className={ROW}
-          onClick={() => {
-            setTradeOpen(true, trigger());
-            close();
-          }}
-        >
-          <Handshake className="size-4 shrink-0 text-zinc-600" /> Trade…
-        </button>
-      ) : null}
-      {!own && online ? (
-        <button
-          type="button"
-          className={ROW}
-          onClick={() => {
-            setChatDraft(`@${p.name} `);
-            setChatOpen(true);
-            focusChat();
-            close();
-          }}
-        >
-          <AtSign className="size-4 shrink-0 text-zinc-600" /> Mention @{p.name}
-        </button>
-      ) : null}
-      {own && online ? (
-        <button
-          type="button"
-          className={ROW}
-          onClick={() => {
-            setChatOpen(true);
-            focusChat();
-            close();
-          }}
-        >
-          <MessageSquare className="size-4 shrink-0 text-zinc-600" /> Open chat
-        </button>
-      ) : null}
+            <Landmark className="size-4 shrink-0 text-zinc-600" /> Trade…
+          </button>
+        ) : null}
+        {!own && online && myMain && state.role !== "partner" ? (
+          <button
+            type="button"
+            className={ROW}
+            onClick={() => {
+              setTradeOpen(true, trigger());
+              close();
+            }}
+          >
+            <Handshake className="size-4 shrink-0 text-zinc-600" /> Trade…
+          </button>
+        ) : null}
+        {!own && online ? (
+          <button
+            type="button"
+            className={ROW}
+            onClick={() => {
+              setChatDraft(`@${p.name} `);
+              setChatOpen(true);
+              focusChat();
+              close();
+            }}
+          >
+            <AtSign className="size-4 shrink-0 text-zinc-600" /> Mention @{p.name}
+          </button>
+        ) : null}
+        {own && online ? (
+          <button
+            type="button"
+            className={ROW}
+            onClick={() => {
+              setChatOpen(true);
+              focusChat();
+              close();
+            }}
+          >
+            <MessageSquare className="size-4 shrink-0 text-zinc-600" /> Open chat
+          </button>
+        ) : null}
+      </SheetBody>
     </div>
   );
 }

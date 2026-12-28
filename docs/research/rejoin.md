@@ -107,7 +107,8 @@ is closed after 10 s, or when the hold ends if that is sooner, and counts as a d
 apply as above. A first Host or Join dial that never opens gives up after the same 10 s; a first dial that opens has
 no reply deadline before its hello. A host that announces no hold is assumed to use the 10 min / 90 s defaults.
 
-The rejoin hello is sent once per new socket. Messages queued while the connection was down are discarded
+The rejoin hello is sent once per new socket. Chat typed while the connection was down is sent once after the
+rejoin's `welcome`, newest 5 lines, in order (#3057). Other messages queued while the connection was down are discarded
 on rejoin, preventing an old roll or placement from replaying into the returned state. `wake()` cancels a
 pending backoff and dials immediately when the browser reports `online` or becomes visible. With a seat, it also
 replaces a socket that has been connecting for 3 s or more; it replaces an open socket only when the host does not answer.
@@ -119,6 +120,9 @@ the client waits 2 s more and asks once again before it redials. Any frame from 
 answers two checks at once, then one per 30 s, so the client never sends more than that. If a second `wake()` comes
 soon after the first, its check can wait up to 30 s for that budget. A watcher has no seat to redial, so a
 missed check only changes its label.
+
+If the page hits an error while it applies a `state` or `welcome`, the client logs it, takes no move against it and drops the
+socket once, so the rejoin brings a fresh copy (#3056). If that copy fails too it stays connected and does not ask again.
 
 After a mid-game drop, the store keeps the board state and displays `Reconnecting… (try N)`. On welcome
 it keeps `screen: "play"`, preserving mounted game UI. Other players see an away marker and reconnecting
@@ -168,7 +172,7 @@ These are coverage statements from reading the scripts; no commands were run for
 | Proof | What its checks cover |
 |---|---|
 | `server/rejoin-prove.mjs` | Unique secrets, away/no move during grace, same seat/player on return, cancelled grace, duplicate/wrong secret rejection, return after bot takeover, all sockets closed, hold expiry, silent ping termination, lobby hold/Ready/start refusal, lobby host handoff |
-| `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff |
+| `server/reconnect-prove.mjs` | Fake-socket retries, failed first dial sends one hello, duplicate tab keeps secret, half-open old seat retries, queued move discarded, seat gone/give-up, wake during pending backoff, one rejoin after a `state` or `welcome` that could not be applied |
 | `server/persist-prove.mjs` | Saved host killed and restarted, same seat/game sequence and retained chat, stale/incompatible files rejected, watchers absent, restored lobby cannot start while away |
 | `server/watch-prove.mjs` | All seated players away: bot progression waits despite live watchers; returning players become human again |
 | `server/dead-link-prove.mjs` | Real client and host through a relay that goes silent without closing: back in the seat after `wake()`, without it, and after a reload, with no bot takeover; slow answers and repeated `wake()` cause no redial; a second live tab is refused |

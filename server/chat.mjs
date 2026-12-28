@@ -3,7 +3,12 @@
 import { readdirSync } from "node:fs";
 
 // Keep U+200D: it joins emoji such as family and flag sequences.
-const CONTROL = /(?!\u200D)[\p{Cc}\p{Cf}]/gu;
+// #3199: also keep the whole flag of England, Scotland or Wales: a black flag, 3 to 6 invisible tag letters or digits, and the
+// end tag. Tag characters anywhere else go, since they could hide text.
+const FLAG = "\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{3,6}\\u{E007F}";
+const CONTROL = new RegExp(`(${FLAG})|(?!\\u200D)[\\p{Cc}\\p{Cf}]`, "gu");
+// What the 200 cut leaves of a flag it went through.
+const CUT_FLAG = /\u{1F3F4}[\u{E0030}-\u{E007A}]*$/u;
 const SPACES = / {2,}/g;
 const EMOTE_FILE = /^([a-z0-9-]+)\.(png|webp)$/;
 
@@ -28,9 +33,11 @@ export const SOUNDBOARD = new Map([
 
 export function cleanText(raw) {
   if (typeof raw !== "string") return null;
-  const cleaned = raw.replace(CONTROL, "").replace(SPACES, " ").trim();
+  const cleaned = raw.replace(CONTROL, (_, flag) => flag ?? "").replace(SPACES, " ").trim();
   if (!cleaned || !cleaned.replace(/\u200D/g, "").trim()) return null;
-  return Array.from(cleaned).slice(0, 200).join("");
+  const points = Array.from(cleaned);
+  const cut = points.slice(0, 200).join("");
+  return /^[\u{E0030}-\u{E007F}]/u.test(points[200] ?? "") ? cut.replace(CUT_FLAG, "").trimEnd() : cut;
 }
 
 // A token bucket. By default the shared 5-per-5s one for chat and reactions, refilled at 1 token/second;

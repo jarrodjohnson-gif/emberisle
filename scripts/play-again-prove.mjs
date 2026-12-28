@@ -5,6 +5,8 @@
 // "✓ Play again"; a tap shows on every screen, the watcher's too, and taking it back clears it; an away player shows "Away";
 // each row's name says "wants to play again" and a hidden status line gives the count; the desktop table gets no wider; a
 // tag is never cut or over the total; nothing scrolls sideways; and a tap never starts the next game.
+// #3186: at a six-seat table with four people and bots there, Play again on the hidden-scores chip brings the results back with the
+// same choice as Play again on them, and leaves a guest's hidden scores alone; the choice can be cancelled, hidden and taken.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -15,6 +17,7 @@ import WebSocket from "../server/node_modules/ws/wrapper.mjs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 import { createGame } from "../src/lib/game/board.ts";
+import { createExpandedGame } from "../src/lib/game/expanded.ts";
 import { totalVP } from "../src/lib/game/rules.ts";
 
 const port = Number(process.env.VITE_PORT || 18791);
@@ -33,6 +36,23 @@ g.phase = "over"; g.winner = "p0"; g.current = "p0";
 g.winReason = { trigger: "outpost", points: totalVP(g, "p0"), target: 10 };
 const seats = g.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `fixture-${p.id}`, ...(i === 3 ? { bot: true } : {}) }));
 writeFileSync(path.join(dir, `${code}.json`), JSON.stringify({ code, host: "s0", next: 4, chat: [], chatSeq: 0, game: g, seats, shape: 2, savedAt: Date.now(), victoryTarget: 10, wayfarerMode: "off" }));
+
+// #3186: a finished six-seat game, one saved room per size. Ada (p0) hosts and Ben (p1) is a guest; p2 and p3 are bots, and
+// p4 and p5 never come back, so four are at the table.
+const SIX = [
+  ["SIXA", 440, 956, { top: 62, right: 0, bottom: 34, left: 0 }],
+  ["SIXB", 956, 440, { top: 0, right: 62, bottom: 21, left: 62 }],
+  ["SIXC", 320, 568, { top: 0, right: 0, bottom: 0, left: 0 }],
+  ["SIXD", 568, 320, { top: 0, right: 0, bottom: 0, left: 0 }],
+];
+for (const [room] of SIX) {
+  const six = createExpandedGame({ humans: ["Ada", "Ben", "Cy", "Di", "Eve", "Fay"].map((name) => ({ name })), bots: 0, seed: 7 });
+  six.rollOff = null; six.phase = "over"; six.winner = "p0"; six.current = "p0";
+  six.role = "primary"; six.primary = "p0"; six.activation = 1; six.turn = 1;
+  for (const i of [2, 3]) six.players[i].kind = "bot";
+  const sat = six.players.map((p, i) => ({ id: `s${i}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `fixture-${p.id}`, ...(p.kind === "bot" ? { bot: true } : {}) }));
+  writeFileSync(path.join(dir, `${room}.json`), JSON.stringify({ code: room, host: "s0", next: 6, chat: [], chatSeq: 0, game: six, seats: sat, shape: 3, savedAt: Date.now(), variant: "expanded" }));
+}
 
 const LIST = [
   [390, 844, true],
@@ -72,13 +92,13 @@ const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort:
 try {
   await startHost();
   await vite.listen();
-  browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   mkdirSync("test-results", { recursive: true });
   const errors = [];
   const url = `http://127.0.0.1:${port}/?host=${encodeURIComponent(`ws://127.0.0.1:${hostPort}`)}`;
   guin = await guinevere();
 
-  async function open(width, height, touch, insets, who) {
+  async function open(width, height, touch, insets, who, table = code) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: "reduce" });
     const page = await context.newPage();
     const tag = `${width}x${height}${insets ? " insets" : ""} ${who}`;
@@ -89,7 +109,7 @@ try {
       await page.goto(`${url}&watch=${code}`);
       await page.getByRole("button", { name: "Watch", exact: true }).click();
     } else {
-      await context.addInitScript((w) => { localStorage.setItem("emberisle-seat", JSON.stringify(w)); localStorage.setItem("emberisle-seat-live", w.code); }, { code, secret: `fixture-${who}` });
+      await context.addInitScript((w) => { localStorage.setItem("emberisle-seat", JSON.stringify(w)); localStorage.setItem("emberisle-seat-live", w.code); }, { code: table, secret: `fixture-${who}` });
       await page.goto(url);
     }
     await page.getByTestId("win-menu").waitFor({ timeout: 30_000 });
@@ -239,6 +259,19 @@ try {
     guin = await guinevere();
     for (const s of screens) await until(s.page, tagsAre(start), `${s.tag}: back with no yes`);
 
+    // #3217: the host's hidden-scores chip and its three buttons are on a 320 px screen, still on one row.
+    if (width === 320) {
+      await hostPage.page.getByTestId("win-look").tap();
+      await hostPage.page.getByTestId("win-again-chip").waitFor();
+      const chip = await hostPage.page.getByTestId("win-chip").evaluate((el) => [el, ...el.querySelectorAll("button")].map((b) => ({ id: b.dataset.testid, ...b.getBoundingClientRect().toJSON() })));
+      await hostPage.page.screenshot({ path: `test-results/play-again-chip-${size}.png` });
+      assert.deepEqual(chip.map((b) => b.id), ["win-chip", "win-show", "win-again-chip", "win-menu-chip"], `${size}: the host's chip`);
+      for (const b of chip) assert.ok(b.left >= 0 && b.right <= width && b.top >= 0 && b.bottom <= height, `${size}: ${b.id} is off the screen ${JSON.stringify(b)}`);
+      assert.ok(chip.slice(1).every((b) => b.width >= 44 && b.height >= 44 && b.top === chip[1].top), `${size}: three 44 px buttons on one row ${JSON.stringify(chip)}`);
+      await hostPage.page.getByTestId("win-show").tap();
+      await hostPage.page.getByTestId("win-menu").waitFor();
+    }
+
     for (const s of screens) await s.context.close();
     console.log(`ok ${size}: buttons by role, host and bot always in, a tap shows on every screen and the watcher's, take back, away, count, no sideways scroll, 44 px, nothing started`);
   }
@@ -252,6 +285,48 @@ try {
   assert.ok(await hostPage.page.evaluate(() => window.__emberisle.getState().seats.every((s) => !s.again)), "the next game clears every yes");
   await hostPage.context.close();
   console.log("ok the host's Play again starts the next game and clears every yes");
+
+  // #3186: the chip at a six-seat table with four there.
+  for (const [room, width, height, insets] of SIX) {
+    const size = `${width}x${height} six seats`;
+    const ada = await open(width, height, true, insets, "p0", room);
+    const ben = await open(width, height, true, insets, "p1", room);
+    const on = (s, id) => s.page.getByTestId(id);
+    const choice = async (label) => {
+      await on(ada, "win-again-bots").waitFor({ timeout: 5000 }).catch(() => { throw Error(`${size}: ${label}: no choice shown`); });
+      const v = await look(ada.page);
+      return v.buttons.map((b) => b.id);
+    };
+    // What Play again on the full results leads to.
+    await on(ada, "win-again").tap();
+    const full = await choice("Play again on the results");
+    for (const id of ["win-again-bots", "win-again-classic", "win-again-cancel"]) assert.ok(full.includes(id), `${size}: ${id} on the full results`);
+    await on(ada, "win-again-cancel").tap();
+    await on(ada, "win-again").waitFor();
+    // The same from the chip, with Ben's scores hidden too.
+    await on(ben, "win-look").tap();
+    await on(ada, "win-look").tap();
+    await on(ada, "win-again-chip").waitFor();
+    await ada.page.screenshot({ path: `test-results/play-again-chip-${width}x${height}-before.png` });
+    await on(ada, "win-again-chip").tap();
+    assert.deepEqual(await choice("Play again on the chip"), full, `${size}: the chip leads to the same buttons as the results`);
+    await ada.page.screenshot({ path: `test-results/play-again-chip-${width}x${height}-after.png` });
+    await ben.page.waitForFunction(() => window.__emberisle.getState().rematchChoice);
+    await wait(300);
+    assert.equal(await on(ben, "win-chip").count(), 1, `${size}: a guest's scores stay hidden while the host chooses`);
+    // Hidden again with the choice up, the chip brings it back, and picking it starts the next game.
+    await on(ada, "win-look").tap();
+    await wait(300);
+    assert.equal(await on(ada, "win-chip").count(), 1, `${size}: Hide scores holds while the choice is up`);
+    await on(ada, "win-again-chip").tap();
+    assert.deepEqual(await choice("Play again on the chip, choice already up"), full, `${size}: the choice again`);
+    await on(ada, "win-again-bots").tap();
+    await ada.page.waitForFunction(() => window.__emberisle.getState().state.phase === "rollOff");
+    assert.equal(await ada.page.evaluate(() => window.__emberisle.getState().state.players.length), 5, `${size}: Fill with bots deals for five`);
+    await ada.context.close();
+    await ben.context.close();
+    console.log(`ok ${size}: Play again on the chip brings back the results with the host's choice, a guest's stay hidden, and it can be cancelled, hidden and taken`);
+  }
 
   assert.deepEqual(errors, []);
   console.log("play-again-prove: all passed");

@@ -2,7 +2,7 @@
 // bottom stack when the Fortunes button is pressed (docs/design/polish.md: one thing at a time, hide complexity until asked).
 // Plenty and Monopoly pick their goods here with resource chips; the wayfarer and the path fortune arm a pick on the board.
 // Playing closes the tray. Names come from src/lib/game/fortunes.ts, the same set the seat menu's breakdown uses.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
@@ -11,6 +11,7 @@ import { FORTUNES, WAYFARER_EFFECT } from "@/lib/game/fortunes";
 import { legalRoads, playable, wayfarerMode } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES, RESOURCE_LABEL, type DevKind, type PlayerState, type Resource } from "@/lib/game/types";
+import { sheetMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +20,7 @@ const lower = (r: Resource) => RESOURCE_LABEL[r].toLowerCase();
 // Plenty's chips count their picks in the label and the caption under them is a live region; Monopoly's are radios.
 function Chips({ kind, picks, bank, onPick }: { kind: "plenty" | "monopoly"; picks: Resource[]; bank: Record<Resource, number>; onPick: (r: Resource) => void }) {
   return (
-    <div role={kind === "plenty" ? "group" : "radiogroup"} aria-label={kind === "plenty" ? "Goods to take" : "Kind to take"} className="flex gap-[4px]">
+    <div role={kind === "plenty" ? "group" : "radiogroup"} aria-label={kind === "plenty" ? "Goods to take" : "Kind to take"} className="fortune-chips flex gap-[4px]">
       {RESOURCES.map((r) => {
         const Icon = RESOURCE_ICON[r];
         const n = picks.filter((x) => x === r).length;
@@ -63,6 +64,7 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
 
   // #378: focus lands on Close, Tab cycles inside, and goes back to the Fortunes button on close. Esc or a press outside closes.
   useFocusTrap(root, true, undefined, opener);
+  useLayoutEffect(() => sheetMotion(root.current!), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -127,10 +129,10 @@ export function FortuneTray({ me, opener, onClose, className }: { me?: PlayerSta
       aria-modal="true"
       aria-labelledby="fortune-title"
       data-testid="fortune-tray"
-      className={cn("hand-in pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex max-w-md flex-col gap-2 overflow-y-auto rounded-[24px] bg-surface p-[12px] shadow-[0_8px_32px_rgb(28_25_21/0.18)]", className)}
+      className={cn("pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex max-w-md flex-col gap-2 overflow-y-auto rounded-[24px] bg-surface p-[12px] shadow-[0_8px_32px_rgb(28_25_21/0.18)]", className)}
     >
       <div className="flex items-center justify-between gap-[12px] pl-1">
-        <h2 id="fortune-title" className="text-title">
+        <h2 id="fortune-title" className="fortune-title text-title">
           Fortunes
         </h2>
         <Button variant="ghost" className="size-[44px] min-w-[44px] p-0" onClick={onClose} aria-label="Close" back>

@@ -8,9 +8,10 @@
 // #1608: a five or six seat table numbers its seats (SeatNo, `PlayerState.seat`) beside each dot; a classic seat has no number.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type LucideIcon, Route, Swords } from "lucide-react";
-import { PlayerMenu, SeatBubbles } from "@/components/game/chunks";
+import { AwayCount, PlayerMenu, SeatBubbles } from "@/components/game/chunks";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import { seatAway } from "@/components/game/seat-away";
+import { useMomentUp } from "@/components/game/Dice";
 import { TrayFailed } from "@/components/game/TrayFailed";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import { shortNames } from "@/components/game/short-names";
@@ -70,7 +71,7 @@ function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: 
   const away = seatAway(useGame((s) => s.seats), p);
   const strip = short !== undefined;
   const hidden = p.id === actor && p.hidden.vp > 0 ? p.hidden.vp : 0;
-  const goods = cards(p);
+  const goods = cards(useMomentUp((s) => s.before)?.state?.players.find((q) => q.id === p.id) ?? p);
   const fortunes = p.fortunes ?? hiddenCount(p);
   const path = useMemo(() => roadLength(state, p.id), [state, p.id]);
   // #1509: the strip draws the whole name when it fits its line, and the short form when it would be cut, measured, not
@@ -90,20 +91,22 @@ function SeatLine({ p, actor, short }: { p: PlayerState; actor: string; short?: 
   }, [strip, label, p.seat]);
   // #420: a strip cell under 100 px shows the die without the points during the roll-off.
   const awayMark = away ? (
-    <span data-testid="seat-away" className="seat-away flex min-w-3 shrink-[9] items-center gap-0.5 text-zinc-700">
+    <span data-testid="seat-away" className={cn("seat-away flex min-w-3 shrink-[9] items-center gap-0.5 text-zinc-700", !strip && "mr-auto")}>
       {/* A struck ring: the seat's circle with a line through it, in CSS so it costs no icon. */}
       <span className="relative size-2.5 shrink-0 rounded-full border-[1.5px] border-current after:absolute after:-inset-x-0.5 after:top-1/2 after:h-[1.5px] after:-rotate-45 after:bg-current" />
       <span aria-hidden="true" className={cn("truncate", strip && "text-caption @max-[200px]:hidden")}>
         Away
       </span>
+      {p.kind === "human" ? <LazyBoundary failed={null}><AwayCount pid={p.id} /></LazyBoundary> : null}
       <span className="sr-only">reconnecting</span>
     </span>
   ) : null;
+  const vp = publicVP(state, p.id);
   const points = (
     <span data-testid="seat-vp" className={cn("shrink-0 tabular-nums", strip ? cn("text-xs text-zinc-700", state.phase === "rollOff" && "@max-[100px]:hidden") : "ml-auto text-[15px] font-bold leading-5")}>
-      {publicVP(state, p.id)}
-      {strip ? <span aria-hidden="true"> pts</span> : null}
-      <span className="sr-only"> points{hidden ? `, plus ${hidden} hidden` : ""}</span>
+      {vp}
+      {strip ? <span aria-hidden="true">{vp === 1 ? " pt" : " pts"}</span> : null}
+      <span className="sr-only">{vp === 1 ? " point" : " points"}{hidden ? `, plus ${hidden} hidden` : ""}</span>
       {hidden && !strip ? (
         <span aria-hidden="true" className="text-[13px] font-medium text-zinc-700">
           +{hidden}

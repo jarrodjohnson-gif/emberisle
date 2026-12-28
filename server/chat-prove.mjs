@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
+import { connectTable } from "../src/lib/net/table.ts";
 import { allow, cleanText, loadEmotes, remember } from "./chat.mjs";
 
 // 1. Unit tests -------------------------------------------------------------
@@ -21,6 +22,21 @@ assert.equal(cleanText("\u200b\u200b"), null);
 assert.equal(cleanText(""), null);
 assert.equal(cleanText("   "), null);
 assert.equal(cleanText(42), null);
+// #3199: the flags of England, Scotland and Wales are a black flag, invisible tag letters and an end tag. Whole flags stay.
+{
+  const tags = (s) => Array.from(s, (c) => String.fromCodePoint(0xe0000 + c.codePointAt(0))).join("");
+  const flag = (s) => `\u{1F3F4}${tags(s)}\u{E007F}`;
+  for (const id of ["gbeng", "gbsct", "gbwls"]) assert.equal(cleanText(`go ${flag(id)}!`), `go ${flag(id)}!`, `the ${id} flag is kept whole`);
+  assert.equal(cleanText("\u{1F3F4}"), "\u{1F3F4}", "a plain black flag stays");
+  // Tag characters that are not part of a whole flag are still stripped: they could hide text.
+  assert.equal(cleanText(`hi${tags("secret")}\u{E007F}`), "hi", "tags with no flag");
+  assert.equal(cleanText(`\u{1F3F4}${tags("gbeng")} x`), "\u{1F3F4} x", "a flag with no end tag");
+  assert.equal(cleanText(flag("a long hidden line")), "\u{1F3F4}", "a flag with a message in it");
+  assert.equal(cleanText(`${tags("x")}${flag("gbsct")}${tags("y")}\u200b`), flag("gbsct"), "tags around a flag");
+  // A flag that ends at 200 stays; one the cut goes through goes whole, never as a plain black flag.
+  assert.equal(cleanText("x".repeat(193) + flag("gbeng") + "y"), "x".repeat(193) + flag("gbeng"));
+  for (const n of [194, 198, 199]) assert.equal(cleanText("x".repeat(n) + flag("gbeng")), "x".repeat(n), `a flag cut after ${200 - n}`);
+}
 
 const kept = remember([], { n: 0 });
 for (let i = 1; i < 60; i++) remember(kept, { n: i });
@@ -234,6 +250,38 @@ async function freshTable(names) {
   ember.send({ type: "chat", text: "still here" });
   await tide.next("chat");
   console.log("an over-limit frame closes only that socket; the table carries on");
+}
+
+// #3057: a line typed while the page is reconnecting reaches the table, once and in order, for the sender too.
+{
+  const seat = (first) => {
+    const c = { heard: [], welcomes: 0 };
+    const seen = new Promise((res) => (c.seen = res));
+    c.t = connectTable(`ws://127.0.0.1:${port}`, {
+      welcome: (w) => { c.welcomes++; c.seen(w); },
+      chat: (l) => c.heard.push(l.text),
+    }, WebSocket);
+    first(c.t);
+    return seen.then((w) => Object.assign(c, { code: w.code }));
+  };
+  const until = async (ok, what) => {
+    for (const end = Date.now() + 5000; !ok(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() > end) fail(what, { ann: ann.heard, bea: bea.heard });
+  };
+  const ann = await seat((t) => t.open({ name: "Ann" }));
+  const bea = await seat((t) => t.join(ann.code, { name: "Bea" }));
+  ann.t.say("one");
+  await until(() => ann.heard.length === 1 && bea.heard.length === 1, "the first line");
+  ann.t.drop();
+  ann.t.say("typed while reconnecting");
+  await until(() => ann.welcomes === 2, "Ann sits back down");
+  ann.t.say("three");
+  await until(() => ann.heard.includes("three") && bea.heard.includes("three"), "the last line");
+  await new Promise((r) => setTimeout(r, 300)); // a second copy would come right behind
+  assert.deepEqual(ann.heard, ["one", "typed while reconnecting", "three"], "Ann hears all three lines once, in order");
+  assert.deepEqual(bea.heard, ["one", "typed while reconnecting", "three"], "Bea hears all three lines once, in order");
+  ann.t.close();
+  bea.t.close();
+  console.log("chat typed while reconnecting reaches both players once, in order");
 }
 
 host.kill("SIGKILL");
