@@ -557,6 +557,8 @@ interface GameStore {
   // Bumped by the first game state after each welcome, in the same update that loads it (a join, a page-load rejoin or a
   // reconnect). The turn moment and gain lines take that state as their baseline and say nothing about it.
   synced: number;
+  // #3262: the seat that last had the device in pass and play; null after a load. Another seat's hand waits for its tap (covered).
+  seen: string | null;
   // A welcome has come and its first state has not: loadState bumps `synced`.
   resync: boolean;
   // How many spectators the table has, from `seats {watching}` (#347).
@@ -802,6 +804,17 @@ function tap(note: CommitNote) {
   }
 }
 
+// #3262: the seat the device belongs to in pass and play: the first seat still owing a discard, whoever rolled the 7, else the
+// seat on turn.
+export const holder = (s: GameState) => (s.phase === "discard" && s.players.find((p) => s.discardNeeded[p.id]! > 0)?.id) || s.current;
+// True while that seat's hand waits under the "Pass to" cover (PassCover.tsx). A seat with nothing private yet needs none: the
+// roll-off and the opening, until its first goods (as HandDock).
+export function covered({ mode, state, seen }: GameStore) {
+  if (mode !== "hotseat" || !state || state.phase === "over") return false;
+  const id = holder(state);
+  return id !== seen && (!/^(rollOff|setup)/.test(state.phase) || Object.values(state.players.find((p) => p.id === id)!.resources).some(Boolean));
+}
+
 export const useGame = create<GameStore>((set, get) => ({
   screen: "title",
   name: savedName(),
@@ -842,6 +855,7 @@ export const useGame = create<GameStore>((set, get) => ({
   lobbyLog: "",
   spectator: false,
   synced: 0,
+  seen: null,
   resync: false,
   watching: 0,
   ttt: null,
@@ -1046,7 +1060,7 @@ export const useGame = create<GameStore>((set, get) => ({
     const nextState = automated
       ? logBotAction(state, res.state, action, actor, state.players.find((p) => p.id === actor)?.name.replace(/ \(bot\)$/i, "") ?? actor)
       : res.state;
-    set({ state: nextState, localTrade: get().localTrade + Number(action.type === "bankTrade" || (action.type === "respondTrade" && action.accept)), gameLog: appendLog(get().gameLog, newLog(state.log, nextState.log)), error: null, announcement: null, toast: null, buildMode: "none", roadPicks: [], pendingSteal: null });
+    set({ state: nextState, seen: holder(state), localTrade: get().localTrade + Number(action.type === "bankTrade" || (action.type === "respondTrade" && action.accept)), gameLog: appendLog(get().gameLog, newLog(state.log, nextState.log)), error: null, announcement: null, toast: null, buildMode: "none", roadPicks: [], pendingSteal: null });
     hear(state, nextState, localId, mode);
     tap({ deal: deals, before: state, after: nextState, action, actor, automated });
     const robbery = captureRobbery(`${deals}`, state, res.state, actor, action);
@@ -1197,7 +1211,7 @@ export const useGame = create<GameStore>((set, get) => ({
   },
   highlights: () => {
     const { state, localId, mode, buildMode, legal, roadPicks } = get();
-    if (!state) return { vertices: [], edges: [], hexes: [] };
+    if (!state || covered(get())) return { vertices: [], edges: [], hexes: [] };
     if (buildMode === "roadCard") {
       // Same rules online and offline: the client holds the whole board, and the host re-checks the play.
       const actor = mode === "hotseat" ? state.current : localId;

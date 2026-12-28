@@ -1431,6 +1431,9 @@ jobs:
         run: npm run rat-robbery-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run award-markers-prove
+      # #3469: the army flag stands out from its stronghold.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
+        run: npm run army-flag-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run payout-flight-prove
       # #3099: a practice game survives a reload, Back and a closed tab.
@@ -1571,6 +1574,9 @@ jobs:
         run: npm run title-card-fit-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-9'
         run: npm run open-table-prove
+      # #3309: 35 s locally.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-c'
+        run: npm run lobby-games-gaps-ui-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-16'
         run: npm run title-chunks-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'flows-b'
@@ -1735,6 +1741,8 @@ jobs:
       # #3202: a pass and play game survives a reload, and never shows more than was on screen. About 2 minutes.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run pass-and-play-save-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run pass-cover-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
         run: npm run seat-dot-ring-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-11'
