@@ -384,6 +384,8 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       uSky: { value: lin(0.9, 1.15, 1.15) },
       uSunDir: { value: new THREE.Vector3(8, 16, 6).normalize() },
       uPaper: { value: PAPER },
+      uMirror: { value: 1 },
+      uTune: { value: new THREE.Vector4(2.4, 0.62, 0.05, 0.55) },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -447,6 +449,9 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       uniform vec3 uSky;
       uniform vec3 uSunDir;
       uniform vec3 uPaper;
+      uniform float uMirror;
+      uniform vec4 uTune;
+      uniform mat4 projectionMatrix;
       varying float vCoast;
       varying vec2 vRest;
       varying vec2 vInward;
@@ -484,6 +489,28 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
 
         float F = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
         c = mix(c, uSky, 0.02 + 0.55 * F);
+
+        if (uMirror > 0.0 && vCoast < 1.7) {
+          float K = mix(1.0, uTune.x, smoothstep(0.75, 0.93, V.y));
+          vec3 R = vec3(-V.x, V.y / K, -V.z);
+          vec2 bend = 0.5 * (N.xz + 0.09 * vec2(sin(vWorld.z * 38.0 + 5.0 * sin(vWorld.x * 3.0) + uTime * 1.3 * uMotion), 0.0));
+          float tmax = uTune.y * K / V.y, dt = tmax / 14.0;
+          for (float i = 0.5; i < 14.0; i += 1.0) {
+            float t = i * dt;
+            vec3 at = vec3(vWorld.x, 0.0, vWorld.z) + R * t;
+            at.xz += bend * min(t, 0.35) * 0.6;
+            vec4 v = viewMatrix * vec4(at, 1.0), q = projectionMatrix * v;
+            vec2 suv = q.xy / q.w * 0.5 + 0.5;
+            float up = sceneZ(suv) - v.z;
+            if (up > 0.0 && at.y + up * V.y > uTune.z + 0.08) {
+              vec3 img = texture2D(uUnder, suv).rgb;
+              img = mix(img, img * vec3(0.55, 1.0, 1.05), 0.6);
+              float k = uTune.w * (1.0 - 0.75 * smoothstep(0.2, 1.0, i / 14.0)) * smoothstep(0.0, 0.05, d0);
+              c = mix(c, img, uMirror * k);
+              break;
+            }
+          }
+        }
 
         float glint = pow(max(dot(reflect(-V, N), uSunDir), 0.0), 900.0);
         float fleck = 0.0, sunward = dot(reflect(-V, N), uSunDir);
