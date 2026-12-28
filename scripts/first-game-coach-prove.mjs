@@ -598,6 +598,33 @@ try {
       }
     }
     assert.deepEqual(words, WORDS.map((w) => `Tip · ${w}`), `${tag}: the tips, word for word`);
+    // On a sideways phone the wayfarer tip takes the place of the "rolled 7!" line, so the dice row must be what shows the 7.
+    if (width > height && touch) for (const [w, h] of [[890, 626], [678, 466], [568, 320]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate(() => window.__tip(4));
+      await page.getByTestId("first-game-coach").filter({ hasText: WORDS[4] }).waitFor();
+      // The person's own roll comes up 7, over the one that was in the row.
+      await page.evaluate(() => {
+        const g = window.__emberisle, s = structuredClone(g.getState().state);
+        g.setState({ state: Object.assign(s, { phase: "robber", dice: [3, 4], rolls: s.rolls + 1, seq: s.seq + 1, discardNeeded: {} }) });
+      });
+      await page.getByTestId("first-game-coach").filter({ hasText: WORDS[9] }).waitFor();
+      await page.waitForFunction(() => !document.querySelector('[data-testid="roll-moment"]') && !window.__emberisle.getState().banner);
+      const seen = await page.evaluate(() => {
+        const row = document.querySelector('[data-testid="dice-row"]');
+        const dice = [...(row?.querySelectorAll('[data-testid="die"]') ?? [])];
+        // Each die is whole on the screen, clear of the tip (which taps pass through), and nothing lies over it.
+        const card = document.querySelector('[data-testid="first-game-coach"]'), c = card.getBoundingClientRect();
+        const clear = dice.filter((d) => {
+          const r = d.getBoundingClientRect(), at = document.elementsFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)[0];
+          return r.width > 8 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && row.contains(at) &&
+            !(r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top);
+        });
+        return { faces: dice.map((d) => Number(d.dataset.value)), clear: clear.length, visible: row?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ?? false,
+          tip: card.textContent };
+      });
+      assert.ok(seen.tip?.includes(WORDS[9]) && seen.visible && seen.clear === 2 && seen.faces.join() === "3,4", `${w}x${h}: the dice row shows the 7 while the wayfarer tip is up ${JSON.stringify(seen)}`);
+    }
     assert.deepEqual(words.filter((w) => /\d+ of \d+|\bpips?\b|\btap/i.test(w)), [], `${tag}: no tip counts, says pips or says tap`);
     await context.close();
     console.log(`${tag}: ${words.length} tips word for word, ${touch && width > height ? "none over a hex, " : ""}the number hint clear of its corner and the edge`);

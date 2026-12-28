@@ -30,7 +30,7 @@ export function SetupPipHints() {
     return s.highlights().vertices.join("\0");
   });
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number; up: number; down: number } | null>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number; top: number; bottom: number } | null>(null);
   const hintRef = useRef<HTMLDivElement>(null);
 
   const opening = legalKey.length > 0;
@@ -78,7 +78,7 @@ export function SetupPipHints() {
       const p = isle?.screenOf(focusId) ?? null;
       // The corner's mark and the outpost a tap shows on it (#3291): the hint stands clear of both.
       const box = isle?.cueBoxes([focusId])[0];
-      setAnchor(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { ...p, up: Math.max(0, p.y - (box?.top ?? p.y)), down: Math.max(0, (box?.bottom ?? p.y) - p.y) } : null);
+      setAnchor(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { ...p, top: Math.min(p.y, box?.top ?? p.y), bottom: Math.max(p.y, box?.bottom ?? p.y) } : null);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -88,18 +88,16 @@ export function SetupPipHints() {
   useLayoutEffect(() => {
     const el = hintRef.current;
     if (!el || !anchor) return;
-    el.style.left = `${anchor.x}px`;
-    el.style.top = `${anchor.y}px`;
-    // Above the corner; below it where the screen's top is too near.
+    // The box starts at the corner (the style below). Above the corner; below it where the screen's top is too near.
     const { width, height } = el.getBoundingClientRect();
-    const above = anchor.y - anchor.up - GAP - height;
-    const top = above >= EDGE ? above : Math.min(anchor.y + anchor.down + GAP, window.innerHeight - EDGE - height);
+    const above = anchor.top - GAP - height;
+    const top = above >= EDGE ? above : Math.min(anchor.bottom + GAP, window.innerHeight - EDGE - height);
     const left = Math.max(EDGE, Math.min(anchor.x - width / 2, window.innerWidth - EDGE - width));
     el.style.marginLeft = `${left - anchor.x}px`;
     el.style.marginTop = `${top - anchor.y}px`;
   }, [anchor]);
 
-  if (!opening || !state || !focusId || !anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) return null;
+  if (!opening || !state || !focusId || !anchor) return null;
   const vertex = state.vertices.find((v) => v.id === focusId);
   if (!vertex) return null;
   const numbers = payingNumbers(state, vertex);
