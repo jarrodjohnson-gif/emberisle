@@ -11,7 +11,7 @@
 // 7. A sheet closed while it still rises sinks from where it is.
 // 8. Sound takes the Table menu's place without a second rise, and sinks as the menu does.
 // The moments inside a motion are read by setting the animation's own clock, so a slow machine reads the same values.
-// Run: npm run sheet-motion-prove   (-- --engine webkit: the same in Safari's engine; -- --size 390x844: one size)
+// Run: npm run sheet-motion-prove   (-- --engine webkit: the same in Safari's engine; -- --size 390x844: one size of the three)
 import assert from "node:assert/strict";
 import { chromium, webkit } from "./proof-browser.mjs";
 import { sheetAtRest } from "./sheet-at-rest.mjs";
@@ -26,7 +26,7 @@ const SIZES = [
   // Three seats fit over the control column here, and the Table menu with them.
   { tag: "890x626", width: 890, height: 626, seats: 3, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ].filter((v) => !arg("--size") || v.tag === arg("--size"));
-assert.ok(SIZES.length, `--size ${arg("--size")}: 390x844, 844x390 or 890x626`);
+assert.ok(SIZES.length, `--size ${arg("--size")}: 390x844 or 844x390`);
 const PORT = Number(process.env.VITE_PORT) || 8531;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
