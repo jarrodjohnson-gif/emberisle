@@ -254,8 +254,7 @@ body {
 aside .seat-card { max-width: 256px; }
 .hud-header [data-testid="seat-strip"] { height: 44px; align-self: flex-start; }
 .hud-header [data-testid="seat-strip"] :is(.seat-card, div:not([data-scroll]):has(> .seat-card)) { height: 44px; }
-.hud-header .seat-card > button, .hud-header > div:has(> [data-testid="seat-strip"]) :is([aria-label="Table menu"], [aria-label^="Open chat"], [data-testid="watching-badge"]) { --spacing: min(0.25rem, 4px); }
-.hud-header > div:has(> [data-testid="seat-strip"]) > [aria-label^="Open chat"] { flex: none; }
+.hud-header .seat-card > button, .hud-header > div:has(> [data-testid="seat-strip"]) :is([aria-label="Table menu"], [aria-label^="Open chat"], [data-testid="watching-badge"], [data-chat-slot]) { --spacing: min(0.25rem, 4px); }
 .hud-header > div:has(> [data-testid="seat-strip"]) [aria-label="Table menu"] { display: flex; }
 /* #2988: below 48rem a computer window shows the strip (SeatRail.tsx); its `w-24` cells stay 96 px at large text, so the online
    header keeps its room for the countdown and its buttons. */
