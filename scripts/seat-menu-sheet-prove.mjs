@@ -103,6 +103,8 @@ const measure = (page, insets) =>
     scroller.scrollTop = scroller.scrollHeight;
     const scrolledEnd = outside();
     const contentScrolledEnd = outside(CONTENT);
+    // The room between the last thing in the sheet and the sheet's bottom border, with the scroll at its end.
+    const under = menu.getBoundingClientRect().bottom - parseFloat(getComputedStyle(menu).borderBottomWidth) - Math.max(...[...menu.querySelectorAll(CONTENT)].map((el) => el.getBoundingClientRect().bottom));
     scroller.scrollTop = 0;
     const ledger = menu.querySelector('[data-testid="score-breakdown"]');
     const hint = menu.querySelector('[data-testid="hidden-point-hint"]');
@@ -134,6 +136,7 @@ const measure = (page, insets) =>
       vh: innerHeight,
       box: box(menu),
       tray: box(document.querySelector("[data-hud-stack]")),
+      under,
       bottomRoom: parseFloat(getComputedStyle(menu).borderBottomWidth),
       bottomRoomColour: getComputedStyle(menu).borderBottomColor === getComputedStyle(menu).backgroundColor,
       radius: getComputedStyle(menu).borderTopLeftRadius,
@@ -191,7 +194,11 @@ try {
       assert.equal(m.sheetOverflowX, null, `${tag} ${label}: sheet has no horizontal overflow (${m.sheetOverflowX})`);
       assert.equal(m.docOverflowX, null, `${tag} ${label}: document has no horizontal overflow (${m.docOverflowX})`);
       if (phone) {
-        assert.ok(Math.abs(m.box.b - (upright ? m.tray.b : m.vh)) <= 0.5, `${tag} ${label}: the sheet rests on the bottom edge, upright the tray's ${JSON.stringify(m.box)}`);
+        // #3428: upright the sheet has the tray's edges, and those are pinned here too: 12 px above the bottom and 16 px from the
+        // sides, or the inset where it is larger, and 720 px wide at most, in the middle.
+        const side = [Math.max(16, insets.left), m.vw - Math.max(16, insets.right)], spare = Math.max(0, side[1] - side[0] - 720) / 2;
+        const edges = { l: side[0] + spare, r: side[1] - spare, b: m.vh - Math.max(12, insets.bottom) };
+        assert.ok(Math.abs(m.box.b - (upright ? edges.b : m.vh)) <= 0.5 && (!upright || Math.abs(m.box.b - m.tray.b) <= 0.5), `${tag} ${label}: the sheet rests on the bottom edge, upright the tray's ${JSON.stringify([m.box, m.tray, edges])}`);
         assert.equal(m.radius, "22px", `${tag} ${label}: 22 px top corners`);
         assert.ok(m.bottomRoom >= (upright ? 16 : Math.max(16, insets.bottom)) && m.bottomRoomColour && (!upright || m.box.b <= m.vh - insets.bottom), `${tag} ${label}: the sheet's bottom room ${m.bottomRoom} px, in the sheet's colour, clears the home bar`);
         assert.deepEqual(m.outside, [], `${tag} ${label}: every control inside the safe area`);
@@ -201,8 +208,8 @@ try {
         assert.ok(close && close.w >= 44 && close.h >= 44, `${tag} ${label}: a 44 px Close ${JSON.stringify(close)}`);
         assert.ok(m.heading?.includes(await page.evaluate((id) => window.__emberisle.getState().state.players.find((p) => p.id === id).name, id)), `${tag} ${label}: the sheet names the seat`);
         if (upright) {
-          assert.ok(Math.abs(m.box.l - m.tray.l) <= 0.5 && Math.abs(m.box.r - m.tray.r) <= 0.5, `${tag} ${label}: the sheet has the tray's left and right edges ${JSON.stringify(m.box)}`);
-          assert.ok(m.box.t >= m.stripBottom + 7.5, `${tag} ${label}: the sheet's top edge ${m.box.t} is 8 px or more under the seats, which end at ${m.stripBottom}`);
+          assert.ok(m.box.l === edges.l && m.box.r === edges.r && m.tray.l === edges.l && m.tray.r === edges.r, `${tag} ${label}: the sheet has the tray's left and right edges ${JSON.stringify([m.box, m.tray, edges])}`);
+          assert.ok(m.box.t >= m.stripBottom + 7.5 && m.under >= 0 && m.under <= 1, `${tag} ${label}: the sheet's top edge ${m.box.t} is 8 px or more under the seats, which end at ${m.stripBottom}, and the sheet is no taller than what is in it (${m.under} px over)`);
         } else {
           // #2195: 320 px, or the room left of the screen's middle when that is less (667x375, 568x320).
           const edge = Math.max(12, insets.left);

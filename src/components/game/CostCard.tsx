@@ -11,7 +11,7 @@ import { GoodsRow } from "@/components/game/GoodsRow";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { victoryTarget } from "@/lib/game/rules";
-import { useGame } from "@/lib/game/store";
+import { covered, holder, useGame } from "@/lib/game/store";
 import {
   COST,
   LARGEST_ARMY_MIN,
@@ -31,7 +31,8 @@ const WORTH: [string, number][] = [
 
 export function CostCard({ onClose }: { onClose: () => void }) {
   const target = useGame((s) => victoryTarget(s.state ?? {}));
-  const me = useGame((s) => (s.spectator ? undefined : s.state?.players.find((p) => p.id === (s.mode === "hotseat" ? s.state!.current : s.localId))));
+  // #3262: under the "Pass to" cover no seat's goods show.
+  const me = useGame((s) => (s.spectator || covered(s) ? undefined : s.state?.players.find((p) => p.id === (s.mode === "hotseat" ? holder(s.state!) : s.localId))));
   const root = useRef<HTMLDivElement>(null);
   useFocusTrap(root, true, undefined, useGame.getState().costsOpener);
   const backdrop = useBackdropClose(onClose);

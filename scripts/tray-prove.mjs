@@ -1,7 +1,7 @@
 // #1539 one tray (docs/design/one-tray, slice B). In a practice game past setup, at 390x844 and 844x390 (touch) and 1280x720:
 // - my main turn: the tray's three parts. The status reads "Your turn" inside the bottom stack; the hand is five numbers,
-//   each with its name at 12 px or more; outside the sideways-phone column Build, Trade and End turn share one row, End
-//   turn primary (#1f3d3b). In the column the row holds Build and Trade, and End turn is the pinned footer;
+//   each with its name at 12 px or more; outside the sideways-phone column Build, Trade and End turn share one row, Build
+//   primary (#1f3d3b) as the hand can pay for a path (#3332). In the column the row holds Build and Trade, and End turn is the pinned footer;
 // - every button and hand column in the stack is at least 44 px in both directions, no visible text in the stack is under
 //   12 px, and the stack lies inside the viewport;
 // - the Build list: each row in every state a crafted hand reaches (ready with a Place or "Buy · N left" pill, missing
@@ -226,7 +226,7 @@ try {
       const row = s.actions.map((b) => b.name);
       check(JSON.stringify(row) === JSON.stringify(["build-open", "Trade", "End turn"]), `${at}: the action row is ${JSON.stringify(row)}, want Build, Trade, End turn`);
       check(new Set(s.actions.map((b) => b.top)).size === 1, `${at}: the action row is one row ${JSON.stringify(s.actions)}`);
-      check(s.buttons.find((b) => b.name === "End turn")?.primary && s.buttons.filter((b) => b.primary).length === 1, `${at}: End turn is the one primary button`);
+      check(s.buttons.find((b) => b.name === "build-open")?.primary && s.buttons.filter((b) => b.primary).length === 1, `${at}: Build is the one primary button`);
     } else {
       check(s.buttons.some((b) => b.name === "build-open") && s.buttons.some((b) => b.name === "End turn"), `${at}: the column has Build and End turn ${JSON.stringify(s.buttons.map((b) => b.name))}`);
     }

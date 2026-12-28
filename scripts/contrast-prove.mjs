@@ -439,8 +439,8 @@ try {
       return {
         ink: px(getComputedStyle(path.querySelector(".build-pill")).color),
         green: px(getComputedStyle(path.querySelector(".build-pill")).backgroundColor),
-        check: px(getComputedStyle(build.querySelector(".build-ready-mark")).color),
-        checkFill: px(getComputedStyle(build.querySelector(".build-ready-mark")).backgroundColor),
+        buildWord: px(getComputedStyle(build).color),
+        buildFill: px(getComputedStyle(build).backgroundColor),
         label: px(getComputedStyle(strong.querySelector("b")).color),
         paper: px(getComputedStyle(sheet).backgroundColor),
         ring: px(getComputedStyle(ringed).color),
@@ -449,7 +449,7 @@ try {
       };
     });
     sampled.push([`${tag} Ready row's Place pill white on ink`, ratio(chips.ink, chips.green)]);
-    sampled.push([`${tag} Build button's Ready check white on green`, ratio(chips.check, chips.checkFill)]);
+    sampled.push([`${tag} Build button's word white on ink`, ratio(chips.buildWord, chips.buildFill)]);
     sampled.push([`${tag} Missing row name on the sheet`, ratio(chips.label, chips.paper)]);
     sampled.push([`${tag} "You need" line red on the sheet`, ratio(chips.badgeInk, chips.badgeFill)]);
     const ring = ratio(chips.ring, chips.paper);

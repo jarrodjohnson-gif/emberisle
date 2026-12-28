@@ -80,6 +80,7 @@ function useTargets() {
   // highlights() reads legal and roadPicks too; subscribing to them re-renders when they change.
   useGame((s) => s.legal);
   useGame((s) => s.roadPicks);
+  useGame((s) => s.seen);
   const highlights = useGame((s) => s.highlights);
   const actor = mode === "hotseat" ? (state?.current ?? localId) : localId;
   // The names only change with the board, not with every arming or pick.

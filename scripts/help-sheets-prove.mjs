@@ -67,6 +67,7 @@ const read = (s) => {
   const hit = document.elementFromPoint(cb.x + cb.width / 2, cb.y + cb.height / 2);
   return {
     wash: rgba(ws.backgroundColor),
+    washColour: ws.backgroundColor,
     blur: ws.backdropFilter,
     gutter: [ws.paddingTop, ws.paddingRight, ws.paddingBottom, ws.paddingLeft],
     edges: { left: Math.round(sb.left), right: Math.round(innerWidth - sb.right), bottom: Math.round(innerHeight - sb.bottom) },
@@ -130,9 +131,8 @@ try {
       const tag = `${size} ${s.row}`;
       await open(page, s);
       const got = await page.evaluate(read, s);
-      // #3428: every sheet's one backdrop, rgba(20, 50, 54, 0.28): 0.28 x 255 = 71.4. The canvas stores a translucent pixel
-      // premultiplied, so a channel can read back two off at this alpha.
-      assert.ok([20, 50, 54].every((v, i) => Math.abs(got.wash[i] - v) <= 2), `${tag}: the wash is the one dark teal (${got.wash})`);
+      // #3428: every sheet's one backdrop, to the digit. Its alpha as painted: 0.28 x 255 = 71.4.
+      assert.equal(got.washColour, "rgba(20, 50, 54, 0.28)", `${tag}: the wash is the one dark teal`);
       assert.ok(Math.abs(got.wash[3] - 71.4) <= 1, `${tag}: the wash is 28 % opaque (alpha ${got.wash[3]} of 255)`);
       assert.equal(got.blur, "none", `${tag}: no blur behind the sheet`);
       const gutter = width >= 1024 ? "24px" : "16px";
