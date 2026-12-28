@@ -570,6 +570,21 @@ try {
       words.push(m.says);
       assert.ok(m.inside && m.target.every((v) => v >= 44), `${tag} tip ${i + 1}: inside the screen, with a 44 px Skip ${JSON.stringify(m)}`);
       if (width > height && touch) assert.equal(m.hexes, 0, `${tag} tip ${i + 1}: over no hex`);
+      if (i === 5 || i === 6) {
+        // Choosing a spot: a tip over the island leaves it free, and comes back after; the column's tip stays.
+        const arm = async (mode) => {
+          await page.evaluate((mode) => window.__emberisle.getState().setBuildMode(mode), mode);
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r))));
+          return page.getByTestId("first-game-coach").evaluate((el) => {
+            const shown = { checkOpacity: true, checkVisibilityCSS: true };
+            window.__tipCard = window.__tipCard?.isConnected ? window.__tipCard : el;
+            return [el.checkVisibility(shown), el.querySelector("button").checkVisibility(shown), el === window.__tipCard, JSON.stringify(el.getBoundingClientRect())];
+          });
+        };
+        const [was, armed, after] = [await arm("none"), await arm(i === 5 ? "path" : "outpost"), await arm("none")], column = width > height && touch;
+        assert.deepEqual(armed.slice(0, 3), [column, column, true], `${tag} tip ${i + 1}: goes from sight while a build is armed, unless it is in the column`);
+        assert.deepEqual([was, after], [[true, true, true, was[3]], was], `${tag} tip ${i + 1}: comes back as the same element, so it is not read out again, in the same place`);
+      }
       if (i === 0 || i === 2) {
         const chips = await page.evaluate(async () => {
           const g = window.__emberisle, out = [];
@@ -598,6 +613,46 @@ try {
       }
     }
     assert.deepEqual(words, WORDS.map((w) => `Tip · ${w}`), `${tag}: the tips, word for word`);
+    // On the smallest phone the tip lies low over the island: a tap on the legal spot nearest to Skip is still the island's.
+    if (width === 390) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      for (const [i, mode] of [[5, "path"], [6, "outpost"], [9, "none"]]) {
+        await page.evaluate((i) => window.__tip(i), i);
+        await page.getByTestId("first-game-coach").filter({ hasText: WORDS[i] }).waitFor();
+        await page.waitForFunction(() => !window.__emberisle.getState().banner && !document.querySelector('[data-testid="roll-moment"]'));
+        const skip = await page.getByRole("button", { name: "Skip tips" }).boundingBox();
+        await page.evaluate(({ mode, k }) => {
+          const g = window.__emberisle, s = structuredClone(g.getState().state), isle = window.__isle;
+          if (mode === "path") {
+            // The person's outpost stands at the free corner nearest to Skip, so its paths are right beside the button.
+            const far = (v) => { const p = isle.screenOf(v.id); return Math.hypot(p.x - k.x - k.width / 2, p.y - k.y); };
+            const free = s.vertices.filter((v) => !v.building && s.edges.every((e) => !e.path || (e.va !== v.id && e.vb !== v.id)));
+            free.sort((a, b) => far(a) - far(b))[0].building = { playerId: s.current, kind: "outpost" };
+            g.setState({ state: s });
+          }
+          window.__still = undefined;
+          g.getState().setBuildMode(mode);
+        }, { mode, k: skip });
+        const near = await (await page.waitForFunction((k) => {
+          const h = window.__emberisle.getState().highlights(), isle = window.__isle;
+          const spots = [...h.vertices, ...h.edges, ...h.hexes].map((id) => ({ id, ...isle.screenOf(id) }));
+          const now = JSON.stringify(spots), st = (window.__still ??= { now: "", n: 0 });
+          st.n = spots.length && now === st.now ? st.n + 1 : 0;
+          st.now = now;
+          if (st.n < 8) return null;
+          for (const p of spots) p.far = Math.round(Math.hypot(Math.max(k.x - p.x, 0, p.x - k.x - k.width), Math.max(k.y - p.y, 0, p.y - k.y - k.height)));
+          return spots.sort((a, b) => a.far - b.far)[0];
+        }, skip, { polling: "raf" })).jsonValue();
+        if (mode === "path") assert.ok(near.far <= 12, `320x568 tip ${i + 1}: a legal path is right beside Skip (${near.far} px)`);
+        await page.touchscreen.tap(near.x, near.y);
+        const got = await page.waitForFunction(({ id, key }) => {
+          const g = window.__emberisle.getState();
+          return localStorage.getItem(key) === '"done"' ? "Skip" : g.pendingPlace?.id === id || g.state.robberHex === id ? "spot" : null;
+        }, { id: near.id, key }, { timeout: 10_000 }).then((h) => h.jsonValue(), () => "nothing");
+        assert.equal(got, "spot", `320x568 tip ${i + 1}: a tap ${near.far} px from Skip picks the island's spot`);
+        console.log(`320x568 tip ${i + 1}: a tap ${near.far} px from Skip picks the island's spot`);
+      }
+    }
     // On a sideways phone the wayfarer tip takes the place of the "rolled 7!" line, so the dice row must be what shows the 7.
     if (width > height && touch) for (const [w, h] of [[890, 626], [678, 466], [568, 320]]) {
       await page.setViewportSize({ width: w, height: h });

@@ -461,12 +461,14 @@ export function Hud() {
   );
   // #3342: in the sideways column a tip never lies over the island. The opening tips take the column's empty middle (.hud-gap); once
   // the hand fills that, a tip takes the news line's place under the title, except from "While you waited" (#3236), which says it once.
+  // A tip that floats over the island fades out while a build or Fortune is armed: on a 320 px phone Skip tips stood next to legal
+  // spots and took their taps. It keeps its place, so nothing moves and a screen reader isn't told it again when it comes back.
   const tipInTitle = column && !/^setup/.test(state.phase);
   const tip = (
     <LazyBoundary failed={null}>
       <FirstGameCoach
         hidden={bannerShown || (tipInTitle && waited.length > 0)}
-        className={cn(!tipInTitle && "absolute inset-x-0", !tipInTitle && (column ? beside : "bottom-full mb-2"))}
+        className={cn(!tipInTitle && "absolute inset-x-0", !tipInTitle && (column ? beside : "bottom-full mb-2"), !tipInTitle && buildMode !== "none" && "opacity-0 [&_button]:invisible")}
       />
     </LazyBoundary>
   );
