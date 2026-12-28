@@ -486,6 +486,7 @@ try {
     await page.getByTestId("fortunes-button").click({ timeout: STEP_MS });
     const tray = page.getByTestId("fortune-tray");
     await tray.waitFor({ timeout: STEP_MS });
+    await sheetAtRest(tray);
     // The entry animations are done when every one of them on the tray, its backdrop and the banner has finished.
     await page.waitForFunction(() => {
       const all = document.querySelectorAll('[data-testid="fortune-tray"], [data-testid="fortune-tray-backdrop"], [data-testid="turn-banner"]');
@@ -543,6 +544,7 @@ try {
     await page.getByTestId("fortunes-button").evaluate((el) => el.click());
     const tray = page.getByTestId("fortune-tray");
     await tray.waitFor({ timeout: STEP_MS });
+    await sheetAtRest(tray);
     const big = await tray.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const inside = (n) => { const r = n.getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5; };

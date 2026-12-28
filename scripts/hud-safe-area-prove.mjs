@@ -31,6 +31,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const CHAT_PENDING = false;
@@ -557,6 +558,7 @@ async function practice(spec) {
   const seat = page.locator(`[data-menu-trigger="${await page.evaluate(() => window.__emberisle.getState().localId)}"]`);
   await seat.click();
   await page.getByTestId("player-menu").getByRole("button").first().waitFor({ timeout: STEP_MS });
+  await sheetAtRest(page.getByTestId("player-menu"));
   await prove(p, "player menu", { island: false });
   await seat.click();
   await page.getByTestId("player-menu").waitFor({ state: "detached" });
@@ -565,11 +567,13 @@ async function practice(spec) {
   await prove(p, "Table menu open", { island: false });
   await page.getByRole("button", { name: "How to play" }).click();
   await page.getByRole("dialog", { name: "How to play" }).waitFor();
+  await sheetAtRest(page.getByRole("dialog", { name: "How to play" }));
   await prove(p, "How to play", { island: false });
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "How to play" }).waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Trade", exact: true }).click();
   await page.getByTestId("trade-panel").waitFor();
+  await sheetAtRest(page.getByTestId("trade-panel"));
   await prove(p, "trade panel", { island: false });
   await centred(p, "trade panel", ".trade-composer");
   await page.keyboard.press("Escape");
