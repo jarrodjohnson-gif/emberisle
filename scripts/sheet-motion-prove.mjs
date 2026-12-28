@@ -102,6 +102,12 @@ const tools = () => {
       const s = getComputedStyle(el);
       return [el.localName, el.offsetWidth, el.offsetHeight, s.fontSize, s.fontWeight, s.color, s.backgroundColor, s.boxShadow, s.borderRadius, s.display, s.visibility, el.value ?? ""].join(" ");
     });
+  // Which of the page's layers it stands on: a box around it may rise only while its sheet is open.
+  const layers = (el) => {
+    const out = [];
+    for (let up = el; up; up = up.parentElement) out.push(getComputedStyle(up).zIndex);
+    return out.join(" ");
+  };
   const differs = (was, now) => now.flatMap((n, i) => (n === was[i] ? [] : [`${was[i]} became ${n}`])).slice(0, 4);
   // The Table menu has no Close of its own: its button closes it.
   const closeOf = (sheet) => sheet.querySelector('button[aria-label="Close"]') ?? document.querySelector('button[aria-controls="table-menu"]');
@@ -154,7 +160,7 @@ const tools = () => {
     watchClose(sel) {
       window.__left = new Promise((done) => {
         const sheet = document.querySelector(sel), wash = washOf(sheet), r = sheet.getBoundingClientRect();
-        const was = drawn(wash ?? sheet);
+        const was = drawn(wash ?? sheet), stood = layers(wash ?? sheet);
         const see = new MutationObserver(async () => {
           if (sheet.isConnected) return;
           see.disconnect();
@@ -164,6 +170,7 @@ const tools = () => {
             out.motion = read(inner, wash && copy, 150);
             out.names = [copy, ...copy.querySelectorAll("*")].flatMap((el) => ["id", "role", "data-testid", "aria-labelledby"].filter((n) => el.hasAttribute(n)));
             out.changed = differs(was, drawn(copy));
+            out.layers = [stood, layers(copy)];
             out.inert = copy.inert && copy.ariaHidden === "true";
             const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             out.pressed = copy.contains(under);
@@ -318,6 +325,7 @@ async function run(v, still) {
       assert.ok(times.every((t) => t === 150) && props.sort().join() === "opacity,transform", `${say}: closes in 150 ms on opacity and transform: ${times} ${props}`);
       assert.equal(mid.washMoves, false, `${say}: the backdrop fades out in place`);
       assert.deepEqual(left.changed, [], `${say}: the copy looks like the sheet`);
+      assert.equal(left.layers[1], left.layers[0], `${say}: the copy stands on the sheet's own layer`);
       assert.deepEqual([left.names, left.inert, left.pressed], [[], true, false], `${say}: the copy has no names and takes nothing: ${JSON.stringify(left)}`);
     }
 
