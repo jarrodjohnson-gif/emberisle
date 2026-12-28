@@ -61,7 +61,7 @@ const PORT = Number(process.env.VITE_PORT) || 8199;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true, hmr: false }, logLevel: "error" });
 await vite.listen();
 const rooms = mkdtempSync(path.join(tmpdir(), "emberisle-760-rooms-"));
-const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms } });
+const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results` } });
 const hostPort = await new Promise((resolve, reject) => {
   host.on("error", reject);
   host.stdout.on("data", (d) => { const m = String(d).match(/listening (\d+)/); if (m) resolve(Number(m[1])); });
@@ -350,6 +350,9 @@ try {
   {
     const url = `${base}?host=ws://127.0.0.1:${hostPort}`;
     const a = await open({ url });
+    // Page A opens its socket in hostTable(), before the listeners below, so they never count it.
+    const heardA = { in: 0, out: 0 };
+    a.on("websocket", (ws) => { ws.on("framereceived", () => heardA.in++); ws.on("framesent", () => heardA.out++); });
     await a.evaluate(() => window.__emberisle.getState().hostTable());
     await a.getByTestId("lobby-card").waitFor();
     const code = (await a.getByTestId("table-code").textContent()).trim();
@@ -371,10 +374,13 @@ try {
     const canon = (p) => p.evaluate(() => { const g = window.__emberisle.getState().state; return JSON.stringify([g.seq, g.phase, g.current, g.hexes, g.vertices, g.edges, g.players.map((q) => q.id)]); });
     const same = await canon(a) === await canon(b);
     const before = JSON.stringify(frames);
+    const beforeA = JSON.stringify(heardA);
     await b.evaluate(() => window.__emberisle.getState().setBoardLook("classic"));
     await settled(b, "classic");
     await a.waitForTimeout(1000);
     check(JSON.stringify(frames) === before, "choosing a look sends and receives no network message", { before, after: frames });
+    check(heardA.in > 0 && heardA.out > 0 && frames.b.in > 0 && frames.b.out > 0, "both pages' messages were being counted", { a: heardA, b: frames.b });
+    check(JSON.stringify(heardA) === beforeA, "the host's page sends and receives nothing either", { before: beforeA, after: heardA });
     check(same && await canon(a) === await canon(b), "canonical state is identical in both clients");
     const [sa, sb] = [await status(a), await status(b)];
     check(sa.displayed === "jelly" && sb.displayed === "classic" && sa.store === "jelly" && sb.store === "classic", "the two clients show different looks in one room", { sa, sb });

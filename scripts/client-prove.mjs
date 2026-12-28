@@ -860,6 +860,9 @@ try {
     const mid = await page.evaluate(() => ({ announcement: window.__emberisle.getState().announcement }));
     await page.evaluate(() => window.__emberisle.setState({ error: null }));
     await page.waitForFunction(() => document.querySelector('[data-testid="announce-error"]').textContent.trim() !== "x", null, { timeout: 5000 });
+    // The region reads y before the error is cleared, so "not x" is true at once. What the comment above says: nothing.
+    await page.waitForFunction(() => document.querySelector('[data-testid="announce-error"]').textContent.trim() === "", null, { timeout: 5000 })
+      .catch(async () => { throw new Error(`the cleared error leaves the alert region reading ${JSON.stringify(await alertText())}`); });
     console.log("quiet message, then a refused move:", JSON.stringify({ refused, mid, after: await alertText() }));
     if (!refused || mid.announcement !== null) throw new Error(`a refused move left the quiet message in the store: ${JSON.stringify({ refused, mid })}`);
   }

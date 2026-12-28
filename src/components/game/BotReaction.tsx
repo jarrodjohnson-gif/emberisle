@@ -40,8 +40,8 @@ function place(seat: string, w: number, h: number, fits: (width: number, height:
   const state = useGame.getState().state;
   const land = isleOf()?.cueBoxes(state?.hexes.map((hex) => hex.id) ?? []) ?? [];
   const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => !el.contains(card) && !card.contains(el) && el.getClientRects().length).map((el) => el.getBoundingClientRect());
-  // The bot, turn and roll lines (`…-moment`) and both banners are among them.
-  const fixed = boxes("[data-hud-stack], .hud-utilities > *, [aria-label='Table menu'], [data-testid='gap-log'], [data-dock-inspection], [data-testid$='-moment'], [data-testid$='banner']");
+  // The bot, turn and roll lines (`…-moment`), the line about a seat that left and both banners are among them.
+  const fixed = boxes("[data-hud-stack], .hud-utilities > *, [aria-label='Table menu'], [data-testid='gap-log'], [data-dock-inspection], [data-testid$='-moment'], [data-testid='seat-news'], [data-testid$='banner']");
   const seats = boxes(".seat-card, .seat-bubble > *");
   const inside = (left: number) => Math.max(EDGE, Math.min(left, innerWidth - EDGE - w));
   const free = (left: number, top: number, gap: number) => {

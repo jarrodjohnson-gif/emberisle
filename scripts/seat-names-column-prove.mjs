@@ -4,6 +4,7 @@
 // - the seats are 44 px tall and at least 100 px wide, and meet neither each other, the Table menu button nor the card under them;
 // - the Table menu button is at the column's top corner and the island keeps its hole, as before #3162;
 // - at 150% text the names are still whole; at 200% the seats run across the top in one row, names whole;
+// - the controls are under the seats before the log card's file has arrived too, and do not move when it does;
 // - a name of 16 letters shows the short form, uncut; a three seat table keeps its one row of 44 px.
 // Zero console errors. Saves test-results/seat-names-column-<size>-<moment>.png. Run: npm run seat-names-column-prove
 import assert from "node:assert/strict";
@@ -96,7 +97,8 @@ const clear = (m, tag) =>
     });
   });
 
-const start = async (width, height, name) => {
+// `held`: the file with the room over the controls (GapLog.tsx) waits until `arrive` is called, as on a slow connection.
+const start = async (width, height, name, held = null) => {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_MS);
@@ -106,6 +108,7 @@ const start = async (width, height, name) => {
     localStorage.setItem("emberisle-name", name);
     localStorage.setItem("emberisle-first-game-coach", '"done"');
   }, name);
+  if (held) await page.route(/\/GapLog\.tsx/, async (route) => { await held; await route.continue(); });
   await page.goto(url);
   await page.waitForFunction(() => window.__emberisle && window.__isle?.renders > 0);
   await page.getByRole("button", { name: "Play with bots", exact: true }).click();
@@ -121,7 +124,7 @@ const start = async (width, height, name) => {
     st.seq++;
     game.setState({ state: st, banner: null });
   });
-  await page.getByTestId("gap-log").waitFor();
+  if (!held) await page.getByTestId("gap-log").waitFor();
   await still(page);
   return { context, page };
 };
@@ -192,7 +195,32 @@ const size = async (width, height) => {
   await context.close();
 };
 
+const late = async (width, height) => {
+  const tag = `${width}x${height} before the log card's file`;
+  let arrive;
+  const { context, page } = await start(width, height, "Jarrod", new Promise((r) => { arrive = r; }));
+  // A long error line fills the column to its top, as in reflow-prove, so the controls take all the room they are given.
+  await page.evaluate(() => window.__emberisle.setState({ error: "The bank is short of ore. ".repeat(40) }));
+  await still(page);
+  const before = await read(page);
+  await page.screenshot({ path: `test-results/seat-names-column-${width}x${height}-late.png` });
+  check(`${tag}: four seats over the column, the log card not there yet`, () => assert.ok(before.over && before.seats.length === 4 && !before.log, JSON.stringify(before)));
+  check(`${tag}: the controls are at least 8 px under every seat`, () => {
+    for (const s of before.seats) assert.ok(before.stack.top >= s.box.bottom + 8, `${s.want} ${JSON.stringify([s.box, before.stack])}`);
+  });
+  arrive();
+  await page.locator(".hud-above").waitFor({ state: "attached" });
+  await still(page);
+  const after = await read(page);
+  check(`${tag}: nothing moves when it arrives`, () => {
+    assert.deepEqual(after.stack, before.stack);
+    assert.deepEqual(after.seats.map((s) => s.box), before.seats.map((s) => s.box));
+  });
+  await context.close();
+};
+
 try {
+  for (const [width, height] of [[1180, 820], [890, 626]]) await late(width, height);
   for (const [width, height] of [[1180, 820], [890, 626]]) await size(width, height);
   check("no console errors", () => assert.deepEqual(errors, []));
 } finally {
