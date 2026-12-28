@@ -238,7 +238,7 @@ function start(name: SoundName, volume: number, category: SoundCategory, token?:
     }
     gains.set(clip, [volume, category]);
     clip.currentTime = 0;
-    clip.volume = gain;
+    setLevel(clip, gain);
     if (token !== undefined) {
       owner!.clip = clip;
       clip.addEventListener("ended", () => finish(token), { once: true });
@@ -475,9 +475,9 @@ function duckMusic() {
   let ducked = false;
   for (const n of DUCKERS) {
     const c = clips.get(n);
-    if (c && !c.paused && !c.ended && c.volume > 0) ducked = true;
+    if (c && !c.paused && !c.ended && levels.get(c)! > 0) ducked = true;
   }
-  bg.volume = BG_VOLUME * (ducked ? BG_DUCK : 1) * categoryGain("music");
+  setLevel(bg, BG_VOLUME * (ducked ? BG_DUCK : 1) * categoryGain("music"));
 }
 
 const musicDue = () => bgWanted && bgOn && unlocked && !muted && !!categoryGain("music") && !hidden();
@@ -546,7 +546,7 @@ function syncMusic() {
 function syncVolumes() {
   for (const clip of clips.values()) {
     const [volume, category] = gains.get(clip)!;
-    clip.volume = muted || (category === "music" && !bgOn) ? 0 : volume * categoryGain(category);
+    setLevel(clip, muted || (category === "music" && !bgOn) ? 0 : volume * categoryGain(category));
   }
 }
 // A silenced category ends its long clip for good, and silenced music drops a waiting end music, so turning it back up
@@ -588,4 +588,22 @@ export function touchHex(terrain: string) {
   if (now - touchedAt < TOUCH_GAP_MS) return;
   touchedAt = now;
   play(clip);
+}
+
+// #3156: iPhones and iPads ignore `volume`, so there sound-gain.ts sets the level through Web Audio too. `levels` holds what
+// was asked for, because the element can't be read back there.
+const levels = new WeakMap<HTMLAudioElement, number>();
+let gain: typeof import("./sound-gain") | undefined;
+function setLevel(clip: HTMLAudioElement, level: number) {
+  levels.set(clip, level);
+  clip.volume = level;
+  gain?.setGain(clip, level);
+}
+// Found by trying it. WebKit shows the written value at first and puts the old one back in a later task, so look after a wait.
+const probe = typeof window === "undefined" ? undefined : window.document?.createElement?.("audio");
+if (probe) {
+  probe.volume = 0.5;
+  setTimeout(() => {
+    if (probe.volume !== 0.5) void import("./sound-gain").then((m) => { gain = m; m.start(() => { syncVolumes(); duckMusic(); }); }, () => {});
+  }, 100);
 }

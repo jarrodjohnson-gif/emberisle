@@ -53,7 +53,8 @@ try {
   });
 
   // `down`: every connection is cut and every new one is refused. `held`: the host's frames wait here, in order.
-  const net = { sent: [], down: false, held: null, socks: new Set() };
+  // `via`: the connection each message in `sent` came on.
+  const net = { sent: [], down: false, held: null, socks: new Set(), via: new WeakMap() };
   net.cut = () => { net.down = true; for (const pair of net.socks) { pair.page.terminate(); pair.host.terminate(); } };
   net.release = () => { const queue = net.held; net.held = null; queue?.forEach((go) => go()); };
   net.asked = () => net.sent.map((m) => m.type).filter((t) => t !== "healthPing" && t !== "hello");
@@ -65,7 +66,9 @@ try {
     net.socks.add(pair);
     const ready = once(pair.host, "open").catch(() => {});
     page.on("message", async (raw) => {
-      net.sent.push(JSON.parse(String(raw)));
+      const msg = JSON.parse(String(raw));
+      net.via.set(msg, pair);
+      net.sent.push(msg);
       await ready;
       if (pair.host.readyState === 1) pair.host.send(String(raw));
     });
@@ -252,9 +255,15 @@ try {
       await rename(page, "Marlin");
       await page.evaluate(() => window.__emberisle.getState().goTitle());
       net.down = false;
+      // The title asks for the open tables on a connection of its own, and hangs up when the table opens. Wait for that one, so the
+      // name has both connections to go astray on, however fast the page is.
+      for (const end = Date.now() + 20_000; !net.sent.some((m) => m.type === "list"); await page.waitForTimeout(20)) assert.ok(Date.now() < end, "the title asks for the open tables");
       await page.evaluate(() => window.__emberisle.getState().hostTable("private"));
       await until(page, "the other table", (code) => { const s = window.__emberisle.getState(); return s.screen === "lobby" && s.code && s.code !== code && s.seats.length === 1; }, code);
       await page.waitForTimeout(500);
+      // The title's connection takes no seat, so it says no "hello". Its own "list" and "leave" are all it may say.
+      const seated = net.sent.filter((m) => m.type === "hello").map((m) => net.via.get(m));
+      net.sent = net.sent.filter((m) => seated.includes(net.via.get(m)) || !["list", "leave"].includes(m.type));
       assert.deepEqual(net.asked(), [], "the name goes nowhere");
       await page.getByRole("button", { name: "Ready", exact: true }).click();
       await page.getByRole("button", { name: "Cancel ready", exact: true }).waitFor();
