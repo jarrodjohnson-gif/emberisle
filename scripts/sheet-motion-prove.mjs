@@ -193,11 +193,20 @@ const tools = () => {
     },
     // Close at 60 ms of the open.
     async cutShort(sel, openSel) {
+      // Stopped at 60 ms as it is put on the page, before a slow machine's next frame can end the motion.
+      const came = new Promise((done) => {
+        const see = new MutationObserver(() => {
+          const sheet = document.querySelector(sel);
+          if (!sheet) return;
+          see.disconnect();
+          const wash = washOf(sheet), all = motions(sheet, wash);
+          for (const a of all) a.pause();
+          done({ sheet, wash, open: at(sheet, wash, all, 60) });
+        });
+        see.observe(document, { childList: true, subtree: true });
+      });
       document.querySelector(openSel).click();
-      while (!document.querySelector(sel)) await frame();
-      const sheet = document.querySelector(sel), wash = washOf(sheet), all = motions(sheet, wash);
-      for (const a of all) a.pause();
-      const open = at(sheet, wash, all, 60);
+      const { sheet, wash, open } = await came;
       const left = leaves(sheet, () => {
         const copy = copies()[0];
         return copy && read(wash ? copy.firstElementChild : copy, wash && copy, 150);
