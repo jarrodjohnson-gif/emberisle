@@ -177,10 +177,14 @@ try {
         const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, height: r.height }; };
         const how = [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "How to play");
         const sound = card.querySelector('[data-testid="sound-toggle"]');
+        // The wordmark is 56 px at every size, and a wide fallback serif draws it past this card's padding (264 px in 240 at 320x568,
+        // on main too). Its box is clipped here, so the card's scroll width is about everything else.
+        card.querySelector(".title-wordmark").style.overflow = "clip";
         return {
           play: box(card.querySelector('[data-testid="front-play"]')), how: box(how), sound: box(sound),
           book: how.querySelector("svg") && box(how.querySelector("svg")), speaker: box(sound.querySelector("svg")),
           card: box(card), scroll: card.scrollWidth, client: card.clientWidth,
+          cut: [how, sound].filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent.trim() || "Table sounds"),
         };
       });
       const check = (ok, what) => {
@@ -192,6 +196,7 @@ try {
       check([m.how, m.sound].every((b) => b.width >= 44 && b.height >= 44), `How to play ${m.how.width}x${m.how.height} and Table sounds ${m.sound.width}x${m.sound.height}, want 44 or more`);
       check(m.sound.left - m.how.right >= 8, `${m.sound.left - m.how.right} px between the two buttons, want 8 or more`);
       check(m.how.left >= m.card.left && m.sound.right <= m.card.right && m.scroll <= m.client, `both buttons on the card, scrollWidth ${m.scroll} <= ${m.client}`);
+      check(!m.cut.length, `each button holds its own words and icon${m.cut.length ? `: ${m.cut.join(", ")} runs out` : ""}`);
       await context.close();
     }
   }
