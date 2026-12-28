@@ -491,7 +491,7 @@ export function Hud() {
           sheet rises over the z-20 chat dock (it reaches the header on a sideways phone). Online, Open chat (#899: the one chat button)
           sits in this row too, left of the menu, so it never moves with the turn and never reaches the board. A watcher's badge stays out here,
           a chip and not a button, so a watcher always sees why it has no controls (docs/design/spectator.md). */}
-      <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[#table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
+      <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[.table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
         <div ref={headRow} className={cn("pointer-events-auto flex items-center justify-end gap-1", headOver && cn("w-[260px] max-w-[42vw]", right && "ml-auto"))} data-head={headOver ? "column" : undefined}>
           {strip ? <SeatStrip actor={actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
           {phone ? null : <div ref={setTimerHeader} className="mx-2 min-w-0 flex-1 empty:hidden" />}

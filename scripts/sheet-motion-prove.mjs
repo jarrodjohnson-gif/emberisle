@@ -1,17 +1,20 @@
 // #3331 (docs/design/sheets-home.md, "Motion"): the sheets share one open and one close. On an iPhone upright (390x844) and
-// sideways (844x390), by touch, for Build, Trade, Fortunes, Costs, How to play, Game log, a seat's sheet and a counter-offer:
+// sideways (844x390), and on the open iPhone Duo (890x626), by touch, for Build, Trade, Fortunes, Costs, How to play, Game log, a seat's sheet, the Table menu
+// and a counter-offer:
 // 1. 60 ms in, the sheet is part way: opacity between 0 and 1, and up to 16 px low. Its backdrop fades and never moves.
 // 2. By 220 ms the motion is over, and 400 ms after it came the sheet is at rest and stays there.
 // 3. Close takes the sheet off the page at once. A copy sinks and fades for 150 ms, takes no press and no focus, looks the same, and
-//    carries no id, role, label or test id. 400 ms after Close nothing of it is left.
+//    stands where the sheet stood, and carries no id, role, label or test id. 400 ms after Close nothing of it is left.
 // 4. With reduced motion the sheet is at rest in its first frame, and Close leaves nothing behind.
 // 5. Focus is inside the sheet within one frame, and back outside it when the close starts.
 // 6. A sheet opened during a close, the same one included, stands alone at once, and its backdrop does not flash the island.
 // 7. A sheet closed while it still rises sinks from where it is.
+// 8. Sound takes the Table menu's place without a second rise, and sinks as the menu does.
 // The moments inside a motion are read by setting the animation's own clock, so a slow machine reads the same values.
-// Run: npm run sheet-motion-prove   (-- --engine webkit: the same in Safari's engine; -- --size 390x844: one size)
+// Run: npm run sheet-motion-prove   (-- --engine webkit: the same in Safari's engine; -- --size 390x844: one size of the three)
 import assert from "node:assert/strict";
 import { chromium, webkit } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -20,6 +23,8 @@ assert.ok(["chromium", "webkit"].includes(ENGINE), `--engine ${ENGINE}: chromium
 const SIZES = [
   { tag: "390x844", width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
   { tag: "844x390", width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
+  // Three seats fit over the control column here, and the Table menu with them.
+  { tag: "890x626", width: 890, height: 626, seats: 3, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ].filter((v) => !arg("--size") || v.tag === arg("--size"));
 assert.ok(SIZES.length, `--size ${arg("--size")}: 390x844 or 844x390`);
 const PORT = Number(process.env.VITE_PORT) || 8531;
@@ -30,10 +35,10 @@ const errors = [];
 let code = 0;
 
 // An online table on your turn, with goods and Fortunes to spend. The seats are people, so no bot moves under the proof, and
-// there are five, so each one shows its number.
-const table = async () => {
+// on the phones there are five, so each one shows its number.
+const table = async (count) => {
   const { createAnyGame } = await import("/src/lib/game/expanded.ts");
-  const st = createAnyGame({ seed: 20261227, humans: ["Ember", "Tide", "Pine", "Dune", "Moss"].map((name) => ({ name })), bots: 0 });
+  const st = createAnyGame({ seed: 20261227, humans: ["Ember", "Tide", "Pine", "Dune", "Moss"].slice(0, count).map((name) => ({ name })), bots: 0 });
   st.players.forEach((p) => {
     p.resources = { timber: 4, clay: 3, wool: 3, grain: 2, ore: 2 };
     p.hidden = { knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 0 };
@@ -97,9 +102,17 @@ const tools = () => {
   const drawn = (root) =>
     [root, ...root.querySelectorAll("*")].map((el) => {
       const s = getComputedStyle(el);
-      return [el.localName, el.offsetWidth, el.offsetHeight, s.fontSize, s.fontWeight, s.color, s.backgroundColor, s.boxShadow, s.borderRadius, s.display, s.visibility].join(" ");
+      return [el.localName, el.offsetWidth, el.offsetHeight, s.fontSize, s.fontWeight, s.color, s.backgroundColor, s.boxShadow, s.borderRadius, s.display, s.visibility, el.value ?? ""].join(" ");
     });
+  // Which of the page's layers it stands on: a box around it may rise only while its sheet is open.
+  const layers = (el) => {
+    const out = [];
+    for (let up = el; up; up = up.parentElement) out.push(getComputedStyle(up).zIndex);
+    return out.join(" ");
+  };
   const differs = (was, now) => now.flatMap((n, i) => (n === was[i] ? [] : [`${was[i]} became ${n}`])).slice(0, 4);
+  // The Table menu has no Close of its own: its button closes it.
+  const closeOf = (sheet) => sheet.querySelector('button[aria-label="Close"]') ?? document.querySelector('button[aria-controls="table-menu"]');
   const copies = () => [...document.querySelectorAll("[data-sheet-leaving]")];
   // What `then` returns in the moment `sheet` leaves the page, before any frame is drawn.
   const leaves = (sheet, then) =>
@@ -133,11 +146,23 @@ const tools = () => {
         see.observe(document, { childList: true, subtree: true });
       });
     },
+    // Resolves as Sound is put in the menu's panel, with what moves then.
+    watchSound(sel) {
+      window.__sound = new Promise((done) => {
+        const panel = document.querySelector(sel);
+        const see = new MutationObserver(() => {
+          if (!panel.querySelector('[data-testid="sound-back"]')) return;
+          see.disconnect();
+          done({ same: panel.isConnected, moving: motions(panel, null).length, copies: copies().length });
+        });
+        see.observe(document, { childList: true, subtree: true });
+      });
+    },
     // Takes the reading at the tap on Close, in the same task, and again 400 ms later.
     watchClose(sel) {
       window.__left = new Promise((done) => {
         const sheet = document.querySelector(sel), wash = washOf(sheet), r = sheet.getBoundingClientRect();
-        const was = drawn(wash ?? sheet);
+        const was = drawn(wash ?? sheet), stood = layers(wash ?? sheet);
         const see = new MutationObserver(async () => {
           if (sheet.isConnected) return;
           see.disconnect();
@@ -147,6 +172,10 @@ const tools = () => {
             out.motion = read(inner, wash && copy, 150);
             out.names = [copy, ...copy.querySelectorAll("*")].flatMap((el) => ["id", "role", "data-testid", "aria-labelledby"].filter((n) => el.hasAttribute(n)));
             out.changed = differs(was, drawn(copy));
+            out.layers = [stood, layers(copy)];
+            // Its motion is back at its first moment, where it is at rest.
+            const now = inner.getBoundingClientRect();
+            out.off = ["left", "top", "width", "height"].filter((k) => Math.abs(now[k] - r[k]) > 0.5).map((k) => `${k} ${r[k]} became ${now[k]}`);
             out.inert = copy.inert && copy.ariaHidden === "true";
             const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             out.pressed = copy.contains(under);
@@ -186,7 +215,7 @@ const tools = () => {
         next.click();
         return sinking;
       });
-      first.querySelector('button[aria-label="Close"]').click();
+      closeOf(first).click();
       const out = { sinking: await left, changed, ...(await came) };
       await wait(400);
       return { ...out, later: copies().length + document.querySelectorAll(nextSel).length };
@@ -211,7 +240,7 @@ const tools = () => {
         const copy = copies()[0];
         return copy && read(wash ? copy.firstElementChild : copy, wash && copy, 150);
       });
-      sheet.querySelector('button[aria-label="Close"]').click();
+      closeOf(sheet).click();
       const close = await left;
       await wait(400);
       return { open, close, after: copies().length };
@@ -220,6 +249,7 @@ const tools = () => {
   window.__sheets = T;
 };
 
+const MENU = '[data-testid="table-menu"]', MENU_BUTTON = 'button[aria-controls="table-menu"]';
 const BUILD = '[data-testid="build-list"]', BUILD_BUTTON = '[data-testid="build-open"]';
 
 async function run(v, still) {
@@ -234,14 +264,14 @@ async function run(v, still) {
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(tools);
-  await page.evaluate(table);
+  await page.evaluate(table, v.seats ?? 5);
   // The game fetches the sheets while it is idle. Wait for that here, so each tap opens its sheet as it does in a game.
   await page.evaluate(async () => {
     const c = await import("/src/components/game/chunks.ts");
-    await Promise.all([c.sheets, c.buildList, c.playerMenu, c.tradeToast, c.waitedGoods].map((chunk) => chunk.prefetch()));
+    await Promise.all([c.sheets, c.buildList, c.playerMenu, c.tradeToast, c.waitedGoods, c.tableMenuPanel, c.soundSheet].map((chunk) => chunk.prefetch()));
   });
 
-  const menu = page.locator('button[aria-controls="table-menu"]');
+  const menu = page.locator(MENU_BUTTON);
   const row = (name) => async () => {
     await menu.tap();
     return page.locator("#table-menu").getByRole("button", { name, exact: true });
@@ -255,8 +285,13 @@ async function run(v, still) {
     ["How to play", '[aria-labelledby="howto-title"] > div', row("How to play")],
     ["Game log", '[data-testid="game-log"]', row("Game log")],
     ["Seat", '[data-testid="player-menu"]', async () => page.locator("header button").filter({ hasText: "Tide" }).first()],
+    ["Table menu", MENU, on(MENU_BUTTON), MENU_BUTTON],
     ["Counter", '[data-testid="counter-panel"]', on('[data-testid="trade-counter"]'), '[data-testid="trade-counter"]'],
   ];
+  const shut = async (sel) => {
+    const own = page.locator(sel).getByRole("button", { name: "Close", exact: true });
+    await ((await own.count()) ? own : menu).tap();
+  };
   for (const [name, sel, opener, again] of SHEETS) {
     const say = `${tag}: ${name}`;
     if (name === "Counter") await page.evaluate(askTable);
@@ -280,7 +315,7 @@ async function run(v, still) {
     }
 
     await page.evaluate((s) => window.__sheets.watchClose(s), sel);
-    await page.locator(sel).getByRole("button", { name: "Close", exact: true }).tap();
+    await shut(sel);
     const left = await page.evaluate(() => window.__left);
     assert.equal(left.gone, true, `${say}: Close takes the sheet off the page at once`);
     assert.equal(left.focusOut, true, `${say}: focus leaves with the sheet, not ${left.focus}`);
@@ -295,6 +330,8 @@ async function run(v, still) {
       assert.ok(times.every((t) => t === 150) && props.sort().join() === "opacity,transform", `${say}: closes in 150 ms on opacity and transform: ${times} ${props}`);
       assert.equal(mid.washMoves, false, `${say}: the backdrop fades out in place`);
       assert.deepEqual(left.changed, [], `${say}: the copy looks like the sheet`);
+      assert.deepEqual(left.off, [], `${say}: the copy stands where the sheet stood`);
+      assert.equal(left.layers[1], left.layers[0], `${say}: the copy stands on the sheet's own layer`);
       assert.deepEqual([left.names, left.inert, left.pressed], [[], true, false], `${say}: the copy has no names and takes nothing: ${JSON.stringify(left)}`);
     }
 
@@ -307,7 +344,7 @@ async function run(v, still) {
     assert.deepEqual([two.sinking, two.copies, two.sheets, two.later], [still ? 0 : 1, 0, 1, 1], `${say}: a sheet opened during the close stands alone: ${JSON.stringify(two)}`);
     assert.deepEqual(two.changed, [], `${say}: at 200% text the copy looks like the sheet`);
     if (!still && two.wash && came.hasWash) assert.equal(two.start.wash, 1, `${say}: the next backdrop is there at once`);
-    await page.locator(next[1]).getByRole("button", { name: "Close", exact: true }).tap();
+    await shut(next[1]);
     await page.locator(next[1]).waitFor({ state: "detached" });
 
     await page.waitForFunction(() => !document.querySelector("[data-sheet-leaving]"));
@@ -318,6 +355,20 @@ async function run(v, still) {
     }
     console.log(`ok   ${say}${still ? "" : `: 60 ms in, opacity ${came.mid.seen.toFixed(2)} and ${came.mid.low.toFixed(1)} px low`}`);
   }
+
+  const say = `${tag}: Sound`;
+  await menu.tap();
+  await sheetAtRest(page.locator(MENU));
+  await page.evaluate((s) => window.__sheets.watchSound(s), MENU);
+  await page.getByTestId("sound-entry").tap();
+  assert.deepEqual(await page.evaluate(() => window.__sound), { same: true, moving: 0, copies: 0 }, `${say}: takes the menu's place without moving`);
+  await page.evaluate((s) => window.__sheets.watchClose(s), MENU);
+  await shut(MENU);
+  const left = await page.evaluate(() => window.__left);
+  assert.deepEqual([left.gone, left.copies, left.changed ?? [], left.after], [true, still ? 0 : 1, [], 0], `${say}: sinks and is gone: ${JSON.stringify(left)}`);
+  assert.deepEqual(left.off ?? [], [], `${say}: the copy stands where the sheet stood`);
+  assert.equal(left.focusOut, true, `${say}: focus leaves with it, not ${left.focus}`);
+  console.log(`ok   ${say}`);
   await ctx.close();
 }
 
