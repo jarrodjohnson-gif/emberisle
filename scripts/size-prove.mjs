@@ -155,6 +155,8 @@ const CEILINGS = [
   // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
   // (2026-11-30, "you have full control over game size").
   { name: "focus-trap", gzipBytes: 600 },
+  // #3331, 2026-12-27: the one open and close every sheet shares (src/lib/sheet-motion.ts); measured 677 B. New chunk.
+  { name: "sheet-motion", gzipBytes: 750 },
   // #766 slice 2, 2026-11-07. ProfileForms: measured 2,182 B. eye-off (the EyeOff icon the bundler split out): measured
   // 292 B. Ceilings decided by Opus per q-size-standing (PR #1401 review).
   { name: "ProfileForms", gzipBytes: 2350 },

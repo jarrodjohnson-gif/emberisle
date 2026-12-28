@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PRICE_NAME, priceLabel, type Price } from "@/components/game/BuildCost";
@@ -10,6 +10,7 @@ import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { COST } from "@/lib/game/types";
 import { useMoreBelow } from "@/lib/scroll-fade";
+import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import { useViewport } from "@/lib/viewport";
 
@@ -27,6 +28,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const backdrop = useBackdropClose(onClose);
+  useLayoutEffect(() => washMotion(dialogRef.current!), []);
   useFocusTrap(dialogRef, true, undefined, useGame.getState().howToOpener);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

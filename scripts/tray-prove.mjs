@@ -20,6 +20,7 @@
 // for 430x932, 390x844, 844x390 and 1280x720: table, build-list, armed and roll. Run: npm run tray-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
@@ -249,6 +250,7 @@ try {
       // 430x932 is here for the inset and the pictures.
       await press(page.getByTestId("build-open"));
       await page.getByTestId("build-list").waitFor();
+      await sheetAtRest(page.getByTestId("build-list"));
       await settle();
       await shot("build-list");
       await press(page.getByTestId("build-path"));
@@ -272,6 +274,7 @@ try {
       await page.getByTestId("build-open").waitFor();
       await press(page.getByTestId("build-open"));
       await list.waitFor();
+      await sheetAtRest(list);
       at = `${tag} build list · ${c.name}`;
       const rows = await list.evaluate((el, KINDS) =>
         Object.fromEntries(KINDS.map((k) => {
@@ -356,6 +359,7 @@ try {
       await page.getByTestId("build-open").focus();
       await press(page.getByTestId("build-open"));
       await list.waitFor();
+      await sheetAtRest(list);
       if (how === "Escape") await page.keyboard.press("Escape");
       else await press(list.getByRole("button", { name: "Close" }));
       await list.waitFor({ state: "detached" });
@@ -366,6 +370,7 @@ try {
     // 4. Armed: Cancel alone, 48 px high, and it disarms.
     await press(page.getByTestId("build-open"));
     await list.waitFor();
+    await sheetAtRest(list);
     await press(page.getByTestId("build-path"));
     await page.getByTestId("build-cancel").waitFor();
     await settle();
