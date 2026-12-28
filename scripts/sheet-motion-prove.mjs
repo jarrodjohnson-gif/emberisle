@@ -1,10 +1,10 @@
 // #3331 (docs/design/sheets-home.md, "Motion"): the sheets share one open and one close. On an iPhone upright (390x844) and
-// sideways (844x390), by touch, for Build, Trade, Fortunes, Costs, How to play, Game log, a seat's sheet, the Table menu
+// sideways (844x390), and on the open iPhone Duo (890x626), by touch, for Build, Trade, Fortunes, Costs, How to play, Game log, a seat's sheet, the Table menu
 // and a counter-offer:
 // 1. 60 ms in, the sheet is part way: opacity between 0 and 1, and up to 16 px low. Its backdrop fades and never moves.
 // 2. By 220 ms the motion is over, and 400 ms after it came the sheet is at rest and stays there.
 // 3. Close takes the sheet off the page at once. A copy sinks and fades for 150 ms, takes no press and no focus, looks the same, and
-//    carries no id, role, label or test id. 400 ms after Close nothing of it is left.
+//    stands where the sheet stood, and carries no id, role, label or test id. 400 ms after Close nothing of it is left.
 // 4. With reduced motion the sheet is at rest in its first frame, and Close leaves nothing behind.
 // 5. Focus is inside the sheet within one frame, and back outside it when the close starts.
 // 6. A sheet opened during a close, the same one included, stands alone at once, and its backdrop does not flash the island.
@@ -23,8 +23,10 @@ assert.ok(["chromium", "webkit"].includes(ENGINE), `--engine ${ENGINE}: chromium
 const SIZES = [
   { tag: "390x844", width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
   { tag: "844x390", width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
+  // Three seats fit over the control column here, and the Table menu with them.
+  { tag: "890x626", width: 890, height: 626, seats: 3, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ].filter((v) => !arg("--size") || v.tag === arg("--size"));
-assert.ok(SIZES.length, `--size ${arg("--size")}: 390x844 or 844x390`);
+assert.ok(SIZES.length, `--size ${arg("--size")}: 390x844, 844x390 or 890x626`);
 const PORT = Number(process.env.VITE_PORT) || 8531;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
@@ -33,10 +35,10 @@ const errors = [];
 let code = 0;
 
 // An online table on your turn, with goods and Fortunes to spend. The seats are people, so no bot moves under the proof, and
-// there are five, so each one shows its number.
-const table = async () => {
+// on the phones there are five, so each one shows its number.
+const table = async (count) => {
   const { createAnyGame } = await import("/src/lib/game/expanded.ts");
-  const st = createAnyGame({ seed: 20261227, humans: ["Ember", "Tide", "Pine", "Dune", "Moss"].map((name) => ({ name })), bots: 0 });
+  const st = createAnyGame({ seed: 20261227, humans: ["Ember", "Tide", "Pine", "Dune", "Moss"].slice(0, count).map((name) => ({ name })), bots: 0 });
   st.players.forEach((p) => {
     p.resources = { timber: 4, clay: 3, wool: 3, grain: 2, ore: 2 };
     p.hidden = { knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 0 };
@@ -171,6 +173,9 @@ const tools = () => {
             out.names = [copy, ...copy.querySelectorAll("*")].flatMap((el) => ["id", "role", "data-testid", "aria-labelledby"].filter((n) => el.hasAttribute(n)));
             out.changed = differs(was, drawn(copy));
             out.layers = [stood, layers(copy)];
+            // Its motion is back at its first moment, where it is at rest.
+            const now = inner.getBoundingClientRect();
+            out.off = ["left", "top", "width", "height"].filter((k) => Math.abs(now[k] - r[k]) > 0.5).map((k) => `${k} ${r[k]} became ${now[k]}`);
             out.inert = copy.inert && copy.ariaHidden === "true";
             const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             out.pressed = copy.contains(under);
@@ -259,7 +264,7 @@ async function run(v, still) {
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(tools);
-  await page.evaluate(table);
+  await page.evaluate(table, v.seats ?? 5);
   // The game fetches the sheets while it is idle. Wait for that here, so each tap opens its sheet as it does in a game.
   await page.evaluate(async () => {
     const c = await import("/src/components/game/chunks.ts");
@@ -325,6 +330,7 @@ async function run(v, still) {
       assert.ok(times.every((t) => t === 150) && props.sort().join() === "opacity,transform", `${say}: closes in 150 ms on opacity and transform: ${times} ${props}`);
       assert.equal(mid.washMoves, false, `${say}: the backdrop fades out in place`);
       assert.deepEqual(left.changed, [], `${say}: the copy looks like the sheet`);
+      assert.deepEqual(left.off, [], `${say}: the copy stands where the sheet stood`);
       assert.equal(left.layers[1], left.layers[0], `${say}: the copy stands on the sheet's own layer`);
       assert.deepEqual([left.names, left.inert, left.pressed], [[], true, false], `${say}: the copy has no names and takes nothing: ${JSON.stringify(left)}`);
     }
@@ -360,6 +366,7 @@ async function run(v, still) {
   await shut(MENU);
   const left = await page.evaluate(() => window.__left);
   assert.deepEqual([left.gone, left.copies, left.changed ?? [], left.after], [true, still ? 0 : 1, [], 0], `${say}: sinks and is gone: ${JSON.stringify(left)}`);
+  assert.deepEqual(left.off ?? [], [], `${say}: the copy stands where the sheet stood`);
   assert.equal(left.focusOut, true, `${say}: focus leaves with it, not ${left.focus}`);
   console.log(`ok   ${say}`);
   await ctx.close();
