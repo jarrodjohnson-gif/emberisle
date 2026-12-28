@@ -13,6 +13,8 @@ const browser = await chromium.launch({
 });
 const errors = [];
 const white = [255, 255, 255];
+// #3428: every sheet and the Table menu have the tray's near-white.
+const sheet = [251, 253, 252];
 const mist = [243, 246, 245];
 const luminance = rgb => rgb.slice(0, 3).map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
 const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
@@ -28,9 +30,10 @@ async function paint(locator) {
     return { fg: px(style.color), bg: px(style.backgroundColor) };
   });
 }
-async function surface(locator, label) {
+async function surface(locator, label, fill = white) {
   const p = await paint(locator);
-  assert.deepEqual(p.bg, [...white, 255], `${label}: opaque white surface`);
+  assert.deepEqual(p.bg, [...fill, 255], `${label}: opaque ${fill === white ? "white" : "near-white"} surface`);
+  assert.ok(contrast(p.fg, fill) >= 4.5, `${label}: text contrast on its own fill >= 4.5:1`);
   assert.ok(contrast(p.fg, white) >= 4.5, `${label}: text contrast >= 4.5:1`);
 }
 async function inside(locator, label) {
@@ -88,7 +91,7 @@ try {
       }
       await page.getByRole("button", { name: "How to play", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "How to play" });
-      await surface(dialog.locator(":scope > div").first(), `${tag} rules sheet`);
+      await surface(dialog.locator(":scope > div").first(), `${tag} rules sheet`, sheet);
       await inside(dialog.locator(":scope > div").first(), `${tag} rules sheet`);
       const rules = dialog.getByRole("region", { name: "Rules and setup" });
       assert.ok(contrast((await paint(rules)).fg, white) >= 4.5, `${tag}: rules text contrast`);
@@ -97,11 +100,11 @@ try {
       await page.evaluate(() => window.__emberisle.getState().startHotseat(4));
       await page.getByRole("button", { name: "Table menu", exact: true }).click();
       const menu = page.getByTestId("table-menu");
-      await surface(menu, `${tag} table menu`);
+      await surface(menu, `${tag} table menu`, sheet);
       await inside(menu, `${tag} table menu`);
       await menu.getByRole("button", { name: "How to play", exact: true }).click();
       await dialog.waitFor();
-      await surface(dialog.locator(":scope > div").first(), `${tag} in-game sheet`);
+      await surface(dialog.locator(":scope > div").first(), `${tag} in-game sheet`, sheet);
       await page.screenshot({ path: `test-results/chrome-${tag}-table.png` });
       console.log(`${tag}: white title/menu/sheets; mist ground; preserved goods; readable text; controls reachable, chrome contained`);
     } finally { await context.close(); }

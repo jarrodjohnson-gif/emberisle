@@ -66,9 +66,10 @@
 /* #3229: the bank button has the same fill on and off, so the line is what says it can be pressed. */
 .trade-composer-footer > .trade-bank:enabled { box-shadow: inset 0 0 0 1px var(--control-line); }
 .trade-bank:first-child { grid-column: 1 / -1; }
-/* #3428: upright the sheet is 32 px narrower than the screen, so on a phone up to 430 px wide the bank button's label ("Wheat dock 2:1", 132 px at 15 px
-   DejaVu Bold) is 14 px with 2 px sides. */
-@media (orientation: portrait) and (max-width: 430px) { .trade-composer-footer > .trade-bank { padding: 0 2px; font-size: 14px; } }
+/* #3428: upright the sheet is 32 px narrower than the screen, so on a phone up to 430 px wide the bank button has no side padding: its widest
+   label ("Wheat dock 2:1", 132 px at 15 px DejaVu Bold) has 132 px at 390 px wide. Under that the letters close up a little (126 px at 375 px). */
+@media (orientation: portrait) and (max-width: 430px) { .trade-composer-footer > .trade-bank { padding: 0; } }
+@media (orientation: portrait) and (max-width: 389px) { .trade-composer-footer > .trade-bank { letter-spacing: -0.03em; } }
 /* #2718: at 320 px the 5/12 bank button is 117 px wide and its widest label ("Timber dock 2:1", 137 px at 15 px DejaVu Bold) does not fit.
    Under 360 px the label takes the 12 px floor (110 px) and 2 px side padding; the 7:5 footer and the 48 px button stay. */
 @media (max-width: 359px) {
