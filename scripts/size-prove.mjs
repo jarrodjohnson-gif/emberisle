@@ -107,7 +107,8 @@ const CEILINGS = [
   { name: "SetupReference", gzipBytes: 2200 },
   // moments 5,850 B: the notice for a player who left (#3346, PR #3410), measured 5,785 B (main 4,909 B). 2026-12-27, set in the
   // dispatch thread under Jarrod's size delegation.
-  { name: "moments", gzipBytes: 5850 },
+  // 2026-12-28: 5,850 -> 5,950. The first-game tips (#3342) took main to 5,833 B, and the "Pass to Seat" cover (#3262) makes it 5,854 B.
+  { name: "moments", gzipBytes: 5950 },
   // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
   // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
   // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
