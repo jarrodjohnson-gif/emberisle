@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const PORT = Number(process.env.VITE_PORT) || 8094;
@@ -1159,6 +1160,7 @@ try {
   await phone.page.getByTestId(`seat-${aId}`).getByRole("button").tap();
   const pMenu = phone.page.getByTestId("player-menu");
   await pMenu.waitFor({ timeout: 5000 });
+  await sheetAtRest(pMenu);
   const pGeo = await phone.page.evaluate(() => {
     const strip = document.querySelector('[data-testid="seat-strip"]').getBoundingClientRect();
     const menu = document.querySelector('[data-testid="player-menu"]').getBoundingClientRect();

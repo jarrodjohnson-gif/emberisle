@@ -12,6 +12,7 @@ import { useFocusTrap } from "@/lib/focus-trap";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES, RESOURCE_LABEL, type Resource } from "@/lib/game/types";
 import type { Bag } from "@/lib/net/table";
+import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import { bagText } from "@/lib/game/trade";
 import { chunk, LazyBoundary } from "@/lib/lazy";
@@ -68,7 +69,7 @@ export function CounterSheet({ offer, opener, onClose: close }: { offer: { trade
   };
 
   return createPortal(
-    <div className="absolute inset-0 z-50 flex items-end justify-center bg-black/15" {...backdrop}>
+    <div ref={washMotion} className="absolute inset-0 z-50 flex items-end justify-center bg-black/15" {...backdrop}>
       <section ref={panel} role="dialog" aria-modal="true" aria-labelledby="counter-title" data-testid="counter-panel" className="trade-composer">
         <div className="trade-composer-header">
           <h2 id="counter-title" className="trade-title">Counter</h2>
@@ -83,7 +84,7 @@ export function CounterSheet({ offer, opener, onClose: close }: { offer: { trade
             {(["give", "want"] as const).map((side) => {
               const bag = side === "give" ? give : want;
               return (
-                <section key={side} className="trade-half" data-testid={`trade-${side}-row`} aria-labelledby={`counter-${side}-title`}>
+                <section key={side} className={`trade-half trade-${side}-row`} data-testid={`trade-${side}-row`} aria-labelledby={`counter-${side}-title`}>
                   <div className="trade-label">
                     <h3 id={`counter-${side}-title`}>{side === "give" ? "Give" : "Get"}</h3>
                     {side === "want" ? <p>dots show who is asking for it</p> : null}

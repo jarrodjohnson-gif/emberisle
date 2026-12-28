@@ -856,6 +856,9 @@ jobs:
           path: dist/
       - if: needs.changes.outputs.browser != 'false'
         run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run webkit-prove
+      # #3331: the sheets' open and close in Safari's engine too.
+      - if: needs.changes.outputs.browser != 'false'
+        run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run sheet-motion-prove -- --engine webkit
       - if: failure() && needs.changes.outputs.browser != 'false'
         uses: actions/upload-artifact@v4
         with:
@@ -1541,6 +1544,8 @@ jobs:
         run: npm run howto-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
         run: npm run help-sheets-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-18'
+        run: npm run sheet-motion-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-2'
         run: npm run backdrop-close-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-10'
