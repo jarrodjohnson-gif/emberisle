@@ -326,7 +326,8 @@ try {
   const mainFixture = await page.evaluate(() => structuredClone(window.__emberisle.getState().state));
   await page.evaluate(() => { const g = window.__emberisle; const s = structuredClone(g.getState().state); const p = s.players.find((p) => p.id === s.current); for (const r in p.resources) { s.bank[r] += p.resources[r]; p.resources[r] = 0; } g.setState({ state: s }); });
   await step(3, /^Tip · Short of goods\? Open Trade, or end your turn\./);
-  assert.doesNotMatch(await coach.innerText(), /You can afford/);
+  assert.doesNotMatch(await coach.innerText(), /Build a path first|Now place an outpost/);
+  assert.doesNotMatch(await coach.innerText(), /You can afford/, "nor by the new words (#3342)");
   await page.evaluate((s) => window.__emberisle.setState({ state: s }), mainFixture);
   await step(3, /^Tip · You can afford a path\. Open Build\./);
   await page.getByTestId("build-open").click(); // #1539: the builds are rows in the Build list
@@ -560,12 +561,12 @@ try {
         const card = document.querySelector('[data-testid="first-game-coach"]'), r = card.getBoundingClientRect(), st = window.__emberisle.getState().state;
         const skip = card.querySelector("[data-coach-skip-slot] button").getBoundingClientRect();
         return {
-          says: card.querySelector("p").textContent, skip: [skip.width, skip.height], inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+          says: card.querySelector("p").textContent, target: [skip.width, skip.height], inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
           hexes: window.__isle.cueBoxes(st.hexes.map((h) => h.id)).filter((b) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top).length,
         };
       });
       words.push(m.says);
-      assert.ok(m.inside && m.skip.every((v) => v >= 44), `${tag} tip ${i + 1}: inside the screen, with a 44 px Skip ${JSON.stringify(m)}`);
+      assert.ok(m.inside && m.target.every((v) => v >= 44), `${tag} tip ${i + 1}: inside the screen, with a 44 px Skip ${JSON.stringify(m)}`);
       if (width > height && touch) assert.equal(m.hexes, 0, `${tag} tip ${i + 1}: over no hex`);
       if (i === 0 || i === 2) {
         const chips = await page.evaluate(async () => {
