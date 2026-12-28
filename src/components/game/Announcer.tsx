@@ -3,6 +3,7 @@
 // and award changes use the HUD status banner, trade offers/outcomes use this region, and the win uses
 // WinScreen's dialog, so none of those are repeated here.
 import { useEffect, useState } from "react";
+import { useBotNews } from "@/components/game/bot-news";
 import { offerLine } from "@/components/game/offer-line";
 import { useSeatNews } from "@/components/game/seat-away";
 import { useGame } from "@/lib/game/store";
@@ -23,7 +24,7 @@ export function Announcer() {
     return offerLine(s.offer.from === s.localId ? null : s.offer.fromName, s.offer.give, s.offer.want);
   });
   const chatOpen = useGame((s) => s.chatOpen);
-  const log = useGame((s) => s.gameLog);
+  const log = useBotNews(useGame((s) => s.gameLog));
   const online = useGame((s) => s.mode === "online");
   // #3346: a player who left, came back or is now played by a bot is told here in the banner's words, not again from the log.
   const seat = useSeatNews((s) => s.said);

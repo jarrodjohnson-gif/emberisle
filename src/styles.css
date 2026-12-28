@@ -794,6 +794,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 }
 /* #2549: at 568x320 a typed code adds Watch, 8 px past the tray. There the choices are 44 px tall, not 48; the 8 px gaps stay. */
 @media (max-height: 340px) { .title-choices button, .title-choices input { height: 44px; } }
+/* #3333: there the choices run past their grid row, so the tray's own bottom padding never scrolls in; the open-table card brings its own. */
+@media (max-height: 340px) { .title-choices:has([data-testid=hosting-card]) { padding-bottom: 14px; } }
 /* #2242: the four colour swatches (2.75rem each, 0.5rem gaps) sit four across, or two by two when four do not fit: never three and one.
    Under 12.5rem the second swatch's right margin fills the rest of its line, so the third and fourth wrap together. */
 [aria-label="Your color"] > :nth-child(2) { margin-right: clamp(0px, (12.5rem - 100%) * 999, 100% - 6rem - 1px); }
