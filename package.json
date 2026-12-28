@@ -125,6 +125,7 @@
     "audio-silence-prove": "node scripts/audio-silence-prove.mjs",
     "your-turn-cue-prove": "node scripts/your-turn-cue-prove.mjs",
     "music-prove": "node scripts/music-prove.mjs",
+    "phone-volume-prove": "node scripts/phone-volume-prove.mjs",
     "ambience-loop-prove": "node scripts/ambience-loop-prove.mjs",
     "ambience-prove": "node scripts/ambience-prove.mjs",
     "quiet-music-prove": "node scripts/quiet-music-prove.mjs",
