@@ -28,6 +28,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const PORT = Number(process.env.VITE_PORT) || 8423;
@@ -103,6 +104,8 @@ try {
     const open = async () => {
       await button.click({ timeout: STEP_MS });
       await tray.waitFor({ timeout: STEP_MS });
+      // #3331: it rises 16 px into place; every reading below is of the tray at rest.
+      await sheetAtRest(tray);
     };
     const closed = () => tray.waitFor({ state: "detached", timeout: STEP_MS });
 
