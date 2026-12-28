@@ -1310,6 +1310,7 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   g.add(warm);
   const fireGlow = halo("#ff9a3a", 0.42);
   fireGlow.position.set(fire.x, fy + 0.05, fire.z);
+  fireGlow.userData["lamp"] = ["#ff8a30", 0.6];
   g.add(fireGlow);
   const embers = Array.from({ length: 14 }, (_, i) => {
     const o = new THREE.Mesh(new THREE.SphereGeometry(0.0025, 6, 4), basic(i % 3 ? "#ffb347" : "#ffe08a"));
@@ -3034,6 +3035,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   kiln.add(mouth);
   const mouthHalo = halo("#ff8a3a", 0.12);
   mouthHalo.position.set(0.08, 0.03, 0);
+  mouthHalo.userData["lamp"] = ["#ff7a28", 0.42];
   kiln.add(mouthHalo);
   // The cat, curled asleep on the warm dome: an orange ring of body, a tucked head, a tail wrapped round, breathing.
   const cat = mesh(
@@ -3970,6 +3972,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
   adit.add(glow);
   const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.005, 10, 8), basic("#ffd27a", 0.4));
   lantern.position.set(0.036, 0.058, 0.0);
+  lantern.userData["lamp"] = ["#ffb450", 0.32];
   adit.add(lantern);
   const lh = halo("#ffbf6a", 0.18);
   lh.position.copy(new THREE.Vector3(0.04, 0.058, 0).multiplyScalar(SIZE.house * 1.35).applyEuler(adit.rotation).add(adit.position));

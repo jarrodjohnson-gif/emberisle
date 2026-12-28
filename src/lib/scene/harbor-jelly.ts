@@ -1022,6 +1022,11 @@ function build(coast: CoastPt[], docks: Dock[], seed: number): Shore {
   }
   let glow: THREE.MeshStandardMaterial | null = null;
   if (glowParts.length) {
+    // Where each stands, for lamp-glow.ts.
+    group.userData["lamps"] = glowParts.map((p) => {
+      p.computeBoundingBox();
+      return p.boundingBox!.getCenter(new THREE.Vector3());
+    });
     const g = K.merge(glowParts);
     geos.push(g);
     glow = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffb84a", emissiveIntensity: 1.0, roughness: 0.4 });
