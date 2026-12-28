@@ -1619,6 +1619,9 @@ jobs:
       # #3163: under a minute.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
         run: npm run event-line-prove
+      # #3538: the piers' and boats' reflection: under a minute.
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-water'
+        run: npm run sea-reflection-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
         run: npm run roll-moment-prove
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'presentation-7'
