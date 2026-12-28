@@ -100,7 +100,9 @@ const CEILINGS = [
   { name: "emotes", gzipBytes: 600 },
   // #541, 2026-12-27: raised from 8,000 B to 8,200 B under Jarrod's size delegation (2026-11-30, 2026-12-10): the win screen
   // starts the win moment; measured 8,084 B (main 7,983 B).
-  { name: "sheets", gzipBytes: 8200 },
+  // #3491, 2026-12-27: 8,200 B to 8,600 B, the calm Seats, Fog and Online numbers rows (measured 8,470 B).
+  // Claude Opus 5.6, under Jarrod's size delegation (2026-11-28).
+  { name: "sheets", gzipBytes: 8600 },
   // #749: static setup diagrams load only when How to play opens; existing ceilings and growth limits stay unchanged.
   { name: "SetupReference", gzipBytes: 2200 },
   // moments 5,850 B: the notice for a player who left (#3346, PR #3410), measured 5,785 B (main 4,909 B). 2026-12-27, set in the
@@ -122,7 +124,11 @@ const CEILINGS = [
   { name: "OpenTables", gzipBytes: 1300 },
   // #833: the existing closed title settings body loads separately; new chunk only.
   // #3154, 2026-12-27: 500 B to 580 B, the "Wayfarer moves" heading (measured 523 B; main was 489 B). Claude Opus 5.6, under Jarrod's size delegation (2026-11-28).
-  { name: "WayfarerOptions", gzipBytes: 580 },
+  // #3491, 2026-12-27: 580 B to 780 B, an icon on each row (measured 710 B). Its row and one icon are chunks shared with the lobby and
+  // the buzzes: OptionRow and smartphone. Same delegation.
+  { name: "WayfarerOptions", gzipBytes: 780 },
+  { name: "OptionRow", gzipBytes: 350 },
+  { name: "smartphone", gzipBytes: 300 },
   // #832: the online-only timer ballot loads separately (2026-10-20; measured 1.20 kB).
   // #2259: wrapping ask link and its last-30-s button classes, ~1.41 kB (2026-12-16, Claude under the size delegation).
   { name: "TurnExtensionVote", gzipBytes: 1500 },
@@ -178,6 +184,9 @@ const CEILINGS = [
   // #662, 2026-11-08: the sea-and-wind ambience loop, loaded on its first start after the first gesture; measured 461 B gzip.
   // New chunk only; the desk sets this ceiling.
   { name: "ambience", gzipBytes: 550 },
+  // #3156, 2026-12-27: the Web Audio levels for iPhones and iPads, loaded only where `volume` cannot be set; measured 464 B gzip.
+  // New chunk only; Claude's call under Jarrod's size delegation (2026-11-30).
+  { name: "sound-gain", gzipBytes: 750 },
   // #1411, 2026-11-08: a guest's I'll play again and the win screen's count, loaded as an online table starts; measured
   // 412 B gzip. New chunk only; the desk set this ceiling.
   { name: "PlayAgain", gzipBytes: 450 },
@@ -282,6 +291,8 @@ const ALLOWANCE = {
   // #2173 (PR #2762), 2026-12-22, for this change only: a seat bubble moves out of a scrolling strip (+395 B), kept here so
   // index stays inside its 400 B. Claude's call under Jarrod's size delegation (2026-11-30, 2026-12-10).
   Reactions: 450,
+  // #3491, 2026-12-27, for this change only: the calm Game options rows and three icons (+338 B). Claude's call under the same delegation.
+  sheets: 400,
   // #3349, 2026-12-27, for this change only: five new buzzes (+316 B). Claude's call under the same delegation.
   haptics: 400,
 };
