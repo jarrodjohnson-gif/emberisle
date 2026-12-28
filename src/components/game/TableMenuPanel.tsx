@@ -15,7 +15,7 @@ import { useViewport } from "@/lib/viewport";
 // #3491, Jarrod's pick 2026-12-27: calm rows. One icon, the name, and a grey value on the right; a thin line between groups.
 const ROW = "h-11 w-full justify-start gap-3 px-3 text-body font-medium";
 const ICON = "size-4.5 shrink-0 text-muted";
-const GROUP = "mt-[3px] border-t border-border/60 pt-[3px]";
+const GROUP = "mt-0.5 border-t border-border/60 pt-0.5";
 
 type Copying = ReturnType<typeof useCopy<"code" | "log">>;
 type Props = {
@@ -86,7 +86,7 @@ export function TableMenuPanel({ sheet, trigger, stayRef, leaveRef, asking, soun
           <SoundSheet onBack={back} onClose={() => close(true)} />
         </LazyBoundary>
       ) : null}
-      <p hidden={sound} className="flex items-center gap-2 px-3 py-1 text-caption text-muted">
+      <p hidden={sound} className="flex items-center gap-2 px-3 py-0.5 text-caption text-muted">
         <span>Turn {Math.max(1, state.turn)}</span>
         {watching > 0 ? (
           <span data-testid="watching-count" aria-label={`${watching} watching`} className="ml-auto flex items-center gap-1 tabular-nums">
@@ -147,7 +147,8 @@ export function TableMenuPanel({ sheet, trigger, stayRef, leaveRef, asking, soun
           >
             <History className={ICON} /> Game log
           </Button>
-          <div className={GROUP}>
+          {/* The settings rows keep 4 px between them (owner, q1503-menu-fit D). */}
+          <div className={`${GROUP} flex flex-col gap-1`}>
           {/* #669: one row for every sound setting; the levels live in the Sound panel. */}
           <Button variant="ghost" className={ROW} data-testid="sound-entry" onClick={() => { reset(); setSound(true); }}>
             {muted ? <VolumeX className={ICON} /> : <Volume2 className={ICON} />}

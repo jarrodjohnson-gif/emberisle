@@ -143,7 +143,9 @@ try {
       check(ok, `${v.tag}: ${r.id} is one row in the other rows' columns, its name and value on one line`, JSON.stringify(r));
     }
     const [waterRow, viewRow, boardRow] = look;
-    check(viewRow.top >= waterRow.bottom && boardRow.top >= viewRow.bottom && look.every((r) => r.ownEdge), `${v.tag}: the Water, View and Board rows never overlap, and each takes a press at its own top edge`, JSON.stringify(look));
+    // Owner q1503-menu-fit D: a gap of at least 4 px stays between the Water, View and Board rows' buttons.
+    const between = [viewRow.top - waterRow.bottom, boardRow.top - viewRow.bottom].map((n) => Math.round(n * 10) / 10);
+    check(look.every((r) => r.buttons === 1 && r.ownEdge) && between.every((gap) => gap >= 4), `${v.tag}: the Water, View and Board rows keep a gap of at least 4 px, and each takes a press at its own top edge`, JSON.stringify({ between, look }));
     check(look.every((r) => r.height === waterRow.height && r.width === waterRow.width), `${v.tag}: the Water, View and Board rows are the same size`, JSON.stringify(look));
     await ctx.close();
   }
@@ -343,8 +345,11 @@ try {
     const confirmBox = page.getByTestId("leave-confirm");
     // The question folds itself away after 5 s, and a click needs the Stay button still over two animation frames. On
     // software GL the GPU probe's measured frames (crystal-water.md) and a view's first glide are the slowest the island
-    // draws, so the sequence starts once the probe has reported and the camera is at rest.
+    // draws, so the sequence starts once the probe has reported and the camera is at rest. The probe waits while the menu is open (#3491).
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
     await page.waitForFunction(() => window.__emberisle.getState().water && !window.__isle.probe && !window.__isle.glide && !window.__isle.refitDue, null, { timeout: 60_000 });
+    await trigger.click();
     await menu.getByRole("button", { name: "Leave table" }).click();
     await confirmBox.waitFor();
     assert.match(await confirmBox.textContent(), /Leave the table\? Your seat goes to the bot\./, `${v.tag}: the question`);

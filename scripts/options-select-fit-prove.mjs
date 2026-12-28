@@ -46,6 +46,29 @@ try {
         console.log(`${ok ? "ok  " : "FAIL"} ${tag} ${r.name}: right ${r.right}, card right ${r.cardRight}, width ${r.width}, height ${r.height}, card overflow ${r.cardOverflow}`);
         if (!ok) failures.push(`${tag} ${r.name}`);
       }
+      // #3491: in every row the name keeps one line, clear of the choice drawn in the select, and the choice is not cut off. With the
+      // keyboard on the select, the icon, name and chevrons still show.
+      for (const row of await page.locator(".option-row").all()) {
+        const t = await row.evaluate((el) => {
+          const sel = el.querySelector("select"), name = [...el.children].find((n) => n.tagName === "SPAN");
+          const range = document.createRange();
+          range.selectNodeContents(name);
+          const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size, n = range.getBoundingClientRect(), s = sel.getBoundingClientRect();
+          const css = getComputedStyle(sel), pen = document.createElement("canvas").getContext("2d");
+          pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+          const wide = Math.max(...[...sel.options].map((o) => pen.measureText(o.text).width)), inner = s.width - parseFloat(css.paddingRight) - parseFloat(css.paddingLeft);
+          const below = s.top + parseFloat(css.paddingTop) - n.bottom, beside = s.right - parseFloat(css.paddingRight) - wide - n.right;
+          return { name: sel.getAttribute("aria-label"), lines, below: Math.round(below), beside: Math.round(beside), room: Math.round(inner - wide) };
+        });
+        const clear = t.lines === 1 && (t.below >= -1 || t.beside >= 4) && t.room >= 0;
+        await row.locator("select").evaluate((el) => { el.scrollIntoView({ block: "center" }); el.focus({ focusVisible: true }); });
+        const over = await row.evaluate((el) => {
+          const z = (n) => Number(getComputedStyle(n).zIndex) || 0, sel = el.querySelector("select");
+          return sel.matches(":focus-visible") && [...el.children].filter((n) => n !== sel).every((n) => getComputedStyle(n).position !== "static" && z(n) >= z(sel) && sel.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+        console.log(`${clear && over ? "ok  " : "FAIL"} ${tag} ${t.name}: name on ${t.lines} line, choice ${t.below} px below or ${t.beside} px beside it, ${t.room} px to spare, name over a focused select ${over}`);
+        if (!clear || !over) failures.push(`${tag} ${t.name} text`);
+      }
       await context.close();
     }
   }

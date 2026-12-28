@@ -140,6 +140,20 @@ await part("menu", {}, async ({ page, menu, button, set, frames, focus, heardBac
     }
     await rows();
     same(await count("side-toggle"), 0, "a wide screen has no Side row");
+    // #3491: with no saved water, the graphics check waits while the menu is open, so the Water row can't change under a tap.
+    const check = (on) => page.evaluate(async (on) => {
+      const isle = window.__isle;
+      if (on) Object.assign(isle, { choice: null, probed: null, probe: { stage: "simple", frames: 0, ms: 0 } }), isle.applyWater();
+      const from = isle.renders;
+      for (let i = 0; i < 400 && isle.probe && (isle.renders - from < 30 || performance.now() - isle.lastPointer < 1500); i++) isle.wake(), await new Promise((r) => setTimeout(r, 20));
+      return { frames: isle.probe?.frames ?? "done", drawn: isle.renders - from >= 5 };
+    }, on);
+    same(await check(true), { frames: 0, drawn: true }, "the graphics check waits while the Table menu is open");
+    await page.keyboard.press("Escape");
+    await gone(menu);
+    const after = await check(false);
+    same(after.frames !== 0, true, "the graphics check goes on once the menu is closed");
+    await rows();
     // Each look row shows its picked choice and says both (#3491), and a press swaps them. A saved Crystal comes first: with none, the
     // graphics check may still be choosing the water, and could swap the row under the press.
     await page.evaluate(() => window.__emberisle.getState().setWaterChoice("crystal"));
