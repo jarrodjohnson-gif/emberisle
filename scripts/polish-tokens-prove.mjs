@@ -15,7 +15,7 @@ const TOKENS = {
   "--text-display": "3.5rem",
   "--radius-control": "8px",
   "--radius-chip": "12px",
-  "--radius-sheet": "20px",
+  "--radius-sheet": "22px",
   "--duration-press": "80ms",
   "--duration-quick": "150ms",
   "--duration-base": "220ms",

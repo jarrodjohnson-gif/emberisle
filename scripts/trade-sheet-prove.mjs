@@ -171,7 +171,9 @@ async function sheetChecks(page, tag, state) {
       return ["Top", "Right", "Bottom", "Left"].some((side) => Number.parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== "none");
     }).filter((n) => !n.closest("button") && !n.closest(".trade-resource")).map((n) => n.className || n.tagName);
     const footer = panel.querySelector("footer");
-    return { panel: rect(panel), footer: rect(footer), radius: [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomLeftRadius, css.borderBottomRightRadius],
+    // #3428: upright the sheet takes the tray's own left, right and bottom edges.
+    const tray = innerHeight > innerWidth ? rect(document.querySelector("[data-hud-stack]")) : null;
+    return { tray, panel: rect(panel), footer: rect(footer), radius: [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomLeftRadius, css.borderBottomRightRadius],
       desktop: matchMedia("(min-width: 768px) and (pointer: fine)").matches,
       background: css.backgroundColor, text, buttons, boxed,
       grids: [...panel.querySelectorAll(".trade-resource-grid")].map(rect), tokens: [...panel.querySelectorAll(".trade-resource")].map(rect),
@@ -181,21 +183,21 @@ async function sheetChecks(page, tag, state) {
   const at = `${tag} ${state}`;
   assert.ok(m.panel.left >= -0.5 && m.panel.right <= width + 0.5 && m.panel.top >= -0.5 && m.panel.bottom <= height + 0.5, `${at}: sheet inside the viewport ${JSON.stringify(m.panel)}`);
   assert.equal(m.desktop, !page.__touch && width >= 768, `${at}: desktop layout only with a fine pointer at 768 px and up`);
-  assert.ok(Math.abs(m.panel.bottom - (m.desktop ? height - 16 : height)) <= 0.5, `${at}: ${m.desktop ? "the sheet floats 16 px above the bottom edge" : "the sheet sits on the bottom edge"} ${JSON.stringify(m.panel)}`);
+  assert.ok(Math.abs(m.panel.bottom - (m.tray ? m.tray.bottom : m.desktop ? height - 16 : height)) <= 0.5, `${at}: ${m.tray ? "upright the sheet ends where the tray does" : m.desktop ? "the sheet floats 16 px above the bottom edge" : "the sheet sits on the bottom edge"} ${JSON.stringify(m.panel)}`);
   if (page.__columnShift) {
     // #2014 (styles.css): the Left-side column keeps 136 px clear, but never closer than 12 px to the right edge (50vw - half the sheet - 12 - the right inset).
     const shift = Math.max(0, Math.min(136 + (page.__insets.left - page.__insets.right) / 2, width / 2 - m.panel.width / 2 - 12 - page.__insets.right));
     assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - (width / 2 + shift)) <= 0.5, `${at}: sheet sits ${shift} px right of centre, clear of the column ${JSON.stringify(m.panel)}`);
     assert.ok(m.panel.right <= width - page.__insets.right - 11.5, `${at}: sheet ends 12 px short of the right inset`);
   } else
-  assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - width / 2) <= 0.5, `${at}: sheet is centred`);
-  if (height > width && width > 520) {
-    // #2010 / #2632: an upright screen wider than 520 px takes the sheet to 640 px, so it spans a 626 px Duo screen.
-    assert.ok(m.panel.width <= Math.min(640, width) + 0.5, `${at}: upright sheet at most 640 px wide ${m.panel.width}`);
+  assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - (m.tray ? (m.tray.left + m.tray.right) / 2 : width / 2)) <= 0.5, `${at}: sheet is centred${m.tray ? " on the tray" : ""}`);
+  if (m.tray) {
+    // #3428: upright the sheet is as wide as the tray it covers.
+    assert.ok(Math.abs(m.panel.left - m.tray.left) <= 0.5 && Math.abs(m.panel.right - m.tray.right) <= 0.5, `${at}: upright the sheet has the tray's left and right edges ${JSON.stringify([m.panel, m.tray])}`);
   } else {
   assert.ok(width <= 520 ? Math.abs(m.panel.width - width) <= 0.5 : m.panel.width <= 520.5, `${at}: sheet spans a phone, at most 520 px wide elsewhere ${m.panel.width}`);
   }
-  assert.deepEqual(m.radius, m.desktop ? ["22px", "22px", "22px", "22px"] : ["22px", "22px", "0px", "0px"], `${at}: 22 px radius, ${m.desktop ? "all four corners" : "top only"}`);
+  assert.deepEqual(m.radius, m.tray || m.desktop ? ["22px", "22px", "22px", "22px"] : ["22px", "22px", "0px", "0px"], `${at}: 22 px radius, ${m.tray || m.desktop ? "all four corners" : "top only"}`);
   assert.equal(m.background, SHEET, `${at}: sheet background #fbfdfc`);
   assert.ok(m.pageScroll.h <= 0 && m.pageScroll.w <= 0 && m.pageScroll.y === 0, `${at}: the page does not scroll ${JSON.stringify(m.pageScroll)}`);
   assert.ok(m.footer.top >= 0 && m.footer.bottom <= height + 0.5, `${at}: both buttons stay on screen ${JSON.stringify(m.footer)}`);

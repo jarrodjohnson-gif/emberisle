@@ -21,9 +21,9 @@ const VIEWS = [
   { width: 466, height: 678, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
-// Close's left..right at 100% as measured on main (4bb8a18, 2026-12-13), in CSS px: the sheet's 16 px padding leaves 12 px
-// of margin to pull the 44 px button out to, so it ends 4 px from the screen edge.
-const CLOSE_AT_100 = { 375: [327, 371], 390: [342, 386], 320: [272, 316] };
+// Close's left..right at 100%, in CSS px: the sheet's 16 px padding leaves 12 px of margin to pull the 44 px button out to, so it
+// ends 4 px from the sheet's edge, which is the tray's: 16 px from the screen's (#3428; the sheet reached the screen's edge before).
+const CLOSE_AT_100 = { 375: [311, 355], 390: [326, 370], 320: [256, 300] };
 const SHEETS = ["build-list", "game-log"];
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });

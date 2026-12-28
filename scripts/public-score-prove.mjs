@@ -34,7 +34,7 @@ g.players.forEach((p,i)=>{p.hidden.vp=[2,1,3,0][i];p.hidden.knight=1;p.resources
 const expected=g.players.map(p=>({parts:publicScoreBreakdown(g,p.id),public:publicVP(g,p.id),hidden:p.hidden.vp}));
 async function whiteSurface(locator,label){
  const paint=await locator.evaluate(el=>{const s=getComputedStyle(el);return{background:s.backgroundColor,blur:s.backdropFilter};});
- assert.equal(paint.background,'rgb(255, 255, 255)',`${label}: opaque white surface`);
+ assert.equal(paint.background,/^(?!1280).*player menu$/.test(label)?'rgb(251, 253, 252)':'rgb(255, 255, 255)',`${label}: opaque white surface`);
  assert.equal(paint.blur,'none',`${label}: no backdrop blur`);
 }
 try{

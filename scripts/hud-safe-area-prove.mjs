@@ -564,7 +564,8 @@ async function practice(spec) {
   await page.getByTestId("player-menu").getByRole("button").first().waitFor({ timeout: STEP_MS });
   await sheetAtRest(page.getByTestId("player-menu"));
   await prove(p, "player menu", { island: false });
-  await seat.click();
+  // #3428: a phone's sheet has a backdrop, which takes this press where the card is and closes the sheet.
+  await seat.click({ force: true });
   await page.getByTestId("player-menu").waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Table menu" }).click();
   await page.getByTestId("table-menu").waitFor();

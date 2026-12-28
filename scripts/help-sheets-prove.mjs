@@ -2,10 +2,10 @@
 // Both sheets are opened from the Table menu of a hotseat table, at 320x568, 390x844, 430x932, 375x812, 820x1180, 844x390
 // and 1280x720, then (#2655) at the Duo's inner and outer screens both ways and the SE sideways, each touch with the
 // phone's safe-area insets set the way win-sheet-prove does. For each sheet it reads:
-// - the wash: mist (--ground, rgb 243 246 245) at 70 % alpha, no blur, the same behind both sheets;
-// - the gutter: 16 px on phones and 24 px from 1024 px wide (no safe-area inset in Chromium), and an upright phone's sheet
-//   sits 16 px from the left, right and bottom edges;
-// - the sheet: white, opaque, 20 px corners, the --shadow-sheet shadow, no border, 448 px wide at most, the same on both;
+// - the wash: every sheet's one dark teal, rgba(20, 50, 54, 0.28) (#3428), no blur, the same behind both sheets;
+// - the gutter: 16 px on phones and 24 px from 1024 px wide (no safe-area inset in Chromium), and an upright sheet
+//   has the tray's edges (#3428): 16 px from the sides, 12 px from the bottom;
+// - the sheet: the tray's near-white, opaque, 22 px corners, the --shadow-sheet shadow, no border, 448 px wide at most (upright the tray's width, #3428), the same on both;
 // - the title: 20 px / 26 px, weight 600, the UI face; the title row's 16 px padding; the body's 16 px sides;
 // - Close: 44 x 44, focused on open, on screen. Each sheet has two Tab stops, Close and its scrolling body (a labelled
 //   region). Tab pressed more times than that stays inside; Escape closes, focus returns to the Table menu button and
@@ -130,28 +130,32 @@ try {
       const tag = `${size} ${s.row}`;
       await open(page, s);
       const got = await page.evaluate(read, s);
-      // color-mix keeps the mist's colour and carries 70 % as alpha: 0.7 x 255 = 178.5. The canvas stores a translucent
-      // pixel premultiplied, so a channel can read back one off.
-      assert.ok([243, 246, 245].every((v, i) => Math.abs(got.wash[i] - v) <= 1), `${tag}: the wash is mist (${got.wash})`);
-      assert.ok(Math.abs(got.wash[3] - 178.5) <= 1, `${tag}: the wash is 70 % opaque (alpha ${got.wash[3]} of 255)`);
+      // #3428: every sheet's one backdrop, rgba(20, 50, 54, 0.28): 0.28 x 255 = 71.4. The canvas stores a translucent pixel
+      // premultiplied, so a channel can read back two off at this alpha.
+      assert.ok([20, 50, 54].every((v, i) => Math.abs(got.wash[i] - v) <= 2), `${tag}: the wash is the one dark teal (${got.wash})`);
+      assert.ok(Math.abs(got.wash[3] - 71.4) <= 1, `${tag}: the wash is 28 % opaque (alpha ${got.wash[3]} of 255)`);
       assert.equal(got.blur, "none", `${tag}: no blur behind the sheet`);
       const gutter = width >= 1024 ? "24px" : "16px";
+      // #3428: upright the backdrop keeps the sheet on the tray's edges: 12 px above the bottom, 16 px at the sides, 720 px wide at
+      // most, and 8 px under the 44 px row of seats. The larger inset wins, as ever.
+      const upright = height > width, most = upright ? 720 : 448, inset = view.insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+      const want = upright ? [Math.max(12, inset.top) + 52, Math.max(16, inset.right), Math.max(12, inset.bottom), Math.max(16, inset.left)] : ["top", "right", "bottom", "left"].map((k) => Math.max(parseInt(gutter), inset[k]));
       if (!view.insets) {
-        // The sizes above, with no safe-area inset: these three lines are unchanged.
-        assert.deepEqual(got.gutter, [gutter, gutter, gutter, gutter], `${tag}: the gutter is ${gutter}`);
-        if (width < 640) assert.deepEqual(got.edges, { left: 16, right: 16, bottom: 16 }, `${tag}: an upright phone's sheet sits 16 px from the edges`);
-        assert.ok(got.width <= 448 && got.width === Math.min(448, width - 2 * parseInt(gutter)), `${tag}: the sheet is ${got.width} px wide, the gutter's width up to 448`);
+        // The sizes above, with no safe-area inset.
+        assert.deepEqual(got.gutter, want.map((v) => `${v}px`), `${tag}: the gutter is ${want}`);
+        if (width < 640) assert.deepEqual(got.edges, { left: 16, right: 16, bottom: 12 }, `${tag}: an upright phone's sheet sits 16 px from the sides and 12 px from the bottom, as the tray does`);
+        assert.ok(got.width <= most && got.width === Math.min(most, width - want[1] - want[3]), `${tag}: the sheet is ${got.width} px wide, the gutter's width up to ${most}`);
       } else {
         // #2655: .help-wash pads each side by max(gutter, that side's safe-area inset), so a side with an inset larger than
         // the gutter gets the inset. The sheet is centred in what is left and, below 640 px wide, sits on its bottom.
-        const pad = ["top", "right", "bottom", "left"].map((k) => Math.max(parseInt(gutter), view.insets[k]));
+        const pad = want;
         assert.deepEqual(got.gutter, pad.map((v) => `${v}px`), `${tag}: each side's gutter is the larger of ${gutter} and its inset ${JSON.stringify(view.insets)}`);
-        assert.equal(got.width, Math.min(448, width - pad[1] - pad[3]), `${tag}: the sheet is ${got.width} px wide, the width between the side gutters up to 448`);
+        assert.equal(got.width, Math.min(most, width - pad[1] - pad[3]), `${tag}: the sheet is ${got.width} px wide, the width between the side gutters up to ${most}`);
         assert.ok(Math.abs(got.edges.left - pad[3] - (got.edges.right - pad[1])) <= 1, `${tag}: the sheet is centred between the side gutters ${JSON.stringify(got.edges)}`);
         if (width < 640) assert.equal(got.edges.bottom, pad[2], `${tag}: below 640 px wide the sheet sits on the bottom gutter (${pad[2]} px)`);
       }
-      assert.deepEqual(got.fill, [255, 255, 255, 255], `${tag}: the sheet is opaque white, so its text keeps its contrast on the wash`);
-      assert.equal(got.radius, "20px", `${tag}: 20 px corners`);
+      assert.deepEqual(got.fill, [251, 253, 252, 255], `${tag}: the sheet is the tray's opaque near-white, so its text keeps its contrast on the wash`);
+      assert.equal(got.radius, "22px", `${tag}: 22 px corners`);
       assert.equal(got.border, "0px", `${tag}: no border`);
       assert.match(got.shadow, /^rgba\(24, 51, 45, 0\.18\) 0px 10px 28px 0px$/, `${tag}: the sheet shadow`);
       assert.match(got.title, /^20px\/26px\/600\/ui-sans-serif/, `${tag}: the title is 20/26, weight 600, the UI face (${got.title})`);

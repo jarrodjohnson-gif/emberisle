@@ -65,7 +65,7 @@ const tools = () => {
   // The sheet's backdrop is its full-screen parent, if it has one.
   const washOf = (sheet) => {
     const up = sheet.parentElement;
-    return up?.matches(".build-wash, .help-wash, .bg-black\\/15") ? up : null;
+    return up?.matches(".sheet-wash") ? up : null;
   };
   const look = (sheet, wash) => {
     const own = getComputedStyle(sheet);
