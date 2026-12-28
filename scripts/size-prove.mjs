@@ -162,6 +162,10 @@ const CEILINGS = [
   { name: "focus-trap", gzipBytes: 600 },
   // #3331, 2026-12-27: the one open and close every sheet shares (src/lib/sheet-motion.ts); measured 677 B. New chunk.
   { name: "sheet-motion", gzipBytes: 750 },
+  // #3428, 2026-12-28: the five counts under a sheet's title (GoodsRow.tsx, for Build, Costs and Fortunes), measured 521 B, and the
+  // tap on a backdrop (backdrop-close.ts), which is a chunk of its own now that the player card shares it; measured 164 B. New chunks.
+  { name: "GoodsRow", gzipBytes: 600 },
+  { name: "backdrop-close", gzipBytes: 200 },
   // #766 slice 2, 2026-11-07. ProfileForms: measured 2,182 B. eye-off (the EyeOff icon the bundler split out): measured
   // 292 B. Ceilings decided by Opus per q-size-standing (PR #1401 review).
   { name: "ProfileForms", gzipBytes: 2350 },
@@ -218,7 +222,8 @@ const CEILINGS = [
   // #1665, 2026-11-14: the seat menu, loaded on idle and on the first seat press; measured 2,726 B gzip. New chunk; the desk
   // set this ceiling (PR #1674).
   // #3331, 2026-12-27: 3,000 -> 3,060 for the shared sheet motion on the phone sheet; measured 3,032 B.
-  { name: "PlayerMenu", gzipBytes: 3060 },
+  // #3428, 2026-12-28: 3,060 -> 3,160 for the card's backdrop on a phone; measured 3,110 B.
+  { name: "PlayerMenu", gzipBytes: 3160 },
   // #1665, 2026-11-14: the fortune card table the seat menu shares with the hand; measured 543 B gzip. New chunk; the desk set
   // this ceiling (PR #1674).
   { name: "fortunes", gzipBytes: 600 },
