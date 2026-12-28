@@ -1,5 +1,7 @@
 # Sandwich Stacker runtime and controls feasibility
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/spike/928).
+
 **Recommendation: build the next isolated lobby prototype, with held Left and Right buttons.**
 Ruffle plays this file through actual gameplay and the final-score screen.
 Mouse follow and touch dragging do not move the character. Page buttons do.

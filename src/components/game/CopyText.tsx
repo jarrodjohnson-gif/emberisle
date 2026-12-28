@@ -22,13 +22,13 @@ export function useCopy<K extends string>(key?: unknown) {
     reset();
     return cancel;
   }, [key]);
-  const copy = (what: K, text: string) => {
+  const copy = (what: K, text: string, ms = 1500) => {
     const mine = ++seq.current;
     window.clearTimeout(timer.current);
     const done = (ok: boolean) => {
       if (mine !== seq.current) return;
       setState({ what, text, ok });
-      if (ok) timer.current = window.setTimeout(() => setState(null), 1500);
+      if (ok) timer.current = window.setTimeout(() => setState(null), ms);
     };
     try {
       if (typeof navigator.clipboard?.writeText !== "function") done(false);
@@ -41,7 +41,7 @@ export function useCopy<K extends string>(key?: unknown) {
 }
 
 // The polite live region is always mounted so a change is announced; the field shows only after a failed copy.
-export function CopyFallback({ state, label, className }: { state: CopyState<string>; label: string; className?: string }) {
+export function CopyFallback({ state, label, className, done = "Copied" }: { state: CopyState<string>; label: string; className?: string; done?: string | undefined }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (state && !state.ok) {
@@ -52,7 +52,7 @@ export function CopyFallback({ state, label, className }: { state: CopyState<str
   return (
     <>
       <p aria-live="polite" className="sr-only" data-testid="copy-status">
-        {state ? (state.ok ? "Copied" : "Select and copy") : ""}
+        {state ? (state.ok ? done : "Select and copy") : ""}
       </p>
       {state && !state.ok ? (
         <label className={cn("flex flex-col gap-1 text-xs text-muted", className)}>

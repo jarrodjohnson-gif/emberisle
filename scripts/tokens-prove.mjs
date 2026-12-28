@@ -20,7 +20,7 @@ const check = (name, ok, detail) => {
   if (!ok) fails.push(name);
 };
 
-// Check 5: WCAG 2 contrast, plain arithmetic on hex values.
+// Check 5: WCAG 2 contrast of two colours.
 const lum = (hex) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -144,7 +144,7 @@ try {
   for (const [name, s] of [["title demo", demo], ["practice", practice]]) {
     const t = s.tokens;
     check(`3 token geometry (${name})`, t.length === 18 && t.every((k) => k.rTop === 0.26 && k.rLabel === 0.245 && Math.abs(k.dy - 0.04) < 1e-9), `${t.length} tokens`);
-    check(`4 rim rule (${name})`, t.every((k) => k.rim === (k.n === 6 || k.n === 8 ? "b3261e" : "6b3f22")));
+    check(`4 rim rule (${name})`, t.every((k) => k.rim === (k.n === 6 || k.n === 8 ? "861a15" : "6b3f22")));
     const fives = t.filter((k) => k.n === 5);
     check(
       `6 pips on canvas (${name})`,
@@ -333,19 +333,173 @@ try {
     }
     await ctx.close();
   }
+
+  // 5. Contrast on the drawn board (Fable decision 26, 2026-12-27): the token's edge or its face against the ground it sits on,
+  // at least 3:1, for a red and a black token on every kind of land that has numbers, on a desktop and on a phone from above.
+  // Every colour is read from the screenshot or the token's own canvas; none is typed here.
+  const reader = await browser.newPage();
+  for (const [name, options, view] of [
+    ["desktop", { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 }, "diorama"],
+    ["phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, "overhead"],
+  ]) {
+    const ctx = await browser.newContext(options);
+    await ctx.addInitScript(() => localStorage.setItem("emberisle-jelly", "full"));
+    const p = await ctx.newPage();
+    p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    p.on("pageerror", (e) => errors.push(String(e)));
+    await p.goto(`http://127.0.0.1:${PORT}/`);
+    await p.getByRole("button", { name: "Play with bots", exact: true }).click();
+    const settled = () => p.waitForFunction(() => window.__emberisle.getState().screen === "play" && window.__isle?.lastState && window.__isle.landReady && window.__isle.fit && !window.__isle.refitDue && !window.__isle.glide, null, { timeout: 120_000 });
+    await settled();
+    // Where a token's edge and the ground just past it are on screen, at 72 angles round it; null where out of sight.
+    await p.evaluate(async (view) => {
+      const { topOf, TOKEN_R, TOKEN_FACE } = await import("/src/lib/scene/isle-renderer.ts");
+      const isle = window.__isle;
+      const V = isle.persp.position.constructor;
+      const shown = (v) => isle.screenAt(v.x, v.y, v.z);
+      const around = (point) => Array.from({ length: 72 }, (_, i) => point(Math.cos((i * Math.PI) / 36), Math.sin((i * Math.PI) / 36)));
+      // Only what the eye sees counts as the token's edge or its ground: a point behind the scenery (a mine's roof) or behind the
+      // token itself shows something else.
+      const cam = view === "diorama" ? isle.persp : isle.ortho;
+      const rc = new isle.raycaster.constructor();
+      const seen = (v, token) => {
+        const back = view === "diorama" ? cam.position.clone().sub(v).normalize() : cam.getWorldDirection(new V()).negate();
+        rc.set(v, back);
+        return !(token && rc.intersectObject(token, true).length) && !isle.jellyBoard.occludes(v.clone().addScaledVector(back, 3), v);
+      };
+      window.__tokenRing = (g) => {
+        cam.updateMatrixWorld();
+        g.updateMatrixWorld(true);
+        const disc = g.children[0];
+        const top = disc.geometry.parameters.height / 2;
+        const land = topOf(isle.lastState.hexes.find((h) => h.id === g.userData.hex).terrain);
+        return {
+          // Points across the edge's own width, inside to outside.
+          edge: around((x, z) => [0, 0.25, 0.5, 0.75, 1].map((f) => TOKEN_FACE + f * (TOKEN_R - TOKEN_FACE)).map((r) => disc.localToWorld(new V(x * r, top, z * r))))
+            .map((across) => (seen(across[2].clone().setY(across[2].y + 0.02)) ? across.map(shown) : null)),
+          ground: around((x, z) => new V(g.position.x + x * (TOKEN_R + 0.04), land + 0.02, g.position.z + z * (TOKEN_R + 0.04)))
+            .map((v) => (seen(v, g) ? shown(v.setY(v.y - 0.02)) : null)),
+        };
+      };
+    }, view);
+    // The numbers are dealt at random, so a red and a black one are put on each kind of land: 8 and 9 on two of its hexes. The scenery
+    // follows the number, and a mountain can hide most of the ground round a token: that kind then gets the next hex along.
+    const kinds = await p.evaluate(() => [...new Set(window.__isle.lastState.hexes.filter((h) => h.pip != null).map((h) => h.terrain))].sort());
+    const turn = Object.fromEntries(kinds.map((k) => [k, 0]));
+    let dealt = [];
+    for (let deal = 0; deal < 4; deal++) {
+      dealt = await p.evaluate((turn) => {
+        const st = structuredClone(window.__isle.lastState);
+        const dealt = Object.entries(turn).flatMap(([k, n]) => {
+          const of = st.hexes.filter((x) => x.terrain === k && x.pip != null);
+          return [8, 9].map((pip, i) => {
+            const h = of[(n + i) % of.length];
+            h.pip = pip;
+            return { id: h.id, k, pip };
+          });
+        });
+        window.__emberisle.setState({ state: st });
+        return dealt;
+      }, turn);
+      await p.waitForFunction((dealt) => dealt.every((d) => window.__isle.land.children.some((o) => o.userData?.hex === d.id && o.userData.token === d.pip)), dealt, { timeout: 60_000 });
+      await settled();
+      const hidden = await p.evaluate((dealt) => dealt.filter((d) => {
+        const { edge, ground } = window.__tokenRing(window.__isle.land.children.find((o) => o.userData?.hex === d.id && o.userData.token != null));
+        return edge.filter((e, i) => e && ground[i]).length < 24;
+      }).map((d) => d.k), dealt);
+      if (!hidden.length) break;
+      for (const k of new Set(hidden)) turn[k]++;
+    }
+    await p.addStyleTag({ content: "body * { visibility: hidden !important } canvas { visibility: visible !important }" });
+    await p.waitForFunction((r) => window.__isle.renders > r + 3, await p.evaluate(() => window.__isle.renders), { timeout: 60_000 });
+    const at = await p.evaluate(async (dealt) => {
+      const { TOKEN_FACE } = await import("/src/lib/scene/isle-renderer.ts");
+      const isle = window.__isle;
+      const V = isle.persp.position.constructor;
+      const shown = (v) => isle.screenAt(v.x, v.y, v.z);
+      const tokens = isle.land.children.filter((o) => dealt.includes(o.userData?.hex) && o.userData.token != null).map((g) => {
+        g.updateMatrixWorld(true);
+        const label = g.children[1];
+        const hex = isle.lastState.hexes.find((h) => h.id === g.userData.hex);
+        // The face is the most common solid colour of the token's canvas and the ink the next one. The face is then read on
+        // screen at spots with nothing but face within 14 px of them on the canvas, away from the edge and the numeral.
+        const c = label.material.map.image;
+        const img = c.getContext("2d").getImageData(0, 0, 256, 256).data;
+        const px = (x, y) => [...img.slice((y * 256 + x) * 4, (y * 256 + x) * 4 + 3)];
+        const count = {};
+        for (let y = 0; y < 256; y += 2) for (let x = 0; x < 256; x += 2) if (img[(y * 256 + x) * 4 + 3] === 255) count[px(x, y)] = (count[px(x, y)] ?? 0) + 1;
+        const [face, ink] = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => k.split(",").map(Number));
+        const plain = [];
+        for (let y = 16; y < 240; y += 6)
+          for (let x = 16; x < 240; x += 6) {
+            if (Math.hypot(x - 128, y - 128) > 98) continue;
+            let clear = true;
+            for (let dy = -14; clear && dy <= 14; dy += 2) for (let dx = -14; clear && dx <= 14; dx += 2) clear = String(px(x + dx, y + dy)) === String(face);
+            if (clear) plain.push(shown(label.localToWorld(new V((x / 128 - 1) * TOKEN_FACE, (1 - y / 128) * TOKEN_FACE, 0))));
+          }
+        return {
+          n: g.userData.token,
+          terrain: hex.terrain,
+          canvas: { face, ink },
+          face: plain,
+          ...window.__tokenRing(g),
+        };
+      });
+      return { view: isle.view, tokens };
+    }, dealt.map((d) => d.id));
+    const shot = await p.screenshot(process.env.TOKENS_SHOT ? { path: `${process.env.TOKENS_SHOT}-${name}.png` } : {});
+    // The face is the median of its spots, channel by channel. An angle counts where both the edge and the ground are in sight. The
+    // edge is the median over all of them; `side` is the median within 10 degrees of the angle, so a half that is pale shows.
+    const read = await reader.evaluate(async ({ png, tokens, scale }) => {
+      const im = new Image();
+      im.src = `data:image/png;base64,${png}`;
+      await im.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: im.width, height: im.height });
+      const x = c.getContext("2d", { willReadFrequently: true });
+      x.drawImage(im, 0, 0);
+      const at = (q) => x.getImageData(Math.round(q.x * scale), Math.round(q.y * scale), 1, 1).data;
+      // On a phone the edge is about one drawn pixel wide, so its middle is part face: at each angle its darkest pixel counts.
+      const light = (d) => 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2];
+      const darkest = (points) => points.reduce((a, b) => (light(at(b)) < light(at(a)) ? b : a));
+      const median = (points) => {
+        const all = points.map(at);
+        return [0, 1, 2].map((i) => all.map((d) => d[i]).sort((a, b) => a - b)[all.length >> 1]);
+      };
+      return tokens.map((t) => {
+        const rim = t.edge.map((across) => across && darkest(across));
+        const near = (i) => [-2, -1, 0, 1, 2].map((d) => rim[(i + d + rim.length) % rim.length]).filter(Boolean);
+        const angles = t.ground.flatMap((g, i) => (g && rim[i] ? [{ side: median(near(i)), ground: [...at(g)].slice(0, 3) }] : []));
+        return { ...t, spots: t.face.length, face: median(t.face), edge: median(rim.filter(Boolean)), angles };
+      });
+    }, { png: shot.toString("base64"), tokens: at.tokens, scale: options.deviceScaleFactor });
+    const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+    check(`5 the ${name} view`, at.view === view && read.length === 10 && kinds.length === 5 && read.every((t) => t.spots >= 10 && t.angles.length >= 16), `${at.view}, ${read.length} tokens, ${kinds.join(" ")}, at least ${Math.min(...read.map((t) => t.spots))} spots on a face and ${Math.min(...read.map((t) => t.angles.length))} of 72 angles in sight`);
+    for (const kind of kinds)
+      for (const [ink, hot] of [["red", true], ["black", false]]) {
+        const some = read.filter((t) => t.terrain === kind && (t.n === 6 || t.n === 8) === hot).map((t) => {
+          // At each angle the edge or the face, whichever is clearer, against the ground right there: half of an ore token's ground
+          // can lie in a mountain's shade, and no one colour stands for both halves.
+          const against = (edgeAt) => t.angles.map((a) => Math.max(contrast(hex(edgeAt(a)), hex(a.ground)), contrast(hex(t.face), hex(a.ground)))).sort((a, b) => a - b);
+          const good = (each) => each.filter((c) => c >= 3.0).length / each.length;
+          const each = against(() => t.edge);
+          // The same with the edge as it is at that angle, for an edge that is dark on one side only. On a phone the edge is one blurred
+          // pixel wide, too thin to read angle by angle; there half an edge gone already fails the first reading.
+          const sides = name === "phone" ? null : against((a) => a.side);
+          return { ...t, best: each[each.length >> 1] ?? 0, share: Math.min(good(each), sides ? good(sides) : 1), sides: sides ? sides[sides.length >> 1] ?? 0 : Infinity };
+        });
+        const low = some.sort((a, b) => a.best - b.best)[0];
+        check(`5 a ${ink} token stands out on ${kind} (${name})`, some.length > 0 && low.best >= 3.0 && some.every((t) => t.sides >= 3.0 && t.share >= 2 / 3), low && `${low.best.toFixed(2)}, at least 3 at ${Math.floor(100 * Math.min(...some.map((t) => t.share)))} % of the angles, the ${low.n}: edge ${hex(low.edge)}, face ${hex(low.face)}`);
+      }
+    for (const [ink, hot, least] of [["red", true, 4.5], ["dark", false, 7]]) {
+      const some = read.filter((t) => (t.n === 6 || t.n === 8) === hot).map((t) => contrast(hex(t.canvas.ink), hex(t.canvas.face)));
+      check(`5 ${ink} on cream (${name})`, some.length > 0 && Math.min(...some) >= least, some.length ? Math.min(...some).toFixed(2) : "none");
+    }
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await vite.close();
 }
-
-// 5. Contrast, from the hex values.
-const caps = { timber: "#2f6b3a", clay: "#b5522a", wool: "#8fbf5a", grain: "#e0b13a", ore: "#6e7580", waste: "#c4a574" };
-for (const [k, cap] of Object.entries(caps)) {
-  const best = Math.max(contrast("#f4ead6", cap), contrast("#6b3f22", cap));
-  check(`5 contrast on ${k}`, best >= 3.0, best.toFixed(2));
-}
-check("5 red on cream", contrast("#b3261e", "#f4ead6") >= 4.5, contrast("#b3261e", "#f4ead6").toFixed(2));
-check("5 dark on cream", contrast("#1c1916", "#f4ead6") >= 7, contrast("#1c1916", "#f4ead6").toFixed(2));
 
 check("no console errors", errors.length === 0, errors.join(" | "));
 if (fails.length) {

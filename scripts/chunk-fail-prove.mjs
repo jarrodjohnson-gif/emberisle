@@ -9,10 +9,13 @@
 // dev (.tsx) URLs as well as built ones. Game over with the sheets chunk gone for good (a deploy mid-game): the HUD's
 // winner line gets the way out; practice's Back to menu reaches the title, and a seated player's Reload rejoins the saved
 // seat into the finished table, where the win screen loads from the fresh chunk.
+// #3135: chunks failed because the page is being left start no reload; a leave called off, or Back, still gets the one
+// reload; and a file the browser does not name gets its own.
 // Run npm run build first.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, request as forward } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,7 +123,7 @@ try {
   await title(a.page);
   // The reloaded title prefetches again, fails again, and must not reload a second time.
   await until(() => a.blocked >= 2, "the reloaded title's prefetch being refused");
-  await sleep(1500);
+  await sleep(3000); // longer than the page waits before it reloads itself
   const loads = a.loads;
   check("sheets: the title reloaded itself once on the failed prefetch and not again", loads === 2 && a.blocked >= 2, { loads, blocked: a.blocked });
 
@@ -234,7 +237,7 @@ try {
   await typed.pressSequentially("K7");
   await e.page.getByRole("button", { name: "Host a table" }).hover(); // prefetches online: refused
   await until(() => e.blocked >= 1, "the online prefetch being refused");
-  await sleep(1500);
+  await sleep(3000); // longer than the page waits before it reloads itself
   const held = { loads: e.loads, value: await typed.inputValue(), focused: await typed.evaluate((el) => el === document.activeElement) };
   check("typing: no reload while focus is in the join-code input", held.loads === 1 && held.value === "K7" && held.focused, held);
   e.broken = false;
@@ -463,6 +466,152 @@ try {
   check("table menu: fetched on the title, it opens on the first press once the file can no longer be fetched", await nMenu.isVisible());
   check("table menu (fetched on the title): no page errors", nErrors.length === 0, nErrors);
   await n.close();
+
+  // --- 11. (#3135) Safari's engine fails every chunk on its way when the page is left, before `pagehide`, and names none.
+  // The page is served here through a door that can hold its document back, as a slow network does, so the failure lands
+  // while the page is still up. A held page answers nobody (Playwright waits for the navigation), so each case's steps run
+  // on timers inside the page, and the door counts what the browser asks for.
+  const UNNAMED = "Importing a module script failed.";
+  const door = { asked: [], held: [], hold: [] };
+  const front = createServer(async (req, res) => {
+    const away = req.url.startsWith("/elsewhere");
+    const page = away || req.url.startsWith("/?");
+    const kind = `${req.method} ${away ? "away" : "page"}`;
+    if (page) door.asked.push(kind);
+    if (page && door.hold.includes(kind)) await new Promise((go) => door.held.push({ kind, go }));
+    if (away) return res.writeHead(200, { "content-type": "text/html" }).end("<title>elsewhere</title>");
+    forward({ host: "127.0.0.1", port: PORT, path: req.url, method: req.method, headers: req.headers }, (from) => {
+      res.writeHead(from.statusCode, from.headers);
+      from.pipe(res);
+    }).on("error", () => res.destroy()).end();
+  });
+  await once(front.listen(0, "127.0.0.1"), "listening");
+  const doorUrl = `http://127.0.0.1:${front.address().port}/?host=ws://127.0.0.1:${hostPort}`;
+  const open = (hold = []) => {
+    door.hold = hold;
+    for (const one of door.held.splice(0)) hold.includes(one.kind) ? door.held.push(one) : one.go();
+  };
+  const docs = () => door.asked.filter((kind) => kind.startsWith("GET"));
+  // Runs `leave` in the page at once, fails a chunk 200 ms later, and calls the leave off after `stop` ms.
+  const plan = (page, leave, stop = 0) =>
+    page.evaluate(([leave, stop, text]) => {
+      setTimeout(() => (leave === "reload" ? location.reload() : leave && location.assign(leave)), 50);
+      setTimeout(() => {
+        const event = new Event("vite:preloadError", { cancelable: true });
+        event.payload = new TypeError(text);
+        window.dispatchEvent(event);
+      }, 250);
+      if (stop) setTimeout(() => window.stop(), stop);
+    }, [leave, stop, UNNAMED]);
+  const marks = (page) => page.evaluate(() => sessionStorage.getItem("emberisle-chunk-reloaded"));
+  // `quiet` drops the page's `beforeunload` listeners, for a browser that never sends it.
+  const visit = async (quiet) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    if (quiet) {
+      await page.addInitScript(() => {
+        const add = window.addEventListener;
+        window.addEventListener = function (type, ...rest) {
+          if (type !== "beforeunload") add.call(this, type, ...rest);
+        };
+      });
+    }
+    open();
+    await page.goto(doorUrl);
+    await title(page);
+    door.asked.length = 0;
+    return page;
+  };
+  for (const quiet of [false, true]) {
+    const p = await visit(quiet);
+    open(["GET page", "HEAD page"]);
+    await plan(p, "reload");
+    await until(() => docs().length >= 1, "the reload asking for the page");
+    await sleep(2500);
+    const asked = [...door.asked];
+    const back = p.waitForEvent("load");
+    // A stalled network comes back: the old page hears its answer a moment before the new page arrives.
+    open(["GET page"]);
+    await sleep(400);
+    open();
+    await back;
+    await title(p);
+    await sleep(3000);
+    const kept = await marks(p);
+    check(`leaving (${quiet ? "no beforeunload" : "beforeunload"}): a chunk failed by a slow reload starts no second one and leaves no mark`,
+      docs().length === 1 && kept === null && asked.includes("HEAD page") === quiet, { asked, after: door.asked, marks: kept });
+    await p.close();
+  }
+
+  // A link to another site that is slow to answer, while this host answers at once. Then the leave is called off: the page
+  // is out of date after all, and reloads once.
+  const q = await visit(false);
+  open(["GET away"]);
+  await plan(q, "/elsewhere", 3500);
+  await until(() => docs().length >= 1, "the link asking for the other site");
+  await sleep(2500);
+  const onWay = [...docs()];
+  check("leaving (another site): the page does not reload over the leave", onWay.join() === "GET away", onWay);
+  await until(() => docs().length >= 2, "the reload once the leave was called off", 20_000);
+  await title(q);
+  await plan(q, "");
+  await sleep(4000);
+  const stopped = { asked: docs(), marks: await marks(q) };
+  check("leaving (called off): the out-of-date page reloads once and not again", stopped.asked.join() === "GET away,GET page" && stopped.marks === '["?"]', stopped);
+  open();
+  await q.close();
+  front.close();
+  front.closeAllConnections();
+
+  // Back brings the same page back from the browser's memory (Playwright turns that off, so this browser turns it on).
+  // Only the full Chromium does so: the headless shell, which Playwright starts by default on CI, never keeps a page.
+  const keeps = await chromium.launch({ channel: "chromium", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"], ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+  try {
+    const r = await keeps.newPage({ viewport: { width: 1280, height: 720 } });
+    const dropped = [];
+    const cdp = await r.context().newCDPSession(r);
+    await cdp.send("Page.enable");
+    cdp.on("Page.backForwardCacheNotUsed", (e) => dropped.push(...e.notRestoredExplanations.map((x) => x.reason)));
+    await r.addInitScript(() => window.addEventListener("pageshow", (event) => (window.__kept = event.persisted)));
+    await r.goto(url);
+    await title(r);
+    await sleep(2500); // the title's own idle fetches end, so the page can be kept
+    await plan(r, "");
+    await sleep(300);
+    await r.goto(`http://127.0.0.1:${PORT}/assets/${readdirSync(`${DIST}assets`).find((f) => f.endsWith(".css"))}`);
+    await r.evaluate(() => void setTimeout(() => history.back()));
+    await r.waitForFunction(() => window.__kept === true, null, { timeout: 15_000 }).catch((err) => {
+      throw new Error(`leaving (Back): the browser did not keep the page ${JSON.stringify(dropped)}`, { cause: err });
+    });
+    const kept = await marks(r);
+    await r.waitForFunction(() => window.__kept === false, null, { timeout: 20_000 });
+    await title(r);
+    await plan(r, "");
+    await sleep(4000);
+    const after = { kept: await r.evaluate(() => window.__kept), marks: await marks(r), type: await r.evaluate(() => performance.getEntriesByType("navigation")[0].type) };
+    check("leaving (Back): the page comes back as it was, and an out-of-date one still reloads once", kept === null && after.kept === false && after.type === "reload" && after.marks === '["?"]', { atReturn: kept, ...after });
+  } finally {
+    await keeps.close();
+  }
+
+  // Chunks that fail without naming their file, as in Safari: each file gets its own reload, and only one.
+  const u = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  let uLoads = 0;
+  u.on("load", () => uLoads++);
+  await u.route(/\/assets\/(sheets|online)-[A-Za-z0-9_-]{8}\.js/, (route) => route.fulfill({ contentType: "text/javascript", body: `throw new TypeError(${JSON.stringify(UNNAMED)});` }));
+  await u.goto(url);
+  await until(() => uLoads >= 2, "the title reloading once on the unnamed sheets failure");
+  await title(u);
+  await sleep(5000); // the reloaded title's idle prefetch fails again
+  const uFirst = { loads: uLoads, marks: JSON.parse((await marks(u)) ?? "[]") };
+  await u.getByRole("button", { name: "Host a table" }).hover();
+  await until(() => uLoads >= 3, "the title reloading once on the unnamed online failure");
+  await title(u);
+  await u.mouse.move(5, 5);
+  await u.getByRole("button", { name: "Host a table" }).hover();
+  await sleep(5000);
+  const uBoth = { loads: uLoads, marks: JSON.parse((await marks(u)) ?? "[]") };
+  check("unnamed: one failed file does not use up another's reload, and neither loops", uFirst.loads === 2 && uFirst.marks.length === 1 && uFirst.marks[0].startsWith("sheets-") && uBoth.loads === 3 && uBoth.marks.length === 2 && uBoth.marks[1].startsWith("online-"), { uFirst, uBoth });
+  await u.close();
 } catch (err) {
   fails.push(String(err));
   console.log(`FAIL ${err.stack ?? err}`);

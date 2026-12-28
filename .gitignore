@@ -4,6 +4,8 @@ dist-previous/
 test-results/
 server/rooms/
 server/rooms.bak/
+server/rooms.lock*/
+server/results.lock*/
 .emberisle-tunnel/
 server/profiles/
 server/results/

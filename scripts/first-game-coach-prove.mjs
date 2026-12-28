@@ -13,11 +13,35 @@ const port = Number(process.env.VITE_PORT) || 8443;
 const key = "emberisle-first-game-coach";
 const vite = await createServer({ server: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
 await vite.listen();
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
+// Notes when the coach is in the page, card or no card: it looks up the place for its Skip button once, after it mounts.
+const watchMount = (context) => context.addInitScript(() => {
+  const find = Document.prototype.querySelector;
+  Document.prototype.querySelector = function (selector) {
+    if (selector === "[data-coach-skip-slot]") window.__coachMounted = true;
+    return find.call(this, selector);
+  };
+});
+// The coach cards on screen at this player's first outpost, the first place a new game shows one (it says nothing in the roll-off).
+const coachAtSetup = async (page) => {
+  await page.evaluate(async () => {
+    const g = window.__emberisle;
+    const s = structuredClone(g.getState().state);
+    s.phase = "setupSettle";
+    s.current = g.getState().localId;
+    g.setState({ state: s, banner: null });
+  });
+  await page.locator("[data-hud-stack]").waitFor();
+  // Until the coach has mounted, its card is still loading, not left out.
+  await page.waitForFunction(() => window.__coachMounted);
+  await page.evaluate(async () => { for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); });
+  return page.getByTestId("first-game-coach").count();
+};
 let code = 0;
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await watchMount(context);
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -151,6 +175,34 @@ try {
         assert.equal(await hint.count(), 0, "illegal corners never show a pip hint");
       }
     }
+    // The corner above is often too close to a legal one to try, so set an outpost down: its own corner and the ones beside it are
+    // then illegal, and it stands clear of every legal corner. The table is put back afterwards.
+    const taken = await page.evaluate(() => {
+      const g = window.__emberisle;
+      const before = g.getState().state;
+      const at = (id) => window.__isle.screenOf(id);
+      const reach = (id) => { const p = at(id); return Math.min(...g.getState().highlights().vertices.map((v) => { const q = at(v); return Math.hypot(q.x - p.x, q.y - p.y); })); };
+      const rival = before.players.find((p) => p.id !== before.current).id;
+      window.__beforeTaken = before;
+      for (const id of g.getState().highlights().vertices) {
+        const p = at(id);
+        if (document.elementFromPoint(p.x, p.y)?.tagName !== "CANVAS") continue;
+        const s = structuredClone(before);
+        s.vertices.find((v) => v.id === id).building = { playerId: rival, kind: "outpost" };
+        g.setState({ state: s });
+        if (reach(id) > 40) return { id, x: p.x, y: p.y, reach: reach(id) };
+        g.setState({ state: before });
+      }
+      return null;
+    });
+    assert.ok(taken, "a taken corner stands more than 40 px from every legal one");
+    await page.mouse.move(taken.x, taken.y);
+    await page.waitForTimeout(200);
+    assert.equal(await hint.count(), 0, `a taken corner shows no pip hint (${JSON.stringify(taken)})`);
+    await page.evaluate(() => window.__emberisle.setState({ state: window.__beforeTaken }));
+    await page.mouse.move(taken.x + 1, taken.y);
+    await hint.waitFor();
+    assert.equal(await hint.getAttribute("data-vertex"), taken.id, "the same corner shows its hint once it is free again");
     await page.mouse.move(sample.spot.x, sample.spot.y);
     await hint.waitFor();
   }
@@ -323,22 +375,26 @@ try {
   await page.evaluate(() => { window.__emberisle.getState().goTitle(); window.__emberisle.getState().startAi(); });
   await clearBanner();
   assert.equal(await coach.count(), 0, "second practice game has no coach");
+  assert.equal(await coachAtSetup(page), 0, "the second practice game has no coach at its first outpost either");
   enter("reload");
   await page.reload();
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(() => window.__emberisle.getState().startAi());
   assert.equal(await coach.count(), 0, "completion survives browser reload");
+  assert.equal(await coachAtSetup(page), 0, "nor has the game after a reload");
   await context.close();
 
   // Independent first profile: Skip stays permanent after state changes, a new game and reload.
   enter("Skip");
   const skipContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await watchMount(skipContext);
   const skipPage = await skipContext.newPage();
   await skipPage.goto(`http://127.0.0.1:${port}/`);
   await skipPage.waitForFunction(() => window.__emberisle);
   await skipPage.evaluate(async () => {
     const g = window.__emberisle; g.getState().startAi(); const s = structuredClone(g.getState().state); s.phase = "setupSettle"; s.current = g.getState().localId; g.setState({ state: s, banner: null });
   });
+  assert.equal(await coachAtSetup(skipPage), 1, "a fresh profile has the coach at its first outpost");
   await skipPage.getByRole("button", { name: "Skip tips" }).click();
   await skipPage.evaluate(() => { const g = window.__emberisle.getState(); g.pickVertex(g.highlights().vertices[0]); });
   assert.equal(await skipPage.getByTestId("first-game-coach").count(), 0);
@@ -346,6 +402,7 @@ try {
   await skipPage.reload(); await skipPage.waitForFunction(() => window.__emberisle);
   await skipPage.evaluate(() => window.__emberisle.getState().startAi());
   assert.equal(await skipPage.getByTestId("first-game-coach").count(), 0);
+  assert.equal(await coachAtSetup(skipPage), 0, "Skip holds at the first outpost of a new game after a reload");
   await skipContext.close();
 
   // #2174: on a sideways phone at 100%, 150% and 200% text the card is hidden, with its Skip button, or at least 160 px wide, inside

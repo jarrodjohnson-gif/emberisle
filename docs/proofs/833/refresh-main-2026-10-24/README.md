@@ -1,5 +1,7 @@
 # Open-table main refresh, 24 October 2026
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/833/refresh-main-2026-10-24).
+
 PR #882 / issue #833. GPT-6.1 Sol. Runtime and full browser/server validation: `3cf5685`, including normal merges from main through `4892049`. Fresh clone: `work/verify882-oct24`, frozen dependencies installed; Node 24.19.0 and Playwright Chromium 1243/SwiftShader. CI uses Node 22; these are local results, not CI results. Only evidence changed afterward. The final published-head size belongs in the PR comment because the build embeds the commit and time.
 
 Host/Join/Play stay eager. The same Host DOM node survives optional mode-module loading, with its 44 px toggle space reserved. Mode controls share the OpenTables module; the Wayfarer summary remains eager and its settings body moves verbatim to a separate module. Defaults, options, help text, store actions and approved loaded layout remain. Stable store actions are read through `getState`; reactive values retain subscriptions. SetupReference is byte-identical to main.
@@ -29,10 +31,10 @@ The environment restarted during the earlier sequence and removed its temporary 
 
 ## Controls and budgets
 
-- [scope-audit.py](scope-audit.py): every existing main/published-PR ceiling and allowance retained. OpenTables keeps its published 1300 B cap. Only the new WayfarerOptions cap (500 B) and its fixture key are added. All main commands, matrix legs, guards and steps remain; open-table and title-chunks each run once in flows-b. Published title/chunk-fail/open-table browser/native proofs are byte-identical to 28b1686.
-- [host-expected.mjs](host-expected.mjs): 72 actual old/new host-gate configurations agree, including Pages, development and manual host selection.
-- [new-budget-control.py](new-budget-control.py): a 501 B WayfarerOptions fixture fails only its new 500 B cap; existing budgets still pass.
-- [firsttap-control.py](firsttap-control.py): the unpublished full-Host prototype8728e4c fails `Host node survives optional mode arrival`. The final runtime passes; every substituted source byte is restored in finally and rebuilt. Original failure and restoration outputs are retained. This catches a real press/load/release race found during implementation.
+- [scope-audit.py](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/833/refresh-main-2026-10-24/scope-audit.py): every existing main/published-PR ceiling and allowance retained. OpenTables keeps its published 1300 B cap. Only the new WayfarerOptions cap (500 B) and its fixture key are added. All main commands, matrix legs, guards and steps remain; open-table and title-chunks each run once in flows-b. Published title/chunk-fail/open-table browser/native proofs are byte-identical to 28b1686.
+- [host-expected.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/833/refresh-main-2026-10-24/host-expected.mjs): 72 actual old/new host-gate configurations agree, including Pages, development and manual host selection.
+- [new-budget-control.py](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/833/refresh-main-2026-10-24/new-budget-control.py): a 501 B WayfarerOptions fixture fails only its new 500 B cap; existing budgets still pass.
+- [firsttap-control.py](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/833/refresh-main-2026-10-24/firsttap-control.py): the unpublished full-Host prototype8728e4c fails `Host node survives optional mode arrival`. The final runtime passes; every substituted source byte is restored in finally and rebuilt. Original failure and restoration outputs are retained. This catches a real press/load/release race found during implementation.
 - The cold fixture has its own temporary PROFILES_DIR and awaits host exit. An earlier attempt exposed a shared default profile lock; isolation fixes the fixture while keeping its strict no-host-errors assertion.
 - Runtime build: index **125189 B gzip**, main4892049 **125171 B**, growth **+18/400 B**, absolute ceiling **125200 B**. Both optional chunks fit their fixed caps. See [size-runtime.log](logs/size-runtime.log); final commit/time can vary gzip bytes slightly.
 

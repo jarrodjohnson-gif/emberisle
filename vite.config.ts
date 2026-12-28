@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
 // Plain JS plugin. The build throws if a Three shader key it blanks has moved.
 // @ts-expect-error scripts/trim-island-shaders.mjs has no declaration file.
 import { trimIslandShaders } from "./scripts/trim-island-shaders.mjs";
@@ -24,7 +24,7 @@ function preloadChunks(): Plugin {
     },
     transformIndexHtml: {
       order: "post",
-      handler(_html, ctx) {
+      handler(html, ctx) {
         const file = (name: string) => Object.keys(ctx.bundle ?? {}).find((f) => new RegExp(`^assets/${name}-[\\w-]+\\.js$`).test(f));
         const island = file("IslandCanvas");
         const online = file("online");
@@ -32,7 +32,11 @@ function preloadChunks(): Plugin {
         const three = file("three.core");
         const loading = file("LoadingScreen");
         if (!island || !online || !loading) throw new Error("emberisle-preload-chunks: the IslandCanvas, online or LoadingScreen chunk is missing from the build");
-        return [
+        // #3152: a stylesheet in the head holds back the first paint, so on a slow connection index.html's wordmark waited for it.
+        // At the end of the body it does not, and the main script still waits for it.
+        const css = /\n *(<link rel="stylesheet"[^>]*>)/.exec(html);
+        if (!css) throw new Error("emberisle-preload-chunks: the built page has no stylesheet link");
+        const tags: HtmlTagDescriptor[] = [
           { tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `${base}${island}` }, injectTo: "head" },
           ...(three ? [{ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `${base}${three}` }, injectTo: "head" as const }] : []),
           // #1281: the loading screen is the first thing a fresh visit shows.
@@ -43,6 +47,7 @@ function preloadChunks(): Plugin {
             injectTo: "head",
           },
         ];
+        return { html: html.replace(css[0], "").replace("</body>", () => `  ${css[1]}\n  </body>`), tags };
       },
     },
   };

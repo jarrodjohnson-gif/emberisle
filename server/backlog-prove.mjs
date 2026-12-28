@@ -1,5 +1,5 @@
-// #2339: the host cuts a socket that stops reading once its unsent backlog passes SEND_BACKLOG_MAX. A six-seat expanded
-// table (two scripted seats, four bots) plays game after game on fast bots, with one watcher that reads and one that
+// #2339: the host cuts a socket that stops reading once its unsent backlog passes SEND_BACKLOG_MAX. A five-seat expanded
+// table (two scripted seats, three bots) plays game after game on fast bots, with one watcher that reads and one that
 // never reads (its TCP socket paused right after `welcome`). With SEND_BACKLOG_MAX at 256 KiB and the ping far away, so
 // only the backlog can cut anything:
 // 1. the paused watcher is closed within 30 s: the seats see the watcher count fall to 1, and once it reads again its
@@ -124,11 +124,15 @@ function autopilot(c, lead) {
 }
 
 // --- The table -----------------------------------------------------------------------------------------------------------
+// Five seats, not six: `again` lets go of every seat with no socket (docs/design/rematch.md), and Lead sends it within
+// 300 ms of each win. At six seats, a game that ended while Mate was cut in part 3 began again with Lead and four bots,
+// and Mate's rejoin in part 4 was refused "Seat is gone." At five, a table without Mate has four seats, which is under an
+// expanded game's five, so the host waits for Lead to choose and starts nothing. Mate's seat is held until it is back.
 const lead = await hello("Lead", { variant: "expanded" });
 const code = lead.welcome.code;
 const mate = await hello("Mate", { code });
-for (let i = 0; i < 4; i++) lead.raw({ type: "addBot" });
-await until(() => lead.seats?.length === 6, "four bots");
+for (let i = 0; i < 3; i++) lead.raw({ type: "addBot" });
+await until(() => lead.seats?.length === 5, "three bots");
 autopilot(lead, true);
 autopilot(mate, false);
 for (const c of [lead, mate]) c.raw({ type: "ready", value: true });
@@ -140,7 +144,7 @@ const stuck = await hello("Stuck", { code, watch: true });
 await until(() => lead.watching === 2, "two watchers counted");
 stuck.ws._socket.pause();
 const pausedAt = Date.now();
-console.log(`table ${code}: 2 scripted seats, 4 bots, 2 watchers; SEND_BACKLOG_MAX ${BACKLOG} B, ping every 600 s`);
+console.log(`table ${code}: 2 scripted seats, 3 bots, 2 watchers; SEND_BACKLOG_MAX ${BACKLOG} B, ping every 600 s`);
 
 // 1. The paused watcher is closed within 30 s.
 await until(() => lead.watching === 1, "the paused watcher is closed (watcher count back to 1)", CUT_MS);

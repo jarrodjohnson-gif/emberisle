@@ -72,7 +72,7 @@ export function CostCard({ onClose }: { onClose: () => void }) {
           role="region"
           aria-label="Costs"
           tabIndex={0}
-          className="help-scroll min-h-0 overflow-y-auto px-4 pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink)] sm:grid sm:grid-cols-2 sm:gap-x-6"
+          className="help-scroll min-h-0 overflow-y-auto px-4 pt-2 sm:grid sm:grid-cols-2 sm:gap-x-6"
         >
           <ul className="mt-2 flex flex-col gap-2">
             {(Object.keys(COST) as Price[]).map((kind) => (
@@ -88,14 +88,19 @@ export function CostCard({ onClose }: { onClose: () => void }) {
               </li>
             ))}
           </ul>
-          <ul className="mt-4 flex flex-col gap-1 text-caption text-muted sm:mt-2">
-            {WORTH.map(([what, n]) => (
-              <li key={what} data-testid="worth-row" className="flex justify-between gap-3">
-                <span>{what}</span>
-                <span className="tabular-nums text-fg">{n}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-4 sm:mt-2">
+            <h3 id="costs-points" className="text-body">
+              Points
+            </h3>
+            <ul aria-labelledby="costs-points" className="mt-1 flex flex-col gap-1 text-caption text-muted">
+              {WORTH.map(([what, n]) => (
+                <li key={what} data-testid="worth-row" className="flex justify-between gap-3">
+                  <span>{what}</span>
+                  <span className="tabular-nums text-fg">{n}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
         <p className="shrink-0 px-4 pb-4 pt-3 text-body">Win at {target} points.</p>
       </div>
