@@ -453,12 +453,28 @@ const readable = (rec) => {
 // roll pays them; returns the token.
 async function steerPayingRoll(page) {
   return page.evaluate(() => {
-    const g = window.__emberisle.getState();
+    const store = window.__emberisle;
+    const g = store.getState();
     const st = g.state;
     const mine = st.vertices.filter((v) => v.building?.playerId === g.localId).flatMap((v) => v.hexes);
     // A random deal can leave the seat's outposts beside only thin stock, so take the best-stocked token that still pays
     // at least one good rather than none (and say which seat and tokens when nothing can pay).
-    const paying = st.hexes.filter((h) => mine.includes(h.id) && h.pip && h.pip !== 7 && h.terrain !== "waste" && h.id !== st.robberHex && st.bank[h.terrain] > 0);
+    const payable = st.hexes.filter((h) => mine.includes(h.id) && h.pip && h.pip !== 7 && h.terrain !== "waste" && st.bank[h.terrain] > 0);
+    const paying = payable.filter((h) => h.id !== st.robberHex);
+    if (paying.length === 0 && payable.length === 1) {
+      // Park the robber on barren land so the seat's only paying hex can produce.
+      const waste = st.hexes.find((h) => h.terrain === "waste");
+      if (waste) {
+        store.setState({
+          state: {
+            ...st,
+            robberHex: waste.id,
+            hexes: st.hexes.map((h) => ({ ...h, blocked: h.id === waste.id })),
+          },
+        });
+        paying.push(payable[0]);
+      }
+    }
     const hex = paying.sort((x, y) => st.bank[y.terrain] - st.bank[x.terrain])[0];
     if (!hex) throw new Error(`no token beside ${g.localId}'s outposts can pay: ${JSON.stringify(st.hexes.filter((h) => mine.includes(h.id)).map((h) => [h.id, h.terrain, h.pip, st.bank[h.terrain]]))}`);
     const a = Math.max(1, hex.pip - 6);
