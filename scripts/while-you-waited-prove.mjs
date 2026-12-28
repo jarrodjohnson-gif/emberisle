@@ -161,6 +161,12 @@ async function run(width, height, touch) {
   check(`${tag}: the tray stands where it does without it`, [back, three, five].every((s) => s.tray.join() === same.tray.join()), { back: back.tray, three: three.tray, five: five.tray, same: same.tray });
 
   await hold({ timber: was.timber + 2 });
+  // #3445: the dice are in the air for half a second (#3234), and a board painted in software can take longer than that to draw two
+  // frames, so no frame is sampled. The last pictures are taken, so from here the board runs its frames without painting them.
+  await page.evaluate(() => {
+    for (const C of [WebGLRenderingContext, WebGL2RenderingContext])
+      for (const k of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "clear"]) if (C.prototype[k]) C.prototype[k] = () => {};
+  });
   // #3234: with motion on, your own dice are in the air for a moment, and the line says the same until they land.
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await settle(page);
