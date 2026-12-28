@@ -125,6 +125,8 @@ async function layoutSettled(page) {
     }
   });
 }
+// docs/design/calm-screens.md: over 740 px tall and 340 px wide, each of up to four seats is its own row; elsewhere seats sit in pairs.
+const seatRows = page => page.viewportSize().width >= 341 && page.viewportSize().height >= 741;
 async function geometry(page, minimum) {
   await layoutSettled(page);
   const data = await page.evaluate(() => {
@@ -155,10 +157,17 @@ async function geometry(page, minimum) {
     };
   });
   assert.deepEqual(data.overflow, [0, 0, 0, 0], "card and people never scroll");
-  assert.equal(data.background, "rgb(243, 246, 245)", "neutral light card");
-  assert.equal(data.seats[0].y, data.seats[1].y, "first pair shares a row");
-  assert.equal(data.seats[2].y, data.seats[3].y, "second pair shares a row");
-  assert.ok(data.seats[2].y >= data.seats[0].bottom + 8, "people rows have 8px gap");
+  assert.equal(data.background, "rgb(255, 255, 255)", "one white card");
+  if (seatRows(page)) {
+    for (const [i, seat] of data.seats.entries()) {
+      assert.ok(Math.abs(seat.x - data.seats[0].x) <= .5 && Math.abs(seat.width - data.seats[0].width) <= .5, `seat ${i + 1} is a full row of one list`);
+      assert.ok(Math.abs(seat.height - 52) <= .5 && (!i || Math.abs(seat.y - data.seats[i - 1].bottom) <= .5), `seat ${i + 1} is a 52px row under the one before (${seat.height})`);
+    }
+  } else {
+    assert.equal(data.seats[0].y, data.seats[1].y, "first pair shares a row");
+    assert.equal(data.seats[2].y, data.seats[3].y, "second pair shares a row");
+    assert.ok(data.seats[2].y >= data.seats[0].bottom + 8, "people rows have 8px gap");
+  }
   const share = data.chat.width * data.chat.height / (data.card.width * data.card.height);
   assert.ok(share >= minimum, `chat share ${share} >= ${minimum}`);
   for (const c of data.controls) {
@@ -259,7 +268,7 @@ async function centred(page, label) {
       const t = text(nm.querySelector("button, input, span") || nm);
       const d = box(li.querySelector("span.rounded-full"));
       const st = text(li.querySelector(".lobby-player-status"));
-      return { name: (t.t + t.b) / 2 - box(li).top, dot: (d.top + d.bottom) / 2 - box(li).top, left: t.l - st.l, hasStatus: !!li.querySelector(".lobby-player-status").textContent };
+      return { name: (t.t + t.b) / 2 - box(li).top, dot: (d.top + d.bottom) / 2 - box(li).top, left: t.l - st.l, gap: st.l - t.r, line: (st.t + st.b) / 2 - (t.t + t.b) / 2, end: box(li).right - st.r, action: !!li.querySelector(":scope > button"), hasStatus: !!li.querySelector(".lobby-player-status").textContent };
     });
     const emoji = [...card.querySelectorAll('[data-testid="emoji-row"] button')].map(box);
     const chat = box(card.querySelector('[data-testid="lobby-chat"]'));
@@ -290,7 +299,8 @@ async function centred(page, label) {
     if (!s.hasStatus) continue;
     assert.ok(Math.abs(s.name - filled[0].name) <= 1, `${label}: every seat name shares one vertical position (${s.name.toFixed(2)} vs ${filled[0].name.toFixed(2)})`);
     assert.ok(Math.abs(s.name - s.dot) <= 1, `${label}: seat name centred on its colour dot (${s.name.toFixed(2)} vs ${s.dot.toFixed(2)})`);
-    if (s.hasStatus) assert.ok(Math.abs(s.left) <= 1, `${label}: seat status starts under its name (${s.left.toFixed(2)})`);
+    if (seatRows(page)) assert.ok(s.gap >= 8 && Math.abs(s.line) <= 1 && (s.action || Math.abs(s.end) <= 1), `${label}: seat status is on its name's line, 8 px or more after it, and ends its row when no button does (${JSON.stringify(s)})`);
+    else if (s.hasStatus) assert.ok(Math.abs(s.left) <= 1, `${label}: seat status starts under its name (${s.left.toFixed(2)})`);
   }
   assert.ok(Math.abs(m.emoji.left - m.emoji.right) <= 1 && Math.abs(m.emoji.rowLeft - m.emoji.rowRight) <= 1, `${label}: emoji row centred under the chat`);
   assert.ok(Math.max(...m.emoji.gaps) - Math.min(...m.emoji.gaps) <= 1, `${label}: emoji evenly spaced (${m.emoji.gaps.join(", ")})`);
@@ -547,7 +557,7 @@ try {
     paintBoard: !process.env.CI, // Its pictures are always saved, to docs/proofs/1103 by default; CI throws them away.
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
-  for (const [width, height, minimum] of [[390, 844, .49], [844, 390, .39], [1280, 720, .40]]) {
+  for (const [width, height, minimum] of [[390, 844, .41], [844, 390, .39], [1280, 720, .40]]) {
     const page = await client("Jarrod", { width, height }, width < 1000);
     await page.evaluate(() => window.__emberisle.getState().hostTable());
     await page.getByTestId("lobby-card").waitFor();
@@ -688,7 +698,7 @@ try {
     await page.waitForFunction(() => window.__emberisle.getState().screen === "play");
     await guest.waitForFunction(() => window.__emberisle.getState().screen === "play");
     results.push({ viewport: `${width}x${height}`, ...data });
-    console.log(`${width}x${height}: chat ${(data.share * 100).toFixed(2)}%; two columns; 44px targets / 8px gaps; no card/people scroll; copy/rules/target/chat/reaction/ready/start passed`);
+    console.log(`${width}x${height}: chat ${(data.share * 100).toFixed(2)}%; ${seatRows(page) ? "one row a seat" : "two columns"}; 44px targets / 8px gaps; no card/people scroll; copy/rules/target/chat/reaction/ready/start passed`);
     await page.context().close();
     await guest.context().close();
   }
