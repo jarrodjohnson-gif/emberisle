@@ -210,7 +210,8 @@ const CEILINGS = [
   { name: "expanded", gzipBytes: 3300 },
   // #1665, 2026-11-14: the seat menu, loaded on idle and on the first seat press; measured 2,726 B gzip. New chunk; the desk
   // set this ceiling (PR #1674).
-  { name: "PlayerMenu", gzipBytes: 3000 },
+  // #3331, 2026-12-27: 3,000 -> 3,060 for the shared sheet motion on the phone sheet; measured 3,032 B.
+  { name: "PlayerMenu", gzipBytes: 3060 },
   // #1665, 2026-11-14: the fortune card table the seat menu shares with the hand; measured 543 B gzip. New chunk; the desk set
   // this ceiling (PR #1674).
   { name: "fortunes", gzipBytes: 600 },
