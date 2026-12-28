@@ -353,7 +353,8 @@ export type SeaUniforms = { uTime: Uniform; uMotion: Uniform; uMirror: Uniform; 
 const MIRROR = { stretch: 2.6, tall: 0.36, over: 0.075 };
 // Only this near a pier's outer end is anything looked for: the lookups are the whole cost of the reflection.
 const PIER_REACH = 1;
-export const PIERS = 9;
+// The five and six player island has 11 docks (EXPANDED_DOCKS), the smaller one 9.
+export const PIERS = 11;
 
 /**
  * The sea surface: Gerstner swell, chop and breakers over a refraction of the scene beneath it. The renderer draws the scene

@@ -2,6 +2,7 @@
 // the full Hex Jelly scenes. Pictures are read back pixel by pixel, the reflection on against off:
 // - in the overhead and the diorama view it shows, only beside the piers and boats, and never on the beach or the open sea;
 // - it adds no draw: it reads the picture and the depth the sea already has;
+// - every pier is looked at, on the six player island too, which has the most;
 // - it is off on the title, where it would break up into stripes, on at the table, and off again back on the title.
 // Run: npm run sea-reflection-prove. Port from VITE_PORT, default 8297.
 import assert from "node:assert/strict";
@@ -111,6 +112,14 @@ try {
       console.log(`ok   ${name} ${view}: ${c.lit} pixels change, at most ${c.far.toFixed(2)} units from one, and no draw is added`);
     }
     if (name === "upright") {
+      await page.evaluate(() => { window.__was = window.__isle.shore; window.__emberisle.getState().startHotseat(6); });
+      await page.waitForFunction(() => { const i = window.__isle; return i.shore && i.shore !== window.__was && i.landReady; }, null, { timeout: 60_000 });
+      const six = await page.evaluate(() => {
+        const i = window.__isle;
+        return { docks: i.docks.length, missed: i.docks.filter((d) => !i.sea.uPier.value.some((p) => Math.hypot(p.x - d.cx, p.y - d.cz) < 1)).length };
+      });
+      assert.deepEqual(six, { docks: 11, missed: 0 }, "six players: every pier of the bigger island is looked at");
+      console.log(`ok   six players: all ${six.docks} piers are looked at`);
       await page.evaluate(() => window.__isle.setTitleMode(true));
       assert.equal(await mirror(page), 0, "off again on the title");
       console.log("ok   off on the title, on at the table, off again back on the title");
