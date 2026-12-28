@@ -216,7 +216,7 @@ async function invites(page, guest, tag, code) {
   await page.getByTestId("lobby-players").waitFor();
 }
 
-// Table and Play games: a tablist of two boxes 8 px apart; the picked one is white with an ink bar.
+// Table and Play games: a tablist of two words 8 px apart; the picked one has a 2 px ink underline (docs/design/calm-screens.md).
 async function tabs(page, tag) {
   const list = page.getByRole("tablist", { name: "Lobby" });
   const table = list.getByRole("tab", { name: "Table", exact: true });
@@ -224,14 +224,14 @@ async function tabs(page, tag) {
   assert.equal(await list.getByRole("tab").count(), 2, `${tag}: two lobby tabs`);
   const look = await list.evaluate((el) => [...el.children].map((t) => {
     const s = getComputedStyle(t), r = t.getBoundingClientRect();
-    return { selected: t.getAttribute("aria-selected"), tabIndex: t.tabIndex, x: r.x, right: r.right, h: r.height, border: s.borderTopWidth, radius: s.borderTopLeftRadius, bg: s.backgroundColor, bar: s.boxShadow };
+    return { selected: t.getAttribute("aria-selected"), tabIndex: t.tabIndex, x: r.x, right: r.right, h: r.height, border: s.borderTopWidth, radius: s.borderTopLeftRadius, edge: s.borderTopColor, bg: s.backgroundColor, bar: s.backgroundImage, barAt: `${s.backgroundPosition} / ${s.backgroundSize}`, ink: s.color };
   }));
   assert.deepEqual(look.map((t) => [t.selected, t.tabIndex]), [["true", 0], ["false", -1]], `${tag}: Table is picked and only it is in the Tab order`);
   near(look[1].x - look[0].right, 8, `${tag}: the two tabs are 8 px apart`);
-  for (const t of look) assert.ok(t.border === "1px" && t.radius === "8px" && t.h >= 44, `${tag}: each tab is a 44 px box with a 1 px edge and 8 px corners ${JSON.stringify(t)}`);
-  assert.equal(look[0].bg, "rgb(255, 255, 255)", `${tag}: the picked tab is white`);
-  assert.ok(/inset/.test(look[0].bar) && /-3px/.test(look[0].bar), `${tag}: the picked tab has a 3 px bar (${look[0].bar})`);
-  assert.ok(look[1].bg === "rgba(0, 0, 0, 0)" && look[1].bar === "none", `${tag}: the other tab has no fill and no bar`);
+  for (const t of look) assert.ok(t.border === "1px" && t.radius === "0px" && t.edge === "rgba(0, 0, 0, 0)" && t.bg === "rgba(0, 0, 0, 0)" && t.h >= 44, `${tag}: each tab is a 44 px target with no box ${JSON.stringify(t)}`);
+  assert.equal(look[0].ink, "rgb(38, 61, 60)", `${tag}: the picked tab's words are ink`);
+  assert.ok(look[0].bar.includes(look[0].ink) && look[0].barAt === "50% 100% / calc(100% - 14px) 2px", `${tag}: the picked tab has a 2 px ink line along its foot, as wide as its words (${look[0].bar}, ${look[0].barAt})`);
+  assert.ok(look[1].ink !== look[0].ink && look[1].bar === "none", `${tag}: the other tab is quieter and has no line`);
 
   const picked = () => list.evaluate((el) => [...el.children].map((t) => t.getAttribute("aria-selected") === "true" && document.activeElement === t && t.tabIndex === 0));
   await table.focus();
@@ -337,16 +337,20 @@ try {
   await moving.getByTestId("lobby-card").waitFor();
   const fade = await moving.locator(".lobby-code > span").evaluateAll((spans) => spans.map((s) => [getComputedStyle(s).transitionProperty, getComputedStyle(s).transitionDuration]));
   assert.deepEqual(fade, [["opacity", "0.2s"], ["opacity", "0.2s"]], "motion on: the code and \"Copied\" cross-fade over 200 ms");
-  // The tap starts a real opacity transition on both halves, read the moment "Copied" is set (frame timing in headless
+  // The tap starts a real opacity transition on the code, its icon and "Copied", read the moment "Copied" is set (frame timing in headless
   // Chromium is too coarse to sample a 200 ms fade).
-  const running = await moving.locator(".lobby-code").evaluate((button) => new Promise((resolve) => {
+  const faded = await moving.locator(".lobby-code").evaluate((button) => new Promise((resolve) => {
     new MutationObserver((_, observer) => {
       if (!button.hasAttribute("data-copied")) return;
       observer.disconnect();
-      resolve([...button.children].map((span) => { getComputedStyle(span).opacity; return span.getAnimations().map((a) => [a.transitionProperty, a.effect.getTiming().duration]); }));
+      const fades = (el) => { getComputedStyle(el).opacity; return el.getAnimations().map((a) => [a.transitionProperty, a.effect.getTiming().duration]); };
+      resolve({ words: [...button.querySelectorAll(":scope > span")].map(fades), icon: fades(button.querySelector(":scope > .lobby-copy")) });
     }).observe(button, { attributes: true });
     button.click();
   }));
+  // The copy icon, the one <i> between them, fades with the code.
+  assert.deepEqual(faded.icon, [["opacity", 200]], `motion on: the copy icon starts the same fade ${JSON.stringify(faded)}`);
+  const running = faded.words;
   assert.deepEqual(running, [[["opacity", 200]], [["opacity", 200]]], `motion on: the code and "Copied" each start a 200 ms opacity fade ${JSON.stringify(running)}`);
   await moving.waitForFunction(() => [...document.querySelector(".lobby-code").children].every((s) => s.getAnimations().length === 0));
   assert.deepEqual(await moving.locator(".lobby-code > span").evaluateAll((spans) => spans.map((s) => getComputedStyle(s).opacity)), ["0", "1"], "motion on: the fade ends on \"Copied\"");
