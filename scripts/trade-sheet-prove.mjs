@@ -183,14 +183,18 @@ async function sheetChecks(page, tag, state) {
   const at = `${tag} ${state}`;
   assert.ok(m.panel.left >= -0.5 && m.panel.right <= width + 0.5 && m.panel.top >= -0.5 && m.panel.bottom <= height + 0.5, `${at}: sheet inside the viewport ${JSON.stringify(m.panel)}`);
   assert.equal(m.desktop, !page.__touch && width >= 768, `${at}: desktop layout only with a fine pointer at 768 px and up`);
-  assert.ok(Math.abs(m.panel.bottom - (m.tray ? m.tray.bottom : m.desktop ? height - 16 : height)) <= 0.5, `${at}: ${m.tray ? "upright the sheet ends where the tray does" : m.desktop ? "the sheet floats 16 px above the bottom edge" : "the sheet sits on the bottom edge"} ${JSON.stringify(m.panel)}`);
+  // #3428: the tray's own edges are pinned too: 12 px above the bottom and 16 px from the sides, or the inset where it is larger, and
+  // 720 px wide at most, in the middle.
+  const inset = page.__insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const trayBottom = height - Math.max(12, inset.bottom), trayMiddle = (Math.max(16, inset.left) + width - Math.max(16, inset.right)) / 2;
+  assert.ok(Math.abs(m.panel.bottom - (m.tray ? trayBottom : m.desktop ? height - 16 : height)) <= 0.5 && (!m.tray || Math.abs(m.panel.bottom - m.tray.bottom) <= 0.5), `${at}: ${m.tray ? "upright the sheet ends where the tray does" : m.desktop ? "the sheet floats 16 px above the bottom edge" : "the sheet sits on the bottom edge"} ${JSON.stringify(m.panel)}`);
   if (page.__columnShift) {
     // #2014 (styles.css): the Left-side column keeps 136 px clear, but never closer than 12 px to the right edge (50vw - half the sheet - 12 - the right inset).
     const shift = Math.max(0, Math.min(136 + (page.__insets.left - page.__insets.right) / 2, width / 2 - m.panel.width / 2 - 12 - page.__insets.right));
     assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - (width / 2 + shift)) <= 0.5, `${at}: sheet sits ${shift} px right of centre, clear of the column ${JSON.stringify(m.panel)}`);
     assert.ok(m.panel.right <= width - page.__insets.right - 11.5, `${at}: sheet ends 12 px short of the right inset`);
   } else
-  assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - (m.tray ? (m.tray.left + m.tray.right) / 2 : width / 2)) <= 0.5, `${at}: sheet is centred${m.tray ? " on the tray" : ""}`);
+  assert.ok(Math.abs((m.panel.left + m.panel.right) / 2 - (m.tray ? trayMiddle : width / 2)) <= 0.5 && (!m.tray || Math.abs((m.tray.left + m.tray.right) / 2 - trayMiddle) <= 0.5), `${at}: sheet is centred${m.tray ? " on the tray" : ""}`);
   if (m.tray) {
     // #3428: upright the sheet is as wide as the tray it covers.
     assert.ok(Math.abs(m.panel.left - m.tray.left) <= 0.5 && Math.abs(m.panel.right - m.tray.right) <= 0.5, `${at}: upright the sheet has the tray's left and right edges ${JSON.stringify([m.panel, m.tray])}`);

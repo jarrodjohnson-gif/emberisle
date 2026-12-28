@@ -277,7 +277,7 @@ async function prove(p, moment, { island = true } = {}) {
 
 // #2014: sideways, a sheet centres on the island's hole (284 px from the left, 12 from the right, plus the side insets), as
 // far as keeps it 12 px short of the right inset, so it stops cutting across the HUD column. At 440 px tall or less it stays centred on the screen; upright it is
-// centred on the tray it covers (#3428).
+// centred on the tray it covers (#3428), in the middle between the side gutters (16 px, or the inset where it is larger).
 async function centred(p, moment, sel) {
   const { page, tag, insets } = p;
   const m = await page.evaluate((sel) => {
@@ -289,8 +289,8 @@ async function centred(p, moment, sel) {
   const shift = RIGHT ? Math.min(0, Math.max(-136 + (insets.left - insets.right) / 2, m.width / 2 - m.w / 2 + 12 + insets.left)) : null;
   const want = m.w > m.h && m.h > 440
     ? RIGHT ? m.w / 2 + shift : Math.max(m.w / 2, Math.min(m.w / 2 + 136 + (insets.left - insets.right) / 2, m.w - m.width / 2 - 12 - insets.right))
-    : m.h > m.w ? m.tray : m.w / 2;
-  check(`${tag} ${moment}: the sheet centres on the island's hole as far as the screen allows`, Math.abs(m.mid - want) <= 1, { mid: Math.round(m.mid), want: Math.round(want) });
+    : m.h > m.w ? (Math.max(16, insets.left) + m.w - Math.max(16, insets.right)) / 2 : m.w / 2;
+  check(`${tag} ${moment}: the sheet centres on the island's hole as far as the screen allows`, Math.abs(m.mid - want) <= 1 && (m.w > m.h || Math.abs(m.tray - want) <= 1), { mid: Math.round(m.mid), tray: Math.round(m.tray), want: Math.round(want) });
 }
 
 // A full hand and every fortune held, the column scrolled to its top: the primary action stays reachable (#491).
