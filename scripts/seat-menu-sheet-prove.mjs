@@ -165,8 +165,8 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => !!window.__emberisle);
     await crafted(page);
-    // The first-game tips load late, and their Skip button narrows the seats as it comes.
-    await page.locator("[data-coach-skip-slot] button").waitFor();
+    // Skip tips stands in the tip, not beside the seats (#3342), so the first-game tips never move them.
+    assert.equal(await page.locator("header [data-coach-skip-slot]").count(), 0, `${tag}: no Skip tips in the header`);
     await page.waitForTimeout(500);
     const menu = page.getByTestId("player-menu");
 
