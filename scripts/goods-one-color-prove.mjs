@@ -71,13 +71,15 @@ async function size(width, height) {
     const words = document.createRange();
     words.selectNodeContents([...button.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()));
     const word = words.getBoundingClientRect();
+    const x = b.right - word.right, y = word.top - b.top; // the word's top right corner, from the button's right and top edges
     const end = [...document.querySelectorAll("[data-hud-stack] button")].find((el) => el.textContent.trim() === "End turn");
     return {
       goods,
       build: {
         fill: rgb(getComputedStyle(button).backgroundColor), ink: rgb(getComputedStyle(button).color), end: rgb(getComputedStyle(end).backgroundColor),
         inside: word.left >= b.left && word.right <= b.right && word.top >= b.top && word.bottom <= b.bottom,
-        offCorner: word.right <= b.right - corner / 4 && word.top >= b.top + corner / 4,
+        offCorner: x >= corner || y >= corner || Math.hypot(corner - x, corner - y) <= corner + 0.1,
+        marks: button.childElementCount,
       },
     };
   });
@@ -102,7 +104,7 @@ async function size(width, height) {
   }
   check(`${at}: the ready Build button is filled, and End turn is not`, light(tray.build.fill) < 0.05 && light(tray.build.end) > 0.7, tray.build);
   check(`${at}: Build's word is inside the button and off its rounded corner`, tray.build.inside && tray.build.offCorner, tray.build);
-  check(`${at}: Build's word is at least 7:1 on the button`, contrast(tray.build.ink, tray.build.fill) >= 7, tray.build);
+  check(`${at}: Build's word is at least 7:1 on the button, with no mark over it`, contrast(tray.build.ink, tray.build.fill) >= 7 && tray.build.marks === 0, tray.build);
   await context.close();
 }
 
