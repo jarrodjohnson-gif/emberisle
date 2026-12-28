@@ -456,7 +456,23 @@ try {
         // On a line of its own a fog caption fits on one line; beside the tabs it breaks at the dot, as at 440x956.
         const want = fog === "on" ? [["Wayfarer on \u00b7 Fog on"], ["Wayfarer on \u00b7", "Fog on"]] : [["Wayfarer on"]];
         check(`${at}: the lobby caption reads whole, uncut`, m.shown === 1 && m.cut === 0 && !m.text.includes("\u2026") && want.some((x) => JSON.stringify(m.lines) === JSON.stringify(x)), JSON.stringify(m));
-        if (h > 740) check(`${at}: the caption is one line under the ready count, flush with it and clear of Win at`, m.shown === 1 && m.lines.length === 1 && Math.abs(m.foot.left) <= 0.5 && m.foot.below >= 0 && m.foot.below <= 4 && m.foot.clear && m.place.height === 18, JSON.stringify({ place: m.place, foot: m.foot }));
+        // A dropped link adds its status there. The caption stays whole on one line, and the status goes beside it or under it.
+        if (h > 740) {
+          await page.evaluate(() => window.__emberisle.setState({ connectionHealth: { status: "Reconnecting", rtt: null } }));
+          await page.getByTestId("connection-status").waitFor();
+          for (const [rw, rh] of [[341, 741], [360, 780], [w, h]]) {
+            await page.setViewportSize({ width: rw, height: rh });
+            await page.waitForTimeout(100);
+            const r = await read(), s = await page.evaluate(() => {
+              const box = (q) => document.querySelector(q).getBoundingClientRect(), c = box('[data-testid="lobby-caption"]'), t = box('[data-testid="connection-status"]'), v = box('[data-testid="victory-target"]'), b = box(".lobby-action-buttons");
+              return { apart: t.left >= c.right + 7.5 || t.top >= c.bottom - 0.5, clear: v.left - Math.max(c.right, t.right) >= 8, above: b.top - t.bottom >= 0 };
+            });
+            check(`${at}, Reconnecting at ${rw}x${rh}: the caption is whole on one line, and the status is clear of it, of Win at and of the buttons`, r.shown === 1 && r.cut === 0 && r.lines.length === 1 && s.apart && s.clear && s.above, JSON.stringify({ lines: r.lines, cut: r.cut, ...s }));
+          }
+          await page.evaluate(() => window.__emberisle.setState({ connectionHealth: { status: "Reachable", rtt: 20 } }));
+          await page.getByTestId("connection-status").waitFor({ state: "detached" });
+        }
+        if (h > 740) check(`${at}: the caption is one line under the ready count, flush with it and clear of Win at`, m.shown === 1 && m.lines.length === 1 && Math.abs(m.foot.left) <= 0.5 && Math.abs(m.foot.below - 3) <= 0.5 && m.foot.clear && m.place.height === 18, JSON.stringify({ place: m.place, foot: m.foot }));
         else
           check(`${at}: the caption has its own line, flush with the Table tab and 4 px under the tabs`, m.shown === 1 && m.place.own && Math.abs(m.place.left) <= 0.5 && Math.abs(m.place.below - 4) <= 0.5 && m.place.height === 18, JSON.stringify(m.place));
         check(`${at}: every visible lobby control is at least 44x44 px and inside the safe rect`, m.shown === 1 && !m.small.length && !m.outside.length, JSON.stringify({ small: m.small, outside: m.outside }));

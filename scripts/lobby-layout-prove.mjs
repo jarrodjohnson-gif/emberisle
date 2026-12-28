@@ -268,7 +268,7 @@ async function centred(page, label) {
       const t = text(nm.querySelector("button, input, span") || nm);
       const d = box(li.querySelector("span.rounded-full"));
       const st = text(li.querySelector(".lobby-player-status"));
-      return { name: (t.t + t.b) / 2 - box(li).top, dot: (d.top + d.bottom) / 2 - box(li).top, left: t.l - st.l, gap: st.l - t.r, line: (st.t + st.b) / 2 - (t.t + t.b) / 2, end: box(li).right - st.r, action: !!li.querySelector(":scope > button"), hasStatus: !!li.querySelector(".lobby-player-status").textContent };
+      return { name: (t.t + t.b) / 2 - box(li).top, dot: (d.top + d.bottom) / 2 - box(li).top, left: t.l - st.l, gap: st.l - t.r, toAction: li.querySelector(":scope > button") ? box(li.querySelector(":scope > button")).left - st.r : null, line: (st.t + st.b) / 2 - (t.t + t.b) / 2, end: box(li).right - st.r, action: !!li.querySelector(":scope > button"), hasStatus: !!li.querySelector(".lobby-player-status").textContent };
     });
     const emoji = [...card.querySelectorAll('[data-testid="emoji-row"] button')].map(box);
     const chat = box(card.querySelector('[data-testid="lobby-chat"]'));
@@ -299,7 +299,7 @@ async function centred(page, label) {
     if (!s.hasStatus) continue;
     assert.ok(Math.abs(s.name - filled[0].name) <= 1, `${label}: every seat name shares one vertical position (${s.name.toFixed(2)} vs ${filled[0].name.toFixed(2)})`);
     assert.ok(Math.abs(s.name - s.dot) <= 1, `${label}: seat name centred on its colour dot (${s.name.toFixed(2)} vs ${s.dot.toFixed(2)})`);
-    if (seatRows(page)) assert.ok(s.gap >= 8 && Math.abs(s.line) <= 1 && (s.action || Math.abs(s.end) <= 1), `${label}: seat status is on its name's line, 8 px or more after it, and ends its row when no button does (${JSON.stringify(s)})`);
+    if (seatRows(page)) assert.ok(s.gap >= 8 && Math.abs(s.line) <= 1 && Math.abs(s.action ? s.toAction - 12 : s.end) <= 1, `${label}: seat status is on its name's line, 8 px or more after it, and ends its row, or 12 px before its button (${JSON.stringify(s)})`);
     else
       if (s.hasStatus) assert.ok(Math.abs(s.left) <= 1, `${label}: seat status starts under its name (${s.left.toFixed(2)})`);
   }
@@ -558,7 +558,17 @@ try {
     paintBoard: !process.env.CI, // Its pictures are always saved, to docs/proofs/1103 by default; CI throws them away.
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
-  for (const [width, height, minimum] of [[390, 844, .41], [844, 390, .39], [1280, 720, .40]]) {
+  // One filled button at most, the next step: Ready until the player is ready, then Start.
+  const filled = async (page, want, label) => assert.deepEqual(await page.locator(".lobby-cover button").evaluateAll(els => els.filter(el => getComputedStyle(el).backgroundColor === "rgb(38, 61, 60)").map(el => el.textContent)), want, `${label}: the filled button`);
+  // The code, the picked tab's words and the seats share one left edge.
+  const leftEdge = async (page, label) => {
+    const m = await page.evaluate(() => {
+      const words = q => { const r = document.createRange(); r.selectNodeContents(document.querySelector(q)); return r.getBoundingClientRect().left; };
+      return { code: words("#lobby-code-text"), tab: words('.lm [role="tab"]'), seat: document.querySelector(".lobby-player").getBoundingClientRect().left };
+    });
+    assert.ok(Math.abs(m.code - m.seat) <= 1 && Math.abs(m.tab - m.seat) <= 1, `${label}: the code and Table start on the seats' left edge (${JSON.stringify(m)})`);
+  };
+  for (const [width, height, minimum] of [[390, 844, .42], [844, 390, .39], [1280, 720, .40]]) {
     const page = await client("Jarrod", { width, height }, width < 1000);
     await page.evaluate(() => window.__emberisle.getState().hostTable());
     await page.getByTestId("lobby-card").waitFor();
@@ -577,9 +587,14 @@ try {
     await page.getByTestId("add-bot").first().click();
     await page.waitForFunction(() => window.__emberisle.getState().seats.length === 3);
     await startState(page, true, "1 of 3 ready");
+    await leftEdge(page, `${width}x${height}`);
+    await filled(page, ["Ready"], `${width}x${height}, not ready`);
+    await filled(guest, ["Ready"], "guest, not ready");
     await page.getByRole("button", { name: "Ready", exact: true }).click();
     await guest.getByRole("button", { name: "Ready", exact: true }).click();
     await startState(page, false, "All ready");
+    await filled(page, ["Start"], `${width}x${height}, all ready`);
+    await filled(guest, [], "guest, ready");
     await guest.getByRole("button", { name: "Cancel ready", exact: true }).click();
     await startState(page, true, "2 of 3 ready");
     await page.getByRole("button", { name: "Cancel ready", exact: true }).click();
@@ -805,6 +820,7 @@ try {
     await emptySeatsFit(page, label);
     const data = await geometry(page, 0);
     results.push({ viewport: label, ...data });
+    await leftEdge(page, label);
     await centred(page, label);
     await supportedCodeFits(page, label);
     await Promise.all([

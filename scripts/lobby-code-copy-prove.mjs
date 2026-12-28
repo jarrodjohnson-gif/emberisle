@@ -224,13 +224,13 @@ async function tabs(page, tag) {
   assert.equal(await list.getByRole("tab").count(), 2, `${tag}: two lobby tabs`);
   const look = await list.evaluate((el) => [...el.children].map((t) => {
     const s = getComputedStyle(t), r = t.getBoundingClientRect();
-    return { selected: t.getAttribute("aria-selected"), tabIndex: t.tabIndex, x: r.x, right: r.right, h: r.height, border: s.borderTopWidth, edge: s.borderTopColor, bg: s.backgroundColor, bar: s.backgroundImage, barAt: `${s.backgroundPosition} / ${s.backgroundSize}`, ink: s.color };
+    return { selected: t.getAttribute("aria-selected"), tabIndex: t.tabIndex, x: r.x, right: r.right, h: r.height, border: s.borderTopWidth, radius: s.borderTopLeftRadius, edge: s.borderTopColor, bg: s.backgroundColor, bar: s.backgroundImage, barAt: `${s.backgroundPosition} / ${s.backgroundSize}`, ink: s.color };
   }));
   assert.deepEqual(look.map((t) => [t.selected, t.tabIndex]), [["true", 0], ["false", -1]], `${tag}: Table is picked and only it is in the Tab order`);
   near(look[1].x - look[0].right, 8, `${tag}: the two tabs are 8 px apart`);
-  for (const t of look) assert.ok(t.edge === "rgba(0, 0, 0, 0)" && t.bg === "rgba(0, 0, 0, 0)" && t.h >= 44, `${tag}: each tab is a 44 px target with no box ${JSON.stringify(t)}`);
+  for (const t of look) assert.ok(t.border === "1px" && t.radius === "0px" && t.edge === "rgba(0, 0, 0, 0)" && t.bg === "rgba(0, 0, 0, 0)" && t.h >= 44, `${tag}: each tab is a 44 px target with no box ${JSON.stringify(t)}`);
   assert.equal(look[0].ink, "rgb(38, 61, 60)", `${tag}: the picked tab's words are ink`);
-  assert.ok(look[0].bar.includes(look[0].ink) && /100% \/ .* 2px$/.test(look[0].barAt), `${tag}: the picked tab has a 2 px ink line along its foot (${look[0].bar}, ${look[0].barAt})`);
+  assert.ok(look[0].bar.includes(look[0].ink) && look[0].barAt === "50% 100% / calc(100% - 14px) 2px", `${tag}: the picked tab has a 2 px ink line along its foot, as wide as its words (${look[0].bar}, ${look[0].barAt})`);
   assert.ok(look[1].ink !== look[0].ink && look[1].bar === "none", `${tag}: the other tab is quieter and has no line`);
 
   const picked = () => list.evaluate((el) => [...el.children].map((t) => t.getAttribute("aria-selected") === "true" && document.activeElement === t && t.tabIndex === 0));
