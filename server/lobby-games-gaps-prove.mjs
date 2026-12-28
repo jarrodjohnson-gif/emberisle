@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
 import { getOpenTables, registerOpenTable, unregisterOpenTable } from "./open-table.mjs";
-import { tictactoe } from "./tictactoe.mjs";
+import { closeTtt, tictactoe } from "./tictactoe.mjs";
 
 const ok = (what) => console.log(`ok ${what}`);
 
@@ -42,6 +42,29 @@ for (const line of [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5
   assert.deepEqual(t.game().line, line);
 }
 ok("all eight lines win");
+
+// A line made with the ninth square is a win, not a draw.
+{
+  const t = table();
+  t.start();
+  t.play(0, 4, 1, 5, 3, 6, 8, 7, 2);
+  assert.equal(t.game().status, "won", "a win on the last square");
+  assert.deepEqual(t.game().line, [0, 1, 2]);
+  ok("a win on the last square is a win");
+}
+
+// The table start closes every game, not only the first.
+{
+  const pairs = [table(), table()];
+  for (const t of pairs) t.start();
+  const seats = pairs.flatMap((t) => [t.ember, t.tide]);
+  closeTtt(seats, "start", null, (ws, msg) => ws.got.push(structuredClone(msg)));
+  for (const seat of seats) {
+    assert.equal(seat.ttt, null, "every game closes");
+    assert.equal(seat.ws.got.at(-1).reason, "start");
+  }
+  ok("a table start closes both games");
+}
 
 // What a seat is sent holds these fields and nothing else.
 {
@@ -90,6 +113,7 @@ ok("all eight lines win");
   assert.equal(t.game().turn, t.tide.id);
   t.play(0, 3, 1, 4, 2);
   assert.equal(t.game().status, "won");
+  assert.equal(t.game().winner, t.tide.id, "O can be the winner");
   assert.equal(t.act(t.ember, { type: "tttAgain", id: t.game().id }), undefined);
   assert.equal(t.game().turn, t.ember.id, "the first move comes back to the inviter");
   assert.equal(t.game().line, null, "no winning line on a fresh board");
@@ -118,6 +142,8 @@ ok("all eight lines win");
   room.host = "gone";
   assert.equal(getOpenTables()[0].name, "Ember's table");
   ok("a list entry whose host seat is missing takes the first seat's name");
+  room.seats.push({ id: "s1", name: "Tide" });
+  assert.equal(getOpenTables()[0].name, "Ember's table", "the first seat, not the last");
   unregisterOpenTable(room);
   assert.deepEqual(getOpenTables(), []);
 }

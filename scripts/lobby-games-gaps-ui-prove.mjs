@@ -289,6 +289,18 @@ async function openTables(base) {
   await redial(1000);
   ok("once a list arrives, the next redial waits 1 s again");
 
+  // The lost connection's poll is stopped: once back, the list is asked for as often as before, not twice as often.
+  fake.up = true;
+  await step(2300);
+  await until(() => fake.sockets.length === 1, "a connection");
+  n = fake.lists;
+  await step(10_000);
+  assert.equal(fake.lists - n, 2, "one poll, not one for each connection there has been");
+  ok("after a reconnect there is one 5 s poll");
+  await fake.drop();
+  await list.waitFor({ state: "detached" });
+  await sleep(150);
+
   fake.up = true;
   fake.tables = [];
   await step(2300);
