@@ -135,6 +135,7 @@
     "pieces-land-prove": "node scripts/pieces-land-prove.mjs",
     "classic-switch-prove": "node scripts/classic-switch-prove.mjs",
     "game-cycle-memory-prove": "node scripts/game-cycle-memory-prove.mjs",
+    "piece-upload-prove": "node scripts/piece-upload-prove.mjs",
     "board-programs-prove": "node scripts/board-programs-prove.mjs",
     "classic-board-prove": "node scripts/classic-board-prove.mjs",
     "keep-marks-prove": "node scripts/keep-marks-prove.mjs",
