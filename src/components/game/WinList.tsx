@@ -40,7 +40,7 @@ export function WinList({ rows }: { rows: Row[] }) {
                   aria-expanded={on}
                   aria-controls={`win-part-${id}`}
                   onClick={() => setOpen(on ? null : id)}
-                  className="flex min-h-11 w-full items-center gap-2.5 pr-1.5 pl-2 text-left text-body text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sea-ink"
+                  className="flex min-h-11 w-full items-center gap-2.5 pr-1.5 pl-2 text-left text-body text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg"
                 >
                   <SeatDot color={r.p.color} className="size-3 flex-none" />
                   <span className={`min-w-0 flex-1 ${on ? "py-[11px] break-words" : "truncate"}`}>

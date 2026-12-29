@@ -25,10 +25,8 @@ const pictures = arg("--pictures");
 if (pictures) mkdirSync(pictures, { recursive: true });
 const SIZES = [[430, 932], [390, 844], [375, 812], [820, 1180], [844, 390], [1280, 720]];
 const INK = "rgb(38, 61, 60)";
-// Not this issue's to change: an open PR holds the same function (#1418 Question). Fortunes pins text-sm in Hud() (PR #1144);
-// the results row sets its own sea-ink focus in WinList() (PR #1415).
+// Not this issue's to change: an open PR holds the same function (#1418 Question). Fortunes pins text-sm in Hud() (PR #1144).
 const PENDING_TYPE = new Set(["fortunes-button"]);
-const PENDING_FOCUS = new Set(["win-row"]);
 // #2294: the title's fields, selects and section toggles, read with both sections open.
 const TITLE_FIELDS = ["Join code", "Your seat", "Your name", "Game options", "Seats", "Online number tokens", "Online fog of war", "Practice wayfarer", "Online wayfarer", "Pass and play wayfarer"];
 
@@ -191,7 +189,6 @@ try {
         if (!b.need &&!PENDING_TYPE.has(b.testid) && b.font.join(" ") !== `15px 22px ${b.row ? 500 : 600}`) problems.push(`${at}: type ${b.font.join(" ")}, not 15px 22px ${b.row ? 500 : 600}`);
       }
       for (const f of focus) {
-        if (PENDING_FOCUS.has(f.testid)) continue;
         // The dock markers on the board show focus as an ink edge in place of a ring (DockInspection.tsx).
         if (f.style === "none" && f.border === INK) continue;
         if (f.style !== "solid" || f.width !== "2px" || f.color !== INK) problems.push(`${tag} ${name} focus on "${f.label}": ${f.style} ${f.width} ${f.color}, not 2px solid ink`);
@@ -276,8 +273,10 @@ try {
       game.setState({ state: st, mode: "hotseat" });
     });
     await table.getByTestId("win-screen").waitFor();
+    await table.locator('button[data-testid="win-row"]').first().waitFor({ timeout: 10000 });
     await settled(table);
-    await screen(table, "results", 12);
+    await screen(table, "results", 16);
+    if (!rec.screens.results.focus.some((f) => f.testid === "win-row")) problems.push(`${tag} results: Tab never reaches a results row`);
     await table.context().close();
     out.sizes.push(rec);
     // Every screen really had the buttons and the focus stops its loops walked: none of them ran over an empty list.
