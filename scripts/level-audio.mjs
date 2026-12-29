@@ -24,6 +24,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { levelFile, measure, TARGETS, TOLERANCE, typeOf } from "./audio-level-lib.mjs";
 import { decode, edges, GAIN_STEP_DB, stepGain, trimFile } from "./audio-trim-lib.mjs";
 
@@ -31,6 +32,23 @@ export const ORIGINALS_REV = "8d5e23c";
 // Clips replaced on main after ORIGINALS_REV (still unleveled there): their original is read from the commit that replaced them,
 // so the no-argument mode does not bring the old clip back. your_turn.wav: the #840 chime (PR #856).
 export const REPLACED = { "your_turn.wav": "7d2d0d9" };
+// --report and --listen take the next word, a path. It is not a clip name.
+const FLAG_VALUE = new Set(["--report", "--listen"]);
+export function clipsAfterNew(argv) {
+  const i = argv.indexOf("--new");
+  if (i < 0) return [];
+  const asked = [];
+  for (let j = i + 1; j < argv.length; j++) {
+    const a = argv[j];
+    if (FLAG_VALUE.has(a)) { j += 1; continue; }
+    if (a.startsWith("--")) continue;
+    asked.push(a);
+  }
+  return asked;
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
 const root = new URL("..", import.meta.url).pathname;
 const audio = join(root, "public/audio");
 const work = mkdtempSync(join(tmpdir(), "level-audio-"));
@@ -59,7 +77,7 @@ if (process.argv.includes("--trim")) {
     if (trimmed) console.log(`${name.padEnd(24)} before the sound ${s(before.lead)} -> ${s(after.lead)} s, after it ${s(before.tail)} -> ${s(after.tail)} s, length ${s(before.seconds)} -> ${s(after.seconds)} s${steps ? `, volume ${(steps * GAIN_STEP_DB).toFixed(1)} dB` : ""}`);
   }
 } else if (newMode > 0) {
-  const asked = process.argv.slice(newMode + 1).filter((a) => !a.startsWith("--"));
+  const asked = clipsAfterNew(process.argv);
   if (!asked.length) throw new Error("--new needs at least one clip name");
   for (const n of asked) {
     const name = [`${n}.mp3`, `${n}.wav`, n].find((f) => existsSync(join(audio, f)) && /\.(mp3|wav)$/.test(f));
@@ -112,4 +130,5 @@ if (arg("--listen")) {
     run([...inputs, "-filter_complex", `${parts.join(";")};${labels.join("")}concat=n=${labels.length}:v=0:a=1[o]`, "-map", "[o]", "-c:a", "pcm_s16le", join(dir, `${type}-before-after.wav`)]);
     run(["-i", join(dir, `${type}-before-after.wav`), "-c:a", "libmp3lame", "-b:a", "192k", join(dir, `${type}-before-after.mp3`)]);
   }
+}
 }
