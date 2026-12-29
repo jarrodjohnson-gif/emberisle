@@ -342,7 +342,7 @@ try {
   await offPage.getByTestId("title-card").waitFor();
   await offPage.mouse.click(8, 8);
   await sleep(800);
-  assert.equal(await offPage.evaluate((f) => window.__audios.some((x) => x.src.endsWith(f))), false, "Music off: no track element after a tap");
+  assert.equal(await offPage.evaluate((f) => window.__audios.some((x) => x.src.endsWith(f)), TRACK), false, "Music off: no track element after a tap");
   assert.ok(!offReqs.some((r) => r.endsWith(TRACK)), "Music off: the track is never fetched");
   ok("with the saved music setting off, a tap on the title never starts it");
 

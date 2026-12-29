@@ -1,6 +1,7 @@
 // #538: dock inspection and owned hand rates use real pointer and keyboard input without changing game state.
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 
@@ -342,7 +343,8 @@ try {
     await page.getByTestId("resource-timber").focus();
     await page.keyboard.press("Enter");
     await expectRates(page, "Bank 4:1 · Dock 3:1 · Wood dock 2:1", `${view.tag} screenshot`);
-    await page.screenshot({ path: fileURLToPath(new URL(`../../dock-rates-${view.tag}.png`, import.meta.url)) });
+    mkdirSync("test-results", { recursive: true });
+    await page.screenshot({ path: join("test-results", `dock-rates-${view.tag}.png`) });
     await page.keyboard.press("Escape");
 
     const oldPositions = await targets(page, `${view.tag} before resize`);

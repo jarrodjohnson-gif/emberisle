@@ -128,6 +128,7 @@ try {
   for (const { w, h, insets } of rightCases) {
     await page.setViewportSize({ width: w, height: h });
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    const before = failures.length;
     for (const [ph, held] of PHASES.flatMap((ph) => [[ph, 0], [ph, 1]])) {
       await page.evaluate(([ph, held]) => {
         const g = window.__emberisle;
@@ -151,12 +152,11 @@ try {
       if (m.root !== "right") failures.push(`${w}x${h} right ${ph}: root data-controls is ${m.root}`);
       if (m.hole.right !== 284 + Math.max(0, R - 12) || m.hole.left !== 12 + L) failures.push(`${w}x${h} right ${ph}: declared hole not mirrored ${JSON.stringify(m.hole)}`);
       if (Math.abs(m.stack.right - (w - Math.max(12, R))) > 1 || m.stack.left < w / 2) failures.push(`${w}x${h} right ${ph}: column not at the right edge ${JSON.stringify(m.stack)}`);
-      if (over.length) {
-        failures.push(`${w}x${h} right ${ph} held ${held}`);
-        console.log(`FAIL ${w}x${h} right ${ph} held ${held}: live ${JSON.stringify(m.live)} over declared ${JSON.stringify(m.hole)} on ${over.join(", ")}`);
-      }
+      if (over.length) failures.push(`${w}x${h} right ${ph} held ${held}: live ${JSON.stringify(m.live)} over declared ${JSON.stringify(m.hole)} on ${over.join(", ")}`);
     }
-    console.log(`ok   ${w}x${h} controls on the right: hole mirrored, column at the right edge`);
+    const added = failures.slice(before);
+    if (added.length) for (const f of added) console.log(`FAIL ${f}`);
+    else console.log(`ok   ${w}x${h} controls on the right: hole mirrored, column at the right edge`);
   }
   // #2030 (owner card 2026-12-03, "A sideways only"): on the opened iPhone Duo sideways (890x626) the seat strip and the
   // menu sit in one row over the column, inside its width, so the declared hole starts 12 px from the top on the island's
@@ -166,6 +166,7 @@ try {
   for (const side of ["right", "left"]) {
     await page.evaluate((s) => window.__emberisle.getState().setControlsSide(s), side);
     for (const { w, h, tall } of [{ w: 890, h: 626, tall: true }, { w: 844, h: 390, tall: false }, { w: 678, h: 466, tall: false }]) {
+      const before = failures.length;
       await page.setViewportSize({ width: w, height: h });
       await frames(page, 6);
       await settled(page);
@@ -186,7 +187,9 @@ try {
       }
       const over = ["top", "right", "bottom", "left"].filter((k) => m.live[k] > m.hole[k] + 0.5);
       if (over.length) failures.push(`${tag} head: live ${JSON.stringify(m.live)} over declared ${JSON.stringify(m.hole)} on ${over.join(", ")}`);
-      console.log(`ok   ${tag}: header ${tall ? "over the column, hole top 12" : "across the top, hole top " + m.hole.top}`);
+      const added = failures.slice(before);
+      if (added.length) for (const f of added) console.log(`FAIL ${f}`);
+      else console.log(`ok   ${tag}: header ${tall ? "over the column, hole top 12" : "across the top, hole top " + m.hole.top}`);
     }
   }
   await page.evaluate(() => window.__emberisle.getState().setControlsSide("left"));
@@ -284,7 +287,7 @@ try {
   await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
   for (const f of failures.slice(atLarge)) console.log(`FAIL ${f}`);
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
-  if (failures.length) throw new Error(`${failures.length} pair(s) over`);
+  if (failures.length) throw new Error(`${failures.length} pair(s) over:\n${failures.join("\n")}`);
   console.log("hole-prove: ok");
 } catch (e) {
   console.error(e);

@@ -374,7 +374,7 @@ try {
       await settle();
       const chatFocus = await activeId();
       check(chatFocus === "chat-input", `${at}: chat input lost focus when offer left`);
-      await page.evaluate(() => window.__emberisle.setState({ mode: "practice", chatOpen: false }));
+      await page.evaluate(() => window.__emberisle.setState({ mode: "ai", chatOpen: false }));
       console.log(`${tag} focus: Yes->${yesFocus}, No->${noFocus}, Dismiss->${dismissFocus}, chat->#${chatFocus}, dialog->kept`);
     }
 
