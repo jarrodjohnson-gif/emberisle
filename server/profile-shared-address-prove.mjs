@@ -96,6 +96,18 @@ const unknown = (i) => String(i).padStart(43, "A");
 
 try {
   {
+    const ask = await connect("203.0.113.3");
+    const profile = (n) => ({ displayName: `New friend ${n}`, login: `new-friend-${n}`, pin: "4826", pinConfirm: "4826", color: "#2d6ee8" });
+    const refused = await ask("profileCreate", { ...profile(1), pinConfirm: "" });
+    const first = await ask("profileCreate", profile(1));
+    const second = await ask("profileCreate", profile(2));
+    const other = await connect("203.0.113.3");
+    const last = await Promise.all([ask("profileCreate", profile(3)), other("profileCreate", profile(4))]);
+    const actual = [...codes([refused, first, second]), ...codes(last).sort()];
+    check("only committed profiles spend the hourly allowance, with room held for a creation in progress",
+      actual.join(",") === "invalid,profileSession,profileSession,profileSession,slowDown", actual);
+  }
+  {
     const home = "203.0.113.1";
     const from = Date.now();
     const six = await friends(6);
