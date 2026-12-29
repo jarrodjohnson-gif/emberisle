@@ -287,7 +287,8 @@ try {
   await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
   for (const f of failures.slice(atLarge)) console.log(`FAIL ${f}`);
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
-  if (failures.length) throw new Error(`${failures.length} pair(s) over:\n${failures.join("\n")}`);
+  for (const f of failures) console.log(`FAIL ${f}`);
+  if (failures.length) throw new Error(`${failures.length} pair(s) over`);
   console.log("hole-prove: ok");
 } catch (e) {
   console.error(e);

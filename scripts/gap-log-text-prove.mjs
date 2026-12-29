@@ -115,7 +115,7 @@ try {
       await page.screenshot({ path: `test-results/gap-log-text-${scale * 100}-${moment}.png` });
       const { card, list, newest, all, stack, end, hand } = m;
       check(`${tag} ${moment}: See all is at least 44x44 px inside the card`, all.w >= 44 && all.h >= 44 && all.top >= card.top && all.bottom <= card.bottom, { all, card });
-      check(`${tag} ${moment}: the newest line is wholly inside the card's list`, newest.h >= 20 && newest.top >= list.top && newest.bottom <= list.bottom && list.bottom <= card.bottom && newest.left >= list.left && newest.right <= list.right, { newest, list, line: m.line });
+      check(`${tag} ${moment}: the newest line is wholly inside the card's list`, newest.h >= 20 && newest.top >= list.top && newest.bottom <= list.bottom && list.bottom <= card.bottom && newest.left >= list.left && newest.right <= list.right, { newest, list });
       check(`${tag} ${moment}: the newest line is the one just written`, m.line === texts.at(-1), { line: m.line });
       check(`${tag} ${moment}: the card ends above the controls, End turn and the hand on screen`, card.bottom <= stack.top && end.bottom <= m.h && hand.bottom <= m.h, { card, stack, end, hand });
       if (first) check(`${tag} ${moment}: a new turn moves neither the card, End turn nor the hand`, JSON.stringify([card, end, hand]) === JSON.stringify([first.card, first.end, first.hand]), { card, end, hand });
