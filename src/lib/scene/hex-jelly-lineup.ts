@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { Terrain } from "@/lib/game/types";
 import { LIGHT } from "@/lib/scene/palette";
 import { buildTile } from "@/lib/scene/hex-jelly";
+import { DIORAMA_POLAR } from "@/lib/scene/mobile-fit";
 import { TOKEN_LIFT, TOKEN_TILT, numberToken } from "@/lib/scene/isle-renderer";
 
 const ORDER = ["hen", "duck", "crow", "hare", "lamb", "dog", "sheep", "fawn", "deer", "person", "barrow", "trough", "gate", "wagon", "tent", "scarecrow", "hut", "house", "barn", "silo", "windmill"];
@@ -71,10 +72,10 @@ for (const name of ORDER) {
 row.position.x = -x / 2;
 row.traverse((o) => ((o as THREE.Mesh).isMesh && ((o.castShadow = true), (o.receiveShadow = true))));
 
-// An orthographic eye at the diorama's height angle, so near and far compare honestly.
+// An orthographic eye at the diorama's height angle (DIORAMA_POLAR, 38° up), azimuth 0 so the row is face-on and near and far compare honestly.
 const half = x / 2 + 0.1;
 const camera = new THREE.OrthographicCamera(-half, half, (half * innerHeight) / innerWidth, (-half * innerHeight) / innerWidth, 0.1, 80);
-camera.position.setFromSphericalCoords(20, (62 * Math.PI) / 180, 0).add(new THREE.Vector3(0, 0.15, 0));
+camera.position.setFromSphericalCoords(20, DIORAMA_POLAR, 0).add(new THREE.Vector3(0, 0.15, 0));
 camera.lookAt(0, 0.15, 0);
 renderer.render(scene, camera);
 renderer.render(scene, camera);
