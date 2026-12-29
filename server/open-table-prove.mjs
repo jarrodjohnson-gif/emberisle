@@ -448,7 +448,17 @@ let openCode;
     }
     for (const c of players) c.inbox = c.inbox.filter((m) => m.type !== "state");
     players[1].send({ type: "again" });
-    const rematches = await Promise.all(players.map((c) => c.next("state")));
+    // A rejoin can still deliver the finished game after the clear. That state is not the rematch.
+    const rematches = await Promise.all(players.map(async (c) => {
+      const end = Date.now() + 3000;
+      let state;
+      do {
+        const left = end - Date.now();
+        if (left <= 0) throw new Error(`${c.name} waited for state`);
+        state = await c.next("state", left);
+      } while (state.game.phase === "over");
+      return state;
+    }));
     for (const state of rematches) {
       assert.notEqual(state.game.phase, "over", "every authenticated player receives the new game");
       assert.deepEqual(state.game.players.map((p) => ({ name: p.name, color: p.color })),
