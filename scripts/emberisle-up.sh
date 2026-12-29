@@ -110,7 +110,8 @@ else
     port_frees 10 || say "FAIL another program still holds port $PORT; close it and run this again" 1
   fi
   rm -rf dist && mv dist-next dist || say "FAIL cannot replace $REPO/dist; no host is running" 1
-  nohup npm run night -- --built >"$STATE/host.log" 2>&1 &
+  # night.mjs listens on $PORT. Pass the port this script polls, or the host can come up on another one.
+  PORT="$PORT" nohup npm run night -- --built >"$STATE/host.log" 2>&1 &
   echo $! > "$STATE/host-pid"
   for _ in $(seq 1 60); do sleep 2; listening && up && break; host_ours || break; done
   listening && up && host_ours || say "FAIL host did not come up on $PORT (see $STATE/host.log)" 1

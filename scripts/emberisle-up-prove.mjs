@@ -108,7 +108,9 @@ async function sandbox(name) {
     chmodSync(path.join(dir, "bin", cmd), 0o755);
   }
   const { CODESPACE_NAME, EMBERISLE_UP_REEXEC, ...rest } = process.env;
-  const env = { ...rest, HOME: home, SANDBOX: dir, EMBERISLE_DIR: checkout, PORT: String(port), PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  // The script must hand its own port to the host. A PORT already in the environment would hide a script that never does.
+  delete rest.PORT;
+  const env = { ...rest, HOME: home, SANDBOX: dir, EMBERISLE_DIR: checkout, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
   const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=proof", "-c", "user.email=proof@example.invalid", ...args], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   assert.equal(SCRIPT.split("\nPORT=8787\n").length, 2, "the script names its port once");
   const files = { "scripts/emberisle-up.sh": SCRIPT.replace("\nPORT=8787\n", `\nPORT=${port}\n`), "scripts/night.mjs": NIGHT, "server/host.mjs": HOST, "server/register.mjs": "", "package-lock.json": "{}", "server/package-lock.json": "{}" };
