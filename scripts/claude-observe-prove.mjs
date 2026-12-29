@@ -189,6 +189,12 @@ assert.ok(observeComment('x'.repeat(100000), SHA).length < 65536, 'long text is 
 // Ordinary words are not redacted: only the cut keeps these under the limit, and most of the 60,000 kept characters stay.
 const wordy = observeComment('seven words of plain review text here. '.repeat(3000), SHA);
 assert.ok(wordy.length < 65536 && wordy.length > 59000, `long text of ordinary words is cut to fit one comment, and kept up to the cut (${wordy.length})`);
+const longPath = 'src/components/game/sheets/ProfileSheetLargeTextLayout.tsx';
+assert.ok(longPath.length >= 40, 'the path case is long enough to hit the token rule');
+assert.match(observeComment(`Open ${longPath} and read it.`, SHA), /ProfileSheetLargeTextLayout\.tsx/, 'a long file path is not blanked');
+const opened = observeComment('<!--'.repeat(20000), SHA);
+assert.ok(opened.length < 65536, `escaped comment openers stay under the GitHub limit (${opened.length})`);
+assert.equal(opened.split('<!--').length, 2, 'cutting after escaping leaves no raw comment opener');
 
 // A summary that carries a token, for example after a PR's text talked Claude into reading the environment: it is
 // blanked before it is posted, with the same redaction as a failure's error text.

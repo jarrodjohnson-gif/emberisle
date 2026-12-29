@@ -8,16 +8,22 @@ import { pathToFileURL } from 'node:url';
 
 export const MARKER = '<!-- claude-observe -->';
 export const FIRST_LINE = '**Observe only.** An automated read by Claude Code. It is not a review, and no gate or merge counts it.';
-const MAX = 60000;
-
-export const redact = (s) => s.replace(/sk-ant-[\w-]+/g, '[redacted]').replace(/[A-Za-z0-9_\-+/=.]{40,}/g, '[redacted]');
+const GITHUB_COMMENT_MAX = 65536;
+// A file path is segments of letters, digits, dots and dashes. A secret is not, so a long path stays readable.
+const PATH_SHAPED = /^(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+$/;
+export const redact = (s) => s.replace(/sk-ant-[\w-]+/g, '[redacted]').replace(/[A-Za-z0-9_\-+/=.]{40,}/g, (m) => PATH_SHAPED.test(m) ? m : '[redacted]');
 
 export function observeComment(text, sha) {
-  const body = redact(String(text ?? '').trim().slice(0, MAX))
+  const head = `${MARKER}\n${FIRST_LINE}\n\n`;
+  const tail = `\n\n<sub>Read at ${sha}</sub>\n`;
+  // Escape first, then cut. A cut of the raw text can grow past GitHub's limit once `<!--` is escaped.
+  const escaped = redact(String(text ?? '').trim())
     .replace(/<!--/g, '&lt;!--')
     .replace(/review-desk/gi, 'review desk')
     .split(/\r?\n/).map((line) => line.replace(/^(\s*)\//, '$1\\/')).join('\n');
-  return `${MARKER}\n${FIRST_LINE}\n\n${body || '_No findings text was returned._'}\n\n<sub>Read at ${sha}</sub>\n`;
+  const room = GITHUB_COMMENT_MAX - head.length - tail.length - 1;
+  const body = room > 0 ? escaped.slice(0, room) : '';
+  return `${head}${body || '_No findings text was returned._'}${tail}`;
 }
 
 export async function post({ output, sha, number, repository, token, apiUrl = 'https://api.github.com', fetchImpl = fetch }) {
