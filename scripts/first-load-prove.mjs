@@ -287,6 +287,38 @@ try {
     await shot(t.page, "back-to-table", size);
     await t.ctx.close();
   }
+
+  // A real table writes the live key as "<socket address> <code>" (store.ts rememberLive), with the host on the seat.
+  // The code alone used to be the only match, so this reload never painted "Back to your table…".
+  const home = `ws://127.0.0.1:${port}/`;
+  for (const size of TWO) {
+    const t = await open(size, { main: () => {} });
+    await t.ctx.addInitScript((socket) => {
+      localStorage.setItem("emberisle-seat", JSON.stringify({ code: "K7QP", secret: "x", host: socket }));
+      localStorage.setItem("emberisle-seat-live", `${socket} K7QP`);
+    }, home);
+    await go(t);
+    await t.page.getByText("Back to your table…").waitFor({ timeout: 5000 });
+    const m = await t.page.evaluate(() => {
+      const seen = (el) => Boolean(el) && getComputedStyle(el).visibility === "visible" && getComputedStyle(el).display !== "none";
+      const back = [...document.querySelectorAll("#splash .back")].find((el) => el.textContent.includes("Back to"));
+      return { delay: window.__first.splash - window.__first.start, shown: seen(back), text: document.body.innerText.trim(), cls: document.documentElement.className };
+    });
+    check(`${at(size)} back to a table after a real reload: the pre-paint line shows at once`, m.delay < 100 && m.shown && m.cls === "restoring" && !/Loading|Reload/.test(m.text), m);
+    await t.ctx.close();
+  }
+  {
+    const t = await open(PHONE, { main: () => {} });
+    await t.ctx.addInitScript(() => {
+      localStorage.setItem("emberisle-seat", JSON.stringify({ code: "K7QP", secret: "x", host: "ws://other.example/" }));
+      localStorage.setItem("emberisle-seat-live", "ws://other.example/ K7QP");
+    });
+    await go(t);
+    await sleep(500);
+    const shown = await t.page.getByText("Back to your table…").isVisible();
+    check("a seat saved for another host does not paint Back to your table", shown === false, { shown });
+    await t.ctx.close();
+  }
 } catch (err) {
   fails.push(String(err));
   console.log(`FAIL ${err.stack ?? err}`);

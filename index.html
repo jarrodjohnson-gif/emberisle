@@ -54,9 +54,23 @@
       .restoring #splash .back { display: block; margin: 0.75rem 0 0; font-size: 0.875rem; line-height: 1.25rem; color: #58645e; }
     </style>
     <script>
+      // Same test as inPlayAtSavedSeat (store.ts). A real table stores the live key as "<socket address> <code>"
+      // (rememberLive), not the code alone. Dev dials port 8787, like host-url.ts; a built page dials its own address.
       try {
-        var seat = JSON.parse(localStorage.getItem("emberisle-seat"));
-        if ((seat && seat.code === localStorage.getItem("emberisle-seat-live")) || (sessionStorage.getItem("emberisle-practice") && !/[?&](code|watch)=/i.test(location.search))) document.documentElement.className = "restoring";
+        var practice = sessionStorage.getItem("emberisle-practice") && !/[?&](code|watch)=/i.test(location.search);
+        var back = false;
+        try {
+          var seat = JSON.parse(localStorage.getItem("emberisle-seat"));
+          var live = localStorage.getItem("emberisle-seat-live");
+          if (seat && typeof seat.code === "string" && typeof seat.secret === "string" && live) {
+            var picked = new URLSearchParams(location.search).get("host");
+            var dev = !picked && !!document.querySelector('script[src*="@vite/client"]');
+            var addr = picked || ((location.protocol === "https:" ? "wss://" : "ws://") + (dev ? location.hostname + ":8787" : location.host));
+            var home = new URL(addr).href;
+            if ((seat.host === undefined || seat.host === home) && (live === seat.code || live === home + " " + seat.code)) back = true;
+          }
+        } catch (e) {}
+        if (back || practice) document.documentElement.className = "restoring";
       } catch (e) {}
     </script>
     <!-- #3152: the game's main script did not arrive, or this browser can't run it. Plain old JavaScript, since the browsers it
