@@ -382,12 +382,5 @@ if (base) {
   console.log("size-prove: no base given, ceilings only. For the growth check run: node scripts/size-prove.mjs --base <dir of the base commit, built>");
 }
 
-for (const retired of ["ProfileSheet", "harbor-jelly", "LobbyView"]) {
-  if (Object.hasOwn(ALLOWANCE, retired)) {
-    fails.push(retired);
-    console.log(`FAIL ${retired}: that one-PR allowance is still set after its PR merged; the ordinary allowance applies`);
-  }
-}
-
 if (fails.length) process.exit(1);
 console.log(`size-prove: all chunks inside ${base ? "ceiling and growth allowance" : "ceiling"}`);

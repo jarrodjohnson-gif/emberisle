@@ -9,9 +9,12 @@ import { pathToFileURL } from 'node:url';
 export const MARKER = '<!-- claude-observe -->';
 export const FIRST_LINE = '**Observe only.** An automated read by Claude Code. It is not a review, and no gate or merge counts it.';
 const GITHUB_COMMENT_MAX = 65536;
-// A file path is segments of letters, digits, dots and dashes. A secret is not, so a long path stays readable.
-const PATH_SHAPED = /^(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+$/;
-export const redact = (s) => s.replace(/sk-ant-[\w-]+/g, '[redacted]').replace(/[A-Za-z0-9_\-+/=.]{40,}/g, (m) => PATH_SHAPED.test(m) ? m : '[redacted]');
+// Only keep a long slash-separated string when it looks like a repo file path: a known file extension, no `..`,
+// no key prefix, and no segment of 16+ characters that mixes letters and digits.
+const PATH_SHAPED = /^(?!\/)(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+\.(?:[cm]?[jt]sx?|css|html|json|ya?ml|md|svg|png|webp|wasm|sh|txt)$/;
+const SECRET_SEG = /^(?:gh[pousr]_|sk-|AKIA|ASIA|xox[baprs]-)|^(?=.*[A-Za-z])(?=.*\d).{16,}$/;
+const isPath = (m) => PATH_SHAPED.test(m) && m.split('/').every((p) => p !== '..' && !SECRET_SEG.test(p));
+export const redact = (s) => s.replace(/sk-ant-[\w-]+/g, '[redacted]').replace(/[A-Za-z0-9_\-+/=.]{40,}/g, (m) => isPath(m) ? m : '[redacted]');
 
 export function observeComment(text, sha) {
   const head = `${MARKER}\n${FIRST_LINE}\n\n`;
