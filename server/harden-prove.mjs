@@ -2,7 +2,7 @@
 // caps around watchers: SPECTATOR_MAX=0 turns watching off, and watchers never count toward ROOM_MAX (#349).
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, rmSync, watch } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
@@ -362,6 +362,147 @@ small3.kill("SIGKILL");
   defaults.kill("SIGKILL");
   await exited;
   console.log("blank or malformed numeric limits: a table opens and ready actions are accepted within the limit");
+}
+
+// Blank, malformed or negative values for the remaining host limits fall back to their defaults (#3564 follow-up).
+// Each of the 8 limits is pinned independently so replacing any single envNum/envMs call with a raw read fails.
+{
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(61)]);
+  const proxiedClient = (at, ip) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${at}`, { headers: { "cf-connecting-ip": ip } });
+    const c = { ws, inbox: [], waiters: [], state: null };
+    ws.on("message", (raw) => {
+      const m = JSON.parse(String(raw));
+      if (m.type === "state") c.state = m;
+      c.inbox.push(m);
+      for (const w of c.waiters.splice(0)) w();
+    });
+    c.send = (m) => ws.send(typeof m === "string" ? m : JSON.stringify({ ...c.state?.actionStamp, cid: crypto.randomUUID(), ...m }));
+    c.next = async (type) => {
+      for (;;) {
+        const i = c.inbox.findIndex((m) => m.type === type);
+        if (i >= 0) return c.inbox.splice(i, 1)[0];
+        await new Promise((res, rej) => {
+          c.waiters.push(res);
+          setTimeout(() => rej(new Error(`waited for ${type}`)), 3000);
+        }).catch((e) => fail(e.message));
+      }
+    };
+    c.open = new Promise((r) => ws.on("open", r));
+    return c;
+  };
+  const withHost = async (env, fn) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "emberisle-extra-limits-"));
+    const child = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+      cwd: new URL(".", import.meta.url),
+      env: { ...process.env, PORT: "0", ROOMS_DIR: dir, RESULTS_DIR: `${dir}/results`, PROFILES_DIR: `${dir}/profiles`, ...env },
+    });
+    const cleanup = () => {
+      child.kill("SIGKILL");
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    };
+    process.on("exit", cleanup);
+    try {
+      const portAt = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("extra limits host startup timeout")), 10000);
+        child.stdout.on("data", (d) => {
+          const m = String(d).match(/listening (\d+)/);
+          if (m) { clearTimeout(timer); resolve(Number(m[1])); }
+        });
+        child.once("exit", (code) => { clearTimeout(timer); reject(new Error(`extra limits host exited ${code}`)); });
+      });
+      await fn(portAt, dir);
+    } finally {
+      process.off("exit", cleanup);
+      const exited = once(child, "exit");
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      await exited;
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  };
+
+  // Host A pins OPEN_CAP ("  "), OPEN_IP_CAP (""), AVATAR_MAX ("  "), SPECTATOR_MAX ("") and TURN_TOTAL_MS ("-1").
+  await withHost(
+    { OPEN_CAP: "  ", OPEN_IP_CAP: "", AVATAR_MAX: "  ", AVATAR_STORE_BYTES: "1048576", SPECTATOR_MAX: "", TURN_TOTAL_MS: "-1", SAVE_MS: "20" },
+    async (extraPort, dir) => {
+      const t1 = proxiedClient(extraPort, "203.0.113.10");
+      await t1.open;
+      t1.send({ type: "hello", name: "HostOne" });
+      const w1 = await t1.next("welcome");
+      const pic = await fetch(`http://127.0.0.1:${extraPort}/avatars`, { method: "POST", headers: { "x-seat-secret": w1.secret }, body: jpeg });
+      if (pic.status !== 200) fail("blank AVATAR_MAX must accept an avatar upload", pic.status);
+      t1.send({ type: "addBot" });
+      t1.send({ type: "addBot" });
+      for (;;) if ((await t1.next("seats")).seats.length === 3) break;
+      t1.send({ type: "ready", value: true });
+      for (;;) if ((await t1.next("seats")).seats.every((s) => s.ready)) break;
+      t1.send({ type: "start" });
+      await t1.next("state");
+      // Poll saved room file until turnStartedAt/turnDeadline are written; raw -1 makes turnDeadline <= now (or null).
+      let roomSeat = null;
+      for (let i = 0; i < 40; i++) {
+        const files = readdirSync(dir).filter((f) => f === `${w1.code}.json`);
+        if (files.length) {
+          const saved = JSON.parse(readFileSync(path.join(dir, files[0]), "utf8"));
+          const s = saved.seats.find((x) => !x.bot);
+          if (s?.turnStartedAt !== null && s?.turnStartedAt !== undefined) { roomSeat = s; break; }
+        }
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      if (!roomSeat || typeof roomSeat.turnDeadline !== "number" || roomSeat.turnDeadline - roomSeat.turnStartedAt < 60_000) {
+        fail("negative TURN_TOTAL_MS must fall back to default turn budget", JSON.stringify(roomSeat));
+      }
+      const w = client(extraPort);
+      await w.open;
+      w.send({ type: "hello", code: w1.code, watch: true });
+      const watching = await w.next("welcome");
+      if (!watching.spectator) fail("blank SPECTATOR_MAX must allow watching", JSON.stringify(watching));
+      for (const c of [t1, w]) c.ws.close();
+    },
+  );
+
+  // Host B pins OPEN_REFILL_MS ("  " -> default 30 s, not Math.max(1, 0) = 1 ms) and AVATAR_STORE_BYTES ("" -> default 16 MB, not 0).
+  await withHost(
+    { OPEN_CAP: "1", OPEN_REFILL_MS: "  ", OPEN_IP_CAP: "1", OPEN_IP_MS: "60000", AVATAR_MAX: "128", AVATAR_STORE_BYTES: "" },
+    async (extraPort) => {
+      const t1 = proxiedClient(extraPort, "203.0.113.10");
+      await t1.open;
+      t1.send({ type: "hello", name: "HostOne" });
+      const w1 = await t1.next("welcome");
+      const pic = await fetch(`http://127.0.0.1:${extraPort}/avatars`, { method: "POST", headers: { "x-seat-secret": w1.secret }, body: jpeg });
+      if (pic.status !== 200) fail("blank AVATAR_STORE_BYTES must accept an avatar upload", pic.status);
+      await new Promise((r) => setTimeout(r, 30));
+      const t2 = proxiedClient(extraPort, "203.0.113.20");
+      await t2.open;
+      t2.send({ type: "hello", name: "HostTwo" });
+      const err = await t2.next("error");
+      if (err.message !== "Too many new tables right now. Try again in a minute.") {
+        fail("blank OPEN_REFILL_MS must fall back to default refill", err.message);
+      }
+      for (const c of [t1, t2]) c.ws.close();
+    },
+  );
+
+  // Host C pins OPEN_IP_MS ("" -> default 60 s, not Math.max(1, 0) = 1 ms).
+  await withHost(
+    { OPEN_CAP: "4", OPEN_REFILL_MS: "30000", OPEN_IP_CAP: "1", OPEN_IP_MS: "" },
+    async (extraPort) => {
+      const t1 = proxiedClient(extraPort, "203.0.113.30");
+      await t1.open;
+      t1.send({ type: "hello", name: "HostOne" });
+      await t1.next("welcome");
+      await new Promise((r) => setTimeout(r, 30));
+      const t2 = proxiedClient(extraPort, "203.0.113.30");
+      await t2.open;
+      t2.send({ type: "hello", name: "HostTwo" });
+      const err = await t2.next("error");
+      if (err.message !== "You have opened several tables lately. Try again in a minute.") {
+        fail("blank OPEN_IP_MS must fall back to default IP refill", err.message);
+      }
+      for (const c of [t1, t2]) c.ws.close();
+    },
+  );
+  console.log("blank/malformed/negative open, avatar, watcher and turn-total limits: all 8 fall back to defaults");
 }
 
 host.removeAllListeners("exit");
