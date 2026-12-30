@@ -173,11 +173,11 @@ const sticker = steady(() => import("@/components/game/Sticker"));
 // `once`: the tray's copy, which stops after one loop (#1363).
 export function Emote({ emote, className, once }: { emote: string; className?: string; once?: boolean }) {
   const emoji = QUICK_REACTIONS.find((item) => item.emoji === emote);
-  const [loaded, setLoaded] = useState<StickerModule>();
+  const [loaded, setLoaded] = useState<StickerModule & typeof import("@/components/game/emotes")>();
   useEffect(() => {
     if (emoji) return;
     let live = true;
-    void sticker.until(() => live).then((m) => m && live && setLoaded(m));
+    void Promise.all([sticker.until(() => live), untilEmotes(() => live)]).then(([s, e]) => s && e && live && setLoaded({ ...s, ...e }));
     return () => {
       live = false;
     };
@@ -188,5 +188,5 @@ export function Emote({ emote, className, once }: { emote: string; className?: s
         {emoji.emoji}
       </span>
     );
-  return loaded ? <loaded.Sticker id={emote} once={once} className={className} /> : null;
+  return loaded ? <loaded.Sticker id={emote} url={loaded.EMOTES[emote]} once={once} className={className} /> : null;
 }

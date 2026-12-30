@@ -1,8 +1,8 @@
 // #1363: a sticker as the tray, the seat bubble and the chat log draw it, in a chunk of its own (loaded by talk.tsx Emote).
 // An animated sticker (APNG, or WebP with ANMF frames) plays while it is on screen. With reduced motion it shows its first
 // frame only, and in the tray (`once`) it stops after one loop, resting on its first frame.
+// It takes the picture's URL and does not import the list: a list that failed once would fail this file too, for good (#3090).
 import { useEffect, useState } from "react";
-import { EMOTES } from "@/components/game/emotes";
 import { cn } from "@/lib/utils";
 
 // One loop in ms from the file's frame durations (APNG fcTL, WebP ANMF), or 0 for a single frame. Browsers play a frame of
@@ -56,8 +56,7 @@ function motion(url: string) {
 
 const CALM = "(prefers-reduced-motion: reduce)";
 
-export function Sticker({ id, once, className }: { id: string; once?: boolean | undefined; className?: string | undefined }) {
-  const url = EMOTES[id];
+export function Sticker({ id, url, once, className }: { id: string; url: string | undefined; once?: boolean | undefined; className?: string | undefined }) {
   const [calm, setCalm] = useState(() => matchMedia(CALM).matches);
   // undefined while the file is read, null for a static sticker.
   const [found, setFound] = useState<Motion>();

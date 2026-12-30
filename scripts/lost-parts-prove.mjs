@@ -58,8 +58,9 @@ const until = async (cond, ms = 20_000) => {
   return true;
 };
 
-// A page whose requests for `chunks` are refused: the first of each, or every one. The session has had its one reload for each
-// file (chunk-fail-prove covers that), so a refused file never reloads the title here.
+// A page whose requests for `chunks` are refused: every one, or the first of each and any later one for the same address, as
+// a browser that remembers a failed module would; only a retry under a fresh query gets through. The session has had its one
+// reload for each file (chunk-fail-prove covers that), so a refused file never reloads the title here.
 async function open(name, chunks, { always = false, storage = {} } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const t = { page, asked: Object.fromEntries(chunks.map((c) => [c, []])), errors: [], loads: 0 };
@@ -68,7 +69,7 @@ async function open(name, chunks, { always = false, storage = {} } = {}) {
   for (const c of chunks) {
     await page.route(new RegExp(`/assets/${chunkFile(c)}`), (route) => {
       t.asked[c].push(Date.now());
-      return always || t.asked[c].length === 1 ? route.abort("failed") : route.continue();
+      return always || t.asked[c].length === 1 || !route.request().url().includes("retry=") ? route.abort("failed") : route.continue();
     });
   }
   await page.addInitScript(({ name, storage, reloaded }) => {
