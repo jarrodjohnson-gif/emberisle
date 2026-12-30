@@ -3,6 +3,8 @@
 // rules host. "Cut once" refuses a chunk's first request and lets the later ones through; the part must work at its next use,
 // with no reload and no page error. "Always cut" refuses every request: a few requests, no page error, and a playable table.
 // Run npm run build first. DIST_DIR points it at another build (main's, to see it fail).
+//   -- stickers sounds     only these cases
+//   -- --engine webkit     in Safari's engine, whose errors do not name the file and which never asks twice for the same URL
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -10,9 +12,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
-import { chromium } from "./proof-browser.mjs";
+import { chromium, webkit } from "./proof-browser.mjs";
 
 const PORT = Number(process.env.VITE_PORT) || 8473;
+const args = process.argv.slice(2);
+const at = args.indexOf("--engine");
+const [, ENGINE] = at < 0 ? [null, "chromium"] : args.splice(at, 2);
+assert.ok(["chromium", "webkit"].includes(ENGINE), `--engine ${ENGINE}: chromium or webkit`);
 const DIST = path.resolve(process.env.DIST_DIR ?? fileURLToPath(new URL("../dist/", import.meta.url)));
 assert.ok(existsSync(`${DIST}/index.html`), "no dist/index.html: run npm run build first");
 const files = readdirSync(`${DIST}/assets`);
@@ -36,7 +42,7 @@ const hostPort = await new Promise((resolve, reject) => {
 });
 const server = await preview({ build: { outDir: DIST }, preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 const url = `http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${hostPort}`;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = ENGINE === "webkit" ? await webkit.launch() : await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
 const fails = [];
 const check = (name, ok, detail) => {
@@ -204,7 +210,7 @@ const cases = {
   },
 };
 
-const only = process.argv.slice(2);
+const only = args;
 try {
   for (const [name, run] of Object.entries(cases)) {
     if (only.length && !only.includes(name)) continue;
@@ -219,6 +225,11 @@ try {
 } finally {
   await browser.close();
   await new Promise((r) => server.httpServer.close(r));
+  // Gone before its folder is: a save under way would put a file back.
+  if (host.exitCode === null) {
+    host.kill("SIGKILL");
+    await new Promise((r) => host.once("exit", r));
+  }
 }
 if (fails.length) {
   console.log(`lost-parts-prove: ${fails.length} failed`);

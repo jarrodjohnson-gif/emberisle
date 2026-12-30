@@ -30,8 +30,8 @@ const files = new WeakMap<object, string | undefined>();
 export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
   let pending: Tracked<M> | undefined;
   // The browser remembers a module that failed to fetch for the life of the page, so a plain retry of the same URL fails at
-  // once without touching the network. The failure names the URL (Chromium and Firefox do; Safari does not, and there the
-  // chunk waits for a reload), and the retry asks for the same file under a fresh query, which the server ignores.
+  // once without touching the network. The failure names the URL (Chromium and Firefox do; for Safari it is read off the
+  // import, #3090), and the retry asks for the same file under a fresh query, which the server ignores.
   let failedUrl: string | undefined;
   let retries = 0;
   const fetchChunk = (): Promise<M> =>
@@ -54,11 +54,13 @@ export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
           if (pending === p) pending = undefined;
         };
         setTimeout(forget, 1000);
+        const file = /[\w-]+\.js/.exec(String(load))?.[0];
         if (typeof e === "object" && e !== null) {
           caught.set(e, forget);
-          files.set(e, /[\w-]+\.js/.exec(String(load))?.[0]);
+          files.set(e, file);
         }
-        failedUrl = chunkUrl(e) ?? failedUrl;
+        // Every chunk of a build lies in the same folder as this one.
+        failedUrl = chunkUrl(e) ?? failedUrl ?? (file && new URL(file, import.meta.url).href);
         throw e;
       },
     );
