@@ -222,7 +222,7 @@ async function approvedBLayout(page, tag, route) {
     assert.equal(colour.icon, colour.disabled ? colour.unavailable : colour.palette, `${tag} ${route}: each symbol uses its good colour, or neutral when unavailable`);
     assert.equal(colour.name, colour.selected ? "rgb(31, 51, 49)" : "rgb(82, 98, 95)", `${tag} ${route}: each held count is quiet text, or text colour when chosen; the icon carries the good colour`);
   }
-  assert.ok(geometry.titleWeight >= 700, `${tag} ${route}: Trade title is bold`);
+  assert.equal(Number(geometry.titleWeight), 600, `${tag} ${route}: Trade title has the one weight every sheet title has`);
   const reachable = await panelFor(page).evaluate((element) => {
     const scroll = element.querySelector(".trade-composer-scroll");
     const give = element.querySelector('[data-testid="trade-give-row"]');

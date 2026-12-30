@@ -69,12 +69,12 @@ export function CounterSheet({ offer, opener, onClose: close }: { offer: { trade
   };
 
   return createPortal(
-    <div ref={washMotion} className="absolute inset-0 z-50 flex items-end justify-center bg-black/15" {...backdrop}>
+    <div ref={washMotion} className="sheet-wash absolute inset-0 z-50 flex items-end justify-center" {...backdrop}>
       <section ref={panel} role="dialog" aria-modal="true" aria-labelledby="counter-title" data-testid="counter-panel" className="trade-composer">
         <div className="trade-composer-header">
           <h2 id="counter-title" className="trade-title">Counter</h2>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close" back>
-            <X className="size-4" />
+            <X className="size-5" />
           </Button>
         </div>
 

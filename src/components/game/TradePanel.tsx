@@ -114,7 +114,7 @@ export function TradePanel() {
   };
 
   return (
-    <div ref={washMotion} className="absolute inset-0 z-30 flex items-end justify-center bg-black/15" {...backdrop}>
+    <div ref={washMotion} className="sheet-wash absolute inset-0 z-30 flex items-end justify-center" {...backdrop}>
       <section
         ref={panel}
         role="dialog"
@@ -126,7 +126,7 @@ export function TradePanel() {
         <div className="trade-composer-header">
           <h2 id="trade-title" className="trade-title">Trade</h2>
           <Button variant="ghost" size="icon" onClick={() => setTradeOpen(false)} aria-label="Close" back>
-            <X className="size-4" />
+            <X className="size-5" />
           </Button>
         </div>
 

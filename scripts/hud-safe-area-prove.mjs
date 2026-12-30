@@ -276,19 +276,22 @@ async function prove(p, moment, { island = true } = {}) {
 }
 
 // #2014: sideways, a sheet centres on the island's hole (284 px from the left, 12 from the right, plus the side insets), as
-// far as keeps it 12 px short of the right inset, so it stops cutting across the HUD column. Upright, or 440 px tall or less, it stays centred on the screen.
+// far as keeps it 12 px short of the right inset, so it stops cutting across the HUD column. At 440 px tall or less it stays centred on the screen; upright it is
+// centred on the tray it covers (#3428), in the middle between the side gutters (16 px, or the inset where it is larger).
 async function centred(p, moment, sel) {
   const { page, tag, insets } = p;
   const m = await page.evaluate((sel) => {
     const r = document.querySelector(sel).getBoundingClientRect();
-    return { mid: (r.left + r.right) / 2, width: r.width, w: innerWidth, h: innerHeight };
+    const t = document.querySelector("[data-hud-stack]").getBoundingClientRect();
+    return { tray: (t.left + t.right) / 2, mid: (r.left + r.right) / 2, width: r.width, w: innerWidth, h: innerHeight };
   }, sel);
   // Right column: the sheet shifts left by up to 136 px (plus half the inset difference), as far as keeps it 12 px past the left inset.
   const shift = RIGHT ? Math.min(0, Math.max(-136 + (insets.left - insets.right) / 2, m.width / 2 - m.w / 2 + 12 + insets.left)) : null;
   const want = m.w > m.h && m.h > 440
     ? RIGHT ? m.w / 2 + shift : Math.max(m.w / 2, Math.min(m.w / 2 + 136 + (insets.left - insets.right) / 2, m.w - m.width / 2 - 12 - insets.right))
-    : m.w / 2;
+    : m.h > m.w ? (Math.max(16, insets.left) + m.w - Math.max(16, insets.right)) / 2 : m.w / 2;
   check(`${tag} ${moment}: the sheet centres on the island's hole as far as the screen allows`, Math.abs(m.mid - want) <= 1, { mid: Math.round(m.mid), want: Math.round(want) });
+  if (m.h > m.w) check(`${tag} ${moment}: upright the tray has the same centre`, Math.abs(m.tray - want) <= 1, { tray: Math.round(m.tray), want: Math.round(want) });
 }
 
 // A full hand and every fortune held, the column scrolled to its top: the primary action stays reachable (#491).
@@ -564,7 +567,8 @@ async function practice(spec) {
   await page.getByTestId("player-menu").getByRole("button").first().waitFor({ timeout: STEP_MS });
   await sheetAtRest(page.getByTestId("player-menu"));
   await prove(p, "player menu", { island: false });
-  await seat.click();
+  // #3428: a phone's sheet has a backdrop, which takes this press where the card is and closes the sheet.
+  await seat.click({ force: true });
   await page.getByTestId("player-menu").waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Table menu" }).click();
   await page.getByTestId("table-menu").waitFor();

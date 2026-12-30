@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buildStatus, needLine, PRICE_NAME, priceLabel, type Price } from "@/components/game/BuildCost";
+import { GoodsRow } from "@/components/game/GoodsRow";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
@@ -44,14 +45,15 @@ export function BuildList({ state, me, opener, onClose }: { state: GameState; me
   }, []);
   const deckLeft = state.deckLeft ?? state.deck.length;
   return (
-    <div ref={washMotion} className="build-wash absolute inset-0 z-30 flex items-end justify-center" {...backdrop}>
-      <div ref={root} role="dialog" aria-modal="true" aria-labelledby="build-title" data-testid="build-list" className="build-list tray-sheet flex max-h-[80dvh] w-full max-w-[520px] portrait:max-w-[640px] flex-col">
+    <div ref={washMotion} className="sheet-wash absolute inset-0 z-30 flex items-end justify-center" {...backdrop}>
+      <div ref={root} role="dialog" aria-modal="true" aria-labelledby="build-title" data-testid="build-list" className="build-list tray-sheet flex max-h-[80dvh] w-full max-w-[520px] flex-col">
         <div className="flex shrink-0 items-center justify-between gap-3">
-          <h2 id="build-title" className="text-[20px] font-bold leading-7">Build</h2>
+          <h2 id="build-title" className="text-title">Build</h2>
           <Button variant="ghost" className="-mr-[12px] size-11 p-0" onClick={onClose} aria-label="Close" back>
             <X className="size-5" />
           </Button>
         </div>
+        <GoodsRow me={me} />
         <ul className="min-h-0 overflow-y-auto">
           {KINDS.map((kind) => {
             const { short, missing, why, ready } = buildStatus(state, me, kind);

@@ -387,7 +387,8 @@ try {
         return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
       });
       assert.ok(fits, `${v.tag}: the facts are inside the viewport`);
-      await button.click();
+      // #3428: on a phone the sheet's backdrop lies over the seat and takes this press, which closes the sheet.
+      await button.click({ force: true });
       await menu.waitFor({ state: "detached" });
       return Object.fromEntries(labels.map((l, i) => [l, facts[i]]));
     };

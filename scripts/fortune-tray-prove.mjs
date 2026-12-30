@@ -498,7 +498,8 @@ try {
       const banner = document.querySelector('[data-testid="turn-banner"]');
       const name = (e) => (e ? `${e.tagName.toLowerCase()}${e.dataset?.testid ? `[${e.dataset.testid}]` : ""}.${String(e.className).slice(0, 40)}` : "null");
       const at = (x, y) => {
-        const e = document.elementFromPoint(x, y);
+        // #3428: the sheets' see-through backdrop lies over the column; what shows through it is the thing under it.
+        const e = document.elementsFromPoint(x, y).find((el) => !el.matches(".sheet-wash"));
         const own = !!e && (el.contains(e) || !!e.closest('[data-testid="fortune-tray-backdrop"]'));
         return { x, y, hit: name(e), own, banner: !!banner && !!e && banner.contains(e) };
       };

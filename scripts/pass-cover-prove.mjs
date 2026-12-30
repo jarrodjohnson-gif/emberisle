@@ -4,7 +4,7 @@
 //   2. Every change of hands has one: each discard on another seat's turn, then back to the roller. Under it no place on the
 //      island is lit, the seat's menu does not name its fortunes and its hidden points do not show. A roller's own discard has none.
 //      While another seat discards, on a phone and a wide screen, the cards, the menus and the Fortune tray are that seat's: the
-//      roller's fortunes, hidden points and own total can be read nowhere.
+//      roller's fortunes, hidden points and own total can be read nowhere. Costs shows no goods under the cover, then that seat's.
 //   3. A reload and Continue game start at the cover. No other hand is ever drawn.
 //   4. The opening, a trade or a purchase in a turn, a finished game, a practice game and an online table have none.
 // The real host serves the built game. SHOTS=<dir> saves the screens.
@@ -18,6 +18,7 @@ import { chromium } from "./proof-browser.mjs";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
 import { applyAction } from "../src/lib/game/rules.ts";
+import { RESOURCES } from "../src/lib/game/types.ts";
 
 const STEP_MS = 20_000;
 const { SHOTS } = process.env;
@@ -235,6 +236,18 @@ async function facts(page, id) {
   return { fortunes: /Your fortunes/.test(menu), total: /Your total/.test(menu), points: /plus \d hidden|\+\d/.test(line), you: /· you/.test(line) };
 }
 
+// #3428: the five counts Costs shows upright, "" when it shows none.
+async function costs(page) {
+  await button(page, "Table menu").click();
+  await page.getByTestId("table-menu").getByRole("button", { name: /^Costs/ }).click();
+  const card = page.getByTestId("cost-card");
+  await card.waitFor({ timeout: STEP_MS });
+  const counts = (await card.locator("[data-good] b").allTextContents()).join(" ");
+  await page.keyboard.press("Escape");
+  await card.waitFor({ state: "detached", timeout: STEP_MS });
+  return counts;
+}
+
 const others = async (v) => {
   const at = `a 7 at ${v.width}x${v.height}`;
   const page = await open(v);
@@ -243,8 +256,12 @@ const others = async (v) => {
   await cover(page).waitFor({ timeout: STEP_MS });
   const told = (f) => Object.keys(f).filter((k) => f[k]).join();
   check(`${at}: under the cover no seat's card or menu tells what is private`, !told(await facts(page, SEVEN.current)) && !told(await facts(page, first)));
+  const hid = v.desk ? "" : await costs(page);
+  if (!v.desk) check(`${at}: under the cover Costs shows no seat's goods`, hid === "", hid);
   await show(page);
   await page.getByTestId("discard-pick").waitFor({ timeout: STEP_MS });
+  const goods = v.desk ? "" : await costs(page);
+  if (!v.desk) check(`${at}: after the tap Costs shows the goods of the seat that discards, not the roller's`, goods === RESOURCES.map((r) => seat(SEVEN, first).resources[r]).join(" "), goods);
   const roller = await facts(page, SEVEN.current);
   check(`${at}: while another seat discards, the roller's card and menu tell nothing private`, !told(roller), roller);
   const own = await facts(page, first);

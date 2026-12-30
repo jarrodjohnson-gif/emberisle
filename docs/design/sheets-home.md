@@ -112,7 +112,7 @@ Content hidden below the fold with 12 goods in hand, in px. Lower is better. The
 
 - They stay a dropdown under the menu button, with no backdrop. Sound replaces the menu in the same panel.
 - They share the surface, corner and motion.
-- The panel ends above the hand and scrolls inside. On tablets it may cover the log, never the goods.
+- The panel may cover the hand while it is open, so every row shows at once, Leave table included (Fable, 2026-12-28, #3428). Where it cannot fit the screen it ends inside the safe area and scrolls inside.
 - The desktop seat list stays as it is. Popover or accordion is still open in #1447.
 
 ## Motion

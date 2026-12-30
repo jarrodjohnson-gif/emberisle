@@ -3,8 +3,8 @@
 // At 430x932, 390x844, 375x812, 820x1180 and 844x390 (touch, with the device's safe-area insets) and at 1280x720:
 // - the reminder is nowhere on the table with the menu shut, and right after the ledger in every seat's menu, own or not;
 // - opening the phone sheet moves no seat;
-// - the phone sheet rests on the screen's bottom edge: upright it spans the screen with its top edge in the bottom half;
-//   sideways it is 320 px wide (less where the left half is narrower) at the left safe edge, below the strip, in the left half; every control in it is inside the
+// - the phone sheet: upright it has the tray's left, right and bottom edges and stops 8 px under the seats (#3428); sideways it
+//   rests on the screen's bottom edge and is 320 px wide (less where the left half is narrower) at the left safe edge, below the strip, in the left half; every control in it is inside the
 //   safe area even when the sheet scrolls, rows and Close are at least 44 px, and its bottom room clears the home bar;
 // - keyboard: focus lands on the first row (Close when there is none), Shift+Tab from the first row reaches Close and Tab
 //   comes back; Escape, Close, a tap outside and the same card again all shut it, and the first three hand focus back to the card;
@@ -103,6 +103,8 @@ const measure = (page, insets) =>
     scroller.scrollTop = scroller.scrollHeight;
     const scrolledEnd = outside();
     const contentScrolledEnd = outside(CONTENT);
+    // The room between the last thing in the sheet and the sheet's bottom border, with the scroll at its end.
+    const under = menu.getBoundingClientRect().bottom - parseFloat(getComputedStyle(menu).borderBottomWidth) - Math.max(...[...menu.querySelectorAll(CONTENT)].map((el) => el.getBoundingClientRect().bottom));
     scroller.scrollTop = 0;
     const ledger = menu.querySelector('[data-testid="score-breakdown"]');
     const hint = menu.querySelector('[data-testid="hidden-point-hint"]');
@@ -133,6 +135,8 @@ const measure = (page, insets) =>
       vw: innerWidth,
       vh: innerHeight,
       box: box(menu),
+      tray: box(document.querySelector("[data-hud-stack]")),
+      under,
       bottomRoom: parseFloat(getComputedStyle(menu).borderBottomWidth),
       bottomRoomColour: getComputedStyle(menu).borderBottomColor === getComputedStyle(menu).backgroundColor,
       radius: getComputedStyle(menu).borderTopLeftRadius,
@@ -190,9 +194,13 @@ try {
       assert.equal(m.sheetOverflowX, null, `${tag} ${label}: sheet has no horizontal overflow (${m.sheetOverflowX})`);
       assert.equal(m.docOverflowX, null, `${tag} ${label}: document has no horizontal overflow (${m.docOverflowX})`);
       if (phone) {
-        assert.ok(Math.abs(m.box.b - m.vh) <= 0.5, `${tag} ${label}: the sheet rests on the bottom edge ${JSON.stringify(m.box)}`);
-        assert.equal(m.radius, "20px", `${tag} ${label}: 20 px top corners`);
-        assert.ok(m.bottomRoom >= Math.max(16, insets.bottom) && m.bottomRoomColour, `${tag} ${label}: the sheet's bottom room ${m.bottomRoom} px, in the sheet's colour, clears the home bar`);
+        // #3428: upright the sheet has the tray's edges, and those are pinned here too: 12 px above the bottom and 16 px from the
+        // sides, or the inset where it is larger, and 720 px wide at most, in the middle.
+        const side = [Math.max(16, insets.left), m.vw - Math.max(16, insets.right)], spare = Math.max(0, side[1] - side[0] - 720) / 2;
+        const edges = { l: side[0] + spare, r: side[1] - spare, b: m.vh - Math.max(12, insets.bottom) };
+        assert.ok(Math.abs(m.box.b - (upright ? edges.b : m.vh)) <= 0.5 && (!upright || Math.abs(m.box.b - m.tray.b) <= 0.5), `${tag} ${label}: the sheet rests on the bottom edge, upright the tray's ${JSON.stringify([m.box, m.tray, edges])}`);
+        assert.equal(m.radius, "22px", `${tag} ${label}: 22 px top corners`);
+        assert.ok(m.bottomRoom >= (upright ? 16 : Math.max(16, insets.bottom)) && m.bottomRoomColour && (!upright || m.box.b <= m.vh - insets.bottom), `${tag} ${label}: the sheet's bottom room ${m.bottomRoom} px, in the sheet's colour, clears the home bar`);
         assert.deepEqual(m.outside, [], `${tag} ${label}: every control inside the safe area`);
         assert.deepEqual(m.contentOutside, [], `${tag} ${label}: all sheet content inside the safe area`);
         assert.ok(m.box.t >= insets.top - 0.5, `${tag} ${label}: sheet top ${m.box.t} clears top inset ${insets.top}`);
@@ -200,7 +208,11 @@ try {
         assert.ok(close && close.w >= 44 && close.h >= 44, `${tag} ${label}: a 44 px Close ${JSON.stringify(close)}`);
         assert.ok(m.heading?.includes(await page.evaluate((id) => window.__emberisle.getState().state.players.find((p) => p.id === id).name, id)), `${tag} ${label}: the sheet names the seat`);
         if (upright) {
-          assert.ok(m.box.l === 0 && m.box.r === m.vw, `${tag} ${label}: the sheet spans the screen ${JSON.stringify(m.box)}`);
+          assert.ok(m.box.l === edges.l && m.box.r === edges.r && m.tray.l === edges.l && m.tray.r === edges.r, `${tag} ${label}: the sheet has the tray's left and right edges ${JSON.stringify([m.box, m.tray, edges])}`);
+          assert.ok(m.box.t >= m.stripBottom + 7.5 && m.under >= 0 && m.under <= 1, `${tag} ${label}: the sheet's top edge ${m.box.t} is 8 px or more under the seats, which end at ${m.stripBottom}, and the sheet is no taller than what is in it (${m.under} px over)`);
+          // Half the screen still bounds every card but these, which the design lets grow past it.
+          const tall = tag === "320x568" || (label === "own seat online" && tag !== "820x1180") || (label === "own seat" && ["390x844", "375x812", "466x678"].includes(tag)) || (label === "opponent online" && ["375x812", "466x678"].includes(tag));
+          if (!tall)
           assert.ok(m.box.t >= m.vh / 2, `${tag} ${label}: the sheet's top edge ${m.box.t} is in the bottom half of ${m.vh}`);
         } else {
           // #2195: 320 px, or the room left of the screen's middle when that is less (667x375, 568x320).
@@ -225,7 +237,11 @@ try {
     const shut = async (how, id, label) => {
       if (how === "Escape") await page.keyboard.press("Escape");
       else if (how === "Close") await menu.getByRole("button", { name: "Close" }).click();
-      else if (how === "card") await page.locator(`[data-menu-trigger="${id}"]`).click();
+      else if (how === "card") {
+        // #3428: the sheet's backdrop lies over the card, so the press lands on the backdrop there.
+        const card = await page.locator(`[data-menu-trigger="${id}"]`).boundingBox();
+        await page.mouse.click(card.x + card.width / 2, card.y + card.height / 2);
+      }
       else {
         // A tap on the island above the sheet and clear of the seats and the header.
         const at = await page.evaluate(() => ({ x: innerWidth > innerHeight ? innerWidth * 0.75 : innerWidth / 2, y: innerHeight * 0.3 }));
@@ -368,28 +384,31 @@ try {
         const r = await rest();
         await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-no-fortunes.png` });
         assert.ok(r.name && r.close && r.scrollTop === 0, `${at}: opens on the name and Close ${JSON.stringify(r)}`);
-        assert.ok(r.focus === "Trade…" && !r.focusInView, `${at}: Trade… starts below the fold ${JSON.stringify(r)}`);
-        assert.ok(shaded(r), `${at}: the shade says there is more below ${JSON.stringify(r)}`);
+        // #3428: upright the sheet may grow to 8 px under the seats, so the whole card shows at once.
+        assert.ok(r.focus === "Trade…" && r.focusInView && r.room === 0, `${at}: Trade… shows with no scroll ${JSON.stringify(r)}`);
+        assert.ok(!r.shade, `${at}: nothing is below, so there is no shade ${JSON.stringify(r)}`);
         await toEnd();
         const e = await rest();
         assert.ok(e.focusInView && !e.shade, `${at}: no shade once Trade… is in view ${JSON.stringify(e)}`);
         await shut("Escape", "p0", "no fortunes");
-        console.log(`ok ${at}: Trade… starts ${r.room} px below the fold under the shade, which goes at the end of the scroll`);
+        console.log(`ok ${at}: the whole card shows, Trade… included, with no shade`);
       }
       await hold({ knight: 1, road: 1, plenty: 1, monopoly: 1, vp: 1 });
       for (const text of [100, 200]) {
         const at = `${tag} ${text}% text full card`;
+        // #3428: upright at 100% text even this card shows whole; sideways and at 200% it is taller than its room.
+        const whole = upright && text === 100;
         await page.evaluate((text) => { document.documentElement.style.fontSize = `${text}%`; }, text);
         await page.locator('[data-menu-trigger="p0"]').tap();
         await menu.waitFor();
         await page.waitForTimeout(250);
         const r = await rest();
         await page.screenshot({ path: `test-results/seat-menu-sheet-${tag}-full-${text}.png` });
-        assert.ok(r.room > 0, `${at}: the card is taller than its cap ${JSON.stringify(r)}`);
+        assert.ok(whole ? r.room === 0 : r.room > 0, `${at}: the card is ${whole ? "whole" : "taller than its cap"} ${JSON.stringify(r)}`);
         assert.ok(r.name && r.close, `${at}: opens with the name and Close in view ${JSON.stringify(r)}`);
         assert.equal(r.scrollTop, 0, `${at}: opens unscrolled`);
         assert.equal(r.focus, "Trade…", `${at}: focus on the first row`);
-        assert.ok(shaded(r), `${at}: the shade says there is more below ${JSON.stringify(r)}`);
+        assert.ok(whole ? !r.shade : shaded(r), `${at}: the shade says ${whole ? "nothing" : "there is more"} below ${JSON.stringify(r)}`);
         assert.ok(r.sideways <= 1, `${at}: the card does not scroll sideways (${r.sideways})`);
         await page.keyboard.press("Shift+Tab");
         await page.keyboard.press("Tab");
