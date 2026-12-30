@@ -1,10 +1,10 @@
 // Lobby rename and lobby bots against server/host.mjs: validation, who may, what is broadcast and saved, the start with a bot seat.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
+import { bootProofHost } from "./proof-host.mjs";
 
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-lobby-"));
 let host;
@@ -16,18 +16,10 @@ process.on("exit", () => {
 });
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 
-function boot(env = {}) {
-  host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
-    cwd: new URL(".", import.meta.url),
-    env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, SAVE_MS: "20", ACT_RATE: "1000", ACT_CAP: "1000", ...env },
-  });
-  return new Promise((resolve, reject) => {
-    host.stdout.on("data", (d) => {
-      const m = String(d).match(/listening (\d+)/);
-      if (m) resolve(Number(m[1]));
-    });
-    host.on("exit", (c) => reject(new Error(`host exited ${c}`)));
-  });
+async function boot(env = {}) {
+  const started = await bootProofHost(ROOMS_DIR, { SAVE_MS: "20", ACT_RATE: "1000", ACT_CAP: "1000", ...env });
+  host = started.host;
+  return started.port;
 }
 
 function client(port, name) {

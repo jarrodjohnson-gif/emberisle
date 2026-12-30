@@ -1,27 +1,17 @@
 // Three sockets play a table against host.mjs with no art (build bible 11.3).
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
 import { rollOffOrderOk } from "../scripts/roll-off-oracle.mjs";
+import { bootProofHost } from "./proof-host.mjs";
 
 // Rooms go to a temp folder, dropped on exit, so the real host never restores this proof's tables (#207).
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
 process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
-const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
-  cwd: new URL(".", import.meta.url),
-  env: { ...process.env, PORT: "0", ACT_RATE: "1000", ACT_CAP: "1000", LOBBY_HOLD_MS: "200", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
-});
-process.on("exit", () => host.kill("SIGKILL"));
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
-const port = await new Promise((resolve, reject) => {
-  host.stdout.on("data", (d) => {
-    const m = String(d).match(/listening (\d+)/);
-    if (m) resolve(Number(m[1]));
-  });
-  host.on("exit", (c) => reject(new Error(`host exited ${c}`)));
-});
+const { host, port } = await bootProofHost(ROOMS_DIR, { ACT_RATE: "1000", ACT_CAP: "1000", LOBBY_HOLD_MS: "200" });
+process.on("exit", () => host.kill("SIGKILL"));
 
 function fail(why, extra) {
   console.log("FAIL", why, extra ?? "");
