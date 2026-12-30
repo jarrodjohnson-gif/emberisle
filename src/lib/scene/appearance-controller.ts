@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { boot, chunk, steady } from "@/lib/lazy";
+import { boot, chunk } from "@/lib/lazy";
 import { hashStr } from "@/lib/utils";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { LampGlow } from "@/lib/scene/lamp-glow";
@@ -70,15 +70,14 @@ const HARBOR_JELLY = (() => {
     return true;
   }
 })();
-const shoreModule = steady(() => import("@/lib/scene/harbor-jelly"));
+const shoreModule = chunk(() => import("@/lib/scene/harbor-jelly"));
 let shoreFailed = false;
 // The lamps' soft glow (lamp-glow.ts), only on a full board: the lite one has no lamps. Without its file the island is as good.
 const glowModule = chunk(() => import("@/lib/scene/lamp-glow"), /\/lamp-glow-[\w-]+\.js$/);
 
 // A look has swapped in. The first one on a board brings the shore, which follows the canonical board, independently from
 // look requests; a shore that fails to load or build leaves the plain beach (said once a page).
-// A failed load is asked for once more a few seconds on (#3090), then by the next board. The loading screen does not wait for that.
-function shown(host: AppearanceHost, seed: string, harbor: ReturnType<typeof shoreModule.now> | null, alive: () => boolean) {
+function shown(host: AppearanceHost, seed: string, harbor: ReturnType<typeof shoreModule.load> | null, alive: () => boolean) {
   // The bar shows this step before the frame that draws the board, which can hold the page; Start waits for the shore's, after it.
   boot.scenes = true;
   // The board is whole. The last one's materials can go (#3177), unless a newer board is on its way and wants their programs.
@@ -87,21 +86,16 @@ function shown(host: AppearanceHost, seed: string, harbor: ReturnType<typeof sho
     if (alive()) host.freeSpent();
   });
   if (harbor) {
-    const plain = (error?: unknown) => {
-      if (!shoreFailed) console.warn("The jelly shore did not load; the plain beach stays.", error);
-      shoreFailed = true;
-    };
-    void harbor.then((m) => {
-      if (m) return m;
-      plain();
-      whole();
-      return shoreModule.until(alive, 1);
-    }).then((m) => {
+    // The line may be back since the early load failed: one more try.
+    void harbor.catch(() => shoreModule.load()).then(({ buildShore }) => {
       // A newer board (the generation) or a dispose drops this shore, even when the newer board has the same hexes. A fog
       // reveal keeps the board (#3180), and so its shore.
-      if (!m || !alive()) return;
-      host.swapShore(m.buildShore(host.coast as never, host.docks, hashStr(`${seed}|shore`)));
-    }).catch(plain).finally(whole);
+      if (!alive()) return;
+      host.swapShore(buildShore(host.coast as never, host.docks, hashStr(`${seed}|shore`)));
+    }).catch((error: unknown) => {
+      if (!shoreFailed) console.warn("The jelly shore did not load; the plain beach stays.", error);
+      shoreFailed = true;
+    }).finally(whole);
   } else whole();
   if (!host.lite && !host.lamps) void glowModule.load().then(({ LampGlow }) => {
     host.lamps ??= new LampGlow(host as never);
@@ -155,7 +149,7 @@ export type CreateLook = (hexes: readonly LandHex[], key: string, pause: () => P
 export async function growWith(create: CreateLook, host: AppearanceHost, { seed, hexes, look, alive }: GrowRequest) {
   const pause = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(alive()), 0));
   let candidate: LandAppearance | null = null;
-  const harbor = HARBOR_JELLY && !host.lite && !host.appearance ? shoreModule.now() : null;
+  const harbor = HARBOR_JELLY && !host.lite && !host.appearance ? shoreModule.load() : null;
   harbor?.catch(() => {});
   try {
     candidate = await create(hexes, seed, pause, host.lite, () => host.titleMode);

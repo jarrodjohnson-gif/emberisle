@@ -108,11 +108,11 @@ export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
   return { prefetch, pick, ready, load: loadModule };
 }
 
-// #3090: a part the game plays on without (stickers, sounds, the shore). It never rejects: a failed load gives null. After a
+// #3090: a part the game plays on without (stickers, sounds, soft shadows). It never rejects: a failed load gives null. After a
 // failure nothing asks the network again for 2 s, then 4 s, then 8 s each time, however many callers there are, and callers
 // that ask together share one request.
 //   now()              the module, or null when it failed or the wait is still on: for a sound, which must not play late.
-//   until(alive, n)    waits and asks again, n requests at most, while alive() holds: for what stays on screen.
+//   until(alive)       waits and asks again, five requests at most, while alive() holds: for what stays on screen.
 export function steady<M>(load: () => Promise<M>) {
   const part = chunk(load);
   let asking: Promise<M | null> | undefined;
@@ -127,8 +127,8 @@ export function steady<M>(load: () => Promise<M>) {
           next = Date.now() + gap;
           return null;
         })) ?? Promise.resolve(null);
-  const until = async (alive: () => boolean, tries = 5) => {
-    while (tries-- > 0 && alive()) {
+  const until = async (alive: () => boolean) => {
+    for (let tries = 5; tries > 0 && alive(); tries--) {
       for (let wait; (wait = next - Date.now()) > 0; ) await new Promise((r) => setTimeout(r, wait));
       const m = alive() ? await now() : null;
       if (m) return m;
