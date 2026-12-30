@@ -1,6 +1,7 @@
 // The files the host sends: the built game, its sounds and its pictures (#3084). Text goes out compressed, and every file
 // has an ETag made from the bytes sent, so a browser that already has a file is told so instead of getting it again.
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -26,6 +27,8 @@ const TYPES = {
   ".mp3": "audio/mpeg",
 };
 const TEXT = new Set([".html", ".js", ".css", ".json", ".webmanifest", ".svg"]);
+const SIDE_EXT = { br: ".br", gzip: ".gz" };
+const HASHED_WASM = /^[0-9a-f]{20}\.wasm$/;
 // Below this, compressing saves less than one network packet.
 const TEXT_MIN = 1024;
 // What one kept answer costs besides its body, so that many tiny files still count toward the limit.
@@ -75,8 +78,9 @@ const printOf = (s) => [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(":");
 export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 } = {}) {
   const index = path.join(dir, "index.html");
   const assets = path.join(dir, "assets") + path.sep;
+  const minigamesRuffle = path.join(dir, "minigames", "ruffle") + path.sep;
   const earlier = path.join(previousDir(dir), "assets") + path.sep;
-  const kept = new Map(); // encoding + file -> { print, etag, encoding, size, body }, least recently used first
+  const kept = new Map(); // encoding + file -> { print, etag, encoding, size, body, path? }, least recently used first
   const loading = new Map(); // the same key + print -> a promise, so that friends arriving together share one read
   let bytes = 0;
   let packing = Promise.resolve();
@@ -119,6 +123,42 @@ export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 
     return answer;
   }
 
+  // Hashes a file via streaming so a large .wasm (or its pre-packed sidecar) never lands whole in memory (#3158).
+  async function hashStream(file, key, print, changedMs, encoding, size) {
+    const at = Date.now();
+    const h = createHash("sha256");
+    await new Promise((resolve, reject) => {
+      const s = createReadStream(file);
+      s.on("data", (chunk) => h.update(chunk));
+      s.on("error", reject);
+      s.on("end", resolve);
+    });
+    if (printOf(await stat(file, { bigint: true })) !== print) return null;
+    const answer = { print, etag: `"${h.digest("base64url")}${encoding ? `-${encoding}` : ""}"`, encoding, size, body: null, path: file };
+    if (Math.abs(at - changedMs) >= settleMs) keep(key, answer);
+    return answer;
+  }
+
+  async function loadStream(file, encoding) {
+    const key = `stream\0${encoding}\0${file}`;
+    for (let tries = 0; tries < 5; tries++) {
+      const s = await stat(file, { bigint: true });
+      if (!s.isFile()) throw new Error("not a file");
+      const print = printOf(s);
+      const hit = kept.get(key);
+      if (hit?.print === print) {
+        kept.delete(key);
+        kept.set(key, hit);
+        return hit;
+      }
+      const job = `${key}\0${print}`;
+      if (!loading.has(job)) loading.set(job, hashStream(file, key, print, Number(s.ctimeMs), encoding, Number(s.size)).finally(() => loading.delete(job)));
+      const answer = await loading.get(job);
+      if (answer) return answer;
+    }
+    throw new Error("the file keeps changing");
+  }
+
   // Asks the disk every time whether the file is still the one kept, so a new build is never answered with the old one.
   // `enough` says whether an answer whose body was not kept will do.
   async function load(file, encoding, enough) {
@@ -141,6 +181,16 @@ export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 
     throw new Error("the file keeps changing");
   }
 
+  function pipeFile(res, file, opts) {
+    const stream = createReadStream(file, opts);
+    stream.on("error", () => {
+      if (!res.headersSent) res.writeHead(500);
+      res.destroy();
+    });
+    res.on("close", () => stream.destroy());
+    stream.pipe(res);
+  }
+
   async function answer(req, res) {
     const raw = req.url.split("?")[0];
     let file;
@@ -158,9 +208,13 @@ export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 
     }
     const ext = path.extname(file).toLowerCase();
     const text = TEXT.has(ext);
+    const wasm = ext === ".wasm";
     const head = req.method === "HEAD";
     const known = (a) => hasTag(req.headers["if-none-match"], a.etag);
-    const find = (at) => load(at, text ? pickEncoding(req.headers["accept-encoding"]) : null, (hit) => head || known(hit));
+    const wanted = text || wasm ? pickEncoding(req.headers["accept-encoding"]) : null;
+    const find = (at) => (wasm
+      ? (wanted ? loadStream(`${at}${SIDE_EXT[wanted]}`, wanted).catch(() => loadStream(at, null)) : loadStream(at, null))
+      : load(at, wanted, (hit) => head || known(hit)));
     let a;
     try {
       a = await find(file).catch((e) => {
@@ -179,12 +233,13 @@ export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 
       }
       return;
     }
+    const immutable = file.startsWith(assets) || (file.startsWith(minigamesRuffle) && HASHED_WASM.test(file.slice(minigamesRuffle.length)));
     const headers = {
-      // A build puts a hash of the content in every name under assets/. Any other name can hold new bytes tomorrow, so the
-      // browser asks each time, and gets a 304 while it is unchanged.
-      "cache-control": file.startsWith(assets) ? "public, max-age=31536000, immutable" : "no-cache",
+      // A build puts a hash of the content in every name under assets/ (and Ruffle does for its .wasm files). Any other name
+      // can hold new bytes tomorrow, so the browser asks each time, and gets a 304 while it is unchanged.
+      "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
       etag: a.etag,
-      ...(text ? { vary: "Accept-Encoding" } : {}),
+      ...(text || wasm ? { vary: "Accept-Encoding" } : {}),
       "x-content-type-options": "nosniff",
     };
     if (known(a)) {
@@ -195,7 +250,7 @@ export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 
     headers["content-type"] = TYPES[ext] ?? "application/octet-stream";
     if (a.encoding) headers["content-encoding"] = a.encoding;
     if (!text) headers["accept-ranges"] = "bytes";
-    // Ranges are for sounds: Safari asks for them. With If-Range, only a part of the very same bytes will do.
+    // Ranges are for sounds (Safari) and streamed .wasm files. With If-Range, only a part of the very same bytes will do.
     const same = req.headers["if-range"] === undefined || req.headers["if-range"] === a.etag;
     const range = !head && !text && same ? pickRange(req.headers.range, a.size) : null;
     if (range === false) {
@@ -204,13 +259,15 @@ export function openStatic(dir, { keepBytes = 32 * 1024 * 1024, settleMs = 2000 
       return;
     }
     if (range) {
-      const part = a.body.subarray(range[0], range[1] + 1);
-      res.writeHead(206, { ...headers, "content-range": `bytes ${range[0]}-${range[1]}/${a.size}`, "content-length": part.length });
-      res.end(part);
+      res.writeHead(206, { ...headers, "content-range": `bytes ${range[0]}-${range[1]}/${a.size}`, "content-length": range[1] - range[0] + 1 });
+      if (a.path) pipeFile(res, a.path, { start: range[0], end: range[1] });
+      else res.end(a.body.subarray(range[0], range[1] + 1));
       return;
     }
     res.writeHead(200, { ...headers, "content-length": a.size });
-    res.end(head ? undefined : a.body);
+    if (head) res.end();
+    else if (a.path) pipeFile(res, a.path);
+    else res.end(a.body);
   }
 
   // Never rejects: no single request may crash the host and drop every table.

@@ -2,12 +2,12 @@
 // carries all three. #3084: text goes out compressed, a file the browser already has is not sent again, and sounds can be
 // asked for in parts. Also checks hostUrl dials the page's own origin in a built client, and :8787 only in dev.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { brotliDecompressSync, gunzipSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, constants, gunzipSync, gzipSync } from "node:zlib";
 import WebSocket from "ws";
 import { hostUrl } from "../src/lib/net/table.ts";
 import { openStatic } from "./static.mjs";
@@ -408,6 +408,141 @@ for (const [href, dev, want] of [
   check(`hostUrl ${href}${dev ? " (dev)" : ""} -> ${got}`, got === want);
 }
 check(`hostUrl default dev under node -> ${hostUrl(loc("http://h:9/"))}`, hostUrl(loc("http://h:9/")) === "ws://h:9");
+
+// #3158: Ruffle's 14 MB .wasm files ship pre-packed (.br and .gz) and stream without filling memory or stalling the loop.
+{
+  const wasmName = "172de42e6619eac8f371.wasm";
+  const wasmUrl = `/minigames/ruffle/${wasmName}`;
+  const wasmDir = path.join(dist, "minigames", "ruffle");
+  mkdirSync(wasmDir, { recursive: true });
+  const wasmSrc = path.resolve(new URL("../node_modules/@ruffle-rs/ruffle/" + wasmName, import.meta.url).pathname);
+  const wasmPlain = readFileSync(wasmSrc);
+  const wasmBr = brotliCompressSync(wasmPlain, { params: { [constants.BROTLI_PARAM_QUALITY]: 6, [constants.BROTLI_PARAM_SIZE_HINT]: wasmPlain.length } });
+  const wasmGz = gzipSync(wasmPlain, { level: 9 });
+  writeFileSync(path.join(wasmDir, wasmName), wasmPlain);
+  writeFileSync(path.join(wasmDir, `${wasmName}.br`), wasmBr);
+  writeFileSync(path.join(wasmDir, `${wasmName}.gz`), wasmGz);
+
+  const brRes = await ask(wasmUrl, { "accept-encoding": "br, gzip" });
+  check(`wasm br -> ${brRes.headers["content-encoding"]}, ${brRes.bytes.length} of ${wasmPlain.length} B`,
+    brRes.status === 200
+      && brRes.headers["content-encoding"] === "br"
+      && brRes.headers["content-type"] === "application/wasm"
+      && brRes.headers.vary === "Accept-Encoding"
+      && brRes.headers["cache-control"] === "public, max-age=31536000, immutable"
+      && brRes.bytes.length <= 5_100_000
+      && brotliDecompressSync(brRes.bytes).equals(wasmPlain));
+
+  const gzRes = await ask(wasmUrl, { "accept-encoding": "gzip" });
+  check(`wasm gzip -> ${gzRes.headers["content-encoding"]}, ${gzRes.bytes.length} of ${wasmPlain.length} B`,
+    gzRes.status === 200
+      && gzRes.headers["content-encoding"] === "gzip"
+      && gzRes.bytes.length <= 5_100_000
+      && gunzipSync(gzRes.bytes).equals(wasmPlain));
+
+  const plainRes = await ask(wasmUrl, { "accept-encoding": "identity" });
+  check(`wasm identity -> ${plainRes.headers["content-encoding"] ?? "plain"}, ${plainRes.bytes.length} B`,
+    plainRes.status === 200 && plainRes.headers["content-encoding"] === undefined && plainRes.bytes.equals(wasmPlain));
+
+  const sameRes = await ask(wasmUrl, { "accept-encoding": "br", "if-none-match": brRes.headers.etag });
+  check(`wasm br with matching ETag -> ${sameRes.status}`, sameRes.status === 304 && sameRes.bytes.length === 0);
+
+  const partPlain = await ask(wasmUrl, { range: "bytes=0-15" });
+  check(`wasm plain range bytes=0-15 -> ${partPlain.status} ${partPlain.headers["content-range"]}`,
+    partPlain.status === 206 && partPlain.headers["content-range"] === `bytes 0-15/${wasmPlain.length}` && partPlain.bytes.equals(wasmPlain.subarray(0, 16)));
+  const partBr = await ask(wasmUrl, { "accept-encoding": "br", range: "bytes=100-199" });
+  check(`wasm br range bytes=100-199 -> ${partBr.status} ${partBr.headers["content-range"]}`,
+    partBr.status === 206 && partBr.headers["content-encoding"] === "br" && partBr.headers["content-range"] === `bytes 100-199/${wasmBr.length}` && partBr.bytes.equals(wasmBr.subarray(100, 200)));
+  const pastEnd = await ask(wasmUrl, { range: `bytes=${wasmPlain.length}-` });
+  check(`wasm range past end -> ${pastEnd.status}`, pastEnd.status === 416 && pastEnd.bytes.length === 0);
+
+  rmSync(path.join(wasmDir, `${wasmName}.br`));
+  const fallbackRes = await ask(wasmUrl, { "accept-encoding": "br" });
+  check(`wasm missing .br sidecar -> ${fallbackRes.headers["content-encoding"] ?? "plain"}`,
+    fallbackRes.status === 200 && fallbackRes.headers["content-encoding"] === undefined && fallbackRes.bytes.equals(wasmPlain));
+  writeFileSync(path.join(wasmDir, `${wasmName}.br`), wasmBr);
+
+  // 8 concurrent plain 14 MB requests via streaming openStatic server in its own process with --expose-gc, so client
+  // buffers and GC timing cannot flake the measurement. Calling gc() before and after (with a short pause for finalizers)
+  // measures retained server memory: a cached 14.3 MB body keeps >= 14.3 MB alive, while streaming settles near 0 MB.
+  const staticUrl = new URL("./static.mjs", import.meta.url).href;
+  const serverScript = [
+    `import http from "node:http";`,
+    `import { monitorEventLoopDelay } from "node:perf_hooks";`,
+    `import { openStatic } from ${JSON.stringify(staticUrl)};`,
+    `const server = http.createServer(openStatic(process.argv[1], { settleMs: 0 }));`,
+    `await new Promise((r) => server.listen(0, "127.0.0.1", r));`,
+    `global.gc();`,
+    `const before = process.memoryUsage();`,
+    `const baseUsed = before.heapUsed + before.external;`,
+    `const loop = monitorEventLoopDelay({ resolution: 10 });`,
+    `console.log(JSON.stringify({ port: server.address().port }));`,
+    `process.stdin.setEncoding("utf8");`,
+    `let buf = "";`,
+    `process.stdin.on("data", async (chunk) => {`,
+    `  buf += chunk;`,
+    `  if (buf.includes("start\\n")) {`,
+    `    buf = buf.replace("start\\n", "");`,
+    `    loop.enable();`,
+    `    console.log(JSON.stringify({ ready: true }));`,
+    `  }`,
+    `  if (buf.includes("stop\\n")) {`,
+    `    buf = buf.replace("stop\\n", "");`,
+    `    loop.disable();`,
+    `    global.gc();`,
+    `    await new Promise((r) => setTimeout(r, 100));`,
+    `    global.gc();`,
+    `    const after = process.memoryUsage();`,
+    `    const retained = (after.heapUsed + after.external) - baseUsed;`,
+    `    console.log(JSON.stringify({ retained, dAb: after.arrayBuffers - before.arrayBuffers, maxStallMs: loop.max / 1e6 }));`,
+    `    server.close(() => process.exit(0));`,
+    `  }`,
+    `});`,
+  ].join("\n");
+  const child = spawn(process.execPath, ["--expose-gc", "--input-type=module", "-e", serverScript, dist], { stdio: ["pipe", "pipe", "pipe"] });
+  const killChild = () => child.kill("SIGKILL");
+  process.on("exit", killChild);
+  let childErr = "";
+  child.stderr.on("data", (c) => { childErr += c.toString(); });
+  const lines = [];
+  let lineWait = null;
+  let lineBuf = "";
+  child.stdout.on("data", (c) => {
+    lineBuf += c.toString();
+    let nl;
+    while ((nl = lineBuf.indexOf("\n")) >= 0) {
+      const line = lineBuf.slice(0, nl).trim();
+      lineBuf = lineBuf.slice(nl + 1);
+      if (!line) continue;
+      if (lineWait) { const fn = lineWait; lineWait = null; fn(JSON.parse(line)); }
+      else lines.push(JSON.parse(line));
+    }
+  });
+  const nextLine = () => lines.length ? Promise.resolve(lines.shift()) : new Promise((resolve, reject) => {
+    lineWait = resolve;
+    child.once("exit", (code) => { if (lineWait) reject(new Error(`wasm server exited ${code}: ${childErr}`)); });
+  });
+  const { port: sPort } = await nextLine();
+  child.stdin.write("start\n");
+  await nextLine();
+  const drain = (headers) => new Promise((resolve, reject) => {
+    let total = 0;
+    const req = http.request({ host: "127.0.0.1", port: sPort, path: wasmUrl, headers }, (res) => {
+      res.on("data", (c) => { total += c.length; });
+      res.on("end", () => resolve({ status: res.statusCode, total }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  const eight = await Promise.all(Array.from({ length: 8 }, () => drain({})));
+  child.stdin.write("stop\n");
+  const stats = await nextLine();
+  await new Promise((resolve) => child.once("exit", resolve));
+  process.off("exit", killChild);
+  const { retained, maxStallMs } = stats;
+  check(`wasm 8 concurrent plain: all 200, retained ${(retained / 1e6).toFixed(2)} MB (dAb ${(stats.dAb / 1e6).toFixed(2)} MB, < ${(wasmPlain.length / 1e6).toFixed(2)} MB), stall ${maxStallMs.toFixed(1)} ms (< 100 ms)`,
+    eight.every((x) => x.status === 200 && x.total === wasmPlain.length) && retained < wasmPlain.length && maxStallMs < 100);
+}
 
 console.log("serve prove ok");
 await done(0);
