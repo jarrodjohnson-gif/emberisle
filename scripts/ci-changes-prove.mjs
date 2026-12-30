@@ -183,7 +183,7 @@ function inspect(text, log = () => {}) {
     log(`ok   ${name}: ${suites.length + added.length} legs; docs-only runs nothing, non-runtime runs setup only, runtime runs all ${proofs.length} proof steps`);
   }
 
-  // #3113: the webkit job runs one proof on a runtime PR and nothing on any other. It is advisory: `checks` never waits for it.
+  // #3113: the webkit job runs one proof on a runtime PR and nothing on any other. `checks` requires it.
   const webkit = jobs.webkit;
   assert.ok(webkit, "webkit: job exists");
   assert.match(webkit, /needs: \[changes, build\]\n    if: github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft\n/, "webkit: runs on ready pull requests, after the build");
@@ -191,13 +191,15 @@ function inspect(text, log = () => {}) {
   for (const step of webkitSteps) assert.match(step.if ?? "", /^(failure\(\) && )?needs\.changes\.outputs\.browser != 'false'( && steps\.dependencies\.outputs\.cache-hit != 'true')?$/, `webkit: step is gated on the browser output: ${step.raw.trim().split("\n").slice(0, 2).join(" ")}`);
   assert.equal(webkitSteps.filter((s) => /^        run: .*npm run webkit-prove$/m.test(s.raw)).length, 1, "webkit: runs webkit-prove once");
   assert.doesNotMatch(webkit, /continue-on-error/, "webkit: a failure shows red on the PR");
-  assert.doesNotMatch(jobs.checks, /webkit/, "webkit: checks does not wait for it");
-  log("ok   webkit: docs-only and non-runtime PRs run nothing, a runtime PR runs webkit-prove, checks does not wait");
+  assert.equal(jobs.checks.split("consider '${{ needs.webkit.result }}'").length - 1, 2, "webkit: checks reads its result in both steps, to tell a failure from a cancellation");
+  assert.ok(jobs.checks.includes("test '${{ needs.webkit.result }}' = success"), "webkit: checks requires its success on a pull request");
+  assert.ok(jobs.checks.includes("test '${{ needs.webkit.result }}' = skipped"), "webkit: checks expects no run on a push to main");
+  log("ok   webkit: docs-only and non-runtime PRs run nothing, a runtime PR runs webkit-prove, checks requires it");
 
   // The required checks still always report: browser-a always runs and needs its suites, and checks still requires
   // browser-a and browser-b success on pull requests.
   assert.match(jobs["browser-a"], /needs: browser-a-suites\n    if: always\(\) && github\.event_name == 'pull_request'/, "browser-a always reports");
-  assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a, browser-b\]/, "checks needs every suite");
+  assert.match(jobs.checks, /needs: \[changes, dependencies, build, server, browser-a, browser-b, webkit\]/, "checks needs every suite");
   assert.match(jobs.checks, /if: always\(\)/, "checks always reports");
   for (const leg of ["browser-a", "browser-b"]) assert.ok(jobs.checks.includes(`test '\${{ needs.${leg}.result }}' = success`), `checks requires ${leg} success on a pull request`);
   log("ok   browser-a and checks still always report and require both browser jobs");
@@ -210,6 +212,8 @@ const browserB = jobsOf(workflow)["browser-b"];
 const MUTATIONS = [
   ["the webkit proof on every PR", (s) => s.replace("      - if: needs.changes.outputs.browser != 'false'\n        run: PLAYWRIGHT_BROWSERS_PATH", "      - if: needs.changes.outputs.docs_only != 'true'\n        run: PLAYWRIGHT_BROWSERS_PATH"), /webkit: step is gated/],
   ["a webkit failure hidden", (s) => s.replace("        run: PLAYWRIGHT_BROWSERS_PATH", "        continue-on-error: true\n        run: PLAYWRIGHT_BROWSERS_PATH"), /webkit: a failure shows red/],
+  ["checks passes without the webkit job", (s) => s.replace("            test '${{ needs.webkit.result }}' = success\n", ""), /webkit: checks requires its success/],
+  ["checks no longer waits for the webkit job", (s) => s.replace("browser-b, webkit]", "browser-b]"), /checks needs every suite/],
   ["server/ counted as non-runtime", (s) => s.replace("|.claude/*|LICENSE)", "|.claude/*|server/*|LICENSE)"), /server-only change/],
   ["src/ markdown counted as non-runtime", (s) => s.replace("|.claude/*|LICENSE)", "|.claude/*|*.md|LICENSE)"), /markdown in a folder/],
   ["ci.yml counted as non-runtime", (s) => s.replace("README.md|AGENTS.md|CLAUDE.md|.github/workflows/ci.yml)", "README.md|AGENTS.md|CLAUDE.md)"), /ci\.yml itself/],
