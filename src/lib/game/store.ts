@@ -133,7 +133,7 @@ export function hear(before: GameState | null, after: GameState, me: string, mod
     // End music: once per live game end, after the sting; a reload into a finished game stays quiet. Leaving the end screen
     // (the menu, a rematch, a new game) cancels both, including while this chunk loads.
     const scope = foregroundScope;
-    void tradeSounds.then((m) => scope === foregroundScope && m?.gameEnd(before, after, me, mode, songOf(outcome)));
+    void tradeSounds().then((m) => scope === foregroundScope && m?.gameEnd(before, after, me, mode, songOf(outcome)));
   } else {
     for (const [sound, volume] of soundsFor(before, after, mode === "hotseat" || after.current === me, victim)) {
       // A piece knocks when it lands, not when it is picked (#438); reduced motion has no fall, so it knocks at once.
@@ -250,7 +250,7 @@ import { PLAYER_COLORS, RESOURCES, type Action, type BuildMode, type GameState, 
 import type { FeedEnvelope } from "./feed";
 import type { Bag, ChatLine, Legal, Me, ProfileCardReply, Reaction, Rematch, Seat, TableClient, TableEvents, TttMsg } from "@/lib/net/table";
 import type { ProfileAttachment } from "@/lib/net/profiles";
-import { chunk } from "@/lib/lazy";
+import { chunk, steady } from "@/lib/lazy";
 import { PROTO } from "@/lib/net/proto";
 import { hostTags } from "@/lib/net/host-tags";
 import { hostUrl } from "@/lib/net/host-url";
@@ -264,7 +264,9 @@ import type { PlayView } from "@/lib/scene/mobile-fit";
 import type { LandLook } from "@/lib/scene/land-appearance";
 import { SONG_SOUNDS } from "@/lib/profile-song-sounds";
 
-const tradeSounds = import("../trade-sound").catch(() => null);
+// Asked for at startup, so the first sound is not late. After a failure the next sound asks again (#3090).
+const { now: tradeSounds } = steady(() => import("../trade-sound"));
+void tradeSounds();
 
 // The ask-the-table offer every seat is looking at (docs/BUILD_BIBLE.md 4.4). `until` is when a bot's offer runs out
 // (20 s); it is null for a person's offer, which holds until it is answered (#1245). The toast never shows a countdown
@@ -1481,7 +1483,7 @@ function openOffer(set: Set, get: Get, from: string, give: Bag, want: Bag, autom
   const runOut = state.players.find((p) => p.id === from)?.kind === "bot";
   set({ offer: { tradeId, from, fromName, give, want, counter: true, until: runOut ? Date.now() + OFFER_MS : null }, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
   const me = get().localId;
-  void tradeSounds.then((m) => m?.offerChime(play, from, fromName, me, give, want));
+  void tradeSounds().then((m) => m?.offerChime(play, from, fromName, me, give, want));
   if (runOut) offerTimers.push(setTimeout(() => {
     if (get().offer?.tradeId !== tradeId) return;
     for (const c of [...get().counters]) practiceCounter?.bot(c);
@@ -1768,7 +1770,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       const before = get().seats;
       const after = seats as Seat[];
       const me = get().localId;
-      void tradeSounds.then((m) => m?.diggerBell(play, before, after, me));
+      void tradeSounds().then((m) => m?.diggerBell(play, before, after, me));
       set({ code, seats: seats as Seat[], watching: watching ?? 0, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", rematchChoice: choose });
       // #3086: the first seat list after the seat is back. A seat with a `player` is in a game, where names are fixed.
       if (down || owedName === null) return;
@@ -1808,7 +1810,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ offer: { tradeId, from, fromName, give, want, counter, until: seconds === null ? null : Date.now() + seconds * 1000 }, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
       const me = get().localId;
       if (from === me) offerLanded();
-      void tradeSounds.then((m) => m?.offerChime(play, from, fromName, me, give, want));
+      void tradeSounds().then((m) => m?.offerChime(play, from, fromName, me, give, want));
       tap({ deal: deals, offer: { tradeId, from, fromName, give, want }, automated: null });
     },
     tradeDeclined: ({ tradeId, by }) => {

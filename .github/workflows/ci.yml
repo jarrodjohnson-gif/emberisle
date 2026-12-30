@@ -816,7 +816,7 @@ jobs:
     needs: [changes, build]
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - if: needs.changes.outputs.browser != 'false'
         uses: actions/checkout@v4
@@ -862,6 +862,9 @@ jobs:
       # #3331: the sheets' open and close in Safari's engine too.
       - if: needs.changes.outputs.browser != 'false'
         run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run sheet-motion-prove -- --engine webkit
+      # #3090: Safari's engine never asks twice for a file that failed under the same address, so its retries are proved here.
+      - if: needs.changes.outputs.browser != 'false'
+        run: PLAYWRIGHT_BROWSERS_PATH=~/playwright-webkit/browsers npm run lost-parts-prove -- --engine webkit stickers sounds
       - if: failure() && needs.changes.outputs.browser != 'false'
         uses: actions/upload-artifact@v4
         with:
@@ -1726,6 +1729,8 @@ jobs:
       # #1612: a whole six-tab game, about 5 minutes here; #2243 moved it from scene-life to scene-land.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run six-tab-prove
+      - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
+        run: npm run lost-parts-prove
       # #3314: about 2 minutes. Here, not beside chat-prove: flows-b has the least room and scene-land the most.
       - if: needs.changes.outputs.browser != 'false' && matrix.suite == 'scene-land'
         run: npm run chat-rows-prove

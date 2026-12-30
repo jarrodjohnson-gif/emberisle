@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { useGame } from "@/lib/game/store";
-import { chunk } from "@/lib/lazy";
+import { chunk, steady } from "@/lib/lazy";
 import type { Reaction } from "@/lib/net/table";
 export { useMutedSeats } from "@/lib/use-muted-seats";
 import { cn } from "@/lib/utils";
@@ -25,14 +25,11 @@ export const QUICK_REACTIONS = [
   { emoji: "🐑", label: "sheep" },
 ] as const;
 
-let emotes: Promise<Record<string, string>> | null = null;
-export const loadEmotes = () =>
-  (emotes ??= import("@/components/game/emotes")
-    .then((module) => module.EMOTES)
-    .catch((err) => {
-      emotes = null;
-      throw err;
-    }));
+const importEmotes = () => import("@/components/game/emotes");
+// The tray's list, asked for again after a failed download (#3090).
+export const { until: untilEmotes } = steady(importEmotes);
+// One try: the id-to-image map, or a rejection. The proofs read the stickers through it; the game uses untilEmotes.
+export const loadEmotes = () => importEmotes().then((m) => m.EMOTES);
 
 const COOLDOWN = 1000;
 // The host takes one soundboard tap per seat every 3 s (server/host.mjs SOUND_MS); the chips rest for the same time.
@@ -171,14 +168,19 @@ export function EmojiRow({ keys, dense }: { keys?: boolean | undefined; dense?: 
 }
 
 type StickerModule = typeof import("@/components/game/Sticker");
-let sticker: Promise<StickerModule> | null = null;
+const sticker = steady(() => import("@/components/game/Sticker"));
 
 // `once`: the tray's copy, which stops after one loop (#1363).
 export function Emote({ emote, className, once }: { emote: string; className?: string; once?: boolean }) {
   const emoji = QUICK_REACTIONS.find((item) => item.emoji === emote);
-  const [loaded, setLoaded] = useState<StickerModule>();
+  const [loaded, setLoaded] = useState<StickerModule & typeof import("@/components/game/emotes")>();
   useEffect(() => {
-    if (!emoji) void (sticker ??= import("@/components/game/Sticker")).then(setLoaded);
+    if (emoji) return;
+    let live = true;
+    void Promise.all([sticker.until(() => live), untilEmotes(() => live)]).then(([s, e]) => s && e && live && setLoaded({ ...s, ...e }));
+    return () => {
+      live = false;
+    };
   }, [emoji]);
   if (emoji)
     return (
@@ -186,5 +188,5 @@ export function Emote({ emote, className, once }: { emote: string; className?: s
         {emoji.emoji}
       </span>
     );
-  return loaded ? <loaded.Sticker id={emote} once={once} className={className} /> : null;
+  return loaded ? <loaded.Sticker id={emote} url={loaded.EMOTES[emote]} once={once} className={className} /> : null;
 }

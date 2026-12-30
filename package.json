@@ -254,6 +254,7 @@
     "size-delta-prove": "node scripts/size-delta-prove.mjs",
     "ci-group-size-prove": "node scripts/ci-group-size-prove.mjs",
     "island-normal-shader-prove": "node scripts/island-normal-shader-prove.mjs",
+    "lost-parts-prove": "node scripts/lost-parts-prove.mjs",
     "chunk-fail-prove": "node --import ./server/register.mjs scripts/chunk-fail-prove.mjs",
     "update-open-page-prove": "node --import ./server/register.mjs scripts/update-open-page-prove.mjs",
     "keep-build-prove": "node --import ./server/register.mjs server/keep-build-prove.mjs",

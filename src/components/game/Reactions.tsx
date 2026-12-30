@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Volume2 } from "lucide-react";
-import { CONTROL, Emote, LIFE, loadEmotes, reactArrived, sendBoard, sendReaction, useMutedSeats, useTalk } from "@/components/game/talk";
+import { CONTROL, Emote, LIFE, reactArrived, sendBoard, sendReaction, untilEmotes, useMutedSeats, useTalk } from "@/components/game/talk";
 import { useGame } from "@/lib/game/store";
 import type { ChatLine, Reaction } from "@/lib/net/table";
 import { cn } from "@/lib/utils";
@@ -33,7 +33,13 @@ export function SoundsTab({ dense }: { dense?: boolean | undefined }) {
   const resting = useTalk((s) => s.resting);
   const cooling = useTalk((s) => s.cooling);
   const [stickers, setStickers] = useState<string[]>([]);
-  useEffect(() => { void loadEmotes().then((emotes) => setStickers(Object.keys(emotes))); }, []);
+  useEffect(() => {
+    let live = true;
+    void untilEmotes(() => live).then((m) => m && live && setStickers(Object.keys(m.EMOTES)));
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <div data-testid="sounds-tab" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
       <p className="flex items-baseline justify-between text-caption text-zinc-700">

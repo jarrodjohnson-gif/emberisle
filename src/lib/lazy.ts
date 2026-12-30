@@ -30,8 +30,8 @@ const files = new WeakMap<object, string | undefined>();
 export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
   let pending: Tracked<M> | undefined;
   // The browser remembers a module that failed to fetch for the life of the page, so a plain retry of the same URL fails at
-  // once without touching the network. The failure names the URL (Chromium and Firefox do; Safari does not, and there the
-  // chunk waits for a reload), and the retry asks for the same file under a fresh query, which the server ignores.
+  // once without touching the network. The failure names the URL (Chromium and Firefox do; for Safari it is read off the
+  // import, #3090), and the retry asks for the same file under a fresh query, which the server ignores.
   let failedUrl: string | undefined;
   let retries = 0;
   const fetchChunk = (): Promise<M> =>
@@ -54,11 +54,13 @@ export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
           if (pending === p) pending = undefined;
         };
         setTimeout(forget, 1000);
+        const file = /[\w-]+\.js/.exec(String(load))?.[0];
         if (typeof e === "object" && e !== null) {
           caught.set(e, forget);
-          files.set(e, /[\w-]+\.js/.exec(String(load))?.[0]);
+          files.set(e, file);
         }
-        failedUrl = chunkUrl(e) ?? failedUrl;
+        // Every chunk of a build lies in the same folder as this one.
+        failedUrl = chunkUrl(e) ?? failedUrl ?? (file && new URL(file, import.meta.url).href);
         throw e;
       },
     );
@@ -106,6 +108,36 @@ export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
     });
   };
   return { prefetch, pick, ready, load: loadModule };
+}
+
+// #3090: a part the game plays on without (stickers, sounds, soft shadows). It never rejects: a failed load gives null. After a
+// failure nothing asks the network again for 2 s, then 4 s, then 8 s each time, however many callers there are, and callers
+// that ask together share one request.
+//   now()              the module, or null when it failed or the wait is still on: for a sound, which must not play late.
+//   until(alive)       waits and asks again, five requests at most, while alive() holds: for what stays on screen.
+export function steady<M>(load: () => Promise<M>) {
+  const part = chunk(load);
+  let asking: Promise<M | null> | undefined;
+  let gap = 0;
+  let next = 0;
+  const now = (): Promise<M | null> =>
+    (asking ??= Date.now() < next
+      ? undefined
+      : part.load().catch(() => {
+          asking = undefined;
+          gap = Math.min(gap * 2 || 2000, 8000);
+          next = Date.now() + gap;
+          return null;
+        })) ?? Promise.resolve(null);
+  const until = async (alive: () => boolean) => {
+    for (let tries = 5; tries > 0 && alive(); tries--) {
+      for (let wait; (wait = next - Date.now()) > 0; ) await new Promise((r) => setTimeout(r, wait));
+      const m = alive() ? await now() : null;
+      if (m) return m;
+    }
+    return null;
+  };
+  return { now, until };
 }
 
 // #1281: the startup loading screen's real progress, set by the island as it comes up (first frame drawn, Hex Jelly scenes
