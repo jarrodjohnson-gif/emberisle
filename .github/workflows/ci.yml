@@ -538,6 +538,9 @@ jobs:
         run: npm run award-plan-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run trade-counter-prove
+      # #3192: a proof's host never opens the real host's profiles or results.
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run data-folders-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run table-faults-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
