@@ -1,7 +1,7 @@
 name: Soak
 
-# 5x soak of the full browser proof lists on main, to catch flakes. Run by hand (workflow_dispatch).
-# The nightly schedule is off: it cost about 300 billed Actions minutes a night; see docs/DECISIONS.md, 2026-10-25.
+# Manual 5x soak of a subset of the browser proofs, to catch flakes. Not the full CI browser lists, and not a nightly run.
+# The nightly schedule stays off: it cost about 300 billed Actions minutes a night; see docs/DECISIONS.md, 2026-10-25.
 # Put `schedule: - cron: '17 9 * * *'` (09:17 UTC) back under `on:` to restore it.
 on:
   workflow_dispatch:
@@ -273,7 +273,7 @@ jobs:
                 warnings.map(w => '- ' + w).join('\n') +
                 '\n\nReview the workflow logs and uploaded artifacts.');
             }
-            let body = 'Nightly 5x soak on main detected failures. ' +
+            let body = 'Manual 5x soak of a subset of the browser proofs (not the full CI lists) detected failures. ' +
               '[Workflow run](' + context.serverUrl + '/' + context.repo.owner +
               '/' + context.repo.repo + '/actions/runs/' + context.runId + ').' +
               '\n\n' + sections.join('\n\n');

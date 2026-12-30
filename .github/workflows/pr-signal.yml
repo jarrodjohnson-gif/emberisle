@@ -18,6 +18,8 @@ permissions:
   pull-requests: write
   checks: read
   issues: write
+  # A red loosen job's log, read only when an owner-replaced marker or the two desk markers name this head.
+  actions: read
 concurrency:
   group: pr-signal
   cancel-in-progress: true
