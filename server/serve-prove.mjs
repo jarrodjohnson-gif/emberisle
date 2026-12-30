@@ -7,7 +7,6 @@ import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { monitorEventLoopDelay } from "node:perf_hooks";
 import { brotliCompressSync, brotliDecompressSync, constants, gunzipSync, gzipSync } from "node:zlib";
 import WebSocket from "ws";
 import { hostUrl } from "../src/lib/net/table.ts";
@@ -463,10 +462,69 @@ check(`hostUrl default dev under node -> ${hostUrl(loc("http://h:9/"))}`, hostUr
     fallbackRes.status === 200 && fallbackRes.headers["content-encoding"] === undefined && fallbackRes.bytes.equals(wasmPlain));
   writeFileSync(path.join(wasmDir, `${wasmName}.br`), wasmBr);
 
-  // 8 concurrent plain 14 MB requests via streaming openStatic server: measure host memory growth and event loop stall.
-  const streamServer = http.createServer(openStatic(dist, { settleMs: 0 }));
-  await new Promise((resolve) => streamServer.listen(0, "127.0.0.1", resolve));
-  const sPort = streamServer.address().port;
+  // 8 concurrent plain 14 MB requests via streaming openStatic server in its own process with --expose-gc, so client
+  // buffers and GC timing cannot flake the measurement. Calling gc() before and after (with a short pause for finalizers)
+  // measures retained server memory: a cached 14.3 MB body keeps >= 14.3 MB alive, while streaming settles near 0 MB.
+  const staticUrl = new URL("./static.mjs", import.meta.url).href;
+  const serverScript = [
+    `import http from "node:http";`,
+    `import { monitorEventLoopDelay } from "node:perf_hooks";`,
+    `import { openStatic } from ${JSON.stringify(staticUrl)};`,
+    `const server = http.createServer(openStatic(process.argv[1], { settleMs: 0 }));`,
+    `await new Promise((r) => server.listen(0, "127.0.0.1", r));`,
+    `global.gc();`,
+    `const before = process.memoryUsage();`,
+    `const baseUsed = before.heapUsed + before.external;`,
+    `const loop = monitorEventLoopDelay({ resolution: 10 });`,
+    `console.log(JSON.stringify({ port: server.address().port }));`,
+    `process.stdin.setEncoding("utf8");`,
+    `let buf = "";`,
+    `process.stdin.on("data", async (chunk) => {`,
+    `  buf += chunk;`,
+    `  if (buf.includes("start\\n")) {`,
+    `    buf = buf.replace("start\\n", "");`,
+    `    loop.enable();`,
+    `    console.log(JSON.stringify({ ready: true }));`,
+    `  }`,
+    `  if (buf.includes("stop\\n")) {`,
+    `    buf = buf.replace("stop\\n", "");`,
+    `    loop.disable();`,
+    `    global.gc();`,
+    `    await new Promise((r) => setTimeout(r, 100));`,
+    `    global.gc();`,
+    `    const after = process.memoryUsage();`,
+    `    const retained = (after.heapUsed + after.external) - baseUsed;`,
+    `    console.log(JSON.stringify({ retained, dAb: after.arrayBuffers - before.arrayBuffers, maxStallMs: loop.max / 1e6 }));`,
+    `    server.close(() => process.exit(0));`,
+    `  }`,
+    `});`,
+  ].join("\n");
+  const child = spawn(process.execPath, ["--expose-gc", "--input-type=module", "-e", serverScript, dist], { stdio: ["pipe", "pipe", "pipe"] });
+  const killChild = () => child.kill("SIGKILL");
+  process.on("exit", killChild);
+  let childErr = "";
+  child.stderr.on("data", (c) => { childErr += c.toString(); });
+  const lines = [];
+  let lineWait = null;
+  let lineBuf = "";
+  child.stdout.on("data", (c) => {
+    lineBuf += c.toString();
+    let nl;
+    while ((nl = lineBuf.indexOf("\n")) >= 0) {
+      const line = lineBuf.slice(0, nl).trim();
+      lineBuf = lineBuf.slice(nl + 1);
+      if (!line) continue;
+      if (lineWait) { const fn = lineWait; lineWait = null; fn(JSON.parse(line)); }
+      else lines.push(JSON.parse(line));
+    }
+  });
+  const nextLine = () => lines.length ? Promise.resolve(lines.shift()) : new Promise((resolve, reject) => {
+    lineWait = resolve;
+    child.once("exit", (code) => { if (lineWait) reject(new Error(`wasm server exited ${code}: ${childErr}`)); });
+  });
+  const { port: sPort } = await nextLine();
+  child.stdin.write("start\n");
+  await nextLine();
   const drain = (headers) => new Promise((resolve, reject) => {
     let total = 0;
     const req = http.request({ host: "127.0.0.1", port: sPort, path: wasmUrl, headers }, (res) => {
@@ -476,23 +534,14 @@ check(`hostUrl default dev under node -> ${hostUrl(loc("http://h:9/"))}`, hostUr
     req.on("error", reject);
     req.end();
   });
-  const baseMem = process.memoryUsage();
-  const baseUsed = baseMem.heapUsed + baseMem.external;
-  let peakUsed = baseUsed;
-  const sampler = setInterval(() => {
-    const m = process.memoryUsage();
-    peakUsed = Math.max(peakUsed, m.heapUsed + m.external);
-  }, 5);
-  const loop = monitorEventLoopDelay({ resolution: 10 });
-  loop.enable();
   const eight = await Promise.all(Array.from({ length: 8 }, () => drain({})));
-  clearInterval(sampler);
-  loop.disable();
-  await new Promise((resolve) => streamServer.close(resolve));
-  const growth = peakUsed - baseUsed;
-  const maxStallMs = loop.max / 1e6;
-  check(`wasm 8 concurrent plain: all 200, growth ${(growth / 1e6).toFixed(2)} MB (< ${(wasmPlain.length / 1e6).toFixed(2)} MB), stall ${maxStallMs.toFixed(1)} ms (< 100 ms)`,
-    eight.every((x) => x.status === 200 && x.total === wasmPlain.length) && growth < wasmPlain.length && maxStallMs < 100);
+  child.stdin.write("stop\n");
+  const stats = await nextLine();
+  await new Promise((resolve) => child.once("exit", resolve));
+  process.off("exit", killChild);
+  const { retained, maxStallMs } = stats;
+  check(`wasm 8 concurrent plain: all 200, retained ${(retained / 1e6).toFixed(2)} MB (dAb ${(stats.dAb / 1e6).toFixed(2)} MB, < ${(wasmPlain.length / 1e6).toFixed(2)} MB), stall ${maxStallMs.toFixed(1)} ms (< 100 ms)`,
+    eight.every((x) => x.status === 200 && x.total === wasmPlain.length) && retained < wasmPlain.length && maxStallMs < 100);
 }
 
 console.log("serve prove ok");
