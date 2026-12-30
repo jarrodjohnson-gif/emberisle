@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliCompress, constants, gzip } from "node:zlib";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
@@ -76,11 +78,27 @@ function minigameFiles(): Map<string, string> {
   }
   return files;
 }
+const packBrotli = promisify(brotliCompress);
+const packGzip = promisify(gzip);
 function minigames(): Plugin {
   return {
     name: "emberisle-minigames",
-    generateBundle() {
-      for (const [name, file] of minigameFiles()) this.emitFile({ type: "asset", fileName: `minigames/${name}`, source: readFileSync(file) });
+    async generateBundle() {
+      const jobs: Promise<void>[] = [];
+      for (const [name, file] of minigameFiles()) {
+        const body = readFileSync(file);
+        this.emitFile({ type: "asset", fileName: `minigames/${name}`, source: body });
+        if (name.endsWith(".wasm")) {
+          // #3158: pack the 14 MB Ruffle .wasm files once at build time so the host streams ~4 MB (br) or ~5 MB (gz).
+          jobs.push(
+            packBrotli(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 6, [constants.BROTLI_PARAM_SIZE_HINT]: body.length } })
+              .then((source) => { this.emitFile({ type: "asset", fileName: `minigames/${name}.br`, source }); }),
+            packGzip(body, { level: 9 })
+              .then((source) => { this.emitFile({ type: "asset", fileName: `minigames/${name}.gz`, source }); }),
+          );
+        }
+      }
+      await Promise.all(jobs);
     },
     configureServer(server) {
       const files = minigameFiles();
