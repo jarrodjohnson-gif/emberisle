@@ -65,7 +65,7 @@ import { makeBruno, SCALE as BRUNO_SCALE, type Bruno } from "@/lib/scene/bruno";
 import { RatRun, type RatScene } from "@/lib/scene/rat-robbery";
 import type { PublicRobbery } from "@/lib/game/robbery";
 import { freePieceShapes, makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "@/lib/scene/pieces-jelly";
-import { CAUSTIC_GLSL, PAPER, SPLASH, addSplashRings, makeCrystalSea, makeFloorProps, makeSeaFloor, makeSplashes, makeSwell, makeWash, nearestCoast, type SeaUniforms, type WaterPath, type WaterStatus } from "@/lib/scene/crystal-water";
+import { CAUSTIC_GLSL, PAPER, PIERS, SPLASH, addSplashRings, makeCrystalSea, makeFloorProps, makeSeaFloor, makeSplashes, makeSwell, makeWash, nearestCoast, type SeaUniforms, type WaterPath, type WaterStatus } from "@/lib/scene/crystal-water";
 import { Wobble } from "@/lib/scene/wobble";
 import { haptics, play, touchHex } from "@/lib/sound";
 import { payingHexes } from "@/lib/game/rules";
@@ -558,7 +558,7 @@ export class IsleRenderer {
     this.scene.add(this.opaqueSea);
     this.scene.add(this.oceanLife.group, this.oceanLife.fish);
 
-    this.sea = { uTime: this.water.uniforms["uTime"]!, uMotion: this.motion, uFade: { value: new THREE.Vector2(11, 22) }, ...this.splash.uniforms };
+    this.sea = { uTime: this.water.uniforms["uTime"]!, uMotion: this.motion, uMirror: { value: 1 }, uPier: { value: Array.from({ length: PIERS }, () => new THREE.Vector2()) }, uFade: { value: new THREE.Vector2(11, 22) }, ...this.splash.uniforms };
     this.water.uniforms["uFade"] = this.sea.uFade;
     addSplashRings(this.water, this.sea);
     // The crystal sea refracts a half-float copy of the scene.
@@ -652,6 +652,8 @@ export class IsleRenderer {
   setTitleMode(v: boolean) {
     if (v !== this.titleMode) this.onCameraChange();
     this.titleMode = v;
+    // So near the water the piers' reflection breaks up into stripes.
+    this.sea.uMirror.value = v ? 0 : 1;
     if (v) this.clearPayers();
     if (v) this.rat.reset();
     if (this.lastState) this.syncAwards(this.lastState);
@@ -2690,6 +2692,7 @@ export class IsleRenderer {
       pier.castShadow = true;
       this.land.add(pier);
       this.piers.push(pier);
+      this.sea.uPier.value[this.docks.length]?.set(cx + mx * 0.8, cz + mz * 0.8);
       this.docks.push({ cx, cz, mx, mz, kind: va.harbor, vids: [va.id, vb.id] });
 
       const boat = makeBoat(va.harbor);

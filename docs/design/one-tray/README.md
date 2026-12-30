@@ -85,7 +85,7 @@ What leaves the main screen, and where it goes:
 | Today | New home |
 |---|---|
 | Dice row | The top line's right side, in the roll line's words: "Ember rolled 11!". A sideways phone keeps the two dice beside End turn. The centre-screen roll moment stays. |
-| Log line | The top line's right side, when no roll is newer. Red 6 and 8 and the green own roll stay (2026-10-22). |
+| Log line | The top line's right side, when no roll is newer. It is one quiet grey (#3332); the red 6 and 8 and the green own roll stay in the log (2026-10-22). |
 | Deck count | The Fortune row of the Build list, and the Fortunes sheet. |
 | Build costs | The Build list. |
 | My numbers (desktop) | In the top line on desktop, between the status and the newest event. A sideways phone keeps its quiet line under the action row; an upright phone shows none, as today. |
@@ -95,7 +95,7 @@ What leaves the main screen, and where it goes:
 
 | State | Action row |
 |---|---|
-| My turn, main | Build, Trade, End turn. End turn is the primary button. |
+| My turn, main | Build, Trade, End turn. Build is the primary button while something can be bought and placed, and End turn once nothing can (#3332). |
 | My turn, main, holding a fortune | Build, Trade, Fortune · N, End turn. Four equal columns. |
 | My turn, before the roll | Roll, full width, primary. With a fortune held: Fortune · N, then Roll at twice its width. |
 | Roll-off, my roll | Roll, full width. |

@@ -163,6 +163,7 @@ export async function resume(live: () => boolean, auto?: boolean) {
     restoring: false,
     // The turn moment and gain lines take this state as their baseline, as after a welcome.
     synced: synced + 1,
+    seen: null,
     // Play again deals the same table.
     seatCount: state.players.length,
     wayfarerChoices: { ...wayfarerChoices, [mode]: state.wayfarerMode ?? "on" },

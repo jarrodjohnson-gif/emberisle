@@ -15,7 +15,8 @@
 // - in every state: one tray surface (nothing in the stack but a button, a token, the dice or a mark has a fill, a box or a
 //   shadow, and no offer or prompt floats outside the stack), every button and token at least 44 px in both directions, no
 //   visible text under 12 px, the stack inside the viewport, and the measured bottom inset (`__isle.liveInsets()`) within
-//   4 px of the declared one (`__isle.insets()`) at 390x844 and 1280x720;
+//   4 px of the declared one (`__isle.insets()`) at 390x844, 430x932, 1280x720, 890x626, 626x890, 678x466, 466x678, 568x320
+//   and 320x568;
 // - zero page errors.
 // Every failure is listed before the run fails. SHOTS=1 also writes real-game PNGs at device scale 2 into
 // docs/proofs/1546/ for 430x932, 390x844, 844x390 and 1280x720. Run: npm run tray-offers-prove
@@ -43,7 +44,7 @@ const VIEWS = [
   { tag: "678x466", width: 678, height: 466, touch: true, full: true, inset: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { tag: "466x678", width: 466, height: 678, touch: true, full: true, inset: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { tag: "568x320", width: 568, height: 320, touch: true, full: true, inset: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
-  { tag: "320x568", width: 320, height: 568, touch: true, full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, full: true, inset: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 const INK = "rgb(31, 61, 59)";
 const GIVE = "rgb(179, 38, 30)";

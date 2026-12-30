@@ -314,7 +314,9 @@ body:has(.seat-no) :is(.seat-dot, .menu-seat > :first-child) { box-shadow: inset
 aside:has(> div > .seat-card .seat-no) { top: 4.25rem; left: 0; width: 26rem; max-height: calc(100dvh - 14.25rem); padding: 0.75rem 13.25rem 0.75rem 0.75rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 /* A turn banner or a first-game tip floats 46 px above the tray while it shows: the rail stops above it too. */
 body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> div > .seat-card .seat-no) { max-height: calc(100dvh - 17.25rem); }
-.hud-header > div > div > button[aria-label='Table menu'] { background: var(--table); color: var(--table-ink); border: 1px solid var(--table-line); }
+/* #3332: no outline; the seat card's own soft shadow lifts the menu and chat buttons off the sea */
+.hud-header > div > div > button[aria-label='Table menu'] { background: var(--table); color: var(--table-ink); border: 0; }
+.hud-header button:is([aria-label='Table menu'], [aria-label^='Open chat']) { box-shadow: 0 2px 10px rgb(14 60 66 / 0.18); }
 .hud-stack { scrollbar-width: thin; scrollbar-color: var(--table-line) var(--table); }
 /* #2258: above a 16 px root size the More time vote puts the asker's name on its own line. */
 [data-testid="turn-extension-vote"][data-big] { flex-wrap: wrap; flex-basis: 100%; row-gap: 0; }
@@ -407,7 +409,6 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .upright-table .hud-actions { background: transparent; padding: 0; }
 .upright-table .hud-stack [data-testid="dice-row"] { background: transparent; }
 .upright-table .goods-tray { padding-left: 0; padding-right: 0; }
-.build-ready-mark { background: #25784a; color: #fff; }
 /* #1539 one tray (docs/design/one-tray): the Build list is a sheet that rises from the tray; only its rows and pills are boxes */
 .build-wash { background: rgba(20, 50, 54, 0.28); }
 .tray-sheet { gap: 8px; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: #fbfdfc; color: #1f3331; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
@@ -440,6 +441,17 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-actions > .action-utilities { flex: 1; }
 .hud-tray { gap: 10px; padding: 12px 14px 14px; border-radius: 22px; background: #fbfdfc; box-shadow: 0 -8px 28px rgba(14, 60, 66, 0.22); }
 .hud-tray .hud-actions { background: transparent; padding: 0; }
+/* #3262: the "Pass to" cover (PassCover.tsx) fills the tray; the rows under it keep their room and are neither drawn, read out
+   nor pressed. */
+.hud-tray[data-covered] { position: relative; overflow: hidden; }
+.hud-tray[data-covered]:not(.hud-col) { min-height: 140px; }
+.hud-tray[data-covered] > :not(.pass-cover) { visibility: hidden; }
+.pass-cover { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 8px; padding: 10px 14px; overflow-y: auto; border-radius: inherit; background: inherit; text-align: center; }
+.pass-cover > p { max-width: 100%; color: var(--color-muted); font-size: 15px; line-height: 1.25rem; overflow-wrap: break-word; }
+.pass-cover > p:first-child { display: flex; align-items: center; gap: 8px; color: inherit; font-size: min(1.25rem, 24px); line-height: 1.3; font-weight: 600; }
+.pass-cover > p > span:first-child { width: 14px; height: 14px; }
+.pass-cover > p > span + span { min-width: 0; }
+.pass-cover > button { flex-shrink: 0; width: 100%; max-width: 280px; height: 48px; margin-top: 2px; }
 .hud-tray .action-utilities { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 /* four buttons (a fortune is held) share the row by their words, not in equal columns, so none wraps on a 375 px phone */
 .hud-tray .action-utilities[data-fortunes] { display: flex; flex-wrap: nowrap; }
@@ -462,7 +474,8 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-col > .tray-top { flex-direction: column; align-items: stretch; gap: 2px; }
 .hud-col > .tray-top > .tray-event { text-align: left; }
 .hud-col .end-footer { gap: 8px; padding: 0; background: #fbfdfc !important; }
-.hud-stack.hud-col > .end-footer > button { height: 48px; border: 0; border-radius: 12px; background: #1f3d3b; color: #fff; }
+.hud-stack.hud-col > .end-footer > button { height: 48px; border: 0; border-radius: 12px; background: #e9f0ee; color: #1f3331; }
+.hud-stack.hud-col > .end-footer > button.bg-fg { background: #1f3d3b; color: #fff; }
 /* an empty row (the turn clock with no clock running) takes no gap */
 .hud-tray > div:empty:not(.tray-numbers, .hud-gap) { display: none; }
 .hud-tray .turn-instruction { padding-top: 0; padding-bottom: 0; }
@@ -608,11 +621,6 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
 .hud-tray .hud-roll > div > [data-after-fortune] > svg { width: 20px; height: 20px; }
 .hud-tray .action-utilities button { min-width: 44px; gap: 8px; padding-inline: 12px; }
 .hud-tray .action-utilities button > svg { width: 16px; height: 16px; }
-/* #3228: just far enough in from both edges that the round mark is inside the button's rounded corner */
-.hud-tray .build-ready-mark { top: 1.25px; right: 1.25px; width: 16px; height: 16px; }
-.hud-tray .build-ready-mark > svg { width: 10px; height: 10px; }
-/* The smallest phone's Build button is so narrow that a 16 px mark moved in would touch its word */
-@media (max-height: 340px) { .hud-tray .build-ready-mark { top: 1.5px; right: 1.5px; width: 14px; height: 14px; } }
 .hud-tray [data-testid="fortunes-button"] { min-width: 44px; padding-inline: 12px; font-size: 14px; line-height: 20px; }
 /* The top line keeps the title's two lines and the event line (62 px) when the event line steps aside for a trade, and a trade
    this seat only watches, or its result, takes the same room. */
@@ -742,6 +750,17 @@ body:has([data-testid='banner'], [data-testid='first-game-coach']) aside:has(> d
   0% { opacity: 0; transform: scale(0.96); animation-timing-function: var(--ease-out); }
   12% { opacity: 1; transform: none; }
   84% { opacity: 1; animation-timing-function: var(--ease-in); }
+  100% { opacity: 0; }
+}
+/* #3238: a bot's two-word reaction at its own seat (BotReaction.tsx): a small white bubble in the seat strip's type, on
+   screen for 1.5 s, 200 ms in and 200 ms out. Reduced motion has no animation (the global rule): it appears and goes. */
+.bot-react { position: fixed; z-index: 20; display: flex; align-items: center; gap: 6px; margin: 0; padding: 5px 10px; border: 1px solid #cbd3d3; border-radius: var(--radius-chip); background: #fff; box-shadow: var(--shadow-control); color: var(--ink); font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; pointer-events: none; animation: bot-react 1500ms linear both; }
+.seat-card[data-reacting] > button > * { visibility: hidden; }
+.bot-react[data-on-seat] { box-sizing: border-box; justify-content: center; padding: 2px 4px; border-radius: 14px; white-space: normal; text-align: center; }
+@keyframes bot-react {
+  0% { opacity: 0; animation-timing-function: var(--ease-out); }
+  13.33% { opacity: 1; }
+  86.67% { opacity: 1; animation-timing-function: var(--ease-in); }
   100% { opacity: 0; }
 }
 /* #3346: a line about a player who left stays up 4 s (SeatNews.tsx, NEWS_MS); reduced motion shows it steady. It is two
