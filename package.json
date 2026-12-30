@@ -409,6 +409,7 @@
     "proto-prove": "node --import ./server/register.mjs server/proto-prove.mjs",
     "proto-fuzz-prove": "node --import ./server/register.mjs server/proto-fuzz-prove.mjs",
     "game-night-prove": "node --import ./server/register.mjs server/game-night-prove.mjs",
+    "host-safety-prove": "node --import ./server/register.mjs server/host-safety-prove.mjs",
     "dead-link-prove": "node --import ./server/register.mjs server/dead-link-prove.mjs",
     "profile-night-prove": "node --import ./server/register.mjs server/profile-night-prove.mjs",
     "profile-save-cost-prove": "node --import ./server/register.mjs server/profile-save-cost-prove.mjs",

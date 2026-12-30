@@ -539,6 +539,8 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run trade-counter-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
+        run: npm run host-safety-prove
+      - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run table-faults-prove
       - if: needs.changes.outputs.docs_only != 'true' && matrix.part == 'rules'
         run: npm run emberisle-up-prove
