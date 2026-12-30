@@ -1,27 +1,17 @@
 // Three sockets prove the ask-the-table trade (tradeAsk / tradeAnswer) against host.mjs (#217):
 // a "No" is shown to the whole table, a "Yes" moves goods, and a pass closes the offer.
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
+import { bootProofHost } from "./proof-host.mjs";
 
 // Rooms go to a temp folder, dropped on exit, so the real host never restores this proof's tables (#207).
 const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
 process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
-const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
-  cwd: new URL(".", import.meta.url),
-  env: { ...process.env, PORT: "0", ACT_RATE: "1000", ACT_CAP: "1000", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
-});
-process.on("exit", () => host.kill("SIGKILL"));
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
-const port = await new Promise((resolve, reject) => {
-  host.stdout.on("data", (d) => {
-    const m = String(d).match(/listening (\d+)/);
-    if (m) resolve(Number(m[1]));
-  });
-  host.on("exit", (c) => reject(new Error(`host exited ${c}`)));
-});
+const { host, port } = await bootProofHost(ROOMS_DIR, { ACT_RATE: "1000", ACT_CAP: "1000" });
+process.on("exit", () => host.kill("SIGKILL"));
 
 function fail(why, extra) {
   console.log("FAIL", why, extra ?? "");
