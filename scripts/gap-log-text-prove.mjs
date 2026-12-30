@@ -1,7 +1,7 @@
 // #2929: on a sideways screen with room for the log card over the controls (890x626, the iPhone Duo's inner screen), the card
 // still tells the player something at large text. A practice game, your main phase, a long seat name, at 100%, 150% and 200%:
 // - the card shows, with See all at least 44x44 px;
-// - the newest log line is wholly inside the card's list and the screen, for a short line and for the longest the rules write;
+// - the newest log line is wholly inside the card's list and the screen, for a short line and for the bank-short line the rules write, and the proof prints that line;
 // - the card ends above the controls, and a new turn's lines move neither the card nor End turn nor the hand, and the line stays whole on a bot's turn;
 // - zero console errors.
 // #2996: a 768x1024 mouse window, another seat's turn, the numbers strip in the tray's top line, at 100%, 125%, 150% and 200%: the
@@ -16,7 +16,8 @@ const PORT = Number(process.env.VITE_PORT) || 8478;
 const STEP_MS = 120_000;
 const NAME = "Wilhelmina-Marie"; // 16 characters, the longest a seat may have
 const SHORT = `${NAME} lays a path.`;
-const LONG = "The bank is short of timber and grain; nobody gathers it.";
+// produce() when every resource is short: RESOURCE_LABEL, lower case, joined by " and ". Not the internal keys.
+const LONG = "The bank is short of wood and brick and sheep and wheat and stone; nobody gathers it.";
 mkdirSync("test-results", { recursive: true });
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
@@ -36,11 +37,13 @@ const read = (page) =>
     const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height), w: Math.round(r.width) }; };
     const card = document.querySelector('[data-testid="gap-log"]');
     const lines = card?.querySelectorAll(".gap-lines p");
+    const newestEl = lines?.[lines.length - 1];
     const end = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "End turn");
     return {
       card: box(card),
       list: box(card?.querySelector(".gap-lines")),
-      newest: box(lines?.[lines.length - 1]),
+      newest: box(newestEl),
+      line: newestEl?.textContent ?? "",
       all: box(card?.querySelector('[data-testid="gap-log-all"]')),
       stack: box(document.querySelector("[data-hud-stack]")),
       end: box(end),
@@ -113,6 +116,7 @@ try {
       const { card, list, newest, all, stack, end, hand } = m;
       check(`${tag} ${moment}: See all is at least 44x44 px inside the card`, all.w >= 44 && all.h >= 44 && all.top >= card.top && all.bottom <= card.bottom, { all, card });
       check(`${tag} ${moment}: the newest line is wholly inside the card's list`, newest.h >= 20 && newest.top >= list.top && newest.bottom <= list.bottom && list.bottom <= card.bottom && newest.left >= list.left && newest.right <= list.right, { newest, list });
+      check(`${tag} ${moment}: the newest line is the one just written`, m.line === texts.at(-1), { line: m.line });
       check(`${tag} ${moment}: the card ends above the controls, End turn and the hand on screen`, card.bottom <= stack.top && end.bottom <= m.h && hand.bottom <= m.h, { card, stack, end, hand });
       if (first) check(`${tag} ${moment}: a new turn moves neither the card, End turn nor the hand`, JSON.stringify([card, end, hand]) === JSON.stringify([first.card, first.end, first.hand]), { card, end, hand });
       else first = m;

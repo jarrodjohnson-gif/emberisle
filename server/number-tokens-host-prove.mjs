@@ -22,6 +22,7 @@ let host, stderr = "";
 process.on("exit", () => {
   host?.kill("SIGKILL");
   rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(`${directory}.bak`, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

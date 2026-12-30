@@ -7,7 +7,7 @@
 // table stay pinned, and the status line and "Win at" scroll with the card. Run: npm run lobby-large-text-pinned-prove
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "./proof-browser.mjs";
@@ -144,8 +144,12 @@ try {
     if (!UPRIGHT) await badge(page, width, height);
     await tile.getByRole("button", { name: "Play", exact: true }).click();
     await page.getByTestId("ttt").waitFor();
-    await josh.getByTestId("ttt-tile").getByRole("button", { name: "Open" }).click().catch(() => {}); // the inviter's board may need opening
-    await josh.getByTestId("ttt").waitFor();
+    // Click Open only when it is there. A missing button used to wait out the timeout, then swallow the error.
+    const board = josh.getByTestId("ttt");
+    const open = josh.getByTestId("ttt-tile").getByRole("button", { name: "Open" });
+    await board.or(open).waitFor();
+    if (await open.count()) await open.click();
+    await board.waitFor();
     // Whoever starts takes the top row and wins: "Play again" and "Quit game" are both up, the widest state.
     const first = await page.evaluate(() => { const s = window.__emberisle.getState(); return s.ttt.game.turn === s.seatId; }) ? [page, josh] : [josh, page];
     for (const [i, cell] of [0, 3, 1, 4, 2].entries()) {
@@ -174,7 +178,15 @@ try {
 } finally {
   await browser?.close();
   await vite?.close();
-  host.kill();
+  if (host.exitCode === null && host.signalCode === null) {
+    const exited = new Promise((done) => host.once("exit", done));
+    const timer = setTimeout(() => host.kill("SIGKILL"), 5000).unref();
+    host.kill();
+    await exited;
+    clearTimeout(timer);
+  }
+  rmSync(rooms, { recursive: true, force: true });
+  rmSync(`${rooms}.bak`, { recursive: true, force: true });
 }
 
 // #2998: scrolls the card and sees what moves with it. The status line and "Win at" must, and the button row must not.

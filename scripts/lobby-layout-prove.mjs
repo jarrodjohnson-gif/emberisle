@@ -7,7 +7,7 @@ import { chromium } from "./proof-browser.mjs";
 import { hostPort as waitForHostPort } from "./proof-host-port.mjs";
 import { createServer } from "vite";
 
-const out = process.env.LOBBY_LAYOUT_OUT || "docs/proofs/1103";
+const out = process.env.LOBBY_LAYOUT_OUT || "test-results/lobby-layout";
 mkdirSync(out, { recursive: true });
 let rooms;
 let host;
@@ -555,7 +555,7 @@ try {
   await vite.listen();
   url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${hostPort}`;
   browser = await chromium.launch({
-    paintBoard: !process.env.CI, // Its pictures are always saved, to docs/proofs/1103 by default; CI throws them away.
+    paintBoard: !process.env.CI, // Pictures go to test-results/lobby-layout unless LOBBY_LAYOUT_OUT is set.
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   // One filled button at most, the next step: Ready until the player is ready, then Start.

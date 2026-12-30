@@ -265,17 +265,11 @@ const CEILINGS = [
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.
+// ProfileSheet (#2925, for #2908), harbor-jelly (#3245) and LobbyView (#3466) were one-PR rooms. Those PRs merged, so each is
+// back on the ordinary allowance. Ceilings are unchanged. Standing rooms (index, hex-jelly) stay.
 const ALLOWANCE = {
-  // #2908, 2026-12-23: the Profile sheet's large-text layout, +280 B measured.
-  ProfileSheet: 300,
   // index is 400 B. #1892 (q1892-size-limit, A) had 420 B for that change only; it merged 2026-11-28, so this is back to 400 B.
   index: 400,
-  // 300 B, 2026-12-27, for #3245 only (+287 B): the goat, crows and pier cat placed where the design has them. Back to 200 B after it.
-  // Claude's call under Jarrod's size delegation (2026-11-30).
-  "harbor-jelly": 300,
-  // #3334, 2026-12-27, for #3466 only: the Invite button, its share sheet and its "Link copied", +277 B measured there. Claude's call
-  // under the same delegation.
-  LobbyView: 330,
   // hex-jelly is 600 B per owner decision card q1255-size (2026-11-12).
   "hex-jelly": 600,
   // #1595, 2026-11-13: the tray polish may grow losses by up to 300 B, for this change only (owner, q1597-losses-size, A).

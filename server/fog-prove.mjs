@@ -289,6 +289,7 @@ try {
   const won = await rw.next("state");
   assert.ok(lifted(won.game.hexes), "the win lifts the fog for a watcher");
   assert.ok(!("seed" in won.game) && !("rng" in won.game), "the win lifts the fog for a watcher");
+  assert.ok(!("seed" in won.game) && !("rng" in won.game), "a watcher gets no seed and no rng");
   console.log("win: the win lifts the fog for every seat and a watcher");
   r[0].send({ type: "again" });
   for (const p of r) await p.next("state", (m) => m.game.phase !== "over");

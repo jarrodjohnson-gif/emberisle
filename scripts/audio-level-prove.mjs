@@ -9,6 +9,13 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ebur128, MAX_TRUE_PEAK, measure, shortLoudness, TARGETS, TOLERANCE, typeOf } from "./audio-level-lib.mjs";
+import { clipsAfterNew } from "./level-audio.mjs";
+
+// --new then --report or --listen used to level the real clips and then throw, because the path after the flag was kept as a name.
+assert.deepEqual(clipsAfterNew(["node", "scripts/level-audio.mjs", "--new", "amb_sea", "--report", "out.md"]), ["amb_sea"], "--report's path is not a clip");
+assert.deepEqual(clipsAfterNew(["node", "scripts/level-audio.mjs", "--new", "amb_sea", "--listen", "dir"]), ["amb_sea"], "--listen's path is not a clip");
+assert.deepEqual(clipsAfterNew(["node", "scripts/level-audio.mjs", "--new", "amb_sea", "--report", "out.md", "--listen", "dir", "pier"]), ["amb_sea", "pier"], "a clip after the flag's path is still a clip");
+assert.deepEqual(clipsAfterNew(["node", "scripts/level-audio.mjs", "--new", "--report", "out.md"]), [], "--new with only a report names no clip");
 
 const dir = new URL("../public/audio/", import.meta.url).pathname;
 

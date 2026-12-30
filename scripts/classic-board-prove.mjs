@@ -15,7 +15,7 @@
 // - Two clients in one room: different looks, equal canonical state, no message sent or received because of a look.
 // - Cost: five interleaved Classic-lite/Jelly-lite runs, median of the per-run mean frame interval (the 6 s window over frames drawn) within ten percent.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,8 +29,18 @@ const check = (ok, label, detail) => {
 };
 
 // ---- Build graph -------------------------------------------------------------------------------------------------------------
+let outDir;
+let rooms;
+const removeTemps = () => {
+  if (outDir) rmSync(outDir, { recursive: true, force: true });
+  if (rooms) {
+    rmSync(rooms, { recursive: true, force: true });
+    rmSync(`${rooms}.bak`, { recursive: true, force: true });
+  }
+};
+process.on("exit", removeTemps);
 if (!["1949", "cost"].includes(process.env.CLASSIC_BOARD_CASE ?? "")) {
-const outDir = mkdtempSync(path.join(tmpdir(), "emberisle-760-dist-"));
+outDir = mkdtempSync(path.join(tmpdir(), "emberisle-760-dist-"));
 await build({ logLevel: "silent", build: { outDir, emptyOutDir: true } });
 {
   const assets = path.join(outDir, "assets");
@@ -60,7 +70,7 @@ await build({ logLevel: "silent", build: { outDir, emptyOutDir: true } });
 const PORT = Number(process.env.VITE_PORT) || 8199;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true, hmr: false }, logLevel: "error" });
 await vite.listen();
-const rooms = mkdtempSync(path.join(tmpdir(), "emberisle-760-rooms-"));
+rooms = mkdtempSync(path.join(tmpdir(), "emberisle-760-rooms-"));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results` } });
 const hostPort = await new Promise((resolve, reject) => {
   host.on("error", reject);
@@ -399,4 +409,5 @@ try {
   await browser.close();
   host.kill();
   await vite.close();
+  removeTemps();
 }

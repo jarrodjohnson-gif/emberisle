@@ -189,6 +189,12 @@ assert.ok(observeComment('x'.repeat(100000), SHA).length < 65536, 'long text is 
 // Ordinary words are not redacted: only the cut keeps these under the limit, and most of the 60,000 kept characters stay.
 const wordy = observeComment('seven words of plain review text here. '.repeat(3000), SHA);
 assert.ok(wordy.length < 65536 && wordy.length > 59000, `long text of ordinary words is cut to fit one comment, and kept up to the cut (${wordy.length})`);
+const longPath = 'src/components/game/sheets/ProfileSheetLargeTextLayout.tsx';
+assert.ok(longPath.length >= 40, 'the path case is long enough to hit the token rule');
+assert.match(observeComment(`Open ${longPath} and read it.`, SHA), /ProfileSheetLargeTextLayout\.tsx/, 'a long file path is not blanked');
+const opened = observeComment('<!--'.repeat(20000), SHA);
+assert.ok(opened.length < 65536, `escaped comment openers stay under the GitHub limit (${opened.length})`);
+assert.equal(opened.split('<!--').length, 2, 'cutting after escaping leaves no raw comment opener');
 
 // A summary that carries a token, for example after a PR's text talked Claude into reading the environment: it is
 // blanked before it is posted, with the same redaction as a failure's error text.
@@ -198,6 +204,9 @@ const leaked = observeComment(`CLAUDE_CODE_OAUTH_TOKEN=${oauth}\ngithub token: $
 assert.doesNotMatch(leaked, /sk-ant|Kx9_|ghs_|aB3aB3/);
 assert.match(leaked, /CLAUDE_CODE_OAUTH_TOKEN=\[redacted\]\ngithub token: \[redacted\] and short-ok/);
 assert.equal(redact(`x ${oauth} y`), 'x [redacted] y');
+assert.equal(redact('wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'), '[redacted]', 'slash-separated AWS-style secret key is blanked');
+assert.equal(redact('token/ghp_abcdefghijklmnopqrstuvwxyz0123456789'), '[redacted]', 'slash-prefixed GitHub token is blanked');
+assert.equal(redact('token/ghp_abcdefghijklmnopqrstuvwxyz0123456789.ts'), '[redacted]', 'token ending in a code extension is still blanked');
 assert.equal(redact('a'.repeat(39)), 'a'.repeat(39), 'a string under 40 characters stays');
 
 // 6. desk-gate and auto-merge ignore it, even from a trusted account and with forged marker text inside.
