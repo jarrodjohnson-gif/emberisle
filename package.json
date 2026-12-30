@@ -414,6 +414,7 @@
     "profile-save-cost-prove": "node --import ./server/register.mjs server/profile-save-cost-prove.mjs",
     "backlog-prove": "node --import ./server/register.mjs server/backlog-prove.mjs",
     "timer-guard-prove": "node --import ./server/register.mjs server/timer-guard-prove.mjs",
+    "damaged-save-prove": "node --import ./server/register.mjs server/damaged-save-prove.mjs",
     "cap-prove": "node --import ./server/register.mjs server/cap-prove.mjs",
     "restart-prove": "node --import ./server/register.mjs server/restart-prove.mjs",
     "metrics-prove": "node --import ./server/register.mjs server/metrics-prove.mjs",

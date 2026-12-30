@@ -673,6 +673,7 @@ jobs:
             run_named backlog-prove 120 npm run backlog-prove || status=$?
             run_named keep-build-prove 60 npm run keep-build-prove || status=$?
             run_named timer-guard-prove 120 npm run timer-guard-prove || status=$?
+            run_named damaged-save-prove 60 npm run damaged-save-prove || status=$?
             exit "$status"
           ) > "$side2" 2>&1 &
           pid2=$!

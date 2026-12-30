@@ -11,6 +11,7 @@ import { createGame } from "../src/lib/game/board.ts";
 import { createFeed, envelope as feedEnvelope, markAfter, recordAsk, recordCommit, recordRobbery } from "../src/lib/game/feed.ts";
 // Also registers the paired turns, so applyAction can play a restored five or six seat game (#1605, #1610).
 import { createExpandedGame, EXPANDED_COLORS, EXPANDED_COORDS, PARTNER_NO_TRADE, pairedAcceptTrade, pairedTradeAsk } from "../src/lib/game/expanded.ts";
+import { hexesInRadius } from "../src/lib/game/hex.ts";
 import { applyAction, bankShort, legalCities, legalRoads, legalSettle, playable, stealTargets, totalVP, validBag } from "../src/lib/game/rules.ts";
 import { COST, PLAYER_COLORS, RESOURCES, RESOURCE_LABEL } from "../src/lib/game/types.ts";
 import { JOIN_CODE, PROTO } from "../src/lib/net/proto.ts";
@@ -680,6 +681,34 @@ function recoveryCap(game) {
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
 const PAIRED = ["primary", "role", "activation"];
 const FORTUNES = ["knight", "road", "plenty", "monopoly", "vp"];
+const CLASSIC_COORDS = hexesInRadius(2);
+// A game with none of these was never a game.
+const GAME_PARTS = ["players", "vertices", "edges", "seq", "phase"];
+const PHASES = ["rollOff", "setupSettle", "setupRoad", "roll", "discard", "robber", "main", "over"];
+
+// What every saved game holds, classic or expanded (#3055): each check says what is damaged, or null. The first host that
+// wrote a room this one still reads (shape 2, 2026-10-03) already saved all of it. Fields that came later are never asked
+// for here: a good save may lack them.
+function playersProblem(g) {
+  if (!Array.isArray(g.players) || !g.players.every((p) => p && typeof p.id === "string" && (p.kind === "human" || p.kind === "bot") && p.hidden && p.boughtThisTurn)) return "bad players";
+  const ids = g.players.map((p) => p.id);
+  return new Set(ids).size !== ids.length || !ids.includes(g.current) ? "bad players" : null;
+}
+
+function islandProblem(g, coords, name) {
+  const hexes = Array.isArray(g.hexes) ? g.hexes : [];
+  const ids = new Set(hexes.map((h) => h?.id));
+  if (hexes.length !== coords.length || !coords.every((c) => ids.has(`${c.q},${c.r}`))) return `not the ${name} island`;
+  return Array.isArray(g.vertices) && Array.isArray(g.edges) ? null : "bad board";
+}
+
+function inventoryProblem(g) {
+  if (!RESOURCES.every((r) => count(g.bank?.[r])) || !Array.isArray(g.deck) || !g.deck.every((k) => FORTUNES.includes(k))) return "bad inventory";
+  if (!g.players.every((p) => FORTUNES.every((k) => count(p.hidden[k]) && count(p.boughtThisTurn[k])))) return "bad fortunes";
+  if (!g.players.every((p) => RESOURCES.every((r) => count(p.resources?.[r])))) return "bad hands";
+  if (!g.discardNeeded || typeof g.discardNeeded !== "object") return "bad discards";
+  return Array.isArray(g.log) ? null : "bad log";
+}
 
 // Why a saved game cannot be read as its room shape says, or null (#1610). A shape-2 game is classic: absent `variant`
 // means classic, as in every game saved before #1604. A classic game has no variant, no paired-turn fields and at most four
@@ -687,25 +716,30 @@ const FORTUNES = ["knight", "road", "plenty", "monopoly", "vp"];
 // 30-hex island, five or six players, and a paired-turn state that names its own actor.
 function gameProblem(g, shape) {
   if (g === null) return null;
+  if (!g || typeof g !== "object") return "no game";
+  const missing = GAME_PARTS.find((k) => !(k in g));
+  if (missing) return `a game without ${missing}`;
+  if (!PHASES.includes(g.phase)) return "bad phase";
   if (!Array.isArray(g.players)) return "bad players";
   if (g.variant === undefined) {
     if (PAIRED.some((k) => k in g)) return "paired-turn fields in a classic game";
     if (g.players.length > 4) return `${g.players.length} players in a classic game`;
-    return null;
+    return playersProblem(g) ?? islandProblem(g, CLASSIC_COORDS, "classic") ?? inventoryProblem(g);
   }
   if (shape === LEGACY_SHAPE) return "a variant in a shape-2 room";
-  if (!g.players.every((p) => p && typeof p.id === "string" && p.hidden && p.boughtThisTurn)) return "bad players";
+  const players = playersProblem(g);
+  if (players) return players;
   const ids = g.players.map((p) => p.id);
-  if (new Set(ids).size !== ids.length || !ids.includes(g.current)) return "bad players";
   const v = g.variant;
   if (v?.kind !== "expanded" || v.version !== 1 || v.turns?.rule !== "paired" || v.turns.version !== 1) return `unknown variant ${JSON.stringify(v)}`;
   if (ids.length < 5 || ids.length > 6) return `${ids.length} players in an expanded game`;
-  const hexes = new Map((Array.isArray(g.hexes) ? g.hexes : []).map((h) => [h?.id, h]));
-  if (hexes.size !== EXPANDED_COORDS.length || !EXPANDED_COORDS.every((c) => hexes.has(`${c.q},${c.r}`))) return "not the expanded island";
+  const island = islandProblem(g, EXPANDED_COORDS, "expanded");
+  if (island) return island;
+  const hexes = new Map(g.hexes.map((h) => [h?.id, h]));
   if (!Array.isArray(v.wastes) || v.wastes.length !== 2 || !v.wastes.every((id) => hexes.get(id)?.terrain === "waste")) return "bad wastes";
   if (v.spiral !== undefined && (!hexes.has(v.spiral?.start) || (v.spiral.direction !== 1 && v.spiral.direction !== -1))) return "bad spiral";
-  if (!RESOURCES.every((r) => count(g.bank?.[r])) || !Array.isArray(g.deck) || !g.deck.every((k) => FORTUNES.includes(k))) return "bad inventory";
-  if (!g.players.every((p) => FORTUNES.every((k) => count(p.hidden[k]) && count(p.boughtThisTurn[k])))) return "bad fortunes";
+  const inventory = inventoryProblem(g);
+  if (inventory) return inventory;
   if (g.role === undefined) {
     // Setup: the paired turns start when it ends.
     if (g.primary !== undefined || g.activation !== undefined || !["rollOff", "setupSettle", "setupRoad"].includes(g.phase)) return "no turn role after setup";
@@ -716,6 +750,14 @@ function gameProblem(g, shape) {
   const actor = g.role === "primary" ? g.primary : g.role === "partner" ? ids[(at + 3) % ids.length] : null;
   if (g.current !== actor) return `bad paired turn: ${g.current} acts as ${g.role}`;
   return null;
+}
+
+// A person's seat in a started game plays one of its players, or its owner would come back to a board with no hand (#3055).
+// A null seat is judged below, and the message names the seat only, because the seat holds its secret.
+function seatProblem(saved) {
+  if (!saved.game) return null;
+  const at = saved.seats.findIndex((s) => s && !s.bot && !saved.game.players.some((p) => p.id === s.pid));
+  return at < 0 ? null : `seat ${at} plays nobody in the game`;
 }
 
 // Why a saved room's variant (#1611) cannot be read, or null. A room saved without one is classic, unless its game is an
@@ -906,12 +948,13 @@ async function load() {
       continue;
     }
     const g = saved.game;
-    if (g !== null && (typeof g !== "object" || !["players", "vertices", "edges", "seq", "phase"].every((k) => k in g))) {
+    // Only an object with no part of a game in it is dropped; a game that lost some of its parts is kept aside below (#3055).
+    if (g && typeof g === "object" && !GAME_PARTS.some((k) => k in g)) {
       console.error(`bad game in room file: ${name}`);
       rmSync(file, { force: true });
       continue;
     }
-    const problem = gameProblem(g, saved.shape) ?? variantProblem(saved);
+    const problem = gameProblem(g, saved.shape) ?? variantProblem(saved) ?? seatProblem(saved);
     if (problem) {
       keepAside(file, name, problem);
       continue;

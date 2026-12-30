@@ -129,6 +129,8 @@ try{
  await stopHost();
  const overGame=structuredClone(startedState.game);
  overGame.phase='over';overGame.winner='p0';overGame.current='p0';
+ // startedState is one seat's view, which leaves the other hands out; a saved game always has them (#3055).
+ for(const p of overGame.players)p.resources??={timber:0,clay:0,wool:0,grain:0,ore:0};
  const overSeats=overGame.players.map((p,i)=>({id:`s${i}`,name:p.name,color:p.color,ready:true,pid:p.id,secret:`fixture-${p.id}`,needs:{kinds:[['grain'],['ore'],['clay']][i],turnsLeft:2}}));
  saveFixture(overGame,overSeats);
  port=await start();a=await connect(port,'p0');b=await connect(port,'p1');c=await connect(port,'p2');
