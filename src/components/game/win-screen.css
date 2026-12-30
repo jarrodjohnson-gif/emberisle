@@ -17,6 +17,7 @@ body:has(.win-screen) [data-hud-stack] { visibility: hidden; }
 /* The tray's buttons: a soft fill for the quiet ones, ink for the one primary. */
 .win-actions > button { height: 48px; border: 0; border-radius: 12px; background: #e9f0ee; color: #1f3331; }
 .win-actions > button.bg-fg { background: #1f3d3b; color: #fff; }
+.win-actions [role="radio"] { width: 44px; min-width: 44px; }
 @media (max-height: 480px) {
   /* A sideways phone: the sheet floats inside the safe area, whole, as the tray's column does. */
   .win-screen { padding-top: env(safe-area-inset-top); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
@@ -39,4 +40,10 @@ body:has(.win-screen) [data-hud-stack] { visibility: hidden; }
   .win-actions { row-gap: 6px; }
   .win-actions > button { height: 44px; }
   .win-sheet .win-dice { margin-top: 2px; padding-top: 8px; }
+}
+/* #3217: at 100% text the hidden-scores chip is 334 px in one row in DejaVu Sans. Under 360 px wide, narrower button
+   padding keeps the row on the screen, and the chip is never wider than the screen. */
+@media (max-width: 359px) {
+  [data-testid="win-chip"] { max-width: calc(100vw - 0.5rem); }
+  [data-testid="win-chip"] > button { padding-inline: 0.375rem; }
 }

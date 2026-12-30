@@ -2,19 +2,22 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "@/lib/game/store";
 import type { GameState, HexCell, Vertex } from "@/lib/game/types";
 
-// Adjacent producing-hex pips for a legal opening corner (issue #546). Hover on desktop; tap/pending on touch.
+// The numbers a legal opening corner pays on (issue #546). Hover on desktop; tap/pending on touch.
 // Screen-space tracking uses __isle.screenOf so the board renderer stays untouched.
 
-type IsleApi = { screenOf(id: string): { x: number; y: number } | null };
+type IsleApi = { screenOf(id: string): { x: number; y: number } | null; cueBoxes(ids: string[]): { top: number; bottom: number }[] };
 
-function producingPips(state: GameState, vertex: Vertex): number[] {
+// The hint's gap to the corner and to the edge of the screen, in px (#3342).
+const GAP = 6;
+const EDGE = 12;
+
+function payingNumbers(state: GameState, vertex: Vertex): number[] {
   const byId = new Map(state.hexes.map((h) => [h.id, h]));
-  const weight = (h: HexCell) => (h.pip ? 6 - Math.abs(7 - h.pip) : -1);
   return vertex.hexes
     .map((id) => byId.get(id))
     .filter((h): h is HexCell => !!h && h.terrain !== "waste" && h.pip != null)
-    .sort((a, b) => weight(b) - weight(a))
-    .map((h) => h.pip!);
+    .map((h) => h.pip!)
+    .sort((a, b) => a - b);
 }
 
 export function SetupPipHints() {
@@ -27,7 +30,7 @@ export function SetupPipHints() {
     return s.highlights().vertices.join("\0");
   });
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number; top: number; bottom: number } | null>(null);
   const hintRef = useRef<HTMLDivElement>(null);
 
   const opening = legalKey.length > 0;
@@ -73,7 +76,9 @@ export function SetupPipHints() {
     const tick = () => {
       const isle = (window as unknown as { __isle?: IsleApi }).__isle;
       const p = isle?.screenOf(focusId) ?? null;
-      setAnchor(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null);
+      // The corner's mark and the outpost a tap shows on it (#3291): the hint stands clear of both.
+      const box = isle?.cueBoxes([focusId])[0];
+      setAnchor(p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { ...p, top: Math.min(p.y, box?.top ?? p.y), bottom: Math.max(p.y, box?.bottom ?? p.y) } : null);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -83,32 +88,21 @@ export function SetupPipHints() {
   useLayoutEffect(() => {
     const el = hintRef.current;
     if (!el || !anchor) return;
-    el.style.left = `${anchor.x}px`;
-    el.style.top = `${anchor.y}px`;
-    const box = el.getBoundingClientRect();
-    const overflowLeft = -box.left;
-    const overflowRight = box.right - window.innerWidth;
-    const overflowTop = -box.top;
-    const overflowBottom = box.bottom - window.innerHeight;
-
-    let shiftX = 0;
-    if (overflowLeft > 0) shiftX = Math.ceil(overflowLeft);
-    else if (overflowRight > 0) shiftX = -Math.ceil(overflowRight);
-
-    let shiftY = 0;
-    if (overflowTop > 0) shiftY = Math.ceil(overflowTop);
-    else if (overflowBottom > 0) shiftY = -Math.ceil(overflowBottom);
-
-    if (shiftX !== 0) el.style.left = `${anchor.x + shiftX}px`;
-    if (shiftY !== 0) el.style.top = `${anchor.y + shiftY}px`;
+    // The box starts at the corner (the style below). Above the corner; below it where the screen's top is too near.
+    const { width, height } = el.getBoundingClientRect();
+    const above = anchor.top - GAP - height;
+    const top = above >= EDGE ? above : Math.min(anchor.bottom + GAP, window.innerHeight - EDGE - height);
+    const left = Math.max(EDGE, Math.min(anchor.x - width / 2, window.innerWidth - EDGE - width));
+    el.style.marginLeft = `${left - anchor.x}px`;
+    el.style.marginTop = `${top - anchor.y}px`;
   }, [anchor]);
 
-  if (!opening || !state || !focusId || !anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) return null;
+  if (!opening || !state || !focusId || !anchor) return null;
   const vertex = state.vertices.find((v) => v.id === focusId);
   if (!vertex) return null;
-  const pips = producingPips(state, vertex);
+  const numbers = payingNumbers(state, vertex);
   // Illegal corners never reach here: focusId is always in the current legal set.
-  if (!pips.length) return null;
+  if (!numbers.length) return null;
 
   return (
     <div
@@ -116,11 +110,11 @@ export function SetupPipHints() {
       data-testid="setup-pip-hint"
       data-vertex={focusId}
       role="status"
-      className="pointer-events-none fixed z-30 -translate-x-1/2 -translate-y-[120%] rounded-control border border-accent/40 bg-surface px-2 py-1 text-sm text-fg shadow-lg"
+      className="pointer-events-none fixed z-30 w-max whitespace-nowrap rounded-control border border-accent/40 bg-surface px-2 py-1 text-sm text-fg shadow-lg"
       style={{ left: anchor.x, top: anchor.y }}
     >
-      <span className="text-xs text-muted">Pips · </span>
-      <span className="font-medium tabular-nums">{pips.join(" · ")}</span>
+      <span className="text-xs text-muted">Pays on </span>
+      <span className="font-medium tabular-nums">{numbers.join(", ")}</span>
     </div>
   );
 }

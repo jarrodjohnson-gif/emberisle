@@ -8,7 +8,8 @@
 //  4. redactText: D only in a field other than profileId replaces the whole text.
 //  5. redactText: text that does not parse but holds D is replaced whole; one without D gives null.
 //  6. redactText: nothing names D gives null.
-//  7. redactText: D in upper case inside a profileId field. Recorded, not asserted (#2340 asks for today's behaviour).
+//  7. redactText: D in capitals or mixed case goes the same way, in a profileId field, in another field and in text that does
+//     not parse. Every other entry stays exactly as it was, K in capitals too.
 import assert from "node:assert/strict";
 import { DELETED_NAME, fingerprint, redactOutcome, redactRows, redactText } from "./profiles.mjs";
 
@@ -100,13 +101,20 @@ const ok = (label) => {
   ok("redactText: nothing names D gives null");
 }
 
-// 7. redactText, upper-case D in a profileId field: recorded today's behaviour
+// 7. redactText, D in capitals or mixed case
 {
-  const upper = D.toUpperCase();
-  const input = JSON.stringify({ players: [{ profileId: upper, name: "Dana" }] });
-  const result = redactText(input, gone);
-  const survives = result === null ? input.includes(upper) : result.includes(upper);
-  console.log(`note 7 - upper-case D in profileId: redactText returns ${JSON.stringify(result)}; upper-case id ${survives ? "SURVIVES" : "is removed"}`);
+  const mixed = D.replace(/[a-f]/g, (c, i) => (i % 2 ? c.toUpperCase() : c));
+  assert.ok(mixed !== D && mixed !== D.toUpperCase());
+  const near = `${D.slice(0, -1)}e`; // one digit from D
+  const others = [{ profileId: K, name: "Kit", color: "blue" }, { profileId: K.toUpperCase(), name: "KIT", color: "white" }, { profileId: near.toUpperCase(), name: "Dana", color: "green" }, { profileId: null, name: "Dana", color: "orange" }];
+  for (const id of [D, D.toUpperCase(), mixed]) {
+    const text = redactText(JSON.stringify({ players: [others[0], { profileId: id, name: "Dana", color: "red" }, ...others.slice(1)], note: K.toUpperCase() }), gone);
+    assert.equal(text, JSON.stringify({ players: [others[0], { profileId: null, name: DELETED_NAME, color: "red" }, ...others.slice(1)], note: K.toUpperCase() }), `${id}: only D's entry changes`);
+    assert.equal(redactText(JSON.stringify({ players: [others[0]], note: id }), gone), WHOLE, `${id} outside profileId replaces the whole file`);
+    assert.equal(redactText(`{"players":[{"profileId":"${id}","name":"Dana"`, gone), WHOLE, `${id} in unparseable text replaces it whole`);
+  }
+  assert.equal(redactText(JSON.stringify({ players: others, note: near }), gone), null, "without D nothing changes, whatever the case of the other ids");
+  ok("redactText: D in any case is removed, every other entry stays as it was");
 }
 
 console.log(`profile-redact-prove: ${passed.length} cases passed`);

@@ -1,5 +1,7 @@
 # Landing/dust refresh (#741 / PR #962)
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/741-refresh/2026-11-03).
+
 Adopted source: `3ca5a37b049d57f48945a86e7e2c9993bbf6a8f4`.
 Current-main merge: `a094007bb0294611aeba363dc7fcc437ad8984b9`, with main
 `77a6c08` as second parent. Original Claude source/authorship is retained.

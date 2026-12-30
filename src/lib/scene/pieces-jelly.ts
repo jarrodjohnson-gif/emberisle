@@ -3,7 +3,7 @@
 // - a path: a rounded causeway in the seat's colour on cream kerbs;
 // - an outpost: today's house shape made jelly, all in the seat's colour under a steep, deeper roof
 //   (docs/design/pieces-jelly-prompt.md);
-// - a stronghold: a watchtower keep, taller, tapering, pillowy crenels, a banner flying.
+// - a stronghold: a tall watchtower, a narrow shaft between a wide foot and a wide crown of pillowy crenels (#3352).
 // Every piece keeps the dark-and-cream base ring that makes it pop on any terrain. Same signatures as the slabs they
 // replace (origin at the piece's foot; a path runs along +z, `len` long).
 import * as THREE from "three";
@@ -32,14 +32,27 @@ const rbox = (w: number, h: number, d: number, r: number, hex: string | THREE.Co
 // A disc (a short cylinder) whose bottom is at y.
 const disc = (r: number, h: number, hex: string | THREE.Color, y = 0, seg = 28) => col(new THREE.CylinderGeometry(r, r * 1.03, h, seg).translate(0, y + h / 2, 0), hex);
 
-function mesh(parts: THREE.BufferGeometry[], k = K) {
-  const m = new THREE.Mesh(mergeGeometries(parts).scale(k, k, k), JELLY_PIECE_MAT);
-  for (const p of parts) p.dispose();
+// #3048: the board rebuilds every piece on every move, and shaping one is slow. So each different piece is shaped once and
+// its meshes share it. #3178: disposeGroup leaves a shape on the graphics card, so a move sends only what is new.
+const shapes = new Map<string, THREE.BufferGeometry>();
+function mesh(key: string, build: () => THREE.BufferGeometry[], k = K) {
+  let shape = shapes.get(key);
+  if (!shape) {
+    const parts = build();
+    shapes.set(key, (shape = mergeGeometries(parts).scale(k, k, k)));
+    shape.userData["shared"] = true;
+    for (const p of parts) p.dispose();
+  }
+  const m = new THREE.Mesh(shape, JELLY_PIECE_MAT);
   m.castShadow = true;
   return m;
 }
-// Walls in the seat's own colour, a touch lighter; roofs and tops a touch deeper, so the seat dominates in both views.
-const pale = (seat: string) => new THREE.Color(seat).lerp(new THREE.Color(RIM.light), 0.18);
+// Takes every shape off the graphics card, and three's dispose listeners (which hold their renderer) off every shape. The points
+// stay: a renderer that is still up, or the next one, sends a shape again when it draws it.
+export function freePieceShapes() {
+  for (const shape of shapes.values()) shape.dispose();
+}
+// Walls in the seat's own colour, roofs and tops a touch deeper, so the seat dominates in both views.
 const deep = (seat: string) => new THREE.Color(seat).multiplyScalar(0.82);
 // A little bigger than the slabs they replace, so a build reads from the whole-board camera. The widest ring (the keep's,
 // 0.24) is then 0.552 across, under HEX_SIZE / 2 (pieces-prove 5).
@@ -59,49 +72,49 @@ const front = (w: number, h: number, hex: string, x: number, y: number, z: numbe
 
 // The owner's pick (2026-10-16, "A"): today's house shape, jelly: a chunky block all in the seat's colour under a steep,
 // deeper gable roof, a door, a lit window and a chimney.
-export function makeJellyOutpost(seat: string) {
-  const parts = [disc(0.235, 0.035, RIM.dark), disc(0.2, 0.03, RIM.light, 0.035)];
+const outpost = (seat: string) => {
+  // Its base is narrower than the stronghold's, so size tells the two apart from above (#3352).
+  const parts = [disc(0.195, 0.035, RIM.dark), disc(0.16, 0.03, RIM.light, 0.035)];
   const y0 = 0.065;
   parts.push(rbox(0.24, 0.14, 0.2, 0.03, seat, y0));
   parts.push(gable(0.27, 0.14, 0.22, deep(seat), y0 + 0.135));
   parts.push(front(0.05, 0.08, DOOR, -0.05, y0, 0.102));
   parts.push(front(0.045, 0.045, WARM, 0.055, y0 + 0.055, 0.102));
   parts.push(rbox(0.045, 0.1, 0.045, 0.012, RIM.light, y0 + 0.17, 0.075, -0.04));
-  return mesh(parts);
-}
+  return parts;
+};
+export const makeJellyOutpost = (seat: string) => mesh(`o${seat}`, () => outpost(seat));
 
-export function makeJellyStronghold(seat: string) {
+// #3352 (option A): from above a stronghold must not read as an outpost, so its outline is a tall chess-rook tower.
+const stronghold = (seat: string) => {
   const parts = [disc(0.24, 0.04, RIM.dark), disc(0.205, 0.035, RIM.light, 0.04)];
   const y0 = 0.075;
-  const p = pale(seat);
   const d = deep(seat);
-  // The keep: a round tower, tapering a little, pale walls, a seat-coloured band and top.
-  parts.push(col(new THREE.CylinderGeometry(0.14, 0.172, 0.26, 28).translate(0, y0 + 0.13, 0), p));
-  parts.push(col(new THREE.TorusGeometry(0.152, 0.018, 8, 28).rotateX(Math.PI / 2).translate(0, y0 + 0.21, 0), d));
-  parts.push(disc(0.152, 0.04, d, y0 + 0.255));
+  const tier = (top: number, foot: number, h: number, hex: string | THREE.Color, y: number) => parts.push(col(new THREE.CylinderGeometry(top, foot, h, 28).translate(0, y + h / 2, 0), hex));
+  // The wide foot, the narrow shaft in the seat's own colour, and the crown flaring out over it.
+  tier(0.17, 0.185, 0.07, d, y0);
+  tier(0.112, 0.15, 0.34, seat, y0 + 0.07);
+  tier(0.165, 0.12, 0.06, d, y0 + 0.39);
+  parts.push(disc(0.165, 0.03, d, y0 + 0.45));
   // Pillowy crenels round the top, in the seat's colour.
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2;
-    parts.push(col(new RoundedBoxGeometry(0.062, 0.056, 0.052, 3, 0.024).rotateY(-a).translate(Math.cos(a) * 0.125, y0 + 0.295 + 0.028, Math.sin(a) * 0.125), seat));
+    parts.push(col(new RoundedBoxGeometry(0.062, 0.056, 0.052, 3, 0.02).rotateY(-a).translate(Math.cos(a) * 0.138, y0 + 0.503, Math.sin(a) * 0.138), seat));
   }
-  // A side turret, the door and arrow-slit windows facing the camera.
-  parts.push(col(new THREE.CylinderGeometry(0.058, 0.066, 0.2, 16).translate(0.135, y0 + 0.1, -0.07), p));
-  parts.push(col(new THREE.TorusGeometry(0.062, 0.01, 6, 16).rotateX(Math.PI / 2).translate(0.135, y0 + 0.2, -0.07), d));
-  parts.push(col(new THREE.ConeGeometry(0.078, 0.095, 16).translate(0.135, y0 + 0.247, -0.07), d));
-  parts.push(rbox(0.06, 0.09, 0.012, 0.006, DOOR, y0, 0, 0.165));
-  for (const x of [-0.07, 0.07]) parts.push(rbox(0.02, 0.05, 0.012, 0.006, WARM, y0 + 0.13, x, 0.142));
-  // The banner on its pole.
-  parts.push(col(new THREE.CylinderGeometry(0.007, 0.007, 0.18, 6).translate(-0.05, y0 + 0.295 + 0.09, -0.02), RIM.dark));
-  parts.push(rbox(0.09, 0.055, 0.012, 0.005, seat, y0 + 0.385, -0.005, -0.02));
-  return mesh(parts);
-}
+  // The door and one lit window, facing the camera.
+  parts.push(rbox(0.07, 0.11, 0.012, 0.006, DOOR, y0, 0, 0.186));
+  parts.push(rbox(0.03, 0.07, 0.02, 0.006, WARM, y0 + 0.25, 0, 0.124));
+  return parts;
+};
+export const makeJellyStronghold = (seat: string) => mesh(`s${seat}`, () => stronghold(seat));
 
-// A path keeps its length (it spans its edge); only its width and height grow.
-export function makeJellyPath(seat: string, len: number) {
-  const m = mesh([
-    rbox(0.3 * K, 0.035 * K, len, 0.015, RIM.dark),
-    rbox(0.23 * K, 0.03 * K, len - 0.05, 0.012, RIM.light, 0.03 * K),
-    rbox(0.17 * K, 0.055 * K, len - 0.1, 0.026, seat, 0.06 * K),
+// A path keeps its length (it spans its edge). It is about half an outpost's width, so the buildings lead (#3352).
+// Edges differ in length only by rounding, so they share one shape per seat.
+export function makeJellyPath(seat: string, edge: number) {
+  const len = +edge.toFixed(6);
+  return mesh(`p${seat}${len}`, () => [
+    rbox(0.21 * K, 0.035 * K, len, 0.015, RIM.dark),
+    rbox(0.16 * K, 0.03 * K, len - 0.05, 0.012, RIM.light, 0.03 * K),
+    rbox(0.112 * K, 0.055 * K, len - 0.1, 0.026, seat, 0.06 * K),
   ], 1);
-  return m;
 }

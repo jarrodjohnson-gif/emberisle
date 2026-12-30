@@ -1,4 +1,11 @@
 .lobby-layout {
+  /* docs/design/calm-screens.md: one white card. A quiet button, a seat or field, and the thin line between groups. */
+  --calm: #e9f0ee;
+  --calm-field: #eff4f2;
+  --calm-line: #dfe6e4;
+  --swap: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4'/%3E%3C/svg%3E");
+  --copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='14' height='14' rx='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E");
+  --pencil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.2 6.8a1 1 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8L2 21.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5zM15 5l4 4'/%3E%3C/svg%3E");
   position: absolute;
   z-index: 10;
   top: max(24px, env(safe-area-inset-top));
@@ -12,9 +19,9 @@
   gap: 8px;
   height: 100%;
   padding: 20px;
-  border: 1px solid #cbd3d3;
-  border-radius: 24px;
-  background: #f3f6f5;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: var(--paper);
   color: #263b3b;
 }
 .lobby-header { grid-row: 1; }
@@ -38,41 +45,52 @@
 }
 /* #1430: the code is the copy button, the same box as the other lobby buttons. A tap fades the code to a small "Copied" in
    the same spot and back; the button keeps its size, so nothing moves. */
-.lobby-layout .lobby-code { position: relative; min-width: 72px; max-width: 100%; padding: 0 12px; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: transparent; color: var(--ink); }
-.lobby-code > span { transition: opacity 200ms ease; }
+.lobby-layout .lobby-code { position: relative; min-width: 72px; max-width: 100%; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--ink); }
+.lobby-copy { display: none; width: 16px; height: 16px; flex: none; background: var(--muted); -webkit-mask: var(--copy) center / contain no-repeat; mask: var(--copy) center / contain no-repeat; }
+.lobby-code > * { transition: opacity 200ms ease; }
 .lobby-code > [data-testid="table-code"] { display: block; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 1.75rem; line-height: 2.125rem; letter-spacing: 1px; font-weight: 700; }
 .lobby-code > span:last-child { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; opacity: 0; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 600; color: var(--gain); }
-.lobby-code[data-copied] > [data-testid="table-code"] { opacity: 0; }
+.lobby-code[data-copied] > :not(:last-child) { opacity: 0; }
 .lobby-code[data-copied] > span:last-child { opacity: 1; }
+/* #3334: Invite, beside the code. "Link copied" is two short lines in the same box. */
+.lobby-layout .lobby-invite { position: relative; padding: 0 11px; background: var(--calm); }
+.lobby-invite > span { transition: opacity 200ms ease; }
+.lobby-invite > span:last-child { position: absolute; inset: 0 8px; display: grid; place-items: center; opacity: 0; font-size: 0.8125rem; line-height: 1rem; }
+.lobby-invite[data-copied] > span { opacity: 0; }
+.lobby-invite[data-copied] > span:last-child { opacity: 1; }
 .lobby-code:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* #1156, owner answer B: Numbers, right of the code. The host's is a sliding switch (design: Fable 5.2 on PR #1866): grey
-   for Official spiral, sea for Random; the thumb slides 16 px. Guests read the same two lines with no track. */
+/* #1156, owner answer B: Numbers, right of the code. The host taps it to swap; guests read the
+   same two lines with no arrows. */
 .lobby-layout .lobby-numbers, .lobby-layout button.lobby-numbers { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 44px; margin-left: auto; padding: 0 8px; border: 0; background: transparent; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; color: #46524e; text-align: right; }
 .lobby-numbers-text { display: flex; flex-direction: column; min-width: 6.5em; } /* "Official spiral" fits, so a flip never moves the switch */
-.lobby-numbers-text > b { font-weight: 700; color: #1d5f64; }
-.lobby-switch { position: relative; width: 40px; height: 24px; border-radius: 12px; background: #899b9b; transition: background-color 180ms ease; }
-.lobby-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 10px; background: #fff; transition: transform 180ms cubic-bezier(.2, .8, .2, 1), width 120ms ease; }
-.lobby-numbers[aria-checked="true"] .lobby-switch { background: #1d5f64; }
-.lobby-numbers[aria-checked="true"] .lobby-switch::after { transform: translateX(16px); }
-.lobby-numbers:active .lobby-switch::after { width: 24px; }
-.lobby-numbers[aria-checked="true"]:active .lobby-switch::after { transform: translateX(12px); }
+.lobby-numbers-text > b { font-weight: 500; color: var(--ink); }
+/* Jarrod's pick, 2026-12-28: the Table menu's swap arrows in place of the sliding track. A high-contrast theme keeps the track,
+   whose fill says on or off there. */
+.lobby-switch { width: 18px; height: 18px; flex: none; background: var(--muted); -webkit-mask: var(--swap) center / contain no-repeat; mask: var(--swap) center / contain no-repeat; }
+@media (forced-colors: active) {
+  .lobby-copy, .lobby-layout.rows [data-testid="rename-seat"]::after { background: ButtonText !important; }
+  .lobby-switch { position: relative; width: 40px; height: 24px; border-radius: 12px; -webkit-mask: none; mask: none; }
+  .lobby-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 10px; }
+  .lobby-numbers[aria-checked="true"] .lobby-switch::after { transform: translateX(16px); }
+}
 .lobby-numbers:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* The code comes first: when a wide code needs the whole header, the switch wraps to a second line that is clipped away,
    never squeezing the code. The clip leaves room for focus outlines. */
 .lobby-header { flex-wrap: wrap; row-gap: 12px; height: 44px; clip-path: inset(-6px -6px -6px -6px); }
 @media (prefers-reduced-motion: reduce) {
-  .lobby-switch, .lobby-switch::after { transition: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lobby-code > span { transition: none; }
+  .lobby-code > *, .lobby-invite > span { transition: none; }
 }
 .lobby-rules > * { flex: 1 1 0; }
 .lobby-rules > .lm, .lobby-rules > button { flex: 0 0 auto; }
 .lobby-rules > .lobby-rule-status { min-width: 0; overflow: hidden; }
 .lobby-layout .lm { display: flex; align-items: center; gap: 8px; height: 44px; }
-.lobby-layout .lm button { flex: 0 0 auto; height: 44px; padding: 0 8px; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: transparent; color: var(--muted); font-weight: 500; }
-/* #1430: two boxes 8 px apart; the picked one is white with ink text and a 3 px ink bar along its bottom edge. */
-.lobby-layout .lm button[aria-selected="true"] { background: var(--paper); color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--ink); }
+.lobby-layout .lm button { flex: 0 0 auto; height: 44px; padding: 0 8px; border: 1px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font-weight: 500; }
+/* #1430: two tabs 8 px apart; the picked one has ink text and a 2 px ink line under its words (docs/design/calm-screens.md). */
+.lobby-layout .lm button[aria-selected="true"] { color: var(--ink); font-weight: 600; background: linear-gradient(var(--ink), var(--ink)) center bottom / calc(100% - 14px) 2px no-repeat; }
+/* #3330 draws a press as an `!important` background image, which would paint over the line; on a tab the wash is a shadow instead. */
+.lobby-layout .lm [role="tab"][aria-selected] { background-image: none !important; box-shadow: inset 0 0 0 100px rgb(0 0 0 / var(--press)); }
+.lobby-layout .lm [role="tab"][aria-selected="true"] { background-image: linear-gradient(var(--ink), var(--ink)) !important; }
+.lobby-layout .lobby-rules > button { border-color: transparent; color: var(--muted); font-weight: 500; }
 .lobby-layout .lm button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .lobby-rule-status {
   display: flex;
@@ -87,7 +105,7 @@
 .lobby-rule-status > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; }
 /* #2121: a fog table's caption is longer than the tab row's room at 440 px: it wraps onto a second line, never an ellipsis. */
 .lobby-rule-status > [data-fog] { white-space: normal; text-overflow: clip; overflow: visible; line-height: 1.125rem; }
-.lobby-rule-status > span:first-child { color: #1d5f64; font-weight: 700; }
+.lobby-rule-status > span:first-child { color: var(--muted); font-weight: 500; }
 .lobby-rule-status > *:last-child { font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; color: #46524e; }
 .lobby-players {
   display: grid;
@@ -110,14 +128,14 @@
   --seat-row: 26px;
   --seat-pad: 3px;
   padding: var(--seat-pad) 11px;
-  border: 1px solid #cbd3d3;
+  border: 1px solid transparent;
   border-radius: 12px;
-  background: #fff;
+  background: var(--calm-field);
 }
 .lobby-name { display: flex; width: fit-content; max-width: 100%; min-width: 0; align-items: center; font-size: 1.0625rem; font-weight: 600; color: #263b3b; }
 .lobby-name > button, .lobby-name > input { width: 100%; }
 .lobby-player-status { grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8125rem; font-weight: 500; line-height: 1.125rem; color: #46524e; pointer-events: none; }
-.lobby-layout .lobby-player > button:not([data-emote]) { grid-column: 3; grid-row: 1 / 3; padding: 0 8px; font-size: 0.8125rem; font-weight: 600; line-height: 1rem; white-space: normal; }
+.lobby-layout .lobby-player > button:not([data-emote]) { grid-column: 3; grid-row: 1 / 3; padding: 0 8px; border-color: transparent; font-size: 0.8125rem; font-weight: 600; line-height: 1rem; white-space: normal; }
 .lobby-layout .lobby-player > button[data-testid="remove-bot"] { padding: 0; }
 .lobby-player > button svg { width: 16px; height: 16px; }
 /* an empty seat has an invisible dot: drop its column so "Empty" and Add bot both fit on a 320 px phone */
@@ -136,29 +154,28 @@
   flex-direction: column;
   min-height: 0;
   padding: 8px;
-  border: 1px solid #aab9b9;
-  border-radius: 16px;
-  background: #fff;
+  border: 1px solid transparent;
+  border-top-color: var(--calm-line);
 }
 .lobby-chat-panel [role="tablist"], .lobby-chat-panel [role="tabpanel"] > div:last-child,
 .lobby-chat-panel [role="tabpanel"] > div:has(> button[data-emote]) { gap: 8px; }
 .lobby-chat-panel [data-testid="chat-log"] { flex-basis: 0 !important; }
-.lobby-chat-panel [data-testid="chat-log"] > li { font-size: 1.0625rem; line-height: 1.375rem; }
+.lobby-chat-panel [data-testid="chat-log"] li { font-size: 1.0625rem; line-height: 1.375rem; }
 .lobby-chat-panel [data-testid="emoji-row"] { gap: 8px; justify-content: space-between; }
 .lobby-chat-panel [data-testid="emoji-row"] button, .lobby-chat-panel [role="tab"] { background: transparent; }
 .lobby-chat-panel [data-testid="emoji-row"] button { font-size: 1.5rem; font-weight: 400; }
 .lobby-chat-panel [role="tab"] { padding-inline: 8px; color: #263b3b; }
-.lobby-chat-panel input {
-  border: 1px solid #899b9b;
-  background: #f3f6f5;
-}
+.lobby-chat-panel input { border: 1px solid transparent; background: var(--calm-field); }
+.lobby-layout .lobby-chat-panel #chat-input + button { background: transparent; color: var(--ink); }
 .lobby-chat-panel [data-testid="sounds-tab"], .lobby-chat-panel [data-testid="sounds-tab"] [role="group"] { gap: 8px; }
 .lobby-actions { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .lobby-summary { height: 44px; justify-content: space-between; }
 .lobby-summary > p { font-size: 1.0625rem; line-height: 1.375rem; font-weight: 600; color: #263b3b; }
 .lobby-summary [role="radiogroup"] { gap: 8px; }
+.lobby-layout .lobby-summary [role="radio"] { border-color: transparent; background: transparent; color: var(--muted); text-decoration: none; }
+.lobby-layout .lobby-summary [role="radio"][aria-checked="true"] { background: var(--calm); color: var(--ink); }
 .lobby-action-buttons > * { flex: 1 1 0; padding: 0 11px; }
-.lobby-action-buttons > button:first-child { font-weight: 700; }
+.lobby-layout .lobby-action-buttons > .lobby-quiet { background: var(--calm); }
 .lobby-action-buttons > button:last-child { flex: 0 0 auto; white-space: nowrap; }
 .lobby-layout .lobby-action-buttons > button:not(:last-child) { font-size: 1.0625rem; line-height: 1.375rem; }
 @media (min-width: 701px) {
@@ -190,7 +207,7 @@
   .lobby-header { grid-column: 1; }
   .lobby-rules { grid-column: 1; grid-row: 2; }
   .lobby-players { grid-column: 1; grid-row: 3; align-content: start; }
-  .lobby-chat-panel { grid-column: 2; grid-row: 1 / 4; }
+  .lobby-chat-panel { grid-column: 2; grid-row: 1 / 4; border-top-color: transparent; border-left-color: var(--calm-line); }
   .lobby-layout .ly { grid-column: 2; grid-row: 1 / 4; }
   .lobby-actions { grid-column: 1 / -1; grid-row: 4; display: grid; grid-template-columns: minmax(0, 36fr) minmax(0, 60fr); column-gap: 16px; }
   .lobby-chat-panel [data-testid="chat-log"] { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px); mask-image: linear-gradient(to bottom, transparent 0, #000 12px); }
@@ -252,7 +269,7 @@
 @media (max-width: 600px) and (orientation: portrait) {
   .lobby-name, .lobby-name > button, .lobby-name > input[data-testid="rename-input"] { font-size: 0.875rem; }
   .lobby-summary > p, .lobby-layout .lobby-action-buttons > button:not(:last-child) { font-size: 0.875rem; line-height: 1.25rem; }
-  .lobby-chat-panel [data-testid="chat-log"] > li { font-size: 0.875rem; line-height: 1.1875rem; }
+  .lobby-chat-panel [data-testid="chat-log"] li { font-size: 0.875rem; line-height: 1.1875rem; }
   .lobby-layout input { font-size: 1rem !important; }
   .lobby-layout .lobby-player:has(> [data-testid="add-bot"]) > button { padding: 0 10px; font-size: 0.8125rem; line-height: 1rem; }
 }
@@ -410,13 +427,13 @@ html .lobby-player { grid-template-rows: max(26px, 1.625rem) max(18px, 1.125rem)
 html .lobby-chat-panel { min-height: min-content; }
 /* The bar keeps today's box and the card keeps its bottom padding (chat-prove's 12 px). Sticky stops at the card's padding edge, and a
    shadow in the card's colour fills the padding strip under it, so nothing that scrolls shows below the bar. --pad mirrors the card's padding. */
-html .lobby-layout-cover:not(:has(> .ly)) > .lobby-actions { position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 var(--pad) 0 #f3f6f5; }
+html .lobby-layout-cover:not(:has(> .ly)) > .lobby-actions { position: sticky; bottom: 0; z-index: 2; background: var(--paper); box-shadow: 0 var(--pad) 0 var(--paper); }
 /* The hairline: a scroll timeline is active only while the card can scroll, so the bar shows it then and never at a size that fits.
    A browser without scroll timelines shows no hairline; nothing else changes. */
 html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-timeline: --lobby-card y; }
 /* Not motion: the timeline only switches the hairline on and off, so it is exempt from the reduced-motion reset in styles.css. */
 html .lobby-layout-cover:not(:has(> .ly)) > .lobby-actions { animation: lobby-bar-line linear both !important; animation-timeline: --lobby-card !important; }
-@keyframes lobby-bar-line { from, to { box-shadow: 0 -1px 0 #cbd3d3, 0 var(--pad) 0 #f3f6f5; padding-top: 8px; } }
+@keyframes lobby-bar-line { from, to { box-shadow: 0 -1px 0 var(--calm-line), 0 var(--pad) 0 var(--paper); padding-top: 8px; } }
 @media (max-width: 600px) and (orientation: portrait) { html .lobby-layout { --pad: 12px; } }
 @media (max-width: 380px) and (orientation: portrait) { html .lobby-layout { --pad: 8px; } }
 @media (max-height: 700px) and (orientation: portrait) {
@@ -484,20 +501,21 @@ html .lobby-chat-panel [role="tab"] { height: auto; flex-shrink: 1; min-width: 0
 /* #1750, owner answer A (Fable 5.2 for Jarrod, 2026-11-27): code, "Wayfarer on" and Numbers share the header row where all
    three fit. Where they don't, the caption stays in the tab row, and Numbers takes a second header row instead of being
    hidden. The header and the tab row are the same width, so one width, in rem, decides both; it is the widest supported
-   code ("WWWW") with the caption and the host's switch, so a real code never squeezes them. */
+   code ("WWWW") with Invite (#3334), the caption and the host's switch, so a real code never squeezes them. */
 html .lobby-header, html .lobby-rules { container-type: inline-size; }
 html .lobby-header { container-name: lobby-head; }
 html .lobby-rules { container-name: lobby-rules; }
-.lobby-head-rule { display: none; flex: 0 0 auto; white-space: nowrap; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 700; color: #1d5f64; } /* as in the tab row */
-@container lobby-head (min-width: 25rem) { .lobby-head-rule { display: block; } }
-@container lobby-rules (min-width: 25rem) { .lobby-rule-status > [data-testid="lobby-caption"] { display: none; } }
-/* On the Table tab the header grows to a second row for Numbers; the clip stays only on Play games, which keeps today's rows. */
-html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-height: 44px; row-gap: 8px; clip-path: none; }
+.lobby-head-rule { display: none; flex: 0 0 auto; white-space: nowrap; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; color: var(--muted); } /* as in the tab row */
+@container lobby-head (min-width: 30rem) { .lobby-head-rule { display: block; } }
+@container lobby-rules (min-width: 30rem) { .lobby-rule-status > [data-testid="lobby-caption"] { display: none; } }
+/* The header grows to a second row for Numbers. Upright, the clip stays only while a game is open, which needs the room (#3334:
+   Invite makes the second row common on small phones, so the list of games shows it too; its rows are further down). */
+html .lobby-layout:not(.lg) .lobby-header { height: auto; min-height: 44px; row-gap: 8px; clip-path: none; }
 /* Above the default text size the tab row may wrap, so a caption that can't fit beside the tabs takes its own line, uncut.
    At 100% it took the same line only on short landscape screens (#1709 C) and was cut elsewhere ("as today", answer A); since
    #2215 it takes that line on upright phones too, so it is cut nowhere. */
 @container style(--lobby-big: 1) {
-  html .lobby-layout-cover:not(:has(> .ly)) > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; }
+  html .lobby-layout-cover:not(:has(> .ly)) > .lobby-rules > .lobby-rule-status { flex: 1 0 auto; padding-left: 8px; }
 }
 /* #2215, look check (Fable 5.2, issue comment 7669520406): on an upright phone the tab row can leave the caption less room
    than its widest line (17 px of 85 at 320x568). At 100% text too, the caption then takes its own line 4 px under the tabs,
@@ -509,6 +527,7 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
     html .lobby-layout .lobby-layout-cover > .lobby-rules { flex-wrap: wrap; height: auto; min-height: 44px; row-gap: 4px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > button:not([role="tab"]) { margin-right: 4px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status { flex: 1 0 min-content; height: auto; min-height: 0; padding-left: 0; }
+    html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > [data-testid="lobby-caption"] { padding-left: 8px; }
     /* The connection status shares the caption's line, 8 px after it, as #1709 C has. */
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status:has(> [data-testid="connection-status"]) { flex-direction: row; align-items: baseline; justify-content: flex-start; column-gap: 8px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > * { flex: 0 1 auto; }
@@ -526,6 +545,22 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
     html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: 44px max-content var(--seats-h, 96px) minmax(196px, 1fr) 96px; }
   }
 }
+/* #3334: on a phone the code, Invite and Numbers give up side room to share one row, 8 px apart. The 8 px inside Numbers hangs
+   past the row, so the switch lines up with the seats. At 390x844 in DejaVu, the widest font, about 1 code in 1,000 ("WWWW") still
+   wraps Numbers to its second row. */
+@media (max-width: 439px) and (orientation: portrait), (min-width: 701px) and (max-height: 600px) and (orientation: landscape) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout .lobby-code, html .lobby-layout .lobby-invite { padding: 0 8px; }
+    html .lobby-code > [data-testid="table-code"] { letter-spacing: 0; }
+    html .lobby-layout .lobby-header > .lobby-numbers { gap: 4px; margin-right: -8px; }
+  }
+}
+/* #3334: upright, the list of games gives the header's second row its height. An open game (.lg) keeps the rows above. */
+@media (orientation: portrait) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout:not(.lg) .lobby-layout-cover:has(> .ly) { grid-template-rows: max-content max-content 0 minmax(min-content, 1fr) 96px; }
+  }
+}
 /* At 320x568 the chat log is down to one line and the card is still 8 px short under a 20 px status bar. The chat card's top and
    bottom padding and the gap under its tabs give 4 px each, so the card does not scroll and the chat card shows whole. */
 @media (max-width: 320px) and (max-height: 600px) and (orientation: portrait) {
@@ -541,6 +576,7 @@ html .lobby-layout-cover:not(:has(> .ly)) > .lobby-header { height: auto; min-he
   @container not style(--lobby-big: 1) {
     html .lobby-layout .lobby-layout-cover > .lobby-rules { flex-wrap: wrap; height: auto; min-height: 44px; row-gap: 4px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status { flex: 1 0 100%; height: auto; min-height: 0; padding-left: 0; }
+    html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > [data-testid="lobby-caption"] { padding-left: 8px; }
     /* The connection status shares the caption's line, so the line stays 18 px; only when both can't fit does each give up width. */
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status:has(> [data-testid="connection-status"]) { flex-direction: row; align-items: baseline; justify-content: flex-start; column-gap: 8px; }
     html .lobby-layout .lobby-layout-cover > .lobby-rules > .lobby-rule-status > * { flex: 0 1 auto; }
@@ -662,7 +698,7 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
     html .lobby-layout .lt, html .lobby-layout .lx-tile { flex-wrap: wrap; }
     html .lobby-layout .lt > span:nth-child(2), html .lobby-layout .lx-tile > span:nth-child(2) { min-width: min-content; }
     html .lobby-layout .lt b, html .lobby-layout .lx-tile b { white-space: normal; overflow-wrap: normal; }
-    html .lobby-layout-cover:has(> .ly) > .lobby-actions { position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 var(--pad) 0 #f3f6f5; }
+    html .lobby-layout-cover:has(> .ly) > .lobby-actions { position: sticky; bottom: 0; z-index: 2; background: var(--paper); box-shadow: 0 var(--pad) 0 var(--paper); }
     /* The same hairline as the Table tab while the card scrolls (design rule 2). */
     html .lobby-layout .lobby-layout-cover:has(> .ly) { scroll-timeline: --lobby-card y; }
     html .lobby-layout-cover:has(> .ly) > .lobby-actions { animation: lobby-bar-line linear both !important; animation-timeline: --lobby-card !important; }
@@ -672,7 +708,7 @@ html .lobby-layout .lobby-layout-cover:not(:has(> .ly)) { scroll-padding-bottom:
       html .lobby-layout .lobby-layout-cover:has(> .ly) { grid-template-rows: max-content max-content minmax(min-content, 1fr) auto max-content max-content; }
       html .lobby-layout-cover:has(> .ly) > .lobby-actions { display: contents; }
       html .lobby-layout-cover:has(> .ly) .lobby-summary { grid-row: 5; }
-      html .lobby-layout-cover:has(> .ly) .lobby-action-buttons { grid-row: 6; position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 -1px 0 #cbd3d3, 0 var(--pad) 0 #f3f6f5; padding-top: 8px; }
+      html .lobby-layout-cover:has(> .ly) .lobby-action-buttons { grid-row: 6; position: sticky; bottom: 0; z-index: 2; background: var(--paper); box-shadow: 0 -1px 0 var(--calm-line), 0 var(--pad) 0 var(--paper); padding-top: 8px; }
     }
   }
 }
@@ -731,7 +767,7 @@ html .lobby-layout { --lobby-huge: sign(1rem - 27px); }
     html .lobby-layout .lobby-layout-cover { grid-template-rows: max-content max-content minmax(min-content, 1fr) max-content max-content; }
     html .lobby-layout-cover > .lobby-actions { display: contents; }
     html .lobby-layout-cover .lobby-summary { grid-column: 1 / -1; grid-row: 4; }
-    html .lobby-layout-cover .lobby-action-buttons { grid-column: 1 / -1; grid-row: 5; position: sticky; bottom: 0; z-index: 2; background: #f3f6f5; box-shadow: 0 -1px 0 #cbd3d3, 0 var(--pad) 0 #f3f6f5; padding-top: 8px; }
+    html .lobby-layout-cover .lobby-action-buttons { grid-column: 1 / -1; grid-row: 5; position: sticky; bottom: 0; z-index: 2; background: var(--paper); box-shadow: 0 -1px 0 var(--calm-line), 0 var(--pad) 0 var(--paper); padding-top: 8px; }
   }
 }
 /* #2870: an 11-letter name reads whole. With two narrow seat columns the card gives up some side room, and the name takes the
@@ -747,4 +783,49 @@ html .lobby-layout { --lobby-huge: sign(1rem - 27px); }
    the same seats match at every text size and the names still scale with the text (lobby-text-prove). */
 @container seats (min-width: 261px) and (max-width: 290px) {
   html .lobby-layout .lobby-player > .lobby-name, html .lobby-layout .lobby-player > .lobby-name > button { font-size: 0.8125rem; }
+}
+
+/* docs/design/calm-screens.md: the code's and the first tab's words start on the seats' left edge. Their press areas run 8 px past it,
+   into the card's padding. That can be the card's very edge, so their focus rings sit inside. */
+html .lobby-layout .lobby-header, html .lobby-layout .lobby-rules { margin-left: -8px; }
+html .lobby-layout .lobby-layout-cover .lobby-code, html .lobby-layout .lobby-rules > .lm > button:first-child { padding-inline: 7px; }
+html .lobby-layout .lobby-code:focus-visible, html .lobby-layout .lm > button:first-child:focus-visible { outline-offset: -2px; }
+
+/* docs/design/calm-screens.md, Jarrod's pick 2026-12-28: on a screen over 740 px tall, up to four seats are rows of one list: dot,
+   name, status, action. Shorter screens, 340 px phones and five or six seats keep two columns, or the chat has no room.
+   At 100% text; larger text has its own layout above. */
+/* The caption and connection status sit under the ready count. Above 100% text they take a full line of their own, whole. */
+html .lobby-layout.rows .lobby-layout-cover .lobby-summary > .lobby-rule-status { order: 1; flex: 1 0 100%; flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; column-gap: 8px; height: auto; min-height: 0; padding: 0; font-size: 0.8125rem; line-height: 1.125rem; }
+@container style(--lobby-big: 1) {
+  /* That line makes the pinned bar taller, so a focused button stops that much higher (#2767). */
+  html .lobby-layout.rows .lobby-cover.lobby-layout-cover { scroll-padding-bottom: 11.5rem; }
+}
+@media (min-width: 341px) and (min-height: 741px) {
+  @container not style(--lobby-big: 1) {
+    html .lobby-layout.rows .lobby-layout-cover > .lobby-rules { flex-wrap: nowrap; background: linear-gradient(var(--calm-line), var(--calm-line)) right bottom / calc(100% - 8px) 1px no-repeat; }
+    html .lobby-layout.rows .lobby-layout-cover > .lobby-actions > .lobby-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 0 8px; }
+    html .lobby-layout.rows .lobby-summary > [data-testid="victory-target"] { grid-area: 1 / 2 / 3 / 3; }
+    html .lobby-layout.rows .lobby-layout-cover .lobby-summary > .lobby-rule-status > [data-testid="lobby-caption"] { flex: none; white-space: nowrap; }
+    html .lobby-layout.rows .lobby-summary > .lobby-rule-status > [data-testid="connection-status"] { flex: none; }
+    /* 8 px is left between press areas above and below the list, and the rest goes to the chat. */
+    html .lobby-layout.rows .lobby-players { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 52px; gap: 0; margin-top: -3px; --hang: min(12px, var(--pad)); margin-right: calc(-1 * var(--hang)); padding-right: var(--hang); }
+    html .lobby-layout.rows .lobby-players > .lobby-player { grid-template: 51px / 12px minmax(0, 1fr) auto auto; column-gap: 12px; padding: 0; border-width: 0 0 1px; border-bottom-color: var(--calm-line); border-radius: 0; background: transparent; --seat-pad: 0px; --seat-row: 44px; }
+    html .lobby-layout.rows .lobby-players > .lobby-player:last-child { border-bottom-color: transparent; }
+    html .lobby-layout.rows .lobby-players > .lobby-player > .lobby-name { grid-area: 1 / 2; align-self: center; height: 44px; font-weight: 500; }
+    html .lobby-layout.rows .lobby-players .lobby-name > :is(button, input[data-testid="rename-input"]) { width: auto; max-width: 100%; height: 44px; margin: 0; padding: 0; line-height: 44px; font-weight: 500; }
+    html .lobby-layout.rows .lobby-players > .lobby-player > .lobby-player-status { grid-area: 1 / 3; color: var(--muted); }
+    html .lobby-layout.rows .lobby-players > .lobby-player:not(:has(> button, [data-seat-bubble])) > .lobby-player-status { grid-area: 1 / 3 / 2 / 5; }
+    html .lobby-layout.rows .lobby-players > .lobby-player > button:not([data-emote]) { grid-area: 1 / 4; }
+    /* A bare button's words and icon line up with the rows; its press area runs past them, into the card's padding. */
+    html .lobby-layout.rows .lobby-players > .lobby-player > [data-testid="add-bot"] { margin-right: calc(-1 * var(--hang)); padding: 0 var(--hang); }
+    html .lobby-layout.rows .lobby-players > .lobby-player > [data-testid="remove-bot"] { margin-right: calc(-1 * var(--hang)); }
+    html .lobby-layout.rows .lobby-code { gap: 8px; }
+    html .lobby-layout.rows .lobby-copy { display: block; }
+    html .lobby-layout.rows .lm button:last-child { width: auto; white-space: nowrap; }
+    html .lobby-layout.rows .lm button:last-child span { max-width: none; }
+    html .lobby-layout.rows [data-testid="rename-seat"] { text-decoration: none; }
+    html .lobby-layout.rows [data-testid="rename-seat"]::after { content: ""; display: inline-block; width: 14px; height: 14px; margin-left: 8px; vertical-align: -2px; background: var(--muted); -webkit-mask: var(--pencil) center / contain no-repeat; mask: var(--pencil) center / contain no-repeat; }
+    html .lobby-layout.rows .lobby-chat-panel { margin-top: -8px; padding: 4px 0; border-width: 1px 0 0; }
+    html .lobby-layout.rows .lobby-players > .lobby-player > .lobby-bubble { grid-area: 1 / 4; }
+  }
 }

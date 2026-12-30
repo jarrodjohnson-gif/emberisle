@@ -20,6 +20,7 @@ import {
   PAN_RADIUS,
 } from "../src/lib/scene/pan-zoom.ts";
 import {
+  DIORAMA_POLAR,
   fitDiorama,
   fitOrtho,
   freeMaxDistance,
@@ -162,5 +163,22 @@ check(/const eyeDist = safeEyeDistance\(p\.dist, zoom\);/.test(applyPose), "appl
 check(/setFromSphericalCoords\(eyeDist, p\.polar, p\.azimuth\)/.test(applyPose), "diorama camera is placed at the guarded eye distance");
 check(/o\.zoom = zoom;/.test(applyPose) && !/o\.zoom = p\.zoom/.test(applyPose), "ortho camera takes the clamped zoom");
 check(/clampPanOffset\(t\.x, t\.z, home\.tx, home\.tz, this\.panLimit\(\)\)/.test(src), "pan clamp runs clampPanOffset against the home point");
+
+// 16. The size ladder claims the diorama's height angle. Measure the posed eye, the same way Three.js places it.
+const lineupRaw = readFileSync(new URL("../src/lib/scene/hex-jelly-lineup.ts", import.meta.url), "utf8");
+const lineup = lineupRaw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/.*$/gm, "");
+const posed = lineup.match(/setFromSphericalCoords\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+?)\s*\)\s*\.add\(\s*new THREE\.Vector3\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+?)\s*\)\s*\)/);
+const look = lineup.match(/\.lookAt\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+?)\s*\)/);
+check(Boolean(posed && look), "found the size-ladder camera pose");
+const num = (expr) => Function("Math", "DIORAMA_POLAR", `"use strict"; return (${expr});`)(Math, DIORAMA_POLAR);
+const [radius, polar, azimuth, ax, ay, az] = [1, 2, 3, 4, 5, 6].map((i) => num(posed[i]));
+const [lx, ly, lz] = [1, 2, 3].map((i) => num(look[i]));
+const eyeY = radius * Math.cos(polar) + ay;
+const eyeX = radius * Math.sin(polar) * Math.sin(azimuth) + ax;
+const eyeZ = radius * Math.sin(polar) * Math.cos(azimuth) + az;
+const elev = Math.atan2(eyeY - ly, Math.hypot(eyeX - lx, eyeZ - lz));
+const claimed = Math.PI / 2 - DIORAMA_POLAR;
+const deg = (r) => ((r * 180) / Math.PI).toFixed(1);
+check(Math.abs(elev - claimed) < 1e-9, `size-ladder eye ${deg(elev)}° up equals the diorama height ${deg(claimed)}° up (polar ${deg(DIORAMA_POLAR)}°)`);
 
 console.log(`camera-fit-guards-prove: ${passed} checks passed`);

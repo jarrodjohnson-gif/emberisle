@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
-import { ChevronLeft, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { BookOpen, ChevronLeft, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FogChoice, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, tableMenuPanel, WayfarerOptions } from "@/components/game/chunks";
+import { FogChoice, HostingCard, OpenModeToggle, HowTo, island, LoadingScreen, Lobby, NumberChoice, online, openTables, OpenTables, ProfileSheet, profileSheet, SeatChoice, SetupPipHints, sheets, tableMenuPanel, WayfarerOptions } from "@/components/game/chunks";
 import { Hud } from "@/components/game/Hud";
 import { PlaceList } from "@/components/game/PlaceList";
 import { TableRecoveryBoundary } from "@/components/game/TableRecoveryBoundary";
 import { SeatDot } from "@/components/game/SeatDot";
-import { dropDeal, useGame } from "@/lib/game/store";
+import { checkPractice, dropDeal, hasPractice, leavePractice, resumePractice, useGame } from "@/lib/game/store";
 import { JOIN_CODE, LazyBoundary, preloadOnIdle, reloadOnStaleChunk } from "@/lib/lazy";
 import { play, setMusicWanted, setMuted, useMuted } from "@/lib/sound";
 import { useTurnTitle } from "@/lib/turn-title";
 import { PLAYER_COLORS, PLAYER_NAMES } from "@/lib/game/types";
-import { cn } from "@/lib/utils";
+import { cn, composing } from "@/lib/utils";
 import { useViewport } from "@/lib/viewport";
 
 // The island mounts once its chunk is in, never on the first pass. A failed download leaves the title standing and waits for
@@ -67,8 +67,16 @@ export function EmberisleApp() {
 
   useEffect(() => {
     if (screen !== "play") return;
-    const t = window.setTimeout(() => runBots(), 700);
-    return () => window.clearTimeout(t);
+    // #3445: at once, only an end of turn; then the usual pause. The next roll also waits while the last one's dice are
+    // still up, so a turn that was only a roll keeps its moment.
+    let t = setTimeout(function step(end?: boolean) {
+      if (end) {
+        t = setTimeout(step, 700);
+        runBots(true);
+      } else if (useGame.getState().state?.phase === "roll" && document.querySelector(".roll-moment")) t = setTimeout(step, 50);
+      else runBots();
+    }, 0, true);
+    return () => clearTimeout(t);
   }, [seq, screen, offerOpen, runBots]);
 
   return (
@@ -215,6 +223,7 @@ function Title({ arrive }: { arrive: boolean }) {
   const peekedCode = useGame((s) => s.code);
   const peekedSeats = useGame((s) => s.seats);
   const error = useGame((s) => s.error);
+  const hosting = useGame((s) => s.hosting);
   const muted = useMuted();
   const { phone, portrait } = useViewport();
   const sheet = phone && portrait;
@@ -261,6 +270,14 @@ function Title({ arrive }: { arrive: boolean }) {
     } else setLinkedCode(fill);
   }, []);
 
+  // #3099: a practice game saved earlier. It shows at once; a save that turns out unplayable takes its button away again.
+  const [saved, setSaved] = useState(hasPractice);
+  useEffect(() => {
+    // This tab plays no practice game now, so a reload stays here.
+    leavePractice();
+    if (saved) void checkPractice().then(setSaved);
+  }, [saved]);
+
   // #488: How to play is a lazy chunk; idle time on the title fetches it, and so does a pointer or focus on its button.
   // #2993: the Table menu's panel too, so a table started from a title gone stale or offline still has its menu and Leave.
   useEffect(() => preloadOnIdle(() => (void tableMenuPanel.prefetch(), sheets.prefetch())), []);
@@ -272,13 +289,13 @@ function Title({ arrive }: { arrive: boolean }) {
   // #2493 with #1352: the wide card's 56 px wordmark line leaves no room for a signed-in chip, so with a chip the left
   // column takes the upright header (Back, the 20 px wordmark, sound) and footer (chip, then How to play and Game options).
   const markWide = wide && !chip;
-  const alert = shortCode || error ? (
-    <p role="alert" className="text-sm text-accent-ink">
-      {shortCode ? "Enter the 4-letter code." : error}
-    </p>
-  ) : null;
-  const howToButton = (className: string) => (
+  const words = shortCode ? "Enter the 4-letter code." : error;
+  const line = words ? <p role="alert" className="text-sm text-accent-ink">{words}</p> : null;
+  // #3333: the player's own open table takes the error line's place, or the line stays if the card can't load.
+  const alert = hosting && !shortCode ? <LazyBoundary failed={line}><HostingCard code={hosting.code} /></LazyBoundary> : line;
+  const howToButton = (className: string, icon?: ReactNode) => (
     <Button variant="ghost" className={className} onPointerEnter={sheets.prefetch} onFocus={sheets.prefetch} onClick={(e) => setHowTo(!howTo, e.currentTarget)}>
+      {icon}
       How to play
     </Button>
   );
@@ -300,10 +317,12 @@ function Title({ arrive }: { arrive: boolean }) {
         {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
       </Button>
   );
+  // The front page's quiet row, like the Table menu's (docs/design/calm-screens.md): the book lines up with Play's left edge, and the
+  // speaker with its right edge. Each button's press area runs 0.5rem past its icon, into the card's 16 px padding.
   const tools = (
-    <div className="flex items-center justify-center">
-      {howToButton("px-3")}
-      {soundButton()}
+    <div className="mt-1 flex items-center justify-between">
+      {howToButton("-ml-2 gap-[12px] px-2 font-medium", <BookOpen className="size-4.5 shrink-0 text-muted" />)}
+      {soundButton("-mr-2 justify-end pr-2 text-muted [&>svg]:size-4.5")}
     </div>
   );
 
@@ -336,7 +355,7 @@ function Title({ arrive }: { arrive: boolean }) {
               value={joinName}
               onChange={(e) => setJoinName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
+                if (e.key !== "Enter" || composing(e)) return;
                 e.preventDefault();
                 joinLinked();
               }}
@@ -351,11 +370,11 @@ function Title({ arrive }: { arrive: boolean }) {
               {`Join table ${linkedCode}`}
             </Button>
             <div className="flex justify-center">
-              <Button type="button" variant="ghost" data-testid="join-host" className="underline decoration-fg/40 underline-offset-4" onPointerEnter={online.prefetch} onFocus={online.prefetch} onClick={() => { applyJoinName(); useGame.getState().hostTable(); }}>
+              <Button type="button" variant="ghost" data-testid="join-host" data-host-table className="underline decoration-fg/40 underline-offset-4" onPointerEnter={online.prefetch} onFocus={online.prefetch} onClick={() => { applyJoinName(); useGame.getState().hostTable(); }}>
                 Host a table
               </Button>
             </div>
-            {error ? <p role="alert" className="text-sm text-accent-ink">{error}</p> : null}
+            {alert}
           </>
         ) : !open ? (
           <>
@@ -381,9 +400,17 @@ function Title({ arrive }: { arrive: boolean }) {
             </div>
             <div className={cn("flex flex-col gap-2", wide && "col-start-2 row-span-2 row-start-1 title-split")}>
               <div className="title-choices flex flex-col gap-2">
-              <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="w-full" onClick={useGame.getState().startAi}>
-                Play with bots
-              </Button>
+              {/* #3099: a saved practice game takes the primary; the row stays one line, as Pass and play's below. */}
+              <div className="flex flex-wrap gap-2">
+                {saved ? (
+                  <Button size="lg" variant={watchLink ? "secondary" : "primary"} className="min-w-fit flex-[1_1_0] px-3" onClick={() => void resumePractice().then(setSaved)}>
+                    Continue game
+                  </Button>
+                ) : null}
+                <Button size="lg" variant={watchLink || saved ? "secondary" : "primary"} className="min-w-fit flex-[1_1_0] px-3" onClick={useGame.getState().startAi}>
+                  Play with bots
+                </Button>
+              </div>
               {/* #2493: Pass and play and Host a table share a row while both labels fit on one line (whatever the font); else they stack. */}
               <div className="flex flex-wrap gap-2">
                 <Button size="lg" variant="secondary" className="min-w-fit flex-[1_1_0] px-3" title="Pass one device around" onClick={() => useGame.getState().startHotseat(useGame.getState().seatCount ?? 4)}>
@@ -391,7 +418,7 @@ function Title({ arrive }: { arrive: boolean }) {
                 </Button>
                 {/* #488: a pointer or focus on Host or Join fetches the online chunk (lobby and chat) before either is pressed. */}
                 <div className="relative flex min-w-fit flex-[1_1_0] overflow-hidden rounded-control border-control-line" onPointerEnter={online.prefetch} onFocus={online.prefetch}>
-                  <Button size="lg" variant="secondary" className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
+                  <Button size="lg" variant="secondary" data-host-table className="mr-11 flex-1 whitespace-nowrap rounded-none border-0 px-1"
                     onClick={() => useGame.getState().hostTable(openMode ? "open" : undefined)}>
                     Host a table
                   </Button>
@@ -479,9 +506,9 @@ function Title({ arrive }: { arrive: boolean }) {
                 </div>
               ) : (
               <details className="seat-settings">
-                <summary aria-label="Your seat">
+                <summary id="your-seat" aria-label="Your seat" aria-labelledby={name ? "your-seat your-seat-name" : undefined}>
                   <SeatDot color={color ?? PLAYER_COLORS[0]!} className="size-4" />
-                  <span>{name || "Your seat"}</span>
+                  <span id="your-seat-name">{name || "Your seat"}</span>
                 </summary>
                 <div className="seat-body">
                   <input

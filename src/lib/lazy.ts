@@ -24,6 +24,8 @@ const settled: Tracked<void> = Object.assign(Promise.resolve(), { status: "fulfi
 
 // The boundary that catches a chunk's failure forgets it, so the next mount asks the network: keyed by the error thrown.
 const caught = new WeakMap<object, () => void>();
+// #3135: the file a failed chunk asked for, read off its import, for a browser whose error does not name it (Safari).
+const files = new WeakMap<object, string | undefined>();
 
 export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
   let pending: Tracked<M> | undefined;
@@ -52,7 +54,10 @@ export function chunk<M>(load: () => Promise<M>, recover?: RegExp) {
           if (pending === p) pending = undefined;
         };
         setTimeout(forget, 1000);
-        if (typeof e === "object" && e !== null) caught.set(e, forget);
+        if (typeof e === "object" && e !== null) {
+          caught.set(e, forget);
+          files.set(e, /[\w-]+\.js/.exec(String(load))?.[0]);
+        }
         failedUrl = chunkUrl(e) ?? failedUrl;
         throw e;
       },
@@ -213,6 +218,12 @@ function keepJoinCode() {
 // URLs it has reloaded for, so a chunk the network keeps refusing never loops, while a later deploy (new URLs) gets its one
 // reload too. `when()` keeps a page that holds a game from reloading over a blip. Storage can be blocked; then the page
 // never reloads itself.
+// #3135: leaving the page (a reload, a link, Back) also makes Safari's engine fail every chunk still on its way, before
+// `pagehide`. A reload then cuts off the leaving and spends the file's one reload. So the page first asks the host for
+// itself: a page being left is gone before the answer, or gets none. `beforeunload`, where the browser sends it (Safari on
+// an iPhone is said not to), holds the question for LEAVE_MS, for a slow leave to another site. Nothing is forgotten
+// meanwhile, so a page that stays after all, or comes back with the Back button, still gets its reload.
+const LEAVE_MS = 10_000;
 const RELOADED_KEY = "emberisle-chunk-reloaded";
 export function reloadOnStaleChunk(when: () => boolean) {
   let waiting = false;
@@ -242,10 +253,35 @@ export function reloadOnStaleChunk(when: () => boolean) {
     keepJoinCode();
     location.reload();
   };
+  const failed = new Set<unknown>();
+  let left = -LEAVE_MS;
+  const leaving = () => Math.max(0, left + LEAVE_MS - performance.now());
+  const check = async () => {
+    let stays = false;
+    for (let wait = 500; when() && !stays; wait = 5000) {
+      await new Promise((resolve) => setTimeout(resolve, Math.max(wait, leaving())));
+      stays = await fetch(location.href, { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
+      // A stalled network can let this answer and the new page through together: the new page gets a second to take over.
+      if (stays) await new Promise((resolve) => setTimeout(resolve, 1000));
+      stays &&= !leaving();
+    }
+    const errors = [...failed];
+    failed.clear();
+    for (const e of errors) attempt(chunkUrl(e) ?? files.get(e as object) ?? "?");
+  };
   const onError = (event: Event) => {
-    const url = chunkUrl((event as Event & { payload?: unknown }).payload) ?? "?";
-    if (![...chunkRecoveries].some((owns) => owns(url))) attempt(url);
+    const e = (event as Event & { payload?: unknown }).payload;
+    const url = chunkUrl(e) ?? "?";
+    if ([...chunkRecoveries].some((owns) => owns(url))) return;
+    if (failed.add(e).size === 1) void check();
+  };
+  const onLeave = () => {
+    left = performance.now();
   };
   window.addEventListener("vite:preloadError", onError);
-  return () => window.removeEventListener("vite:preloadError", onError);
+  window.addEventListener("beforeunload", onLeave);
+  return () => {
+    window.removeEventListener("vite:preloadError", onError);
+    window.removeEventListener("beforeunload", onLeave);
+  };
 }

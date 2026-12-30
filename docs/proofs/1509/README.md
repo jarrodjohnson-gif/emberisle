@@ -1,5 +1,7 @@
 # #1509: the upright phone table, option A
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1509).
+
 Real game, headless Chromium, device scale 2. One practice table is saved in `table.json`.
 Every picture loads that table, so before and after show the same board, hand and log.
 `before` is `main` at `7d531509`. `after` is this branch.

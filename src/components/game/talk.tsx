@@ -7,7 +7,6 @@ import { create } from "zustand";
 import { useGame } from "@/lib/game/store";
 import { chunk, steady } from "@/lib/lazy";
 import type { Reaction } from "@/lib/net/table";
-import { play } from "@/lib/sound";
 export { useMutedSeats } from "@/lib/use-muted-seats";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +38,7 @@ const SOUND_REST = 3000;
 export const LIFE = { react: 2000, sound: 3000, chat: 4000 } as const;
 const TAB_KEY = "emberisle-chat-tab";
 export const CONTROL =
-  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control bg-glass text-zinc-700 transition-transform duration-75 active:scale-[0.97] disabled:cursor-default disabled:opacity-50";
+  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control bg-glass text-zinc-700 disabled:cursor-default disabled:opacity-50";
 
 export type ChatTab = "chat" | "sounds";
 
@@ -93,9 +92,10 @@ useGame.subscribe((s, p) => {
     useTalk.setState({ reactLog: [], arrived: new Map(), cooling: false, resting: false });
     return;
   }
-  // The store's chat handler appends one line to the old array; a welcome replaces the array with the history.
+  // The store's chat handler appends one line to the old array; a welcome replaces the array with the history, and empties the
+  // reactions in the same step. #3199: that tells one line of history from a table's first line, when the old array was empty.
   const last = s.chat.at(-1);
-  if (s.chat !== p.chat && last && last !== p.chat.at(-1) && s.chat.at(-2) === p.chat.at(-1)) {
+  if (s.chat !== p.chat && s.reactions === p.reactions && last && last !== p.chat.at(-1) && s.chat.at(-2) === p.chat.at(-1)) {
     // Only ids still in the chat (the store keeps the last 50), so the map never outgrows it.
     const ids = new Set(s.chat.map((line) => line.id));
     const arrived = new Map([...useTalk.getState().arrived].filter(([id]) => ids.has(id)));
@@ -158,7 +158,6 @@ export function EmojiRow({ keys, dense }: { keys?: boolean | undefined; dense?: 
           aria-keyshortcuts={keys ? String(index + 1) : undefined}
           disabled={cooling}
           className={cn(CONTROL, "w-full text-2xl", dense && "h-8 text-xl")}
-          onPointerDown={() => play("ui_click")}
           onClick={() => sendReaction(emoji)}
         >
           <span aria-hidden="true">{emoji}</span>

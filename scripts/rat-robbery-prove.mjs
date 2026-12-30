@@ -187,7 +187,7 @@ try {
     check("layer: one traveller, one card, one group", objs.length === 4 && mats.length === 2);
     const ids = () => { const s = []; rat.group.traverse((o) => s.push(o.uuid, o.geometry?.uuid, o.material?.uuid)); return s.join(); };
     const before = ids();
-    for (let k = 0; k < 4; k++) { rat.reset(); runAt(rob(20 + k, k % 2 ? "p1" : "p1", `g${k}`), 9000 + k * 1000); for (let e = 0; e <= 800; e += 16) rat.step(9000 + k * 1000 + e, scene); }
+    for (let k = 0; k < 4; k++) { rat.reset(); runAt(rob(20 + k, k % 2 ? "p1" : "p2", `g${k}`), 9000 + k * 1000); for (let e = 0; e <= 800; e += 16) rat.step(9000 + k * 1000 + e, scene); }
     check("layer: later robberies reuse the same objects; no per-frame allocation", ids() === before && c === rat.card);
     rat.dispose();
     check("layer: dispose leaves Bruno's geometry and material alone and the shoulder rat shown", freed.body === 0 && shoulderRat.visible);
@@ -542,6 +542,7 @@ try {
       const withRatClips = await clips(false);
       const calmClips = await clips(true);
       check(`${tag}: sound: a theft starts the same clips with the rat as without it`, withRatClips.ran > 0 && calmClips.ran === 0 && JSON.stringify(withRatClips.clips) === JSON.stringify(calmClips.clips), { withRat: withRatClips, without: calmClips });
+      check(`${tag}: sound: a theft is heard at all, with the rat and without it`, withRatClips.clips.length > 0 && calmClips.clips.length > 0, { withRat: withRatClips.clips, without: calmClips.clips });
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await g(() => window.__sound.setMuted(true));
       const muted = await clips(false);

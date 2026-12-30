@@ -1,14 +1,15 @@
 // The table chat dock and the shared chat box. Design: docs/design/chat.md, and Chat C (#899, docs/design/chat-c/README.md):
 // one chat button opens one panel with two tabs, Chat (the log, the six emoji, the composer) and Sounds & stickers.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from "react";
 import { MessageSquare, Volume2, VolumeX } from "lucide-react";
 import { SeatDot } from "@/components/game/SeatDot";
 import { EmojiRow, Emote, setTab, SoundsTab, useMutedSeats, useTalk, type ChatTab, type ReactLine } from "@/components/game/talk";
+import { useMomentUp } from "@/components/game/Dice";
 import { useGame, type GameLogLine } from "@/lib/game/store";
 import type { ChatLine } from "@/lib/net/table";
 import { LazyBoundary } from "@/lib/lazy";
 import { OPEN_SOUND_EVENT } from "@/lib/sound-settings";
-import { cn } from "@/lib/utils";
+import { cn, composing } from "@/lib/utils";
 import { useViewport } from "@/lib/viewport";
 
 export { SeatBubbles } from "@/components/game/talk";
@@ -22,14 +23,23 @@ const focusNext = { current: false };
 // focus back once it is drawn again. A backdrop tap or the phone's too-short guard closes it without moving the focus.
 const focusOpen = { current: false };
 
+// The text after "@name" goes on with the same word, so it was another name. ASCII only: Japanese and Chinese put no space
+// after a name.
+const goesOn = (after: string) => /^\w/.test(after);
+
 // Text renders only as React children. The mention is found with split() on the literal "@name", never a regex.
+// #3199: it lights only for the whole name, and the longest name at the table that fits wins: "@Ember 2" is not Ember.
 function Mention({ text, name }: { text: string; name: string }) {
+  const seats = useGame((s) => s.seats);
   const parts = text.split(`@${name}`);
+  // The host's answer to a look at a table lists seats without names, whatever the type says.
+  const longer = seats.filter((s) => s.name !== name && s.name?.startsWith(name)).map((s) => s.name.slice(name.length));
+  const mine = (after: string) => !goesOn(after) && !longer.some((rest) => after.startsWith(rest) && !goesOn(after.slice(rest.length)));
   return (
     <>
       {parts.map((part, i) => (
         <span key={i}>
-          {i > 0 ? <mark className="rounded bg-accent/25 px-0.5 text-inherit">{`@${name}`}</mark> : null}
+          {i === 0 ? null : mine(part) ? <mark className="rounded bg-accent/25 px-0.5 text-inherit">{`@${name}`}</mark> : `@${name}`}
           {part}
         </span>
       ))}
@@ -42,7 +52,9 @@ function useMyName() {
   return useGame((s) => (s.spectator ? "" : (s.seats.find((x) => x.id === s.seatId)?.name ?? s.name)));
 }
 
-function Line({ line, me }: { line: ChatLine; me: string }) {
+// #3314: the three kinds of row are memo components. The stores keep a line's object for as long as the line lives, so a row
+// whose line did not change is not drawn again when another line arrives.
+const Line = memo(function Line({ line, me }: { line: ChatLine; me: string }) {
   // A soundboard tap is a light line: the speaker mark and the chip's label, not the "🔊" text the host sends.
   if (line.sound) {
     return (
@@ -63,10 +75,10 @@ function Line({ line, me }: { line: ChatLine; me: string }) {
       {me ? <Mention text={line.text} name={me} /> : line.text}
     </li>
   );
-}
+});
 
 // An emote or sticker as a light log line; repeats in a row from the same seat read "×n", as the seat bubble does.
-function ReactRow({ line, count }: { line: ReactLine; count: number }) {
+const ReactRow = memo(function ReactRow({ line, count }: { line: ReactLine; count: number }) {
   return (
     <li data-testid="react-line" data-emote={line.emote} className="flex items-center text-sm leading-snug text-zinc-700">
       <SeatDot color={line.color} className="mr-1 size-2" />
@@ -75,7 +87,7 @@ function ReactRow({ line, count }: { line: ReactLine; count: number }) {
       {count > 1 ? <span className="ml-1 text-caption font-semibold tabular-nums">×{count}</span> : null}
     </li>
   );
-}
+});
 
 const TABS: [ChatTab, string, typeof MessageSquare][] = [
   ["chat", "Chat", MessageSquare],
@@ -148,7 +160,7 @@ const ROLL_LINE = /^(.+) rolled (1[0-2]|[2-9])!$/;
 // and your own roll in green with the name bold, so it does not rest on colour alone. Only the online table lists the log (the dock),
 // and a watcher has no seat, so no roll is its own. `mine` is this seat's player name ("" for a watcher), worked out once by the
 // list that renders the rows, so no row subscribes to the store.
-function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
+const LogRow = memo(function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
   const roll = ROLL_LINE.exec(line.text);
   if (roll) {
     const own = mine !== "" && roll[1] === mine;
@@ -165,7 +177,14 @@ function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
       {line.text}
     </li>
   );
-}
+});
+
+// #3314: a game line has no id, so its row is keyed by a number given to its object the first time the list sees it. The
+// store keeps that object while the line is in the log (appendLog), so when the oldest line drops off a full log, every other
+// row keeps its key and its place. Keyed by position, each row took the next line's text.
+const logKeys = new WeakMap<GameLogLine, number>();
+let logSeq = 0;
+const logKey = (line: GameLogLine) => logKeys.get(line) ?? (logKeys.set(line, ++logSeq), logSeq);
 
 // The panel: the two tabs, then the Chat tab (the log, the six emoji and the input) or the Sounds & stickers tab.
 // `onEscape` is the dock's minimize; `actions` are the dock's Mute and Minimize, in the tab row.
@@ -174,7 +193,9 @@ function LogRow({ line, mine }: { line: GameLogLine; mine: string }) {
 // `bare`: no emoji row (the card over a sideways column, GapChat, which has room only for the lines and the input).
 export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape, actions, headerTestId, className }: { rows: number; minRows?: number; game?: boolean; dense?: boolean; narrow?: boolean; bare?: boolean; onEscape?: () => void; actions?: ReactNode; headerTestId?: string; className?: string }) {
   const chat = useGame((s) => s.chat);
-  const gameLog = useGame((s) => s.gameLog);
+  const logNow = useGame((s) => s.gameLog);
+  // #3234: a roll whose dice are still in the air is not told here yet.
+  const gameLog = useMomentUp((s) => s.before)?.gameLog ?? logNow;
   const code = useGame((s) => s.code);
   const draft = useGame((s) => s.chatDraft);
   const setDraft = useGame((s) => s.setChatDraft);
@@ -187,12 +208,13 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
   const tab = useTalk((s) => (spectator ? "chat" : s.tab));
   const { muted } = useMutedSeats(code);
   const me = useMyName();
-  const log = useRef<HTMLUListElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   // Reflow at either dimension can scroll the log before its resize observer repins it.
   const pinnedSize = useRef({ width: 0, height: 0 });
   const withLog = game;
-  const visibleChat = chat.filter((line) => !muted.has(line.seat));
+  // The mute hook hands back a new set at every draw, so the list below goes by what is in it.
+  const mutedKey = [...muted].join();
 
   useEffect(() => {
     const el = log.current;
@@ -221,17 +243,23 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
 
   // Chat, reaction and game lines in the order this browser saw them (every `at` stamp is its own clock, store.ts). The
   // sort is stable, so each kind keeps its own order when stamps tie. Reactions in a row from one seat fold into one "×n" line.
+  // #3314: the list is worked out again only when a line, the mute list or a name changes, so a typed letter (the draft is
+  // this component's too) leaves it and every row alone.
   type Row = { at: number; node: ReactNode } | { at: number; react: ReactLine; count: number };
-  const lines: Row[] = visibleChat.map((line) => ({ at: line.at, node: <Line key={`c${line.id}`} line={line} me={me} /> }));
-  for (const line of reactLog) if (!muted.has(line.seat)) lines.push({ at: line.at, react: line, count: 1 });
-  if (withLog) for (const [i, line] of gameLog.entries()) lines.push({ at: line.at, node: <LogRow key={`g${i}`} line={line} mine={mine} /> });
-  lines.sort((x, y) => x.at - y.at);
-  const rowsShown: Row[] = [];
-  for (const row of lines) {
-    const prev = rowsShown.at(-1);
-    if ("react" in row && prev && "react" in prev && prev.react.seat === row.react.seat && prev.react.emote === row.react.emote) prev.count++;
-    else rowsShown.push(row);
-  }
+  const rowsShown = useMemo(() => {
+    const lines: Row[] = [];
+    for (const line of chat) if (!muted.has(line.seat)) lines.push({ at: line.at, node: <Line key={`c${line.id}`} line={line} me={me} /> });
+    for (const line of reactLog) if (!muted.has(line.seat)) lines.push({ at: line.at, react: line, count: 1 });
+    if (withLog) for (const line of gameLog) lines.push({ at: line.at, node: <LogRow key={`g${logKey(line)}`} line={line} mine={mine} /> });
+    lines.sort((x, y) => x.at - y.at);
+    const shown: Row[] = [];
+    for (const row of lines) {
+      const prev = shown.at(-1);
+      if ("react" in row && prev && "react" in prev && prev.react.seat === row.react.seat && prev.react.emote === row.react.emote) prev.count++;
+      else shown.push(row);
+    }
+    return shown;
+  }, [chat, reactLog, gameLog, withLog, mutedKey, me, mine]);
 
   // #736 (P4A): Escape anywhere in the panel closes the panel (the dock's `onEscape`) and does nothing else: an armed build stays
   // armed (escape-disarm.ts stands aside for this panel), and no layer behind it hears the key. In the lobby, which has no
@@ -262,7 +290,8 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
         </div>
       ) : (
         <div id="chat-tabpanel" role={spectator ? undefined : "tabpanel"} aria-labelledby={spectator ? undefined : "chat-tab-chat"} className="flex min-h-0 flex-1 flex-col gap-2">
-          <ul
+          {/* #3116: the scroller is the live log and the list sits inside it. A ul with role="log" is no list, so its lines were no list items. */}
+          <div
             ref={log}
             data-testid="chat-log"
             role="log"
@@ -273,11 +302,13 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
               if (el.clientWidth !== pinnedSize.current.width || el.clientHeight !== pinnedSize.current.height) return;
               stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
             }}
-            className="flex min-h-0 flex-col gap-1 overflow-y-auto"
+            className="min-h-0 overflow-y-auto"
             style={{ height: rows * LINE_PX, minHeight: minRows * LINE_PX, flex: "1 1 auto" }}
           >
-            {rowsShown.map((row) => ("react" in row ? <ReactRow key={`r${row.react.id}`} line={row.react} count={row.count} /> : row.node))}
-          </ul>
+            <ul className="flex flex-col gap-1">
+              {rowsShown.map((row) => ("react" in row ? <ReactRow key={`r${row.react.id}`} line={row.react} count={row.count} /> : row.node))}
+            </ul>
+          </div>
           {spectator ? (
             // Read-only (docs/design/spectator.md): the log stays; the emoji and input are this one line.
             <p data-testid="chat-readonly" className="shrink-0 text-xs text-zinc-700">
@@ -296,14 +327,15 @@ export function ChatBox({ rows, minRows = 0, game, dense, narrow, bare, onEscape
                   onKeyDown={(e) => {
                     // Typing reaches nothing else (keys 1-6, Enter). Escape goes on to the panel's own handler above.
                     if (e.key !== "Escape") e.stopPropagation();
-                    if (e.key === "Enter") send();
+                    if (e.key === "Enter" && !composing(e)) send();
                   }}
                   className="h-11 min-w-0 flex-1 rounded-control bg-glass px-2 text-sm text-zinc-900 placeholder:text-zinc-700"
                 />
                 <button
                   type="button"
+                  data-press="silent"
                   onClick={send}
-                  className="h-11 min-w-11 cursor-pointer rounded-control bg-fg px-3 text-sm font-medium text-bg hover:bg-fg/90"
+                  className="h-11 min-w-11 cursor-pointer rounded-control bg-fg px-3 text-sm font-medium text-bg"
                 >
                   Send
                 </button>
@@ -337,43 +369,61 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   const seats = useGame((s) => s.seats);
   const seatId = useGame((s) => s.seatId);
   const code = useGame((s) => s.code);
-  const mode = useGame((s) => s.mode);
   const { muted, toggle } = useMutedSeats(code);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const [fit, setFit] = useState<{ above: boolean; maxHeight: number } | null>(null);
-  const targets = mode === "online" ? seats.filter((seat) => seat.id !== seatId && seat.name) : [];
+  // ChatDock only mounts the menu at an online table.
+  const targets = seats.filter((seat) => seat.id !== seatId && seat.name);
+  const rowClass = "min-h-[44px] shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 wrap-anywhere hover:text-zinc-900";
 
   // #2023: the list opens on the side of the toggle with more room (the phone dock prefers above) and is never taller than that
-  // room, so no row starts off screen; a list that cannot fit scrolls inside itself.
+  // room. A list that cannot fit scrolls inside itself and a cut row shows there is more.
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || !root.current) return;
+    const [button, panel] = root.current.children as unknown as [HTMLButtonElement, HTMLDivElement];
+    const { style } = panel;
     const place = () => {
-      const rect = toggleRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      // The bottom edge stops where the sheet stops its own Send button (its bottom padding: 8 px, or the home-bar inset).
-      const sheet = toggleRef.current?.closest('[data-testid="chat-sheet"]');
-      const edge = (sheet && Number.parseFloat(getComputedStyle(sheet).paddingBottom)) || 8;
-      const roomAbove = rect.top - 8;
-      const roomBelow = window.innerHeight - rect.bottom - 8 - edge;
-      const natural = (targets.length + 1) * 48 + 12;
-      const [near, far] = above ? [roomAbove, roomBelow] : [roomBelow, roomAbove];
-      const useAbove = (near < Math.min(220, natural) && far > near) !== above;
-      const room = Math.max(0, Math.min(220, useAbove ? roomAbove : roomBelow));
-      // A list that cannot fit ends part way through a row, so the cut row shows there is more to scroll to.
-      setFit({ above: useAbove, maxHeight: natural > room ? Math.min(room, Math.max(1, Math.floor((room - 32) / 48)) * 48 + 32) : room });
+      const { top, right: anchor, bottom } = button.getBoundingClientRect();
+      const css = getComputedStyle(panel);
+      const gap = parseFloat(css.marginTop);
+      const sheet = panel.closest('[data-testid=chat-sheet]');
+      const edge = sheet ? getComputedStyle(sheet) : css;
+      const left = Math.max(12, parseFloat(edge.paddingLeft));
+      const right = innerWidth - Math.max(12, parseFloat(edge.paddingRight));
+      const available = right - left + "px";
+      style.maxWidth = available;
+      style.minWidth = `min(10rem,${available})`;
+      style.right = anchor - Math.max(left + panel.offsetWidth, Math.min(anchor, right)) + "px";
+      // A spilling sheet clips everything above its own top edge.
+      const roomAbove = top - gap - (!above && sheet ? sheet.getBoundingClientRect().top : parseFloat(css.getPropertyValue("--mute-top")) || 0);
+      const roomBelow = innerHeight - bottom - gap - parseFloat(edge.paddingBottom);
+      const natural = panel.scrollHeight;
+      const room = Math.min(220, Math.max(roomAbove, roomBelow, 0));
+      const fits = Math.min(room, natural);
+      const useAbove = above ? roomAbove >= fits : roomBelow < fits;
+      let maxHeight = room;
+      if (natural > room) {
+        // Leave the first row whole. The extra 2 px keeps the ordinary 44 px rows' cut at the same height.
+        for (const row of [...panel.children].slice(1) as HTMLElement[]) {
+          const cut = row.offsetTop + row.offsetHeight / 2 + 2;
+          if (cut > room) break;
+          maxHeight = cut;
+        }
+      }
+      style.top = useAbove ? "" : "100%";
+      style.bottom = useAbove ? "100%" : "";
+      style.maxHeight = maxHeight + "px";
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [open, targets.length, above]);
+  });
 
 
   // Outside the chat panel, Escape closes only this list. Inside it, ChatBox closes the whole dock (#736, P4A).
   useEffect(() => {
     if (!open) return;
-    const back = () => toggleRef.current?.focus();
+    const back = () => (root.current?.firstElementChild as HTMLElement | null)?.focus();
     // The press moves focus after pointerdown (on touch, at its click), so focus goes back once that press clicks,
     // and only if it left focus nowhere. A press that starts a pan has no click, and the next press drops the wait.
     const onDown = (e: PointerEvent) => {
@@ -406,7 +456,6 @@ function MuteMenu({ above = false }: { above?: boolean }) {
   return (
     <div className="relative" ref={root}>
       <button
-        ref={toggleRef}
         type="button"
         data-testid="chat-mute-toggle"
         aria-label="Mute players"
@@ -425,25 +474,21 @@ function MuteMenu({ above = false }: { above?: boolean }) {
           data-testid="chat-mute-panel"
           role="group"
           aria-label="Mute players"
-          style={{ maxHeight: fit?.maxHeight ?? 220 }}
-          className={cn(
-            "absolute right-0 z-40 flex min-w-40 scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md",
-            (fit ? fit.above : above) ? "bottom-full mb-2" : "top-full mt-2",
-          )}
+          className="absolute z-40 mt-2 mb-2 flex w-max scroll-py-2 flex-col gap-1 overflow-y-auto rounded-chip bg-glass p-2 shadow-[0_8px_32px_rgb(28_25_21/0.18)] backdrop-blur-md [--mute-top:env(safe-area-inset-top)]"
         >
           {targets.map((seat) => {
             const isMuted = muted.has(seat.id);
+            const action = isMuted ? "Unmute" : "Mute";
             return (
               <button
                 key={seat.id}
                 type="button"
                 data-testid={`chat-mute-seat-${seat.id}`}
-                aria-label={`${isMuted ? "Unmute" : "Mute"} player ${seat.name}`}
                 aria-pressed={isMuted}
                 onClick={() => toggle(seat.id)}
-                className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
+                className={rowClass}
               >
-                {isMuted ? `Unmute ${seat.name}` : `Mute ${seat.name}`}
+                {`${action} ${seat.name}`}
               </button>
             );
           })}
@@ -454,7 +499,7 @@ function MuteMenu({ above = false }: { above?: boolean }) {
               setOpen(false);
               window.dispatchEvent(new Event(OPEN_SOUND_EVENT));
             }}
-            className="h-11 shrink-0 cursor-pointer rounded-control bg-glass px-3 text-left text-sm text-zinc-700 hover:text-zinc-900"
+            className={rowClass}
           >
             Sound
           </button>

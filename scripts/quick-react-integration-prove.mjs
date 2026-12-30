@@ -34,7 +34,7 @@ for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 const hostPort = await waitForHostPort(host);
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
-const browser = await chromium.launch();
+const browser = await chromium.launch({ paintBoard: false });
 const url = `http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${hostPort}`;
 
 const T0 = Date.now();
@@ -121,7 +121,7 @@ async function tabsFit(t, scope, where, oneLine = true) {
       const label = tab.querySelector("span");
       const r = tab.getBoundingClientRect();
       const h = label.getBoundingClientRect().height;
-      return { text: label.textContent, h, one: h < 1.5 * parseFloat(getComputedStyle(label).lineHeight), whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
+      return { text: label.textContent, h, inTab: label.getBoundingClientRect().top >= r.top - 0.5 && label.getBoundingClientRect().bottom <= r.bottom + 0.5, one: h < 1.5 * parseFloat(getComputedStyle(label).lineHeight), whole: label.scrollWidth <= label.clientWidth, big: r.width >= 43.5 && r.height >= 43.5 };
     }), scope);
     // The tabs read the text size after a layout pass, so give them a moment to settle.
     let got = await measure();
@@ -131,6 +131,7 @@ async function tabsFit(t, scope, where, oneLine = true) {
     }
     check(got.length === 2 && got.every((x) => x.one || !oneLine), `${where} ${size.width}x${size.height} at ${size.pct}%: each tab label is one line high ${JSON.stringify(got)}`);
     check(got.length === 2 && got.every((x) => x.whole && x.big), `${where} ${size.width}x${size.height} at ${size.pct}%: both tab labels show whole, each tab at least 44x44 ${JSON.stringify(got)}`);
+    check(got.length === 2 && got.every((x) => x.inTab), `${where} ${size.width}x${size.height} at ${size.pct}%: each tab label, wrapped or not, stays inside its own tab ${JSON.stringify(got)}`);
   }
   await get(t, () => { document.documentElement.style.fontSize = ""; });
   await t.page.setViewportSize({ width: SIZES[0].width, height: SIZES[0].height });

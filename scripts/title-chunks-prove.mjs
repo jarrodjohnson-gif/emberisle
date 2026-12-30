@@ -125,14 +125,21 @@ try {
     check(await settings.getByRole("combobox").count() === 0, "held settings body is isolated from core title controls");
     check(await page.getByRole("button", { name: "Host a table", exact: true }).isVisible(), "held settings retain Host");
     release();
-    for (const label of ["Practice", "Online", "Hotseat"]) {
+    for (const label of ["Practice", "Online", "Pass and play"]) {
       const select = page.getByRole("combobox", { name: label + " wayfarer" });
       await select.waitFor(); check(await select.inputValue() === "on", label + " keeps its existing default");
     }
     await page.getByRole("combobox", { name: "Online wayfarer" }).selectOption("off");
     check(await page.getByRole("combobox", { name: "Online wayfarer" }).inputValue() === "off" &&
       await page.evaluate(() => window.__emberisle.getState().wayfarerChoices.online === "off"), "loaded settings preserve their existing store action and show the choice");
-    check((await page.locator("#wayfarer-help").textContent()) === "Off never moves or blocks. Sevens still discard. Off fortunes add to the army.", "existing settings help text retained");
+    check((await page.locator("#wayfarer-help").textContent()) === "Off: the wayfarer never moves or blocks. Sevens still discard, and its fortunes add to the army.", "existing settings help text retained");
+    // #3154: the switches sit under words that say what they switch, and those words are the group's name for a screen reader.
+    const group = page.getByRole("group", { name: "Wayfarer moves", exact: true });
+    const heading = await group.getByText("Wayfarer moves", { exact: true }).boundingBox();
+    const first = await group.getByRole("combobox").first().boundingBox();
+    check(heading.height >= 12 && heading.width >= 60 && heading.y + heading.height <= first.y + 1, "a visible heading above the first switch names the wayfarer", { heading, first });
+    const names = await group.getByRole("combobox").evaluateAll(els => els.map(el => el.getAttribute("aria-label")));
+    check(names.length === 3 && names.every(name => name.endsWith(" wayfarer")), "the heading's group holds the three wayfarer switches and no other", names);
   });
   await controlled("WayfarerOptions", true, async page => {
     await page.getByRole("button", { name: "Host a table", exact: true }).click();

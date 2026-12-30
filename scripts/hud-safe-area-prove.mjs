@@ -31,6 +31,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const CHAT_PENDING = false;
@@ -64,7 +65,7 @@ const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
 process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
-  env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
+  env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, OPEN_CAP: "100" },
 });
 process.on("exit", () => host.kill());
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
@@ -79,7 +80,7 @@ await vite.listen();
 const URL_ = `http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${hostPort}`;
 
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 
 const errors = [];
@@ -147,6 +148,23 @@ async function prove(p, moment, { island = true } = {}) {
       const sel = 'button, a[href], input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])';
       const chat = (el) =>
         !!el.closest('[data-testid="chat-sheet"], section[aria-label="Table chat"]') || /^Open chat/.test(el.getAttribute("aria-label") ?? "");
+      // CSS promotes visible overflow-x to auto beside non-visible overflow-y. Probe the independent x rule,
+      // restoring the exact inline style before measuring. Only a real horizontal scroller may trim sideways.
+      const xOverflow = new WeakMap();
+      const horizontal = (a, x, y) => {
+        if (x !== "auto" || y === "visible" || y === "clip") return x;
+        if (!xOverflow.has(a)) {
+          const inline = a.getAttribute("style");
+          const { scrollLeft, scrollTop } = a;
+          a.style.setProperty("overflow-y", "visible", "important");
+          try { xOverflow.set(a, getComputedStyle(a).overflowX); }
+          finally {
+            if (inline === null) a.removeAttribute("style"); else a.setAttribute("style", inline);
+            a.scrollLeft = scrollLeft; a.scrollTop = scrollTop;
+          }
+        }
+        return xOverflow.get(a);
+      };
       const out = [];
       const chatOut = [];
       const small = [];
@@ -162,7 +180,7 @@ async function prove(p, moment, { island = true } = {}) {
         for (let a = el.parentElement; a; a = a.parentElement) {
           const { overflowX, overflowY } = getComputedStyle(a);
           const c = a.getBoundingClientRect();
-          if (/auto|scroll/.test(overflowX)) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
+          if (/auto|scroll/.test(horizontal(a, overflowX, overflowY))) Object.assign(r, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right) });
           if (/auto|scroll/.test(overflowY)) Object.assign(r, { top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) });
         }
         if (r.right - r.left < 1 || r.bottom - r.top < 1) continue;
@@ -226,7 +244,11 @@ async function prove(p, moment, { island = true } = {}) {
     const hit = [];
     for (const el of document.querySelectorAll('[data-testid="banner"], [data-testid="first-game-coach"]')) {
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-      const b = el.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      // A tip in the sideways column scrolls with it (#3342): only what the column shows of it can sit on a seat.
+      const col = el.closest(".hud-col")?.getBoundingClientRect() ?? r;
+      const b = { left: r.left, right: r.right, top: Math.max(r.top, col.top), bottom: Math.min(r.bottom, col.bottom) };
+      if (b.bottom <= b.top) continue;
       if (seats.some((s) => b.left < s.right - 0.5 && b.right > s.left + 0.5 && b.top < s.bottom - 0.5 && b.bottom > s.top + 0.5)) hit.push(`${el.dataset.testid}@${b.left | 0},${b.top | 0}-${b.right | 0},${b.bottom | 0}`);
     }
     return hit;
@@ -540,6 +562,7 @@ async function practice(spec) {
   const seat = page.locator(`[data-menu-trigger="${await page.evaluate(() => window.__emberisle.getState().localId)}"]`);
   await seat.click();
   await page.getByTestId("player-menu").getByRole("button").first().waitFor({ timeout: STEP_MS });
+  await sheetAtRest(page.getByTestId("player-menu"));
   await prove(p, "player menu", { island: false });
   await seat.click();
   await page.getByTestId("player-menu").waitFor({ state: "detached" });
@@ -548,11 +571,13 @@ async function practice(spec) {
   await prove(p, "Table menu open", { island: false });
   await page.getByRole("button", { name: "How to play" }).click();
   await page.getByRole("dialog", { name: "How to play" }).waitFor();
+  await sheetAtRest(page.getByRole("dialog", { name: "How to play" }));
   await prove(p, "How to play", { island: false });
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "How to play" }).waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Trade", exact: true }).click();
   await page.getByTestId("trade-panel").waitFor();
+  await sheetAtRest(page.getByTestId("trade-panel"));
   await prove(p, "trade panel", { island: false });
   await centred(p, "trade panel", ".trade-composer");
   await page.keyboard.press("Escape");

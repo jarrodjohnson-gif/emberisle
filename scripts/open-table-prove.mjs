@@ -51,7 +51,7 @@ for (let tries = 0; ; tries++) {
     await new Promise((r) => setTimeout(r, 500));
   }
 }
-const browser = await chromium.launch();
+const browser = await chromium.launch({ paintBoard: false });
 
 mkdirSync("test-results", { recursive: true });
 const T0 = Date.now();

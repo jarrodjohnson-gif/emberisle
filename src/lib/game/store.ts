@@ -171,6 +171,8 @@ export interface GameLogLine {
   text: string;
 }
 export const GAME_LOG_MAX = 200;
+// How long an online log line waits for the state of its move.
+const LOG_WAIT_MS = 50;
 const WATER_KEY = "emberisle-water";
 const VIEW_KEY = "emberisle-view";
 const BOARD_KEY = "emberisle-board-look";
@@ -293,15 +295,21 @@ type CounterClose = { tradeId: string; counterId: string; by: string; why: "no" 
 // (`turnRules.paired`) before the game exists, so no action reaches an expanded state without them. Only the newest deal
 // lands: another start, Back on the Play page, or leaving a game (`dropDeal`) while the module is on its way drops the
 // earlier one. A failed load says so, and the next press asks again (chunk retries the file).
-const expanded = chunk(() => import("./expanded"));
+export const expanded = chunk(() => import("./expanded"));
 let deals = 0;
 export const dropDeal = () => deals++;
 function deal(o: GameOptions, go: (s: GameState) => void) {
   const n = ++deals;
-  if (o.humans.length + o.bots < 5) return go(createGame(o));
+  const start = (s: GameState) => {
+    // The older saved game goes now, not once the chunk that saves this one is here (#3099).
+    remember(PRACTICE_KEY, 0, "");
+    go(s);
+    void practiceSave.prefetch();
+  };
+  if (o.humans.length + o.bots < 5) return start(createGame(o));
   const error = "Could not load. Try again.";
   expanded.load().then(
-    (m) => n === deals && go(m.createExpandedGame(o)),
+    (m) => n === deals && start(m.createExpandedGame(o)),
     () => n === deals && useGame.setState({ error, toast: error }),
   );
 }
@@ -326,7 +334,7 @@ function gameResult(r: unknown): GameResult | null {
 
 // The window listeners that wake a backing-off table; one connection at a time, so one remover.
 let stopWake: (() => void) | null = null;
-function clearWake() {
+export function clearWake() {
   stopWake?.();
   stopWake = null;
 }
@@ -347,10 +355,25 @@ let offerSeq = 0;
 const counterModule = chunk(() => import("./practice-counter"));
 let practiceCounter: typeof import("./practice-counter") | undefined;
 // `${turn}:${bot}` of the last bot turn that had its one chance to ask the table.
-let botAsked = "";
+export let botAsked = "";
+export const setBotAsked = (turn: string) => (botAsked = turn);
 // #2048: the bank trades one tap still owes online, each sent on the state the previous one produced (table.ts `act`):
 // the push whose hand holds `got` of the kind just asked for. Any other action of ours, or a new socket, drops them.
 let bankRest: { trades: Extract<Action, { type: "bankTrade" }>[]; want: Resource; got: number; turn: number; current: string } | null = null;
+// #3083: the move this page sent online that the host has not answered yet. Until then the page still shows the table from
+// before it, so a second tap is held: nothing is sent, and nothing is said. The host answers every move, by a state with a
+// new `seq` or by an error; a new socket and leaving end the wait too. `discard`: other players discard at the same time,
+// so only a state in which this player owes nothing answers it.
+let sent: { seq: number; discard: boolean } | null = null;
+type TradeDraft = Record<"give" | "want", Record<Resource, number>>;
+const NONE = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
+const NO_GOODS: TradeDraft = { give: NONE, want: NONE };
+// #3087: the offer this page asked the table online and has not seen on it yet. If it does not get there, the sheet comes back
+// with its goods. Bound to its connection, so another table never opens it; the player opening or closing the sheet ends it.
+let asked: ({ net: TableClient; seq: number; turn: number } & TradeDraft) | null = null;
+const AWAY = "Reconnecting…";
+// A move, a trade message and a more-time vote return what the client's `act` says, though their types hide it: false is not sent.
+const unsent = (went: unknown) => went === false && (useGame.getState().refuse(AWAY), true);
 // The last proposal every bot was explicitly declined, keyed only by bot and named goods.
 export const botDeclined = new Map<string, { give: Bag; want: Bag }>();
 function clearOfferTimers() {
@@ -360,6 +383,10 @@ function clearOfferTimers() {
   if (outcomeTimer) clearTimeout(outcomeTimer);
   outcomeTimer = null;
 }
+
+// #3086: what a player asks for outside the moves of a turn. The table client drops these unsent when a seat is won back, so
+// while the connection is down they are refused instead: a late Ready or Start could start a game nobody expects.
+const REFUSED_DOWN = ["ready", "start", "setVictoryTarget", "addBot", "removeBot", "again", "wantAgain", "need", "react", "sound", "ttt"] as const;
 
 const clearPlay = (): Partial<GameStore> => ({
   error: null,
@@ -376,6 +403,7 @@ const clearPlay = (): Partial<GameStore> => ({
   tradeTaker: null,
   tradeOpen: false,
   tradeOpener: null,
+  tradeDraft: NO_GOODS,
   menuFor: null,
   legal: null,
   turnTimer: null,
@@ -403,6 +431,7 @@ const clearTable = (): Partial<GameStore> => ({
   lobbyLog: "",
   seatId: "",
   isHost: false,
+  hosting: null,
   ttt: null,
 });
 
@@ -476,8 +505,8 @@ interface GameStore {
   goTitle: () => void;
   dispatch: (action: Action, asId?: string, automated?: boolean) => { ok: boolean; state?: GameState; error?: string };
   // One tap's bank trades, one per kind (#1925): applied at once locally; online, one per state push in the same turn (#2048).
-  bankTrades: (trades: Extract<Action, { type: "bankTrade" }>[]) => boolean;
-  runBots: () => void;
+  bankTrades: (trades: Extract<Action, { type: "bankTrade" }>[], automated?: boolean) => boolean;
+  runBots: (endOnly?: boolean) => void;
   pickHex: (id: string) => void;
   pickVertex: (id: string) => void;
   pickEdge: (id: string) => void;
@@ -500,6 +529,8 @@ interface GameStore {
   connectionHealth: import("@/lib/net/table").ConnectionHealth;
   code: string;
   isHost: boolean;
+  // #3333: this player's own table that is still open, after the host refused a second one. The secret is its host seat's.
+  hosting: { code: string; secret: string } | null;
   tableVictoryTarget: VictoryTarget;
   // #1611: set at an expanded table (five or six seats), from its seat list.
   tableVariant?: "expanded" | undefined;
@@ -528,6 +559,8 @@ interface GameStore {
   // Bumped by the first game state after each welcome, in the same update that loads it (a join, a page-load rejoin or a
   // reconnect). The turn moment and gain lines take that state as their baseline and say nothing about it.
   synced: number;
+  // #3262: the seat that last had the device in pass and play; null after a load. Another seat's hand waits for its tap (covered).
+  seen: string | null;
   // A welcome has come and its first state has not: loadState bumps `synced`.
   resync: boolean;
   // How many spectators the table has, from `seats {watching}` (#347).
@@ -536,6 +569,9 @@ interface GameStore {
   ttt: TttMsg | null;
   // Sit back down in the seat this browser held (localStorage), e.g. after a reload (#196).
   rejoinTable: () => boolean;
+  // #3333: go back to the table in `hosting`, or end it for everyone.
+  rejoinHosted: () => void;
+  closeHosted: () => void;
   setReady: (value: boolean) => void;
   // Lobby: change this seat's name (the host validates and answers with `seats`) and remember it for the title.
   renameSeat: (name: string) => void;
@@ -594,20 +630,24 @@ interface GameStore {
   counters: TradeCounter[];
   counterUsed: string[];
   counterClosed: CounterClose | null;
-  counterTrade: (tradeId: string, give: Bag, want: Bag) => Promise<void>;
-  answerCounter: (tradeId: string, counterId: string, yes: boolean) => Promise<void>;
-  cancelCounter: (tradeId: string, counterId: string) => Promise<void>;
+  // False when it did not go out.
+  counterTrade: (tradeId: string, give: Bag, want: Bag) => Promise<void> | boolean;
+  answerCounter: (tradeId: string, counterId: string, yes: boolean) => Promise<void> | boolean;
+  cancelCounter: (tradeId: string, counterId: string) => Promise<void> | boolean;
   tradeOutcome: string | null;
   tradeTaker: string | null;
   tradeOpen: boolean;
   // Who opened the panel, so focus can go back there on close (Safari does not focus buttons on click, #302).
   tradeOpener: HTMLElement | null;
+  // #3087: the goods the sheet opens with: those of an offer that did not reach the table, or none.
+  tradeDraft: TradeDraft;
   setTradeOpen: (v: boolean, opener?: HTMLElement | null) => void;
   // #488: counts the commits that land a lazily loaded dock or panel after its flag above flipped, so the island measures
   // the hole it leaves once more (IslandCanvas keys its measure on chatOpen, tradeOpen and this). It only ever grows.
   chromeSeq: number;
   chromeLanded: () => void;
-  askTable: (give: Bag, want: Bag) => void;
+  // False when the offer did not go out; the sheet is then still open.
+  askTable: (give: Bag, want: Bag) => boolean;
   answerTrade: (yes: boolean) => void;
   // The asker takes back its own open offer (#1245).
   cancelTrade: () => void;
@@ -623,9 +663,9 @@ const here = (url = hostUrl(location)) => new URL(url).href;
 
 // A seat saved on another ?host= is not this host's: it reads as none, so its secret never goes here (#2049).
 // An entry from before the host was saved has none, and passes once: its next welcome writes the host.
-export function savedSeat(url?: string): { code: string; secret: string } | null {
+export function savedSeat(url?: string, key = SEAT_KEY): { code: string; secret: string } | null {
   try {
-    const raw = localStorage.getItem(SEAT_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const v = JSON.parse(raw) as { host?: unknown; code?: unknown; secret?: unknown };
     return typeof v.code === "string" && typeof v.secret === "string" && (v.host === undefined || v.host === here(url)) ? { code: v.code, secret: v.secret } : null;
@@ -644,6 +684,29 @@ function inPlayAtSavedSeat() {
     return !!seat && [seat.code, `${here()} ${seat.code}`].includes(localStorage.getItem(LIVE_KEY)!);
   } catch {
     return false;
+  }
+}
+
+// #3099, #3202: the saved practice or pass and play game (practice-save.ts). PRACTICE_TAB is this tab's own mark: the seed of the game it is playing.
+export const PRACTICE_KEY = "emberisle-practice-save";
+export const PRACTICE_TAB = "emberisle-practice";
+const practiceSave = chunk(() => import("./practice-save"));
+
+// This page load is a reload of a tab with a practice game. A join or watch link in the URL wins. Keep index.html's test alike.
+function practiceHere() {
+  try {
+    return !!sessionStorage.getItem(PRACTICE_TAB) && !/[?&](code|watch)=/i.test(location.search);
+  } catch {
+    return false;
+  }
+}
+
+// The title is up, or the table's drawing failed: a reload of this tab opens the title.
+export function leavePractice() {
+  try {
+    sessionStorage.removeItem(PRACTICE_TAB);
+  } catch {
+    // storage can be blocked
   }
 }
 
@@ -668,6 +731,19 @@ function rememberSeat(seat: { host: string; code: string; secret: string } | nul
     }
   } catch {
     // storage can be blocked; the game still plays, it just cannot rejoin after a reload
+  }
+}
+
+// #3333: the host seat this browser left in a running game. The host holds it, so the Play page can offer the way back, or
+// close the table. Kept apart from SEAT_KEY, which a reload rejoins by itself: leaving on purpose must not do that.
+const LEFT_KEY = "emberisle-left-seat";
+function rememberLeft(keep: boolean) {
+  try {
+    const seat = keep && localStorage.getItem(SEAT_KEY);
+    if (seat) localStorage.setItem(LEFT_KEY, seat);
+    else localStorage.removeItem(LEFT_KEY);
+  } catch {
+    // storage can be blocked; the Play page then only says that the table is open
   }
 }
 
@@ -730,6 +806,17 @@ function tap(note: CommitNote) {
   }
 }
 
+// #3262: the seat the device belongs to in pass and play: the first seat still owing a discard, whoever rolled the 7, else the
+// seat on turn.
+export const holder = (s: GameState) => (s.phase === "discard" && s.players.find((p) => s.discardNeeded[p.id]! > 0)?.id) || s.current;
+// True while that seat's hand waits under the "Pass to" cover (PassCover.tsx). A seat with nothing private yet needs none: the
+// roll-off and the opening, until its first goods (as HandDock).
+export function covered({ mode, state, seen }: GameStore) {
+  if (mode !== "hotseat" || !state || state.phase === "over") return false;
+  const id = holder(state);
+  return id !== seen && (!/^(rollOff|setup)/.test(state.phase) || Object.values(state.players.find((p) => p.id === id)!.resources).some(Boolean));
+}
+
 export const useGame = create<GameStore>((set, get) => ({
   screen: "title",
   name: savedName(),
@@ -761,6 +848,7 @@ export const useGame = create<GameStore>((set, get) => ({
   connectionHealth: { status: "Offline", rtt: null },
   code: "",
   isHost: false,
+  hosting: null,
   tableVictoryTarget: 10,
   seats: [],
   legal: null,
@@ -769,6 +857,7 @@ export const useGame = create<GameStore>((set, get) => ({
   lobbyLog: "",
   spectator: false,
   synced: 0,
+  seen: null,
   resync: false,
   watching: 0,
   ttt: null,
@@ -794,6 +883,7 @@ export const useGame = create<GameStore>((set, get) => ({
   tradeOutcome: null, tradeTaker: null,
   tradeOpen: false,
   tradeOpener: null,
+  tradeDraft: NO_GOODS,
   chromeSeq: 0,
   menuFor: null,
   setName: (n) => {
@@ -904,7 +994,7 @@ export const useGame = create<GameStore>((set, get) => ({
       }),
     );
   },
-  restoring: typeof window !== "undefined" && inPlayAtSavedSeat(),
+  restoring: typeof window !== "undefined" && (inPlayAtSavedSeat() || practiceHere()),
   loadState: (s, localId, host, table) => {
     if (!get().state || (get().state?.phase === "over" && s.phase !== "over") || (table && table !== get().table)) resetTradePlease();
     // A push that leaves the turn alone (a seat rejoining) keeps an open picker, with the host's fresh victims (#1110).
@@ -926,12 +1016,16 @@ export const useGame = create<GameStore>((set, get) => ({
     });
   },
   goTitle: () => {
-    bankRest = null;
+    bankRest = sent = null;
     dropDeal();
     resetTradePlease();
     cancelForeground();
     // Leaving on purpose frees the seat; only a drop keeps it. A watcher never held one, and the saved seat may be another table's.
-    if (!get().spectator) rememberSeat(null);
+    if (!get().spectator) {
+      const { mode, state, seats, seatId, isHost } = get();
+      if (mode === "online" && state && state.phase !== "over" && (seats.find((s) => s.id === seatId)?.host ?? isHost)) rememberLeft(true);
+      rememberSeat(null);
+    }
     clearWake();
     clearBanner();
     clearKnocks();
@@ -946,9 +1040,15 @@ export const useGame = create<GameStore>((set, get) => ({
     if (!state) return { ok: false, error: "No game." };
     if (spectator) return { ok: false, error: "Watching only." };
     if (mode === "online") {
+      if (sent) return { ok: false };
       bankRest = null;
       // The host is the rules; its next state message updates the board.
-      if (!net?.act(action)) return { ok: false, error: "Not available online." };
+      if (!net?.act(action)) {
+        // #3122: a tap that cannot go out is refused, never kept. What the page sends by itself says nothing.
+        if (!automated) get().refuse(AWAY);
+        return { ok: false, error: AWAY };
+      }
+      sent = { seq: state.seq, discard: action.type === "discard" };
       set({ buildMode: "none", roadPicks: [], pendingSteal: null });
       return { ok: true };
     }
@@ -962,7 +1062,7 @@ export const useGame = create<GameStore>((set, get) => ({
     const nextState = automated
       ? logBotAction(state, res.state, action, actor, state.players.find((p) => p.id === actor)?.name.replace(/ \(bot\)$/i, "") ?? actor)
       : res.state;
-    set({ state: nextState, localTrade: get().localTrade + Number(action.type === "bankTrade" || (action.type === "respondTrade" && action.accept)), gameLog: appendLog(get().gameLog, newLog(state.log, nextState.log)), error: null, announcement: null, toast: null, buildMode: "none", roadPicks: [], pendingSteal: null });
+    set({ state: nextState, seen: holder(state), localTrade: get().localTrade + Number(action.type === "bankTrade" || (action.type === "respondTrade" && action.accept)), gameLog: appendLog(get().gameLog, newLog(state.log, nextState.log)), error: null, announcement: null, toast: null, buildMode: "none", roadPicks: [], pendingSteal: null });
     hear(state, nextState, localId, mode);
     tap({ deal: deals, before: state, after: nextState, action, actor, automated });
     const robbery = captureRobbery(`${deals}`, state, res.state, actor, action);
@@ -990,19 +1090,22 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     return { ok: true, state: nextState };
   },
-  bankTrades: (trades) => {
+  bankTrades: (trades, automated) => {
     const { state, mode, dispatch } = get();
     if (mode !== "online" || !state) return trades.every((t) => dispatch(t).ok);
     const [first, ...rest] = trades;
-    if (!dispatch(first!).ok) return false;
+    if (!dispatch(first!, undefined, automated).ok) return false;
     const held = state.players.find((p) => p.id === get().localId)?.resources[first!.want] ?? 0;
     if (rest.length) bankRest = { trades: rest, want: first!.want, got: held + (first!.count ?? 1), turn: state.turn, current: state.current };
     return true;
   },
-  runBots: () => {
+  // #3445: `endOnly` is the call with no pause: it ends a bot's turn as its last move lands, and does nothing else. A turn
+  // whose roll paid this seat waits for the usual call, or the next bot's roll would take the goods before they fly.
+  runBots: (endOnly) => {
     const { state, dispatch, mode } = get();
     // Online, the host runs the bots; a bot move sent as our own intent only draws "Not your turn."
     if (!state || mode === "online" || state.phase === "over") return;
+    if (endOnly && (state.phase !== "main" || state.lastProduction?.some((g) => g.player === get().localId))) return;
     if (state.phase === "discard") {
       for (const p of state.players) {
         if (p.kind === "bot" && (state.discardNeeded[p.id] ?? 0) > 0) {
@@ -1020,12 +1123,13 @@ export const useGame = create<GameStore>((set, get) => ({
     // Once per bot turn, before its other moves, the bot may ask the table (#363). A partner asks nobody: expanded.ts's
     // pairedTradeAsk, inline here because calling it through the loaded module costs the index chunk more (#1609).
     if (state.phase === "main" && !offer && state.role !== "partner" && botAsked !== `${state.turn}:${cur.id}`) {
-      botAsked = `${state.turn}:${cur.id}`;
       const ask = chooseTradeAsk(state, cur.id, botDeclined.get(cur.id));
+      if (endOnly && ask) return;
+      botAsked = `${state.turn}:${cur.id}`;
       if (ask) return openOffer(set, get, cur.id, ask.give, ask.want, true);
     }
     const a = chooseBotAction(state, cur.id);
-    if (a) dispatch(a, cur.id, true);
+    if (a && (!endOnly || a.type === "endTurn")) dispatch(a, cur.id, true);
   },
   pickHex: (id) => {
     const { state, localId, mode, buildMode, legal, dispatch } = get();
@@ -1057,20 +1161,21 @@ export const useGame = create<GameStore>((set, get) => ({
     play("ui_error");
   },
   confirmPlace: () => {
-    const { pendingPlace: p, pickHex, pickVertex, pickEdge } = get();
+    const { pendingPlace: p, pickHex, pickVertex, pickEdge, mode, errorSeq } = get();
     if (!p) return;
     set({ pendingPlace: null });
     if (p.kind === "hex") pickHex(p.id);
     if (p.kind === "vertex") pickVertex(p.id);
     if (p.kind === "edge") pickEdge(p.id);
+    // #3122: online, a pick is refused on the spot only when it could not be sent, so it stays for the next tap on Place.
+    if (mode === "online" && get().errorSeq !== errorSeq) set({ pendingPlace: p });
   },
   chooseSteal: (playerId) => {
     const { pendingSteal, dispatch } = get();
     if (!pendingSteal) return;
     const { hexId, kind } = pendingSteal;
-    if (kind === "moveRobber") dispatch({ type: "moveRobber", hexId, stealFrom: playerId });
-    else dispatch({ type: "playKnight", hexId, stealFrom: playerId });
-    set({ pendingSteal: null });
+    const { error } = dispatch({ type: kind, hexId, stealFrom: playerId });
+    if (error !== AWAY) set({ pendingSteal: null });
   },
   pickVertex: (id) => {
     const { state, localId, mode, buildMode, dispatch } = get();
@@ -1108,7 +1213,7 @@ export const useGame = create<GameStore>((set, get) => ({
   },
   highlights: () => {
     const { state, localId, mode, buildMode, legal, roadPicks } = get();
-    if (!state) return { vertices: [], edges: [], hexes: [] };
+    if (!state || covered(get())) return { vertices: [], edges: [], hexes: [] };
     if (buildMode === "roadCard") {
       // Same rules online and offline: the client holds the whole board, and the host re-checks the play.
       const actor = mode === "hotseat" ? state.current : localId;
@@ -1172,6 +1277,18 @@ export const useGame = create<GameStore>((set, get) => ({
     if (!seat) return false;
     connect(set, get, (t) => t.rejoin(seat.code, seat.secret), "quiet");
     return true;
+  },
+  rejoinHosted: () => {
+    const { hosting } = get();
+    if (!hosting) return;
+    // From here it is a page-load rejoin: the loading screen, then straight to the board (#543).
+    rememberSeat({ host: here(), ...hosting });
+    set({ restoring: true });
+    get().rejoinTable();
+  },
+  closeHosted: () => {
+    const { hosting } = get();
+    if (hosting) connect(set, get, (t) => t.closeTable(hosting.code, hosting.secret));
   },
   setVictoryTarget: (value) => {
     if (!get().spectator) get().net?.setVictoryTarget(value);
@@ -1259,13 +1376,21 @@ export const useGame = create<GameStore>((set, get) => ({
   sendReact: (emote, to) => {
     if (!get().spectator) get().net?.react(emote, to);
   },
-  setTradeOpen: (v, opener) => set({ tradeOpen: v, tradeOpener: v ? (opener ?? null) : null }),
+  setTradeOpen: (v, opener) => {
+    asked = null;
+    set({ tradeOpen: v, tradeOpener: v ? (opener ?? null) : null, tradeDraft: NO_GOODS });
+  },
   chromeLanded: () => set({ chromeSeq: get().chromeSeq + 1 }),
   askTable: (give, want) => {
     const { mode, state, localId, spectator, net } = get();
-    set({ tradeOpen: false });
-    if (spectator) return;
-    if (mode === "online") return net?.ask(give, want);
+    // #3083: held, so the sheet stays open with its goods and the next tap asks.
+    if (spectator || (mode === "online" && sent)) return false;
+    if (mode === "online") {
+      if (!net || unsent(net.ask(give, want))) return false;
+      asked = { net, seq: state!.seq, turn: state!.turn, give: { ...NONE, ...give }, want: { ...NONE, ...want } };
+      set({ tradeOpen: false });
+      return true;
+    }
     // Practice: the store is the host, so it refuses what host.mjs `ask` refuses.
     const me = state?.players.find((p) => p.id === localId);
     const error =
@@ -1280,14 +1405,16 @@ export const useGame = create<GameStore>((set, get) => ({
               : null;
     if (error) {
       get().refuse(error);
-      return;
+      return false;
     }
+    set({ tradeOpen: false });
     openOffer(set, get, localId, give, want);
+    return true;
   },
   answerTrade: (yes) => {
     const { offer, net, spectator, mode, localId } = get();
     if (!offer || spectator) return;
-    if (mode === "online") return net?.answer(offer.tradeId, yes);
+    if (mode === "online") return void unsent(net?.answer(offer.tradeId, yes));
     const error = respond(set, get, localId, yes);
     if (error) {
       get().refuse(error);
@@ -1296,7 +1423,7 @@ export const useGame = create<GameStore>((set, get) => ({
   cancelTrade: () => {
     const { offer, net, spectator, mode, localId } = get();
     if (!offer || spectator || offer.from !== localId) return;
-    if (mode === "online") return net?.cancel(offer.tradeId);
+    if (mode === "online") return void (sent || unsent(net?.cancel(offer.tradeId)));
     endOffer(set, get, null);
   },
   counterTrade: (...args) => counterAction("make", ...args),
@@ -1306,6 +1433,24 @@ export const useGame = create<GameStore>((set, get) => ({
     set({ menuFor: id });
   },
 }));
+
+// #3099: the title's and the page load's way back into the saved practice game.
+export const hasPractice = () => !!recall(PRACTICE_KEY);
+// Whether the save can be played on; one that can't is removed.
+export const checkPractice = () => practiceSave.load().then((m) => !!m.readPractice(), () => true);
+
+// Back into the saved game: on its own after a reload (`auto`), or from the title. False when there is none to go back to.
+export function resumePractice(auto?: boolean) {
+  const n = ++deals;
+  const live = () => n === deals && (!auto || useGame.getState().restoring);
+  // A load that hangs must not hold the loading screen: the title offers the game instead, and the late load does nothing.
+  if (auto) setTimeout(() => live() && useGame.setState({ restoring: false }), 5000);
+  const error = "Could not load. Try again.";
+  return practiceSave.load().then((m) => m.resume(live, auto)).catch(() => (live() && useGame.setState({ restoring: false, error, toast: error }), true));
+}
+
+// main.tsx, once a page load. A seat at a table in play goes first.
+export const resumeOnLoad = () => practiceHere() && !inPlayAtSavedSeat() && resumePractice(true);
 
 export type Set = (partial: Partial<GameStore>) => void;
 export type Get = () => GameStore;
@@ -1405,7 +1550,14 @@ function respond(set: Set, get: Get, actor: string, yes: boolean): string | null
   return null;
 }
 
-async function counterAction(...command: import("./practice-counter").CounterCommand) {
+function counterAction(...command: import("./practice-counter").CounterCommand): Promise<void> | boolean {
+  const { mode, net, spectator } = useGame.getState();
+  if (spectator) return true;
+  if (mode !== "online") return practiceCounterAction(...command);
+  const [kind, tradeId, a, b] = command;
+  return !unsent(kind === "make" ? net?.tradeCounter(tradeId, a, b) : kind === "answer" ? net?.tradeCounterAnswer(tradeId, a, b) : net?.tradeCounterCancel(tradeId, a));
+}
+async function practiceCounterAction(...command: import("./practice-counter").CounterCommand) {
   const deal = deals;
   try { practiceCounter ??= await counterModule.load(); }
   catch { if (deal === deals) useGame.getState().refuse("Could not load. Try again."); return; }
@@ -1453,7 +1605,33 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
   // The best clock estimate: the largest sample since this socket's welcome or the start of the window shown, whichever is later.
   // A redial starts it over (a rejoin may reach a different host clock); a new window does too, so a clock step heals there.
   let bestSkew = -Infinity;
+  // #3385: the host sends a move as a message for each log line and then its state, and a bots' round has twenty of them. The
+  // lines wait for that state and go in with it, so the page draws once for the move and not once for every line. A line with
+  // no state behind it goes in by itself after LOG_WAIT_MS. Each keeps the time it came, which places it among the chat lines.
+  let lines: GameLogLine[] = [];
+  let linesTimer: ReturnType<typeof setTimeout> | undefined;
+  const addLines = () => {
+    clearTimeout(linesTimer);
+    const waiting = lines;
+    lines = [];
+    // A table left meanwhile took its log with it.
+    if (waiting.length && get().net === table) set({ lobbyLog: waiting.at(-1)!.text, gameLog: [...get().gameLog, ...waiting].slice(-GAME_LOG_MAX) });
+  };
+  // #3086: from a drop until the seat is back, and the last name picked meanwhile. Both belong to this one connection, so
+  // neither can reach another table.
+  let down = false;
+  let owedName: string | null = null;
+  // #3087: the offer on its way did not get there, as far as this page knows: the sheet is back, if the turn is still on.
+  const reopenSheet = () => {
+    const { state, localId } = get();
+    if (asked?.net === table && state?.phase === "main" && state.current === localId) set({ tradeOpen: true, tradeDraft: asked });
+  };
+  // It did get there after all: the sheet goes, and the next one starts empty.
+  const offerLanded = () => {
+    if (asked?.net === table) get().setTradeOpen(false);
+  };
   const applyState: TableEvents["state"] = ({ you, game, legal, turnDeadline, turnPlayer, serverNow, result, outcome, feed }) => {
+    addLines();
     set({ gameResult: game.phase === "over" ? gameResult(result) : null });
     // A watcher's `you` is null: "" matches no player, so nothing is ever its turn and the your-turn chime never fires.
     const me = you ?? "";
@@ -1472,7 +1650,13 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     // is the same window, and the first state after a welcome keeps the welcome's sample, which a busy page cannot spoil (#1664).
     const fresh = turnTimer !== prev && (!prev || prev.player !== turnPlayer || game.seq !== get().state?.seq);
     const clockSkew = (bestSkew = fresh && !firstState ? skew : Math.max(skew, bestSkew));
+    // Back after a drop to a table that moved on: only the offer on its way can have done that, and somebody took it.
+    if (firstState && game.seq !== asked?.seq) offerLanded();
+    // #3122: a build or a spot picked before the drop is for that turn only.
+    if (firstState && get().state && game.turn !== get().state!.turn) set({ buildMode: "none", roadPicks: [], pendingPlace: null });
     firstState = false;
+    // An offer belongs to the turn it was asked in: a refusal on a later turn, or in a rematch, is not its answer.
+    if (asked?.net === table && (game.current !== me || game.phase !== "main" || game.turn !== asked.turn)) asked = null;
     // The first state after a join or a page-load rejoin seeds the log with what the engine kept, the way practice does.
     set({ legal, turnTimer, clockSkew, gameLog: get().state ? get().gameLog : appendLog(get().gameLog, game.log) });
     // A rematch's new game (#266): drop any half-made move or open panel left over from the win.
@@ -1482,9 +1666,11 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       clearOfferTimers();
       set({ buildMode: "none", roadPicks: [], pendingPlace: null, banner: null, tradeOpen: false, offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null, menuFor: null, rematchChoice: undefined });
     }
+    // Before the state goes in: whoever reacts to it may move at once.
+    if (sent && game.seq !== sent.seq && !(sent.discard && game.phase === "discard" && game.discardNeeded[me])) sent = null;
     get().loadState(game, me, get().isHost, get().code);
     if (bankRest && (game.turn !== bankRest.turn || game.current !== bankRest.current || game.phase !== "main")) bankRest = null;
-    if (bankRest && game.players.find((p) => p.id === me)?.resources[bankRest.want] === bankRest.got) get().bankTrades(bankRest.trades);
+    if (bankRest && game.players.find((p) => p.id === me)?.resources[bankRest.want] === bankRest.got) get().bankTrades(bankRest.trades, true);
     if (recovery && !get().spectator) {
       recovery = false;
       set({ announcement: "Back at the table", toast: "Back at the table", connectionHealth: { status: "Reachable", rtt: get().connectionHealth.rtt } });
@@ -1502,7 +1688,8 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       set({ connectionHealth });
     },
     welcome: (w) => {
-      bankRest = null;
+      bankRest = sent = null;
+      down = false;
       const { proto, serverSha, code, you, host, chat, secret, spectator, victoryTarget, wayfarerMode, numberTokens, variant, fog } = w;
       hostTags(url, (w as { hostTag?: unknown }).hostTag);
       pending = false;
@@ -1513,8 +1700,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       // G2: a host on a newer wire protocol than this page says so where errors go, and keeps saying it after every state.
       outdated = (proto ?? 0) > PROTO ? "This page is out of date. Reload to update." : null;
       clearOfferTimers();
-      set({ serverSha: typeof serverSha === "string" && /^(?:[a-f0-9]{7,40}|dev)$/.test(serverSha) ? serverSha : null, resync: true, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
+      set({ serverSha: typeof serverSha === "string" && /^(?:[a-f0-9]{7,40}|dev)$/.test(serverSha) ? serverSha : null, resync: true, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", hosting: null, offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
       if (secret) rememberSeat({ host: here(url), code, secret });
+      if (host) rememberLeft(false);
       // A page-load rejoin has no state yet, so it passes through the lobby until the host's state push moves it to play.
       // A mid-game reconnect already holds the game: stay on the board so the HUD keeps its local state.
       const inGame = get().state !== null && get().screen === "play";
@@ -1552,12 +1740,13 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     clock: (skew) => set({ clockSkew: (bestSkew = Math.max(skew, bestSkew)) }),
     // The window may have closed while we were away; the next state brings it back rather than a chip stuck at 0:00.
     reconnecting: (attempt) => {
-      bankRest = null;
-      recovery = true;
+      bankRest = sent = null;
+      down = recovery = true;
       firstState = true;
       bestSkew = -Infinity;
       clearOfferTimers();
       set({ announcement: null, error: `Reconnecting… (try ${attempt})`, toast: "Reconnecting…", turnTimer: null, offer: null, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
+      reopenSheet();
     },
     chat: (line) => {
       const { chat, chatOpen, gapChat, unread, seatId, screen } = get();
@@ -1583,6 +1772,11 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       const me = get().localId;
       void tradeSounds().then((m) => m?.diggerBell(play, before, after, me));
       set({ code, seats: seats as Seat[], watching: watching ?? 0, tableVictoryTarget: victoryTarget === 7 ? 7 : 10, tableWayfarerMode: wayfarerMode ?? "on", tableNumberTokens: tokensFrom(numberTokens), tableVariant: variant, tableFog: fog === "on" ? "on" : "off", rematchChoice: choose });
+      // #3086: the first seat list after the seat is back. A seat with a `player` is in a game, where names are fixed.
+      if (down || owedName === null) return;
+      const name = owedName;
+      owedName = null;
+      if (!after.find((s) => s.id === get().seatId)?.player) table.rename(name);
     },
     // Dice and gain floats present the roll; its words live only in the persistent log.
     rolled: () => {},
@@ -1605,7 +1799,9 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
         () => n === deals && set({ error: "Could not load. Try again.", toast: "Could not load. Try again." }),
       ).finally(() => (held = null));
     },
-    log: (text) => set({ lobbyLog: text, gameLog: appendLog(get().gameLog, [text]) }),
+    log: (text) => {
+      if (lines.push(...stamp([text])) === 1) linesTimer = setTimeout(addLines, LOG_WAIT_MS);
+    },
     ttt: (ttt) => set({ ttt }),
     tradeOffer: ({ tradeId, from, give, want, seconds, counter }) => {
       clearOfferTimers();
@@ -1613,6 +1809,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       // #1245: a null `seconds` is an offer that holds until answered (no run-out).
       set({ offer: { tradeId, from, fromName, give, want, counter, until: seconds === null ? null : Date.now() + seconds * 1000 }, counters: [], counterUsed: [], counterClosed: null, declined: [], tradeOutcome: null, tradeTaker: null });
       const me = get().localId;
+      if (from === me) offerLanded();
       void tradeSounds().then((m) => m?.offerChime(play, from, fromName, me, give, want));
       tap({ deal: deals, offer: { tradeId, from, fromName, give, want }, automated: null });
     },
@@ -1636,12 +1833,24 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
     },
     tableProfileCard: (msg) => cardReply.on?.(msg),
     profileError: (msg) => cardReply.on?.(msg),
-    error: (message, request) => {
-      bankRest = null;
+    tableClosed: () => {
+      clearWake();
+      table.close();
+      rememberLeft(false);
+      if (savedSeat(url)?.code === get().hosting?.code) rememberSeat(null);
+      set({ net: null, hosting: null, error: null });
+    },
+    error: (message, request, open) => {
+      bankRest = sent = null;
       if (!pending && kind !== "peek") {
-        set({ announcement: null, error: message, toast: message, errorSeq: get().errorSeq + 1, needError: get().needError + Number(request === "need") });
+        // #3333: this browser holds the seat's secret if it left the table, or if another tab is still at it.
+        const mine = open ? [savedSeat(url, LEFT_KEY), savedSeat(url)].find((s) => s?.code === open) : null;
+        if (open && !mine) message = `Your table ${open} is still open. Go back to it on the device you used.`;
+        set({ hosting: mine ?? null, announcement: null, error: message, toast: message, errorSeq: get().errorSeq + 1, needError: get().needError + Number(request === "need") });
         play("ui_error");
       }
+      // The sheet's own needs go out beside its offer; their refusal says nothing about the offer.
+      if (request !== "need") reopenSheet();
       // A refused join leaves an unseated socket the host never closes; drop it so the next peek can open its own.
       if ((kind === "normal" || kind === "watch") && !welcomed) {
         clearWake();
@@ -1649,7 +1858,7 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
         if (get().net === table) set({ net: null, peeking: false });
       }
     },
-    closed: (keepSeat) => {
+    closed: (keepSeat, why) => {
       clearWake();
       if (kind === "peek") {
         if (get().net === table) set({ net: null, peeking: false });
@@ -1670,11 +1879,31 @@ async function connect(set: Set, get: Get, first: (t: TableClient, me: Me, url: 
       }
       // Another host's seat is not this one's to clear.
       if (savedSeat(url)) rememberSeat(null);
-      const err = pending ? (get().restoring ? "Seat is gone." : null) : "Lost the table";
+      const err = pending ? (get().restoring ? "Seat is gone." : null) : why ?? "Lost the table";
       set({ ...clearTable(), ...(pending ? { restoring: false } : {}), error: err, toast: err });
     },
   });
   } catch { loadFailed(); return; }
+  for (const key of REFUSED_DOWN) {
+    const go = table[key] as (...args: unknown[]) => void;
+    table[key] = (...args: unknown[]) => (down ? get().refuse(AWAY) : go(...args));
+  }
+  // #3122: a vote on more time belongs to the turn it was asked in, so it is never kept for later either.
+  for (const key of ["requestTurnExtension", "answerTurnExtension"] as const) {
+    const go = table[key] as (...args: unknown[]) => boolean;
+    table[key] = (...args: unknown[]) => !unsent(go(...args));
+  }
+  const { rename } = table;
+  table.rename = (name) => {
+    if (!down) {
+      // Newer than a name still kept for the seat list that follows the welcome.
+      owedName = null;
+      return rename(name);
+    }
+    // The seat shows the name at once, so a second change starts from it; the host's next seat list has the last word.
+    owedName = name;
+    set({ seats: get().seats.map((s) => (s.id === get().seatId ? { ...s, name } : s)) });
+  };
   // A peek is not the player's action, so it leaves a join error ("Lost the table") on the Title card.
   set(kind === "peek" ? { net: table, peeking: true, mode: "online" } : { net: table, peeking: false, mode: "online", error: null, announcement: null });
   if (kind !== "peek") {

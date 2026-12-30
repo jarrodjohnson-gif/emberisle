@@ -83,6 +83,9 @@ const w = (t: number) => TAU / t;
 const { swellA, swellB, chop1, chop2 } = WAVES;
 const KA = k(swellA.length);
 const C0 = swellA.length / swellA.period;
+// No wave breaks where the water is deeper than this (0.34): both swells in step, at their highest, are still under breakAt[0] of
+// the depth. The foam is nothing there, most of the sea, so the shader leaves its sums out (#3387). 0.01 spare for rounding.
+const BREAK_DEPTH = ((2 * (swellA.amp + swellB.amp) * SHOAL.deep ** 0.25) / SHOAL.breakAt[0]) ** 0.8 + 0.01;
 const celerity = (d: number) => C0 * Math.sqrt(Math.tanh(KA * d) / Math.tanh(KA * SHOAL.deep));
 // Seconds a crest takes from offset o to the coast (negative under the beach), tabulated every 0.02 units by the midpoint rule.
 const TRAVEL_STEP = 0.02;
@@ -343,7 +346,15 @@ const lin = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, 
  * Uniforms the renderer drives: the clock, motion (0 under reduced motion), the radius band where the sea meets the paper, and
  * the splashes with their own clock (it runs under reduced motion too, so the foam patch fades).
  */
-export type SeaUniforms = { uTime: Uniform; uMotion: Uniform; uFade: { value: THREE.Vector2 } } & SplashUniforms;
+export type SeaUniforms = { uTime: Uniform; uMotion: Uniform; uMirror: Uniform; uPier: { value: THREE.Vector2[] }; uFade: { value: THREE.Vector2 } } & SplashUniforms;
+
+// The reflection of what stands in the water: how much longer than true it is, the tallest height it looks for, and the lowest
+// that counts (a pier's deck is at 0.1).
+const MIRROR = { stretch: 2.6, tall: 0.36, over: 0.075 };
+// Only this near a pier's outer end is anything looked for: the lookups are the whole cost of the reflection.
+const PIER_REACH = 1;
+// The five and six player island has 11 docks (EXPANDED_DOCKS), the smaller one 9.
+export const PIERS = 11;
 
 /**
  * The sea surface: Gerstner swell, chop and breakers over a refraction of the scene beneath it. The renderer draws the scene
@@ -397,6 +408,8 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       varying vec3 vWaveN;
       varying vec3 vWorld;
       varying vec3 vView;
+      varying float vPier;
+      uniform vec2 uPier[${PIERS}];
       ${WAVE_GLSL}
       ${SPLASH_GLSL}
       void main() {
@@ -409,6 +422,8 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         vRest = position.xz;
         vec4 world = modelMatrix * vec4(p, 1.0);
         vWorld = world.xyz;
+        vPier = 9.0;
+        for (int i = 0; i < ${PIERS}; i ++) vPier = min(vPier, distance(vWorld.xz, uPier[i]));
         vec4 view = viewMatrix * world;
         vView = view.xyz;
         gl_Position = projectionMatrix * view;
@@ -419,6 +434,13 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
     // Refraction: the scene below, shifted along the surface slope, never picking up something in front of the water.
     // Absorb the floor by the path length; the water's own colour rises with depth, pale over sand, teal over the deep.
     // Fresnel sky and the sun's glint.
+    // Bent light shows only what is under the water (`bent`): without that test a deck or a hull above it showed again below its
+    // own edge, in hard pieces that came and went with the swell.
+    // The piers and boats, mirrored: the reflected ray is followed through the under pass's own depth, so nothing is drawn
+    // twice. Where it meets something that stands over the water, the colours behind that edge are laid out upside down, fading
+    // to nothing by the top of what is mirrored (`top`). The beach is too low to count: its reflection was only a brown smear.
+    // Something far in front of the water (`up`), like a tree on the near shore with the sea behind it, is not mirrored there,
+    // and a post under the water keeps its own fade.
     // A fine, sparse sparkle: the glint only where the surface faces the sun and a fine noise peaks, on the crests.
     // Breakers, only where this wave is breaking: a solid lip behind the crest, then broad lace that drifts shoreward
     // with the water and dissolves.
@@ -444,6 +466,9 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
       uniform vec3 uSky;
       uniform vec3 uSunDir;
       uniform vec3 uPaper;
+      uniform float uMirror;
+      varying float vPier;
+      uniform mat4 projectionMatrix;
       varying float vCoast;
       varying vec2 vRest;
       varying vec2 vInward;
@@ -472,7 +497,8 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         float d0 = max(vView.z - sceneZ(uv), 0.0);
         vec2 ruv = uv + (viewMatrix * vec4(N, 0.0)).xy * 0.02 * min(d0, 1.0);
         float d = vView.z - sceneZ(ruv);
-        if (d < 0.0) { ruv = uv; d = d0; }
+        float bent = (ruv.y - uv.y) * 2.0 / projectionMatrix[1][1] * (isOrthographic ? 1.0 : -vView.z);
+        if (d < 0.0 || uMirror > 0.0 && vWorld.y + bent * viewMatrix[1][1] - d * V.y > 0.02) { ruv = uv; d = d0; }
         vec3 under = texture2D(uUnder, ruv).rgb;
 
         vec3 c = under * exp(-uSigma * d) * mix(vec3(1.0), uTint, smoothstep(0.0, 0.3, d));
@@ -482,26 +508,55 @@ export function makeCrystalSea(coast: Coast, shared: SeaUniforms) {
         float F = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
         c = mix(c, uSky, 0.02 + 0.55 * F);
 
+        if (uMirror > 0.0 && vPier < ${f(PIER_REACH)} && vCoast < 1.5 && d0 > 0.08) {
+          vec3 R = vec3(-V.x, V.y / ${f(MIRROR.stretch)}, -V.z);
+          float wob = sin(dot(vWorld.xz, normalize(V.xz + 1e-5)) * 30.0 + 3.0 * sin(dot(vWorld.xz, vec2(2.3, 1.1))) - uTime * 1.1 * uMotion);
+          vec3 bend = vec3(0.4 * N.x, 0.0, 0.4 * N.z) + 0.03 * wob * vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]);
+          float tmax = ${f(MIRROR.tall)} / R.y, lo = 0.0, hit = 0.0, top = 1.0;
+          vec2 at = uv;
+          for (float i = 1.0; i <= 14.0; i += 1.0) {
+            float t = hit > 0.0 ? 0.5 * (lo + hit) : tmax * pow(i / 11.0, 2.0);
+            if (t > tmax || (hit > 0.0 && hit - lo < 0.02)) break;
+            vec3 w = vWorld + R * t + bend * min(t, 0.6);
+            vec4 v = viewMatrix * vec4(w, 1.0), q = projectionMatrix * v;
+            vec2 e = q.xy / q.w * 0.5 + 0.5;
+            float up = sceneZ(e) - v.z;
+            if (up > 0.0 && up < t + 0.3 && w.y + up * V.y > ${f(MIRROR.over)}) {
+              hit = t;
+              top = w.y + up * V.y;
+              at = e;
+            } else lo = t;
+          }
+          if (hit > 0.0) {
+            vec2 deep = at + (at - uv) * 0.9 + vec2(0.01 * wob * projectionMatrix[0][0], 0.0);
+            if (sceneZ(deep) > sceneZ(at) - 0.08) at = deep;
+            vec3 img = texture2D(uUnder, at).rgb;
+            img = max(mix(vec3(dot(img, vec3(0.2126, 0.7152, 0.0722))), img, 1.45), 0.0) * vec3(0.9, 1.04, 1.06) + vec3(0.0, 0.05, 0.06);
+            c = mix(c, img, uMirror * (1.0 - smoothstep(0.15, 0.85, R.y * hit / max(top - vWorld.y, 0.02))) * smoothstep(0.3, 0.55, d0 * V.y / max(vDepth, 0.05)) * (0.88 + 0.12 * wob) * smoothstep(0.08, 0.3, d0));
+          }
+        }
+
         float glint = pow(max(dot(reflect(-V, N), uSunDir), 0.0), 900.0);
-        float fleck = smoothstep(0.975, 1.0, vnoise(vRest * 25.0 + uTime * vec2(0.3, -0.2)))
-          * smoothstep(0.02, 0.05, vWorld.y) * smoothstep(0.85, 0.97, dot(reflect(-V, N), uSunDir));
+        float fleck = 0.0, sunward = dot(reflect(-V, N), uSunDir);
+        if (sunward > 0.85 && vWorld.y > 0.02) fleck = smoothstep(0.975, 1.0, vnoise(vRest * 25.0 + uTime * vec2(0.3, -0.2)))
+          * smoothstep(0.02, 0.05, vWorld.y) * smoothstep(0.85, 0.97, sunward);
         c += vec3(1.8, 1.7, 1.5) * (glint * 0.6 + fleck * 0.5) * uMotion;
 
 
-        float o = vCoast;
-        vec4 sw = swells(vRest, o, vTravel, vDepth);
-        float age = sinceCrest(sw);
-
-
-        vec2 q = vRest - vInward * ${f(FOAM.drift)} * age + vec2(0.07, 0.05) * uTime;
-        float n = 0.7 * vnoise(q * ${f(FOAM.scales[0])}) + 0.3 * vnoise(q * ${f(FOAM.scales[1])});
-        float torn = smoothstep(0.2, 0.8, 0.65 * vnoise(vWorld.xz * ${f(FOAM.edge.scales[0])} + vec2(0.11, -0.07) * uTime) + 0.35 * vnoise(vWorld.xz * ${f(FOAM.edge.scales[1])} - vec2(0.09, 0.13) * uTime));
-        float reach = ${f(FOAM.edge.reach)} * torn;
-        age -= ${f(FOAM.edge.late)} * torn;
-        float u = age / ${f(FOAM.life)}, thr = 0.05 + 0.17 * age;
-        float lip = 1.0 - smoothstep(${f(FOAM.lip * 0.7)}, ${f(FOAM.lip)}, age);
-        float alive = smoothstep(reach, reach + ${f(1 - FOAM.edge.reach)}, sw.w) * smoothstep(0.0, ${f(FOAM.edge.soft)}, age) * smoothstep(0.2, 0.32, o) * (1.0 - smoothstep(0.85, 1.0, u));
-        float foam = alive * max(lip, smoothstep(thr - 0.06, thr + 0.06, n));
+        float o = vCoast, foam = 0.0;
+        if (vDepth < ${f(BREAK_DEPTH)}) {
+          vec4 sw = swells(vRest, o, vTravel, vDepth);
+          float age = sinceCrest(sw);
+          vec2 q = vRest - vInward * ${f(FOAM.drift)} * age + vec2(0.07, 0.05) * uTime;
+          float n = 0.7 * vnoise(q * ${f(FOAM.scales[0])}) + 0.3 * vnoise(q * ${f(FOAM.scales[1])});
+          float torn = smoothstep(0.2, 0.8, 0.65 * vnoise(vWorld.xz * ${f(FOAM.edge.scales[0])} + vec2(0.11, -0.07) * uTime) + 0.35 * vnoise(vWorld.xz * ${f(FOAM.edge.scales[1])} - vec2(0.09, 0.13) * uTime));
+          float reach = ${f(FOAM.edge.reach)} * torn;
+          age -= ${f(FOAM.edge.late)} * torn;
+          float u = age / ${f(FOAM.life)}, thr = 0.05 + 0.17 * age;
+          float lip = 1.0 - smoothstep(${f(FOAM.lip * 0.7)}, ${f(FOAM.lip)}, age);
+          float alive = smoothstep(reach, reach + ${f(1 - FOAM.edge.reach)}, sw.w) * smoothstep(0.0, ${f(FOAM.edge.soft)}, age) * smoothstep(0.2, 0.32, o) * (1.0 - smoothstep(0.85, 1.0, u));
+          foam = alive * max(lip, smoothstep(thr - 0.06, thr + 0.06, n));
+        }
         #ifdef FOAM_ONLY
           gl_FragColor = vec4(uMotion * foam, clamp(o / 2.5, 0.0, 1.0), 0.0, 1.0);
           return;

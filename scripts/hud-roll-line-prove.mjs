@@ -1,7 +1,7 @@
 // #954: practice and hotseat have no chat log. After a roll the newest log line is the goods line, and the HUD chip
-// shows the roll line instead, styled like the online log (Chat.tsx): red on 6 and 8, green and bold for this seat.
+// shows the roll line instead. #3332: it is one quiet grey line, name and number alike; the red and green stay in the log (Chat.tsx).
 // A later line (the next seat's turn) replaces it. The online chip stays the plain goods line.
-// Shots: practice and hotseat at 1280x720, 390x844, and 844x390, while this seat's red roll is on the chip.
+// Shots: practice and hotseat at 1280x720, 390x844, and 844x390, while this seat's roll is on the chip.
 // Run: node scripts/hud-roll-line-prove.mjs
 import { mkdirSync, rmSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
@@ -10,8 +10,7 @@ import { createServer } from "vite";
 const PORT = Number(process.env.VITE_PORT) || 8474;
 const STEP_MS = 30_000;
 const MIN = 4.5;
-const DANGER = [179, 38, 30]; // --color-danger #b3261e
-const GAIN = [16, 86, 42]; // --color-gain #10562a
+const QUIET = [82, 98, 95]; // #52625f, the tray's grey
 const VIEWS = [
   { tag: "1280x720", width: 1280, height: 720 },
   { tag: "390x844", width: 390, height: 844, touch: true },
@@ -60,7 +59,7 @@ const readChip = () => {
   const chip = document.querySelector('[data-testid="log-line"]');
   const name = chip?.querySelector('[data-testid="log-roll-name"]');
   const sum = chip?.querySelector('[data-testid="log-roll-sum"]');
-  // Own green is the wrapper around the name, "rolled", the sum, and "!". The sum overrides it on a 6 or 8.
+  // The wrapper is around the name, "rolled", the sum, and "!".
   const wrap = name?.parentElement?.tagName === "SPAN" ? name.parentElement : null;
   const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const px = (css) => {
@@ -85,6 +84,7 @@ const readChip = () => {
     nameWeight: name ? Number(getComputedStyle(name).fontWeight) : null,
     nameInk: name ? px(getComputedStyle(name).color) : null,
     wrapInk: wrap ? px(getComputedStyle(wrap).color) : null,
+    sumWeight: sum ? Number(getComputedStyle(sum).fontWeight) : null,
     sumInk: sum ? px(getComputedStyle(sum).color) : null,
     paper: chip ? paper(chip) : null,
     goods: window.__emberisle.getState().gameLog.at(-1)?.text ?? "",
@@ -159,11 +159,11 @@ try {
       const own = await page.evaluate(readChip);
       check(own.text === wantOwn && own.roll === "6" && own.own === true, `${tag}: chip shows "${wantOwn}", not the goods line`, own);
       check(/ — .+['’]s roll(?:;|\.)/.test(own.goods) && own.goods !== own.text, `${tag}: the log's newest line is still the goods line`, { goods: own.goods });
-      check(own.nameWeight >= 700 && same(own.wrapInk, GAIN), `${tag}: own name is bold and the phrase is green (${own.nameWeight})`, own);
-      check(same(own.nameInk, GAIN) && same(own.sumInk, DANGER), `${tag}: own line is green and the 6 is red`, { nameInk: own.nameInk, sumInk: own.sumInk });
+      check(own.nameWeight === 400 && own.sumWeight === 400 && same(own.wrapInk, QUIET), `${tag}: own name, number and phrase are plain grey (${own.nameWeight})`, own);
+      check(same(own.nameInk, QUIET) && same(own.sumInk, QUIET), `${tag}: own name and the 6 are the same grey`, { nameInk: own.nameInk, sumInk: own.sumInk });
       const ownWorst = Math.min(ratio(own.nameInk, own.paper), ratio(own.sumInk, own.paper));
       check(ownWorst >= MIN, `${tag}: own inks are >= ${MIN}:1 (worst ${ownWorst.toFixed(2)}:1)`, own);
-      await page.waitForFunction(() => !document.querySelector('[data-testid="roll-sum"]'), { timeout: 3000 }).catch(() => {});
+      await page.waitForFunction(() => !document.querySelector('[data-testid="roll-sum"]'), null, { timeout: 3000 }).catch(() => {});
       const shot = `${kind === "ai" ? "practice" : "hotseat"}-${view.tag}`;
       const vis = await page.evaluate(() => {
         const el = document.querySelector('[data-testid="log-line"]');
@@ -180,7 +180,7 @@ try {
       check(vis.chipInView, `${tag}: the chip is on screen for ${shot}.png`, vis);
       if (!vis.sumInChip) console.log(`${tag}: the sum glyph is clipped by the chip's existing truncate`);
 
-      // The next seat's 8, not ours: red, and not green or bold. Passing the turn then replaces the roll.
+      // The next seat's 8, not ours: the same grey. Passing the turn then replaces the roll.
       const other = await page.evaluate(() => {
         const g = window.__emberisle;
         const st = g.getState().state;
@@ -200,7 +200,7 @@ try {
       const plain = await page.evaluate(readChip);
       check(plain.text === wantOther && plain.roll === "8" && plain.own === false, `${tag}: chip shows "${wantOther}", not as this seat`, plain);
       check(/ — .+['’]s roll(?:;|\.)/.test(plain.goods) && plain.goods !== plain.text, `${tag}: the other roll's goods line stays in the log`, { goods: plain.goods });
-      check(plain.nameWeight < 600 && !same(plain.nameInk, GAIN) && !same(plain.wrapInk, GAIN) && same(plain.sumInk, DANGER), `${tag}: the other seat's 8 is red, and the name is not bold or green`, plain);
+      check(plain.nameWeight === 400 && plain.sumWeight === 400 && same(plain.nameInk, QUIET) && same(plain.wrapInk, QUIET) && same(plain.sumInk, QUIET), `${tag}: the other seat's name and 8 are the same plain grey`, plain);
       check(ratio(plain.nameInk, plain.paper) >= MIN && ratio(plain.sumInk, plain.paper) >= MIN, `${tag}: the other seat's inks are >= ${MIN}:1`, plain);
       const passed = await page.evaluate(() => {
         const g = window.__emberisle;
@@ -212,7 +212,7 @@ try {
       const replaced = await page.evaluate(readChip);
       check(replaced.text === passed && replaced.roll === null, `${tag}: a later line replaces the roll on the chip (${JSON.stringify(replaced.text)})`, replaced);
 
-      // A bank-short goods line still ends the roll, so the chip keeps the styled roll (the line does not end at "roll.").
+      // A bank-short goods line still ends the roll, so the chip keeps the roll (the line does not end at "roll.").
       const shorted = `${reached.name} rolled 8!`;
       await page.evaluate((name) => {
         window.__emberisle.setState({
@@ -224,7 +224,7 @@ try {
       }, reached.name);
       await page.waitForFunction((t) => (document.querySelector('[data-testid="log-line"]')?.textContent ?? "").replace(/\s+/g, " ").trim() === t, shorted, { timeout: STEP_MS });
       const bank = await page.evaluate(readChip);
-      check(bank.text === shorted && bank.own === true && bank.roll === "8" && same(bank.nameInk, GAIN) && same(bank.sumInk, DANGER), `${tag}: a bank-short goods line still shows the styled roll`, bank);
+      check(bank.text === shorted && bank.own === true && bank.roll === "8" && same(bank.nameInk, QUIET) && same(bank.sumInk, QUIET), `${tag}: a bank-short goods line still shows the roll`, bank);
       console.log(`${tag}: own "${wantOwn}"; other "${wantOther}"; then "${passed}"`);
     }
 
