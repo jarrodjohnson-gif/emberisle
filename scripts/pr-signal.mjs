@@ -10,7 +10,7 @@
 //   signal:yellow  everything else: building, CI running or red, review pending, findings to fix, a bad review footer.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { decide, fileRefusals, ownerAsked, ownerOkHead, withMainScripts } from './auto-merge-eligible.mjs';
+import { decide, deskReplaced, fileRefusals, ownerAsked, ownerOkHead, ownerReplaced, withMainScripts } from './auto-merge-eligible.mjs';
 
 // Moved here from scripts/desk-board.mjs (#1862) when the desk-board workflow was retired. pr-signal is the one caller.
 export const SHA = /^[0-9a-f]{40}$/;
@@ -75,7 +75,10 @@ export function rest(repo) {
     if (!path.startsWith('/')) throw new Error('invalid API path');
     const args = ['api', `repos/${repo}${path}`, '-X', method];
     if (body) args.push('--input', '-');
-    return JSON.parse(execFileSync('gh', args, { input: body ? JSON.stringify(body) : undefined, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
+    const raw = execFileSync('gh', args, { input: body ? JSON.stringify(body) : undefined, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    // A job log is plain text (the API redirects to the log file). Everything else is JSON.
+    if (/^\/actions\/jobs\/\d+\/logs$/.test(path)) return raw;
+    return JSON.parse(raw);
   };
 }
 
@@ -118,7 +121,16 @@ export async function sweep(api, { dryRun = false, code = true, enabled = true }
       const current = await api(`/pulls/${p.number}`);
       const labels = (current.labels ?? []).map(l => l.name);
       const seen = labels.filter(l => l !== 'owner-ok' || ownerOkHead(comments) === current.head?.sha);
-      const merge = decide({ pr: current, headAfter: pr.head.sha, files, checkRuns: [...checks, ...loosen], comments, defaultBranch: current.base?.repo?.default_branch, code });
+      // A red `loosen` is met only when the owner, or the review and Fable, named every line in that job's log.
+      const sha = current.head?.sha;
+      const redLoosen = loosen.filter(r => r.app?.id === 15368 && r.head_sha === sha && r.status === 'completed' && r.conclusion === 'failure');
+      let loosenLog = null;
+      if (sha === pr.head.sha && redLoosen.length === 1 && Number.isInteger(redLoosen[0].id) && (ownerReplaced(comments, sha).length || deskReplaced(comments, sha))) {
+        const text = await api(`/actions/jobs/${redLoosen[0].id}/logs`);
+        if (typeof text !== 'string') throw new Error(`the loosen job log ${redLoosen[0].id} was not text`);
+        loosenLog = { id: redLoosen[0].id, text };
+      }
+      const merge = decide({ pr: current, headAfter: pr.head.sha, files, checkRuns: [...checks, ...loosen], comments, loosenLog, defaultBranch: current.base?.repo?.default_branch, code });
       const want = signalFor(classify({ pr, files, comments, checks, current }), seen, merge, files, enabled, ownerAsked(comments));
       const have = labels.filter(l => SIGNALS.includes(l));
       results.push({ number: p.number, want, had: have });
