@@ -8,7 +8,7 @@
 // Run: npm run fog-helpers-prove
 import assert from "node:assert/strict";
 import { createGame } from "../src/lib/game/board.ts";
-import { revealedFor, revealedLoad, syncReveals, touchedHexes, wayfarerMoved } from "./fog.mjs";
+import { fogOn, revealedFor, revealedLoad, syncReveals, touchedHexes, veil, wayfarerMoved } from "./fog.mjs";
 
 const fresh = () => createGame({ seed: 7, humans: [{ name: "Ember" }, { name: "Tide" }], bots: 0 });
 const sorted = (xs) => [...xs].sort();
@@ -94,6 +94,44 @@ const on = (game, extra = {}) => ({ fog: "on", game, ...extra });
   assert.deepEqual(revealedLoad(["b", "a", "a", 3, null]), ["a", "b"]);
   assert.deepEqual(revealedLoad({ p0: ["x"], p1: ["y", "x"], p2: "junk" }), ["x", "y"]);
   for (const bad of [null, "str", 42]) assert.deepEqual(revealedLoad(bad), [], `${JSON.stringify(bad)} loads empty`);
+}
+
+// 6. fogOn
+{
+  assert.equal(fogOn({ fog: "on" }), true, "on enables fog");
+  for (const fog of [undefined, null, "off", "ON", "true", true, 1]) {
+    assert.equal(fogOn({ fog }), false, `${JSON.stringify(fog)} leaves fog off`);
+  }
+}
+
+// 7. veil
+{
+  const view = {
+    hexes: [
+      { id: "0,0", q: 0, r: 0, blocked: false, terrain: "ore", pip: 8 },
+      { id: "1,0", q: 1, r: 0, blocked: true, terrain: "wool", pip: 5 },
+    ],
+    variant: { kind: "expanded", version: 1, turnRule: "paired", wastes: ["a", "b"], spiral: { start: "0,0", direction: 1 } },
+    lastProduction: [
+      { hex: "0,0", vertex: "v0", player: "p0", res: "ore", n: 1 },
+      { hex: "1,0", vertex: "v1", player: "p1", res: "wool", n: 2 },
+    ],
+  };
+  assert.equal(veil(view, null), view, "null seen returns view unchanged");
+  const masked = veil(view, new Set(["0,0"]));
+  assert.deepEqual(masked.hexes[0], { id: "0,0", q: 0, r: 0, blocked: false, terrain: "ore", pip: 8 }, "revealed hex keeps terrain and pip");
+  assert.deepEqual(masked.hexes[1], { id: "1,0", q: 1, r: 0, blocked: true, veiled: true }, "veiled hex drops terrain and pip");
+  assert.equal("terrain" in masked.hexes[1], false, "veiled hex has no terrain key");
+  assert.equal("pip" in masked.hexes[1], false, "veiled hex has no pip key");
+  assert.deepEqual(masked.variant, { kind: "expanded", version: 1, turnRule: "paired" }, "fogged variant drops wastes and spiral");
+  assert.equal("wastes" in masked.variant, false, "fogged variant has no wastes key");
+  assert.equal("spiral" in masked.variant, false, "fogged variant has no spiral key");
+  assert.deepEqual(masked.lastProduction, [
+    { hex: "0,0", vertex: "v0", player: "p0", res: "ore", n: 1 },
+    { player: "p1", res: "wool", n: 2 },
+  ], "veiled grant drops hex and vertex while keeping player, res, and n");
+  assert.equal(view.hexes[1].terrain, "wool", "original view is not mutated");
+  assert.equal(Array.isArray(view.variant.wastes), true, "original variant is not mutated");
 }
 
 console.log("fog-helpers-prove: ok");
