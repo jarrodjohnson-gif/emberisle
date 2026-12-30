@@ -15,6 +15,7 @@ const LOBBY_HOLD_MS = 300;
 const RESTORED_LOBBY_HOLD_MS = 5_000;
 const GRACE_MS = 150;
 const HOLD_MS = 600;
+const RESTORED_HOLD_MS = 5_000;
 const TURN_MS = 10;
 const t0 = Date.now();
 
@@ -46,7 +47,7 @@ async function until(fn, what, ms = 5000) {
 
 let port = 0;
 let bootOut = "";
-async function boot(lobbyHoldMs = LOBBY_HOLD_MS) {
+async function boot(lobbyHoldMs = LOBBY_HOLD_MS, holdMs = HOLD_MS) {
   bootOut = "";
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL(".", import.meta.url),
@@ -63,7 +64,7 @@ async function boot(lobbyHoldMs = LOBBY_HOLD_MS) {
       ACT_RATE: "1000",
       LOBBY_HOLD_MS: String(lobbyHoldMs),
       GRACE_MS: String(GRACE_MS),
-      HOLD_MS: String(HOLD_MS),
+      HOLD_MS: String(holdMs),
       TURN_MS: String(TURN_MS),
       TURN_TOTAL_MS: String(6 * TURN_MS),
       BOT_ANSWER_MS: "1",
@@ -80,14 +81,14 @@ async function boot(lobbyHoldMs = LOBBY_HOLD_MS) {
     host.once("exit", (c) => reject(new Error(`host exited ${c}`)));
   });
 }
-async function restart(lobbyHoldMs) {
+async function restart(lobbyHoldMs, holdMs) {
   const h = host;
   h.removeAllListeners("exit");
   const gone = new Promise((r) => h.once("exit", r));
   h.kill("SIGTERM");
   await gone;
   for (const c of sockets.splice(0)) c.ws.terminate();
-  await boot(lobbyHoldMs);
+  await boot(lobbyHoldMs, holdMs);
 }
 
 function client() {
@@ -281,11 +282,12 @@ const restarted = [
   },
   {
     name: "7.5 restart, game played to the win, every seat leaves",
-    hold: HOLD_MS,
+    hold: RESTORED_HOLD_MS,
     async run(label) {
       const ts = [await game(`${label} table 1`), await game(`${label} table 2`)];
       for (const t of ts) await until(() => won(t.seats[0]), `${label}: the win at ${t.code}`, 40_000);
-      await restart();
+      // Give both restored seats time to reconnect. In a game, Leave is held like a drop (leaveOnPurpose in server/host.mjs), so closed() waits out RESTORED_HOLD_MS.
+      await restart(LOBBY_HOLD_MS, RESTORED_HOLD_MS);
       restoredBoth(ts, label);
       for (const t of ts) {
         const c = client();
@@ -334,7 +336,8 @@ for (const p of [...paths, ...restarted]) await prove(p);
   await closed(ts.map((x) => x.code), 0, "leave with the socket kept open");
   if (ts.some((t) => t.seats[0].closed)) fail("leave with the socket kept open: a socket closed, so the hold could have ended the table");
   const back = [await lobby("leave, socket open, restart, table 1"), await lobby("leave, socket open, restart, table 2")];
-  await restart();
+  // Give both restored seats time to reconnect. The file check still uses the zero-hold deadline (3 s < 5 s).
+  await restart(RESTORED_LOBBY_HOLD_MS);
   restoredBoth(back, "leave, socket open, restart");
   for (const t of back) {
     const c = client();
