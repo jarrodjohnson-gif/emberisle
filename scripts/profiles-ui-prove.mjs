@@ -222,6 +222,10 @@ try {
   // shows its full height inside the body's box and clear of the bar.
   const covered = [];
   const tabClear = async (page, label) => {
+    // A passing geometry check requires Tab to reach the fields it is meant to measure.
+    const fields = await sheet(page).locator('form input:not([type="checkbox"])').evaluateAll((inputs) =>
+      inputs.map((input) => input.closest("label").textContent.trim()));
+    const measured = new Set();
     let worst = null;
     for (let i = 0; i < 16; i++) {
       await page.keyboard.press("Tab");
@@ -237,8 +241,12 @@ try {
         const under = Math.max(0, Math.min(bottom, a.bottom) - Math.max(top, a.top));
         return { name: el.getAttribute("aria-label") || el.closest("label")?.textContent.trim() || el.textContent.trim(), visible: Math.max(0, Math.round(bottom - top - under)), height: Math.round(r.height) };
       });
+      if (seen) measured.add(seen.name);
       if (seen && (!worst || seen.visible - seen.height < worst.visible - worst.height)) worst = seen;
     }
+    const missed = fields.filter((name) => !measured.has(name));
+    assert.ok(fields.length > 0 && missed.length === 0,
+      `${label}: Tab missed profile fields (${missed.join(", ") || "no fields found"}). Measured ${[...measured].join(", ") || "none"}`);
     const clear = !worst || worst.visible >= worst.height;
     console.log(`${clear ? "ok" : "fail"} ${label}: Tab focus clear of the action bar${worst ? `, worst ${worst.name} ${worst.visible} of ${worst.height} px` : ""}`);
     if (!clear) covered.push(`${label}: ${worst.name} ${worst.visible} of ${worst.height} px`);
