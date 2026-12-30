@@ -27,6 +27,7 @@ import { createGame } from "../src/lib/game/board.ts";
 import { applyAction } from "../src/lib/game/rules.ts";
 import { PLAYER_COLORS } from "../src/lib/game/types.ts";
 import { DELETED_NAME, fingerprint, openProfiles, ProfileError } from "./profiles.mjs";
+import { seedProfileStore } from "./profile-seed.mjs";
 
 const dirs = [];
 const hosts = new Set();
@@ -71,32 +72,14 @@ function assetHashes() {
 
 // Profiles and remembered devices in the store's own schema, written while no host runs (profile-results-prove's method).
 // The doomed profile has two devices, a shared song and a curated media binding.
-function seedStore(d, names) {
-  mkdirSync(d.profiles, { recursive: true });
-  const doc = { schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: {}, devices: {}, unknownLogins: {} };
-  const out = {};
-  for (const [i, name] of names.entries()) {
-    const id = randomUUID();
-    const login = `${name.toLowerCase()}-${randomBytes(3).toString("hex")}`;
-    const now = Date.now();
-    doc.profiles[id] = {
-      id, displayName: name, login, color: PLAYER_COLORS[1], backupColor: PLAYER_COLORS[0], catchphrase: `${name} catchphrase ${randomBytes(3).toString("hex")}`,
-      winSongId: i === 0 ? "isaac-win" : null, mediaKey: i === 0 ? "isaac_win" : null, createdAt: now, updatedAt: now,
-      pin: { alg: "scrypt", N: 16384, r: 8, p: 1, salt: randomBytes(16).toString("base64"), hash: randomBytes(32).toString("base64") },
-      guard: { times: [], pending: {}, lifetime: 0 },
-    };
-    doc.logins[login] = id;
-    const tokens = [];
-    for (let k = 0; k < (i === 0 ? 2 : 1); k++) {
-      const token = randomBytes(32).toString("base64url");
-      doc.devices[createHash("sha256").update(token).digest("hex")] = { profileId: id, createdAt: now + k, expiresAt: now + 24 * 60 * 60 * 1000 };
-      tokens.push(token);
-    }
-    out[name] = { id, login, token: tokens[0], tokens, catchphrase: doc.profiles[id].catchphrase };
-  }
-  writeFileSync(storeFile(d), JSON.stringify(doc));
-  return out;
-}
+const seedStore = (d, names) => seedProfileStore(d.profiles, names, {
+  configure: (name, i) => ({
+    catchphrase: `${name} catchphrase ${randomBytes(3).toString("hex")}`,
+    winSongId: i === 0 ? "isaac-win" : null,
+    mediaKey: i === 0 ? "isaac_win" : null,
+    deviceCount: i === 0 ? 2 : 1,
+  }),
+});
 
 // p0 to move in `main` with nothing in hand; p1 wins as its turn starts, so p0's pass is the winning transition for p1.
 function seedGame(names) {
