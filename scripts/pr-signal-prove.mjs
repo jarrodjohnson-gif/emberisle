@@ -14,26 +14,6 @@ const skipped = { ...green, conclusion: 'skipped' };
 const okFor = (sha = A) => ({ id: 2, created_at: '2026-11-21T02:00:00Z', author_association: 'OWNER', body: `Owner answer (Desk page, 2026-11-21T02:00:00Z): A: ship it\n<!-- owner-ok: ${sha} -->` });
 const review = (sha = A, clean = true, extra = '') => ({ id: 1, created_at: '2026-11-21T01:00:00Z', author_association: 'OWNER',
   body: `<!-- review-desk -->\n${clean ? `Clean.\n<!-- review-desk: clean ${sha} -->` : 'Blocking: src/a.ts:3'}\n${extra}\nReviewer: Opus 5.5 · Builder: Sonnet 5.5 · Head: ${sha}` });
-const REPLACED_LINE = 'assert.equal(kept, true);';
-const ownerReplacedFor = (sha) => ({ id: 3, created_at: '2026-11-21T03:00:00Z', author_association: 'OWNER',
-  body: `Owner answer (Desk page, 2026-11-21T03:00:00Z): A: replace them\n<!-- owner-replaced: ${JSON.stringify({ head: sha, file: 'scripts/table-menu-prove.mjs', lines: [REPLACED_LINE] })} -->` });
-// The loosen job log as the Actions API returns it: one base run, one edited line, then the summary the parser requires.
-function loosenJobLog(file, line) {
-  const rows = [
-    '##[group]Run set -euo pipefail',
-    '\u001b[36;1m  echo "Running the base\'s loosen-prove from $BASE_SHA."\u001b[0m',
-    '\u001b[36;1mecho "Testing the PR\'s guard copy in the same advisory job."\u001b[0m',
-    '##[endgroup]',
-    `Running the base's loosen-prove from ${'c'.repeat(40)}.`,
-    'ok   self-test: an unchanged proof passes',
-    `FAIL ${file}: removed or edited check line: ${line}`,
-    `1 proof(s) loosened, or owner-only file(s) changed, against ${'c'.repeat(12)}. Restore the checks, or keep them and add new ones (AGENTS.md rule 7).`,
-    'To retire a proof whose feature is gone, the owner first lists it in docs/retired-proofs.json on main; a later PR then deletes it.',
-    '##[error]Process completed with exit code 1.',
-    'Cleaning up orphan processes',
-  ];
-  return rows.map((l) => `2026-11-28T07:09:58.7008954Z ${l}`).join('\n');
-}
 
 // A package.json that adds one script. Main has only `a-prove`.
 const script = name => ({ filename: 'package.json', status: 'modified', additions: 1, deletions: 0, patch: `@@ -1,2 +1,3 @@\n   "scripts": {\n+    "${name}": "node scripts/${name}.mjs",\n     "a-prove": "node scripts/a-prove.mjs",` });
@@ -67,12 +47,6 @@ const CASES = [
   ['a conflicted PR', { mergeable: false }, 'signal:yellow'],
   ['loosen red', { checks: [green, { ...loosen, conclusion: 'failure' }] }, 'signal:yellow'],
   ['no loosen run', { checks: [green] }, 'signal:yellow'],
-  // A red loosen auto-merge will take, once the owner named the line and the job log is read, is green.
-  ['loosen red, and the owner replaced the line its log names', {
-    checks: [green, { ...loosen, id: 140901142033, conclusion: 'failure' }],
-    comments: [review(), ownerReplacedFor(A)],
-    log: loosenJobLog('scripts/table-menu-prove.mjs', REPLACED_LINE),
-  }, 'signal:green'],
   ['reviewed and green, but it removes a line from ci.yml', { files: [{ filename: '.github/workflows/ci.yml', status: 'modified', additions: 0, deletions: 1, patch: '@@ -1,2 +1,1 @@\n a\n-b' }] }, 'signal:red'],
   ['reviewed and green, and it only adds a line to ci.yml', { files: [{ filename: '.github/workflows/ci.yml', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1,2 +1,3 @@\n       - run: npm run a-prove\n+      - run: npm run b-prove\n       - run: npm run c-prove' }] }, 'signal:green'],
   ['reviewed and green, but the line it adds to ci.yml registers no proof', { files: [{ filename: '.github/workflows/ci.yml', status: 'modified', additions: 1, deletions: 0, patch: '@@ -1,1 +1,2 @@\n a\n+b' }] }, 'signal:red'],
@@ -97,7 +71,7 @@ const CASES = [
   ['the right label is left alone', { labels: ['signal:green'] }, 'signal:green'],
 ];
 
-function fixture({ comments = [review()], checks = [green, loosen], labels = [], moved = false, draft = false, mergeable = true, files = [{ filename: 'src/a.ts', status: 'modified', additions: 3, deletions: 1 }], log = null } = {}) {
+function fixture({ comments = [review()], checks = [green, loosen], labels = [], moved = false, draft = false, mergeable = true, files = [{ filename: 'src/a.ts', status: 'modified', additions: 3, deletions: 1 }] } = {}) {
   let reads = 0;
   const now = new Set(labels), writes = [];
   const pr = { number: 7, state: 'open', merged: false, draft, mergeable, head: { sha: A }, changed_files: files.length, base: { ref: 'main', repo: { default_branch: 'main' } } };
@@ -112,10 +86,6 @@ function fixture({ comments = [review()], checks = [green, loosen], labels = [],
     if (p === '/contents/package.json' && url.searchParams.get('ref') === 'main') return mainPackage;
     if (p === '/issues/7/comments') return comments;
     if (p.startsWith('/commits/')) return { check_runs: checks.filter(r => r.name === url.searchParams.get('check_name')) };
-    if (/^\/actions\/jobs\/\d+\/logs$/.test(p)) {
-      if (typeof log !== 'string') throw new Error('unexpected log fetch: ' + path);
-      return log;
-    }
     throw new Error('unexpected API: ' + path);
   };
   return { api, writes, signals: () => [...now].filter(l => l.startsWith('signal:')), all: () => [...now] };
@@ -219,7 +189,6 @@ const MUTANTS = [
   ['13: ownerAsked not passed', 'files, enabled, ownerAsked(comments));', 'files, enabled);'],
   ['6: owner-ok not pinned to the head', "labels.filter(l => l !== 'owner-ok' || ownerOkHead(comments) === current.head?.sha)", 'labels'],
   ['3: loosen not read', 'checkRuns: [...checks, ...loosen]', 'checkRuns: checks'],
-  ['loosen log not passed', 'comments, loosenLog, defaultBranch:', 'comments, defaultBranch:'],
   ['4: registration lines not checked', 'files.some(f => fileRefusals(f).length)', 'files.some(f => fileRefusals({ ...f, filename: "src/x.ts" }).length)'],
   ['#3188: a skipped run counts as not green', " && c.conclusion !== 'skipped'", ''],
   ['14: one error stops the sweep', 'results.push({ number: p.number, error: String(e?.message ?? e) });', 'throw e;'],
@@ -247,7 +216,7 @@ try {
 
 // The workflow never runs PR code and reads only the default branch's scripts.
 const workflow = readFileSync(new URL('../.github/workflows/pr-signal.yml', import.meta.url), 'utf8');
-for (const required of ['workflows: [CI]', 'group: pr-signal', 'actions: read', 'ref: ${{ github.event.repository.default_branch }}', 'persist-credentials: false',
+for (const required of ['workflows: [CI]', 'group: pr-signal', 'ref: ${{ github.event.repository.default_branch }}', 'persist-credentials: false',
   'scripts/pr-signal.mjs\n            scripts/desk-board.mjs\n            scripts/auto-merge-eligible.mjs\n          sparse-checkout-cone-mode: false', "AUTO_MERGE_CODE: ${{ vars.AUTO_MERGE_CODE != 'off' && 'on' || 'off' }}", 'AUTO_MERGE: ${{ vars.AUTO_MERGE }}', "contains(github.event.comment.body, '<!-- review-desk')"]) {
   assert.ok(workflow.includes(required), `workflow has ${required}`);
 }
