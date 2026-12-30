@@ -364,6 +364,62 @@ small3.kill("SIGKILL");
   console.log("blank or malformed numeric limits: a table opens and ready actions are accepted within the limit");
 }
 
+// Blank, malformed or negative values for the remaining host limits fall back to their defaults (#3564 follow-up).
+{
+  const extraDir = mkdtempSync(path.join(tmpdir(), "emberisle-extra-limits-"));
+  const extra = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
+    cwd: new URL(".", import.meta.url),
+    env: {
+      ...process.env, PORT: "0", ROOMS_DIR: extraDir, RESULTS_DIR: `${extraDir}/results`, PROFILES_DIR: `${extraDir}/profiles`,
+      OPEN_CAP: "  ", OPEN_REFILL_MS: "Infinity", OPEN_IP_CAP: "", OPEN_IP_MS: "bad",
+      AVATAR_MAX: "  ", AVATAR_STORE_BYTES: "NaN", SPECTATOR_MAX: "", TURN_TOTAL_MS: "-1",
+    },
+  });
+  process.on("exit", () => {
+    extra.kill("SIGKILL");
+    rmSync(extraDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+  try {
+    const extraPort = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("extra limits host startup timeout")), 10000);
+      extra.stdout.on("data", (d) => {
+        const m = String(d).match(/listening (\d+)/);
+        if (m) { clearTimeout(timer); resolve(Number(m[1])); }
+      });
+      extra.once("exit", (code) => { clearTimeout(timer); reject(new Error(`extra limits host exited ${code}`)); });
+    });
+    const t1 = client(extraPort);
+    const t2 = client(extraPort);
+    await Promise.all([t1.open, t2.open]);
+    t1.send({ type: "hello", name: "HostOne" });
+    const w1 = await t1.next("welcome");
+    t2.send({ type: "hello", name: "HostTwo" });
+    await t2.next("welcome");
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(61)]);
+    const pic = await fetch(`http://127.0.0.1:${extraPort}/avatars`, { method: "POST", headers: { "x-seat-secret": w1.secret }, body: jpeg });
+    if (pic.status !== 200) fail("blank AVATAR_MAX/AVATAR_STORE_BYTES must accept an avatar upload", pic.status);
+    t1.send({ type: "addBot" });
+    t1.send({ type: "addBot" });
+    for (;;) if ((await t1.next("seats")).seats.length === 3) break;
+    t1.send({ type: "ready", value: true });
+    for (;;) if ((await t1.next("seats")).seats.every((s) => s.ready)) break;
+    t1.send({ type: "start" });
+    await t1.next("state");
+    const w = client(extraPort);
+    await w.open;
+    w.send({ type: "hello", code: w1.code, watch: true });
+    const watching = await w.next("welcome");
+    if (!watching.spectator) fail("blank SPECTATOR_MAX must allow watching", JSON.stringify(watching));
+    for (const c of [t1, t2, w]) c.ws.close();
+    console.log("blank/malformed open, avatar and watcher limits: two tables open, avatar uploaded (200), watcher admitted");
+  } finally {
+    const exited = once(extra, "exit");
+    if (extra.exitCode === null && extra.signalCode === null) extra.kill("SIGKILL");
+    await exited;
+    rmSync(extraDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+}
+
 host.removeAllListeners("exit");
 host.kill("SIGKILL");
 console.log("harden prove ok");
