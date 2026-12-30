@@ -120,6 +120,7 @@ try {
       assert.ok(card.hostFits, `${tag}: Host a table label is not clipped`);
       assert.equal(card.uppercase, 0, `${tag}: uppercase text on the card`);
       assert.ok(!card.texts.some((t) => /living island|Claim hexes/.test(t)), `${tag}: eyebrow or tagline still there: ${card.texts}`);
+      assert.deepEqual(card.texts, ["Code for private tables", ""], `${tag}: the card's only paragraphs are the two for screen readers, the code's help and the empty live region`);
       assert.deepEqual(card.out, [], `${tag}: outside the viewport or the card's clip box`);
       assert.ok(card.scroll <= 1, `${tag}: the card scrolls ${card.scroll} px at first paint`);
       if (v.touch && v.height > v.width) assert.ok(card.heightShare <= 0.6, `${tag}: portrait card is ${Math.round(card.heightShare * 100)} % tall`);

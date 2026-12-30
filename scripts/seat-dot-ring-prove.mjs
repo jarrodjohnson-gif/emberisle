@@ -38,7 +38,7 @@ const ROOMS_DIR = mkdtempSync(path.join(tmpdir(), "emberisle-rooms-"));
 process.on("exit", () => rmSync(ROOMS_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
   cwd: new URL("../server/", import.meta.url),
-  env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results` },
+  env: { ...process.env, PORT: "0", ROOMS_DIR, RESULTS_DIR: `${ROOMS_DIR}/results`, OPEN_CAP: "100" },
 });
 process.on("exit", () => host.kill());
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
@@ -51,7 +51,7 @@ const hostPort = await new Promise((resolve) =>
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const url = `http://127.0.0.1:${PORT}/?host=ws://127.0.0.1:${hostPort}`;
 const errors = [];
@@ -164,7 +164,8 @@ try {
     await lobby.getByTestId("lobby-card").waitFor();
     await lobby.getByTestId("add-bot").first().click();
     await lobby.waitForFunction(() => window.__emberisle.getState().seats.length === 2);
-    const empty = await lobby.evaluate(() => [...document.querySelectorAll(".lobby-layout .dot")].filter((d) => d.style.background === "transparent").map((d) => getComputedStyle(d).boxShadow));
+    // Some Chromium versions (159 is one) read the inline "transparent" back as "none" (#3172), so the drawn colour decides.
+    const empty = await lobby.evaluate(() => [...document.querySelectorAll(".lobby-layout .dot")].filter((d) => d.style.background && getComputedStyle(d).backgroundColor === "rgba(0, 0, 0, 0)").map((d) => getComputedStyle(d).boxShadow));
     assert.deepEqual(empty, ["none", "none"], `${v.tag}: the lobby's two empty seats draw no ring`);
     for (let n = 3; n <= 4; n++) {
       await lobby.getByTestId("add-bot").first().click();

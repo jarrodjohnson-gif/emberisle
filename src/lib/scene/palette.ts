@@ -47,3 +47,7 @@ export const PROP = {
 
 // The two steps under every piece: the better of the two is at least 3:1 on every ground (docs/design/pieces.md).
 export const RIM = { light: "#fff6e8", dark: "#1c1916" } as const;
+
+// The number token's edge: deep red for 6 and 8, a step darker than their numeral so it shows on clay and ore, caramel for the
+// rest (docs/design/tokens.md).
+export const TOKEN_EDGE = { hot: "#861a15", plain: "#6b3f22" } as const;

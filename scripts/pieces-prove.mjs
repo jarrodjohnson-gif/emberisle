@@ -2,6 +2,8 @@
 import { PLAYER_COLORS } from "../src/lib/game/types.ts";
 import { PAINT, RIM } from "../src/lib/scene/palette.ts";
 import { HEX_SIZE } from "../src/lib/game/hex.ts";
+import { makeJellyOutpost, makeJellyPath, makeJellyStronghold } from "../src/lib/scene/pieces-jelly.ts";
+import { Color } from "three";
 
 const lum = (hex) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -47,6 +49,27 @@ const len = HEX_SIZE * 0.9;
 const foot = 2 * 0.24 * 1.15;
 check("5 footprint < HEX_SIZE / 2", foot < HEX_SIZE / 2, `${f(foot)} < ${f(HEX_SIZE / 2)}`);
 check("5 plank len - 0.12 > 0.8", len - 0.12 > 0.8, f(len - 0.12));
+
+// Check 5 again on the pieces the game builds, not on numbers typed here: the ground a building covers, and how much of the path is
+// the seat's colour. The renderer builds a path 0.9 of the seam long (`len`).
+const seat = PLAYER_COLORS[0];
+const across = (mesh) => {
+  const p = mesh.geometry.attributes.position;
+  let r = 0;
+  for (let i = 0; i < p.count; i++) r = Math.max(r, Math.hypot(p.getX(i), p.getZ(i)));
+  return 2 * r;
+};
+// A base ring flares 3% to its foot (`disc` in pieces-jelly.ts), so the widest piece as built is `foot` and that flare, and no wider.
+const built = [makeJellyOutpost, makeJellyStronghold].map((make) => across(make(seat)));
+check("5 the footprint above is the widest building's as built", Math.abs(Math.max(...built) - foot * 1.03) < 0.001, `outpost ${built[0].toFixed(3)}, stronghold ${built[1].toFixed(3)}, want ${(foot * 1.03).toFixed(3)}`);
+{
+  const { position, color } = makeJellyPath(seat, len).geometry.attributes;
+  const want = new Color(seat);
+  const z = [];
+  for (let i = 0; i < position.count; i++) if (Math.hypot(color.getX(i) - want.r, color.getY(i) - want.g, color.getZ(i) - want.b) < 0.01) z.push(position.getZ(i));
+  const plank = z.length ? Math.max(...z) - Math.min(...z) : 0;
+  check("5 the built path's seat-coloured plank > 0.8 and no longer than the path", plank > 0.8 && plank <= len, `${f(plank)} of ${f(len)}`);
+}
 
 if (fails.length) {
   console.log("FAIL: " + fails.join(", "));

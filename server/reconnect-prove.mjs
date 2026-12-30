@@ -276,5 +276,234 @@ function client(giveUpMs) {
   console.log("welcome without hold fields: the default window applies");
 }
 
+// #3056: an error while applying a message is logged once per type, never with the message's body. A `state` or `welcome` that
+// could not be applied authorizes no move and leads to one rejoin, never a loop. A frame that is not a message changes nothing.
+{
+  const realError = console.error;
+  let logged = [];
+  console.error = (...args) => logged.push(args.map(String).join(" "));
+  const applying = (handlers) => {
+    sockets.length = 0;
+    logged = [];
+    const ev = { closed: [], reconnecting: 0 };
+    const t = connectTable("ws://fake", { closed: (keep) => ev.closed.push(keep), reconnecting: () => ev.reconnecting++, ...handlers }, Fake);
+    return { t, ev };
+  };
+  const state = (baseSeq) => ({ type: "state", actionStamp: { turn: 1, baseSeq, connection: `c${sockets.length}` }, game: { hand: "secret-hand" } });
+  const welcome = { type: "welcome", code: "ABCD", you: "p0", secret: "s1" };
+  const sitDown = (t) => {
+    t.open({ name: "Ember" });
+    last().open();
+    last().reply(welcome);
+  };
+  // The rejoin's own dial: after the first backoff step, one hello with the seat's secret, and a welcome.
+  const comeBack = async (label, count) => {
+    await tick(1100);
+    if (sockets.length !== count) fail(`${label}: one new socket`, sockets.length);
+    last().open();
+    if (hellos(last()).length !== 1 || hellos(last())[0].secret !== "s1") fail(`${label}: one rejoin hello`, last().sent);
+    last().reply(welcome);
+  };
+  const stays = async (label, count, ev) => {
+    await tick(1300);
+    if (sockets.length !== count || ev.reconnecting !== count - 1 || ev.closed.length) fail(`${label}: asked again`, { sockets: sockets.length, ev });
+  };
+
+  {
+    // Throws once.
+    let seen = 0;
+    const { t, ev } = applying({ state: () => { if (++seen === 1) throw new Error("apply failed"); } });
+    sitDown(t);
+    last().reply(state(1));
+    if (t.act({ type: "roll" })) fail("a move was accepted against a state that was never applied");
+    await comeBack("state throws once", 2);
+    if (t.act({ type: "roll" })) fail("a move was accepted before the fresh copy");
+    last().reply(state(2));
+    if (!t.act({ type: "roll" }) || last().sent.at(-1).baseSeq !== 2) fail("normal play after the fresh copy", last().sent);
+    await stays("state throws once", 2, ev);
+    if (logged.length !== 1 || !logged[0].includes("state") || !logged[0].includes("apply failed")) fail("one log line with the type and the error", logged);
+    if (logged[0].includes("secret-hand")) fail("the log holds the message body", logged);
+    // Two good states in a row: a later failure may ask once more.
+    last().reply(state(3));
+    seen = 0;
+    last().reply(state(4));
+    await comeBack("a later failure", 3);
+    t.close();
+  }
+  {
+    // Always throws.
+    const { t, ev } = applying({ state: () => { throw new Error("always"); } });
+    sitDown(t);
+    last().reply(state(1));
+    await comeBack("state always throws", 2);
+    for (let i = 2; i < 6; i++) {
+      last().reply(state(i));
+      if (t.act({ type: "roll" })) fail("a move was accepted against a broken state", i);
+    }
+    await stays("state always throws", 2, ev);
+    if (logged.length !== 1) fail("one log line per type", logged);
+    t.close();
+  }
+  {
+    // The rejoin's own state applies and every live one after it throws: still one rejoin.
+    let live = true;
+    const { t, ev } = applying({ state: () => { if (live) throw new Error("live"); } });
+    sitDown(t);
+    last().reply(state(1));
+    await comeBack("live states throw", 2);
+    live = false;
+    last().reply(state(2));
+    live = true;
+    last().reply(state(3));
+    if (t.act({ type: "roll" })) fail("a move was accepted against a broken live state");
+    await stays("live states throw", 2, ev);
+    // The next good state is playable again.
+    live = false;
+    last().reply(state(4));
+    if (!t.act({ type: "roll" })) fail("the next good state must authorize play");
+    t.close();
+  }
+  {
+    // A welcome that always throws.
+    const { t, ev } = applying({ welcome: () => { throw new Error("no welcome"); } });
+    sitDown(t);
+    await comeBack("welcome always throws", 2);
+    await stays("welcome always throws", 2, ev);
+    if (logged.length !== 1 || !logged[0].includes("welcome")) fail("one log line for the welcome", logged);
+    t.close();
+  }
+  {
+    // Side events are only logged, and frames that are not messages do nothing at all.
+    const boom = () => { throw new Error("side event"); };
+    let states = 0;
+    const { t, ev } = applying({ state: () => states++, chat: boom, react: boom });
+    sitDown(t);
+    last().reply(state(1));
+    for (const type of ["chat", "chat", "react"]) last().reply({ type, text: "secret-hand" });
+    if (logged.length !== 2 || logged.some((l) => l.includes("secret-hand"))) fail("side events: one line per type, no body", logged);
+    logged = [];
+    for (const data of ["", "{", "not json", "null", '{"type":"state"', "7", "[]", "{}"]) last().onmessage({ data });
+    if (logged.length || states !== 1) fail("a malformed frame must change nothing", { logged, states });
+    if (!t.act({ type: "roll" }) || last().sent.at(-1).baseSeq !== 1) fail("play goes on after side errors and malformed frames", last().sent);
+    await stays("side events", 1, ev);
+    t.close();
+  }
+  {
+    // A watcher has no seat to rejoin, so dropping would lose the table: it is only logged.
+    const { t, ev } = applying({ state: () => { throw new Error("watcher"); } });
+    t.watch("abcd");
+    last().open();
+    last().reply({ type: "welcome", code: "ABCD", spectator: true });
+    last().reply(state(1));
+    await stays("watcher", 1, ev);
+    if (logged.length !== 1) fail("a watcher's error is logged", logged);
+    t.close();
+  }
+  {
+    // A listener that throws while it hears of the drop does not stop the redial, and does not make it repeat.
+    const { t, ev } = applying({ state: () => { throw new Error("state"); }, reconnecting: () => { ev.reconnecting++; throw new Error("listener"); } });
+    sitDown(t);
+    try { last().reply(state(1)); } catch {}
+    await comeBack("a throwing reconnecting listener", 2);
+    for (let i = 2; i < 6; i++) {
+      try { last().reply(state(i)); } catch {}
+      if (t.act({ type: "roll" })) fail("a move was accepted against a broken state", i);
+    }
+    await stays("a throwing reconnecting listener", 2, ev);
+    t.close();
+  }
+  console.error = realError;
+  console.log("errors while applying: logged once per type without the body, no move, one rejoin and never a loop; malformed frames ignored");
+}
+
+// #3057: chat typed while the connection is down goes out once, after the welcome that gives the seat back. Nothing else does.
+{
+  const chats = (s) => s.sent.filter((m) => m.type === "chat").map((m) => m.text);
+  const back = (code = "ABCD") => last().reply({ type: "welcome", code, you: "p1", host: false, secret: "s5" });
+  const seated = async () => {
+    sockets.length = 0;
+    const c = client();
+    c.t.join("abcd", { name: "Tide" });
+    last().open();
+    back();
+    c.t.say("one");
+    if (chats(last()).join() !== "one") fail("a line on a live seat goes out at once", last().sent);
+    last().lose();
+    await tick(10);
+    return c;
+  };
+
+  // The same line survives a refused try, and waits for the welcome even on an open socket.
+  const { t } = await seated();
+  t.say("two");
+  t.sound("bong");
+  t.react("ben-10");
+  t.need(["clay"]);
+  t.ready(true);
+  t.start();
+  t.ttt("tttInvite", { to: "p2" });
+  t.act({ type: "roll" });
+  t.wake();
+  last().open();
+  last().reply({ type: "error", message: "Seat is taken." });
+  await tick(10);
+  t.wake();
+  if (sockets.length !== 3) fail("a third socket after the refused try", sockets.length);
+  last().open();
+  t.say("three");
+  if (last().sent.length !== 1 || last().sent[0].type !== "hello") fail("only the rejoin hello goes out before the welcome", last().sent);
+  back();
+  t.say("four");
+  if (last().sent.slice(1).map((m) => `${m.type}:${m.text}`).join() !== "chat:two,chat:three,chat:four") fail("held chat after the welcome, in order, and nothing else", last().sent);
+  if (chats(sockets[1]).length) fail("no chat on the refused socket", sockets[1].sent);
+
+  // Another drop repeats none of them, and only the newest 5 of a long wait are kept.
+  last().lose();
+  await tick(10);
+  for (let i = 1; i <= 7; i++) t.say(`l${i}`);
+  t.wake();
+  last().open();
+  back();
+  if (chats(last()).join() !== "l3,l4,l5,l6,l7") fail("the newest 5 lines, once each", chats(last()));
+
+  // Something else tapped while the rejoin hello waits for its answer takes no line's place.
+  last().lose();
+  await tick(10);
+  for (let i = 1; i <= 5; i++) t.say(`m${i}`);
+  t.wake();
+  last().open();
+  t.ready(true);
+  back();
+  if (last().sent.slice(1).map((m) => m.text ?? m.type).join() !== "m1,m2,m3,m4,m5,ready") fail("five lines and the Ready tap", last().sent);
+  t.close();
+
+  // The seat is gone: the line goes nowhere, on that socket or later.
+  const gone = await seated();
+  gone.t.say("lost");
+  gone.t.wake();
+  last().open();
+  last().reply({ type: "error", message: "Seat is gone." });
+  await tick(10);
+  gone.t.say("later");
+  if (sockets.flatMap(chats).join() !== "one") fail("a gone seat's chat must not be sent", sockets.flatMap(chats));
+
+  // Leaving for another table while reconnecting: neither the next table's socket nor the old client's sends it.
+  for (const connecting of [false, true]) {
+    const old = await seated();
+    old.t.say("for the old table");
+    if (connecting) old.t.wake();
+    old.t.close(false);
+    const next = client();
+    next.t.join("wxyz", { name: "Tide" });
+    last().open();
+    back("WXYZ");
+    await tick(1100);
+    if (sockets.length !== (connecting ? 3 : 2)) fail("a closed client must not dial again", sockets.length);
+    if (sockets.flatMap(chats).join() !== "one") fail("chat must never reach another table", sockets.flatMap(chats));
+    next.t.close();
+  }
+  console.log("chat typed while reconnecting: sent once after the welcome, newest 5, in order; other messages, a gone seat and another table get none");
+}
+
 console.log("reconnect prove ok");
 process.exit(0);

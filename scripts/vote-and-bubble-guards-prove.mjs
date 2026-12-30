@@ -1,5 +1,6 @@
 // Proves TurnExtensionVote clock-skew parity and inactive-interval stop, plus SeatBubbles expiry timing.
 // Run: npm run vote-and-bubble-guards-prove
+import { pauseHealthClock } from "./health-clock.mjs";
 import { chromium } from "./proof-browser.mjs";
 import { createServer } from "vite";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
@@ -121,8 +122,9 @@ try {
   await page.evaluate(() => window.__emberisle.setState({ spectator: false, turnTimer: null }));
 
   // 3. SeatBubbles: sound bubble (3000 ms) over older chat bubble (4000 ms) must expire at sound's deadline, not chat's.
-  // Install virtual clock so timer expiration is deterministic under arbitrary machine load.
+  // Hold the page's clock: from here it moves only when this proof moves it, so a slow machine cannot use up the chat bubble's time too.
   await page.clock.install();
+  await pauseHealthClock(page);
   await page.evaluate(async () => {
     await import("/src/components/game/Reactions.tsx");
     const { useTalk } = await import("/src/components/game/talk.tsx");
@@ -140,8 +142,15 @@ try {
   });
   await page.getByTestId("sound-bubble").waitFor();
 
-  // Fast-forward 3100 ms: sound bubble (3050 ms) must expire and reveal chat bubble (4000 ms).
-  await page.clock.fastForward(3100);
+  // The clock moves 3100 ms in two steps. At 2950 ms the sound bubble (3050 ms) is still up over the chat bubble.
+  await page.clock.fastForward(2950);
+  const early = await page.evaluate(() => ({
+    sound: !!document.querySelector('[data-testid="sound-bubble"]'),
+    chat: !!document.querySelector('[data-testid="chat-bubble"]'),
+  }));
+  check("SeatBubbles keeps the sound bubble up until its time is over", early.sound && !early.chat, early);
+  // At 3100 ms it must have expired and reveal the chat bubble (4000 ms).
+  await page.clock.fastForward(150);
   const swappedToChat = await page
     .waitForFunction(
       () => !document.querySelector('[data-testid="sound-bubble"]') && !!document.querySelector('[data-testid="chat-bubble"]'),

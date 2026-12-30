@@ -112,7 +112,9 @@ try {
     });
   }, g);
 
-  const legalVertexId = g.vertices[0].id;
+  // A corner with one paying number, so its hint ("Pays on 4", #3342) is short enough to fit centred at every spot below.
+  const pays = (v) => v.hexes.filter((id) => g.hexes.find((h) => h.id === id)?.pip).length;
+  const legalVertexId = g.vertices.find((v) => pays(v) === 1).id;
   const hint = page.getByTestId("setup-pip-hint");
 
   // 2. SetupPipHints: finite coordinates show hint, switching to NaN removes it cleanly
@@ -201,6 +203,31 @@ try {
   assert.equal(await hint.evaluate((el) => el.style.left), "60px", "edge hint left matches exact anchor without shift");
   assert.equal(await hint.evaluate((el) => el.style.top), "40px", "edge hint top matches exact anchor without shift");
   console.log("ok   SetupPipHints: exact position preserved when fitting");
+
+  // 4c. The hint belongs to the setup phase: with the same spot still picked and legal in an ordinary turn, it goes.
+  const kept = await page.evaluate(() => {
+    const s = window.__emberisle;
+    const before = s.getState();
+    window.__setupState = before.state;
+    const state = structuredClone(before.state);
+    state.phase = "main";
+    const id = before.pendingPlace.id;
+    const v = state.vertices.find((x) => x.id === id);
+    const me = state.players.find((p) => p.id === state.current);
+    state.edges.find((e) => e.va === v.id || e.vb === v.id).path = me.id;
+    me.resources = { timber: 5, clay: 5, wool: 5, grain: 5, ore: 5 };
+    s.setState({ state, buildMode: "outpost" });
+    s.setState({ pendingPlace: { kind: "vertex", id } }); // the change of phase dropped the pick, so make it again
+    return { picked: s.getState().pendingPlace?.id === id, legal: s.getState().highlights().vertices.includes(id) };
+  });
+  assert.deepEqual(kept, { picked: true, legal: true }, "the spot is still picked and legal in the main phase");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="setup-pip-hint"]'), null, { timeout: STEP_MS });
+  await page.evaluate((id) => {
+    window.__emberisle.setState({ state: window.__setupState, buildMode: "none" });
+    window.__emberisle.setState({ pendingPlace: { kind: "vertex", id } });
+  }, legalVertexId);
+  await hint.waitFor({ timeout: STEP_MS });
+  console.log("ok   SetupPipHints: only in the setup phase");
 
   // 5. SetupPipHints: teardown when phase ends
   await page.evaluate(() => {

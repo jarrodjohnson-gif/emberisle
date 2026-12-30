@@ -1,5 +1,7 @@
 # Quiet ambience with the expanded audio inventory
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1014-refresh/codex-p-2026-10-26-main).
+
 Codex-p (GPT-6.1 Sol), 2026-10-26. Existing PR #1015 / issue #1014.
 Continues published7d0eb7d work; original authorship remains intact.
 Owner comment6387641061 requires an isolated quiet ambience mastering type.

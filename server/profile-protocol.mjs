@@ -28,6 +28,11 @@ const MESSAGES = {
 };
 
 const AUTH_PER_MIN = 20;
+// Reads with a valid credential (#3085) don't spend the 20: friends on one Wi-Fi share an address. Opening the sheet takes four.
+const READS = new Set(["profileResume", "profileRecord", "profileHistory", "profileWins"]);
+// More than one socket can ask for in a minute (10 at once, then 1 a second), so only a flood over several sockets meets it.
+const READS_PER_PROFILE = 80;
+const READS_PER_ADDRESS = 240;
 const CREATE_PER_HOUR = 3;
 // Recovery code tries per address (#1437), right or wrong, inside the 20 a minute. In memory only, like the others.
 const RECOVER_PER_HOUR = 5;
@@ -68,11 +73,13 @@ export function profileGate(req, dev = false) {
 // Sliding-window counts per normalized address (ipKey). Loopback without a tunnel header has no key, so no address bucket.
 function windowed(limit, span) {
   const map = new Map();
-  return (key, now) => {
+  // `spend` false asks whether there is room without using any.
+  return (key, now, spend = true, held = 0) => {
     if (!key) return true;
     if (map.size > 4096) for (const [k, ts] of map) if (!ts.some((t) => now - t < span)) map.delete(k);
     const ts = (map.get(key) ?? []).filter((t) => now - t < span);
-    if (ts.length >= limit) return (map.set(key, ts), false);
+    if (ts.length + held >= limit) return (map.set(key, ts), false);
+    if (!spend) return true;
     ts.push(now);
     map.set(key, ts);
     return true;
@@ -109,9 +116,23 @@ function session(id, out, withCredential) {
 
 export function profileHandler(store, send) {
   const authOk = windowed(AUTH_PER_MIN, MINUTE);
+  const profileReadOk = windowed(READS_PER_PROFILE, MINUTE);
+  const addressReadOk = windowed(READS_PER_ADDRESS, MINUTE);
   const createOk = windowed(CREATE_PER_HOUR, HOUR);
+  const creating = new Map();
   const recoverOk = windowed(RECOVER_PER_HOUR, HOUR);
   const refuse = (ws, id, code) => send(ws, { type: "profileError", id, code, message: MESSAGES[code] ?? MESSAGES.unavailable });
+
+  // Which limits a request spends (docs/design/profiles.md "Authentication boundaries"). The address's 20 come first for every
+  // request: once they are spent, no credential is looked at. No address (loopback development) means no limit here.
+  function withinLimits(ws, msg, now) {
+    if (!ws.ipKey) return true;
+    if (!authOk(ws.ipKey, now, false)) return false;
+    const reader = READS.has(msg.type) ? store.validate(msg.credential) : null;
+    if (!reader) return authOk(ws.ipKey, now);
+    // The profile's own limit first, so reads it refuses take nothing from the others at this address.
+    return profileReadOk(reader, now) && addressReadOk(ws.ipKey, now);
+  }
 
   async function run(ws, msg, id) {
     const now = Date.now();
@@ -122,19 +143,32 @@ export function profileHandler(store, send) {
     // Refused before the credential is looked at: the host never acts on a PIN or token that came the wrong way.
     if (!ws.profileGate.credentials) return refuse(ws, id, ws.profileGate.reason);
     if (!store.ready) return refuse(ws, id, "unavailable");
-    if (!authOk(ws.ipKey, now)) return refuse(ws, id, "slowDown");
+    if (!withinLimits(ws, msg, now)) return refuse(ws, id, "slowDown");
     if (msg.type === "profileCreate") {
-      if (!createOk(ws.ipKey, now)) return refuse(ws, id, "slowDown");
-      const out = await store.create({
-        displayName: msg.displayName,
-        login: msg.login,
-        pin: msg.pin,
-        pinConfirm: msg.pinConfirm,
-        color: msg.color,
-        backupColor: msg.backupColor,
-        catchphrase: msg.catchphrase,
-      }, { recovery: true });
-      return send(ws, session(id, out, true));
+      const key = ws.ipKey;
+      const held = creating.get(key) ?? 0;
+      if (!createOk(key, now, false, held)) return refuse(ws, id, "slowDown");
+      // Keep a slot while the store works. Only a successful creation spends it.
+      if (key) creating.set(key, held + 1);
+      try {
+        const out = await store.create({
+          displayName: msg.displayName,
+          login: msg.login,
+          pin: msg.pin,
+          pinConfirm: msg.pinConfirm,
+          color: msg.color,
+          backupColor: msg.backupColor,
+          catchphrase: msg.catchphrase,
+        }, { recovery: true });
+        createOk(key, Date.now());
+        return send(ws, session(id, out, true));
+      } finally {
+        if (key) {
+          const left = creating.get(key) - 1;
+          if (left) creating.set(key, left);
+          else creating.delete(key);
+        }
+      }
     }
     if (msg.type === "profileRecover") {
       if (!recoverOk(ws.ipKey, now)) return refuse(ws, id, "slowDown");

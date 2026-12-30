@@ -18,6 +18,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const PORT = Number(process.env.VITE_PORT) || 8443;
@@ -56,7 +57,7 @@ mkdirSync("test-results", { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];
 let code = 0;
@@ -191,6 +192,7 @@ async function shortWindow(v) {
   await page.getByTestId(`${v.seat}-${me}`).getByRole("button").click();
   const menu = page.getByTestId("player-menu");
   await menu.waitFor();
+  await sheetAtRest(menu);
   const box = await menu.boundingBox();
   assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= v.width + 0.5 && box.y + box.height <= v.height + 0.5, `short ${v.tag}: the seat menu is inside the window ${JSON.stringify(box)}`);
   await page.keyboard.press("Escape");
@@ -372,6 +374,7 @@ try {
       const button = seat(id).getByRole("button");
       await button.click();
       await menu.waitFor();
+      await sheetAtRest(menu);
       assert.equal(await button.getAttribute("aria-expanded"), "true", `${v.tag}: the tapped seat is expanded`);
       const facts = await menu.getByTestId("menu-facts").locator("dd").allTextContents();
       const labels = await menu.getByTestId("menu-facts").locator("dt").allTextContents();

@@ -108,15 +108,15 @@ export function SoundSheet({ onBack, onClose }: { onBack: () => void; onClose: (
 
   return (
     <>
-      <header className="ss-head">
-        <button ref={back} type="button" className="ss-icon" data-testid="sound-back" aria-label="Back to Table menu" onClick={() => { play("ui_back"); onBack(); }}>
+      <div className="ss-head">
+        <button ref={back} type="button" className="ss-icon" data-testid="sound-back" aria-label="Back to Table menu" data-press="back" onClick={onBack}>
           <ChevronLeft className="size-5" aria-hidden="true" />
         </button>
         <h2>Sound</h2>
-        <button type="button" className="ss-icon" data-testid="sound-close" aria-label="Close" onClick={() => { play("ui_back"); onClose(); }}>
+        <button type="button" className="ss-icon" data-testid="sound-close" aria-label="Close" data-press="back" onClick={onClose}>
           <X className="size-5" aria-hidden="true" />
         </button>
-      </header>
+      </div>
       <div className="ss-body" data-testid="sound-sheet">
         <section className="ss-card ss-mix">{ROWS.slice(0, 4).map(row)}</section>
         <section className="ss-card ss-music">

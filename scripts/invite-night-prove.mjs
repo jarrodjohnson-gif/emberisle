@@ -100,6 +100,26 @@ try {
   }, canvasPng.toString("base64"));
   assert.ok(pixelColors > 1, "canvas must render multiple colors, not one flat color");
 
+  // The picture above also holds the text over the canvas. Read the canvas alone, each frame just after it is drawn, until the
+  // scene has come in (10 s at most): one that never built leaves it blank.
+  const sceneColors = await page.evaluate(() => new Promise((resolve) => {
+    const scene = document.querySelector("#scene");
+    const c = new OffscreenCanvas(64, 128);
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    const until = performance.now() + 10_000;
+    const read = () => {
+      ctx.clearRect(0, 0, 64, 128);
+      ctx.drawImage(scene, 0, 0, 64, 128);
+      const data = ctx.getImageData(0, 0, 64, 128).data;
+      const colors = new Set();
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 0) colors.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
+      if (colors.size > 20 || performance.now() > until) resolve(colors.size);
+      else requestAnimationFrame(read);
+    };
+    requestAnimationFrame(read);
+  }));
+  assert.ok(sceneColors > 20, `the 3D scene itself draws many colors (${sceneColors})`);
+
   const beginBtn = page.locator("#begin");
   assert.equal(await beginBtn.isVisible(), true, "Hello button (#begin) must be visible initially");
 

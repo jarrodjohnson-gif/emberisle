@@ -57,7 +57,8 @@ One rule: a box marks one thing you can press. Nothing else gets a border.
 | Text | `#1f3331` | All text on the tray |
 | Quiet text | `#52625f` | Names under numbers, hints. 12 px minimum. |
 | Tray | `#fbfdfc` | The tray and every sheet |
-| Soft fill | `#e9f0ee` | Secondary buttons, resting trade tokens |
+| Soft fill | `#e9f0ee` | Secondary buttons, trade tokens you cannot tap |
+| White with a 1 px `#78837a` line | `#ffffff` | Trade tokens you can tap (#3229; they had the soft fill before) |
 | Give | `#b3261e` on `#fdecea` | What leaves your hand |
 | Get | `#1e7a46` on `#e4f4ea` | What you receive |
 | Divider | `#e3eae7` | 1 px lines between hand columns and list rows |
@@ -84,7 +85,7 @@ What leaves the main screen, and where it goes:
 | Today | New home |
 |---|---|
 | Dice row | The top line's right side, in the roll line's words: "Ember rolled 11!". A sideways phone keeps the two dice beside End turn. The centre-screen roll moment stays. |
-| Log line | The top line's right side, when no roll is newer. Red 6 and 8 and the green own roll stay (2026-10-22). |
+| Log line | The top line's right side, when no roll is newer. It is one quiet grey (#3332); the red 6 and 8 and the green own roll stay in the log (2026-10-22). |
 | Deck count | The Fortune row of the Build list, and the Fortunes sheet. |
 | Build costs | The Build list. |
 | My numbers (desktop) | In the top line on desktop, between the status and the newest event. A sideways phone keeps its quiet line under the action row; an upright phone shows none, as today. |
@@ -94,7 +95,7 @@ What leaves the main screen, and where it goes:
 
 | State | Action row |
 |---|---|
-| My turn, main | Build, Trade, End turn. End turn is the primary button. |
+| My turn, main | Build, Trade, End turn. Build is the primary button while something can be bought and placed, and End turn once nothing can (#3332). |
 | My turn, main, holding a fortune | Build, Trade, Fortune · N, End turn. Four equal columns. |
 | My turn, before the roll | Roll, full width, primary. With a fortune held: Fortune · N, then Roll at twice its width. |
 | Roll-off, my roll | Roll, full width. |
@@ -107,7 +108,7 @@ What leaves the main screen, and where it goes:
 | An offer I can answer | Top line: "Tide: give 1 wood, get 1 brick", Give in red and Get in green. Row: No, Yes. Yes is primary. |
 | An offer I cannot pay | Top line: "Tide is looking for wood". Row: Dismiss. |
 | My offer is out | Top line: "You offer 2 wheat for 1 stone" and who has said no. Row: Cancel. |
-| Another seat's turn | No action row, or Fortune · N alone when I hold one. |
+| Another seat's turn | Upright phones: Build, Trade and End turn stay in place, greyed out, with Fortune · N live when I hold one, so the tray never changes height (#3016, owner's card 2026-12-25). Online, the clock and "more time" sit over that row. Elsewhere: no action row, or Fortune · N alone when I hold one. |
 | Watching | No hand, no action row. The top line says who is playing, with the Watching badge. |
 | Game over | The win line. No action row. |
 

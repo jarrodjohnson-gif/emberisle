@@ -134,7 +134,7 @@ try {
   vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}/?host=ws://127.0.0.1:${port}`;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ paintBoard: false });
   const tabs = [];
   for (const [i, viewport] of [{ width: 1280, height: 720 }, { width: 390, height: 844 }].entries()) {
     const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
@@ -182,8 +182,17 @@ try {
       const ask = await b.getByTestId("turn-extension-ask").evaluate((el) => { const r = el.getBoundingClientRect(); return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, width: r.width, height: r.height, bottom: r.bottom, innerHeight }; });
       const label = `${width}x${height} ${scale * 100}%`;
       console.log(`ask ${label}: ${JSON.stringify(ask)}`);
-      // 320x568 at 200% is off screen (#2257), so only its width fit is asserted there.
       if (scale > 1) assert(ask.scrollWidth <= ask.clientWidth && ask.width >= 44 && ask.height >= 44, `${label}: ask link is not cut: ${JSON.stringify(ask)}`);
+      // At every size and text size, 100% too: whole, a full target, on screen, and under nothing (the tray scrolls and could hide it).
+      // Read in one go, once the layout has turned with the screen: a turn replaces the link, and a link on its way out measures 0.
+      await b.waitForFunction(() => document.querySelector(".hud-stack")?.classList.contains("hud-col") == innerWidth > innerHeight);
+      const seen = await b.evaluate(() => {
+        const el = document.querySelector('[data-testid="turn-extension-ask"]');
+        const r = el.getBoundingClientRect();
+        const points = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4], [r.x + r.width / 2, r.y + r.height / 2]];
+        return { cut: el.scrollWidth > el.clientWidth, width: r.width, height: r.height, left: r.left, top: r.top, right: r.right, bottom: r.bottom, innerWidth, innerHeight, hit: points.filter(([x, y]) => el.contains(document.elementFromPoint(x, y))).length };
+      });
+      assert(!seen.cut && seen.width >= 44 && seen.height >= 44 && seen.left >= 0 && seen.top >= 0 && seen.right <= seen.innerWidth && seen.bottom <= seen.innerHeight && seen.hit === 5, `${label}: the quiet link is whole and on screen: ${JSON.stringify(seen)}`);
     }
   }
   await b.evaluate(() => { document.documentElement.style.fontSize = ""; window.__shift = 0; });
@@ -643,7 +652,7 @@ try {
     }
     const four = { ...game, players: game.players.map((p, i) => (i === 0 ? { ...p, name: "WWWWWWWWWWWWWWWW" } : p)).concat({ ...game.players[2], id: "p3", name: "Dune", color: dealt.players[3].color, resources: { timber: 0, grain: 0, ore: 0, clay: 0, wool: 0 } }) };
     const sixTurn = { ...dealt, current: "p0", primary: "p0", role: "primary", phase: "main", turn: 7 };
-    const rooms = [["XVAI", sixTurn, { shape: 3, variant: "expanded" }], ["XVAE", four, { shape: 2 }], ["XVAG", four, { shape: 2 }], ["XVAH", four, { shape: 2 }], ["XVAF", sixTurn, { shape: 3, variant: "expanded" }]];
+    const rooms = [["XVAI", sixTurn, { shape: 3, variant: "expanded" }], ["XVAE", four, { shape: 2 }], ["XVAG", four, { shape: 2 }], ["XVAH", four, { shape: 2 }], ["XVAF", sixTurn, { shape: 3, variant: "expanded" }], ["XVAJ", four, { shape: 2 }], ["XVAK", sixTurn, { shape: 3, variant: "expanded" }]];
     for (const [room, state, extra] of rooms) {
       const taken = state.players.map((p) => ({ id: `s${p.id.slice(1)}`, name: p.name, color: p.color, ready: true, pid: p.id, secret: `ui-${p.id}` })).sort((x, y) => x.id.localeCompare(y.id));
       writeFileSync(path.join(chatDir, `${room}.json`), JSON.stringify({ code: room, host: "s0", next: taken.length, chat: [], chatSeq: 0, game: state, seats: taken, savedAt: Date.now(), ...extra }));
@@ -854,6 +863,110 @@ try {
     // One assert for all three rooms, so a failure in one still runs the rest.
     assert.deepEqual(failures, [], "the vote's result line is clear of the open chat, the failed one whole, and its header row takes no board corner");
     console.log("chat open after a vote: the failed line whole and uncovered, the passed line uncovered, beside the countdown; no board corner under the header row's empty part");
+    // #3032: the ask and the vote make the header row taller too. Its empty part must take no board corner, on the seat on turn's
+    // tab with the chat closed, and everything drawn in the row must still take its presses.
+    // A resize reaches the island and the strip a few frames later, so the reading waits until both have held still for ten.
+    const still = (page) => page.evaluate(() => new Promise((resolve) => {
+      let last = "", same = 0;
+      const frame = () => {
+        const isle = window.__isle;
+        const p = isle.screenOf(window.__emberisle.getState().state.vertices[0].id);
+        const strip = document.querySelector('[data-testid="seat-strip"] [data-scroll]') ?? document.querySelector('[data-testid="seat-strip"]');
+        const now = JSON.stringify([p.x, p.y, strip?.scrollLeft, strip?.offsetWidth, document.querySelector(".hud-header > div").offsetHeight]);
+        same = now === last && !isle.refitDue && !isle.glide ? same + 1 : 0;
+        last = now;
+        if (same >= 10) resolve(); else requestAnimationFrame(frame);
+      };
+      frame();
+    }));
+    const rowClear = async (room, tab, sized, id) => {
+      await size(tab, sized);
+      await still(tab.page);
+      const got = await tab.page.evaluate((id) => {
+        const row = document.querySelector(".hud-header > div");
+        const box = row.getBoundingClientRect();
+        const controls = ['[data-testid="seat-strip"] .seat-card', '[data-testid="turn-countdown"]', `[data-testid="${id}"]`, '[aria-label="Table menu"]', '[aria-label^="Open chat"]'];
+        const under = window.__emberisle.getState().state.vertices.map((v) => ({ id: v.id, ...window.__isle.screenOf(v.id) })).filter((p) => p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom);
+        const blocked = under.filter((p) => {
+          const el = document.elementFromPoint(p.x, p.y);
+          return row.contains(el) && !el.closest(`${controls.join(", ")}, [data-testid="seat-strip"]`);
+        }).map((p) => p.id);
+        // The strip scrolls to the seat on turn, whose place is dealt at random, so the first card fully in view stands for the seats.
+        // An upright window has no Open chat.
+        const strip = row.querySelector('[data-testid="seat-strip"]').getBoundingClientRect();
+        const inView = (el) => { const r = el.getBoundingClientRect(); return r.left >= strip.left - 1 && r.right <= strip.right + 1; };
+        const pressed = Object.fromEntries(controls.map((s) => {
+          const el = s.includes("seat-card") ? [...row.querySelectorAll(s)].find(inView) : row.querySelector(s);
+          if (!el) return [s, s.includes("Open chat") && innerWidth < innerHeight ? true : "missing"];
+          const r = el.getBoundingClientRect();
+          return [s, el.contains(document.elementFromPoint(r.x + Math.min(r.width, innerWidth - r.x) / 2, r.y + r.height / 2))];
+        }));
+        return { under: under.length, blocked, notPressed: Object.keys(pressed).filter((s) => pressed[s] !== true) };
+      }, id);
+      const label = `${room} ${sized[0]}x${sized[1]} text ${(sized[2] / 16) * 100}%, ${tab.who}, ${id}, board corners`;
+      console.log(`${label}: ${JSON.stringify(got)}`);
+      if (!got.under || got.blocked.length || got.notPressed.length) failures.push(`${label}: ${JSON.stringify(got)}`);
+    };
+    // #3029: the countdown on a voter's tab: a wide name never pushes its seconds, or the menu, out of the window. A short name shows whole.
+    const cut = [];
+    const secondsIn = async (room, tab, sized, name, chat) => {
+      await tab.page.evaluate((name) => {
+        const st = structuredClone(window.__emberisle.getState().state);
+        st.players.find((p) => p.id === st.current).name = name;
+        window.__emberisle.setState({ state: st });
+      }, name);
+      await size(tab, sized);
+      await still(tab.page);
+      const got = await tab.page.evaluate(() => {
+        const chip = document.querySelector('header [data-testid="turn-countdown"]');
+        const text = chip.lastChild;
+        const at = text.nodeValue.search(/\d+:\d\d$/);
+        const range = document.createRange();
+        range.setStart(text, at);
+        range.setEnd(text, text.nodeValue.length);
+        const hit = (el, x, y) => el.contains(document.elementFromPoint(x, y));
+        const c = chip.getBoundingClientRect(), s = range.getBoundingClientRect(), mid = s.top + s.height / 2;
+        const label = chip.querySelector("[data-clock-name]") ?? chip;
+        const bad = [];
+        if (c.left < 0 || c.right > innerWidth) bad.push(`the chip runs from ${Math.round(c.left)} to ${Math.round(c.right)} px`);
+        if (s.width < 10 || range.getClientRects().length !== 1 || s.left < c.left || s.right > c.right || !hit(chip, s.left + 1, mid) || !hit(chip, s.right - 1, mid)) bad.push("the seconds are cut");
+        for (const q of ['[aria-label="Table menu"]', '[aria-label^="Open chat"]']) for (const el of document.querySelectorAll(`header ${q}`)) {
+          const r = el.getBoundingClientRect();
+          if (r.width && !hit(el, r.x + r.width / 2, r.y + r.height / 2)) bad.push(`${q} is covered`);
+        }
+        return { text: chip.textContent, chip: [Math.round(c.left), Math.round(c.right)], whole: label.scrollWidth <= label.clientWidth, bad };
+      });
+      if (name === "Jo" && !got.whole) got.bad.push("a short name is cut");
+      if (!got.text.startsWith(`${name}: `)) got.bad.push("the chip names someone else");
+      const label = `${room} ${sized[0]}x${sized[1]} text ${(sized[2] / 16) * 100}%, voter, chat ${chat}, countdown`;
+      console.log(`${label}: ${JSON.stringify(got)}`);
+      if (got.bad.length) cut.push(`${label}, "${name}": ${got.bad.join("; ")}`);
+    };
+    const tall = [[800, 600, 24], [800, 600, 32], [900, 1100, 32], [1024, 768, 32]];
+    for (const room of ["XVAJ", "XVAK"]) {
+      pages = await open(room);
+      const [turn, voter] = pages;
+      await voter.page.evaluate(() => { const t = window.__emberisle.getState().turnTimer; window.__shift = t.deadline - t.host - 25000; });
+      await voter.page.locator('header [data-testid="turn-countdown"]').waitFor();
+      for (const chat of ["open", "closed"]) {
+        if (chat === "closed") { await voter.page.getByRole("button", { name: "Close chat" }).click(); await voter.page.locator(panel).waitFor({ state: "hidden" }); }
+        for (const sized of tall) for (const name of ["WWWWWWWWWWWWWWWW", "Bartholomew Wax", "Jo"]) await secondsIn(room, voter, sized, name, chat);
+      }
+      await turn.page.getByRole("button", { name: "Close chat" }).click();
+      await turn.page.locator(panel).waitFor({ state: "hidden" });
+      await turn.page.evaluate(() => { const t = window.__emberisle.getState().turnTimer; window.__shift = t.deadline - t.host - 25000; });
+      await turn.page.waitForFunction(() => document.querySelector('header [data-testid="turn-countdown"] + [data-testid="turn-extension-ask"]:not([data-quiet])'));
+      for (const sized of tall) await rowClear(room, turn, sized, "turn-extension-ask");
+      // Pressed from the DOM, so that on main's styles the vote is still read after the ask has failed.
+      await turn.page.getByTestId("turn-extension-ask").evaluate((el) => el.click());
+      await turn.page.getByTestId("turn-extension-vote").waitFor();
+      for (const sized of tall) await rowClear(room, turn, sized, "turn-extension-vote");
+      for (const { page } of pages) await page.context().close();
+    }
+    assert.deepEqual(failures, [], "while the ask or the vote shows, the header row's empty part takes no board corner and its controls take presses");
+    console.log("ask and vote at large browser text: no board corner under the header row's empty part, at four and six seats");
+    assert.deepEqual(cut, [], "at large text the countdown stays in the window with its seconds whole, and covers no button");
+    console.log("countdown at large browser text: inside the window, the seconds whole, a short name whole, at four and six seats");
   } finally {
     chatHost?.kill("SIGKILL");
     rmSync(chatDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

@@ -1,15 +1,14 @@
-import type { ButtonHTMLAttributes, Ref, SyntheticEvent } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import { cn } from "@/lib/utils";
-import { play } from "@/lib/sound";
 
 const VARIANT = {
-  default: "bg-fg text-bg hover:bg-fg/90",
-  primary: "bg-fg text-bg hover:bg-fg/90",
-  secondary: "border border-control-line bg-bg text-fg hover:brightness-105",
-  sea: "bg-sea-ink text-white hover:brightness-90",
-  accent: "bg-accent-ink text-white hover:brightness-90",
-  outline: "border border-control-line bg-transparent text-fg hover:bg-fg/5",
-  ghost: "bg-transparent text-fg hover:bg-fg/5",
+  default: "bg-fg text-bg",
+  primary: "bg-fg text-bg",
+  secondary: "border border-control-line bg-bg text-fg",
+  sea: "bg-sea-ink text-white",
+  accent: "bg-accent-ink text-white",
+  outline: "border border-control-line bg-transparent text-fg",
+  ghost: "bg-transparent text-fg",
 } as const;
 
 const SIZE = {
@@ -29,31 +28,18 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;
 }
 
-// Build bible 3.4: press scales to 0.97 for 80 ms. Corners are rounded-control, 12 px (docs/design/polish.md).
-export function Button({ variant = "default", size = "default", className, type = "button", back, silent, onPointerDown, onKeyDown, ...props }: ButtonProps) {
-  // A disabled or aria-disabled button (an unaffordable build) refuses the press, so it stays quiet.
-  const press = (e: SyntheticEvent<HTMLButtonElement>) => {
-    const b = e.currentTarget;
-    if (!silent && !b.disabled && b.getAttribute("aria-disabled") !== "true") play(back ? "ui_back" : "ui_click");
-  };
+// The pressed and hover looks are one rule for every button (styles.css, #3330), and lib/sound.ts plays the click. Corners are rounded-control, 12 px (docs/design/polish.md).
+export function Button({ variant = "default", size = "default", className, type = "button", back, silent, ...props }: ButtonProps) {
   return (
     <button
       type={type}
+      data-press={silent ? "silent" : back ? "back" : undefined}
       className={cn(
-        "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control text-[15px]/[22px] font-semibold transition-[transform,filter,background-color] duration-(--duration-press) ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg active:scale-[0.97] disabled:pointer-events-none disabled:text-muted disabled:bg-bg disabled:border-border",
+        "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control text-[15px]/[22px] font-semibold transition-[translate,--press,background-color] duration-(--duration-press) ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:pointer-events-none disabled:text-muted disabled:bg-bg disabled:border-border",
         VARIANT[variant],
         SIZE[size],
         className,
       )}
-      onPointerDown={(e) => {
-        onPointerDown?.(e);
-        press(e);
-      }}
-      // Enter and Space press without a pointer.
-      onKeyDown={(e) => {
-        onKeyDown?.(e);
-        if ((e.key === "Enter" || e.key === " ") && !e.repeat) press(e);
-      }}
       {...props}
     />
   );

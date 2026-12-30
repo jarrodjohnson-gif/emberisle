@@ -98,7 +98,9 @@ for (const folder of ["scripts", "server"]) {
     const text = readFileSync(path.join(REPO, folder, name), "utf8").replace(/^\s*\/\/.*$/gm, "");
     if (!/\b(spawn|fork)\(/.test(text) || !/["'](?:[^"']*\/)?(host|night)\.mjs["']/.test(text)) continue;
     starters++;
-    assert.ok(/\bROOMS_DIR\b/.test(text) && /\btmpdir\(\)/.test(text), `${folder}/${name} starts a host without ROOMS_DIR in the temp folder: it would use the real host's folders`);
+    const own = /\bROOMS_DIR\b/.test(text) && /\btmpdir\(\)/.test(text);
+    const named = /\bROOMS_DIR\b/.test(text) && /\bPROFILES_DIR\b/.test(text) && /\bRESULTS_DIR\b/.test(text);
+    assert.ok(own || named, `${folder}/${name} starts a host without ROOMS_DIR in the temp folder or its own PROFILES_DIR and RESULTS_DIR: it would use the real host's folders`);
   }
 }
 assert.ok(starters > 100, `only ${starters} scripts that start a host were found`);

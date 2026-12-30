@@ -60,8 +60,12 @@ async function client(port, from, headers) {
     }
   };
   // The first message back from a hello: welcome or error.
-  c.answer = async () => {
-    while (!c.inbox.some((m) => m.type === "welcome" || m.type === "error")) await new Promise((r) => (c.waiters.push(r), setTimeout(r, 20)));
+  c.answer = async (ms = 10_000) => {
+    const t = Date.now();
+    while (!c.inbox.some((m) => m.type === "welcome" || m.type === "error")) {
+      assert.ok(Date.now() - t < ms, `no welcome or error within ${ms} ms: ${JSON.stringify(c.inbox)}`);
+      await new Promise((r) => (c.waiters.push(r), setTimeout(r, 20)));
+    }
     const i = c.inbox.findIndex((m) => m.type === "welcome" || m.type === "error");
     return c.inbox.splice(i, 1)[0];
   };
@@ -166,7 +170,12 @@ assert.equal(laterAnswer.type, "welcome", JSON.stringify(laterAnswer));
 const tooSoon = await client(port);
 tooSoon.send({ type: "hello", name: "TooSoon" });
 assert.equal((await tooSoon.answer()).message, BUSY);
+const saveDeadline = performance.now() + 1000;
+// Keep the original observation time for extra files, then wait only if a save is still missing.
 await wait(SAVE_MS * 4);
+while (files().length < OPEN_CAP + 2 * IP_CAP + 3 && performance.now() < saveDeadline) {
+  await wait(20);
+}
 assert.equal(files().length, OPEN_CAP + 2 * IP_CAP + 3, `room files: ${files()}`);
 assert.equal(host.exitCode, null, "host still up");
 console.log(`after ${OPEN_REFILL_MS} ms one more hello opened ${laterAnswer.code} and the next was refused; ${files().length} room files; host up`);

@@ -1,13 +1,15 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BotMoment, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, winList, WinScreen } from "@/components/game/chunks";
+import { BotMoment, BotReaction, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, WaitedGoods, waitedGoods, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
+import { useBotNews } from "@/components/game/bot-news";
 import { SeatRail, SeatStrip, useRailFits } from "@/components/game/SeatRail";
-import { Dice, RollMoment } from "@/components/game/Dice";
+import { Dice, RollMoment, useMomentUp } from "@/components/game/Dice";
 import { TableMenu } from "@/components/game/TableMenu";
-import { HandDock } from "@/components/game/Hand";
+import { HandDock, HandEarly, handUp } from "@/components/game/Hand";
+import { PassCover } from "@/components/game/PassCover";
 import { PlaceChip } from "@/components/game/PlaceChip";
 import { SheetsFailed } from "@/components/game/SheetsFailed";
 import { TrayFailed } from "@/components/game/TrayFailed";
@@ -15,10 +17,10 @@ import { TradeButton } from "@/components/game/TradeButton";
 import { buildStatus, type Price } from "@/components/game/BuildCost";
 import { useEscapeDisarm } from "@/components/game/escape-disarm";
 import { useMenuCancel } from "@/components/game/menu-cancel";
-import { COST, RESOURCES, type BuildMode } from "@/lib/game/types";
+import { COST, RESOURCES, type BuildMode, type GameState } from "@/lib/game/types";
 import { playable, totalVP } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
-import { useGame } from "@/lib/game/store";
+import { covered, holder, useGame } from "@/lib/game/store";
 import { LazyBoundary, preloadOnIdle } from "@/lib/lazy";
 import { useViewport } from "@/lib/viewport";
 import { TALL_COLUMN } from "@/lib/tall-column";
@@ -102,17 +104,9 @@ function hudRollChip(lines: { text: string }[], mine: string) {
   const roll = /^(.+) rolled (1[0-2]|[2-9])!$/.exec(lines[i]?.text ?? "");
   if (!roll) return null;
   const sum = +roll[2]!;
-  return { name: roll[1]!, sum, own: mine !== "" && roll[1] === mine, hot: sum === 6 || sum === 8 };
+  return { name: roll[1]!, sum, own: mine !== "" && roll[1] === mine };
 }
 
-
-// A build the hand can pay for with a legal spot waiting: a small warm dot on the button's corner (docs/design/polish.md: no glows).
-// #606: the corner check badge on a Ready chip (the chip's own fill and outline are in styles.css).
-const READY_DOT = (
-  <span aria-hidden className="build-ready-mark absolute right-0 top-0 flex size-4 items-center justify-center rounded-full ">
-    <svg viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5.4 4.1 7.5 8 3" /></svg>
-  </span>
-);
 
 // A sideways column scrolled away from its foot brings Cancel and Place back into view. Stable, so it runs when the row mounts.
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
@@ -128,7 +122,7 @@ function LossesFailed({ message, onRetry }: { message: string; onRetry: () => vo
       <button
         type="button"
         onClick={onRetry}
-        className="min-h-11 whitespace-nowrap rounded-[10px] bg-zinc-900 px-3 py-1 font-medium text-white hover:bg-zinc-800"
+        className="min-h-11 whitespace-nowrap rounded-[10px] bg-zinc-900 px-3 py-1 font-medium text-white"
       >
         Try again
       </button>
@@ -182,6 +176,7 @@ export function Hud() {
   // win fails, the win screen cannot show and the winner line gets the way out; a failure under an earlier key is not it.
   const sheetsKey = `${tradeOpen}|${howTo}|${costs}|${state?.winner ?? ""}`;
   const [timerHeader, setTimerHeader] = useState<HTMLDivElement | null>(null);
+  const [clockSlot, setClockSlot] = useState<HTMLDivElement | null>(null);
   const [sheetsLost, setSheetsLost] = useState<string | null>(null);
   useEscapeDisarm();
   useMenuCancel();
@@ -189,7 +184,7 @@ export function Hud() {
   const [headRow, headOver] = useHeadOverColumn(column, state?.players.length ?? 0);
   const [lossesRetry, setLossesRetry] = useState(0);
   useEffect(() => {
-    const cancelSheets = preloadOnIdle(() => (void buildList.prefetch(), void playerMenu.prefetch(), sheets.prefetch()));
+    const cancelSheets = preloadOnIdle(() => (void buildList.prefetch(), void playerMenu.prefetch(), void waitedGoods.prefetch(), sheets.prefetch()));
     const cancelToast = preloadOnIdle(tradeToast.prefetch);
     const cancelLosses = preloadOnIdle(losses.prefetch);
     return () => {
@@ -202,6 +197,19 @@ export function Hud() {
   const won = !!state?.winner;
   useEffect(() => {
     if (won) void winList.prefetch();
+  }, [won]);
+  // #3249: a sheets chunk that stalls never fails, so 4 s after the win (as WinScreen gives its list) the winner line gets
+  // the same way out as a failed one. The chunk landing or failing ends it: the win screen or SheetsFailed takes over.
+  const [sheetsLate, setSheetsLate] = useState(false);
+  useEffect(() => {
+    if (!won) return;
+    const timer = window.setTimeout(() => setSheetsLate(true), 4000);
+    const stop = () => {
+      clearTimeout(timer);
+      setSheetsLate(false);
+    };
+    void sheets.prefetch().then(stop);
+    return stop;
   }, [won]);
   // #423: the fortune tray is open until a fortune is played, it is closed, the phase moves (a roll with the tray up) or the
   // turn moves on (hotseat: to the next seat); it never comes back on its own.
@@ -220,11 +228,16 @@ export function Hud() {
   // A roll is newer than a trade's outcome line ("Nobody took it."), so the outcome gives the top line back at once.
   const rolled = state?.dice?.join();
   useEffect(() => {
-    if (useGame.getState().tradeOutcome) useGame.setState({ tradeOutcome: null, tradeTaker: null });
+    // #3445: a practice bot's turn can end as its ask is answered; the answer stays up until the next roll or its own time.
+    const s = useGame.getState();
+    if (s.tradeOutcome && (rolled || s.mode !== "ai")) useGame.setState({ tradeOutcome: null, tradeTaker: null });
   }, [rolled]);
   const buildButton = useRef<HTMLButtonElement>(null);
   const fortunesButton = useRef<HTMLButtonElement>(null);
-  const turnKey = state ? `${state.turn}|${state.current}|${state.phase}` : "";
+  // #3262: in pass and play the tray, the seat cards and the menu are those of the seat that has the device, also while it discards on
+  // another seat's 7: the roller's hand, fortunes and hidden points are not its to see.
+  const actor = mode === "hotseat" ? (state ? holder(state) : "") : localId;
+  const turnKey = state ? `${state.turn}|${state.current}|${state.phase}|${actor}` : "";
   useEffect(() => {
     setFortunesOpen(false);
     setBuildOpen(false);
@@ -237,7 +250,6 @@ export function Hud() {
     if (!el) return;
     if (glowed.current === cueKey) el.dataset["done"] = "1";
   }, [cueKey]);
-  const actor = mode === "hotseat" ? (state?.current ?? "") : localId;
   const me = state ? (state.players.find((p) => p.id === actor) ?? state.players[0]!) : null;
   // #776: My fortunes leaves with the last held fortune; when that drops focus to the page, End turn takes it.
   const heldNow = state && me && !spectator ? Object.values(me.hidden).reduce((n, c) => n + c, 0) : 0;
@@ -270,19 +282,29 @@ export function Hud() {
     return () => clearTimeout(t);
   }, [readyKey]);
 
+  const hold = useGame(covered);
+  // #3234: while the person's own dice are in the air the event line, the numbers and the hand keep what they showed before the roll.
+  const before = useMomentUp((s) => s.before);
+  const news = useBotNews(gameLog);
+  const events = before?.gameLog ?? news;
+  // #3236: the game as this seat's last turn left it (a turn only ends from the main phase), for its hand. It lives in the page, so
+  // after a reload in between nothing is claimed. A game with no roll yet is a new one: the Hud stays through Play again, so the old
+  // game goes. While the dice are in the air the line still says what it said, so the new turn waits (#3234).
+  const left = useRef<GameState | null>(null);
+  useEffect(() => {
+    if (before || !state || spectator) return;
+    if (!state.rolls) left.current = null;
+    else if (state.phase === "main" && state.current === localId) left.current = state;
+  }, [state, localId, spectator, before]);
+
   if (!state || !me) return null;
+  const seen = before?.state ?? state;
+  const seenMe = seen.players.find((p) => p.id === me.id) ?? me;
   const mine = state.current === actor;
   // This seat, same test as the online log (Chat.tsx): hotseat's other seats are not this device's seat.
-  const rollChip = hudRollChip(gameLog, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
-  // Hotseat has no bots: the first seat still owing a discard takes the bar, whoever rolled the 7.
-  const discarder =
-    state.phase !== "discard"
-      ? null
-      : mode === "hotseat"
-        ? (state.players.find((p) => (state.discardNeeded[p.id] ?? 0) > 0)?.id ?? null)
-        : (state.discardNeeded[actor] ?? 0) > 0
-          ? actor
-          : null;
+  const rollChip = hudRollChip(events, spectator ? "" : (state.players.find((p) => p.id === localId)?.name ?? ""));
+  // In pass and play the first seat still owing a discard has the device (holder), whoever rolled the 7.
+  const discarder = state.phase === "discard" && (state.discardNeeded[actor] ?? 0) > 0 ? actor : null;
   // #776: "Play fortune · N" or "Fortunes · N" opens the tray of held cards. It shows only while a fortune is held or armed, so a fresh hand has no
   // such button; the deck count lives on the Fortune buy tile.
   const deckLeft = state.deckLeft ?? state.deck.length;
@@ -347,7 +369,21 @@ export function Hud() {
   // #491: in the column End turn is its own row pinned to the bottom of the scroller on a solid ground, so it never scrolls out of reach.
   const pinEnd = column && state.phase === "main" && mine && !armedNow;
   // A watcher's `me` has no `resources` online (docs/design/spectator.md) and buys nothing, so it is checked first.
+  // #3332: the one filled button is Build while something can be bought and placed, and End turn once nothing can (law 8).
   const canBuy = !spectator && PRICES.some((k) => buildStatus(state, me, k).ready);
+
+  // #3016 (Jarrod's card 2026-12-25, A): from the first roll to the win the upright tray keeps one height. When this seat has
+  // nothing to press, the action row stays with its buttons greyed out. They are drawn, not disabled buttons: nothing there acts.
+  const steady = upright && !spectator && /^(roll|main|robber|discard)$/.test(state.phase);
+  const idle = steady && !pending && !armedNow && !choosing && !discarder && !(mine && /^(roll|main)$/.test(state.phase));
+  // #3171 (Jarrod's card 2026-12-27, B): on a sideways phone the goods row and Roll are in their first-roll places through the
+  // roll-off and setup, greyed the same way. Not where the seats sit over the column (a tablet, the open Duo).
+  const early = column && !headOver && !spectator && /^(rollOff|setupSettle|setupRoad)$/.test(state.phase);
+  // The online clock and "more time" ride in a slot, so they never add a row: the top line's right end, or, where the line is
+  // taken (an offer, a discard, who to take from), above the tray like the banner.
+  const clockAt = !steady ? null : tradeVisible || choosing || discarder ? "over" : "top";
+  const clock = (at: typeof clockAt) => clockAt === at && mode === "online" ? <div key="clock" ref={setClockSlot} data-clock={at} className="tray-clock" /> : null;
+  const errorLine = error ? <span className={cn("block text-orange-700", winner && "mt-1")}>{error}</span> : null;
 
   const instruction = state.phase === "over" ? null : (
     <p key={`turn-${state.current}`} data-testid="turn-banner"
@@ -357,25 +393,78 @@ export function Hud() {
     >{turnText}</p>
   );
 
+  // #3163: upright, the roll-off's and setup's long instructions leave the line a few letters ("B…"). It gets a box of its own there
+  // and is out of sight when it does not fit whole (styles.css).
+  const lineAlone = upright && /^(rollOff|setupSettle|setupRoad)$/.test(state.phase);
+
   const numbers = (
     <LazyBoundary failed={null}>
-      <MyNumbers state={state} playerId={me.id} />
+      <MyNumbers state={seen} playerId={me.id} />
     </LazyBoundary>
   );
   const endRow = (
     <div className={cn("flex *:self-center", column ? "end-footer sticky z-10 justify-between gap-1 rounded-control bg-surface p-1" : "tray-end ml-auto gap-2")}>
       {/* The 260 px column has room for End turn and the dice only with the faces shrunk (styles.css; they are not targets). */}
       {column ? <div className="[&>div]:gap-1">{dice}</div> : null}
-      <Button size="sm" variant="primary" className={cn(phone && "h-11", column && "flex-1")} onClick={() => dispatch({ type: "endTurn" })}>
+      <Button size="sm" variant={canBuy ? "secondary" : "primary"} className={cn(phone && "h-11", column && "flex-1")} onClick={() => dispatch({ type: "endTurn" })}>
         End turn
       </Button>
     </div>
   );
 
   // #459: the banner floats above the stack, so it coming and going never reflows the stack; the first-game tip with it.
+  const bannerShown = !!banner && !(tradeOutcome && banner.endsWith("'s trade"));
+  // #3161: a banner that says the newest event's own sentence (who places first) takes the tray line's place; the line keeps its room.
+  // #3226: on your roll the stamp and "Roll the dice" say it is your turn, so the line drops "Jarrod's turn.": "Bot passed for Pine;
+  // Jarrod's turn." is "Bot passed for Pine.", and with no other news it is quiet. The Game log and screen readers keep the sentence.
+  const last = events.at(-1)?.text;
+  const myTurn = mode !== "hotseat" && seen.phase === "roll" && seen.current === actor ? `${me.name}'s turn.` : null;
+  const newest = myTurn && last?.endsWith(`; ${myTurn}`) ? `${last.slice(0, -myTurn.length - 2)}.` : last;
+  // #3236: as your turn starts, the line sums up what your hand gained and lost since your last turn, until the next event. A turn
+  // the page saw no end of (the clock played it all) leaves an older hand, which is not used.
+  const was = left.current && seen.turn - left.current.turn < 2 && last?.endsWith(myTurn ?? "\n") ? left.current.players.find((p) => p.id === me.id) : null;
+  const waited = was ? RESOURCES.map((good) => ({ good, n: seenMe.resources[good] - was.resources[good] })).filter((c) => c.n) : [];
+  const told = !waited.length && !rollChip && !!newest && (newest === myTurn || (bannerShown && banner.includes(newest)));
+  // The newest event: quiet text on the right of the tray's top line (in the column, under the title).
+  const eventLine = (
+    <p
+      hidden={tradeVisible}
+      data-testid="log-line"
+      data-roll={rollChip ? rollChip.sum : undefined}
+      data-own={rollChip?.own ? "true" : undefined}
+      data-waited={waited.length ? "" : undefined}
+      className={cn("tray-event min-w-0 shrink truncate text-[13px] leading-5", told && "invisible")}
+    >
+      {rollChip ? (
+        <span>
+          <span data-testid="log-roll-name">{rollChip.name}</span>
+          <span> rolled </span>
+          <span data-testid="log-roll-sum">{rollChip.sum}</span>
+          !
+        </span>
+      ) : waited.length ? (
+        <LazyBoundary failed={newest}>
+          <WaitedGoods change={waited} />
+        </LazyBoundary>
+      ) : newest}
+    </p>
+  );
+  // #3342: in the sideways column a tip never lies over the island. The opening tips take the column's empty middle (.hud-gap); once
+  // the hand fills that, a tip takes the news line's place under the title, except from "While you waited" (#3236), which says it once.
+  // A tip that floats over the island fades out while a build or Fortune is armed: on a 320 px phone Skip tips stood next to legal
+  // spots and took their taps. It keeps its place, so nothing moves and a screen reader isn't told it again when it comes back.
+  const tipInTitle = column && !/^setup/.test(state.phase);
+  const tip = (
+    <LazyBoundary failed={null}>
+      <FirstGameCoach
+        hidden={bannerShown || (tipInTitle && waited.length > 0)}
+        className={cn(!tipInTitle && "absolute inset-x-0", !tipInTitle && (column ? beside : "bottom-full mb-2"), !tipInTitle && buildMode !== "none" && "opacity-0 [&_button]:invisible")}
+      />
+    </LazyBoundary>
+  );
   const floaters = (
     <>
-      {banner && !(tradeOutcome && banner.endsWith("'s trade")) ? (
+      {bannerShown ? (
         <p
           role="status"
           data-testid="banner"
@@ -389,12 +478,7 @@ export function Hud() {
           {banner}
         </p>
       ) : null}
-      <LazyBoundary failed={null}>
-        <FirstGameCoach
-          hidden={!!banner && !(tradeOutcome && banner.endsWith("'s trade"))}
-          className={cn("absolute inset-x-0", column ? beside : "bottom-full mb-2")}
-        />
-      </LazyBoundary>
+      {tipInTitle ? null : tip}
     </>
   );
 
@@ -405,9 +489,9 @@ export function Hud() {
           sheet rises over the z-20 chat dock (it reaches the header on a sideways phone). Online, Open chat (#899: the one chat button)
           sits in this row too, left of the menu, so it never moves with the turn and never reaches the board. A watcher's badge stays out here,
           a chip and not a button, so a watcher always sees why it has no controls (docs/design/spectator.md). */}
-      <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[#table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
+      <header className={cn("hud-header pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[max(0.75rem,env(safe-area-inset-top))] has-[.table-menu]:z-30", phone ? "pb-0" : "pb-3", upright && "upright-table")}>
         <div ref={headRow} className={cn("pointer-events-auto flex items-center justify-end gap-1", headOver && cn("w-[260px] max-w-[42vw]", right && "ml-auto"))} data-head={headOver ? "column" : undefined}>
-          {strip ? <SeatStrip actor={actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
+          {strip ? <SeatStrip actor={hold ? "" : actor} desk={!phone} className={phone ? "min-w-0 max-w-[48rem] flex-1" : "mr-auto min-w-0"} /> : <div className="mr-auto shrink-0" />}
           {phone ? null : <div ref={setTimerHeader} className="mx-2 min-w-0 flex-1 empty:hidden" />}
           {spectator && !(phone && portrait) ? (
             <span data-testid="watching-badge" className="flex h-11 items-center rounded-chip bg-glass px-3 text-caption text-fg backdrop-blur-md">
@@ -415,11 +499,14 @@ export function Hud() {
             </span>
           ) : null}
           {mode === "online" && !portrait ? (
-            <LazyBoundary failed={null} retryKey={String(chatOpen)}>
-              <ChatControls />
-            </LazyBoundary>
+            // The button's room stays while its file loads and while the chat is open (it is not drawn then), so the row, and the
+            // board with it, never changes place (#3481).
+            <div data-chat-slot className="size-11 shrink-0">
+              <LazyBoundary failed={null} retryKey={String(chatOpen)}>
+                <ChatControls />
+              </LazyBoundary>
+            </div>
           ) : null}
-          <span data-coach-skip-slot className="shrink-0 empty:hidden" />
           <TableMenu />
         </div>
       </header>
@@ -436,17 +523,17 @@ export function Hud() {
         <LazyBoundary failed={<TrayFailed close={() => openMenu(null)} />}>
           <PlayerMenu
             player={menuPlayer}
-            sheet
+            sheet={portrait ? "pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "p-4 pb-0"}
             className={cn(
-              // The bottom room is a border, not padding: a border is outside the scrollport, so rows that scroll never pass under the home bar.
-              "absolute bottom-0 z-30 rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))] border-b-surface p-4 pb-0 shadow-[var(--shadow-sheet)]",
-              portrait ? "inset-x-0 max-h-[50dvh] border-x-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh]", right ? "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-right))))]" : "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-left))))]"),
+              // The bottom room is a border, not padding: the box that scrolls ends above it, so rows never pass under the home bar.
+              "absolute bottom-0 z-30 overflow-hidden rounded-b-none border-b-[length:max(1rem,env(safe-area-inset-bottom))] border-b-surface shadow-[var(--shadow-sheet)]",
+              portrait ? "inset-x-0 max-h-[50dvh] border-x-0" : cn(right ? "right-safe" : "left-safe", "max-h-[70dvh]", right ? "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-right))))]" : "w-[min(20rem,calc(50vw-max(0.75rem,env(safe-area-inset-left))))]"),
             )}
           />
         </LazyBoundary>
       ) : null}
 
-      {strip ? null : <SeatRail actor={actor} />}
+      {strip ? null : <SeatRail actor={hold ? "" : actor} />}
 
       {/* #488: the dock comes from the online chunk the lobby already loaded, so it is in the HUD's first frame (tabs-prove).
           A watcher or a rejoin can still be loading it; if that fails the table stands without a dock, and it tries again
@@ -466,22 +553,33 @@ export function Hud() {
       <LazyBoundary failed={null}>
         <BotMoment />
       </LazyBoundary>
+      <LazyBoundary failed={null}>
+        <BotReaction />
+      </LazyBoundary>
 
       <div className={cn("pointer-events-none absolute bottom-0 inset-x-0 z-10 px-safe", column ? "pt-[12px] pb-[max(12px,env(safe-area-inset-bottom))]" : "pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", upright && "upright-table")}>
         <div className={cn("relative", column ? cn("flex h-[calc(100dvh-44px-12px-max(0.75rem,env(safe-area-inset-top))-max(12px,env(safe-area-inset-bottom)))] w-[260px] max-w-[46vw] flex-col justify-end", right && "ml-auto") : "mx-auto max-w-[720px]")}>
           {/* #1994: the column starts under the header, which a top inset (the iPhone Duo's outer display, sideways) pushes down. */}
           {/* #2284: only the header's top room grows with the text (#2984: its row is 44 px); the margins round the column are px. */}
           {/* #2012: in the column the banner and the tip sit in its empty middle when they fit (styles.css, .hud-gap). */}
-          {column ? null : floaters}
+          {/* #3016: over the tray they stack, so an error or the clock never lands on the banner. */}
+          {column ? null : (
+            <div className="tray-floats">
+              {floaters}
+              {clock("over")}
+              {steady && errorLine ? <p className="tray-error">{errorLine}</p> : null}
+            </div>
+          )}
           {/* #2018: the room over the column shows the log or the chat when it is tall enough (GapLog.tsx, GapRoom). */}
           {column ? <LazyBoundary failed={null}><GapRoom /></LazyBoundary> : null}
           <div
             ref={stackRef}
             data-hud-stack
+            data-covered={hold || undefined}
             data-phase={state.phase}
             className={cn(
               "hud-stack pointer-events-auto flex flex-col gap-1 overflow-y-auto overscroll-contain",
-              "hud-tray", column && "hud-col",
+              "hud-tray", column && "hud-col", steady && "hud-steady",
               // #383: stop under the header (or the portrait seat strip) and leave the island at least ~8 rem.
               // #422, #1539: the column's room runs from under the header to the bottom edge; the tray sits at its foot, as tall as its rows.
               column
@@ -489,6 +587,7 @@ export function Hud() {
                 : portrait ? "max-h-[calc(100dvh-min(16rem,3rem+208px))]" : "max-h-[calc(100dvh-13rem)]",
             )}
           >
+            {hold ? <PassCover key={subject} player={subjectPlayer} /> : null}
             {/* #1539: a picked spot is confirmed in the action row (Cancel and Place); PlaceChip keeps Enter and Esc. */}
             <PlaceChip />
             {/* #1539: the tray's top line. The status is on the left; the newest event (the roll, or the last log line) is quiet
@@ -496,22 +595,9 @@ export function Hud() {
             <div className="tray-top flex shrink-0 items-center justify-between gap-3">
               {instruction}
               {phone || spectator || tradeVisible ? null : numbers}
-              <p
-                hidden={tradeVisible}
-                data-testid="log-line"
-                data-roll={rollChip ? rollChip.sum : undefined}
-                data-own={rollChip?.own ? "true" : undefined}
-                className="tray-event min-w-0 shrink truncate text-[13px] leading-5"
-              >
-                {rollChip ? (
-                  <span className={rollChip.own ? "text-gain" : undefined}>
-                    <span data-testid="log-roll-name" className={rollChip.own ? "font-bold" : undefined}>{rollChip.name}</span>
-                    <span> rolled </span>
-                    <span data-testid="log-roll-sum" className={rollChip.hot ? "text-danger" : undefined}>{rollChip.sum}</span>
-                    !
-                  </span>
-                ) : gameLog.at(-1)?.text}
-              </p>
+              {tipInTitle ? tip : null}
+              {lineAlone ? <div className="tray-event-room">{eventLine}</div> : eventLine}
+              {clock("top")}
               {/* Slice C: an open offer is the top line and, for a seat that can answer or cancel, the action row (styles.css). */}
               {tradeVisible ? (
                 <LazyBoundary failed={null}>
@@ -522,18 +608,18 @@ export function Hud() {
             </div>
             {mode === "online" ? (
               <LazyBoundary failed={null}>
-                <TurnCountdown header={phone ? null : timerHeader} />
+                <TurnCountdown tray={steady} header={steady ? clockSlot : phone ? null : timerHeader} />
               </LazyBoundary>
             ) : null}
-            {winner || error ? (
+            {winner || (error && !steady) ? (
               <p className="rounded-[16px] border border-white/50 bg-glass px-3 py-2 text-sm text-zinc-900 backdrop-blur-md">
                 {winner ? <span id="hud-winner">{`${winner.name} wins with ${totalVP(state, winner.id)} points.`}</span> : null}
-                {winner && sheetsLost === sheetsKey ? <WinFailed /> : null}
-                {error ? <span className={cn("block text-orange-700", winner && "mt-1")}>{error}</span> : null}
+                {winner && (sheetsLate || sheetsLost === sheetsKey) ? <WinFailed /> : null}
+                {errorLine}
               </p>
             ) : null}
 
-            {spectator ? null : <HandDock me={me} phase={state.phase} />}
+            {spectator ? null : <HandDock me={seenMe} phase={state.phase} early={early} />}
 
             {discarder ? (
               <LazyBoundary
@@ -564,7 +650,19 @@ export function Hud() {
             ) : null}
             {/* #1962: the column is one size every turn (styles.css, .hud-col). The slack sits here, so the title and the hand
                 stay at the top and the action rows and port chips stay at the foot whichever rows the turn has. */}
-            {column ? <div data-testid="hud-gap" className="hud-gap"><div className="hud-gap-box">{floaters}</div></div> : null}
+            {column ? (
+              <div data-testid="hud-gap" className="hud-gap">
+                <div className="hud-gap-box">
+                  {early && !handUp(me, state.phase) ? <HandEarly /> : null}
+                  {floaters}
+                  {early && !pending && !(mine && state.phase === "rollOff") ? (
+                    <div className="early-slot roll-early tray-idle">
+                      <span role="button" aria-disabled aria-hidden data-testid="roll-early"><Dices className="mr-2 size-5" /> Roll</span>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
 
             {/* #1539: one action row. An armed build or fortune leaves one button, Cancel; otherwise Build, Trade, the held
                 fortunes and End turn. The builds themselves, with their costs and reasons, are in the Build list. */}
@@ -583,7 +681,7 @@ export function Hud() {
                   <Button
                     ref={buildButton}
                     size="sm"
-                    variant="secondary"
+                    variant={canBuy ? "primary" : "secondary"}
                     data-testid="build-open"
                     data-build={canBuy ? "ready" : "short"}
                     aria-expanded={buildOpen}
@@ -591,7 +689,7 @@ export function Hud() {
                     onAnimationEnd={(e) => e.animationName === "build-ready" && setPulse([])}
                     onClick={() => setBuildOpen(true)}
                   >
-                    Build{canBuy ? READY_DOT : null}
+                    Build
                   </Button>
                   <TradeButton />
                   {fortunes}
@@ -612,7 +710,14 @@ export function Hud() {
               </div>
             ) : null}
 
-            {!mine || !["main", "roll", "rollOff"].includes(state.phase) ? (
+            {idle ? (
+              <div data-fortunes={fortunes ? "" : undefined} className="action-utilities tray-idle">
+                <span role="button" aria-disabled aria-hidden>Build</span>
+                <span role="button" aria-disabled aria-hidden>Trade</span>
+                {fortunes}
+                <span role="button" aria-disabled aria-hidden>End turn</span>
+              </div>
+            ) : !mine || !["main", "roll", "rollOff"].includes(state.phase) ? (
               fortunes || (column && dice) ? <div className="tray-extra flex flex-wrap items-center gap-2">{fortunes}{column ? dice : null}</div> : null
             ) : diceInBar || !column ? null : dice}
 
@@ -635,7 +740,7 @@ export function Hud() {
                 onClose={() => setFortunesOpen(false)}
                 className={
                   column
-                    ? "max-h-full"
+                    ? "fortune-column max-h-full"
                     : portrait
                       ? "max-h-[calc(100dvh-7.25rem-env(safe-area-inset-top)-max(0.75rem,env(safe-area-inset-bottom)))]"
                       : "max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-max(0.75rem,env(safe-area-inset-bottom)))]"
@@ -643,7 +748,7 @@ export function Hud() {
               />
             </LazyBoundary>
           ) : null}
-          {moreBelow ? (
+          {moreBelow && !hold ? (
             <div
               data-testid="hud-more-below"
               aria-hidden

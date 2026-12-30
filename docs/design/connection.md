@@ -48,6 +48,16 @@ Tapping the lobby code copies the full join link to the clipboard (#1430).
 
 Before `start`, seat ids are `s0`, `s1`, and so on. After `start`, `state.you` is the id to use.
 
+### Compressed updates
+
+The host compresses `state` messages for a browser that offers `permessage-deflate` (#3089). Everything else goes out plain, `welcome` and the profile messages above all: a secret must never share a compressor with text other people choose. A new message type stays plain unless `ship` in `server/host.mjs` is told to pack it.
+
+- Each socket keeps its compressor between states, because a state is nearly the last one again. That costs about 200 KB per player, so at most `DEFLATE_MAX` sockets (400) get it. The next one is served plain.
+- A client message still may not pass 16 KB, counted after unpacking.
+- The plain size of packed states a client has not read yet is counted with pings, so `SEND_BACKLOG_MAX` cuts a client that stops reading as soon as it did before.
+
+Proof: `server/deflate-prove.mjs`.
+
 ## Reconnect
 
 Notes: [docs/research/rejoin.md](../research/rejoin.md). `welcome` carries a per-seat `secret` (32 hex characters).
@@ -59,6 +69,7 @@ Notes: [docs/research/rejoin.md](../research/rejoin.md). `welcome` carries a per
 On the host, during a game:
 - A dropped socket keeps its seat. The table hears "<name> lost connection." and `seats` marks it `away: true`.
 - After the grace (`GRACE_MS`, 90 s) the practice bot plays the seat ("(bot)" on the name). If nobody at all is connected, the bots wait for the first rejoin.
+- The others are told in the turn moment's place (`SeatNews.tsx`, #3346): "Robin left. A bot plays their seat in 90 s.", "Robin is back" or "A bot now plays for Robin". The seat's chip counts the seconds down. A page that joins or rejoins meanwhile shows the away mark with no count, because `seats` does not say when the seat was left.
 - A rejoin inside the hold (`HOLD_MS`, 10 min) gives the seat back, as a human with the original name, even after the bot took over.
 - After the hold the seat is dropped for good and the bot keeps playing it. The room is deleted when no live or held seats remain.
 
