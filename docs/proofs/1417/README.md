@@ -1,5 +1,7 @@
 # #1417: the same dark ring on every seat dot
 
+> Some scripts and mock pages this page names were removed once the work shipped. They are in [this folder at an earlier commit](https://github.com/jarrodjohnson-gif/emberisle/tree/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1417).
+
 Owner option A for #1297 (2026-11-07). Spec: [`docs/design/seat-dot-ring`](../../design/seat-dot-ring/README.md).
 
 | What | Where |
@@ -12,7 +14,7 @@ Owner option A for #1297 (2026-11-07). Spec: [`docs/design/seat-dot-ring`](../..
 ## Pictures
 
 The real game in Chromium through Playwright, device scale 2 (the seat close-ups at 3). "Before" is `main` at `a3dde1fd`; "after" is this branch.
-Both come from [capture.mjs](capture.mjs) with the same crafted states: a four-seat table with Mira in Dune and Jarrod on turn, Mira winning the results, and a real host lobby with three bots, a chat line from each seat, a soundboard line and a reaction (Bot 2 is Dune there).
+Both come from [capture.mjs](https://github.com/jarrodjohnson-gif/emberisle/blob/4df47f05a15334407fc3d42945a38a3ef956fe09/docs/proofs/1417/capture.mjs) with the same crafted states: a four-seat table with Mira in Dune and Jarrod on turn, Mira winning the results, and a real host lobby with three bots, a chat line from each seat, a soundboard line and a reaction (Bot 2 is Dune there).
 
 | Size | Table | Seats, 3x | Results | Lobby and chat |
 |---|---|---|---|---|

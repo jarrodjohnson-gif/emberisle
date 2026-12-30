@@ -12,6 +12,7 @@ import { SeatDot } from "@/components/game/SeatDot";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { GAME_LOG_MAX, useGame } from "@/lib/game/store";
+import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import "@/components/game/game-log.css";
 import { turnsOf } from "@/components/game/log-turns";
@@ -60,7 +61,7 @@ export function GameLog({ opener, onClose }: { opener: HTMLElement | null; onClo
     return () => observer.disconnect();
   }, []);
   return createPortal(
-    <div className="build-wash fixed inset-0 z-50 flex items-end justify-center" {...backdrop}>
+    <div ref={washMotion} className="build-wash fixed inset-0 z-50 flex items-end justify-center" {...backdrop}>
       <div ref={root} role="dialog" aria-modal="true" aria-labelledby="game-log-title" data-testid="game-log" className="tray-sheet game-log flex w-full max-w-[520px] portrait:max-w-[640px] flex-col">
         <div className="gl-top">
           <h2 id="game-log-title">Game log</h2>

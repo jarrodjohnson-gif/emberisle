@@ -1,7 +1,7 @@
 // Hex Jelly (#599, docs/design/hex-jelly-prompt.md): one tile of the Material Studies look, built to the prompt. A moulded hex
 // block (rounded corners and top edge) whose top is a dense heightfield with a big landform, coloured by slope and height and
 // darkened by baked horizon AO; candy strata on the cut sides with pebble speckles; props as chunky instanced blobs. The
-// studio (scripts/hex-jelly.html) shows one tile; the board port follows once the look is approved.
+// board (jelly-board.ts) builds with it, and the studio (scripts/hex-jelly.html) shows one tile.
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Terrain } from "@/lib/game/types";
@@ -104,7 +104,12 @@ const bump = (x: number, z: number, p: Spot) => {
   return d2 < 1 ? p.h * (1 - d2) * (1 - d2) : 0;
 };
 const CORNERS = Array.from({ length: 6 }, (_, k) => [Math.cos(((30 + 60 * k) * Math.PI) / 180) * (CORNER_R - 0.06), Math.sin(((30 + 60 * k) * Math.PI) / 180) * (CORNER_R - 0.06)]);
-const nearestCorner = (x: number, z: number) => Math.min(...CORNERS.map(([cx, cz]) => Math.hypot(x - cx!, z - cz!)));
+// A plain loop: a tile asks this for every point of its ground (#3383).
+const nearestCorner = (x: number, z: number) => {
+  let d = Infinity;
+  for (const c of CORNERS) d = Math.min(d, Math.hypot(x - c[0]!, z - c[1]!));
+  return d;
+};
 
 type Pt = { x: number; z: number };
 // The forest's features (prompt "TIMBER"): a spring high on the hill, the stream's course down round one side of the clearing,
@@ -257,8 +262,7 @@ export function layoutOf(kind: Terrain, seed: number): Layout {
     }
   }
   if (kind === "waste") {
-    // Two red-rock buttes at the back (a tall narrow one, a wide low one beside it), dunes across the front, the oasis on one
-    // front flank. The wayfarer stands on the pad: the waste has no number.
+    // The wayfarer stands on the pad: the waste has no number.
     const s = r() < 0.5 ? -1 : 1;
     // Basalt spires at the back, the giant skull on one flank, the ribcage on the other, the tar pit at the front.
     // The carcass of a colossal beast sprawls round the back: its skull across the back edge like a monument behind the
@@ -615,14 +619,14 @@ function strataMat(lip: string, kind: Terrain) {
 
 // --- the block
 
-
-// The block with its top, rim and strata: a hex lattice of `rings` rings warped onto the rounded outline, a rim that rolls
-// over ROUND_E, the side straight down to the base. `occlude` darkens the ground under a prop (canopy cover, contact).
-function block(L: Layout, rings: number, occlude: (x: number, z: number) => number, tint?: (x: number, z: number, y: number, c: THREE.Color) => void, crackAt?: (x: number, z: number, y: number) => number) {
-  const P = PAINTS[L.kind]!;
+// The flat lattice under every block, the same for every tile: made once per ring count, and only read (#3383).
+type Lattice = Readonly<Record<"xs" | "zs" | "index" | "ring", readonly number[]> & { outward: readonly (readonly [number, number])[] }>;
+const lattices = new Map<number, Lattice>();
+function latticeOf(R: number): Lattice {
+  const hit = lattices.get(R);
+  if (hit) return hit;
   const inrTop = INR - ROUND_E;
   const rcTop = ROUND_C - ROUND_E;
-  const R = rings;
   const s = inrTop / (SQ3 / 2) / R;
   const S = 2 * R + 1;
   const grid = new Int32Array(S * S).fill(-1);
@@ -650,9 +654,6 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
     }
   }
   const id = (a: number, b: number) => (Math.abs(a) > R || Math.abs(b) > R ? -1 : grid[(a + R) * S + b + R]!);
-  const n = xs.length;
-  const hs = new Float32Array(n);
-  for (let i = 0; i < n; i++) hs[i] = heightAt(L, xs[i]!, zs[i]!);
   const index: number[] = [];
   for (let a = -R; a < R; a++)
     for (let b = -R; b < R; b++) {
@@ -665,12 +666,26 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
   const cs: [number, number][] = [[R, 0], [0, R], [-R, R], [-R, 0], [0, -R], [R, -R]];
   const ring: number[] = [];
   for (let k = 0; k < 6; k++) for (let i = 0; i < R; i++) ring.push(id(cs[k]![0] + steps[k]![0] * i, cs[k]![1] + steps[k]![1] * i));
+  const made = { xs, zs, index, ring, outward: ring.map((p) => outlineNormal(xs[p]!, zs[p]!, inrTop, rcTop)) };
+  lattices.set(R, made);
+  return made;
+}
+
+// The block with its top, rim and strata: a hex lattice of `rings` rings warped onto the rounded outline, a rim that rolls
+// over ROUND_E, the side straight down to the base. `occlude` darkens the ground under a prop (canopy cover, contact).
+function block(L: Layout, rings: number, occlude: (x: number, z: number) => number, tint?: (x: number, z: number, y: number, c: THREE.Color) => void, crackAt?: (x: number, z: number, y: number) => number) {
+  const P = PAINTS[L.kind]!;
+  const inrTop = INR - ROUND_E;
+  const { xs, zs, ring, outward, index: topIndex } = latticeOf(rings);
+  const index = topIndex.slice();
+  const n = xs.length;
+  const hs = new Float32Array(n);
+  for (let i = 0; i < n; i++) hs[i] = heightAt(L, xs[i]!, zs[i]!);
   const N = ring.length;
 
   // Positions: the top, then the rim's rows round the ring.
   const pos: number[] = [];
   for (let i = 0; i < n; i++) pos.push(xs[i]!, BLOCK_H + hs[i]!, zs[i]!);
-  const outward: (readonly [number, number])[] = ring.map((p) => outlineNormal(xs[p]!, zs[p]!, inrTop, rcTop));
   const rimRow = (j: number) => (j === 0 ? -1 : n + (j - 1) * N);
   for (let j = 1; j <= RIM_ROWS; j++) {
     const a = (j / RIM_ROWS) * (Math.PI / 2);
@@ -691,13 +706,7 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  // Fix the winding if the rim faces in (the top's own winding decides; check one rim triangle's normal against outward).
   const nor = geo.attributes["normal"] as THREE.BufferAttribute;
-  if (nor.getY(0) < 0) {
-    for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2]!, index[k + 1]!];
-    geo.setIndex(index);
-    geo.computeVertexNormals();
-  }
 
   // Colour: slope and height, horizon AO, the pad, the props' shade.
   const total = pos.length / 3;
@@ -779,17 +788,6 @@ function block(L: Layout, rings: number, occlude: (x: number, z: number) => numb
   sideGeo.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
   sideGeo.setAttribute("normal", new THREE.Float32BufferAttribute(sn, 3));
   sideGeo.setIndex(si);
-  // Wind the side outward.
-  {
-    const a = new THREE.Vector3().fromArray(sp, 0);
-    const b = new THREE.Vector3().fromArray(sp, 6);
-    const d = new THREE.Vector3().fromArray(sp, 3);
-    const fn = b.clone().sub(a).cross(d.clone().sub(a));
-    if (fn.x * sn[0]! + fn.z * sn[2]! < 0) {
-      for (let k = 0; k < si.length; k += 3) [si[k + 1], si[k + 2]] = [si[k + 2]!, si[k + 1]!];
-      sideGeo.setIndex(si);
-    }
-  }
   const side = new THREE.Mesh(sideGeo, strataMat(P.lip, L.kind));
   side.castShadow = true;
   side.receiveShadow = true;
@@ -852,10 +850,12 @@ const flatCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 function part(g: THREE.BufferGeometry, hex: string, p: [number, number, number], r: [number, number, number] = [0, 0, 0], k: [number, number, number] = [1, 1, 1]) {
   let flat = g.index ? flatCache.get(g) : g;
   if (!flat) flatCache.set(g, (flat = g.toNonIndexed()));
-  const geo = flat.clone().applyMatrix4(
+  // A plain geometry, not a clone: cloning an IcosahedronGeometry (every berry and pebble) builds a spare one first (#3383).
+  const geo = new THREE.BufferGeometry();
+  for (const name in flat.attributes) if (name !== "uv") geo.setAttribute(name, flat.attributes[name]!.clone());
+  geo.applyMatrix4(
     new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...k)),
   );
-  geo.deleteAttribute("uv");
   const c = new THREE.Color(hex);
   const a = new Float32Array(geo.attributes["position"]!.count * 3); // toNonIndexed keeps position
   for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
@@ -878,7 +878,15 @@ const sphere = (n = 12) => {
   if (!g) sphereCache.set(n, (g = new THREE.SphereGeometry(1, n, Math.max(6, n * 0.7))));
   return g;
 };
-const cyl = (rt: number, rb: number, n = 10) => new THREE.CylinderGeometry(rt, rb, 1, BOARD ? Math.max(3, Math.round(n * 0.5)) : n);
+// Shared per shape, as the spheres are: a caller that changes one clones it first.
+const cylCache = new Map<string, THREE.CylinderGeometry>();
+const cyl = (rt: number, rb: number, n = 10) => {
+  if (BOARD) n = Math.max(3, Math.round(n * 0.5));
+  const key = `${rt},${rb},${n}`;
+  let g = cylCache.get(key);
+  if (!g) cylCache.set(key, (g = new THREE.CylinderGeometry(rt, rb, 1, n)));
+  return g;
+};
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => {
   const o = new THREE.Mesh(g, m);
   o.castShadow = o.receiveShadow = true;
@@ -1302,6 +1310,7 @@ function forest(L: Layout, ground: (x: number, z: number) => number, r: () => nu
   g.add(warm);
   const fireGlow = halo("#ff9a3a", 0.42);
   fireGlow.position.set(fire.x, fy + 0.05, fire.z);
+  fireGlow.userData["lamp"] = ["#ff8a30", 0.6];
   g.add(fireGlow);
   const embers = Array.from({ length: 14 }, (_, i) => {
     const o = new THREE.Mesh(new THREE.SphereGeometry(0.0025, 6, 4), basic(i % 3 ? "#ffb347" : "#ffe08a"));
@@ -2563,7 +2572,6 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
   }
   if (stooks.length) g.add(instanced(stookGeo(), stooks, critterMat()));
   if (bales.length) g.add(instanced(baleGeo(), bales, critterMat()));
-  // Any fixed vertexColors instanced mesh needs white instance colour; set above.
 
   // The farmer, scything into the standing wheat.
   {
@@ -2657,7 +2665,10 @@ function farm(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     const crows = [0, 1, 2].map((i) => {
       const c = crow(cm);
       g.add(c.g);
-      const p = xz(mid(s) + (i - 1) * 0.1, -0.4 - i * 0.12);
+      const u = mid(s) + (i - 1) * 0.1;
+      let p = xz(u, -0.4 - i * 0.12);
+      // An outer strip narrows to the hex's corner: a crow at the rim or past it comes in along its furrow, onto the soil.
+      if (hexDist(p.x, p.z) > INR - 0.1) for (let v = -0.4 - i * 0.12; hexDist(p.x, p.z) > INR - 0.16 && v < -0.1; v += 0.01) p = xz(u, v);
       return { c, p, ph: i * 1.7 };
     });
     life.push((t) => {
@@ -2965,7 +2976,7 @@ function hyena(m: THREE.Material) {
   return { g, legs, head, jaw, base };
 }
 
-// CLAY, "Terracotta Hills" (docs/design/hex-jelly-prompt.md): the terraced, banded mesa with its cypresses and the martins'
+// CLAY, "Terracotta Hills" (docs/design/hex-jelly-prompt.md): the terraced, banded mesa with the martins'
 // nest holes; the stepped pit with its turquoise pool and the derrick hauling a bucket; the kiln with its glowing mouth, smoke
 // and the cat asleep on top; brick stacks, the drying rack, scrub and poppies.
 function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () => number, env: Env): Built {
@@ -2999,7 +3010,6 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   pool.position.set(pit.x, BLOCK_H + PIT_WATER, pit.z);
   pool.renderOrder = 1;
   g.add(pool);
-  // The whole quarry and trench keep other things out.
 
   life.push((t) => ((pool.material as THREE.MeshStandardMaterial).userData["time"].value = t));
 
@@ -3025,6 +3035,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
   kiln.add(mouth);
   const mouthHalo = halo("#ff8a3a", 0.12);
   mouthHalo.position.set(0.08, 0.03, 0);
+  mouthHalo.userData["lamp"] = ["#ff7a28", 0.42];
   kiln.add(mouthHalo);
   // The cat, curled asleep on the warm dome: an orange ring of body, a tucked head, a tail wrapped round, breathing.
   const cat = mesh(
@@ -3183,7 +3194,7 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
     wheel.position.copy(V(sh, 0, 0, topY + 0.004));
     wheel.rotation.y = -QAX + Math.PI / 2;
     g.add(wheel);
-    const rope = new THREE.Mesh(cyl(1, 1, 5).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: "#d9c79a", roughness: 0.9 }));
+    const rope = new THREE.Mesh(cyl(1, 1, 5).clone().translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: "#d9c79a", roughness: 0.9 }));
     const ropeTop = V(sh, 0, 0.026, topY);
     rope.position.copy(ropeTop);
     rope.scale.set(0.0016, 0.1, 0.0016);
@@ -3714,8 +3725,6 @@ function brickworks(L: Layout, ground: (x: number, z: number) => number, r: () =
     }
   }
 
-
-
   // Nest holes in the mesa's cliffs that face the eye, and the martins flitting in and out.
   {
     const holes: Inst[] = [];
@@ -3963,6 +3972,7 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
   adit.add(glow);
   const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.005, 10, 8), basic("#ffd27a", 0.4));
   lantern.position.set(0.036, 0.058, 0.0);
+  lantern.userData["lamp"] = ["#ffb450", 0.32];
   adit.add(lantern);
   const lh = halo("#ffbf6a", 0.18);
   lh.position.copy(new THREE.Vector3(0.04, 0.058, 0).multiplyScalar(SIZE.house * 1.35).applyEuler(adit.rotation).add(adit.position));
@@ -4236,48 +4246,8 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     g.add(instanced(cyl(0.8, 1), trunks, blobMat()));
   }
 
-  // The goat on a ledge, facing the eye, nibbling; it hops on a roll.
-  {
-    let spot: Pt | null = null;
-    for (let i = 0; i < 2000 && !spot; i++) {
-      const a = L.hillAt + (r() - 0.5) * 1.8;
-      const d = 0.4 + r() * 0.35;
-      const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
-      const h = ground(x, z);
-      const e = 0.012;
-      const sl = Math.hypot(ground(x + e, z) - ground(x - e, z), ground(x, z + e) - ground(x, z - e)) / (2 * e);
-      if (h > 0.16 && h < 0.34 && sl < 0.9 && stands.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + 0.03)) spot = { x, z };
-    }
-    if (spot) {
-      const goat = new THREE.Group();
-      goat.add(
-        mesh(
-          merge([
-            part(sphere(14), "#f4efe6", [0, 0.032, 0], [0, 0, 0], [0.022, 0.013, 0.011]),
-            part(sphere(12), "#f4efe6", [0.022, 0.045, 0], [0, 0, -0.3], [0.009, 0.008, 0.007]),
-            part(sphere(8), "#e8e0d2", [0.03, 0.036, 0], [0, 0, 0], [0.003, 0.006, 0.003]),
-            part(new THREE.TorusGeometry(0.008, 0.0016, 4, 10, Math.PI), "#3a3430", [0.016, 0.054, 0.004], [0, 0, 0.5]),
-            part(new THREE.TorusGeometry(0.008, 0.0016, 4, 10, Math.PI), "#3a3430", [0.016, 0.054, -0.004], [0, 0, 0.5]),
-            part(sphere(6), "#1a1414", [0.028, 0.048, 0.004], [0, 0, 0], [0.0013, 0.0013, 0.0013]),
-            part(sphere(6), "#1a1414", [0.028, 0.048, -0.004], [0, 0, 0], [0.0013, 0.0013, 0.0013]),
-            ...[[0.012, 0.006], [0.012, -0.006], [-0.012, 0.006], [-0.012, -0.006]].map(([x, z]) => part(cyl(0.0028, 0.0024, 6), "#e8e0d2", [x!, 0.012, z!], [0, 0, 0], [1, 0.024, 1])),
-          ]),
-          cm,
-        ),
-      );
-      goat.scale.setScalar(SIZE.sheep);
-      goat.userData["ref"] = "goat";
-      const gy = Y(spot.x, spot.z);
-      goat.position.set(spot.x, gy, spot.z);
-      goat.rotation.y = -Math.atan2(EYE.z, EYE.x) + Math.PI / 2;
-      g.add(goat);
-      stands.push({ x: spot.x, z: spot.z, r: 0.04 });
-      life.push((t) => {
-        goat.position.y = gy + (env.roll >= 0 ? 0.05 * Math.abs(Math.sin(env.roll * Math.PI * 2)) : 0);
-        goat.rotation.z = env.roll >= 0 ? 0 : -0.15 * Math.max(0, Math.sin(t * 0.8)) ** 4;
-      });
-    }
-  }
+  // The goat's place was once drawn here, 4,000 numbers of the tile's own run; they stay drawn, so nothing after them moves (#3205).
+  for (let i = 0; i < 4000; i++) r();
 
   // The eagle circling the peaks; it stoops low on a roll.
   {
@@ -4710,6 +4680,80 @@ function mine(L: Layout, ground: (x: number, z: number) => number, r: () => numb
     }
     g.add(instanced(new THREE.ConeGeometry(1, 1, 4), dots, blobMat()));
   }
+
+  // The goat on a ledge, side-on to the eye, nibbling; it hops on a roll. The peaks are rock standing on the ground, so the
+  // ledge is a shelf on one's flank. Placed last, round everything else, with random numbers of its own (#3205). The climber
+  // has the tallest peak to himself.
+  {
+    const own = rng32(L.seed ^ 0x60a7);
+    const foot = (q: Spot) => ground(q.x, q.z) - 0.05;
+    const others = stands.filter((q) => !L.peaks.some((k) => k.x === q.x && k.z === q.z));
+    let best = -Infinity;
+    let spot: (Pt & { y: number; a: number }) | null = null;
+    for (const p of L.peaks.slice(1))
+      for (let k = 0; k < 24 * 4; k++) {
+        const f = 0.3 + 0.1 * Math.floor(k / 24);
+        const a = ((k % 24) / 24) * Math.PI * 2 + own() * 0.2;
+        const y = foot(p) + p.h * f;
+        const d = p.r * (1 - f) + 0.014;
+        const [x, z] = [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
+        if (y < 0.08 || Math.hypot(x, z) < 0.42 || hexDist(x, z) > INR - 0.1 || nearestCorner(x, z) < 0.24) continue;
+        if (L.peaks.some((q) => q !== p && Math.hypot(q.x - x, q.z - z) < q.r * (1 - (y - foot(q)) / q.h) + 0.05)) continue;
+        if (others.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + 0.04)) continue;
+        // Not in the snowmelt's fall.
+        if (p === L.peaks[1] && Math.hypot(M["fall"]!.x - x, M["fall"]!.z - z) < 0.12) continue;
+        // On the mountain rather than on a crag of the rim. The board turns the hex with its peaks at the back, up to 60
+        // degrees either way: seen past the other peaks and the token from each.
+        let score = Math.cos(a - L.hillAt - Math.PI) + (p.h > 0.35 ? 1.5 : 0);
+        for (const turn of [-1, 0, 1]) {
+          const e = L.hillAt + Math.PI + (turn * Math.PI) / 3;
+          const seen = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].every((n) => {
+            const u = n * 0.05;
+            if (Math.hypot(x + Math.cos(e) * u, z + Math.sin(e) * u, y + 0.03 + 0.78 * u - 0.2) < 0.3) return false;
+            return L.peaks.every((q) => Math.hypot(x + Math.cos(e) * u - q.x, z + Math.sin(e) * u - q.z) > q.r * (1 - (y + 0.03 + 0.78 * u - foot(q)) / q.h));
+          });
+          if (seen) score += 1;
+        }
+        if (score > best) (best = score), (spot = { x, z, y, a });
+      }
+    if (spot) {
+      const { x, z, y, a } = spot;
+      const gy = BLOCK_H + y;
+      const ledge = mesh(
+        merge([
+          part(new THREE.CylinderGeometry(1, 0.6, 1, 7), "#8d939a", [x, gy - 0.011, z], [0, -a, 0], [0.042, 0.022, 0.05]),
+          part(new THREE.CylinderGeometry(1, 0.3, 1, 6), "#737980", [x - Math.cos(a) * 0.012, gy - 0.034, z - Math.sin(a) * 0.012], [0, -a + 0.4, 0], [0.03, 0.028, 0.036]),
+        ]),
+        cm,
+      );
+      ledge.userData["ref"] = "goat-ledge";
+      const goat = new THREE.Group();
+      goat.add(
+        mesh(
+          merge([
+            part(sphere(14), "#f4efe6", [0, 0.032, 0], [0, 0, 0], [0.022, 0.013, 0.011]),
+            part(sphere(12), "#f4efe6", [0.022, 0.045, 0], [0, 0, -0.3], [0.009, 0.008, 0.007]),
+            part(sphere(8), "#e8e0d2", [0.03, 0.036, 0], [0, 0, 0], [0.003, 0.006, 0.003]),
+            part(new THREE.TorusGeometry(0.008, 0.0016, 4, 10, Math.PI), "#3a3430", [0.016, 0.054, 0.004], [0, 0, 0.5]),
+            part(new THREE.TorusGeometry(0.008, 0.0016, 4, 10, Math.PI), "#3a3430", [0.016, 0.054, -0.004], [0, 0, 0.5]),
+            part(sphere(6), "#1a1414", [0.028, 0.048, 0.004], [0, 0, 0], [0.0013, 0.0013, 0.0013]),
+            part(sphere(6), "#1a1414", [0.028, 0.048, -0.004], [0, 0, 0], [0.0013, 0.0013, 0.0013]),
+            ...[[0.012, 0.006], [0.012, -0.006], [-0.012, 0.006], [-0.012, -0.006]].map(([x, z]) => part(cyl(0.0028, 0.0024, 6), "#e8e0d2", [x!, 0.012, z!], [0, 0, 0], [1, 0.024, 1])),
+          ]),
+          cm,
+        ),
+      );
+      goat.scale.setScalar(SIZE.sheep);
+      goat.userData["ref"] = "goat";
+      goat.position.set(x, gy, z);
+      goat.rotation.y = -L.hillAt + (own() < 0.5 ? 1 : -1) * (Math.PI / 2);
+      g.add(ledge, goat);
+      life.push((t) => {
+        goat.position.y = gy + (env.roll >= 0 ? 0.05 * Math.abs(Math.sin(env.roll * Math.PI * 2)) : 0);
+        goat.rotation.z = env.roll >= 0 ? 0 : -0.15 * Math.max(0, Math.sin(t * 0.8)) ** 4;
+      });
+    }
+  }
   return { g, stands, life };
 }
 
@@ -4739,8 +4783,7 @@ function oreTint(L: Layout) {
 
 // WASTE, "The Wayfarer's Rest" (docs/design/hex-jelly-prompt.md), a Skull Island wasteland: jagged basalt spires, the giant
 // half-buried beast skull, a vast ribcage arching out of the ash, a bubbling tar pit, dead twisted trees, scattered bones,
-// low drifting mist, a dust devil, a tumbleweed, vultures circling, a lizard; and the wayfarer, a sneaky hooded little man in
-// a patterned poncho with a rat on his shoulder, peeking about on the pad.
+// low drifting mist, a tumbleweed and vultures circling. The wayfarer on the pad is the game's own piece (bruno.ts).
 function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => number, env: Env): Built {
   const g = new THREE.Group();
   const life: Life[] = [];
@@ -5176,99 +5219,6 @@ function wastes(L: Layout, ground: (x: number, z: number) => number, r: () => nu
     });
   }
 
-  // The wayfarer: a short, hunched, sneaky little man in a hooded poncho (deep green, a gold diamond pattern), a scruffy beard
-  // under the hood, big wary eyes, sandals, and a rat on his shoulder. He tiptoes on the spot and peeks left and right; at night
-  // his lantern glows. Not on the game board, where the wayfarer is the game's own piece.
-  if (!env.board) {
-    const w = new THREE.Group();
-    const poncho = new THREE.LatheGeometry([[0, 0.03], [0.028, 0.03], [0.026, 0.045], [0.02, 0.065], [0.012, 0.075], [0, 0.078]].map(([x, y]) => new THREE.Vector2(x!, y!)), 18);
-    const body: THREE.BufferGeometry[] = [
-      // Legs and sandals under the poncho.
-      part(cyl(0.004, 0.004, 6), "#4a3a30", [0.002, 0.016, 0.007], [0, 0, 0], [1, 0.03, 1]),
-      part(cyl(0.004, 0.004, 6), "#4a3a30", [0.002, 0.016, -0.007], [0, 0, 0], [1, 0.03, 1]),
-      part(new THREE.BoxGeometry(1, 1, 1), "#7a5434", [0.005, 0.002, 0.007], [0, 0, 0], [0.012, 0.003, 0.006]),
-      part(new THREE.BoxGeometry(1, 1, 1), "#7a5434", [0.005, 0.002, -0.007], [0, 0, 0], [0.012, 0.003, 0.006]),
-      part(poncho, "#2f6a4a", [0, 0, 0]),
-    ];
-    // The gold diamond band round the poncho.
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      body.push(part(new THREE.OctahedronGeometry(1, 0), "#e2b84a", [Math.cos(a) * 0.0262, 0.042, Math.sin(a) * 0.0262], [0, -a, 0], [0.0012, 0.0045, 0.0035]));
-    }
-    body.push(part(new THREE.TorusGeometry(0.026, 0.0012, 4, 24), "#e2b84a", [0, 0.036, 0], [Math.PI / 2, 0, 0]));
-    w.add(mesh(merge(body), cm));
-    const head = new THREE.Group();
-    head.position.set(0.006, 0.08, 0);
-    head.add(
-      mesh(
-        merge([
-          // The hood, pulled forward.
-          // The hood, drawn up behind and over a big face so it reads from above.
-          part(sphere(16), "#2a5e42", [-0.006, 0.01, 0], [0, 0, 0.35], [0.018, 0.021, 0.019]),
-          part(sphere(12), "#2a5e42", [0.004, 0.02, 0], [0, 0, 0], [0.013, 0.006, 0.014]),
-          // Face peeking out: skin, a scruffy beard and curls, big wary eyes, a big nose.
-          part(sphere(14), "#d8a07a", [0.01, 0.004, 0], [0, 0, 0], [0.011, 0.012, 0.012]),
-          part(sphere(12), "#3a2a22", [0.013, -0.006, 0], [0, 0, 0], [0.009, 0.007, 0.011]),
-          part(sphere(8), "#2a1e18", [0.004, 0.016, 0.009], [0, 0, 0], [0.005, 0.004, 0.004]),
-          part(sphere(8), "#2a1e18", [0.004, 0.016, -0.009], [0, 0, 0], [0.005, 0.004, 0.004]),
-          part(sphere(10), "#ffffff", [0.019, 0.008, 0.0055], [0, 0, 0], [0.0036, 0.0044, 0.0036]),
-          part(sphere(10), "#ffffff", [0.019, 0.008, -0.0055], [0, 0, 0], [0.0036, 0.0044, 0.0036]),
-          part(sphere(8), "#1a1414", [0.0222, 0.008, 0.005], [0, 0, 0], [0.0018, 0.0022, 0.0018]),
-          part(sphere(8), "#1a1414", [0.0222, 0.008, -0.005], [0, 0, 0], [0.0018, 0.0022, 0.0018]),
-          part(sphere(8), "#c88a64", [0.022, 0.002, 0], [0, 0, 0], [0.0038, 0.0042, 0.0034]),
-        ]),
-        cm,
-      ),
-    );
-    w.add(head);
-    // The rat on his shoulder, nose twitching.
-    const rat = new THREE.Group();
-    rat.position.set(-0.004, 0.072, 0.016);
-    rat.add(
-      mesh(
-        merge([
-          part(sphere(10), "#7a6e66", [0, 0.004, 0], [0, 0, 0], [0.009, 0.005, 0.005]),
-          part(sphere(8), "#7a6e66", [0.009, 0.006, 0], [0, 0, 0], [0.004, 0.0035, 0.0035]),
-          part(sphere(6), "#e8a8a8", [0.007, 0.01, 0.003], [0, 0, 0], [0.002, 0.002, 0.0012]),
-          part(sphere(6), "#e8a8a8", [0.007, 0.01, -0.003], [0, 0, 0], [0.002, 0.002, 0.0012]),
-          part(sphere(6), "#1a1414", [0.012, 0.007, 0.002], [0, 0, 0], [0.0008, 0.0008, 0.0008]),
-          part(cyl(0.0008, 0.0006, 4), "#c8a0a0", [-0.014, 0.003, 0], [0, 0, 1.3], [1, 0.018, 1]),
-        ]),
-        cm,
-      ),
-    );
-    w.add(rat);
-    // A small lantern hanging from his hand.
-    const lantern = new THREE.Group();
-    lantern.position.set(0.02, 0.04, -0.016);
-    lantern.add(mesh(merge([part(new THREE.BoxGeometry(1, 1, 1), "#2a2420", [0, 0.008, 0], [0, 0, 0], [0.007, 0.002, 0.007])]), cm));
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 10, 8), basic("#ffcf6a"));
-    lantern.add(flame);
-    w.add(lantern);
-    w.scale.setScalar(SIZE.person * 1.9);
-    const base = Math.atan2(EYE.z, EYE.x);
-    w.position.set(0, BLOCK_H, 0);
-    w.userData["ref"] = "wayfarer";
-    g.add(w);
-    const glow = halo("#ffbf6a", 0.14);
-    g.add(glow);
-    const lp = new THREE.Vector3();
-    life.push((t) => {
-      // Tiptoe: a little bob and lean; peek left, pause, peek right; the hood turns ahead of the body.
-      const peek = Math.sin(t * 0.9) > 0.3 ? 1 : Math.sin(t * 0.9) < -0.3 ? -1 : 0;
-      w.rotation.set(0, -base + 0.5 * peek * 0.5, 0.06 + 0.03 * Math.sin(t * 4));
-      head.rotation.y = 0.7 * peek;
-      head.rotation.z = -0.15;
-      w.position.y = BLOCK_H + 0.002 * Math.abs(Math.sin(t * 4));
-      rat.rotation.y = 0.5 * Math.sin(t * 2.3);
-      rat.position.y = 0.072 + 0.0015 * Math.max(0, Math.sin(t * 9)) ** 4;
-      lantern.rotation.z = 0.25 * Math.sin(t * 1.8);
-      flame.scale.setScalar(1 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3));
-      flame.getWorldPosition(lp);
-      glow.position.copy(lp).sub(g.parent ? g.parent.position : new THREE.Vector3());
-      glow.material.opacity = 0.2 + env.night * 0.7;
-    });
-  }
   return { g, stands, life };
 }
 
@@ -5377,6 +5327,14 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
   });
   let crowdsMoved = false;
   const _m4 = new THREE.Matrix4();
+  // #3205: a see-through mesh at opacity 0 (the roll's snow, a ripple between leaps) is hidden, so nothing draws it.
+  // The night windows write depth, which shows at their edges even by day, so they stay.
+  const fades: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [];
+  props?.g.traverse((o) => {
+    const m = o as (typeof fades)[0];
+    if (m.isMesh && m.material.transparent && !m.material.depthWrite) fades.push(m);
+  });
+  const unseen = new Set<THREE.Object3D>();
   let rollAt = -Infinity;
   let stoppedAt = 0;
   return {
@@ -5399,7 +5357,14 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
       tu.flash.value = env.roll >= 0 ? 0.6 * Math.sin(Math.min(1, env.roll * 3) * Math.PI) * (1 - env.roll) : 0;
       const at = env.robber ? stoppedAt : t;
       for (const b of bouncers) b.o.scale.copy(b.base);
+      for (const o of unseen) o.visible = true;
+      unseen.clear();
       life.forEach((f) => f(at));
+      for (const o of fades)
+        if (o.visible && o.material.opacity <= 0) {
+          o.visible = false;
+          unseen.add(o);
+        }
       if (env.roll >= 0)
         for (const b of bouncers) {
           const v = env.roll * 1.6 - b.delay;
@@ -5427,4 +5392,29 @@ export function* tileSteps(kind: Terrain, seed: number, rings = 64, board = fals
 export function shoreKit() {
   TU = { dull: { value: 0 }, flash: { value: 0 } };
   return { part, merge, sphere, cyl, blobGeo, mat, instanced, mesh, critterMat, topMat, blobMat, gull, person, tuftGeo };
+}
+
+// --- for the board (jelly-board.ts): kept in this chunk, which has the room
+
+// Numbers the rows of a table of whole numbers, `w` to a row: equal rows share a number, given in order of first sight.
+// `first` holds each number's first row. Rows are found by a hash, and the numbers themselves are always compared (#3383).
+export function numberRows(q: Float64Array, w: number) {
+  const n = q.length / w;
+  const id = new Uint32Array(n);
+  const first: number[] = [];
+  let size = 16;
+  while (size < n * 2) size *= 2;
+  const table = new Uint32Array(size); // a row's number plus one, or 0
+  const same = (i: number, j: number) => {
+    for (let c = 0; c < w; c++) if (q[i * w + c] !== q[j * w + c]) return false;
+    return true;
+  };
+  for (let i = 0; i < n; i++) {
+    let h = 0;
+    for (let c = 0; c < w; c++) h = Math.imul(h ^ q[i * w + c]!, 73856093) ^ (h >>> 13);
+    h ^= h >>> 15;
+    while (table[(h &= size - 1)] && !same(i, first[table[h]! - 1]!)) h++;
+    id[i] = (table[h] ||= first.push(i)) - 1;
+  }
+  return { id, first };
 }

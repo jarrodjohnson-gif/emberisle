@@ -22,6 +22,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exi
 let passed = 0;
 const check = (why, ok) => { assert.ok(ok, why); passed++; console.log("ok", why); };
 const unavailable = (e) => e.code === "unavailable";
+const leftoverTemps = [];
 
 // This same injector runs in-process for queue/read tests and as a preload in the real host.
 function installFaults(fs, dir, take) {
@@ -57,6 +58,34 @@ function installFaults(fs, dir, take) {
   return () => { fs.open = open; fs.rename = rename; };
 }
 
+// Windows cannot sync a directory: opening one to sync it fails. A save there must still count as done, and the profiles must
+// stay on. This is Windows simulated by its platform name and that one error, not a run on Windows. Everywhere else the
+// directory is still synced.
+for (const platform of ["win32", "linux"]) {
+  const dir = path.join(root, `platform-${platform}`);
+  const real = Object.getOwnPropertyDescriptor(process, "platform");
+  const { open } = fs;
+  let opened = 0;
+  fs.open = async function (name, flags, ...rest) {
+    if (name === dir && flags === "r") {
+      opened++;
+      if (platform === "win32") throw Object.assign(new Error("EPERM: operation not permitted, open"), { code: "EPERM" });
+    }
+    return open.call(this, name, flags, ...rest);
+  };
+  Object.defineProperty(process, "platform", { ...real, value: platform });
+  try {
+    const store = openProfiles(dir, { colors: [] });
+    const save = (lifetime) => store.mutate((d) => { d.unknownLogins.probe = { times: [Date.now()], pending: {}, lifetime }; }).then(() => true, () => false);
+    check(`${platform}: two saves in a row work`, (await save(1)) && (await save(2)));
+    check(`${platform}: profiles stay on and the last save is on disk`, store.ready && JSON.parse(readFileSync(path.join(dir, "profiles.json"), "utf8")).unknownLogins.probe.lifetime === 2);
+    check(`${platform}: the directory is ${platform === "win32" ? "left alone" : "synced at each save"}`, opened === (platform === "win32" ? 0 : 2));
+  } finally {
+    Object.defineProperty(process, "platform", real);
+    fs.open = open;
+  }
+}
+
 for (const phase of ["file-open", "file-write", "file-sync", "file-close", "rename-before", "rename-after", "directory-open", "directory-sync", "directory-close"]) {
   const dir = path.join(root, phase);
   const file = path.join(dir, "profiles.json");
@@ -85,6 +114,7 @@ for (const phase of ["file-open", "file-write", "file-sync", "file-close", "rena
     } else {
       check(`${phase}: recoverable failure leaves queue and store usable`, store.ready && queuedRan && queuedSawOldDisk && results[1].status === "fulfilled" && JSON.parse(readFileSync(file, "utf8")).unknownLogins.probe.lifetime === 11);
     }
+    if ((await fs.readdir(dir)).some((name) => name.endsWith(".tmp"))) leftoverTemps.push(phase);
   } finally { restore(); }
 }
 
@@ -147,6 +177,7 @@ for (const phase of ["file-write", "file-sync"]) {
   check(`real host ${phase}: request refused`, error(await c.req({ type: "profileLogin", login: "write-proof", pin: "0000" })));
   check(`real host ${phase}: original file and readiness preserved`, readFileSync(storeFile, "utf8") === before && (await c.req({ type: "profileHello" })).available === true);
   check(`real host ${phase}: next request succeeds`, (await c.req({ type: "profileResume", credential })).type === "profileSession");
+  if ((await fs.readdir(profileDir)).some((name) => name.endsWith(".tmp"))) leftoverTemps.push(`real host ${phase}`);
 }
 writeFileSync(armFile, "directory-sync");
 check("real host refuses uncertain login reservation", error(await c.req({ type: "profileLogin", login: "write-proof", pin: "0000" })));
@@ -177,4 +208,5 @@ const guard = disk().profiles[id].guard;
 check("restart charges uncertain reservation plus later wrong PIN exactly once", wrong.code === "signInFailed" && guard.lifetime === 2 && guard.times.length === 2 && Object.keys(guard.pending).length === 0);
 await host.stop();
 for (const ws of sockets) ws.terminate();
+check(`failed saves leave no temporary stores behind (${leftoverTemps.join(", ") || "all phases clean"})`, leftoverTemps.length === 0);
 console.log(`profile-write-prove: ${passed} checks passed`);

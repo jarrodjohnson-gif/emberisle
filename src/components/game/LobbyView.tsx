@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { VictoryTargetSelect } from "@/components/game/VictoryTargetSelect";
 import { Button } from "@/components/ui/button";
 import { CopyFallback, useCopy } from "@/components/game/CopyText";
 import { SeatDot, SeatNo } from "@/components/game/SeatDot";
 import { useGame } from "@/lib/game/store";
 import type { Seat } from "@/lib/net/table";
+import { composing } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import "./lobby.css";
 
@@ -52,7 +53,7 @@ function OwnName({ seat }: { seat: Seat }) {
       onBlur={(e) => finish(true, e.currentTarget.value)}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key == "Enter" || e.key == "Escape") {
+        if (!composing(e) && (e.key == "Enter" || e.key == "Escape")) {
           e.preventDefault();
           finish(e.key == "Enter", e.currentTarget.value, true);
         }
@@ -60,6 +61,19 @@ function OwnName({ seat }: { seat: Seat }) {
     />
   );
 }
+
+// #3334: at 320x568 the code and the host's Numbers switch fill the header, and a second row would make the card scroll. The
+// host has no Invite there; a tap on the code still copies the link. A guest has no switch, so a guest keeps Invite.
+const SMALLEST = "(max-width: 340px) and (orientation: portrait)";
+// docs/design/calm-screens.md: over 740 px tall, up to four seats are one list of rows (lobby.css, `.rows`, has the same sizes),
+// and the caption and connection status sit under the ready count, where they can't read as a fourth tab.
+const ROWS = "(min-width: 341px) and (min-height: 741px)";
+const watch = (media: string) => (changed: () => void) => {
+  const query = matchMedia(media);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
+const onSmallest = watch(SMALLEST), onRows = watch(ROWS);
 
 export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, HowTo, SeatName, prefetchRules, fitCode }: { Numbers: () => ReactNode; ConnectionStatus: typeof import("./ConnectionStatus").ConnectionStatus; ChatBox: typeof import("./Chat").ChatBox; SeatBubbles: typeof import("./Chat").SeatBubbles; HowTo: typeof import("./HowTo").HowTo; SeatName: (props: { seat?: Seat | undefined }) => ReactNode; prefetchRules: () => Promise<boolean>; fitCode: (el: HTMLElement, code: string) => void }) {
   const g = useGame();
@@ -83,8 +97,32 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
   const missing = most - 1 - n;
   const canStart = isHost && missing <= 0 && n <= most && allReady;
   const status = missing > 0 ? `Need ${missing} more player${missing - 1 ? "s" : ""}` : allReady ? "All ready" : `${readyCount} of ${n} ready`;
-  const { state: copied, copy } = useCopy<"link">(code);
-  const fallback = <CopyFallback state={copied} label="Join link" />;
+  const smallest = useSyncExternalStore(onSmallest, () => matchMedia(SMALLEST).matches);
+  const rows = useSyncExternalStore(onRows, () => matchMedia(ROWS).matches) && !six;
+  const { state: copied, copy } = useCopy<"link" | "invite">(code);
+  const invite = copied?.ok && copied.what == "invite";
+  const fallback = <CopyFallback state={copied} label="Join link" done={invite ? "Link copied" : undefined} />;
+  const caption = (
+    <div className="lobby-rule-status">
+      <span data-testid="lobby-caption" data-fog={fog || undefined} className="max-w-full truncate">{rule}</span>
+      <ConnectionStatus />
+    </div>
+  );
+  const joinLink = () => {
+    const host = new URLSearchParams(location.search).get("host");
+    return `${location.origin}${location.pathname}?code=${code}${host ? `&host=${encodeURIComponent(host)}` : ""}`;
+  };
+  // #3334: the share sheet where there is one, else a copy. Closing the sheet is not an error; a sheet that can't open copies.
+  // A quick second tap finds the first sheet still opening (InvalidStateError), so it does nothing.
+  const shared = useRef(0);
+  const share = () => {
+    const url = joinLink();
+    const copyIt = () => copy("invite", url, 2000);
+    if (!navigator.share) return copyIt();
+    const again = Date.now() - shared.current < 1000;
+    shared.current = Date.now();
+    navigator.share({ text: "Join my Emberisle table", url }).catch((e) => e?.name == "AbortError" || (again && e?.name == "InvalidStateError") || copyIt());
+  };
   const codeElement = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     // The host issues four-character codes. Preserve longer display fixtures unchanged.
@@ -110,19 +148,22 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
 
   return (
     <>
-      <div data-testid="lobby-card" className={open ? "lobby-layout lg" : "lobby-layout"}>
+      <div data-testid="lobby-card" className={`lobby-layout${rows ? " rows" : ""}${open ? " lg" : ""}`}>
         <div className="lobby-cover lobby-layout-cover">
           <div className="lobby-header">
             {/* #1430: the code is the copy button. A tap copies the join link, and the code fades to a small "Copied" in place. */}
-            <button type="button" className="lobby-code" data-copied={copied?.ok || undefined} aria-label={`Table code ${[...code].join(" ")}. Copy link`} onClick={() => {
-              const host = new URLSearchParams(location.search).get("host");
-              copy("link", `${location.origin}${location.pathname}?code=${code}${host ? `&host=${encodeURIComponent(host)}` : ""}`);
-            }}>
-              <span ref={codeElement} data-testid="table-code" className="font-display">{code}</span>
+            <button type="button" id="lobby-code" aria-labelledby="lobby-code lobby-code-text" className="lobby-code" data-copied={(copied?.ok && !invite) || undefined} aria-label={`Table code ${[...code].join(" ")}. Copy link`} onClick={() => copy("link", joinLink())}>
+              <span ref={codeElement} id="lobby-code-text" data-testid="table-code" className="font-display">{code}</span>
+              <i className="lobby-copy" aria-hidden={true} />
               <span>Copied</span>
             </button>
+            {/* #3334: Jarrod's pick, 2026-12-27; pale grey since 2026-12-28, so Start is the one filled button. "Link copied" shows in the button's own box, so nothing moves. */}
+            {!(smallest && isHost) && <Button variant="ghost" className="lobby-invite" data-copied={invite || undefined} aria-label="Invite" onClick={share}>
+              <span>Invite</span>
+              <span>Link copied</span>
+            </Button>}
             {/* #1750, answer A: the caption sits here when code, caption and Numbers fit one row; else in the tab row. CSS picks one. */}
-            <span className="lobby-head-rule">{rule}</span>
+            {!rows && <span className="lobby-head-rule">{rule}</span>}
             <Numbers />
           </div>
           {copied && !copied.ok ? <div className="lobby-copy-fallback">{fallback}</div> : fallback}
@@ -132,12 +173,9 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
               <button type="button" role="tab" aria-selected={games} tabIndex={games ? 0 : -1} aria-label={invited ? "Play games, 1 invite" : undefined} onClick={() => pick(true)}><span>Play games</span>{invited && <b className="lb" aria-hidden={true}>1</b>}</button>
             </div>
             <Button variant="outline" className="px-2" onPointerEnter={prefetchRules} onFocus={prefetchRules} onClick={e => g.setHowTo(true, e.currentTarget)}>How to play</Button>
-            <div className="lobby-rule-status">
-              <span data-testid="lobby-caption" data-fog={fog || undefined} className="max-w-full truncate">{rule}</span>
-              <ConnectionStatus />
-            </div>
+            {!rows && caption}
           </div>
-          {games ? <LazyBoundary failed={<Button variant="outline" onClick={() => setGames(false)}>Close</Button>}><Play onGame={setOpen} /></LazyBoundary> : (
+          {games ? <LazyBoundary failed={<Button variant="outline" onClick={() => setGames(false)}>Close</Button>}><Play onGame={setOpen} status={status} /></LazyBoundary> : (
           <>
           <ul data-testid="lobby-players" className="lobby-players">
             {[...Array(most).keys()].map(i => {
@@ -166,11 +204,13 @@ export function LobbyView({ Numbers, ConnectionStatus, ChatBox, SeatBubbles, How
           <div data-testid="lobby-actions" className="lobby-actions">
             <div className="lobby-summary">
               <p id="lobby-status" data-testid="lobby-status" aria-live="polite">{error ?? status}</p>
+              {rows && caption}
               <VictoryTargetSelect value={target} onChange={(isHost && g.setVictoryTarget) as typeof g.setVictoryTarget | undefined} />
             </div>
             <div className="lobby-action-buttons">
-              <Button variant="outline" onClick={() => g.setReady(!ready)}>{ready ? "Cancel ready" : "Ready"}</Button>
-              {isHost && (!six || canStart) && <Button variant="sea" disabled={!canStart} aria-describedby="lobby-status" onClick={() => { pick(false); g.startTable(); }}>Start</Button>}
+              {/* One filled button, the next step: Ready until you are, then Start for the host (docs/design/calm-screens.md). */}
+              <Button variant={ready ? "ghost" : "primary"} className={ready ? "lobby-quiet" : undefined} onClick={() => g.setReady(!ready)}>{ready ? "Cancel ready" : "Ready"}</Button>
+              {isHost && (!six || canStart) && <Button variant="primary" disabled={!canStart} aria-describedby="lobby-status" onClick={() => { pick(false); g.startTable(); }}>Start</Button>}
               <Button variant="ghost" onClick={g.goTitle}>Leave table</Button>
             </div>
           </div>

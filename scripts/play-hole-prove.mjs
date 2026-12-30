@@ -35,5 +35,7 @@ console.log("ok   playHole: desktop right hole interpolates 12..312 across 960..
 const hud = readFileSync(new URL("../src/components/game/Hud.tsx", import.meta.url), "utf8");
 assert.ok(hud.includes("TALL_COLUMN"), "Hud.tsx uses TALL_COLUMN");
 console.log("ok   Hud.tsx uses shared TALL_COLUMN constant");
+assert.ok(/^\s*setOver\([^;\n]*\binnerHeight\s*>=\s*TALL_COLUMN\s*&&/m.test(hud),
+  "the HUD's decision to park the header over the column uses the same height threshold as playHole");
 
 console.log("play-hole-prove: ok");

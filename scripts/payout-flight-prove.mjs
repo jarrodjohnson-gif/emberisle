@@ -13,7 +13,9 @@
 // payout-flight-prove), `cancel` (effect on/off, opponent, handover, hidden page: payout-flight-cancel-prove) and `life`
 // (a late soft-shadow chunk, resize, live reduced motion, newer roll, snapshot jump, disposal, a reduced-motion start:
 // payout-flight-life-prove).
-// With no part named, all three run.
+// #3235: `coin` (payout-coin-prove): at 390x844 and 844x390 every good flies on a white coin rimmed in its tray colour, read
+// from the screenshot's own pixels over each land it leaves.
+// With no part named, all four run.
 // #2573: the sizes part also runs on the iPhone Duo (890x626, 626x890, 678x466, 466x678), the SE-class sideways phone
 // (568x320) and the 320x568 phone, each touch with its safe-area insets. `--sizes=WxH,...` picks which sizes the sizes part
 // plays. The Duo's inner screen takes about 6.5 minutes a size in CI, so payout-flight-sizes2-prove (890x626) and
@@ -25,7 +27,7 @@ import { createServer } from "vite";
 import { chromium } from "./proof-browser.mjs";
 import { pauseHealthClock } from "./health-clock.mjs";
 
-const PART_NAMES = ["sizes", "cancel", "life"];
+const PART_NAMES = ["sizes", "cancel", "life", "coin"];
 const PARTS = process.argv[2] ? [process.argv[2]] : PART_NAMES;
 if (!PARTS.every((x) => PART_NAMES.includes(x))) throw new Error(`unknown part ${process.argv[2]}; one of ${PART_NAMES.join(", ")}`);
 // #2573: `sizes --sizes=WxH,...`; the part name stays first.
@@ -118,8 +120,11 @@ const SHOTS = process.env.PAYOUT_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: "switch", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
+// #3048: painting the board is most of a virtual frame's half second in CI, and only the contrast pictures and the queued GPU
+// work below look at it. The rest of a page's life runs with its paint off: the board still builds, moves and runs each frame.
+const paintBoard = (page, on) => page.evaluate((on) => { window.__paintBoard = on; }, on);
 
 async function openTable({ width, height, dpr = 2, reduced = false, touch = false, insets, hold }) {
   let page;
@@ -279,6 +284,7 @@ async function openTable({ width, height, dpr = 2, reduced = false, touch = fals
   // #2266: a pauseAt target read from the running page clock lands in the past when the round trip is slow, so fix the wall
   // clock first (pauseHealthClock). Date still moves with each virtual frame afterwards, as it did after the old pauseAt.
   await pauseHealthClock(page);
+  await paintBoard(page, false);
   return page;
 }
 
@@ -444,6 +450,7 @@ async function frozenRoll(page, label, shotName) {
   // good's pixels are found by drawing the frozen frame with and without the goods; each is compared, as WCAG relative
   // luminance, with exactly what lies behind it: its mean, and its lit and shaded faces (brightest and darkest fifth).
   if (shotName) {
+    await paintBoard(page, true);
     const rows = {};
     for (const dt of [150, 330, 470]) {
       const shown = await at(admitted + dt);
@@ -500,6 +507,8 @@ async function frozenRoll(page, label, shotName) {
     await at(admitted + 470);
     await page.screenshot({ path: `${SHOTS}/${shotName}-mid-flight.png` });
   }
+  // With SHOTS the landed picture below still needs the board.
+  if (!SHOTS) await paintBoard(page, false);
   let endOk = true, msgs = [];
   // In order of departure: freezing past a good's 600 ms ends it for good, as on a real clock.
   for (const g of [...goods].sort((a, b) => a.delay - b.delay)) {
@@ -632,6 +641,70 @@ try {
     }
     await page.close();
   }
+  // #3235: the coin, from real pixels. Each good is read once, at the first of four moments when no later coin (they lie on
+  // top) and no control covers it: a
+  // white face all round the good, its rim in the tray's colour for that good, and a good at least 3:1 darker than the face.
+  if (PARTS.includes("coin")) {
+    for (const size of [{ width: 390, height: 844, dpr: 2 }, { width: 844, height: 390, dpr: 2 }]) {
+      const label = `${size.width}x${size.height}`;
+      const page = await openTable(size);
+      await paintBoard(page, true);
+      await wait(page, 500);
+      await roll(page, 6);
+      await until(page, () => window.__isle.flights.active, null);
+      const admitted = await page.evaluate(() => window.__isle.flights.admitted);
+      const read = new Map();
+      for (const dt of [60, 200, 260, 330]) {
+        await page.evaluate((t) => {
+          window.__clock = t;
+          window.__frames.length = 0;
+          window.__isle.wake();
+        }, admitted + dt);
+        await until(page, () => window.__frames.length >= 2, null);
+        const shot = (await page.screenshot()).toString("base64");
+        const seen = await page.evaluate(async (shot) => {
+          const im = new Image();
+          im.src = `data:image/png;base64,${shot}`;
+          await im.decode();
+          const c = document.createElement("canvas");
+          c.width = im.width;
+          c.height = im.height;
+          const x = c.getContext("2d");
+          x.drawImage(im, 0, 0);
+          const dpr = im.width / innerWidth;
+          const canvas = document.querySelector("canvas");
+          const cr = canvas.getBoundingClientRect();
+          const px = (gx, gy) => [...x.getImageData(Math.round((gx + cr.left) * dpr), Math.round((gy + cr.top) * dpr), 1, 1).data].slice(0, 3);
+          const lin = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+          const near = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i]))) <= 24;
+          const ring = (g, k, n = 24) => Array.from({ length: n }, (_, i) => px(g.x + Math.cos((i / n) * 2 * Math.PI) * g.size * k, g.y + Math.sin((i / n) * 2 * Math.PI) * g.size * k));
+          const goods = window.__frames.at(-1).goods;
+          return goods
+            .filter((g, i) => goods.every((o, j) => j <= i || Math.hypot(o.x - g.x, o.y - g.y) > g.size + o.size))
+            .filter((g) => [0, 1, 2, 3].every((k) => document.elementFromPoint(g.x + cr.left + [1, -1, 0, 0][k] * g.size, g.y + cr.top + [0, 0, 1, -1][k] * g.size) === canvas))
+            .map((g) => {
+              const hex = getComputedStyle(document.documentElement).getPropertyValue(`--${g.res}`).trim();
+              const rim = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+              const inside = [];
+              for (let dy = -0.45; dy <= 0.45; dy += 0.05) for (let dx = -0.45; dx <= 0.45; dx += 0.05) inside.push(lum(px(g.x + dx * g.size, g.y + dy * g.size)));
+              inside.sort((a, b) => a - b);
+              const dark = inside.slice(0, Math.floor(inside.length / 10)).reduce((a, b) => a + b, 0) / Math.floor(inside.length / 10);
+              return { id: g.id, res: g.res, face: ring(g, 0.72).filter((p) => lum(p) > 0.85).length, rim: ring(g, 0.88).filter((p) => near(p, rim)).length, good: 1.05 / (dark + 0.05) };
+            });
+        }, shot);
+        for (const s of seen) if (!read.has(s.res)) read.set(s.res, { ...s, dt });
+      }
+      ok(read.size === 5, `${label}: all five goods read in flight (${[...read.keys()].join(", ")})`);
+      for (const s of read.values()) {
+        ok(s.face >= 20, `${label} ${s.res}: a white face round the good (${s.face} of 24 points, +${s.dt} ms)`);
+        ok(s.rim >= 20, `${label} ${s.res}: a rim in the tray's ${s.res} colour (${s.rim} of 24 points)`);
+        ok(s.good >= 3, `${label} ${s.res}: the good is ${s.good.toFixed(1)}:1 on its coin (3:1 needed)`);
+      }
+      await page.evaluate(() => (window.__clock = null));
+      await page.close();
+    }
+  }
   if (PARTS.includes("life")) {
     // #2886: the soft-shadow chunk lands late, with a live roll's goods waiting. It only adds a pass, so they still land.
     {
@@ -690,10 +763,13 @@ try {
     {
       await roll(page, 6);
       const first = await page.evaluate(() => window.__isle.flights.last);
+      await page.evaluate(() => { window.__first = window.__isle.flights.last; }); // the batch itself, to read how it ends
       await roll(page, 6);
       await flightEnd(page);
       const out = await page.evaluate(() => ({ last: window.__isle.flights.last, ids: new Set(window.__frames.flatMap((f) => f.goods.map((g) => g.id))).size }));
       ok(first !== out.last && out.last.end === "landed" && out.ids <= 24, `${L}: a newer roll replaces the waiting batch; one batch lands (${out.ids} goods)`);
+      const ended = await page.evaluate(() => window.__first.end);
+      ok(first.end === "waiting" && ended === "replaced" && out.last.key !== first.key, `${L}: the first batch still waited, the newer roll ended it, and the one that lands is the newer roll's (${first.key} "${first.end}", then "${ended}"; ${out.last.key} "${out.last.end}")`);
     }
     // A repeated snapshot (same rolls) and a jump of several rolls make no batch.
     {
@@ -739,13 +815,14 @@ try {
       // #2076: a frame whose GPU work outlasts the fence wait. Reduced-motion frames never wait for the GPU, so a slow
       // software GPU can fall seconds behind, and in Chrome gl.finish() only flushes. One render's GPU time sizes a queue of
       // about 12 s, the frame fence goes behind it, and the next virtual frame must still complete, slower than GPU_WAIT_MS.
+      await paintBoard(rm, true);
       const drain = () => rm.evaluate(() => {
         const gl = window.__isle.renderer.getContext();
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
         return window.__isle.gpuBehind();
       });
       await drain();
-      let t = Date.now();
+      let t;
       const queue = (n) => rm.evaluate((n) => {
         // Off screen, so no canvas commit holds the page's main thread until the GPU catches up.
         const isle = window.__isle;
@@ -753,6 +830,10 @@ try {
         for (let i = 0; i < n; i++) isle.renderer.render(isle.scene, isle.camera);
         isle.renderer.setRenderTarget(null);
       }, n);
+      // The first painted render after the unpainted ones is slower than the rest, so time the second.
+      await queue(1);
+      await drain();
+      t = Date.now();
       await queue(1);
       await drain();
       const per = Math.max(1, Date.now() - t);

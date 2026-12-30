@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 
 const PORT = Number(process.env.VITE_PORT) || 8669;
@@ -52,6 +53,7 @@ mkdirSync(PIC_DIR, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
 const browser = await chromium.launch({
+  paintBoard: !!process.env.PIC_DIR,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];
@@ -135,6 +137,7 @@ try {
     // The way in: one Sound row where the two sound rows were.
     await trigger.click();
     await menu.waitFor();
+    await sheetAtRest(menu);
     const rows = (await menu.getByRole("button").allTextContents()).map((t) => t.trim());
     assert.ok(rows.includes("Sound100%›"), `${v.tag}: one Sound row showing the level: ${rows}`);
     assert.ok(!rows.some((t) => /^(Table sounds|Music)/.test(t)), `${v.tag}: the old two sound rows are gone: ${rows}`);
@@ -145,6 +148,7 @@ try {
     // The panel takes the menu's place, with the focus on Back; the map does not move.
     await entry.click();
     await sheet.waitFor();
+    await sheetAtRest(sheet);
     assert.equal(await menu.count(), 0, `${v.tag}: the rows are replaced by the panel`);
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Back to Table menu", `${v.tag}: focus starts on Back`);
     await page.waitForTimeout(300);
@@ -177,16 +181,21 @@ try {
     // Back returns to the rows with the focus on the Sound row; Escape from the panel does the same; Escape again closes.
     await sheet.getByRole("button", { name: "Back to Table menu" }).click();
     await menu.waitFor();
+    await sheetAtRest(menu);
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "sound-entry", `${v.tag}: Back puts the focus on the Sound row`);
     await entry.click();
     await sheet.waitFor();
+    await sheetAtRest(sheet);
     await page.keyboard.press("Escape");
     await menu.waitFor();
+    await sheetAtRest(menu);
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "sound-entry", `${v.tag}: Escape in the panel goes back, focus on the Sound row`);
     await entry.click();
     await sheet.waitFor();
+    await sheetAtRest(sheet);
     await page.keyboard.press("Escape");
     await menu.waitFor();
+    await sheetAtRest(menu);
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
     assert.ok(await trigger.evaluate((el) => document.activeElement === el), `${v.tag}: a second Escape closes the menu and refocuses its button`);
@@ -204,6 +213,7 @@ try {
       await trigger.click();
       await menu.getByTestId("sound-entry").click();
       await sheet.waitFor();
+      await sheetAtRest(sheet);
       const big = await sheet.evaluate((el) => {
         const body = el.querySelector(".ss-body");
         const cut = [...el.querySelectorAll(".ss-val")].map((val) => {
@@ -225,6 +235,7 @@ try {
       assert.deepEqual(big, { cut: [], tight: [], small: [], sideways: 0 }, `${v.tag} at ${pct}% text: every volume number is whole, no sideways scroll, names have room, controls 44 px`);
       await page.keyboard.press("Escape");
       await menu.waitFor();
+      await sheetAtRest(menu);
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
     }
@@ -238,12 +249,14 @@ try {
       await trigger.click();
       await menu.getByTestId("sound-entry").click();
       await sheet.waitFor();
+      await sheetAtRest(sheet);
       const names = await sheet.locator(".ss-seat .ss-name").evaluateAll((els) => els.map((el) => ({ name: el.textContent, cut: Math.max(0, el.scrollWidth - el.clientWidth) })));
       await sheet.locator(".ss-seats").scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${PIC_DIR}/sound-names-200-${v.tag}.png` });
       assert.deepEqual(names, [{ name: "Josh", cut: 0 }, { name: "Bot", cut: 0 }, { name: "Margaret", cut: 0 }], `${v.tag} at 200% text: every muted-player name is whole`);
       await page.keyboard.press("Escape");
       await menu.waitFor();
+      await sheetAtRest(menu);
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
       await page.evaluate((seats) => { window.__emberisle.setState({ seats }); document.documentElement.style.fontSize = ""; }, SEATS);
@@ -254,6 +267,7 @@ try {
       await trigger.click();
       await menu.getByTestId("sound-entry").click();
       await sheet.waitFor();
+      await sheetAtRest(sheet);
       const slider = (id) => sheet.getByTestId(`sound-slider-${id}`);
       const mute = (id) => sheet.getByTestId(`sound-mute-${id}`);
       const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("emberisle-sound-mix") ?? "null"));
@@ -381,6 +395,7 @@ try {
       await mute("touch").click();
       await page.keyboard.press("Escape");
       await menu.waitFor();
+      await sheetAtRest(menu);
       assert.match(await menu.getByTestId("sound-entry").textContent(), /70%/, "the Sound row shows the All sound level");
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
@@ -414,6 +429,7 @@ try {
       await page.getByTestId("sound-entry").click();
       const sheet = page.getByRole("dialog", { name: "Sound" });
       await sheet.waitFor();
+      await sheetAtRest(sheet);
       const state = await sheet.evaluate((el) => {
         const sliders = {};
         let seaLevel = null;

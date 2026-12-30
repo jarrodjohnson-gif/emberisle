@@ -1,18 +1,18 @@
 // #1539 one tray (docs/design/one-tray, slice B). In a practice game past setup, at 390x844 and 844x390 (touch) and 1280x720:
 // - my main turn: the tray's three parts. The status reads "Your turn" inside the bottom stack; the hand is five numbers,
-//   each with its name at 12 px or more; outside the sideways-phone column Build, Trade and End turn share one row, End
-//   turn primary (#1f3d3b). In the column the row holds Build and Trade, and End turn is the pinned footer;
+//   each with its name at 12 px or more; outside the sideways-phone column Build, Trade and End turn share one row, Build
+//   primary (#1f3d3b) as the hand can pay for a path (#3332). In the column the row holds Build and Trade, and End turn is the pinned footer;
 // - every button and hand column in the stack is at least 44 px in both directions, no visible text in the stack is under
 //   12 px, and the stack lies inside the viewport;
 // - the Build list: each row in every state a crafted hand reaches (ready with a Place or "Buy · N left" pill, missing
-//   goods with the red "You need …" line, no free spot, none left), each reason worded from rules.ts. A ready row arms its
+//   goods with a hollow chip for each missing good and no red line (#3294), no free spot, none left), each reason worded from rules.ts. A ready row arms its
 //   build (or buys the fortune) and closes the list; a blocked row plays the refusal, arms nothing, sends no move and stays
 //   open; Escape and Close each return the focus to Build;
 // - armed: the action row is Cancel alone, 48 px high, and it disarms;
 // - a held fortune adds "Fortune · N" as the fourth button of the row (the third in the sideways column);
 // - before the roll the action row is Roll; on another seat's turn there is no action row;
 // - the measured bottom inset (`__isle.liveInsets()`) is within 4 px of the declared one (`__isle.insets()`) on my main turn
-//   at 390x844, 430x932 and 1280x720;
+//   at 390x844, 430x932, 1280x720, 626x890, 466x678 and 320x568 (the sideways sizes check left and bottom);
 // - #1712: at 390x844, 440x956, 844x390 and 1280x720 each goods divider is within 1 px of the midpoint between the two goods'
 //   content centres, and each good's content is within 1 px of its column's centre;
 // - zero page errors.
@@ -20,6 +20,7 @@
 // for 430x932, 390x844, 844x390 and 1280x720: table, build-list, armed and roll. Run: npm run tray-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
@@ -42,11 +43,10 @@ const VIEWS = [
   // #2746: the Duo, the SE-class phone and the 320x568 phone, each with the safe-area insets the device would report (the
   // SE has no notch, so none). `insets` is applied with Emulation.setSafeAreaInsetsOverride, as win-sheet-prove does.
   { tag: "890x626", width: 890, height: 626, touch: true, full: true, column: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
-  // 626x890, 466x678 and 320x568 leave out `inset: true`: their measured bottom inset is 16-28 px under the declared one (#2775).
-  { tag: "626x890", width: 626, height: 890, touch: true, full: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
+  { tag: "626x890", width: 626, height: 890, touch: true, full: true, inset: true, insets: { top: 0, right: 0, bottom: 20, left: 0 } },
   { tag: "678x466", width: 678, height: 466, touch: true, full: true, column: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
-  { tag: "466x678", width: 466, height: 678, touch: true, full: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
-  { tag: "320x568", width: 320, height: 568, touch: true, full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "466x678", width: 466, height: 678, touch: true, full: true, inset: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, full: true, inset: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { tag: "568x320", width: 568, height: 320, touch: true, full: true, column: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 const KINDS = Object.keys(COST);
@@ -120,7 +120,7 @@ if (SHOTS) mkdirSync(SHOT_DIR, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
 const PORT = vite.httpServer.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 const failures = [];
 const check = (ok, msg) => {
@@ -225,7 +225,7 @@ try {
       const row = s.actions.map((b) => b.name);
       check(JSON.stringify(row) === JSON.stringify(["build-open", "Trade", "End turn"]), `${at}: the action row is ${JSON.stringify(row)}, want Build, Trade, End turn`);
       check(new Set(s.actions.map((b) => b.top)).size === 1, `${at}: the action row is one row ${JSON.stringify(s.actions)}`);
-      check(s.buttons.find((b) => b.name === "End turn")?.primary && s.buttons.filter((b) => b.primary).length === 1, `${at}: End turn is the one primary button`);
+      check(s.buttons.find((b) => b.name === "build-open")?.primary && s.buttons.filter((b) => b.primary).length === 1, `${at}: Build is the one primary button`);
     } else {
       check(s.buttons.some((b) => b.name === "build-open") && s.buttons.some((b) => b.name === "End turn"), `${at}: the column has Build and End turn ${JSON.stringify(s.buttons.map((b) => b.name))}`);
     }
@@ -249,6 +249,7 @@ try {
       // 430x932 is here for the inset and the pictures.
       await press(page.getByTestId("build-open"));
       await page.getByTestId("build-list").waitFor();
+      await sheetAtRest(page.getByTestId("build-list"));
       await settle();
       await shot("build-list");
       await press(page.getByTestId("build-path"));
@@ -272,6 +273,7 @@ try {
       await page.getByTestId("build-open").waitFor();
       await press(page.getByTestId("build-open"));
       await list.waitFor();
+      await sheetAtRest(list);
       at = `${tag} build list · ${c.name}`;
       const rows = await list.evaluate((el, KINDS) =>
         Object.fromEntries(KINDS.map((k) => {
@@ -280,6 +282,26 @@ try {
           const r = b.getBoundingClientRect();
           return [k, { build: b.dataset.build, state: b.dataset.buildState, disabled: b.getAttribute("aria-disabled") === "true", why: why?.textContent.trim() ?? null, red: why ? getComputedStyle(why).color : null, whySize: why ? parseFloat(getComputedStyle(why).fontSize) : null, pill: b.querySelector(".build-pill")?.textContent.trim() ?? null, h: r.height, w: r.width }];
         })), KINDS);
+      // #3294: the goods each row draws as hollow chips, and those it marks as short.
+      const hollow = await list.evaluate((el, KINDS) => {
+        // #3294: what a cost chip draws, not what it says it is. Seen: visible at full opacity, a box, and an icon unlike its fill.
+        // Hollow: also white inside a solid coloured inset edge of 1 px or more. Filled: a solid fill that is not white.
+        const WHITE = "rgb(255, 255, 255)";
+        const seen = (c) => {
+          const shows = (el, min) => !!el && el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getBoundingClientRect().width >= min && el.getBoundingClientRect().height >= min;
+          const icon = c.querySelector("svg");
+          return shows(c, 20) && getComputedStyle(c).opacity === "1" && shows(icon, 16) && getComputedStyle(icon).color !== getComputedStyle(c).backgroundColor;
+        };
+        // The edge and the icon are the good's own colour (--sym, hand-motion.css): a pale edge on white is a chip nobody can see.
+        const SYM = { timber: "rgb(47, 106, 79)", clay: "rgb(184, 83, 61)", wool: "rgb(97, 119, 68)", grain: "rgb(140, 114, 45)", ore: "rgb(99, 116, 138)" };
+        const inGood = (c) => { const want = SYM[c.dataset.testid.split("-")[2]]; return getComputedStyle(c).boxShadow.startsWith(want) && getComputedStyle(c.querySelector("svg")).color === want; };
+        const isHollow = (c) => seen(c) && inGood(c) && getComputedStyle(c).backgroundColor === WHITE && /^rgb\((?!255, 255, 255)[^)]*\) 0px 0px 0px [1-9][\d.]*px inset$/.test(getComputedStyle(c).boxShadow);
+        const goods = (chips) => chips.map((c) => c.dataset.testid.split("-")[2]);
+        return Object.fromEntries(KINDS.map((k) => {
+          const chips = [...el.querySelectorAll(`[data-testid^="cost-${k}-"]`)];
+          return [k, { drawn: goods(chips.filter(isHollow)), marked: goods(chips.filter((c) => c.dataset.have === "false")) }];
+        }));
+      }, KINDS);
       for (const k of KINDS) {
         const w = want[k];
         const r = rows[k];
@@ -292,7 +314,7 @@ try {
         else {
           check(r.why === w.why && r.pill === null, `${atk}: says "${r.why}", want "${w.why}"`);
           check(r.whySize >= 12, `${atk}: the reason is ${r.whySize} px`);
-          if (w.state === "missing") check(r.red === "rgb(179, 38, 30)" || /^rgb\((1[5-9]\d|2\d\d), ([0-6]\d), ([0-6]\d)\)$/.test(r.red), `${atk}: the missing goods line is red (${r.red})`);
+          if (w.state === "missing") check(!/^rgb\((1[5-9]\d|2\d\d), ([0-6]\d), ([0-6]\d)\)$/.test(r.red) && [hollow[k].drawn, hollow[k].marked].every((got) => got.join() === RESOURCES.filter((res) => (COST[k][res] ?? 0) > g.players.find((p) => p.id === "p0").resources[res]).join()), `${atk}: the missing goods line is not red (${r.red}) and each missing good is a hollow chip (drawn ${hollow[k].drawn}, marked ${hollow[k].marked})`);
         }
       }
       if (c.name === "rich, a free corner") {
@@ -336,6 +358,7 @@ try {
       await page.getByTestId("build-open").focus();
       await press(page.getByTestId("build-open"));
       await list.waitFor();
+      await sheetAtRest(list);
       if (how === "Escape") await page.keyboard.press("Escape");
       else await press(list.getByRole("button", { name: "Close" }));
       await list.waitFor({ state: "detached" });
@@ -346,6 +369,7 @@ try {
     // 4. Armed: Cancel alone, 48 px high, and it disarms.
     await press(page.getByTestId("build-open"));
     await list.waitFor();
+    await sheetAtRest(list);
     await press(page.getByTestId("build-path"));
     await page.getByTestId("build-cancel").waitFor();
     await settle();

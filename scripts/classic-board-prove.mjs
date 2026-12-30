@@ -3,7 +3,7 @@
 // - Build graph: gzip by chunk, and Classic outside the entry, IslandCanvas and Jelly static dependency paths.
 // - Storage: missing, invalid, valid, blocked-read and blocked-write; the choice reaches the renderer, survives a reload, a new
 //   game and a renderer remount, and a blocked write still holds for the page.
-// - Menu at 320x568, 440x956, 956x440 and 1280x720: the Board row beside Water and View, one aria-pressed choice, 44 px
+// - Menu at 320x568, 440x956, 956x440 and 1280x720: the Board row under Water and View, showing the choice in use, 44 px
 //   targets, focus, reachability inside the panel, and the camera unchanged by a switch.
 // - Quality: forced full and lite, crystal and simple water, both cameras and reduced motion, each with an explicit Classic
 //   request that must be displayed, ready and error-free (a failed chunk fails the proof, never skips it).
@@ -61,7 +61,7 @@ const PORT = Number(process.env.VITE_PORT) || 8199;
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true, hmr: false }, logLevel: "error" });
 await vite.listen();
 const rooms = mkdtempSync(path.join(tmpdir(), "emberisle-760-rooms-"));
-const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms } });
+const host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], { cwd: new URL("../server/", import.meta.url), env: { ...process.env, PORT: "0", ROOMS_DIR: rooms, RESULTS_DIR: `${rooms}/results` } });
 const hostPort = await new Promise((resolve, reject) => {
   host.on("error", reject);
   host.stdout.on("data", (d) => { const m = String(d).match(/listening (\d+)/); if (m) resolve(Number(m[1])); });
@@ -269,25 +269,26 @@ try {
       const group = (n) => el.querySelector(`[role=group][aria-label=${n}]`);
       const board = group("Board");
       const buttons = [...board.querySelectorAll("button")];
+      const columns = (g) => [...g.querySelectorAll("button > svg:first-child, .menu-value > svg")].flatMap((x) => [Math.round(rect(x).left), Math.round(rect(x).right)]);
       const water = rect(group("Water")), view = rect(group("View")), b = rect(board);
       return {
         labels: buttons.map((x) => x.textContent.trim()),
-        pressed: buttons.map((x) => x.getAttribute("aria-pressed")),
+        said: buttons.map((x) => x.getAttribute("aria-label")),
         sizes: buttons.map((x) => [Math.round(rect(x).width), Math.round(rect(x).height)]),
         inside: buttons.every((x) => rect(x).left >= panel.left - 1 && rect(x).right <= panel.right + 1),
         order: water.top < view.top && view.top < b.top,
         sameEdges: Math.abs(b.left - view.left) < 1 && Math.abs(b.right - view.right) < 1,
-        buttonLefts: buttons.map((x) => Math.round(rect(x).left)),
-        viewLefts: [...group("View").querySelectorAll("button")].map((x) => Math.round(rect(x).left)),
+        columns: columns(board),
+        viewColumns: columns(group("View")),
       };
     });
-    check(JSON.stringify(geometry.labels) === '["Jelly","Classic"]' && JSON.stringify(geometry.pressed) === '["true","false"]', `${tag}: Board offers Jelly and Classic with one pressed`, geometry);
+    check(JSON.stringify(geometry.labels) === '["Board Jelly"]' && JSON.stringify(geometry.said) === '["Board: Jelly. Switch to Classic."]', `${tag}: Board shows Jelly and offers Classic`, geometry);
     check(geometry.sizes.every(([w, h]) => w >= 44 && h >= 44), `${tag}: Board targets are 44 px`, geometry.sizes);
-    check(geometry.inside && geometry.order && geometry.sameEdges && JSON.stringify(geometry.buttonLefts) === JSON.stringify(geometry.viewLefts), `${tag}: Board sits under View inside the panel on the same columns`, geometry);
+    check(geometry.inside && geometry.order && geometry.sameEdges && geometry.columns.length === 4 && JSON.stringify(geometry.columns) === JSON.stringify(geometry.viewColumns), `${tag}: Board sits under View inside the panel on the same columns`, geometry);
     await row.getByRole("button", { name: "Classic" }).scrollIntoViewIfNeeded();
     await page.keyboard.press("Shift");
     await row.getByRole("button", { name: "Classic" }).focus();
-    check(await page.evaluate(() => document.activeElement?.textContent.trim()) === "Classic", `${tag}: the Classic choice takes focus`);
+    check(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")) === "Board: Jelly. Switch to Classic.", `${tag}: the switch to Classic takes focus`);
     const outline = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return `${s.outlineStyle}|${s.boxShadow}`; });
     check(!/^none\|none$/.test(outline), `${tag}: the focused choice shows a focus treatment`, outline);
     const before = await camera(page);
@@ -295,7 +296,7 @@ try {
     await settled(page, "classic");
     check(await camera(page) === before, `${tag}: switching to Classic leaves the camera unchanged`);
     check(await page.evaluate((k) => localStorage.getItem(k), KEY) === "classic", `${tag}: the choice is stored`);
-    check(await row.getByRole("button", { name: "Classic" }).getAttribute("aria-pressed") === "true" && await row.getByRole("button", { name: "Jelly" }).getAttribute("aria-pressed") === "false", `${tag}: only Classic is pressed`);
+    check((await row.textContent()).trim() === "Board Classic" && await row.getByRole("button").getAttribute("aria-label") === "Board: Classic. Switch to Jelly.", `${tag}: only Classic is shown`);
     await row.getByRole("button", { name: "Jelly" }).click();
     await settled(page, "jelly");
     check(await camera(page) === before, `${tag}: back to Jelly leaves the camera unchanged`);
@@ -331,11 +332,12 @@ try {
     const box = await menu.evaluate((el) => {
       const r = (e) => e.getBoundingClientRect();
       const row = el.querySelector("[role=group][aria-label=Board]");
-      const [jelly, classic] = [...row.querySelectorAll("button")];
+      const [toggle] = [...row.querySelectorAll("button")];
+      const inner = r(toggle).right - parseFloat(getComputedStyle(toggle).paddingRight);
       const alert = row.querySelector("[role=alert]"), retry = [...row.querySelectorAll("button")].find((b) => b.textContent === "Retry");
-      return { gap: r(alert).top - r(classic).bottom, retryGap: r(retry).top - r(classic).bottom, retryH: r(retry).height, retryW: r(retry).width, retryLeft: r(retry).left - r(classic).left, alertLeft: r(alert).left - r(row.firstElementChild).left, color: getComputedStyle(alert).color, danger: (() => { const t = document.createElement("i"); t.className = "text-danger"; el.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })(), panelRight: r(el).right - r(retry).right };
+      return { gap: r(alert).top - r(toggle).bottom, retryGap: r(retry).top - r(toggle).bottom, retryH: r(retry).height, retryW: r(retry).width, retryRight: r(retry).right - parseFloat(getComputedStyle(retry).paddingRight) - inner, alertLeft: r(alert).left - r(toggle.querySelector("svg")).left, color: getComputedStyle(alert).color, danger: (() => { const t = document.createElement("i"); t.className = "text-danger"; el.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })(), panelRight: r(el).right - r(retry).right };
     });
-    check(box.gap >= 8 && box.retryGap >= 8 && box.retryH >= 44 && box.retryW >= 44 && Math.abs(box.retryLeft) < 1 && Math.abs(box.alertLeft) < 1 && box.color === box.danger && box.panelRight >= -1, "the error line sits 8 px under the choices, left-aligned, in the danger colour, with a 44 px Retry in the Classic column", box);
+    check(box.gap >= 8 && box.retryGap >= 8 && box.retryH >= 44 && box.retryW >= 44 && Math.abs(box.retryRight) < 1 && Math.abs(box.alertLeft) < 1 && box.color === box.danger && box.panelRight >= -1, "the error line sits 8 px under the row, left-aligned with its icon, in the danger colour, with a 44 px Retry ending where the value ends", box);
     if (process.env.SHOTS) await retry.scrollIntoViewIfNeeded(), await page.screenshot({ path: path.join(process.env.SHOTS, `failure-${width}x${height}.png`) });
     const s = await status(page);
     check(s.displayed === "jelly" && s.requested === "classic" && s.store === "classic", "Jelly stays visible and the stored choice is kept", s);
@@ -350,6 +352,9 @@ try {
   {
     const url = `${base}?host=ws://127.0.0.1:${hostPort}`;
     const a = await open({ url });
+    // Page A opens its socket in hostTable(), before the listeners below, so they never count it.
+    const heardA = { in: 0, out: 0 };
+    a.on("websocket", (ws) => { ws.on("framereceived", () => heardA.in++); ws.on("framesent", () => heardA.out++); });
     await a.evaluate(() => window.__emberisle.getState().hostTable());
     await a.getByTestId("lobby-card").waitFor();
     const code = (await a.getByTestId("table-code").textContent()).trim();
@@ -371,10 +376,13 @@ try {
     const canon = (p) => p.evaluate(() => { const g = window.__emberisle.getState().state; return JSON.stringify([g.seq, g.phase, g.current, g.hexes, g.vertices, g.edges, g.players.map((q) => q.id)]); });
     const same = await canon(a) === await canon(b);
     const before = JSON.stringify(frames);
+    const beforeA = JSON.stringify(heardA);
     await b.evaluate(() => window.__emberisle.getState().setBoardLook("classic"));
     await settled(b, "classic");
     await a.waitForTimeout(1000);
     check(JSON.stringify(frames) === before, "choosing a look sends and receives no network message", { before, after: frames });
+    check(heardA.in > 0 && heardA.out > 0 && frames.b.in > 0 && frames.b.out > 0, "both pages' messages were being counted", { a: heardA, b: frames.b });
+    check(JSON.stringify(heardA) === beforeA, "the host's page sends and receives nothing either", { before: beforeA, after: heardA });
     check(same && await canon(a) === await canon(b), "canonical state is identical in both clients");
     const [sa, sb] = [await status(a), await status(b)];
     check(sa.displayed === "jelly" && sb.displayed === "classic" && sa.store === "jelly" && sb.store === "classic", "the two clients show different looks in one room", { sa, sb });

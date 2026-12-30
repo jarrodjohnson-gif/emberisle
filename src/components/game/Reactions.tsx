@@ -6,7 +6,6 @@ import { Volume2 } from "lucide-react";
 import { CONTROL, Emote, LIFE, loadEmotes, reactArrived, sendBoard, sendReaction, useMutedSeats, useTalk } from "@/components/game/talk";
 import { useGame } from "@/lib/game/store";
 import type { ChatLine, Reaction } from "@/lib/net/table";
-import { play } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 const SOUNDBOARD: [string, string][] = [
@@ -48,6 +47,7 @@ export function SoundsTab({ dense }: { dense?: boolean | undefined }) {
             type="button"
             disabled={resting}
             aria-label={`Play sound ${label}`}
+            data-press="silent"
             onClick={() => sendBoard(id)}
             className={cn("inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-control bg-glass px-2 text-sm text-zinc-700 hover:text-zinc-900 disabled:cursor-default disabled:opacity-50", dense ? "h-8" : "h-11")}
           >
@@ -62,6 +62,7 @@ export function SoundsTab({ dense }: { dense?: boolean | undefined }) {
           <button
             key={line}
             type="button"
+            data-press="silent"
             onClick={() => useGame.getState().sendChat(line)}
             className={cn("inline-flex min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-control bg-glass px-2 text-sm text-zinc-700 hover:text-zinc-900", dense ? "h-8" : "h-11")}
           >
@@ -80,7 +81,6 @@ export function SoundsTab({ dense }: { dense?: boolean | undefined }) {
                 aria-label={`React ${id}`}
                 disabled={cooling}
                 className={cn(CONTROL, dense && "size-8")}
-                onPointerDown={() => play("ui_click")}
                 onClick={() => sendReaction(id)}
               >
                 {/* #1363: owner on #1364, "a little bigger": 36 px (28 px dense) in the unchanged 44 px (32 px) button. */}

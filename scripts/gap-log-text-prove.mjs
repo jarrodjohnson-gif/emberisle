@@ -21,7 +21,7 @@ mkdirSync("test-results", { recursive: true });
 
 const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
 await vite.listen();
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: false, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
 let oks = 0;
 const fails = [];
@@ -97,7 +97,7 @@ try {
       st.rollOff = null;
       st.current = st.players[0].id;
       st.seq++;
-      game.setState({ state: st, localId: st.players[0].id, mode: "ai", spectator: false, buildMode: "none", banner: null, error: null, menuFor: null, gameLog: [] });
+      game.setState({ state: st, localId: st.players[0].id, mode: "ai", runBots: () => {}, spectator: false, buildMode: "none", banner: null, error: null, menuFor: null, gameLog: [] });
     }, NAME);
     await page.getByTestId("gap-log").waitFor();
     await page.waitForFunction(() => !document.querySelector('[data-testid="resource-flash"]'), undefined, { timeout: STEP_MS });
@@ -161,7 +161,7 @@ try {
       // Three strongholds, so the row has chips with several goods in it.
       const paying = new Set(st.hexes.filter((h) => h.pip != null && h.terrain !== "waste").map((h) => h.id));
       for (const v of st.vertices.filter((v) => v.hexes.filter((id) => paying.has(id)).length === 3).filter((_, i) => i % 7 === 0).slice(0, 3)) v.building = { playerId: st.players[0].id, kind: "stronghold" };
-      game.setState({ localId: st.players[0].id, mode: "ai", spectator: false, buildMode: "none", banner: null, error: null, menuFor: null, gameLog: [] });
+      game.setState({ localId: st.players[0].id, mode: "ai", runBots: () => {}, spectator: false, buildMode: "none", banner: null, error: null, menuFor: null, gameLog: [] });
       window.__st = st;
     }, NAME);
     for (const scale of [1, 1.5, 2]) {

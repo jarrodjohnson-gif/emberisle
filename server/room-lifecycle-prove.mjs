@@ -12,6 +12,7 @@ import WebSocket from "ws";
 const ROOM_MAX = 2;
 const RUNS = 3;
 const LOBBY_HOLD_MS = 300;
+const RESTORED_LOBBY_HOLD_MS = 5_000;
 const GRACE_MS = 150;
 const HOLD_MS = 600;
 const TURN_MS = 10;
@@ -45,7 +46,7 @@ async function until(fn, what, ms = 5000) {
 
 let port = 0;
 let bootOut = "";
-async function boot() {
+async function boot(lobbyHoldMs = LOBBY_HOLD_MS) {
   bootOut = "";
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL(".", import.meta.url),
@@ -60,7 +61,7 @@ async function boot() {
       SAVE_MS: "20",
       ACT_CAP: "1000",
       ACT_RATE: "1000",
-      LOBBY_HOLD_MS: String(LOBBY_HOLD_MS),
+      LOBBY_HOLD_MS: String(lobbyHoldMs),
       GRACE_MS: String(GRACE_MS),
       HOLD_MS: String(HOLD_MS),
       TURN_MS: String(TURN_MS),
@@ -79,14 +80,14 @@ async function boot() {
     host.once("exit", (c) => reject(new Error(`host exited ${c}`)));
   });
 }
-async function restart() {
+async function restart(lobbyHoldMs) {
   const h = host;
   h.removeAllListeners("exit");
   const gone = new Promise((r) => h.once("exit", r));
   h.kill("SIGTERM");
   await gone;
   for (const c of sockets.splice(0)) c.ws.terminate();
-  await boot();
+  await boot(lobbyHoldMs);
 }
 
 function client() {
@@ -255,7 +256,8 @@ const restarted = [
     hold: 0,
     async run(label) {
       const ts = [await lobby(`${label} table 1`), await lobby(`${label} table 2`)];
-      await restart();
+      // Give both restored seats time to reconnect. The file check still uses the zero-hold deadline.
+      await restart(RESTORED_LOBBY_HOLD_MS);
       restoredBoth(ts, label);
       for (const t of ts) {
         const c = client();
@@ -322,6 +324,30 @@ for (const p of [...paths, ...restarted]) await prove(p);
   const ts = [await lobby("last check table 1"), await lobby("last check table 2")];
   for (const t of ts) leave(t.seats[0]);
   await closed(ts.map((x) => x.code), 0, "last check");
+}
+// Paths 1 and 7.1 close the socket straight after Leave, and a closed socket frees the lobby by itself after
+// LOBBY_HOLD_MS. So here the socket stays open: only the Leave message can end these two tables, before a restart and
+// after one. A third table then opens at ROOM_MAX 2 only if their slots came back.
+{
+  const ts = [await lobby("leave, socket open, table 1"), await lobby("leave, socket open, table 2")];
+  for (const t of ts) t.seats[0].send({ type: "leave" });
+  await closed(ts.map((x) => x.code), 0, "leave with the socket kept open");
+  if (ts.some((t) => t.seats[0].closed)) fail("leave with the socket kept open: a socket closed, so the hold could have ended the table");
+  const back = [await lobby("leave, socket open, restart, table 1"), await lobby("leave, socket open, restart, table 2")];
+  await restart();
+  restoredBoth(back, "leave, socket open, restart");
+  for (const t of back) {
+    const c = client();
+    await hello(c, { code: t.code, secret: t.secret }, `leave, socket open, restart: Ember back at ${t.code}`);
+    t.seats = [c];
+    c.send({ type: "leave" });
+  }
+  await closed(back.map((x) => x.code), 0, "leave with the socket kept open, after a restart");
+  if (back.some((t) => t.seats[0].closed)) fail("leave with the socket kept open, after a restart: a socket closed, so the hold could have ended the table");
+  const again = [await lobby("after the open-socket leaves, table 1"), await lobby("after the open-socket leaves, table 2")];
+  for (const t of again) leave(t.seats[0]);
+  await closed(again.map((x) => x.code), 0, "after the open-socket leaves");
+  console.log("leave with the socket kept open: 4 tables, 2 of them across a restart, every slot and room file given back by the Leave alone");
 }
 const stray = readdirSync(ROOMS_DIR);
 if (stray.length) fail(`ROOMS_DIR still holds ${stray.join(", ")}`);

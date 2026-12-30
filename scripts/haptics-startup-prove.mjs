@@ -7,6 +7,8 @@ const vite = await createServer({ server: { host: "127.0.0.1", port: PORT, stric
 let browser;
 try {
   await vite.listen();
+  // #3318: the dev server drops a connection that has idled about 6 s, and a route.fetch that reuses it just then reads ECONNRESET.
+  // Each route.fetch below asks again on a new connection when that happens (maxRetries covers only that reset).
   browser = await chromium.launch();
   const fast = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await fast.newPage();
@@ -16,7 +18,7 @@ try {
   });
   await page.route("**/haptics.tsx*", async route => {
     await new Promise(resolve => setTimeout(resolve, 80));
-    const response = await route.fetch();
+    const response = await route.fetch({ maxRetries: 2 });
     const headers = response.headers();
     delete headers["content-length"];
     await route.fulfill({ response, headers, body: `${await response.text()}\nwindow.__hapticsReady = true;` });
@@ -35,7 +37,25 @@ try {
 
   const slow = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const stalled = await slow.newPage();
-  await stalled.addInitScript(() => Object.defineProperty(navigator, "vibrate", { configurable: true, value: () => true }));
+  await stalled.addInitScript(() => {
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: () => true });
+    // #3426: three's first WebGL use blocks the main thread after this button is already in the document, so a CDP
+    // wait cannot return until that task ends. This mark is the render time. The 5000 ms limit stays on the mark.
+    const mark = () => {
+      if (window.__startupPlay != null) return;
+      for (const button of document.querySelectorAll("button")) {
+        if ((button.textContent || "").replace(/\s+/g, " ").includes("Play with bots")) window.__startupPlay = performance.now();
+      }
+    };
+    const watch = () => {
+      if (window.__startupWatch || !document.documentElement) return;
+      window.__startupWatch = true;
+      try { new MutationObserver(mark).observe(document.documentElement, { childList: true, subtree: true, characterData: true }); }
+      catch { /* the interval below still marks the button */ }
+    };
+    watch();
+    const timer = setInterval(() => { watch(); mark(); if (window.__startupPlay != null) clearInterval(timer); }, 16);
+  });
   await stalled.route("**/haptics.tsx*", async route => {
     await new Promise(resolve => setTimeout(resolve, 6000));
     await route.continue();
@@ -43,7 +63,7 @@ try {
   const started = Date.now();
   await stalled.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "domcontentloaded" });
   await stalled.getByRole("button", { name: "Play with bots", exact: true }).waitFor({ timeout: 5000 });
-  const elapsed = Date.now() - started;
+  const elapsed = Math.round(await stalled.evaluate(() => performance.timeOrigin + window.__startupPlay) - started);
   assert(elapsed >= 2700 && elapsed < 5000, `stalled haptics must release startup near 3s, got ${elapsed}ms`);
   console.log(`stalled haptics chunk: title rendered after ${elapsed}ms while import remained pending`);
   await slow.close();
@@ -57,7 +77,7 @@ try {
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: ms => { window.__buzzes.push(ms); return true; } });
   });
   await late.route("**/src/main.tsx*", async route => {
-    const response = await route.fetch();
+    const response = await route.fetch({ maxRetries: 2 });
     const source = await response.text();
     assert(source.includes("useGame.getState().rejoinTable()") && source.includes("createRoot(document.getElementById"), "bootstrap instrumentation targets exist");
     const body = source.replace("useGame.getState().rejoinTable()", "(window.__rejoins++, useGame.getState().rejoinTable())")
@@ -72,7 +92,7 @@ try {
   await late.route("**/haptics.tsx*", async route => {
     requestedLate();
     await heldLate;
-    const response = await route.fetch();
+    const response = await route.fetch({ maxRetries: 2 });
     const headers = response.headers(); delete headers["content-length"];
     await route.fulfill({ response, headers, body: `${await response.text()}\nwindow.__registrations++;` });
   });

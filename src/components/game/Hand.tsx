@@ -309,16 +309,34 @@ function ResourceHand({ me, flashes }: { me: PlayerState; flashes: ReturnType<ty
 // refit measures the hole with the hand in it; the motion is opacity and translateY only (docs/design/polish.md: never
 // animate layout). A hand that goes away (a hotseat seat that has held nothing takes the turn) is removed at once for the
 // same reason: nothing refits when an animation ends.
-export function HandDock({ me, phase }: { me: PlayerState; phase: Phase }) {
+//
+// #3171: the sideways phone column keeps the row's place before then with HandEarly, so there (`early`) nothing rises in.
+export const handUp = (me: PlayerState, phase: Phase) => RESOURCES.some((r) => me.resources[r] > 0) || !["rollOff", "setupSettle", "setupRoad"].includes(phase);
+
+// The same five cards, greyed, for the eye only.
+export function HandEarly() {
+  return (
+    <div aria-hidden data-testid="hand-early" className="early-slot hand-early">
+      <div className="goods-tray flex gap-[4px] rounded-chip p-[8px] short:p-[4px]">
+        {RESOURCES.map((r) => (
+          <div key={r} className="hand-resource-card-slot relative min-w-[44px] flex-1">
+            <div className={`goods-card goods-${r} goods-empty relative h-[62px] rounded-control short:h-[44px]`}><Face resource={r} count={0} lit /></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function HandDock({ me, phase, early }: { me: PlayerState; phase: Phase; early?: boolean }) {
   // Read here, not in the hand, so the +N that brings the first good in is not lost to the hand mounting after the change.
   const flashes = useResourceFlashes(me);
-  const hasGoods = RESOURCES.some((r) => me.resources[r] > 0);
-  const show = hasGoods || !["rollOff", "setupSettle", "setupRoad"].includes(phase);
+  const show = handUp(me, phase);
   const [shown, setShown] = useState(show);
   const [rising, setRising] = useState(false);
   if (show !== shown) {
     setShown(show);
-    setRising(show);
+    setRising(show && !early);
   }
   useLayoutEffect(() => {
     if (!rising) return;

@@ -15,12 +15,14 @@
 // - in every state: one tray surface (nothing in the stack but a button, a token, the dice or a mark has a fill, a box or a
 //   shadow, and no offer or prompt floats outside the stack), every button and token at least 44 px in both directions, no
 //   visible text under 12 px, the stack inside the viewport, and the measured bottom inset (`__isle.liveInsets()`) within
-//   4 px of the declared one (`__isle.insets()`) at 390x844 and 1280x720;
+//   4 px of the declared one (`__isle.insets()`) at 390x844, 430x932, 1280x720, 890x626, 626x890, 678x466, 466x678, 568x320
+//   and 320x568;
 // - zero page errors.
 // Every failure is listed before the run fails. SHOTS=1 also writes real-game PNGs at device scale 2 into
 // docs/proofs/1546/ for 430x932, 390x844, 844x390 and 1280x720. Run: npm run tray-offers-prove
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
@@ -42,7 +44,7 @@ const VIEWS = [
   { tag: "678x466", width: 678, height: 466, touch: true, full: true, inset: true, insets: { top: 44, right: 0, bottom: 20, left: 0 } },
   { tag: "466x678", width: 466, height: 678, touch: true, full: true, inset: true, insets: { top: 0, right: 44, bottom: 20, left: 0 } },
   { tag: "568x320", width: 568, height: 320, touch: true, full: true, inset: true, insets: { top: 0, right: 44, bottom: 0, left: 44 } },
-  { tag: "320x568", width: 320, height: 568, touch: true, full: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { tag: "320x568", width: 320, height: 568, touch: true, full: true, inset: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
 ];
 const INK = "rgb(31, 61, 59)";
 const GIVE = "rgb(179, 38, 30)";
@@ -88,7 +90,7 @@ if (SHOTS) mkdirSync(SHOT_DIR, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await vite.listen();
 const PORT = vite.httpServer.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ paintBoard: SHOTS, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 const failures = [];
 const check = (ok, msg) => {
@@ -278,6 +280,8 @@ try {
       await page.getByTestId("trade-outcome").waitFor();
       s = await readStack(page);
       check(s.outcome?.text === `${from.name} takes it.` || s.outcome?.text === "Ember takes it.", `${at}: the outcome reads "${s.outcome?.text}"`);
+      // The one who said Yes is the taker, and that is Ember (p0) here. The line above also lets the asker's name through.
+      check(s.outcome?.text === "Ember takes it.", `${at}: the outcome names the taker, Ember, not the asker ${from.name}: "${s.outcome?.text}"`);
       check(s.banner !== null && s.outcome && s.outcome.bottom <= (s.handBox?.top ?? 0) + 1, `${at}: the outcome sits in the top line, beside the status "${s.banner}" ${JSON.stringify(s.outcome)}`);
       // Another seat's turn has no action row, so the tray is shorter than the declared hole here, as it is at rest.
       await rules(s, `${at}, outcome`, false);
@@ -498,6 +502,7 @@ try {
       const counterButton = page.getByTestId("trade-counter");
       await press(counterButton);
       await page.getByTestId("counter-panel").waitFor();
+      await sheetAtRest(page.getByTestId("counter-panel"));
       await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
       await settle();
       at = `${tag} counter sheet`;
@@ -526,6 +531,7 @@ try {
       // Again, from the start: give 1 wheat in place of 1 wood, and send.
       await press(counterButton);
       await page.getByTestId("counter-panel").waitFor();
+      await sheetAtRest(page.getByTestId("counter-panel"));
       await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
       check((await sheet()).give.join() === "−1 timber", `${at}: the sheet did not start again from the offer`);
       await press(page.getByTestId("trade-minus-give-timber"));
@@ -602,6 +608,7 @@ try {
       await shot("counter-offer-short");
       await press(page.getByTestId("trade-counter"));
       await page.getByTestId("counter-panel").waitFor();
+      await sheetAtRest(page.getByTestId("counter-panel"));
       await page.waitForFunction(() => document.querySelector('[data-testid="counter-panel"] [data-testid="trade-badge"]'));
       await press(page.getByTestId("counter-panel").getByRole("button", { name: "More Brick to want" }));
       await settle();

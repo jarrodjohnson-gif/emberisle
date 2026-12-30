@@ -3,10 +3,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
 // Plain JS plugin. The build throws if a Three shader key it blanks has moved.
 // @ts-expect-error scripts/trim-island-shaders.mjs has no declaration file.
 import { trimIslandShaders } from "./scripts/trim-island-shaders.mjs";
+// #3088: keeps the build this one replaces, for pages still open on it.
+// @ts-expect-error server/keep-build.mjs has no declaration file.
+import { keepPreviousBuild } from "./server/keep-build.mjs";
 
 // #543: the island is dynamic-imported, so the browser learns its file only once the index has run. The built page names it
 // up front instead (the island sits behind every screen), and, for a reload with a held seat, the online chunk too: they
@@ -21,7 +24,7 @@ function preloadChunks(): Plugin {
     },
     transformIndexHtml: {
       order: "post",
-      handler(_html, ctx) {
+      handler(html, ctx) {
         const file = (name: string) => Object.keys(ctx.bundle ?? {}).find((f) => new RegExp(`^assets/${name}-[\\w-]+\\.js$`).test(f));
         const island = file("IslandCanvas");
         const online = file("online");
@@ -29,7 +32,11 @@ function preloadChunks(): Plugin {
         const three = file("three.core");
         const loading = file("LoadingScreen");
         if (!island || !online || !loading) throw new Error("emberisle-preload-chunks: the IslandCanvas, online or LoadingScreen chunk is missing from the build");
-        return [
+        // #3152: a stylesheet in the head holds back the first paint, so on a slow connection index.html's wordmark waited for it.
+        // At the end of the body it does not, and the main script still waits for it.
+        const css = /\n *(<link rel="stylesheet"[^>]*>)/.exec(html);
+        if (!css) throw new Error("emberisle-preload-chunks: the built page has no stylesheet link");
+        const tags: HtmlTagDescriptor[] = [
           { tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `${base}${island}` }, injectTo: "head" },
           ...(three ? [{ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `${base}${three}` }, injectTo: "head" as const }] : []),
           // #1281: the loading screen is the first thing a fresh visit shows.
@@ -40,6 +47,7 @@ function preloadChunks(): Plugin {
             injectTo: "head",
           },
         ];
+        return { html: html.replace(css[0], "").replace("</body>", () => `  ${css[1]}\n  </body>`), tags };
       },
     },
   };
@@ -96,7 +104,7 @@ function minigames(): Plugin {
 
 export default defineConfig({
   // #1877: drop built-in Three shader programs the island never compiles. See scripts/trim-island-shaders.mjs.
-  plugins: [react(), tailwindcss(), preloadChunks(), minigames(), trimIslandShaders()],
+  plugins: [react(), tailwindcss(), preloadChunks(), minigames(), trimIslandShaders(), keepPreviousBuild()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   define: {
     __BUILD_SHA__: JSON.stringify(buildSha()),

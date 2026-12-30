@@ -23,6 +23,20 @@ fi
 cd "$REPO" || say "ERROR cannot cd to $REPO" 2
 for t in git node npm curl; do command -v "$t" >/dev/null || say "ERROR $t is not installed" 2; done
 
+# a pid file can outlive its process (reboot, PID reuse): only treat the pid as ours if its command matches
+pid_is() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null && ps -p "$(cat "$1")" -o command= 2>/dev/null | grep -Eq "$2"; }
+
+# One run at a time: a second one waits, then finds the host already new. The pid file appears whole (ln), and one left by a
+# killed run counts for nothing. After the exec below the pid is the same, so the lock is still ours.
+printf '%s' $$ > "$STATE/run-pid.$$"
+trap 'rm -f "$STATE/run-pid.$$"; [ "$(cat "$STATE/run-pid" 2>/dev/null)" = $$ ] && rm -f "$STATE/run-pid"' EXIT
+for _ in $(seq 1 600); do
+  ln "$STATE/run-pid.$$" "$STATE/run-pid" 2>/dev/null || [ "$(cat "$STATE/run-pid" 2>/dev/null)" = $$ ] && break
+  pid_is "$STATE/run-pid" "emberisle-up" || rm -f "$STATE/run-pid"
+  sleep 0.5
+done
+[ "$(cat "$STATE/run-pid" 2>/dev/null)" = $$ ] || say "FAIL another emberisle-up is still running" 1
+
 # 1. newest main
 OLD_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
 log "git fetch"
@@ -49,22 +63,57 @@ if [ ! -d node_modules ] || [ ! -d server/node_modules ] || [ "$LOCKSUM" != "$(c
   printf '%s' "$LOCKSUM" > "$STATE/locksum"
 fi
 
-# a pid file can outlive its process (reboot, PID reuse): only treat the pid as ours if its command matches
-pid_is() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null && ps -p "$(cat "$1")" -o command= 2>/dev/null | grep -Eq "$2"; }
-
-# 3. host: restart only if it is down or running older code (a restart ends tables in progress)
+# 3. host: restart only if it is down, not the one this script started, or running older code (a restart ends tables in progress)
 up() { [ "$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$PORT/")" = 200 ]; }
-if up && [ "$(cat "$STATE/host-sha" 2>/dev/null)" = "$HEAD_SHA" ]; then
+# Anything at all on the port, also a program that does not answer 200. curl gives 7 when nothing listens there.
+port_held() { curl -s -o /dev/null -m 3 "http://127.0.0.1:$PORT/"; [ $? -ne 7 ]; }
+port_frees() { local end=$((SECONDS + $1)); while port_held; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.1; done; }
+# The process that listens on the port. Prints nothing when neither tool is there or it belongs to another user.
+port_pid() {
+  if command -v lsof >/dev/null; then lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null
+  elif command -v ss >/dev/null; then ss -Hltnp "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2
+  fi | sort -u | head -1
+}
+host_ours() { pid_is "$STATE/host-pid" "npm|node"; }
+# The host prints this only once it holds the port, so an old host that still answers never counts as the new one.
+listening() { grep -q "listening $PORT\$" "$STATE/host.log" 2>/dev/null; }
+if up && host_ours && [ "$(cat "$STATE/host-sha" 2>/dev/null)" = "$HEAD_SHA" ]; then
   log "host already on $HEAD_SHA"
 else
+  # Build first, into a folder of its own: until the swap below the old host serves the old page whole, also when this fails.
+  log "building $HEAD_SHA"
+  rm -rf dist-next
+  if ! npm run build -- --outDir dist-next >>"$LOG" 2>&1 || [ ! -f dist-next/index.html ]; then
+    rm -rf dist-next
+    up && say "FAIL build failed (see $LOG); the old version is still running" 1
+    say "FAIL build failed (see $LOG); no host is running" 1
+  fi
+  # With #3088 (PR 3141) a build keeps the files of the one it replaces, for pages still open on it. That is dist, not dist-next.
+  if [ -d dist-next-previous ]; then
+    mkdir -p dist-previous
+    node --input-type=module -e 'import { keepBuild } from "./server/keep-build.mjs"; console.log(keepBuild("dist"));' >>"$LOG" 2>&1
+    mv -f dist-next-previous/current.json dist-previous/ 2>>"$LOG"
+    rm -rf dist-next-previous
+  fi
   log "restarting host on $HEAD_SHA"
-  pid_is "$STATE/host-pid" "npm|node" && kill "$(cat "$STATE/host-pid")" 2>/dev/null
-  pkill -f "scripts/night.mjs" 2>/dev/null; pkill -f "server/host.mjs" 2>/dev/null
-  sleep 1
-  nohup npm run night >"$STATE/host.log" 2>&1 &
+  rm -f "$STATE/host-sha"
+  host_ours && kill "$(cat "$STATE/host-pid")" 2>/dev/null
+  pkill -f "scripts/night.mjs" 2>/dev/null
+  if ! port_frees 10; then
+    # Perhaps a host that night did not stop: started by "npm run host", or left behind by a killed night. Only the process on
+    # this port, and only if its command line is a host's: another program, or a host on another port, is left alone.
+    HOLDER="$(port_pid)"
+    if [ -n "$HOLDER" ] && ps -p "$HOLDER" -o command= 2>/dev/null | grep -q "register\.mjs host\.mjs"; then
+      log "stopping the old host on port $PORT (pid $HOLDER)"
+      kill "$HOLDER" 2>/dev/null
+    fi
+    port_frees 10 || say "FAIL another program still holds port $PORT; close it and run this again" 1
+  fi
+  rm -rf dist && mv dist-next dist || say "FAIL cannot replace $REPO/dist; no host is running" 1
+  nohup npm run night -- --built >"$STATE/host.log" 2>&1 &
   echo $! > "$STATE/host-pid"
-  for _ in $(seq 1 60); do up && break; sleep 2; done
-  up || say "FAIL host did not come up on $PORT (see $STATE/host.log)" 1
+  for _ in $(seq 1 60); do sleep 2; listening && up && break; host_ours || break; done
+  listening && up && host_ours || say "FAIL host did not come up on $PORT (see $STATE/host.log)" 1
   printf '%s' "$HEAD_SHA" > "$STATE/host-sha"
 fi
 

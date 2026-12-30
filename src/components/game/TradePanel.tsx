@@ -1,5 +1,5 @@
 // #1537: the trade sheet. Give and Get tokens feed one sentence, Ask the table, and one Bank button.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBackdropClose } from "@/lib/backdrop-close";
@@ -7,6 +7,7 @@ import { useFocusTrap } from "@/lib/focus-trap";
 import { harborRate } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES, RESOURCE_LABEL, type Resource } from "@/lib/game/types";
+import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import { bagText } from "@/lib/game/trade";
 import { chunk, LazyBoundary } from "@/lib/lazy";
@@ -18,8 +19,6 @@ const picker = chunk(() => import("./TradeResource"));
 picker.prefetch();
 const Stepper = picker.pick((m) => m.TradeResource);
 
-const ZERO: Record<Resource, number> = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
-
 export function TradePanel() {
   const open = useGame((s) => s.tradeOpen);
   const setTradeOpen = useGame((s) => s.setTradeOpen);
@@ -29,8 +28,9 @@ export function TradePanel() {
   const bankTrades = useGame((s) => s.bankTrades);
   const askTable = useGame((s) => s.askTable);
   const opener = useGame((s) => s.tradeOpener);
-  const [draftGive, setGive] = useState(ZERO);
-  const [want, setWant] = useState(ZERO);
+  const draft = useGame((s) => s.tradeDraft);
+  const [draftGive, setGive] = useState(draft.give);
+  const [want, setWant] = useState(draft.want);
   const panel = useRef<HTMLElement>(null);
 
   const actor = mode === "hotseat" ? state?.current : localId;
@@ -50,7 +50,7 @@ export function TradePanel() {
       for (const r of RESOURCES) next[r] = Math.min(next[r], me.resources[r]);
       return RESOURCES.some((r) => next[r] !== old[r]) ? next : old;
     });
-  }, [me?.resources]);
+  }, [me?.resources, open]);
 
   const backdrop = useBackdropClose(() => setTradeOpen(false));
   // #378: a modal dialog. Focus lands on Close (the first focusable), Tab cycles inside, and focus goes back to the opener on close.
@@ -60,11 +60,11 @@ export function TradePanel() {
     // The turn moved on (or the game ended) with the panel up: drop it rather than pop it on the next turn.
     if (open && !mine) setTradeOpen(false);
   }, [open, mine, setTradeOpen]);
-  useEffect(() => {
-    if (open) return;
-    setGive(ZERO);
-    setWant(ZERO);
-  }, [open]);
+  useLayoutEffect(() => {
+    // #3087: empty each time, or the goods of an offer that did not reach the table.
+    setGive(draft.give);
+    setWant(draft.want);
+  }, [open, draft]);
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
@@ -99,7 +99,10 @@ export function TradePanel() {
     : give[g] < rate ? null
     : [`${where} needs ${rate * n}`, `Need ${rate * n} ${low(g)} for the ${where.toLowerCase()}.`];
   const bankLabel = refusal?.[0] ?? (rate === 2 ? `${RESOURCE_LABEL[g!]} dock 2:1` : `${where} ${rate}:1`);
-  const bankHint = refusal?.[1] ?? (fit ? `Give ${give[g]} ${low(g!)}, get ${getText}.` : `Give ${rate} ${low(g!)}, get 1 ${low(w!)}.`);
+  const deal = refusal ? "" : fit ? `${give[g]} ${low(g)}, get ${getText}` : `${rate} ${low(g!)}, get 1 ${low(w!)}`;
+  const bankHint = refusal?.[1] ?? `Give ${deal}.`;
+  // #3329: what one tap on the Bank button takes, in visible words. The offer sentence already says a mixed Get in full.
+  const bankLine = deal && (w || bankOnly) ? `${where}: give ${deal}` : "";
 
   const bank = () => {
     if (refusal) return;
@@ -107,26 +110,25 @@ export function TradePanel() {
   };
   // #1537: your own needs follow from your offer: its Get goods, at most two.
   const ask = () => {
-    setPlayerNeeds(me.id, wanting.slice(0, 2));
-    askTable(give, want);
+    if (askTable(give, want)) setPlayerNeeds(me.id, wanting.slice(0, 2));
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/15" {...backdrop}>
+    <div ref={washMotion} className="absolute inset-0 z-30 flex items-end justify-center bg-black/15" {...backdrop}>
       <section
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby="trade-title"
         data-testid="trade-panel"
-        className="trade-composer"
+        className="trade-composer trade-panel"
       >
-        <header className="trade-composer-header">
+        <div className="trade-composer-header">
           <h2 id="trade-title" className="trade-title">Trade</h2>
           <Button variant="ghost" size="icon" onClick={() => setTradeOpen(false)} aria-label="Close" back>
             <X className="size-4" />
           </Button>
-        </header>
+        </div>
 
         <div className="trade-composer-scroll" id="trade-goods" role="region" aria-labelledby="trade-goods-title" tabIndex={0}>
           <h3 id="trade-goods-title" className="sr-only">Trade goods</h3>
@@ -134,7 +136,7 @@ export function TradePanel() {
           {(["give", "want"] as const).map((side) => {
             const bag = side === "give" ? give : want;
             return (
-              <section key={side} className="trade-half" data-testid={`trade-${side}-row`} aria-labelledby={`trade-${side}-title`}>
+              <section key={side} className={`trade-half trade-${side}-row`} data-testid={`trade-${side}-row`} aria-labelledby={`trade-${side}-title`}>
                 <div className="trade-label">
                   <h3 id={`trade-${side}-title`}>{side === "give" ? "Give" : "Get"}</h3>
                   {side === "want" ? <p>dots show who is asking for it</p> : null}
@@ -160,6 +162,8 @@ export function TradePanel() {
               </> : <span className="trade-empty">Pick what to give and what to get.</span>}
             </p>
           ) : null}
+          {/* The button's description below says the same to a screen reader. */}
+          <p className="trade-bank-line" data-testid="trade-bank-line" aria-hidden="true">{bankLine}</p>
         </div>
 
         <footer className="trade-composer-footer">
