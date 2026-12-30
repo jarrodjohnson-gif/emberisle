@@ -178,7 +178,13 @@ try {
 } finally {
   await browser?.close();
   await vite?.close();
-  host.kill();
+  if (host.exitCode === null && host.signalCode === null) {
+    const exited = new Promise((done) => host.once("exit", done));
+    const timer = setTimeout(() => host.kill("SIGKILL"), 5000).unref();
+    host.kill();
+    await exited;
+    clearTimeout(timer);
+  }
   rmSync(rooms, { recursive: true, force: true });
   rmSync(`${rooms}.bak`, { recursive: true, force: true });
 }
