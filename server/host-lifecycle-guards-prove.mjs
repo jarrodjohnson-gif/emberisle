@@ -7,7 +7,7 @@
 // 6. A blank, non-number or negative timer env (TURN_MS=abc GRACE_MS= HOLD_MS=-5) falls back to the default, not NaN or 0 (#2336).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ import path from "node:path";
 import WebSocket from "ws";
 import { createGame } from "../src/lib/game/board.ts";
 import { applyAction, legalRoads, legalSettle } from "../src/lib/game/rules.ts";
-import { PLAYER_COLORS } from "../src/lib/game/types.ts";
+import { seedProfileStore } from "./profile-seed.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -141,26 +141,7 @@ async function openReadyLobby(port) {
   return { code, a, b, c };
 }
 
-function seedProfiles(d, names) {
-  const doc = { schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: {}, devices: {}, unknownLogins: {} };
-  const ids = [];
-  const now = Date.now();
-  for (const name of names) {
-    const id = randomUUID();
-    const login = `${name.toLowerCase()}-${randomBytes(3).toString("hex")}`;
-    doc.profiles[id] = {
-      id, displayName: name, login, color: PLAYER_COLORS[1], backupColor: PLAYER_COLORS[0], catchphrase: "", winSongId: null, mediaKey: null, createdAt: now, updatedAt: now,
-      pin: { alg: "scrypt", N: 16384, r: 8, p: 1, salt: randomBytes(16).toString("base64"), hash: randomBytes(32).toString("base64") },
-      guard: { times: [], pending: {}, lifetime: 0 },
-    };
-    doc.logins[login] = id;
-    const token = randomBytes(32).toString("base64url");
-    doc.devices[createHash("sha256").update(token).digest("hex")] = { profileId: id, createdAt: now, expiresAt: now + 86_400_000 };
-    ids.push(id);
-  }
-  writeFileSync(path.join(d.profiles, "profiles.json"), JSON.stringify(doc));
-  return ids;
-}
+const seedProfiles = (d, names) => Object.values(seedProfileStore(d.profiles, names, { configure: () => ({ catchphrase: "" }) })).map((p) => p.id);
 
 function seedNearWinRoom(d, code, profileIds) {
   let g = createGame({ humans: [{ name: "Ember" }, { name: "Tide" }, { name: "Cove" }], bots: 0, seed: 42 });

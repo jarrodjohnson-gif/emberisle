@@ -19,7 +19,7 @@
 //     A saved roster matches its game's players by id in any order; a row for no player, or a player's row twice, is refused.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,6 +31,7 @@ import { toIntent } from "../src/lib/net/table.ts";
 import { PROTO } from "../src/lib/net/proto.ts";
 import { PLAYER_COLORS } from "../src/lib/game/types.ts";
 import { HISTORY_PAGE, openProfiles, ProfileError } from "./profiles.mjs";
+import { seedProfileStore } from "./profile-seed.mjs";
 
 const dirs = [];
 const hosts = new Set();
@@ -58,27 +59,7 @@ const pendingFile = (d, id) => path.join(d.results, `${id}.json`);
 
 // Profiles and remembered devices written into the private store while no host runs, in the store's own schema (the method
 // profile-seat-prove uses). Nobody signs in here, so the PIN verifier is only well formed.
-function seedStore(d, names) {
-  mkdirSync(d.profiles, { recursive: true });
-  const doc = { schemaVersion: 1, profiles: {}, logins: {}, reservedLogins: {}, tombstones: {}, devices: {}, unknownLogins: {} };
-  const out = {};
-  for (const name of names) {
-    const id = randomUUID();
-    const login = `${name.toLowerCase()}-${randomBytes(3).toString("hex")}`;
-    const now = Date.now();
-    doc.profiles[id] = {
-      id, displayName: name, login, color: PLAYER_COLORS[1], backupColor: PLAYER_COLORS[0], catchphrase: `${name} says hi`, winSongId: null, mediaKey: null, createdAt: now, updatedAt: now,
-      pin: { alg: "scrypt", N: 16384, r: 8, p: 1, salt: randomBytes(16).toString("base64"), hash: randomBytes(32).toString("base64") },
-      guard: { times: [], pending: {}, lifetime: 0 },
-    };
-    doc.logins[login] = id;
-    const token = randomBytes(32).toString("base64url");
-    doc.devices[createHash("sha256").update(token).digest("hex")] = { profileId: id, createdAt: now, expiresAt: now + 24 * 60 * 60 * 1000 };
-    out[name] = { id, token };
-  }
-  writeFileSync(storeFile(d), JSON.stringify(doc));
-  return out;
-}
+const seedStore = (d, names) => seedProfileStore(d.profiles, names);
 
 // p0 to move in `main` with nothing in hand; p1 holds enough point fortunes that it wins as its turn starts, so p0's pass
 // (by hand or by bot) is the winning transition for p1 (result-journal-prove's seed).
