@@ -30,6 +30,7 @@ import { playbackOf, readPlayback } from "./outcome-playback.mjs";
 import { extensionBudget, turnExtensions } from "./turn-extension.mjs";
 import { backupFolders, backupRooms, redactBackups } from "./room-backup.mjs";
 import { closeTtt, resendTtt, tictactoe, TTT_CAP, TTT_RATE, TTT_TYPES } from "./tictactoe.mjs";
+import { stateText } from "./state-text.mjs";
 import { viewFor, watchView } from "./views.mjs";
 // finish-prove imports viewFor from the host (#1287).
 export { viewFor };
@@ -317,9 +318,10 @@ function heardPong(ws, data) {
   if (n > ws.read && n <= ws.asked) ws.read = n;
 }
 
-function send(ws, msg) {
+// `texts` is given for a state that is one of many in a push: they share the text of the board and the log (#3124).
+function send(ws, msg, texts) {
   if (ws && msg.type === "error") ws.refused = true;
-  if (ws && ws.readyState === ws.OPEN) ship(ws, JSON.stringify(msg), msg.type === "state");
+  if (ws && ws.readyState === ws.OPEN) ship(ws, texts ? stateText(msg, texts) : JSON.stringify(msg), msg.type === "state");
 }
 
 function broadcast(room, msg) {
@@ -1244,6 +1246,8 @@ function pushState(room) {
     settle(room).catch((err) => console.error("result settle failed:", err));
     return;
   }
+  // The text of the board and the log, for this push only (#3124).
+  const texts = new Map();
   for (const seat of room.seats) {
     if (!seat.ws) continue;
     send(seat.ws, withFeed(room, seat.ws, seat.caps, {
@@ -1258,7 +1262,7 @@ function pushState(room) {
       serverNow: Date.now(),
       result,
       outcome,
-    }));
+    }), texts);
   }
   // Every seat has the state an accepted action led to. A win waits for its durable save above, and that wait counts (#2399).
   if (room.actedAt !== undefined) {
@@ -1267,7 +1271,7 @@ function pushState(room) {
   }
   if (!room.watchers.size) return;
   const watched = { type: "state", you: null, game: watchView(room.game, revealedFor(room)), legal: legalFor(room.game, null), turnExtension: extensions(room).state(), turnDeadline, turnPlayer: soonest?.pid ?? null, serverNow: Date.now(), result, outcome };
-  const raw = JSON.stringify(watched);
+  const raw = stateText(watched, texts);
   // Watchers with the feed share one string per mark: every watcher at the same mark gets the same envelope (#725).
   const byMark = new Map();
   for (const ws of room.watchers) {
@@ -1278,7 +1282,7 @@ function pushState(room) {
     }
     const m = ws.feedMark;
     const key = m ? `${m.game}:${m.seq}:${m.n}` : "";
-    if (!byMark.has(key)) byMark.set(key, JSON.stringify(withFeed(room, ws, ws.caps, { ...watched })));
+    if (!byMark.has(key)) byMark.set(key, stateText(withFeed(room, ws, ws.caps, { ...watched }), texts));
     else ws.feedMark = markAfter(feedOf(room), watched.game.seq);
     ship(ws, byMark.get(key), true);
   }
