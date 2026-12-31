@@ -17,6 +17,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  actions: read
 
 concurrency:
   group: claude-observe-${{ github.event.pull_request.number }}
@@ -27,14 +28,27 @@ jobs:
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      !endsWith(github.actor, '[bot]')
+      !endsWith(github.actor, '[bot]') &&
+      vars.CLAUDE_OBSERVE != 'off'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Auth breaker (10SA): CLAUDE_CODE_OAUTH_TOKEN has answered 401 on every sampled run since Dec 1, 2026, yet each
+      # run still installed Claude Code and called it. If an earlier run of this workflow already failed with 401, skip
+      # the Claude step for 24 hours; the first run after that tries again, so a replaced token recovers by itself.
+      # Breaker-skipped runs are ignored while looking back. Reads the Actions API with this job's own token. Any API
+      # problem means no skip, so it fails open. actions: read is added for that lookup only.
+      # Kill switch: set the repository variable CLAUDE_OBSERVE=off.
+      - name: Auth breaker
+        id: breaker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/claude-observe-breaker.mjs
       - id: claude
+        if: steps.breaker.outputs.skip != 'true'
         continue-on-error: true
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         with:
