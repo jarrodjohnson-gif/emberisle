@@ -2,7 +2,9 @@
 // #1960: proves .github/workflows/claude-observe.yml stays in observe mode, and that the flow's review parsers ignore the
 // comment scripts/claude-observe.mjs posts. No network.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { MARKER, FIRST_LINE, failureText, observeComment, post, redact } from './claude-observe.mjs';
 import { deskGate } from './desk-gate.mjs';
 import { decide, ownerAsked, reviewFooter } from './auto-merge-eligible.mjs';
@@ -91,7 +93,7 @@ assert.deepEqual(wf.on.pull_request.types, ['opened', 'synchronize', 'ready_for_
 assert.doesNotMatch(code, /pull_request_target|workflow_run|issue_comment/, 'no trigger that runs with base-repo secrets for a fork');
 
 // 3. Exactly these permissions, set once for the workflow; no job widens them.
-assert.deepEqual(wf.permissions, { contents: 'read', 'pull-requests': 'write' });
+assert.deepEqual(wf.permissions, { contents: 'read', 'pull-requests': 'write', actions: 'read' }, 'actions: read is only for the auth breaker lookup');
 assert.deepEqual(Object.keys(wf.jobs), ['observe']);
 const job = wf.jobs.observe;
 assert.equal(job.permissions, undefined, 'the job sets no permissions of its own');
@@ -103,7 +105,7 @@ assert.ok(Number.isInteger(job['timeout-minutes']) && job['timeout-minutes'] > 0
 
 // 4. Drafts, forks and bot actors are skipped.
 const guard = job.if.split(/\s*&&\s*/);
-for (const g of ['!github.event.pull_request.draft', 'github.event.pull_request.head.repo.full_name == github.repository', "!endsWith(github.actor, '[bot]')"])
+for (const g of ['!github.event.pull_request.draft', 'github.event.pull_request.head.repo.full_name == github.repository', "!endsWith(github.actor, '[bot]')", "vars.CLAUDE_OBSERVE != 'off'"])
   assert.ok(guard.includes(g), `job guard has ${g}`);
 assert.doesNotMatch(job.if, /\|\|/, 'the guard is a plain AND of its parts');
 
@@ -135,7 +137,15 @@ assert.deepEqual(schema.required, ['summary']);
 
 // The post step: the job token and Claude's output reach the script only through env, never through ${{ }} in run.
 const postStep = job.steps.at(-1);
-assert.equal(job.steps.length, 4);
+assert.equal(job.steps.length, 5);
+const breaker = job.steps[1];
+assert.equal(breaker.id, 'breaker');
+assert.equal(breaker.name, 'Auth breaker');
+assert.equal(breaker.run, 'node scripts/claude-observe-breaker.mjs');
+assert.deepEqual(breaker.env, { GH_TOKEN: '${{ github.token }}' }, 'the breaker reads the Actions API with the job token only');
+assert.equal(breaker.uses, undefined);
+assert.equal(job.steps[2].if, ['steps.breaker.outputs', 'skip'].join('.') + " != 'true'", 'the Claude step is skipped only when the breaker says skip');
+assert.equal(job.steps[2].id, 'claude');
 assert.equal(postStep.run, 'node scripts/claude-observe.mjs');
 assert.equal(postStep.env.STRUCTURED_OUTPUT, '${{ steps.claude.outputs.structured_output }}');
 assert.equal(postStep.env.GITHUB_TOKEN, '${{ github.token }}');
@@ -145,7 +155,7 @@ assert.equal(postStep.if, "steps.claude.outcome == 'success' && steps.claude.out
 assert.equal(claude['continue-on-error'], true);
 assert.ok(job.steps.every((s) => s === claude || !('continue-on-error' in s)), 'no other step hides a failure');
 assert.equal(job['continue-on-error'], undefined);
-const whyStep = job.steps[2];
+const whyStep = job.steps[3];
 assert.equal(whyStep.if, "steps.claude.outcome == 'failure'");
 assert.equal(whyStep.run, 'node scripts/claude-observe.mjs why');
 assert.deepEqual(whyStep.env, { EXECUTION_FILE: '${{ runner.temp }}/claude-execution-output.json' });
@@ -239,5 +249,10 @@ assert.equal(calls[0].opts.method, 'POST');
 assert.equal(calls[0].opts.headers.Authorization, 'Bearer t');
 assert.deepEqual(JSON.parse(calls[0].opts.body), { body });
 await assert.rejects(post({ output: '{"summary":"x"}', sha: SHA, number: 7, repository: 'o/r', token: 't', fetchImpl: async () => ({ ok: false, status: 403, text: async () => 'no' }) }), /403/);
+
+const breakerTest = spawnSync(process.execPath, [fileURLToPath(new URL('./claude-observe-breaker.test.mjs', import.meta.url))], { encoding: 'utf8' });
+if (breakerTest.stdout) process.stdout.write(breakerTest.stdout);
+if (breakerTest.stderr) process.stderr.write(breakerTest.stderr);
+assert.equal(breakerTest.status, 0, 'claude-observe-breaker tests');
 
 console.log('claude-observe-prove: PASS');
