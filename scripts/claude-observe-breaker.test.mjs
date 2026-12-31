@@ -21,7 +21,8 @@ assert.equal(decide([{ createdAt: now - 1 * H, log: skip }, { createdAt: now - 3
 assert.equal(decide([{ createdAt: now - 1 * H, log: ok }, { createdAt: now - 3 * H, log: auth }], now).skip, false, 'a posted comment means auth works');
 assert.equal(decide([{ createdAt: now - 1 * H, log: other }, { createdAt: now - 3 * H, log: auth }], now).skip, false, 'a later non-auth failure means auth recovered');
 assert.equal(decide([{ createdAt: now - 1 * H, log: '' }], now).skip, false, 'missing log: run');
-assert.equal(decide([{ createdAt: now - 1 * H, log: '', claudeConclusion: 'success' }, { createdAt: now - 3 * H, log: auth }], now).skip, false, 'a successful Claude step means auth works');
+assert.equal(decide([{ createdAt: now - 2 * H, log: auth, claudeConclusion: 'success' }], now).skip, true, 'continue-on-error 401 still skips');
+assert.equal(decide([{ createdAt: now - 1 * H, log: ok, claudeConclusion: 'success' }, { createdAt: now - 3 * H, log: auth }], now).skip, false, 'a posted comment means auth works');
 assert.equal(decide(Array.from({ length: 8 }, (_, i) => ({ createdAt: now - (i + 1) * H, log: skip, claudeConclusion: 'skipped' })).concat([{ createdAt: now - 10 * H, log: auth }]), now).skip, true, 'more than six skip runs still see the 401');
 
 const noisy = ('x'.repeat(200) + '\n').repeat(50000) + auth;
@@ -57,7 +58,7 @@ function apiMock({ runs, jobs, logs, listStatus = 200, hang = false }) {
 }
 
 const recent = new Date(now - 2 * H).toISOString();
-const claudeFail = { id: 11, conclusion: 'success', steps: [{ name: 'Run anthropics/claude-code-action@abc', conclusion: 'failure' }] };
+const claudeFail = { id: 11, conclusion: 'success', steps: [{ name: 'Run anthropics/claude-code-action@abc', conclusion: 'success' }] };
 const claudeSkip = { id: 22, conclusion: 'success', steps: [{ name: 'Run anthropics/claude-code-action@abc', conclusion: 'skipped' }] };
 const claudeOk = { id: 33, conclusion: 'success', steps: [{ name: 'Run anthropics/claude-code-action@abc', conclusion: 'success' }] };
 

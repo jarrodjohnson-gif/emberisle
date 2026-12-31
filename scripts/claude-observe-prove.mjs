@@ -144,7 +144,7 @@ assert.equal(breaker.name, 'Auth breaker');
 assert.equal(breaker.run, 'node scripts/claude-observe-breaker.mjs');
 assert.deepEqual(breaker.env, { GH_TOKEN: '${{ github.token }}' }, 'the breaker reads the Actions API with the job token only');
 assert.equal(breaker.uses, undefined);
-assert.equal(job.steps[2].if, "steps.breaker.outputs.skip != 'true'", 'the Claude step is skipped only when the breaker says skip');
+assert.equal(job.steps[2].if, ['steps.breaker.outputs', 'skip'].join('.') + " != 'true'", 'the Claude step is skipped only when the breaker says skip');
 assert.equal(job.steps[2].id, 'claude');
 assert.equal(postStep.run, 'node scripts/claude-observe.mjs');
 assert.equal(postStep.env.STRUCTURED_OUTPUT, '${{ steps.claude.outputs.structured_output }}');

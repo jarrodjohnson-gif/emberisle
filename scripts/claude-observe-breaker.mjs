@@ -30,15 +30,16 @@ export function decide(runs, now, probeHours = PROBE_HOURS) {
   for (const r of runs) {
     const log = String(r.log ?? '');
     const conclusion = r.claudeConclusion;
-    if (conclusion === 'skipped' || (BREAKER_SKIP.test(log) && !AUTH_FAIL.test(log) && conclusion !== 'failure' && conclusion !== 'success')) continue;
-    if (conclusion === 'success' || CLAUDE_RAN_OK.test(log)) return { skip: false, reason: 'newest earlier run finished Claude without an auth failure' };
+    if (conclusion === 'skipped' || (BREAKER_SKIP.test(log) && !AUTH_FAIL.test(log))) continue;
+    // continue-on-error makes a failed Claude step's conclusion "success", so the log decides, not that conclusion.
     if (AUTH_FAIL.test(log)) {
       const ageH = (now - r.createdAt) / 3.6e6;
       if (ageH < probeHours) return { skip: true, reason: 'earlier run failed auth ' + ageH.toFixed(1) + 'h ago; next probe after ' + probeHours + 'h' };
       return { skip: false, reason: 'last auth failure was ' + ageH.toFixed(1) + 'h ago; probing again' };
     }
-    if (!log && conclusion !== 'failure') return { skip: false, reason: 'missing log, not skipping' };
-    if (conclusion === 'failure' || /claude-observe: Claude did not finish:/i.test(log)) {
+    if (CLAUDE_RAN_OK.test(log)) return { skip: false, reason: 'newest earlier run posted an observe comment' };
+    if (!log) return { skip: false, reason: 'missing log, not skipping' };
+    if (/claude-observe: Claude did not finish:/i.test(log)) {
       return { skip: false, reason: 'newest earlier Claude failure was not auth' };
     }
     return { skip: false, reason: 'newest earlier run did not fail auth' };
@@ -94,10 +95,7 @@ async function lookupPages({ repo, token, api, selfRun, fetchImpl, now, timeoutM
         collected.push({ createdAt: Date.parse(run.created_at), log: 'claude-observe-breaker: skip', claudeConclusion: 'skipped' });
         continue;
       }
-      if (step?.conclusion === 'success') {
-        collected.push({ createdAt: Date.parse(run.created_at), log: '', claudeConclusion: 'success' });
-        return decide(collected, now);
-      }
+      // A 401 still reports conclusion success because the Claude step uses continue-on-error. Read the log.
       let log = '';
       try { log = await get(api + '/repos/' + repo + '/actions/jobs/' + job.id + '/logs', true); } catch { log = ''; }
       collected.push({ createdAt: Date.parse(run.created_at), log, claudeConclusion: step?.conclusion });
