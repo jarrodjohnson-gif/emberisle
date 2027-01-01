@@ -3,6 +3,7 @@
 // - 390x844 and 1280x720, own roll: the dice and their sum never meet the island's box, from the first frame in the air to the
 //   landed one; the event line has the roll within 700 ms; End turn can be pressed in the frame the roll is applied, and a
 //   paying hex is ringed as the dice land, not before;
+// - a page held for 300 ms as the dice go up, so that they land late, still rings no paying hex before they land (#3548);
 // - a press 100 ms in lands them: the event line and the sum are there within 150 ms, and the dice stay to be read;
 // - a bot's roll lies there already landed, in the same place, with no tumble;
 // - reduced motion: the dice are there at once, with no animation on them at all, and the rings show at full strength;
@@ -114,11 +115,12 @@ async function table(size) {
   return page;
 }
 
-// The camera has settled on its fit, and the last roll's lit number has gone out: going out in the air, it reads as an early tell.
+// The camera has settled on its fit, and the last roll's lit number and rings have gone out: still up in the air, they read as an
+// early tell. A ring ages by the island's frames, so on slow software GL the roll before can leave one up this late (#3548).
 const settled = (page) =>
   page.waitForFunction(() => {
     const now = JSON.stringify(window.__land());
-    const same = now === window.__was && !document.querySelector("[data-lit]");
+    const same = now === window.__was && !document.querySelector("[data-lit]") && !window.__isle.payRings.children.length;
     window.__was = now;
     return same;
   }, null, { timeout: STEP_MS, polling: 200 });
@@ -135,9 +137,19 @@ async function again(page) {
 }
 
 // One 3+5, the seat's own through dispatch or a bot's, watched for 750 ms. `pressAt`: a press on the page that long after it.
-const roll = (page, { bot = false, pressAt = 0 } = {}) =>
-  page.evaluate(async ({ bot, pressAt }) => {
+// `stall`: the page is held that long once the island has the roll, before the dice's own clock starts.
+const roll = (page, { bot = false, pressAt = 0, stall = 0 } = {}) =>
+  page.evaluate(async ({ bot, pressAt, stall }) => {
     const g = window.__emberisle;
+    if (stall) {
+      const isle = window.__isle, spot = isle.diceStyle;
+      isle.diceStyle = function () {
+        isle.diceStyle = spot;
+        const from = performance.now();
+        while (performance.now() - from < stall);
+        return spot.call(this);
+      };
+    }
     if (bot) {
       const st = structuredClone(g.getState().state);
       st.current = st.players.find((p) => p.id !== g.getState().localId).id;
@@ -175,7 +187,7 @@ const roll = (page, { bot = false, pressAt = 0 } = {}) =>
     const from = looks.find((l) => l.up)?.at;
     const air = (at) => at - from - window.__stall(from + 600, at);
     return { land, was, pressed: pressed && net(pressed), looks: looks.map((l) => ({ ...l, ms: net(l.at), air: air(l.at) })) };
-  }, { bot, pressAt });
+  }, { bot, pressAt, stall });
 
 const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const over = (r) => r.looks.filter((l) => l.parts.some((p) => meets(p, r.land)));
@@ -198,6 +210,7 @@ try {
     const own = await roll(page);
     const up = own.looks.find((l) => l.up);
     const down = landed(own), line = told(own);
+    check(own.was.rings === 0, `${size}: no ring is left from the roll before`);
     console.log(`${size}: up ${up?.ms.toFixed(0)} ms, landed ${down?.ms.toFixed(0)} (${down?.air.toFixed(0)} in the air), told ${line?.ms.toFixed(0)}, ring ${own.looks.find((l) => l.rings)?.ms.toFixed(0)}; ${own.looks.length} looks`);
     const air = own.looks.filter((l) => l.up && !l.sum);
     check(air.some((l) => l.moving.filter((n) => /^die-tumble/.test(n)).length === 2), `${size}: both dice tumble on the person's own roll`);
@@ -208,6 +221,11 @@ try {
     check(kept(own).ok, `${size}: the goods, their +N, the seats' counts and the lit number wait for the landing (${kept(own).why})`);
     check(own.looks.some((l) => l.sum && l.rings > 0), `${size}: a paying hex is ringed as they land`);
     check(up?.end, `${size}: End turn can be pressed from the dice's first frame`);
+    await again(page);
+    const slow = await roll(page, { stall: 300 });
+    const late = slow.looks.filter((l) => l.up && !l.sum), from = slow.looks.find((l) => l.up)?.at;
+    const ringAt = slow.looks.find((l) => l.rings)?.at - from, landAt = landed(slow)?.at - from;
+    check(late.length > 0 && late.every((l) => !l.rings) && ringAt >= landAt, `${size}: held for 300 ms as the dice go up, no ring comes before they land (ring ${ringAt.toFixed(0)} ms after the dice, landed ${landAt.toFixed(0)}; ${late.filter((l) => l.rings).length} of ${late.length} looks in the air have one)`);
     await again(page);
     const tap = await roll(page, { pressAt: 100 });
     const tapped = told(tap), tapDown = landed(tap);
