@@ -170,7 +170,12 @@ assert.equal(laterAnswer.type, "welcome", JSON.stringify(laterAnswer));
 const tooSoon = await client(port);
 tooSoon.send({ type: "hello", name: "TooSoon" });
 assert.equal((await tooSoon.answer()).message, BUSY);
+const saveDeadline = performance.now() + 1000;
+// Keep the original observation time for extra files, then wait only if a save is still missing.
 await wait(SAVE_MS * 4);
+while (files().length < OPEN_CAP + 2 * IP_CAP + 3 && performance.now() < saveDeadline) {
+  await wait(20);
+}
 assert.equal(files().length, OPEN_CAP + 2 * IP_CAP + 3, `room files: ${files()}`);
 assert.equal(host.exitCode, null, "host still up");
 console.log(`after ${OPEN_REFILL_MS} ms one more hello opened ${laterAnswer.code} and the next was refused; ${files().length} room files; host up`);

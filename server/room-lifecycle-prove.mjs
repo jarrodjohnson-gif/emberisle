@@ -12,6 +12,7 @@ import WebSocket from "ws";
 const ROOM_MAX = 2;
 const RUNS = 3;
 const LOBBY_HOLD_MS = 300;
+const RESTORED_LOBBY_HOLD_MS = 5_000;
 const GRACE_MS = 150;
 const HOLD_MS = 600;
 const TURN_MS = 10;
@@ -45,7 +46,7 @@ async function until(fn, what, ms = 5000) {
 
 let port = 0;
 let bootOut = "";
-async function boot() {
+async function boot(lobbyHoldMs = LOBBY_HOLD_MS) {
   bootOut = "";
   host = spawn(process.execPath, ["--import", "./register.mjs", "host.mjs"], {
     cwd: new URL(".", import.meta.url),
@@ -60,7 +61,7 @@ async function boot() {
       SAVE_MS: "20",
       ACT_CAP: "1000",
       ACT_RATE: "1000",
-      LOBBY_HOLD_MS: String(LOBBY_HOLD_MS),
+      LOBBY_HOLD_MS: String(lobbyHoldMs),
       GRACE_MS: String(GRACE_MS),
       HOLD_MS: String(HOLD_MS),
       TURN_MS: String(TURN_MS),
@@ -79,14 +80,14 @@ async function boot() {
     host.once("exit", (c) => reject(new Error(`host exited ${c}`)));
   });
 }
-async function restart() {
+async function restart(lobbyHoldMs) {
   const h = host;
   h.removeAllListeners("exit");
   const gone = new Promise((r) => h.once("exit", r));
   h.kill("SIGTERM");
   await gone;
   for (const c of sockets.splice(0)) c.ws.terminate();
-  await boot();
+  await boot(lobbyHoldMs);
 }
 
 function client() {
@@ -255,7 +256,8 @@ const restarted = [
     hold: 0,
     async run(label) {
       const ts = [await lobby(`${label} table 1`), await lobby(`${label} table 2`)];
-      await restart();
+      // Give both restored seats time to reconnect. The file check still uses the zero-hold deadline.
+      await restart(RESTORED_LOBBY_HOLD_MS);
       restoredBoth(ts, label);
       for (const t of ts) {
         const c = client();

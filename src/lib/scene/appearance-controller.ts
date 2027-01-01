@@ -26,7 +26,7 @@ export interface AppearanceHost {
   readonly land: THREE.Group;
   readonly walk: unknown;
   // The hexes that pay nothing now.
-  barren(): ReadonlySet<string>;
+  barren(): string[];
   readonly wayfarer: THREE.Object3D;
   readonly robberTarget: THREE.Vector3;
   slabs: (THREE.InstancedMesh & { material: THREE.Material }) | null;

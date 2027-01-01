@@ -263,8 +263,6 @@ const CEILINGS = [
   { name: "options", gzipBytes: 3050 },
   { name: "ExtrasRow", gzipBytes: 1750 },
   { name: "extras-scene", gzipBytes: 2400 },
-  // The copy fallback the lobby and the table menu share, moved out of the index chunk to keep it under its limit. New chunk only.
-  { name: "CopyFallback", gzipBytes: 600 },
   // #3180, 2026-12-27: puts the hexes a fog reveal uncovers on the board that is up, loaded with a fog table; measured 2,331 B.
   // New chunk only; proposed (about 10% over), Claude in the project dispatch thread sets this ceiling.
   { name: "jelly-reveal", gzipBytes: 2600 },

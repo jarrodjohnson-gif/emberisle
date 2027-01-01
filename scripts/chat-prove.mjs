@@ -1240,6 +1240,76 @@ try {
     await toggle.tap();
     await phone.page.getByTestId("chat-mute-panel").waitFor({ state: "detached" });
   }
+  // #3040: these names used to push the list off the left edge, even at 100% on the SE. Keep the ordinary-name
+  // checks above; force CI's wider font and check the entire text range of each row, after scrolling it into view.
+  const muteNames = ["Bartholomew Wax", "Marigold-Anne", "WWWWWWWWWWWWWWWW"];
+  const originalSeats = await phone.page.evaluate((names) => {
+    const api = window.__emberisle;
+    const { seats, seatId } = api.getState();
+    let n = 0;
+    api.setState({ seats: seats.map((seat) => seat.id === seatId ? seat : { ...seat, name: names[n++] }) });
+    return seats;
+  }, muteNames);
+  const muteFont = await phone.page.addStyleTag({ content: 'html,body,#root { font-family: "DejaVu Sans", sans-serif !important; }' });
+  const oldFontSize = await phone.page.evaluate(() => document.documentElement.style.fontSize);
+  try {
+    for (const [width, height, top, bottom, side = 0] of [[320, 568, 0, 0], [390, 844, 47, 34], [440, 956, 62, 34], [568, 320, 0, 0], [844, 390, 0, 21, 47], [956, 440, 0, 21, 47]]) {
+      await phone.page.setViewportSize({ width, height });
+      await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, right: side, bottom, left: side } });
+      for (const scale of [1, 1.5, 2]) {
+        await phone.page.evaluate((size) => { document.documentElement.style.fontSize = `${size}px`; }, 16 * scale);
+        const toggle = phone.page.getByTestId("chat-mute-toggle");
+        const shortLandscapeCue = (width === 844 || width === 568) && scale > 1;
+        if (shortLandscapeCue) await toggle.tap();
+        else await toggle.evaluate((el) => el.click());
+        const panel = phone.page.getByTestId("chat-mute-panel");
+        await panel.waitFor();
+        await phone.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        if (shortLandscapeCue) {
+          const { hidden, cut, whole } = await panel.evaluate((list) => {
+            const { top, bottom } = list.getBoundingClientRect();
+            const rows = [...list.querySelectorAll("button")].map((row) => row.getBoundingClientRect());
+            return {
+              hidden: rows.some((row) => row.bottom > bottom + 0.5),
+              cut: rows.some((row) => row.top < bottom - 0.5 && row.bottom > bottom + 0.5),
+              whole: rows.some((row) => row.top >= top && row.bottom <= bottom),
+            };
+          });
+          check(!hidden || (whole && cut), `mute cue ${width}x${height} @ ${100 * scale}%: hidden rows leave one whole row and a cut row (hidden=${hidden}, whole=${whole}, cut=${cut})`);
+        }
+        if (process.env.PROOF_SHOTS && (shortLandscapeCue || scale === 2)) {
+          await shot(phone, `mute-cue-${width}x${height}-${100 * scale}.jpg`);
+        }
+        const measured = await panel.evaluate((list, { top, bottom, side }) => {
+          const inside = (r) => r.left >= side - 0.5 && r.right <= innerWidth - side + 0.5 && r.top >= top - 0.5 && r.bottom <= innerHeight - bottom + 0.5;
+          const box = list.getBoundingClientRect();
+          const rows = [...list.querySelectorAll("button")].map((button) => {
+            button.focus();
+            const row = button.getBoundingClientRect();
+            const visible = list.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(button);
+            const hit = button.contains(document.elementFromPoint(row.left + row.width / 2, row.top + row.height / 2));
+            const whole = [...text.getClientRects()].every((r) => r.left >= row.left - 0.5 && r.right <= row.right + 0.5 && r.top >= row.top - 0.5 && r.bottom <= row.bottom + 0.5);
+            return { label: button.textContent, ok: inside(row) && row.width >= 43.5 && row.height >= 43.5 && row.left >= visible.left - 0.5 && row.right <= visible.right + 0.5 && row.top >= visible.top - 0.5 && row.bottom <= visible.bottom + 0.5 && whole && hit };
+          });
+          list.scrollTop = 0;
+          return { panel: inside(box), rows, left: box.left, right: box.right };
+        }, { top, bottom, side });
+        const tag = `${width}x${height} @ ${100 * scale}%`;
+        check(measured.panel, `mute large ${tag}: panel inside safe screen (${measured.left.toFixed(1)}..${measured.right.toFixed(1)})`);
+        check(measured.rows.length === 4 && muteNames.every((name) => measured.rows.some((row) => row.label.endsWith(name))) && measured.rows.every((row) => row.ok), `mute large ${tag}: all four rows are reachable, 44px or taller, and all name text fits ${JSON.stringify(measured.rows)}`);
+        await toggle.evaluate((el) => el.click());
+        await panel.waitFor({ state: "detached" });
+      }
+    }
+  } finally {
+    await muteFont.evaluate((el) => el.remove());
+    await phone.page.evaluate(({ seats, fontSize }) => {
+      window.__emberisle.setState({ seats });
+      document.documentElement.style.fontSize = fontSize;
+    }, { seats: originalSeats, fontSize: oldFontSize });
+  }
   await muteCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
   await phone.page.setViewportSize({ width: 667, height: 375 });
   check(

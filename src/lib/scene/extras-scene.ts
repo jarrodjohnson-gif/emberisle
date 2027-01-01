@@ -13,14 +13,34 @@ const BACK = -0.2;
 const GOLD = "#ffc62e";
 const rough = (a: number, y: number) => 1 + 0.09 * Math.sin(a * 5 + y * 3) + 0.05 * Math.sin(a * 9);
 
+// What `drawExtras` reads and writes of the renderer, which passes itself (as in appearance-controller.ts).
+export interface ExtrasHost {
+  readonly stopped: boolean;
+  readonly titleMode: boolean;
+  readonly lastState: GameState | null;
+  readonly lastLand: string | null;
+  readonly scene: THREE.Scene;
+  extras: ExtrasScene | null;
+  cueAt(id: string): Spot | null;
+  wake(): void;
+}
+
+// Draws the extras of the state the board shows now, and nothing off the table.
+export function drawExtras(host: ExtrasHost) {
+  if (host.stopped) return;
+  host.extras ??= new ExtrasScene(host.scene);
+  if (host.extras.sync(host.titleMode ? null : host.lastState, host.cueAt, 0.03, host.lastLand ?? "")) host.wake();
+}
+
 export class ExtrasScene {
   readonly group = new THREE.Group();
   private key = "";
   // What moves: each has its resting height and its own phase.
   private drift: { o: THREE.Object3D; y: number; rise: number; phase: number }[] = [];
 
-  constructor() {
+  constructor(scene: THREE.Scene) {
     this.group.name = "extras";
+    scene.add(this.group);
   }
 
   // Draws the state's extras; true when anything changed. `at` places a hex or corner id, `sea` is the water's height.

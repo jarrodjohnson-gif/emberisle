@@ -50,17 +50,16 @@ const rooms = new Map();
 const metrics = openMetrics(); // numbers only, read at GET /metrics (#2399)
 const avatars = new Map(); // avatarId -> { body }
 const AVATAR_BYTES = 256 * 1024;
-// An env limit, or its default when the variable is unset or not a number.
-// A pace in ms from the environment: a finite number >= 0, else the default.
-function envMs(name, fallback) {
-  const raw = process.env[name];
-  const n = raw === undefined || raw.trim() === "" ? NaN : Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
+// A finite number from the environment, with blank values treated as unset.
+function envNum(name, fallback) {
+  const raw = process.env[name]?.trim();
+  const n = raw ? Number(raw) : NaN;
+  return Number.isFinite(n) ? n : fallback;
 }
 
-function envNum(name, fallback) {
-  const n = Number(process.env[name]);
-  return Number.isFinite(n) ? n : fallback;
+function envMs(name, fallback) {
+  const n = envNum(name, fallback);
+  return n >= 0 ? n : fallback;
 }
 // Every picture belongs to one seat and a seat holds one picture, so a table carries at most 4 x 256 KB (#369).
 // These two cap the whole host: a full store refuses (503) rather than evict a seated player's picture.
@@ -96,8 +95,8 @@ const SPECTATOR_MAX = envNum("SPECTATOR_MAX", 8);
 const WATCH_LOG_MS = 5000;
 // A seat's non-chat messages (ready, start, intents, trades): a burst of 20, refilled 4 a second. A person or a bot
 // client stays far under this; a flood does not. Chat keeps its own 5-per-5s bucket. The proofs raise it through env.
-const ACT_CAP = Number(process.env.ACT_CAP ?? 20);
-const ACT_RATE = Number(process.env.ACT_RATE ?? 4);
+const ACT_CAP = envNum("ACT_CAP", 20);
+const ACT_RATE = envNum("ACT_RATE", 4);
 // A dropped player keeps the seat: the bot takes over after the grace, the seat is let go after the hold
 // (docs/research/rejoin.md). The proofs shorten both through env.
 const GRACE_MS = envMs("GRACE_MS", 90 * 1000);

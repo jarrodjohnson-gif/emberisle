@@ -4,8 +4,7 @@ import { useEffect, useLayoutEffect, type Dispatch, type RefObject, type SetStat
 import { ArrowLeftRight, BookOpen, Box, Bug, Copy, Eye, Hammer, Hexagon, History, LogOut, PanelLeft, ScrollText, Volume2, VolumeX, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SoundSheet } from "@/components/game/chunks";
-import { CopyFallback } from "@/components/game/CopyFallback";
-import type { useCopy } from "@/components/game/CopyText";
+import { CopyFallback, type useCopy } from "@/components/game/CopyText";
 import { useGame } from "@/lib/game/store";
 import { haptics, useMuted } from "@/lib/sound";
 import { useSoundMix } from "@/lib/sound-settings";

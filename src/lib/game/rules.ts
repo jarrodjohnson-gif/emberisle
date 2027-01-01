@@ -1,4 +1,4 @@
-import { COST, LARGEST_ARMY_MIN, LONGEST_PATH_MIN, POINTS, RESOURCES, RESOURCE_LABEL, type Action, type DevKind, type GameState, type PlayerState, type Resource, type VictoryTarget, type WinTrigger } from "./types";
+import { COST, LARGEST_ARMY_MIN, LONGEST_PATH_MIN, POINTS, RESOURCES, RESOURCE_LABEL, type Action, type DevKind, type Extra, type GameState, type PlayerState, type Resource, type VictoryTarget, type WinTrigger } from "./types";
 
 // An action works on a draft (#3125). The board and the log are shared with the state before it, never written in place:
 // `mark` and `log` put a new list there instead. Every other field is copied, so a field added later is safe without a line here.
@@ -617,8 +617,8 @@ type Step = (prev: GameState, actor: string, action: Action) => { state: GameSta
 // loads it yet, so the paired rules stay out of the index chunk.
 // extras.ts sets `extras` the same way, before a game with any extra on exists.
 type Rule = (prev: GameState, actor: string, action: Action, base: Step) => ReturnType<Step>;
-// `bot` is the bots' move at a table with extras.
-export const turnRules: { paired?: Rule; extras?: Rule; bot?: (state: GameState, pid: string) => Action | null } = {};
+// `bot` is the bots' move at a table with extras, and `tray` how much taller its tray is, in px (ExtrasRow.tsx sets that one).
+export const turnRules: { paired?: Rule; extras?: Rule; bot?: (state: GameState, pid: string) => Action | null; tray?: (on: Extra[], phone: boolean) => number } = {};
 
 function applyActionInternal(prev: GameState, actor: string, action: Action): { state: GameState; error?: string } {
   const state = draft(prev);

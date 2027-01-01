@@ -4,11 +4,18 @@ import { Button } from "@/components/ui/button";
 import { useMomentUp } from "@/components/game/Dice";
 import { RESOURCE_ICON, RESOURCE_PAINT } from "@/components/game/Hand";
 import { SeatDot } from "@/components/game/SeatDot";
-import { cards, pointsToWin, publicVP, teamOf } from "@/lib/game/rules";
+import { cards, pointsToWin, publicVP, teamOf, turnRules } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { RESOURCES, RESOURCE_LABEL, type PlayerState } from "@/lib/game/types";
 import { cn } from "@/lib/utils";
 import "./extras-row.css";
+
+// How much taller the line makes the tray, so the island keeps clear of it: one line of facts, or 44 px where a button can come,
+// with its gap (on a computer also the 8 px that keep an offer the same height, extras-row.css). extras-ui-prove holds it to the live tray.
+turnRules.tray = (on, phone) => {
+  const line = on.includes("bottle") || on.includes("teams") ? 44 : on.includes("volcano") ? 20 : 0;
+  return line && line + (phone ? 10 : 16);
+};
 
 // The sideways phone's column has room for the short words only (game-extras.css).
 const Label = ({ long, short }: { long: string; short: string }) => <><span className="extras-long">{long}</span><span className="extras-short">{short}</span></>;

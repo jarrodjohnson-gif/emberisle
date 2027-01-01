@@ -74,11 +74,11 @@ export function profileGate(req, dev = false) {
 function windowed(limit, span) {
   const map = new Map();
   // `spend` false asks whether there is room without using any.
-  return (key, now, spend = true) => {
+  return (key, now, spend = true, held = 0) => {
     if (!key) return true;
     if (map.size > 4096) for (const [k, ts] of map) if (!ts.some((t) => now - t < span)) map.delete(k);
     const ts = (map.get(key) ?? []).filter((t) => now - t < span);
-    if (ts.length >= limit) return (map.set(key, ts), false);
+    if (ts.length + held >= limit) return (map.set(key, ts), false);
     if (!spend) return true;
     ts.push(now);
     map.set(key, ts);
@@ -119,6 +119,7 @@ export function profileHandler(store, send) {
   const profileReadOk = windowed(READS_PER_PROFILE, MINUTE);
   const addressReadOk = windowed(READS_PER_ADDRESS, MINUTE);
   const createOk = windowed(CREATE_PER_HOUR, HOUR);
+  const creating = new Map();
   const recoverOk = windowed(RECOVER_PER_HOUR, HOUR);
   const refuse = (ws, id, code) => send(ws, { type: "profileError", id, code, message: MESSAGES[code] ?? MESSAGES.unavailable });
 
@@ -144,17 +145,30 @@ export function profileHandler(store, send) {
     if (!store.ready) return refuse(ws, id, "unavailable");
     if (!withinLimits(ws, msg, now)) return refuse(ws, id, "slowDown");
     if (msg.type === "profileCreate") {
-      if (!createOk(ws.ipKey, now)) return refuse(ws, id, "slowDown");
-      const out = await store.create({
-        displayName: msg.displayName,
-        login: msg.login,
-        pin: msg.pin,
-        pinConfirm: msg.pinConfirm,
-        color: msg.color,
-        backupColor: msg.backupColor,
-        catchphrase: msg.catchphrase,
-      }, { recovery: true });
-      return send(ws, session(id, out, true));
+      const key = ws.ipKey;
+      const held = creating.get(key) ?? 0;
+      if (!createOk(key, now, false, held)) return refuse(ws, id, "slowDown");
+      // Keep a slot while the store works. Only a successful creation spends it.
+      if (key) creating.set(key, held + 1);
+      try {
+        const out = await store.create({
+          displayName: msg.displayName,
+          login: msg.login,
+          pin: msg.pin,
+          pinConfirm: msg.pinConfirm,
+          color: msg.color,
+          backupColor: msg.backupColor,
+          catchphrase: msg.catchphrase,
+        }, { recovery: true });
+        createOk(key, Date.now());
+        return send(ws, session(id, out, true));
+      } finally {
+        if (key) {
+          const left = creating.get(key) - 1;
+          if (left) creating.set(key, left);
+          else creating.delete(key);
+        }
+      }
     }
     if (msg.type === "profileRecover") {
       if (!recoverOk(ws.ipKey, now)) return refuse(ws, id, "slowDown");

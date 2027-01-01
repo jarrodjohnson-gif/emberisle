@@ -130,9 +130,17 @@ function setup({ lock, audio, muted, slowLine }) {
     const join = window.__joins.get(a);
     if (!join) return a.muted ? 0 : window.__realVolume(a);
     if (join.ctx.state !== "running") return 0;
-    const rms = (m) => { const d = new Float32Array(m.fftSize); m.getFloatTimeDomainData(d); return Math.hypot(...d); };
-    const into = rms(join.into);
-    return into > 0.01 ? rms(join.out) / into : null;
+    const read = (m) => { const d = new Float32Array(m.fftSize); m.getFloatTimeDomainData(d); return d; };
+    // Both meters must hear the same stretch of sound. The sound runs on between two reads, so on a busy machine the second
+    // can be of a louder part, and the level then reads too high (#3542). A look counts only if the first has not moved on.
+    for (let tries = 0; tries < 20; tries++) {
+      const before = read(join.into);
+      const out = read(join.out);
+      if (!read(join.into).every((v, i) => v === before[i])) continue;
+      const into = Math.hypot(...before);
+      return into > 0.01 ? Math.hypot(...out) / into : null;
+    }
+    return null;
   };
 }
 
@@ -268,13 +276,16 @@ try {
     await page.evaluate(() => {
       const a = window.__audios.find((x) => x.loop);
       window.__rise = [];
-      a.addEventListener("timeupdate", () => { const l = window.__level(a.src); if (l !== null) window.__rise.push(l); });
+      window.__set = []; // the level the game itself set, with no meter in between
+      a.addEventListener("timeupdate", () => { const l = window.__level(a.src); if (l !== null) window.__rise.push(l); window.__set.push(window.__joins.get(a).gain.gain.value); });
     });
     send();
     await until(() => page.evaluate(() => Math.abs(window.__rise.at(-1) - 0.12) < 0.004), "the music reaches its level", 30_000);
     const rise = await page.evaluate(() => window.__rise);
     assert.ok(rise[0] < 0.03, `it starts near silent, not at ${rise[0]}`);
     assert.ok(Math.max(...rise) < 0.13, `never above its level (${Math.max(...rise)})`);
+    const set = await page.evaluate(() => window.__set);
+    assert.ok(Math.max(...set) < 0.1201, `never set above its level (${Math.max(...set)})`);
     assert.ok(rise.filter((l) => l > 0.02 && l < 0.1).length >= 5, `it rises in steps (${rise.map((l) => l.toFixed(3)).join(" ")})`);
     assert.equal(await page.evaluate(() => window.__raw), 0, "no music outside Web Audio");
   });

@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import WebSocket from "ws";
 import { createGame } from "../src/lib/game/board.ts";
@@ -58,6 +59,22 @@ async function socket() {
 
 const settle = () => new Promise((r) => setTimeout(r, 150));
 const disk = () => Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => [f, readFileSync(path.join(dir, f), "utf8")]));
+// The host counts both queued saves and writes in flight until the newest room snapshot lands.
+async function waitForSaves(label) {
+  const signal = AbortSignal.timeout(5000);
+  try {
+    for (;;) {
+      const response = await fetch(`http://127.0.0.1:${port}/metrics`, { signal });
+      if (!response.ok) throw new Error(`host metrics returned HTTP ${response.status}`);
+      const { gauges } = await response.json();
+      if (gauges.unsaved === 0) return;
+      await delay(25, undefined, { signal });
+    }
+  } catch (error) {
+    if (signal.aborted) throw new Error(`${label}: timed out waiting for pending room saves`, { cause: error });
+    throw error;
+  }
+}
 const seatsOf = async (code) => {
   const c = await socket();
   c.send({ type: "peek", code });
@@ -69,7 +86,7 @@ const seatsOf = async (code) => {
 // Each refused hello: the protocol error and nothing else, on a socket that stays seatless.
 async function refused(hello, label) {
   const c = await socket();
-  await settle();
+  await waitForSaves(label);
   const before = disk();
   c.send(hello);
   const err = await c.next("error");
