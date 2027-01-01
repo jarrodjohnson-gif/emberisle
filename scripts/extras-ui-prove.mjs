@@ -213,9 +213,12 @@ try {
     await q.locator(".hud-tray").waitFor();
     await q.waitForTimeout(1500);
     assert.equal(await q.getByTestId("extras-row").count(), 0);
+    const bare = await q.evaluate(() => window.__isle.insets().bottom);
     fail = false;
     await q.evaluate(() => { const { state } = window.__emberisle.getState(); window.__emberisle.setState({ state: { ...state, turn: state.turn + 1 } }); });
     await q.getByTestId("extras-row").waitFor();
+    // The island makes room for the line when it comes: 44 px and its 10 px gap.
+    await q.waitForFunction((was) => getComputedStyle(document.querySelector("canvas").parentElement).getPropertyValue("--hole-bottom") === `${was + 54}px`, bare);
     await q.context().close();
   }
   ok("the tray's line is there from the first frame, also after a reload; if its file fails, it comes on a later turn");

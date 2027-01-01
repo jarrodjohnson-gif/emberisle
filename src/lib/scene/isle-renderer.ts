@@ -739,9 +739,9 @@ export class IsleRenderer {
     // The keyboard is an overlay like the chat above it: only the notch counts.
     const { phone } = readViewport();
     const hole = playHole(c.clientWidth, c.clientHeight, phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, matchMedia(RAIL_WIDE).matches);
-    // The table extras' line makes the tray taller (ExtrasRow.tsx), but not the sideways column.
+    // The table extras' line makes the tray taller (ExtrasRow.tsx; no line, no room, if its file failed), but not the sideways column.
     const on = this.lastState?.extras?.on;
-    if (on && (!phone || c.clientHeight > c.clientWidth)) hole.bottom += turnRules.tray!(on, phone);
+    if (on && (!phone || c.clientHeight > c.clientWidth)) hole.bottom += turnRules.tray?.(on, phone) ?? 0;
     return hole;
   }
 
