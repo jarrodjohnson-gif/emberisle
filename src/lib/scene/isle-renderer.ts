@@ -134,8 +134,8 @@ type Highlights = { vertices: string[]; edges: string[]; hexes: string[] };
 const FLASH_IN_S = 0.22;
 const FLASH_S = 0.6;
 const FLASH_PEAK = 0.35;
-// #3234: the white ring a paying hex shows as the dice land. The person's own roll waits this long for its dice to land
-// (Dice.tsx lets go sooner); past it the hexes pay without them.
+// #3234: the white ring a paying hex shows as the dice land. The person's own roll waits for its dice to land
+// (Dice.tsx says when). With no dice in the air by this long after it, the hexes pay without them.
 const PAY_RING_S = 0.32;
 const PAY_RING = new THREE.RingGeometry(0.72, 0.79, 48).rotateX(-Math.PI / 2);
 const LAND_BY_MS = 600;
@@ -1859,7 +1859,8 @@ export class IsleRenderer {
     this.ripple.step(calm ? Infinity : now); // reduced motion: no ring, and one in flight ends
     this.ghost.step(now, calm);
     this.stepAwards();
-    if (this.held && (calm || now >= this.held.until)) this.pay(this.held.state);
+    // #3548: dice in the air are waited for however late a slow page started them, so no ring tells the roll before they land.
+    if (this.held && (calm || (!this.tumbling && now >= this.held.until))) this.pay(this.held.state);
     // #1923: reduced motion draws no flights, and turning it on ends any in the air. Waiting goods need no frames of their
     // own: the idle 12 fps notices the fallback, and the moment's release wakes the loop (setMomentUp).
     if (calm) this.cancelFlights();
