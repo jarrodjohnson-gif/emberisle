@@ -102,6 +102,8 @@ export const GapRoom = moments.pick((m) => m.GapRoom);
 export const SetupPipHints = moments.pick((m) => m.SetupPipHints);
 // #721: a bot's line in the centre, with its feed and queue; asked for when the table first renders it.
 export const BotMoment = chunk(() => import("@/components/game/BotMoment")).pick((m) => m.BotMoment);
+// #3238: a bot's two-word reaction at its own seat, with the rules that pick the line; asked for with the table.
+export const BotReaction = chunk(() => import("@/components/game/BotReaction")).pick((m) => m.BotReaction);
 
 // #1285: trade toast and loss bars (discard, steal) moved out of initial index chunk.
 export const tradeToast = chunk(() => import("@/components/game/TradeToast"));

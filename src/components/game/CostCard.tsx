@@ -17,6 +17,7 @@ import {
   LONGEST_PATH_MIN,
   POINTS,
 } from "@/lib/game/types";
+import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 
 const WORTH: [string, number][] = [
@@ -43,7 +44,7 @@ export function CostCard({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
   return (
-    <div className="help-wash absolute inset-0 z-30 flex items-end justify-center sm:items-center" {...backdrop}>
+    <div ref={washMotion} className="help-wash absolute inset-0 z-30 flex items-end justify-center sm:items-center" {...backdrop}>
       <div
         ref={root}
         role="dialog"

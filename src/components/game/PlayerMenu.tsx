@@ -10,7 +10,8 @@ import { seatAway } from "@/components/game/seat-away";
 import type { PlayerState } from "@/lib/game/types";
 import { fortuneBreakdown } from "@/lib/game/fortunes";
 import { cards, hiddenCount, publicVP, publicScoreBreakdown, roadLength } from "@/lib/game/rules";
-import { useGame } from "@/lib/game/store";
+import { covered, holder, useGame } from "@/lib/game/store";
+import { sheetMotion } from "@/lib/sheet-motion";
 import { cn } from "@/lib/utils";
 import { chunk, LazyBoundary } from "@/lib/lazy";
 import { SheetBody } from "@/lib/scroll-fade";
@@ -25,7 +26,7 @@ function focusChat() {
 }
 
 // shrink-0: a capped sheet scrolls, so a row never squeezes under 44 px.
-const ROW = "flex h-11 w-full shrink-0 cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-sm text-zinc-900 hover:bg-white/70";
+const ROW = "flex h-11 w-full shrink-0 cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-sm text-zinc-900";
 
 // `sheet` is the phone's bottom sheet: it names the seat at the top, since it sits away from its chip, and has a 44 px Close
 // for touch. The desktop rail's menu sits under its card, which already says it. Its value is the padding of the box that scrolls
@@ -41,9 +42,10 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
   const setChatDraft = useGame((s) => s.setChatDraft);
   const setTradeOpen = useGame((s) => s.setTradeOpen);
   const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (sheet ? sheetMotion(root.current!) : undefined), [!sheet]);
 
-  const actor = mode === "hotseat" ? state.current : localId;
-  const own = !spectator && p.id === actor;
+  const actor = mode === "hotseat" ? holder(state) : localId;
+  const own = !useGame(covered) && !spectator && p.id === actor;
   const online = mode === "online" && !spectator;
   const myMain = state.phase === "main" && state.current === actor;
   const close = () => openMenu(null);
@@ -123,7 +125,7 @@ export function PlayerMenu({ player: p, className, sheet }: { player: PlayerStat
           // #2841: when the name can't fit beside Close (large text on a small phone), it takes its own line under Close
           // (wrap-reverse) and wraps there, so it is never cut. Close, its gaps and padding are in px: large text must not grow them.
           <div className="flex shrink-0 flex-wrap-reverse items-center justify-between gap-x-2">
-            <p data-testid="menu-seat" className="flex min-w-0 max-w-full flex-auto items-center gap-[8px] px-[8px] text-sm font-medium text-zinc-900">
+            <p data-testid="menu-seat" className="menu-seat flex min-w-0 max-w-full flex-auto items-center gap-[8px] px-[8px] text-sm font-medium text-zinc-900">
               <SeatDot color={p.color} className="size-3" />
               <SeatNo n={p.seat} />
               <span className="min-w-0 break-words">{p.name}</span>

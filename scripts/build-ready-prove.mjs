@@ -27,6 +27,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 import * as types from "../src/lib/game/types.ts";
 import { legalCities, legalRoads, legalSettle } from "../src/lib/game/rules.ts";
@@ -133,6 +134,7 @@ try {
         if (v.touch) await page.getByTestId("build-open").tap({ force: true });
         else await page.getByTestId("build-open").click({ force: true });
         await list.waitFor();
+        await sheetAtRest(list);
       };
       const closeList = async () => {
         if (!(await list.count())) return;
@@ -482,6 +484,7 @@ try {
       await page.getByRole("dialog", { name: "Table menu" }).getByRole("button", { name: "Costs" }).click();
       const card = page.getByRole("dialog", { name: "Costs" });
       await card.waitFor();
+      await sheetAtRest(card);
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Close", `${tag}: focus lands on Close`);
       for (const k of KINDS) {
         const chips = await card.getByTestId(`cost-row-${k}`).evaluate((row) => [...row.querySelectorAll("[data-testid^=cost-]")].map((c) => [c.dataset.testid.split("-")[2], c.textContent.trim()]));

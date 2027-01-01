@@ -5,6 +5,7 @@ import { chunk, LazyBoundary } from "@/lib/lazy";
 import { Button } from "@/components/ui/button";
 import { useGame } from "@/lib/game/store";
 import { ChatBox, SeatBubbles } from "@/components/game/Chat";
+import { ExtrasNote } from "@/components/game/chunks";
 import type { Seat } from "@/lib/net/table";
 
 const lobby = chunk(() => import("@/components/game/LobbyView"));
@@ -15,7 +16,12 @@ const HowTo = rules.pick(m => m.HowTo);
 const Card = chunk(() => import("@/components/game/OtherProfileCard")).pick(m => m.OtherProfileCard);
 void lobby.prefetch();
 export function Lobby() {
-  return <LobbyView Numbers={NumbersSwitch} ConnectionStatus={ConnectionStatus} ChatBox={ChatBox} SeatBubbles={SeatBubbles} HowTo={HowTo} SeatName={SeatName} prefetchRules={rules.prefetch} fitCode={fitLobbyCode} />;
+  return <LobbyView Numbers={NumbersSwitch} ConnectionStatus={ConnectionStatus} ChatBox={ChatBox} SeatBubbles={SeatBubbles} HowTo={HowTo} SeatName={SeatName} prefetchRules={rules.prefetch} fitCode={fitLobbyCode}><Extras /></LobbyView>;
+}
+
+// Which extras this table plays with (docs/design/extras.md); nothing with none.
+function Extras() {
+  return useGame((s) => s.tableExtras[0]) ? <LazyBoundary failed={null}><ExtrasNote /></LazyBoundary> : null;
 }
 
 // #3333: on the title, in the error line's place, when the host refuses a second table: the way back to the first one, or

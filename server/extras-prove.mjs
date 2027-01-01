@@ -11,6 +11,7 @@ import WebSocket from "./node_modules/ws/wrapper.mjs";
 import { hostPort as waitForHostPort } from "../scripts/proof-host-port.mjs";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
+import { botReaction } from "../src/lib/game/bot-reactions.ts";
 import { createExpandedGame } from "../src/lib/game/expanded.ts";
 import { addExtras, ASH, DRY, EXTRAS, extrasBotAction, extrasStep, HEAT, readExtras, TEAM_TARGET } from "../src/lib/game/extras.ts";
 import { applyAction, stealTargets, teamOf, totalVP } from "../src/lib/game/rules.ts";
@@ -226,6 +227,22 @@ check("two against two: seated apart, no theft between partners, goods passed, p
   assert.equal(passed.state.players.find((p) => p.id === me.id).resources.ore, 0);
   assert.match(applyAction(passed.state, me.id, { type: "passGoods", to: mate, resource: "ore" }).error, /lack/);
   assert.equal(addExtras(createGame({ seed: 1, humans: [], bots: 3 }), ["teams"]).extras.teams, undefined, "three players play without pairs");
+});
+
+check("teams: at the end, the winner's partner does not say \"So close.\"; a bot of the other pair does", () => {
+  let before;
+  const over = playOn(deal(["teams"], 7), undefined, (g) => (before = g));
+  const mates = teamOf(over, over.winner);
+  // A copy where only the given seats have 8 points or more to show: four strongholds each.
+  const close = (ids) => {
+    const g = structuredClone(over);
+    g.vertices.forEach((v, i) => (v.building = i < ids.length * 4 ? { kind: "stronghold", playerId: ids[Math.floor(i / 4)] } : null));
+    return g;
+  };
+  const partner = mates.find((id) => id !== over.winner);
+  const other = over.players.find((p) => !mates.includes(p.id)).id;
+  assert.equal(botReaction(before, close([partner])), null);
+  assert.equal(botReaction(before, close([partner, other]))?.seat, other);
 });
 
 // Did this step move the wayfarer onto a partner's land while another hex would have blocked only the other pair? Null: no move.

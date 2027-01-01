@@ -1,11 +1,14 @@
 // #3113: the game in WebKit, the engine of Safari and of every browser on an iPhone. Every other browser proof runs in
 // Chromium. The built page, served by server/host.mjs as on game night, on Playwright's iPhone 17 Pro Max (440 px wide, touch):
 // 1. A fresh visit: the loading screen fills, Start opens the title, Play with bots starts a practice game.
-// 2. Practice: two outposts and two paths by tapping the board and Place, then three turns with Roll and End turn.
+// 2. Practice: two outposts and two paths by tapping the board and Place, then three turns with Roll and End turn. Each piece has its
+//    first-game tip in words, with Skip tips in reach, and sideways (step 4) the tip lies over no hex (#3342).
 // 3. How to play, Costs, Game log, Sound, Build and Trade each open on the screen, and Close takes the tap.
 // 4. The phone turns sideways and back, and the game carries on.
 // 5. Online: one phone hosts, a second joins by its code, a bot takes the third seat. The two trade 1 for 1, a chat line
 //    crosses, one phone loses its connection and comes back, and it closes the tab, opens a new one and comes back.
+// 6. Pass and play: End turn puts "Pass to" the next seat over the tray (#3262). No hand shows until Show my hand is tapped,
+//    upright, sideways and after a reload, and then it is the next seat's.
 // After each step: no page error, console error or HTTP error (400 and up), nothing wider than the screen, and the controls the step
 // uses are on the screen and take a tap. At each board step a screenshot must hold a painted board, not one flat colour.
 // The dice and the bots are random, so a 7 (the discard and the wayfarer) is answered through the store when it comes.
@@ -233,6 +236,19 @@ async function turnPhone(p, to, tag) {
   await painted(p, tag);
 }
 
+// The first-game tip in these words, inside the screen, over no hex when `clear`, and its Skip takes a tap (which it is not given).
+async function tip(p, step, words, clear) {
+  const card = p.page.getByTestId("first-game-coach").filter({ hasText: words });
+  await card.waitFor();
+  await takesTap(p, `Skip tips, ${step}`, card.getByRole("button", { name: "Skip tips" }));
+  const over = await card.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return window.__isle.cueBoxes(window.__emberisle.getState().state.hexes.map((h) => h.id)).filter((b) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top).length;
+  });
+  if (clear) assert.equal(over, 0, `${p.name}, ${step}: the tip lies over ${over} hexes`);
+  ok(`${p.name}: ${step}, tip "${(await card.locator("p").innerText()).trim()}"`);
+}
+
 async function practice() {
   // 1 and 2. A practice game from a fresh visit. (Chromium's pages from proof-browser skip the loading screen.)
   const a = await phone("Solo", ENGINE === "webkit" ? { intro: true } : {});
@@ -247,7 +263,11 @@ async function practice() {
     await waiting(a);
     const g = await game(a);
     if (g.phase === "roll") break;
-    if (g.phase.startsWith("setup")) placed++;
+    if (g.phase.startsWith("setup")) {
+      // The opening's tips end with the second outpost, so its path has none.
+      if (placed < 3) await tip(a, `piece ${placed + 1}`, g.phase === "setupRoad" ? "Place a path from your outpost. Drag the island to turn it." : placed ? "Place your second outpost." : "Place an outpost. Hexes with a 6 or an 8 pay most often.");
+      placed++;
+    }
     await play(a);
   }
   assert.equal(placed, 4, "two outposts and two paths");
@@ -286,6 +306,7 @@ async function practice() {
 
   // 4. Sideways and back.
   await turnPhone(a, SIDEWAYS, "sideways");
+  await tip(a, "sideways", "Tip ·", true);
   await turnPhone(a, PHONE.viewport, "upright again");
   const { seq } = await game(a);
   await tap(a, "End turn");
@@ -392,6 +413,88 @@ async function online() {
   await painted(j, "back in a new tab");
 }
 
+async function passing() {
+  // 6. One phone, handed round. The opening places itself, the way a tap on a mark does; the turns are played by touch.
+  const p = await phone("Passed round");
+  await tap(p, "Pass and play");
+  await until(p, "a pass and play game", () => window.__emberisle.getState().state && window.__isle?.lastState);
+  await p.page.evaluate(() => {
+    const now = () => window.__emberisle.getState();
+    for (let n = 0; /^(rollOff|setup)/.test(now().state.phase); n++) {
+      if (n > 200) throw new Error("the opening never ended");
+      const { vertices, edges } = now().highlights();
+      if (now().state.phase === "rollOff") now().dispatch({ type: "roll" });
+      else if (vertices.length) now().pickVertex(vertices[0]);
+      else now().pickEdge(edges[0]);
+    }
+  });
+  const cover = p.page.getByTestId("pass-cover");
+  const hand = p.page.getByTestId("hand-dock");
+  const current = () => p.page.evaluate(() => window.__emberisle.getState().state.current);
+  const covered = async (step) => {
+    await takesTap(p, `Show my hand, ${step}`, button(p, "Show my hand"));
+    const name = await p.page.evaluate(() => {
+      const { players, current } = window.__emberisle.getState().state;
+      return players.find((q) => q.id === current).name;
+    });
+    assert.ok((await cover.innerText()).startsWith(`Pass to ${name}`), `${p.name}, ${step}: the cover names ${name}`);
+    assert.equal(await hand.filter({ visible: true }).count(), 0, `${p.name}, ${step}: no hand shows under the cover`);
+    await clean(p, step);
+  };
+  const show = async () => {
+    await p.page.waitForTimeout(500); // a second tap this close to the first does nothing, on purpose
+    await tap(p, "Show my hand");
+    await cover.waitFor({ state: "detached" });
+    await hand.waitFor();
+    assert.equal(await hand.getAttribute("data-seat"), await current(), `${p.name}: the hand is the next seat's`);
+  };
+  // One turn by touch. The hands are too small to owe a discard yet, so a 7 only moves the wayfarer.
+  const turn = async () => {
+    const { seq } = await game(p);
+    await tap(p, "Roll");
+    await moved(p, seq);
+    await p.page.evaluate(() => {
+      const s = window.__emberisle.getState();
+      if (s.state.phase !== "robber") return;
+      s.pickHex(s.highlights().hexes[0]);
+      const steal = window.__emberisle.getState().pendingSteal;
+      if (steal) s.chooseSteal(steal.targets[0]);
+    });
+    const from = await current();
+    await tap(p, "End turn");
+    await cover.waitFor();
+    assert.notEqual(await current(), from, `${p.name}: the turn passed on`);
+  };
+
+  // The seat that places last also has the first turn, so the phone stays where it is.
+  await hand.waitFor();
+  assert.equal(await cover.count(), 0, `${p.name}: no cover for the seat that has the phone`);
+  await turn();
+  await covered("the next turn covered");
+  await p.page.setViewportSize(SIDEWAYS);
+  await until(p, "the turned board", (w) => innerWidth === w && document.querySelector("canvas")?.clientWidth === w, SIDEWAYS.width);
+  await covered("covered sideways");
+  await show();
+  await clean(p, "the hand shown sideways");
+  await p.page.setViewportSize(PHONE.viewport);
+  await until(p, "the turned board", (w) => innerWidth === w && document.querySelector("canvas")?.clientWidth === w, PHONE.viewport.width);
+
+  // The reload waits for the page's last chunks: online() says what WebKit does when it cuts one off.
+  const before = await game(p);
+  await p.page.waitForLoadState("networkidle");
+  await p.page.reload();
+  await until(p, "the same game after a reload", (seq) => {
+    const s = window.__emberisle?.getState();
+    return s?.screen === "play" && s.state?.seq === seq && window.__isle?.lastState;
+  }, before.seq);
+  await covered("covered after a reload");
+  await show();
+  await painted(p, "the hand shown after a reload");
+  await turn();
+  await clean(p, "the passed game carries on");
+  await p.ctx.close();
+}
+
 let origin;
 let code = 0;
 try {
@@ -404,12 +507,13 @@ try {
     });
   });
   origin = `http://127.0.0.1:${port}/`;
-  browser = await (ENGINE === "webkit" ? webkit : chromium).launch();
+  browser = await (ENGINE === "webkit" ? webkit.launch() : chromium.launch({ saved: true, cover: true }));
   console.log(`webkit-prove: ${browser.browserType().name()} ${browser.version()}, ${PHONE.viewport.width}x${PHONE.viewport.height} at ${PHONE.deviceScaleFactor}x`);
   assert.equal(browser.browserType().name(), ENGINE, "the engine under test");
 
   if (PART !== "online") await practice();
   if (PART !== "practice") await online();
+  if (!PART) await passing();
   console.log(`webkit-prove: PASS in ${((Date.now() - T0) / 1000).toFixed(1)}s`);
 } catch (e) {
   console.error("FAIL", e);

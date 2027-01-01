@@ -112,7 +112,9 @@ try {
     });
   }, g);
 
-  const legalVertexId = g.vertices[0].id;
+  // A corner with one paying number, so its hint ("Pays on 4", #3342) is short enough to fit centred at every spot below.
+  const pays = (v) => v.hexes.filter((id) => g.hexes.find((h) => h.id === id)?.pip).length;
+  const legalVertexId = g.vertices.find((v) => pays(v) === 1).id;
   const hint = page.getByTestId("setup-pip-hint");
 
   // 2. SetupPipHints: finite coordinates show hint, switching to NaN removes it cleanly

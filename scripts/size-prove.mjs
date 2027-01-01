@@ -88,7 +88,9 @@ const CEILINGS = [
   { name: "harbor-jelly", gzipBytes: 11500 },
   // 9,400 B, 2026-12-27: online play's own file is at 8,907 B on main, and the reviewed online fixes waiting in #3244 and #3319
   // bring it to about 9,000 B. Room for those and the next few. Claude's call under Jarrod's size delegation (2026-11-30).
-  { name: "online", gzipBytes: 9400 },
+  // #3314: raised from 9,400 B to 9,600 B on 2026-12-28, the project coordinator's decision under Jarrod's size delegation
+  // (2026-11-30). Main sat at 9,38x B after #3093 and #3360, the chat rows change measures 9.45 kB, and #3275 touches this file next.
+  { name: "online", gzipBytes: 9600 },
   // #899: Chat C's Sounds & stickers tab and seat bubbles load as their own chunk, prefetched by online; measured 2.20 kB.
   // #2867: 2,900 to 3,300 B for placing a large-text bubble beside Open chat; measured 3.20 kB.
   { name: "Reactions", gzipBytes: 3300 },
@@ -107,13 +109,16 @@ const CEILINGS = [
   { name: "SetupReference", gzipBytes: 2200 },
   // moments 5,850 B: the notice for a player who left (#3346, PR #3410), measured 5,785 B (main 4,909 B). 2026-12-27, set in the
   // dispatch thread under Jarrod's size delegation.
-  { name: "moments", gzipBytes: 5850 },
+  // 2026-12-28: 5,850 -> 5,950. The first-game tips (#3342) took main to 5,833 B, and the "Pass to Seat" cover (#3262) makes it 5,854 B.
+  { name: "moments", gzipBytes: 5950 },
   // #721, 2026-11-29: new chunks only, set by Claude Opus 5.5 under the 2026-11-28 standing delegation (DECISIONS), measured
   // plus about 10%. BotMoment is a bot's centre line with its feed and queue (3,232 B). stage is useStage and SeatDot, now
   // shared by moments and BotMoment (822 B); moments shrank from 4,485 B to 3,970 B.
   // #725 leaf 2 (PR #2179), 2026-12-11: 3,600 B to 4,350 B, the client bot event feed (measured 3,947 B). Dispatcher, Claude Opus 5.5, under Jarrod's size delegation (2026-11-30, 2026-12-10).
   { name: "BotMoment", gzipBytes: 4350 },
   { name: "stage", gzipBytes: 950 },
+  // #3238: a new chunk only, a bot's two-word reaction at its seat with the rules that pick the line (measured 2,310 B), plus about 10%. Proposed by the builder; the project dispatch thread decides sizes (DECISIONS, 2026-11-28).
+  { name: "BotReaction", gzipBytes: 2550 },
   { name: "VictoryTargetSelect", gzipBytes: 1000 },
   // #538: coast inspection UI loads separately; measured 1030 B.
   { name: "DockInspection", gzipBytes: 1200 },
@@ -155,6 +160,8 @@ const CEILINGS = [
   // #2548, 2026-12-22: preventScroll on both focus calls, measured 577 B; ceiling 600 B decided by Claude under Jarrod's size delegation
   // (2026-11-30, "you have full control over game size").
   { name: "focus-trap", gzipBytes: 600 },
+  // #3331, 2026-12-27: the one open and close every sheet shares (src/lib/sheet-motion.ts); measured 677 B. New chunk.
+  { name: "sheet-motion", gzipBytes: 750 },
   // #766 slice 2, 2026-11-07. ProfileForms: measured 2,182 B. eye-off (the EyeOff icon the bundler split out): measured
   // 292 B. Ceilings decided by Opus per q-size-standing (PR #1401 review).
   { name: "ProfileForms", gzipBytes: 2350 },
@@ -261,6 +268,9 @@ const CEILINGS = [
   // #3180, 2026-12-27: puts the hexes a fog reveal uncovers on the board that is up, loaded with a fog table; measured 2,331 B.
   // New chunk only; proposed (about 10% over), Claude in the project dispatch thread sets this ceiling.
   { name: "jelly-reveal", gzipBytes: 2600 },
+  // #3528, 2026-12-28: the lamps' soft glow (src/lib/scene/lamp-glow.ts), loaded as a full board's scenes show; measured 2,013 B.
+  // New chunk only (about 10% over), under Jarrod's size delegation (2026-11-30, 2026-12-10).
+  { name: "lamp-glow", gzipBytes: 2250 },
 ];
 
 // Growth allowance against the base, in gzip bytes. index is fixed at 400 B; the others take 0.33% of the base size, at least 200 B.

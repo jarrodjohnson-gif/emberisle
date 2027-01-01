@@ -147,24 +147,31 @@ async function open(how, { press = true, slowChunk = false } = {}) {
   if (slowChunk) {
     const gate = new Promise((r) => { release = r; });
     await page.route("**/sound-gain.ts*", async (route) => { await gate; await route.continue(); });
-    // The chunk is in place once it listens for presses; its listener is the one that calls wake().
-    await page.addInitScript(() => {
-      const listen = window.addEventListener;
-      window.addEventListener = function (type, fn, how) { if (type === "touchend" && String(fn).includes("wake")) window.__gainLoaded = true; return listen.call(window, type, fn, how); };
-    });
   }
+  // The chunk is in place once it listens for presses; its listener is the one that calls wake().
+  await page.addInitScript(() => {
+    const listen = window.addEventListener;
+    window.addEventListener = function (type, fn, how) { if (type === "touchend" && String(fn).includes("wake")) window.__gainLoaded = true; return listen.call(window, type, fn, how); };
+  });
   await page.addInitScript(setup, how);
   if (how.audio === "none") await page.addInitScript(() => { window.__level = (f) => { const a = window.__audios.find((x) => x.src.endsWith(f)); return !a || a.paused ? null : a.muted ? 0 : window.__realVolume(a); }; });
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__emberisle);
   await page.evaluate(async () => { window.S = await import("/src/lib/sound.ts"); window.M = await import("/src/lib/sound-settings.ts"); });
   await sleep(400); // the page's own look at `volume` waits 100 ms
+  // #3543: a press starts the context only when the chunk is there to hear it. On a slow machine it can take longer than the wait above.
+  if (how.lock && how.audio !== "none" && !slowChunk) await page.waitForFunction(() => window.__gainLoaded, undefined, { timeout: 10_000 });
   if (press) await page.keyboard.press("Shift");
   const level = (file) => page.evaluate((f) => window.__level(f), file);
+  // #3534: a clip that a step measures more than once repeats until the step stops it, so a slow machine can't look after its end.
+  const keepOn = (file) => page.evaluate((f) => { window.__audios.find((x) => x.src.endsWith(f)).loop = true; }, file);
+  // What a failed look says besides the level: a clip that never started, ran out, or has no sound yet all measure null.
+  const state = (file) => page.evaluate((f) => { const a = window.__audios.find((x) => x.src.endsWith(f)); return a ? `paused ${a.paused}, ended ${a.ended}, at ${a.currentTime.toFixed(2)} of ${a.duration} s, ready ${a.readyState}` : "never asked to play"; }, file);
   let last;
-  const heard = (file, want, what) =>
+  const look = (file, want, what) =>
     until(async () => { last = await level(file); return last !== null && Math.abs(last - want) <= Math.max(0.0005, want * 0.03); }, `${what}: ${file} at ${want}`)
       .catch((e) => { throw new Error(`${e.message}, heard ${last}`); });
+  const heard = (file, want, what) => look(file, want, what).catch(async (e) => { throw new Error(`${e.message} (${await state(file)})`); });
   const S = (fn, ...a) => page.evaluate(([f, x]) => window.S[f](...x), [fn, a]);
   const M = (fn, ...a) => page.evaluate(([f, x]) => window.M[f](...x), [fn, a]);
   // Plays a clip again and again until its level is measured: some are shorter than the wait between two looks.
@@ -177,7 +184,7 @@ async function open(how, { press = true, slowChunk = false } = {}) {
       return got !== null && Math.abs(got - want) <= Math.max(0.0005, want * 0.05);
     }, `${what}: ${file} at ${want}`).catch((e) => { throw new Error(`${e.message}, heard ${got}`); });
   };
-  return { page, context, requests, level, heard, heardClip, S, M, release };
+  return { page, context, requests, level, heard, heardClip, keepOn, S, M, release };
 }
 
 async function run(what, how, opts, body) {
@@ -194,10 +201,11 @@ async function run(what, how, opts, body) {
 }
 
 // The same levels are asked of a page whose `volume` works and of the two that ignore it.
-async function sliders({ level, heard, heardClip, S, M }) {
+async function sliders({ level, heard, heardClip, keepOn, S, M }) {
   await heard(TRACK, 0.12, "music at 100%");
   await S("play", "game_start");
   await heard("game_start.mp3", 1, "the sting");
+  await keepOn("game_start.mp3");
   await heard(TRACK, 0.036, "music dips under it");
   await M("setMasterVolume", 0.5);
   await heard("game_start.mp3", 0.5, "All sound 50%, on a playing clip");
@@ -217,6 +225,9 @@ async function sliders({ level, heard, heardClip, S, M }) {
   await M("setMasterVolume", 1);
   await M("setCategoryVolume", "music", 1);
   await S("play", "match_point");
+  // A clip can start up to 150 ms after it was asked for (sound.ts paces them). Silenced before that, it never starts.
+  await heard("match_point.mp3", 0.8, "match point plays");
+  await keepOn("match_point.mp3");
   await heard(TRACK, 0.036, "match point dips the music");
   await M("setCategoryMuted", "memes", true);
   await heard("match_point.mp3", 0, "a silenced sting");
@@ -279,10 +290,11 @@ try {
     await heard(TRACK, 0.12, "once the context runs");
   });
 
-  await run("mute silences a playing clip and the music", { lock: "late" }, {}, async ({ heard, page, S }) => {
+  await run("mute silences a playing clip and the music", { lock: "late" }, {}, async ({ heard, keepOn, page, S }) => {
     await heard(TRACK, 0.12, "before");
     await S("play", "sb_wololo");
     await heard("sb_wololo.mp3", 1, "before");
+    await keepOn("sb_wololo.mp3");
     await S("setMuted", true);
     await heard("sb_wololo.mp3", 0, "muted, still running out");
     assert.equal(await page.evaluate((f) => window.__audios.find((a) => a.src.endsWith(f)).paused, TRACK), true, "the music stops");

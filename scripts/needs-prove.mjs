@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from 'vite';
 import { createGame } from '../src/lib/game/board.ts';
 
@@ -276,6 +277,7 @@ try{
   await page.screenshot({path:path.join(captureDirectory,`needs-${width}x${height}-menu.png`)});
   await page.keyboard.press('Escape');
   await page.evaluate(()=>window.__emberisle.getState().setTradeOpen(true));
+  await sheetAtRest(page.getByTestId('trade-panel'));
   await page.screenshot({path:path.join(captureDirectory,`needs-${width}x${height}-picker.png`)});
   // #1537 one tray: the Need picker is gone; the Get row carries the other seats' need dots.
   const picker=await page.locator('[data-testid="trade-want-row"]').evaluate(field=>{
@@ -327,6 +329,7 @@ try{
     useLocalNeeds.setState({},true);g.setState({mode:'ai',screen:'play',state,localId:'p0',spectator:false,tradeOpen:false,offer:null,declined:[]});g.getState().setTradeOpen(true);
    },names);
    await page.getByTestId('trade-panel').waitFor();
+   await sheetAtRest(page.getByTestId('trade-panel'));
    // Zero published needs means zero dots, so the dot count is already true before the trade chunk mounts.
    await page.locator('[data-testid="trade-want-row"]').waitFor();
    const frames={};

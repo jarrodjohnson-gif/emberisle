@@ -1,11 +1,8 @@
 // The browser (or a Node proof) talking to server/host.mjs. Design: docs/design/online-client.md.
 import type { Action, Extra, GameState, NumberTokens, Resource, VictoryTarget, WayfarerMode } from "@/lib/game/types";
 import type { FeedEnvelope } from "@/lib/game/feed";
-import { PROTO, TABLE_CAPS as CAPS } from "@/lib/net/proto";
+import { PROTO, TABLE_CAPS as CAPS, TABLE_EVENTS as ALLOWED_EVENTS } from "@/lib/net/proto";
 import type { ProfileAttachment } from "@/lib/net/profiles";
-
-// The plain events the client passes on as they come.
-const ALLOWED_EVENTS = ["seats", "rolled", "chat", "react", "tradeOffer", "tradeCounter", "tradeCounterClosed", "tradeDeclined", "tradeClosed", "ttt", "profileError", "tableProfileCard", "tableClosed"];
 
 export interface Seat {
   id: string;
@@ -326,8 +323,21 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   let heardAt = 0;
   let awaitingState = false;
   const health = (status: ConnectionHealth["status"], rtt: number | null = null) => on.health?.({ status, rtt });
+  // #3254: runs from a move until the host's next frame of any kind. The host answers every move, so 5 s without one means
+  // the connection is dead, and a move uses none of the probes' budget. A page that slept or froze through the 5 s may not
+  // have read its answer yet, so it listens for another 5 s.
+  let answerTimer: ReturnType<typeof setTimeout> | undefined;
+  const awaitAnswer = () => {
+    const late = performance.now() + 5500;
+    answerTimer = setTimeout(() => (performance.now() > late ? awaitAnswer() : drop()), 5000);
+  };
+  const answered = () => {
+    clearTimeout(answerTimer);
+    answerTimer = undefined;
+  };
   // The connection is over: no more probes, moves or votes on it.
   const stopHealth = () => {
+    answered();
     clearTimeout(healthTimer);
     healthTimer = probe = undefined;
     stamp = null;
@@ -389,6 +399,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
   const act = (msg: Record<string, unknown> | null) => {
     if (!msg || !stamp || ws.readyState !== 1 || rejoining) return false;
     raw({ ...msg, ...stamp, cid: randomNonce() });
+    if (!answerTimer) awaitAnswer();
     return true;
   };
 
@@ -466,6 +477,7 @@ export function connectTable(url: string, on: Partial<TableEvents>, Socket?: Soc
     ws.onmessage = (ev) => {
       if (sock !== ws) return;
       heardAt = performance.now();
+      answered();
       let msg: { type: string }, type: string;
       try { type = (msg = JSON.parse(ev.data as string)).type; } catch { return; }
       try { handle(msg); } catch (err) {

@@ -57,6 +57,7 @@ import type { AppearanceHost } from "@/lib/scene/appearance-controller";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
 import type { ExtrasScene } from "@/lib/scene/extras-scene";
 import type { AwardMarkers } from "@/lib/scene/award-markers";
+import type { LampGlow } from "@/lib/scene/lamp-glow";
 import { boxOf, findSpot, meets, type DiceSpot } from "@/lib/scene/dice-spot";
 import type { PayoutFlights } from "@/lib/scene/payout-flight";
 import { FrameShare } from "@/lib/scene/frame-share";
@@ -287,6 +288,8 @@ export class IsleRenderer {
   // The island's Hex Jelly scenes, batched (jelly-board.ts), once built; until then `slabs` stand in.
   private get jelly(): JellyBoard | null { return this.landState.displayed === "jelly" ? this.appearance as JellyBoard | null : null; }
   private appearance: LandAppearance | null = null;
+  // The lamps' glow, once appearance-controller.ts has loaded it.
+  private lamps: LampGlow | null = null;
   private landState: Omit<LandStatus, "quality" | "ready"> = { requested: "jelly", displayed: null, loading: false, error: null };
   private appearanceRetry: ReturnType<typeof setTimeout> | undefined;
   onLand: (status: LandStatus) => void = () => {};
@@ -1239,6 +1242,8 @@ export class IsleRenderer {
     this.appearance = null;
     this.shore?.dispose();
     this.shore = null;
+    this.lamps?.dispose();
+    this.lamps = null;
     this.liteMarkTex?.dispose();
     this.liteMarkTex = null;
     this.freeSpent();
@@ -1898,7 +1903,7 @@ export class IsleRenderer {
     // waits as long as it must (a hidden page, a busy GPU).
     const covered = boot.intro && !boot.lift;
     if (covered && (!this.stale || this.hold-- > 0)) return;
-    const busy = covered || ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active || this.ripple.active;
+    const busy = covered || ratting || flying || now < this.busyUntil || this.flashes.length > 0 || this.payingPieces.length > 0 || !!this.appearance?.busy() || this.dust.active || this.ripple.active || !!this.lamps?.fading;
     const gap = calm ? (busy ? 0 : Infinity) : this.titleMode ? (boot.lift ? 0 : 1000 / 30) : this.walk || pulsing || busy ? 0 : 1000 / 12;
     if (now - this.lastFrame < gap - 2) return;
     // Camera constraints and glides are input state: process them even when the next draw waits on the GPU.
@@ -2197,6 +2202,7 @@ export class IsleRenderer {
     this.poseTokens();
     this.seeLand();
     this.fadeSea();
+    this.lamps?.step(this.calm());
     if (lift) {
       const fog = this.scene.fog as THREE.Fog;
       fog.near *= 1 + lift;

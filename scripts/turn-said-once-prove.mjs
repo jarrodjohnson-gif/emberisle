@@ -90,8 +90,18 @@ async function run(width, height, touch) {
     await frames(page);
   };
   await say(`Bot passed for Pine; ${TURN}`);
-  const passed = await read(page);
+  const first = await read(page);
   await page.screenshot({ path: path.join(SHOTS, `${tag}-passed.png`) });
+  // Sideways the tip stands in the line's own place under the title (#3342), so there the line is read once Skip has put the tip away.
+  const stands = await page.evaluate(() => !!document.querySelector('.tray-top > [data-testid="first-game-coach"]'));
+  check(`${tag}: ${width === 844 ? "the tip stands in the line's place" : "the tip and the line both show"}`, stands === (width === 844) && (first.says === "") === stands, { stands, first });
+  if (stands) {
+    // Not a press on the page: that would send the stamp away with it.
+    await page.getByRole("button", { name: "Skip tips" }).evaluate((el) => el.click());
+    await frames(page);
+  }
+  const passed = { ...(await read(page)), tip: first.tip };
+  check(`${tag}: the tray stays where it is with or without the tip`, passed.tray.join() === first.tray.join(), { first, passed });
   check(`${tag}: the stamp and the tip are up on your first roll`, passed.stamp && passed.tip === "2" && passed.phase === "roll" && passed.last.endsWith(TURN), passed);
   check(`${tag}: the line does not say it is your turn`, !/turn/.test(passed.says), passed);
   check(`${tag}: the line keeps the rest of its news`, passed.says === "Bot passed for Pine.", passed);

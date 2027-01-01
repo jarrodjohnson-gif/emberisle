@@ -141,13 +141,14 @@ async function sandbox(name) {
         p.once("exit", (code) => reject(new Error(`${name}: ${args.at(-1)} exited ${code}`)));
       });
     },
-    // The one line the script prints, read when it exits: the host it leaves running keeps going.
+    // The one line the script prints, read once its output has ended ("close"): "exit" can come before the line has arrived
+    // (#3529). The host it leaves running writes to its own log, so it does not hold this output open; if it did, this says so.
     up: () => new Promise((resolve, reject) => {
       const p = spawn("bash", ["scripts/emberisle-up.sh"], { cwd: checkout, env, stdio: ["ignore", "pipe", "inherit"] });
       let out = "";
       p.stdout.on("data", (d) => (out += d));
-      const limit = setTimeout(() => { p.kill("SIGKILL"); reject(new Error(`${name}: no answer in 60 s: ${out}`)); }, 60_000);
-      p.once("exit", (code) => { clearTimeout(limit); setImmediate(() => resolve({ code, out: out.trim() })); });
+      const limit = setTimeout(() => { p.kill("SIGKILL"); reject(new Error(`${name}: ${p.exitCode === null ? "no answer" : "it ended, but its output is still open"} in 60 s: ${out}`)); }, 60_000);
+      p.once("close", (code) => { clearTimeout(limit); resolve({ code, out: out.trim() }); });
     }),
   };
   sandboxes.push(box);

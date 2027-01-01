@@ -124,6 +124,7 @@ export function makeBruno(): Bruno {
   lantern.add(mesh(merge([part(new THREE.BoxGeometry(1, 1, 1), "#2a2420", [0, 0.008, 0], [0, 0, 0], [0.007, 0.002, 0.007]), part(cyl(0.0006, 0.0006, 4), "#2a2420", [0, 0.012, 0], [0, 0, 0], [1, 0.008, 1])])));
   const flame = mesh(new THREE.SphereGeometry(0.0042, 10, 8), lanternMat);
   flame.castShadow = false;
+  flame.userData["lamp"] = ["#ffa53a", 0.3, 0.6]; // lamp-glow.ts: dimmer than the island's own lights
   lantern.add(flame);
   torso.add(lantern);
 

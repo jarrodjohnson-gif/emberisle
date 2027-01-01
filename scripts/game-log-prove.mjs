@@ -32,6 +32,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "./proof-browser.mjs";
+import { sheetAtRest } from "./sheet-at-rest.mjs";
 import { createServer } from "vite";
 import { chooseBotAction, logBotAction } from "../src/lib/game/ai.ts";
 import { createGame } from "../src/lib/game/board.ts";
@@ -210,12 +211,14 @@ try {
       await press(menuButton);
       const row = page.getByTestId("log-entry");
       await row.waitFor();
+      await sheetAtRest(row);
       const box = await row.boundingBox();
       check(box.height >= 44 && box.width >= 44, `${tag}: the Game log row is ${box.width}x${box.height}, under 44 px`);
       check((await row.textContent()).trim() === "Game log", `${tag}: the row reads "${(await row.textContent()).trim()}"`);
       if (picture) await shot(picture);
       await press(row);
       await sheet.waitFor();
+      await sheetAtRest(sheet);
       check((await page.getByTestId("table-menu").count()) === 0, `${tag}: the menu closes behind the sheet`);
       await settle();
     };
@@ -380,6 +383,7 @@ try {
     await page.evaluate((lines) => window.__emberisle.setState({ gameLog: lines.map((text) => ({ at: 0, text })) }), short);
     await page.getByTestId("log-entry").tap();
     await page.getByTestId("game-log").waitFor();
+    await sheetAtRest(page.getByTestId("game-log"));
     const read = await readSheet(page);
     const turns = read.turns.map((t) => ({ name: t.name, sum: t.sum, lines: t.lines }));
     check(JSON.stringify(turns) === JSON.stringify(expected(short)) && JSON.stringify(turns[0]?.lines) === JSON.stringify(["Tide gains 2 wheat.", "Pine gains 1 wheat.", "The bank is short of stone; nobody gains it."]), `hotseat: with the chunk back the next press opens the log, and a short bank keeps its line ${JSON.stringify(turns)}`);
@@ -438,6 +442,7 @@ try {
     await page.getByRole("button", { name: "Table menu" }).tap();
     await page.getByTestId("log-entry").tap();
     await page.getByTestId("game-log").waitFor();
+    await sheetAtRest(page.getByTestId("game-log"));
     await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); });
     const s = await readSheet(page);
     const at = "practice, real bots";
@@ -592,6 +597,7 @@ try {
         await page.getByRole("button", { name: "Table menu" }).click();
         await page.getByTestId("log-entry").click();
         await page.getByTestId("game-log").waitFor();
+        await sheetAtRest(page.getByTestId("game-log"));
         await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); });
         const s = await readSheet(page);
         sameAsStore(s, who);
