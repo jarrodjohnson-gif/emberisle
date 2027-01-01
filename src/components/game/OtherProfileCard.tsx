@@ -5,11 +5,15 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SeatDot } from "@/components/game/SeatDot";
+import { options } from "@/components/game/chunks";
+import { LazyBoundary } from "@/lib/lazy";
 import { useBackdropClose } from "@/lib/backdrop-close";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { cardReply, useGame } from "@/lib/game/store";
 import { play } from "@/lib/sound";
 import type { ProfileCardReply, Seat } from "@/lib/net/table";
+
+const Versus = options.pick((m) => m.Versus);
 
 // Each request has its own id, and the host sends it back. An answer to an earlier request is dropped.
 let requests = 0;
@@ -72,9 +76,12 @@ export function OtherProfileCard({ seat, opener, onClose }: { seat: Seat; opener
             <p data-testid="other-profile-loading" className="text-muted">Loading…</p>
           ) : !card ? (
             <p data-testid="other-profile-error" className="text-muted">Profiles unavailable on this host.</p>
-          ) : card.catchphrase ? (
-            <p data-testid="other-profile-catchphrase" className="break-words text-fg">“{card.catchphrase}”</p>
-          ) : null}
+          ) : (
+            <>
+              {card.catchphrase ? <p data-testid="other-profile-catchphrase" className="break-words text-fg">“{card.catchphrase}”</p> : null}
+              {card.versus ? <LazyBoundary failed={null}><Versus name={card.displayName} {...card.versus} /></LazyBoundary> : null}
+            </>
+          )}
         </div>
       </div>
     </div>,

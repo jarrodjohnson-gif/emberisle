@@ -3,7 +3,7 @@
 // dispatches, never touches GameState, saves, the log or messages, and no timer in play waits for it, so a bot's turn is as
 // long with reactions as without. It reads only what every seat and watcher is sent (card counts, never kinds), so the
 // same line shows in practice and at an online table.
-import { legalSettle, publicVP } from "./rules";
+import { legalSettle, publicVP, teamOf } from "./rules";
 import type { GameState, PlayerState } from "./types";
 
 // The six lines, in the owner's words (issue #3238). `close` is said by a bot that loses with this many points or more.
@@ -55,10 +55,12 @@ export function botReaction(before: GameState | null | undefined, after: GameSta
   // The log names players, so two seats with one name cannot be told apart: say nothing rather than guess.
   if (new Set(after.players.map((p) => p.name)).size !== after.players.length) return null;
 
-  // "So close.": the game ends and a bot that did not win has 8 points or more. The closest one says it.
+  // "So close.": the game ends and a bot that did not win has 8 points or more. The closest one says it. The winner's
+  // partner in two against two won as well, so it says nothing.
   if (after.phase === "over") {
+    const won = teamOf(after, after.winner ?? "");
     const near = bots
-      .filter((p) => p.id !== after.winner && publicVP(after, p.id) >= CLOSE_POINTS)
+      .filter((p) => !won.includes(p.id) && publicVP(after, p.id) >= CLOSE_POINTS)
       .sort((a, b) => publicVP(after, b.id) - publicVP(after, a.id))[0];
     return near ? said(near, "close") : null;
   }

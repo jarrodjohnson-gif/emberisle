@@ -6,6 +6,7 @@
 //   buttons; a held Fortune in that row is, and opens the fortunes;
 // - the online clock, "more time", its vote and the error line show whole on the screen, hold their words, and cover no button or the status line;
 // - every button's middle belongs to it, and every one is at least 44 px both ways.
+// - with the table extras on (#3030) all of it holds too, at the height that table's own line needs, a button in it or not.
 // Each check runs on main's layout too: without `.hud-steady` it fails. Run: npm run steady-tray-prove
 import { createServer } from "vite";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
@@ -22,6 +23,9 @@ const VIEWS = [
   { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
   { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 }, text: 32 },
   { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 }, text: 32 },
+  { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 }, extras: true },
+  { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 }, extras: true },
+  { width: 320, height: 568, insets: { top: 0, right: 0, bottom: 0, left: 0 }, text: 32, extras: true },
 ];
 // phase, whose turn (me or a rival), and what is open. `held` holds a fortune, `idle` expects the greyed row.
 const PLAY = {
@@ -71,8 +75,8 @@ const browser = await chromium.launch({ args: ["--disable-3d-apis"] });
 const failures = [];
 const check = (ok, msg) => ok || (failures.push(msg), console.log(`FAIL ${msg}`));
 
-const load = (page, s, text, seq) =>
-  page.evaluate(([g, s, text, seq]) => {
+const load = (page, s, text, seq, extras) =>
+  page.evaluate(([g, s, text, seq, extras]) => {
     const store = window.__emberisle;
     const me = g.players.find((p) => p.id === "p0");
     const rivals = g.players.filter((p) => p.id !== "p0");
@@ -88,6 +92,8 @@ const load = (page, s, text, seq) =>
     g.current = s.rival ? rivals[0].id : "p0";
     g.phase = s.phase;
     g.seq = seq;
+    // Two games in three hold a bottle, so its button comes and goes; Give shows on my turn.
+    if (extras) g.extras = { on: ["volcano", "teams", "bottle"], heat: 4, dry: Object.fromEntries(g.players.map((p) => [p.id, 2])), bottles: seq % 3 ? { p0: 1 } : {}, teams: [["p0", rivals[1].id], [rivals[0].id, rivals[2].id]], target: 17 };
     g.dice = s.phase === "roll" ? null : [3, 4];
     me.resources = s.poor ? { timber: 0, clay: 0, wool: 1, grain: 0, ore: 0 } : { timber: 3, clay: 2, wool: 2, grain: 2, ore: 1 };
     if (s.held) me.hidden.plenty = 1;
@@ -111,7 +117,7 @@ const load = (page, s, text, seq) =>
       pendingSteal: s.steal ? { hexId: g.hexes[0].id, kind: "moveRobber", targets: rivals.map((p) => p.id) } : null,
       gameLog: [{ id: seq, text }],
     });
-  }, [structuredClone(base), s, text, seq]);
+  }, [structuredClone(base), s, text, seq, extras]);
 
 // What must be on screen before the state is read, so a lazy piece that is still loading is never measured.
 const ready = (page, s) =>
@@ -167,8 +173,8 @@ const read = (page) =>
   });
 const cross = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 
-async function run({ width, height, insets, text: px }) {
-  const tag = `${width}x${height}${px ? ` ${px} px text` : ""}`;
+async function run({ width, height, insets, text: px, extras }) {
+  const tag = `${width}x${height}${px ? ` ${px} px text` : ""}${extras ? " with extras" : ""}`;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
@@ -186,8 +192,9 @@ async function run({ width, height, insets, text: px }) {
   const heights = new Set();
   for (const s of STATES) {
     for (const text of EVENTS) {
-      await load(page, s, text, ++seq);
+      await load(page, s, text, ++seq, extras);
       await ready(page, s);
+      if (extras) await page.getByTestId("extras-row").waitFor();
       const m = await read(page);
       const at = `${tag} ${s.name} (${text.length} letters)`;
       want ??= m;

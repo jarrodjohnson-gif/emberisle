@@ -4,6 +4,7 @@
 // 2. Every result equals the one from the same engine with a full copy: same text, same fields in the same order.
 // 3. The sharing is real: an action hands on the corners, edges, lands and log lines it does not change.
 // 4. Each planted fault, a field shared by mistake or a corner written in place, makes the games above fail.
+// Then four seated games with the table extras on (extras.ts), whose rules wrap the same engine and write to its results.
 // Every random number is seeded, so a failure's seed and step replay exactly.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { inspect, isDeepStrictEqual } from "node:util";
 import { revealedFor, veil } from "../server/fog.mjs";
 import { chooseBotAction } from "../src/lib/game/ai.ts";
+import { extrasBotAction } from "../src/lib/game/extras.ts";
 import { mulberry32 } from "../src/lib/game/random.ts";
 import { RESOURCES } from "../src/lib/game/types.ts";
 
@@ -53,8 +55,8 @@ registerHooks({
 });
 const load = async (engine) => {
   const at = (file) => import(`../src/lib/game/${file}.ts?engine=${encodeURIComponent(engine)}`);
-  const [{ applyAction }, { createAnyGame }] = [await at("rules"), await at("expanded")];
-  return { applyAction, createAnyGame };
+  const [{ applyAction }, { createAnyGame }, { addExtras }] = [await at("rules"), await at("expanded"), await at("extras")];
+  return { applyAction, createAnyGame, addExtras };
 };
 
 let dice;
@@ -94,20 +96,23 @@ function anyAction(type, g, rand) {
     bankTrade: () => ({ give: good(), want: good() }),
     offerTrade: () => ({ to: id(g.players), give: bag(), want: bag() }),
     respondTrade: () => ({ accept: rand() < 0.7 }),
+    openBottle: () => ({ resource: good() }),
+    passGoods: () => ({ to: id(g.players), resource: good() }),
   };
   return { type, ...fields[type]?.() };
 }
-const TYPES = ["setupSettle", "setupRoad", "roll", "discard", "moveRobber", "buildPath", "buildOutpost", "buildStronghold", "buyCard", "playKnight", "playRoad", "playPlenty", "playMonopoly", "bankTrade", "offerTrade", "respondTrade", "endTurn"];
+const TYPES = ["setupSettle", "setupRoad", "roll", "discard", "moveRobber", "buildPath", "buildOutpost", "buildStronghold", "buyCard", "playKnight", "playRoad", "playPlenty", "playMonopoly", "bankTrade", "offerTrade", "respondTrade", "endTurn", "openBottle", "passGoods"];
 const union = /export type Action =([\s\S]*?);\n\n/.exec(readFileSync(new URL("../src/lib/game/types.ts", import.meta.url), "utf8"))[1];
 assert.deepEqual([...union.matchAll(/\| \{ type: "(\w+)"/g)].map((m) => m[1]).sort(), [...TYPES].sort(), "the proof tries every type in the Action union");
 
 // 3 to 6 seats, wayfarer on and off, both targets: 16 games. Bots play each to its end. At every step a random seat also
 // tries a random action on the side, whose result is checked and then dropped, or answered first when it is an offer.
 async function play(engine) {
-  const { applyAction, createAnyGame } = await load(engine);
+  const { applyAction, createAnyGame, addExtras } = await load(engine);
   const full = engine === "full" ? null : (await load("full")).applyAction;
   const seen = { steps: 0, wins: 0, accepted: {}, refused: {}, late: 0, sameBoard: 0, veiled: 0 };
-  for (let seed = 0; seed < 16; seed++) {
+  for (let seed = 0; seed < 20; seed++) {
+    const extras = seed >= 16;
     const rand = mulberry32(seed + 100);
     let step = 0;
     let actor;
@@ -140,7 +145,11 @@ async function play(engine) {
       return got.state;
     };
     const opts = { humans: [], bots: 3 + (seed % 4), seed, wayfarerMode: seed & 4 ? "off" : "on", victoryTarget: seed & 8 ? 7 : 10 };
-    let g = freeze(createAnyGame(opts));
+    // People, not bots, at a table with extras: a bot opens its bottle at once, a person's waits for an action.
+    if (extras) Object.assign(opts, { humans: ["Ada", "Ben", "Cy", "Di"].map((name) => ({ name })), bots: 0 });
+    let g = createAnyGame(opts);
+    if (extras) addExtras(g, ["volcano", "bottle", "teams", "flag"]);
+    freeze(g);
     try {
       for (; g.phase !== "over"; step++) {
         assert.ok(step < 4000, "the game ends");
@@ -152,14 +161,14 @@ async function play(engine) {
           act(side);
         }
         actor = g.phase === "discard" ? Object.keys(g.discardNeeded)[0] : g.current;
-        action = structuredClone(chooseBotAction(g, actor) ?? { type: "endTurn" });
+        action = structuredClone((extras ? extrasBotAction : chooseBotAction)(g, actor) ?? { type: "endTurn" });
         const next = act(g);
         assert.ok(next, "a bot's move is legal");
         g = next;
         seen.steps++;
       }
     } catch (error) {
-      error.at = `seed ${seed} (${opts.bots} seats), step ${step}, ${actor} ${inspect(action)}`;
+      error.at = `seed ${seed} (${opts.bots || 4} seats), step ${step}, ${actor} ${inspect(action)}`;
       throw error;
     }
     seen.wins++;

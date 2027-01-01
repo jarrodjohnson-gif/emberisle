@@ -1,8 +1,7 @@
 // Board award markers (#743, docs/design/award-markers.md): a cloth strip on each edge of the longest-path holder's trail
 // and one flag on the largest-army holder's stronghold. Static, unlit by any effect, never pickable. Its own chunk: the
-// renderer loads it the first time a game has a holder. It takes three's classes from the renderer (`awardsInit`) rather
-// than importing three, which would split three out of the IslandCanvas chunk into a shared one.
-import type * as THREE from "three";
+// renderer loads it the first time a game has a holder. three sits in its own chunk since #1857, so importing it here is free.
+import * as THREE from "three";
 import { roadWitness } from "@/lib/game/rules";
 import type { GameState } from "@/lib/game/types";
 import { RIM } from "@/lib/scene/palette";
@@ -31,18 +30,10 @@ const BAND = 0.005;
 
 const FLIP_MS = 280;
 
-export type AwardThree = Pick<
-  typeof THREE,
-  "BufferGeometry" | "Float32BufferAttribute" | "Group" | "Mesh" | "Color" | "CylinderGeometry" | "MeshStandardMaterial" | "DoubleSide" | "Box3" | "Vector3"
->;
-let T: AwardThree;
-
 export type AwardPlan = {
   road: { color: string; segs: { id: string; from: string; to: string }[] } | null;
   army: { color: string; vertex: string } | null;
 };
-
-const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 // What to draw, from the canonical holder ids only. A null or unknown holder, or no anchor, draws nothing.
 export function awardPlan(state: GameState): AwardPlan {
@@ -58,7 +49,7 @@ export function awardPlan(state: GameState): AwardPlan {
     ? state.vertices
         .filter((v) => v.building?.playerId === state.largestArmy && v.building.kind === "stronghold")
         .map((v) => v.id)
-        .sort(order)[0]
+        .sort()[0]
     : undefined;
   return { road, army: ac && vertex ? { color: ac, vertex } : null };
 }
@@ -69,17 +60,17 @@ function flat(layers: { tris: P[][]; color: string; z: number }[]) {
   const pos: number[] = [];
   const col: number[] = [];
   for (const { tris, color: hex, z } of layers) {
-    const color = new T.Color(hex);
+    const color = new THREE.Color(hex);
     for (const t of tris) {
       for (const [x, y] of t) {
         pos.push(x, y, z);
-        col.push(color.r, color.g, color.b);
+        col.push(...color);
       }
     }
   }
-  const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   return g;
 }
@@ -93,29 +84,27 @@ function strip(len: number, w: number, fork: number): P[][] {
 
 export type AwardAnchors = {
   // A corner's position on the table.
-  at: (vid: string) => { x: number; z: number } | undefined;
-  // The world y of a resting piece's top (`e:<id>` or `v:<id>`), or undefined if it is not on the board.
-  top: (key: string) => number | undefined;
+  at: ReadonlyMap<string, { x: number; z: number }>;
+  // The world y of a resting piece's top (`e:<id>` or `v:<id>`), missing if it is not on the board.
+  top: ReadonlyMap<string, number>;
 };
 
-// The decorations for a plan, each child keyed by the piece it sits on (`e:<id>`, `v:<id>`) for landing suppression.
-export function buildAwards(plan: AwardPlan, anchors: AwardAnchors, material: THREE.Material): THREE.Group {
-  const group = new T.Group();
-  group.name = "awardMarkers";
+// The decorations for a plan, each keyed by the piece it sits on (`e:<id>`, `v:<id>`) for landing suppression.
+export function buildAwards(plan: AwardPlan, anchors: AwardAnchors, material: THREE.Material): THREE.Mesh[] {
+  const meshes: THREE.Mesh[] = [];
   const add = (mesh: THREE.Mesh, key: string, id: string) => {
     mesh.userData = { key, id };
     mesh.raycast = () => {};
-    mesh.castShadow = mesh.receiveShadow = false;
-    group.add(mesh);
+    meshes.push(mesh);
   };
   if (plan.road) {
     const seat = plan.road.color;
-    const c = new T.Color(seat);
+    const c = new THREE.Color(seat);
     const face = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.5 ? EDGE : FACE;
     for (const s of plan.road.segs) {
-      const a = anchors.at(s.from);
-      const b = anchors.at(s.to);
-      const top = anchors.top(`e:${s.id}`);
+      const a = anchors.at.get(s.from);
+      const b = anchors.at.get(s.to);
+      const top = anchors.top.get(`e:${s.id}`);
       if (!a || !b || top === undefined) continue;
       const len = Math.hypot(b.x - a.x, b.z - a.z) * STRIP_SPAN;
       const fork = STRIP_W * 0.6;
@@ -126,23 +115,23 @@ export function buildAwards(plan: AwardPlan, anchors: AwardAnchors, material: TH
       ]);
       // Laid flat: the shape's +Y runs along the edge, its face up.
       geo.rotateX(-Math.PI / 2);
-      const m = new T.Mesh(geo, material);
+      const m = new THREE.Mesh(geo, material);
       m.position.set((a.x + b.x) / 2, top + STRIP_LIFT, (a.z + b.z) / 2);
       m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
       add(m, `e:${s.id}`, s.id);
     }
   }
   if (plan.army) {
-    const v = anchors.at(plan.army.vertex);
-    const roof = anchors.top(`v:${plan.army.vertex}`);
+    const v = anchors.at.get(plan.army.vertex);
+    const roof = anchors.top.get(`v:${plan.army.vertex}`);
     if (v && roof !== undefined) {
       const mast = POLE_H - PENNANT_H / 2; // the pennant's middle height
       // The pole stops there, so it never crosses the tipped-back pennant's face.
-      const pole = new T.CylinderGeometry(0.009, 0.009, mast, 6);
+      const pole = new THREE.CylinderGeometry(0.009, 0.009, mast, 6);
       pole.translate(0, mast / 2, 0);
       const pc = pole.getAttribute("position").count;
-      const dark = new T.Color(EDGE);
-      pole.setAttribute("color", new T.Float32BufferAttribute(Array.from({ length: pc }, () => [dark.r, dark.g, dark.b]).flat(), 3));
+      const dark = new THREE.Color(EDGE);
+      pole.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: pc }, () => [...dark]).flat(), 3));
       // The pennant flies from the pole's top toward the island's middle (a flag flying outward left the screen on a phone):
       // a dark edge, a cream band and the seat's face, on each side, so it shows whose it is and still parts from a
       // stronghold of the same colour. Each ring is the triangle shrunk about its incentre, so it is one width on all three
@@ -164,35 +153,40 @@ export function buildAwards(plan: AwardPlan, anchors: AwardAnchors, material: TH
       pennant.rotateX(-PENNANT_TILT);
       pennant.translate(0, mast, 0);
       for (const g of [pole, pennant]) {
-        const m = new T.Mesh(g, material);
+        const m = new THREE.Mesh(g, material);
         m.position.set(v.x, roof, v.z);
         add(m, `v:${plan.army.vertex}`, plan.army.vertex);
       }
     }
   }
-  return group;
+  return meshes;
 }
 
-// The one material every marker on a renderer shares: opaque, lit like the pieces, coloured per vertex, both faces drawn.
-function awardMaterial() {
-  return new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide });
+// What `step` reads of the renderer, which passes itself (as in appearance-controller.ts).
+export interface AwardHost {
+  readonly lastState: GameState | null;
+  // #541: when the winner's markers flip on (a performance.now() time).
+  readonly awardFlip: number;
+  // The hole the play view is fitted to.
+  readonly awardHole: { top: number; right: number; bottom: number; left: number } | null;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly landings: { obj: THREE.Object3D }[];
+  readonly legalIds: ReadonlySet<string>;
+  readonly pending: { id: string } | null;
+  cam(): THREE.Camera;
+  play(): boolean;
 }
-
-// What the renderer owns and lends each frame: the hole the play view is fitted to (null off the play view).
-export type AwardView = { cam: THREE.Camera; w: number; h: number; hole: { top: number; right: number; bottom: number; left: number } | null };
 
 // The markers on one renderer: one group, rebuilt only when the plan or the island changes, disposed with the renderer.
 export class AwardMarkers {
-  readonly group: THREE.Group;
+  readonly group = new THREE.Group();
   private key = "";
-  private material: THREE.Material;
+  // Shared by every marker: opaque, lit like the pieces, coloured per vertex, both faces drawn.
+  private material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
 
-  // The renderer hands over three's classes, not the namespace, so this chunk imports no three of its own.
-  constructor(three: AwardThree) {
-    T = three;
-    this.group = new T.Group();
+  constructor(scene: THREE.Scene) {
     this.group.name = "awardMarkers";
-    this.material = awardMaterial();
+    scene.add(this.group);
   }
 
   // Draw what the canonical holders earn on `state`, or nothing for null (title, lobby, no holder). `pieces` are the
@@ -206,7 +200,7 @@ export class AwardMarkers {
     if (!plan || !state) return true;
     const vmap = new Map(state.vertices.map((v) => [v.id, v]));
     const tops = new Map<string, number>();
-    const box = new T.Box3();
+    const box = new THREE.Box3();
     for (const o of pieces) {
       // The resting top, measured from the piece's own geometry. A landing piece is posed at rest for the measure (its
       // drop and squash move it and scale it), then put back where its landing has it.
@@ -218,31 +212,35 @@ export class AwardMarkers {
       o.scale.copy(scale);
       o.updateMatrixWorld(true);
     }
-    const built = buildAwards(plan, { at: (id) => vmap.get(id), top: (k) => tops.get(k) }, this.material);
-    for (const m of [...built.children]) this.group.add(m);
+    for (const m of buildAwards(plan, { at: vmap, top: tops }, this.material)) this.group.add(m);
     return true;
   }
 
-  // Hide a marker while its piece lands (`busy` keys), while its edge or corner is a legal or pending target (`cued`), and
+  // Hide a marker while its piece lands, while its edge or corner is a legal or pending target, and
   // while any corner of its bounds falls outside the hole (or the canvas). It returns, unchanged, once these clear.
-  // #541: `flip` grows the markers it names from nothing over FLIP_MS. True when anything changed.
-  step(busy: Set<string>, cued: (id: string) => boolean, view: AwardView, flip?: { keys: string; at: number } | null): boolean {
+  // #541: from `awardFlip` the winner's markers grow from nothing over FLIP_MS. True when anything changed.
+  step(host: AwardHost): boolean {
     let flipped = false;
     if (!this.group.children.length) return flipped;
-    const u = flip ? Math.min(1, Math.max(0, (performance.now() - flip.at) / FLIP_MS)) : 1;
-    const k = 1 - (1 - u) ** 4;
-    const { cam, w, h, hole } = view;
+    const k = 1 - (1 - Math.min(1, Math.max(0, (performance.now() - host.awardFlip) / FLIP_MS))) ** 4;
+    const { lastState: state } = host;
+    const won = { e: state?.longestRoad, v: state?.largestArmy };
+    const busy = host.landings.map((l) => l.obj.userData["key"]);
+    const cam = host.cam();
+    const { clientWidth: w, clientHeight: h } = host.renderer.domElement;
+    const hole = host.play() && host.awardHole;
     const [l, t, r, b] = hole ? [hole.left, hole.top, w - hole.right, h - hole.bottom] : [0, 0, w, h];
     cam.updateMatrixWorld();
-    const box = new T.Box3();
-    const p = new T.Vector3();
+    const box = new THREE.Box3();
+    const p = new THREE.Vector3();
     for (const o of this.group.children) {
-      const s = flip?.keys.includes((o.userData["key"] as string)[0]!) ? k || 0.001 : 1;
+      const { key, id } = o.userData as { key: string; id: string };
+      const s = state?.winner && won[key[0] as "e" | "v"] === state.winner ? k || 0.001 : 1;
       if (o.scale.x !== s) {
         flipped = true;
         o.scale.setScalar(s);
       }
-      let show = !busy.has(o.userData["key"] as string) && !cued(o.userData["id"] as string);
+      let show = !busy.includes(key) && !host.legalIds.has(id) && host.pending?.id !== id;
       if (show) {
         box.setFromObject(o);
         for (let i = 0; i < 8 && show; i++) {

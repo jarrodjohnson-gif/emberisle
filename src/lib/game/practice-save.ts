@@ -4,7 +4,7 @@
 // and never reaches the table. Pass and play shows the hand of the seat that moves, and that seat is part of the state, so a
 // restored game shows the hand that was on screen and no other.
 import { losses } from "@/components/game/chunks";
-import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, expanded, leavePractice, setBotAsked, useGame, type GameLogLine } from "./store";
+import { PRACTICE_KEY, PRACTICE_TAB, botAsked, botDeclined, clearWake, leavePractice, rulesFor, setBotAsked, useGame, type GameLogLine } from "./store";
 import { RESOURCES, type GameState } from "./types";
 
 // Raise this when a saved game from an older build could no longer be played on.
@@ -112,7 +112,7 @@ export async function resume(live: () => boolean, auto?: boolean) {
   const read = () => readPractice(auto ? sessionStorage.getItem(PRACTICE_TAB) : null);
   let save = read();
   const { net } = useGame.getState();
-  // Five or six seats need the paired turn rules before any move (store.ts deal). In pass and play the discard bar covers the
+  // Five or six seats, and a game with extras, need their rules before any move (store.ts deal). In pass and play the discard bar covers the
   // roller's hand while another seat discards (styles.css), so the bar comes first, or that hand would show until it is here.
   // Another tab may play on meanwhile.
   if (save) {
@@ -124,7 +124,7 @@ export async function resume(live: () => boolean, auto?: boolean) {
       // storage can be blocked, and then the title never reloads itself
     }
     try {
-      await (save.state.variant && expanded.load());
+      await (rulesFor(save.state.variant, save.state.extras)?.load());
       await (shared(save.state) && losses.load());
       save = read();
     } finally {
@@ -166,6 +166,7 @@ export async function resume(live: () => boolean, auto?: boolean) {
     seen: null,
     // Play again deals the same table.
     seatCount: state.players.length,
+    extrasChoice: state.extras?.on ?? [],
     wayfarerChoices: { ...wayfarerChoices, [mode]: state.wayfarerMode ?? "on" },
   });
   return true;

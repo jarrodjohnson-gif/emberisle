@@ -41,6 +41,9 @@ body:has(.win-screen) [data-hud-stack] { visibility: hidden; }
   .win-actions > button { height: 44px; }
   .win-sheet .win-dice { margin-top: 2px; padding-top: 8px; }
 }
+/* Two against two (docs/design/extras.md): two names, so the line is smaller and wraps rather than cut one. */
+.win-screen .win-head.win-pair { font-size: 20px; line-height: 24px; }
+@media (max-height: 480px) { .win-screen .win-head.win-pair { font-size: 18px; line-height: 22px; } }
 /* #3217: at 100% text the hidden-scores chip is 334 px in one row in DejaVu Sans. Under 360 px wide, narrower button
    padding keeps the row on the screen, and the chip is never wider than the screen. */
 @media (max-width: 359px) {

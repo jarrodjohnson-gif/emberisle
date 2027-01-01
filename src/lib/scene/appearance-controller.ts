@@ -25,6 +25,8 @@ export interface AppearanceHost {
   readonly living: THREE.Group;
   readonly land: THREE.Group;
   readonly walk: unknown;
+  // The hexes that pay nothing now.
+  barren(): string[];
   readonly wayfarer: THREE.Object3D;
   readonly robberTarget: THREE.Vector3;
   slabs: (THREE.InstancedMesh & { material: THREE.Material }) | null;
@@ -119,7 +121,7 @@ export function prepare(host: AppearanceHost, appearance: LandAppearance) {
   host.poseTokens();
   appearance.setVisibilityContext(visibility(host));
   const hex = host.lastState?.hexes.find((h) => h.id === host.lastState?.robberHex);
-  appearance.robber(hex && hex.terrain !== "waste" ? hex.id : null);
+  appearance.robber(...host.barren());
   for (const [id, cap] of host.caps) appearance.glow(id, cap.emissiveIntensity);
   appearance.update(host.jellyT, true, true);
   return hex;

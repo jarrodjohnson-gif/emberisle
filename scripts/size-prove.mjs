@@ -256,6 +256,13 @@ const CEILINGS = [
   { name: "TableMenuPanel", gzipBytes: 4100 },
   // #2993: the lucide Eye icon the panel shares with the profile forms, split out by the bundler; measured 220 B. New chunk only.
   { name: "eye", gzipBytes: 260 },
+  // The table extras (docs/design/extras.md), 2026-12-26: new chunks only, each ceiling its first measure plus about 10%; proposed, for
+  // the project team to set. extras holds the rules, options the title's Game options (moved out of sheets), the switches and what the lobby and How to play say, ExtrasRow the tray line, extras-scene the volcano, flag
+  // and bottles; a game with every extra off loads neither extras nor extras-scene.
+  { name: "extras", gzipBytes: 2000 },
+  { name: "options", gzipBytes: 3050 },
+  { name: "ExtrasRow", gzipBytes: 1750 },
+  { name: "extras-scene", gzipBytes: 2400 },
   // #3180, 2026-12-27: puts the hexes a fog reveal uncovers on the board that is up, loaded with a fog table; measured 2,331 B.
   // New chunk only; proposed (about 10% over), Claude in the project dispatch thread sets this ceiling.
   { name: "jelly-reveal", gzipBytes: 2600 },

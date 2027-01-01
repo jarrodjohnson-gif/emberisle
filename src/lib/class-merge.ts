@@ -43,7 +43,7 @@ export const mergeClasses = createTailwindMerge(() => ({
     "text-align": [{ text: ["left", "center", "right"] }],
     "text-overflow": ["truncate", "text-clip"],
     "text-color": [{ text: [any] }],
-    "font-weight": [{ font: ["medium", "semibold", "bold"] }],
+    "font-weight": [{ font: ["normal", "medium", "semibold", "bold"] }],
     "font-family": [{ font: [any] }],
     leading: [{ leading: [any] }],
     tracking: [{ tracking: [any] }],

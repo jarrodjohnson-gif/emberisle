@@ -55,7 +55,8 @@ import type { JellyBoard, JellyStats } from "@/lib/scene/jelly-board";
 import type { LandAppearance, LandHex, LandLook, LandStatus } from "@/lib/scene/land-appearance";
 import type { AppearanceHost } from "@/lib/scene/appearance-controller";
 import type { Dock, Shore } from "@/lib/scene/harbor-jelly";
-import type { AwardMarkers } from "@/lib/scene/award-markers";
+import type { ExtrasHost, ExtrasScene } from "@/lib/scene/extras-scene";
+import type { AwardHost, AwardMarkers } from "@/lib/scene/award-markers";
 import type { LampGlow } from "@/lib/scene/lamp-glow";
 import { boxOf, findSpot, meets, type DiceSpot } from "@/lib/scene/dice-spot";
 import type { PayoutFlights } from "@/lib/scene/payout-flight";
@@ -68,7 +69,7 @@ import { freePieceShapes, makeJellyOutpost, makeJellyPath, makeJellyStronghold }
 import { CAUSTIC_GLSL, PAPER, PIERS, SPLASH, addSplashRings, makeCrystalSea, makeFloorProps, makeSeaFloor, makeSplashes, makeSwell, makeWash, nearestCoast, type SeaUniforms, type WaterPath, type WaterStatus } from "@/lib/scene/crystal-water";
 import { Wobble } from "@/lib/scene/wobble";
 import { haptics, play, touchHex } from "@/lib/sound";
-import { payingHexes } from "@/lib/game/rules";
+import { payingHexes, turnRules } from "@/lib/game/rules";
 import { type GameState, type HarborKind, type HexCell, type Terrain, type Vertex } from "@/lib/game/types";
 
 // The y of a hex's top surface: the jelly block's flat pad (the token) and its rim (the pieces) are exactly here, the same on
@@ -87,6 +88,7 @@ const landModules = {
 // #1341: the shared build-and-swap is its own entry, so a failed fetch of it retries under its own fresh query.
 const controller = chunk(() => import("@/lib/scene/appearance-controller"), /\/appearance-controller-[\w-]+\.js$/);
 // #743: the path banner and army flag load the first time a game has a holder.
+const extrasModule = chunk(() => import("@/lib/scene/extras-scene"), /\/extras-scene-[\w-]+\.js$/);
 const awardModule = chunk(() => import("@/lib/scene/award-markers"), /\/award-markers-[\w-]+\.js$/);
 // #1923: the payout goods' flights, loaded once a table is in play (docs/design/payout-flight.md).
 const flightModule = chunk(() => import("@/lib/scene/payout-flight"), /\/payout-flight-[\w-]+\.js$/);
@@ -329,11 +331,13 @@ export class IsleRenderer {
   // #722: the decorative cue under a bot's line. Its own group: never in marks or pickables.
   private cues = new BotCues();
   private legalIds = new Set<string>();
-  // #743: the award markers once their chunk is in, and the hole the play view is fitted to.
+  // #743: the award markers once their chunk is in, and the hole the play view is fitted to (award-markers.ts reads it).
   private awards: AwardMarkers | null = null;
-  private awardHole: Insets | null = null;
-  // #541: the winner's markers (their keys' first letters) and when they flip on.
-  private awardFlip: { keys: string; at: number } | null = null;
+  // The table extras' volcano, flag and bottles, once a game has extras.
+  private extras: ExtrasScene | null = null;
+  awardHole: Insets | null = null;
+  // #541: when the winner's markers flip on; award-markers.ts reads it too.
+  awardFlip = 0;
   // An armed Upgrade: only the player's own outposts are legal, so a touch tap on one raises it at once, with no Place chip.
   private oneTap = false;
   // A build is armed (#667): a tap on a hex is aimed at a placement, so it makes no touch sound.
@@ -733,7 +737,12 @@ export class IsleRenderer {
   insets(): Insets {
     const c = this.renderer.domElement;
     // The keyboard is an overlay like the chat above it: only the notch counts.
-    return playHole(c.clientWidth, c.clientHeight, readViewport().phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, matchMedia(RAIL_WIDE).matches);
+    const { phone } = readViewport();
+    const hole = playHole(c.clientWidth, c.clientHeight, phone, this.safe(false), this.side === "right", this.headOver, this.lastState?.players.length, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, matchMedia(RAIL_WIDE).matches);
+    // The table extras' line makes the tray taller (ExtrasRow.tsx; no line, no room, if its file failed), but not the sideways column.
+    const on = this.lastState?.extras?.on;
+    if (on && (!phone || c.clientHeight > c.clientWidth)) hole.bottom += turnRules.tray?.(on, phone) ?? 0;
+    return hole;
   }
 
   // What the chrome around the canvas leaves right now, overlays and all: for proofs, never for the fit.
@@ -1049,13 +1058,19 @@ export class IsleRenderer {
     }
   }
 
+  // The hexes that pay nothing now: the wayfarer's, and any under ash. A waste never paid, and a veiled hex has no scene to
+  // dull; neither has a pip (store.ts).
+  barren() {
+    return this.lastState?.hexes.filter((h) => h.pip && (h.id === this.lastState!.robberHex || h.ash)).map((h) => h.id) ?? [];
+  }
+
   // #826: blocked terrain/token with readable light ink (waste / missing → restore).
   private shadeRobber(rh?: HexCell) {
-    const id = rh && rh.terrain !== "waste" && !rh.veiled ? rh.id : null;
-    this.appearance?.robber(id);
+    const ids = this.barren();
+    this.appearance?.robber(...ids);
     this.dullFog(rh?.veiled ? rh.id : null);
     for (const t of this.tokens) {
-      const blocked = id === t.userData["hex"];
+      const blocked = ids.includes(t.userData["hex"] as string);
       for (const c of t.children as THREE.Mesh[]) {
         const m = c.material as THREE.MeshBasicMaterial;
         if (!m?.color) continue;
@@ -1115,7 +1130,8 @@ export class IsleRenderer {
   // and its pips stay in sight (tokens-prove checks his figure as an occluder).
   private robberSpot(rh: HexCell) {
     const w = worldOfHex(rh);
-    if (rh.pip === null) return this.robberTarget.set(w.x, topOf(rh.terrain), w.z);
+    // The volcano fills the middle of its hex, so he stands in front of it.
+    if (rh.pip === null) return this.robberTarget.set(w.x, topOf(rh.terrain), w.z + (rh.volcano ? 0.76 : 0));
     const [dx, dz] = [-Math.cos(DIORAMA_AZIMUTH) * WAYFARER_ASIDE, Math.sin(DIORAMA_AZIMUTH) * WAYFARER_ASIDE];
     const g = this.appearance?.groundAt(rh.id, dx, dz);
     return this.robberTarget.set(w.x + dx, g !== undefined && Number.isFinite(g) ? g : topOf(rh.terrain), w.z + dz);
@@ -1204,6 +1220,7 @@ export class IsleRenderer {
   dispose() {
     clearTimeout(this.keyboardSettle);
     this.awards?.dispose();
+    this.extras?.dispose();
     this.awards = null;
     this.flights?.dispose();
     this.flights = null;
@@ -1932,6 +1949,7 @@ export class IsleRenderer {
       this.draw();
       return;
     }
+    this.extras?.step(t);
     this.water.uniforms["uTime"]!.value = t;
     const swell = this.waterPath === "crystal" ? this.crystal?.swell : undefined;
     // Analytic ocean poses follow elapsed visible time, even on slow frames; a motion resume excludes the paused interval.
@@ -2935,27 +2953,15 @@ export class IsleRenderer {
 
   // #743: the banner and flag the canonical holders earn; none off the table (the title's demo island). The chunk loads the
   // first time a game has a holder; until then nothing is drawn. A failed fetch leaves the board unmarked, and the next
-  // state asks again.
+  // state asks again. What the table extras draw goes the same way (extras-scene.ts).
   private syncAwards(state: GameState) {
+    if (this.extras || state.extras) extrasModule.load().then((m) => m.drawExtras(this as unknown as ExtrasHost), () => {});
     const want = !this.titleMode && Boolean(state.longestRoad || state.largestArmy);
     if (!this.awards) {
       if (want) {
         awardModule.load().then((m) => {
           if (this.stopped || this.awards) return;
-          // Only the classes it uses: handing over the namespace would keep all of three in this chunk.
-          this.awards = new m.AwardMarkers({
-            BufferGeometry: THREE.BufferGeometry,
-            Float32BufferAttribute: THREE.Float32BufferAttribute,
-            Group: THREE.Group,
-            Mesh: THREE.Mesh,
-            Color: THREE.Color,
-            CylinderGeometry: THREE.CylinderGeometry,
-            MeshStandardMaterial: THREE.MeshStandardMaterial,
-            DoubleSide: THREE.DoubleSide,
-            Box3: THREE.Box3,
-            Vector3: THREE.Vector3,
-          });
-          this.scene.add(this.awards.group);
+          this.awards = new m.AwardMarkers(this.scene);
           if (this.lastState) this.syncAwards(this.lastState);
         }, () => {});
       }
@@ -2969,18 +2975,13 @@ export class IsleRenderer {
 
   // #541: `delay` ms from now, the winner's markers flip onto their pieces; until then they are off (a past time shows them whole). For the win moment only.
   flipAwards(delay: number) {
-    const s = this.lastState;
-    if (!s?.winner) return;
-    this.awardFlip = { keys: (s.longestRoad === s.winner ? "e" : "") + (s.largestArmy === s.winner ? "v" : ""), at: performance.now() + delay };
+    this.awardFlip = performance.now() + delay;
     this.stepAwards();
     this.wake();
   }
 
   private stepAwards() {
-    const c = this.renderer.domElement;
-    const view = { cam: this.cam(), w: c.clientWidth || 1, h: c.clientHeight || 1, hole: this.play() ? this.awardHole : null };
-    const busy = new Set(this.landings.map((l) => l.obj.userData["key"] as string));
-    if (this.awards?.step(busy, (id) => this.legalIds.has(id) || this.pending?.id === id, view, this.awardFlip)) this.wake();
+    if (this.awards?.step(this as unknown as AwardHost)) this.wake();
   }
 
   private buildMarks(state: GameState, hi: Highlights, interactive: boolean) {

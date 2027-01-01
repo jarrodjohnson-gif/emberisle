@@ -51,6 +51,24 @@ export const LARGEST_ARMY_MIN = 3;
 // #2120: fog of war (Option A, Neighbour veil) for an online table. Off is the default.
 export type FogMode = "off" | "on";
 
+// The table extras: five switches, each off unless the host turns it on (src/lib/game/extras.ts).
+export type Extra = "flag" | "rivals" | "bottle" | "volcano" | "teams";
+// What the extras that are on keep in the game. All of it is public.
+export interface Extras {
+  on: Extra[];
+  // flag: the last game's winner at this table, who flies the gold flag.
+  champion?: string;
+  // volcano: sevens since the last eruption, and rolls until the ash clears.
+  heat?: number;
+  ash?: number;
+  // bottle: rolls in a row that paid each player nothing, and the bottles each has not opened yet.
+  dry?: Record<string, number>;
+  bottles?: Record<string, number>;
+  // teams: two pairs of player ids, and the points a pair needs.
+  teams?: string[][];
+  target?: number;
+}
+
 export interface HexCell {
   id: string;
   q: number;
@@ -60,6 +78,10 @@ export interface HexCell {
   blocked: boolean;
   // #2120: online at a fog table, a hex this seat has not revealed. The host sends no terrain or pip for it.
   veiled?: true;
+  // The volcano extra: the waste that erupts, a land under ash (it pays nothing) and a land with rich soil (it pays one more).
+  volcano?: true;
+  ash?: true;
+  rich?: true;
 }
 
 export interface Vertex {
@@ -167,11 +189,13 @@ export interface GameState {
   // Optional for existing saves; absent means the standard ten-point game.
   victoryTarget?: VictoryTarget;
   // Written only when the game ends, then persisted with the final state.
-  winReason?: { trigger: WinTrigger; points: number; target: VictoryTarget };
+  winReason?: { trigger: WinTrigger; points: number; target: number };
   bank: Record<Resource, number>;
   deck: DevKind[];
   // Online the host hides the deck order and sends only its size (server/host.mjs).
   deckLeft?: number;
+  // Absent with every extra off, so a normal game is unchanged.
+  extras?: Extras;
   trade: TradeOffer | null;
   log: string[];
   discardNeeded: Record<string, number>;
@@ -210,6 +234,8 @@ export type Action =
   | { type: "bankTrade"; give: Resource; want: Resource; count?: number }
   | { type: "offerTrade"; to: string; give: Partial<Record<Resource, number>>; want: Partial<Record<Resource, number>> }
   | { type: "respondTrade"; accept: boolean }
+  | { type: "openBottle"; resource: Resource }
+  | { type: "passGoods"; to: string; resource: Resource }
   | { type: "endTurn" };
 
 export type BuildMode = "none" | "path" | "outpost" | "stronghold" | "robber" | "knight" | "roadCard";

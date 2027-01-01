@@ -6,7 +6,7 @@
 // are a third, asked for when the table first renders them, long before the first good arrives.
 import { useEffect } from "react";
 import { chunk } from "@/lib/lazy";
-import { useGame } from "@/lib/game/store";
+import { extrasRow, useGame } from "@/lib/game/store";
 
 export const online = chunk(() => import("@/components/game/online"));
 export const Lobby = online.pick((m) => m.Lobby);
@@ -34,7 +34,6 @@ export const GameLog = gameLog.pick((m) => m.GameLog);
 // #3343: the How to play blocks after the first; HowTo fetches it as the sheets land.
 export const setupReference = chunk(() => import("@/components/game/SetupReference"));
 export const SetupReference = setupReference.pick((m) => m.SetupReference);
-export const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick(m => m.WayfarerOptions);
 // #766: the title's profile sheet and its profile client load only when Profile is pointed at, focused or pressed.
 export const profileSheet = chunk(() => import("@/components/game/ProfileSheet"));
 export const ProfileSheet = profileSheet.pick((m) => m.ProfileSheet);
@@ -52,10 +51,13 @@ export const sheets = chunk(() => import("@/components/game/sheets"));
 export const CostCard = sheets.pick((m) => m.CostCard);
 export const FortuneTray = sheets.pick((m) => m.FortuneTray);
 export const HowTo = sheets.pick((m) => m.HowTo);
-// #1609: the Seats choice in the title's Game options rides with the sheets the title fetches on idle.
-export const SeatChoice = sheets.pick((m) => m.SeatChoice);
-export const NumberChoice = sheets.pick((m) => m.NumberChoice);
-export const FogChoice = sheets.pick((m) => m.FogChoice);
+// #1609: everything in the title's Game options loads as it opens. The extras' words ride with it. Their line in the tray is
+// a chunk of its own, for a game with an extra on; it loads with that game's rules (store.ts).
+export const options = chunk(() => import("@/components/game/options"));
+export const GameOptions = options.pick((m) => m.GameOptions);
+export const ExtrasNote = options.pick((m) => m.ExtrasNote);
+export const WayfarerOptions = chunk(() => import("@/components/game/WayfarerOptions")).pick((m) => m.WayfarerOptions);
+export const ExtrasRow = extrasRow.pick((m) => m.ExtrasRow);
 export const TradePanel = sheets.pick((m) => m.TradePanel);
 export const WinScreen = sheets.pick((m) => m.WinScreen);
 // #1539: the Build list opens from the tray's Build button; fetched on idle with the sheets.

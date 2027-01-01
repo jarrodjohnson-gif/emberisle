@@ -1,7 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BotMoment, BotReaction, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, WaitedGoods, waitedGoods, winList, WinScreen } from "@/components/game/chunks";
+import { BotMoment, BotReaction, BuildList, buildList, ChatControls, ChatDock, ChromeLanded, CostCard, DiscardBar, ExtrasRow, FirstGameCoach, FortuneTray, GapRoom, HowTo, losses, MyNumbers, PlayerMenu, playerMenu, sheets, TakeFromBar, TradePanel, tradeToast, TradeToast, TurnCountdown, TurnMoment, WaitedGoods, waitedGoods, winList, WinScreen } from "@/components/game/chunks";
 import { WinFailed } from "@/components/game/WinFailed";
 import { Announcer } from "@/components/game/Announcer";
 import { useBotNews } from "@/components/game/bot-news";
@@ -18,7 +18,7 @@ import { buildStatus, type Price } from "@/components/game/BuildCost";
 import { useEscapeDisarm } from "@/components/game/escape-disarm";
 import { useMenuCancel } from "@/components/game/menu-cancel";
 import { COST, RESOURCES, type BuildMode, type GameState } from "@/lib/game/types";
-import { playable, totalVP } from "@/lib/game/rules";
+import { playable, totalVP, winLine } from "@/lib/game/rules";
 import { useDiscardPicked } from "@/lib/game/discard-pick";
 import { covered, holder, useGame } from "@/lib/game/store";
 import { LazyBoundary, preloadOnIdle } from "@/lib/lazy";
@@ -383,6 +383,8 @@ export function Hud() {
   // taken (an offer, a discard, who to take from), above the tray like the banner.
   const clockAt = !steady ? null : tradeVisible || choosing || discarder ? "over" : "top";
   const clock = (at: typeof clockAt) => clockAt === at && mode === "online" ? <div key="clock" ref={setClockSlot} data-clock={at} className="tray-clock" /> : null;
+  // A table with extras keeps the computer's tray at one height too, so its errors float the same way.
+  const lift = steady || (!column && !!state.extras);
   const errorLine = error ? <span className={cn("block text-orange-700", winner && "mt-1")}>{error}</span> : null;
 
   const instruction = state.phase === "over" ? null : (
@@ -567,7 +569,7 @@ export function Hud() {
             <div className="tray-floats">
               {floaters}
               {clock("over")}
-              {steady && errorLine ? <p className="tray-error">{errorLine}</p> : null}
+              {lift && errorLine && !winner ? <p className="tray-error">{errorLine}</p> : null}
             </div>
           )}
           {/* #2018: the room over the column shows the log or the chat when it is tall enough (GapLog.tsx, GapRoom). */}
@@ -611,9 +613,10 @@ export function Hud() {
                 <TurnCountdown tray={steady} header={steady ? clockSlot : phone ? null : timerHeader} />
               </LazyBoundary>
             ) : null}
-            {winner || (error && !steady) ? (
+            {state.extras && <LazyBoundary failed={null} retryKey={`${state.turn}`}><ExtrasRow me={me} /><ChromeLanded /></LazyBoundary>}
+            {winner || (error && !lift) ? (
               <p className="rounded-[16px] border border-white/50 bg-glass px-3 py-2 text-sm text-zinc-900 backdrop-blur-md">
-                {winner ? <span id="hud-winner">{`${winner.name} wins with ${totalVP(state, winner.id)} points.`}</span> : null}
+                {winner ? <span id="hud-winner">{`${winLine(state)} with ${state.winReason?.points ?? totalVP(state, winner.id)} points.`}</span> : null}
                 {winner && (sheetsLate || sheetsLost === sheetsKey) ? <WinFailed /> : null}
                 {errorLine}
               </p>

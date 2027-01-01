@@ -1,0 +1,15 @@
+/* Game options: the whole row is the switch. The unseen checkbox covers it; the track is the lobby's Numbers switch. */
+.extras-option { position: relative; display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: center; column-gap: 0.75rem; min-height: 2.75rem; padding-block: 8px; font-size: var(--text-body); line-height: var(--text-body--line-height); font-weight: 500; }
+.extras-option > svg { width: 1.25rem; height: 1.125rem; color: var(--color-muted); }
+.extras-rule { grid-column: 2 / -1; font-size: var(--text-caption); line-height: var(--text-caption--line-height); font-weight: 400; color: var(--color-muted); }
+/* On a narrow card, or at large text, the rule starts under the icon, for the room. */
+@container (width < 13rem) { .extras-rule { grid-column: 1 / -1; } }
+/* Narrower still (200% text on a phone) the name shrinks, as OptionRow's does, so "Champion's" stays clear of its switch. */
+@container (width < 11rem) { .extras-option { column-gap: 8px; font-size: min(var(--text-body), (100cqi - 1.25rem - 56px) / 6.5); line-height: 1.3; } }
+.extras-option > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.extras-switch { position: relative; flex: none; width: 40px; height: 24px; border-radius: 12px; background: #7b8d8d; transition: background-color 180ms ease; }
+.extras-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 10px; background: #fff; transition: transform 180ms ease; }
+.extras-option > input:checked ~ .extras-switch { background: #1d5f64; }
+.extras-option > input:checked ~ .extras-switch::after { transform: translateX(16px); }
+.extras-option > input:focus-visible ~ .extras-switch { outline: 2px solid #1f3331; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .extras-switch, .extras-switch::after { transition: none; } }

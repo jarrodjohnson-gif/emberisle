@@ -46,7 +46,8 @@ export function revealedLoad(saved) {
   return [...new Set(ids.filter((id) => typeof id === "string"))].sort();
 }
 
-// Masks a view for a table that has seen `seen`. A veiled hex loses its terrain and pip. A grant from a veiled hex keeps
+// Masks a view for a table that has seen `seen`. A veiled hex keeps its place and nothing else: no terrain,
+// no pip, and no volcano, ash or rich soil (the table extras). A grant from a veiled hex keeps
 // its seat and goods (public goods counts) but not the hex or corner that paid. Vertices and docks are untouched.
 // Under the shared rule an owned hex is always revealed, so no grant is masked; the mask stays as a guard.
 // The expanded island's `variant` names both wastes and the token spiral's start and direction, which rebuild every pip:
@@ -56,7 +57,7 @@ export function veil(view, seen) {
   return {
     ...view,
     ...(view.variant ? { variant: withoutLayout(view.variant) } : {}),
-    hexes: view.hexes.map(({ terrain, pip, ...rest }) => (seen.has(rest.id) ? { ...rest, terrain, pip } : { ...rest, veiled: true })),
+    hexes: view.hexes.map((h) => (seen.has(h.id) ? h : { id: h.id, q: h.q, r: h.r, blocked: h.blocked, veiled: true })),
     ...(view.lastProduction ? { lastProduction: view.lastProduction.map((g) => (seen.has(g.hex) ? g : { player: g.player, res: g.res, n: g.n })) } : {}),
   };
 }

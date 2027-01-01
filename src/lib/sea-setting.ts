@@ -1,6 +1,5 @@
 // #1163: Sea sounds under Music and ambience. On unless saved as "0". Volume is 100% unless a tenth 0–9 is saved.
 // Playback is #662's (ambience.ts). Both choices are this device's only.
-import { useSyncExternalStore } from "react";
 
 const KEY = "emberisle-sea-sounds";
 const VOL_KEY = "emberisle-sea-volume";
@@ -35,10 +34,4 @@ export function setSeaVolume(level: number) {
 export function subscribeSeaSounds(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
-}
-export function useSeaSounds() {
-  return useSyncExternalStore(subscribeSeaSounds, getSeaSounds, () => true);
-}
-export function useSeaVolume() {
-  return useSyncExternalStore(subscribeSeaSounds, getSeaVolume, () => 1);
 }

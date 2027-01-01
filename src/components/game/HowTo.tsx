@@ -3,16 +3,19 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PRICE_NAME, priceLabel, type Price } from "@/components/game/BuildCost";
 import { CostChips } from "@/components/game/CostChips";
-import { setupReference, SetupReference } from "@/components/game/chunks";
-import { victoryTarget } from "@/lib/game/rules";
+import { options, setupReference, SetupReference } from "@/components/game/chunks";
+import { pointsToWin } from "@/lib/game/rules";
 import { useGame } from "@/lib/game/store";
 import { useBackdropClose } from "@/lib/backdrop-close";
+import { LazyBoundary } from "@/lib/lazy";
 import { useFocusTrap } from "@/lib/focus-trap";
 import { COST } from "@/lib/game/types";
 import { useMoreBelow } from "@/lib/scroll-fade";
 import { washMotion } from "@/lib/sheet-motion";
 import { play } from "@/lib/sound";
 import { useViewport } from "@/lib/viewport";
+
+const ExtrasHelp = options.pick((m) => m.ExtrasHelp);
 
 // Fetched with this chunk, so the sheet opens whole and does not grow a moment later.
 void setupReference.prefetch();
@@ -22,7 +25,8 @@ void setupReference.prefetch();
 export function HowTo({ onClose }: { onClose: () => void }) {
   const phone = useViewport().phone;
   const mode = useGame(s => s.state ? s.state.wayfarerMode ?? "on" : s.screen === "lobby" ? s.tableWayfarerMode : "on");
-  const target = useGame(s => s.state ? victoryTarget(s.state) : s.screen === "lobby" ? s.tableVictoryTarget : 10);
+  const target = useGame(s => s.state ? pointsToWin(s.state) : s.screen === "lobby" ? s.tableVictoryTarget : 10);
+  const extras = useGame(s => s.state ? s.state.extras : (s.screen === "lobby" ? s.tableExtras : s.extrasChoice)[0]);
   const [scroller, more] = useMoreBelow();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -85,6 +89,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
               </ul>
             </SetupReference>
           </Suspense>
+          <LazyBoundary failed={null}>{extras ? <ExtrasHelp /> : null}</LazyBoundary>
         </div>
       </div>
     </div>
