@@ -331,13 +331,13 @@ export class IsleRenderer {
   // #722: the decorative cue under a bot's line. Its own group: never in marks or pickables.
   private cues = new BotCues();
   private legalIds = new Set<string>();
-  // #743: the award markers once their chunk is in, and the hole the play view is fitted to.
+  // #743: the award markers once their chunk is in, and the hole the play view is fitted to (award-markers.ts reads it).
   private awards: AwardMarkers | null = null;
   // The table extras' volcano, flag and bottles, once a game has extras.
   private extras: ExtrasScene | null = null;
-  private awardHole: Insets | null = null;
-  // #541: when the winner's markers flip on.
-  private awardFlip = 0;
+  awardHole: Insets | null = null;
+  // #541: when the winner's markers flip on; award-markers.ts reads it too.
+  awardFlip = 0;
   // An armed Upgrade: only the player's own outposts are legal, so a touch tap on one raises it at once, with no Place chip.
   private oneTap = false;
   // A build is armed (#667): a tap on a hex is aimed at a placement, so it makes no touch sound.
